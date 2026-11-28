@@ -6,6 +6,7 @@ Split out of backend/api/vms.py (ARC-01); the API re-exports these names.
 """
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -37,14 +38,12 @@ def _get_host_memory_bytes() -> int:
     """Read total host memory in bytes from /proc/meminfo or system state."""
     mem_info = "/host/proc/meminfo" if os.path.exists("/host/proc/meminfo") else "/proc/meminfo"
     if os.path.exists(mem_info):
-        try:
+        with contextlib.suppress(OSError, ValueError, IndexError):
             with open(mem_info, encoding="utf-8", errors="replace") as f:
                 for line in f:
                     if line.startswith("MemTotal:"):
                         parts = line.split()
                         return int(parts[1]) * 1024
-        except (OSError, ValueError, IndexError):
-            pass
 
     # Fallback to cached stats
     cached = getattr(Z_STATE, "cached_stats", {})
@@ -171,10 +170,8 @@ def get_kvm_status() -> dict[str, Any]:
     # Auto-link host KVM and vhost-net nodes if present
     for node, host_node in [("/dev/kvm", "/host/dev/kvm"), ("/dev/vhost-net", "/host/dev/vhost-net")]:
         if not os.path.exists(node) and os.path.exists(host_node):
-            try:
+            with contextlib.suppress(OSError):
                 os.symlink(host_node, node)
-            except OSError:
-                pass
 
     kvm_candidates = ["/dev/kvm", "/host/dev/kvm"]
     kvm_present = any(os.path.exists(p) for p in kvm_candidates)
@@ -200,10 +197,8 @@ def get_kvm_status() -> dict[str, Any]:
                 finally:
                     os.close(fd)
                 if p == "/host/dev/kvm" and not os.path.exists("/dev/kvm"):
-                    try:
+                    with contextlib.suppress(OSError):
                         os.symlink(p, "/dev/kvm")
-                    except OSError:
-                        pass
                 break
             except PermissionError as pe:
                 if pe.errno == 1:
@@ -216,14 +211,12 @@ def get_kvm_status() -> dict[str, Any]:
     svm = False
     for cpu_path in [os.path.join(HOST_PROC, "cpuinfo"), "/host/proc/cpuinfo", "/proc/cpuinfo"]:
         if os.path.exists(cpu_path):
-            try:
+            with contextlib.suppress(OSError):
                 with open(cpu_path, encoding="utf-8", errors="replace") as f:
                     content = f.read()
                     vmx = "vmx" in content
                     svm = "svm" in content
                 break
-            except OSError:
-                pass
 
     hardware_virt = vmx or svm
 
@@ -231,14 +224,12 @@ def get_kvm_status() -> dict[str, Any]:
     vendor_mod = False
     for mod_path in [os.path.join(HOST_PROC, "modules"), "/host/proc/modules", "/proc/modules"]:
         if os.path.exists(mod_path):
-            try:
+            with contextlib.suppress(OSError):
                 with open(mod_path, encoding="utf-8", errors="replace") as f:
                     content = f.read()
                     kvm_mod = "kvm " in content
                     vendor_mod = ("kvm_intel " in content) or ("kvm_amd " in content)
                 break
-            except OSError:
-                pass
 
     host_kvm_ready = hardware_virt and (kvm_mod or kvm_present)
 
@@ -320,13 +311,11 @@ def _get_target_iso_dir() -> str:
         if d not in candidates:
             candidates.append(d)
     for d in candidates:
-        try:
+        with contextlib.suppress(OSError):
             if not os.path.exists(d):
                 os.makedirs(d, exist_ok=True)
             if os.access(d, os.W_OK):
                 return d
-        except OSError:
-            pass
     fallback = os.path.join(DATA_DIR, "isos")
     os.makedirs(fallback, exist_ok=True)
     return fallback
@@ -390,7 +379,7 @@ def scan_isos(asleep=_asleep, exts: tuple[str, ...] = (".iso", ".img")) -> list[
                             p = os.path.join(root, f)
                             if p not in seen:
                                 seen.add(p)
-                                try:
+                                with contextlib.suppress(OSError):
                                     stat = os.stat(p)
                                     size_gb = round(stat.st_size / (1024**3), 2)
                                     discovered.append(
@@ -402,8 +391,6 @@ def scan_isos(asleep=_asleep, exts: tuple[str, ...] = (".iso", ".img")) -> list[
                                             "mtime": stat.st_mtime,
                                         }
                                     )
-                                except OSError:
-                                    pass
             except OSError:
                 pass
 
@@ -417,12 +404,10 @@ def scan_bridges(fallback: bool = True) -> list[str]:
     found = []
     for nd in net_dirs:
         if os.path.isdir(nd):
-            try:
+            with contextlib.suppress(OSError):
                 for iface in os.listdir(nd):
                     if os.path.isdir(os.path.join(nd, iface, "bridge")) or iface.startswith(("br", "virbr")):
                         found.append(iface)
-            except OSError:
-                pass
     if not found and fallback:
         found = ["br0", "virbr0"]
     return sorted(set(found))
@@ -439,11 +424,9 @@ def usb_nas_use(usb_dir: str, entry: str, entries: list[str], vid: str) -> str:
     classes = set()
     for ent in entries:
         if ent.startswith(entry + ":"):
-            try:
+            with contextlib.suppress(OSError):
                 with open(os.path.join(usb_dir, ent, "bInterfaceClass"), encoding="ascii", errors="replace") as f:
                     classes.add(f.read().strip().lower())
-            except OSError:
-                pass
     if "08" in classes:
         return "storage"
     if "03" in classes and vid in UPS_VENDORS:
@@ -490,11 +473,9 @@ def scan_host_usb_devices() -> list[dict[str, Any]]:
         def _read_prop(prop_name: str) -> str:
             p = os.path.join(dev_path, prop_name)  # noqa: B023
             if os.path.exists(p):
-                try:
+                with contextlib.suppress(OSError):
                     with open(p, encoding="utf-8", errors="replace") as f:
                         return f.read().strip()
-                except OSError:
-                    pass
             return ""
 
         mfr = _read_prop("manufacturer")
@@ -571,10 +552,8 @@ def _can_use_kvm() -> bool:
                 fd = os.open(kvm_path, os.O_RDWR)
                 os.close(fd)
                 if kvm_path == "/host/dev/kvm" and not os.path.exists("/dev/kvm"):
-                    try:
+                    with contextlib.suppress(OSError):
                         os.symlink(kvm_path, "/dev/kvm")
-                    except OSError:
-                        pass
                 return True
             except (PermissionError, OSError):
                 continue

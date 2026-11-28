@@ -2,6 +2,7 @@
 
 Part of backend/hardware/network.py, split out by ARC-5."""
 
+import contextlib
 import os
 import re
 import time
@@ -103,6 +104,181 @@ def _get_docker_topology() -> list[dict[str, Any]]:
     return docker_networks
 
 
+def _default_route_info(routes: list[dict[str, Any]]) -> tuple[str, str]:
+    """Returns (default_gateway, primary_interface) preferring non-shim default routes."""
+    non_shim_defaults = [r for r in routes if r.get("is_default") and not r.get("iface", "").startswith("shim-")]
+    if non_shim_defaults:
+        default_route = sorted(non_shim_defaults, key=lambda x: x.get("metric", 999))[0]
+    else:
+        default_route = next(
+            (r for r in sorted(routes, key=lambda x: x.get("metric", 999)) if r.get("is_default")), None
+        )
+    if not default_route:
+        return "", ""
+    return str(default_route.get("gateway") or ""), str(default_route.get("iface") or "")
+
+
+def _read_iface_basics(iface_dir: str) -> dict[str, Any]:
+    """Reads shared sysfs link state, speed, MTU, MAC, and master bridge/bond for an interface."""
+    link_target = ""
+    with contextlib.suppress(OSError):
+        link_target = os.readlink(iface_dir)
+
+    operstate = common._read_file(os.path.join(iface_dir, "operstate"), "unknown").lower()
+    carrier = 1 if common._read_file(os.path.join(iface_dir, "carrier"), "0") == "1" else 0
+    is_up = operstate == "up" and carrier == 1
+
+    raw_speed = common._read_file(os.path.join(iface_dir, "speed"), "-1")
+    speed_val: int | None = None
+    try:
+        parsed_speed = int(raw_speed) if raw_speed and raw_speed.lstrip("-").isdigit() else -1
+        speed_val = parsed_speed if parsed_speed >= 0 else None
+    except ValueError:
+        speed_val = None
+
+    master = None
+    master_link = os.path.join(iface_dir, "master")
+    if os.path.exists(master_link):
+        with contextlib.suppress(OSError):
+            master = os.path.basename(os.readlink(master_link))
+
+    return {
+        "link_target": link_target,
+        "operstate": operstate,
+        "carrier": carrier,
+        "is_up": is_up,
+        "speed_val": speed_val,
+        "duplex": common._read_file(os.path.join(iface_dir, "duplex"), "unknown").lower(),
+        "mtu": int(common._read_file(os.path.join(iface_dir, "mtu"), "1500") or 1500),
+        "mac": common._read_file(os.path.join(iface_dir, "address"), "").lower(),
+        "master": master,
+    }
+
+
+def _build_physical_nic(iface: str, iface_dir: str, alias: str, basics: dict[str, Any]) -> dict[str, Any]:
+    """Builds a physical NIC record with PCI uevent metadata and interface counters."""
+    pci_slot = driver = pci_id = ""
+    uevent_path = os.path.join(iface_dir, "device/uevent")
+    if os.path.isfile(uevent_path):
+        for line in common._read_file(uevent_path).splitlines():
+            if line.startswith("PCI_SLOT_NAME="):
+                pci_slot = line.split("=", 1)[1]
+            elif line.startswith("DRIVER="):
+                driver = line.split("=", 1)[1]
+            elif line.startswith("PCI_ID="):
+                pci_id = line.split("=", 1)[1]
+    is_up, speed_val = basics["is_up"], basics["speed_val"]
+    return {
+        "name": iface,
+        "alias": alias,
+        "state": basics["operstate"],
+        "carrier": basics["carrier"],
+        "is_up": is_up,
+        "speed_mbps": speed_val if is_up else None,
+        "speed_human": common._format_speed(speed_val, is_up),
+        "duplex": basics["duplex"],
+        "mtu": basics["mtu"],
+        "mac": basics["mac"],
+        "master": basics["master"],
+        "pci_slot": pci_slot,
+        "driver": driver,
+        "pci_id": pci_id,
+        "rx_bytes": common._read_stat(iface_dir, "rx_bytes"),
+        "tx_bytes": common._read_stat(iface_dir, "tx_bytes"),
+        "rx_packets": common._read_stat(iface_dir, "rx_packets"),
+        "tx_packets": common._read_stat(iface_dir, "tx_packets"),
+        "rx_errors": common._read_stat(iface_dir, "rx_errors"),
+        "tx_errors": common._read_stat(iface_dir, "tx_errors"),
+        "rx_dropped": common._read_stat(iface_dir, "rx_dropped"),
+        "tx_dropped": common._read_stat(iface_dir, "tx_dropped"),
+    }
+
+
+def _build_bond(iface: str, iface_dir: str, alias: str, basics: dict[str, Any]) -> dict[str, Any]:
+    """Builds a Linux bonding interface record from sysfs bonding attributes."""
+    mode = common._read_file(os.path.join(iface_dir, "bonding/mode"), "")
+    miimon_str = common._read_file(os.path.join(iface_dir, "bonding/miimon"), "100")
+    miimon_val = int(miimon_str) if miimon_str.isdigit() else 100
+    mode_parts = mode.split()
+    mode_lower = mode.lower()
+    if mode_parts and mode_parts[-1].isdigit():
+        mode_code = mode_parts[-1]
+    elif "802.3ad" in mode_lower:
+        mode_code = "4"
+    elif "balance-alb" in mode_lower:
+        mode_code = "6"
+    elif "balance-rr" in mode_lower:
+        mode_code = "0"
+    elif "balance-xor" in mode_lower:
+        mode_code = "2"
+    else:
+        mode_code = "1"
+    mode_info = common.BONDING_MODES.get(mode_code, common.BONDING_MODES["1"])
+    is_up, speed_val = basics["is_up"], basics["speed_val"]
+    return {
+        "name": iface,
+        "alias": alias,
+        "mode": mode,
+        "mode_code": mode_code,
+        "mode_name": mode_info.get("name", "active-backup"),
+        "mode_title": mode_info.get("title", "Active-Backup"),
+        "slaves": common._read_file(os.path.join(iface_dir, "bonding/slaves"), "").split(),
+        "active_slave": common._read_file(os.path.join(iface_dir, "bonding/active_slave"), ""),
+        "xmit_hash_policy": common._read_file(os.path.join(iface_dir, "bonding/xmit_hash_policy"), ""),
+        "lacp_rate": common._read_file(os.path.join(iface_dir, "bonding/lacp_rate"), ""),
+        "ad_num_ports": common._read_file(os.path.join(iface_dir, "bonding/ad_num_ports"), ""),
+        "miimon": miimon_val,
+        "carrier": basics["carrier"],
+        "is_up": is_up,
+        "speed_mbps": speed_val if is_up else None,
+        "speed_human": common._format_speed(speed_val, is_up),
+        "duplex": basics["duplex"],
+        "mtu": basics["mtu"],
+        "mac": basics["mac"],
+        "master": basics["master"],
+        "rx_bytes": common._read_stat(iface_dir, "rx_bytes"),
+        "tx_bytes": common._read_stat(iface_dir, "tx_bytes"),
+    }
+
+
+def _build_bridge(
+    iface: str, iface_dir: str, alias: str, basics: dict[str, Any], routes: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """Builds a host bridge interface record (e.g. br0) from sysfs bridge attributes."""
+    brif_dir = os.path.join(iface_dir, "brif")
+    members = os.listdir(brif_dir) if os.path.isdir(brif_dir) else []
+    stp_enabled = common._read_file(os.path.join(iface_dir, "bridge/stp_state"), "0").strip() in ("1", "yes", "true")
+    fd_raw = common._read_file(os.path.join(iface_dir, "bridge/forward_delay"), "0").strip()
+    try:
+        fd_val = int(fd_raw)
+        if fd_val > 100:
+            fd_val = fd_val // 100
+    except ValueError:
+        fd_val = 0
+    bridge_ip = next(
+        (
+            f"{r.get('destination')}/{r.get('cidr')}"
+            for r in routes
+            if r.get("iface") == iface and r.get("destination") != "0.0.0.0"
+        ),
+        "",
+    )
+    return {
+        "name": iface,
+        "alias": alias,
+        "interfaces": sorted(members),
+        "stp": stp_enabled,
+        "forward_delay": fd_val,
+        "carrier": basics["carrier"],
+        "is_up": basics["is_up"],
+        "mtu": basics["mtu"],
+        "mac": basics["mac"],
+        "ip_address": bridge_ip,
+        "rx_bytes": common._read_stat(iface_dir, "rx_bytes"),
+        "tx_bytes": common._read_stat(iface_dir, "tx_bytes"),
+    }
+
+
 def get_network_topology() -> dict[str, Any]:
     """
     Expose complete host networking topology, physical NIC carrier states,
@@ -125,229 +301,39 @@ def get_network_topology() -> dict[str, Any]:
     physical_interfaces: list[dict[str, Any]] = []
     bonds: list[dict[str, Any]] = []
     bridges: list[dict[str, Any]] = []
-    all_ifaces = os.listdir(sys_net_dir)
-
     routes = common._parse_routes()
     dns_servers = common._get_dns_servers()
-    saved_cfg = common.load_network_config()
-    saved_aliases = saved_cfg.get("aliases", {})
+    saved_aliases = common.load_network_config().get("aliases", {})
     unraid_descs = common._get_unraid_descriptions()
+    default_gw, primary_iface = _default_route_info(routes)
 
-    # Determine default gateway and primary interface
-    non_shim_defaults = [r for r in routes if r.get("is_default") and not r.get("iface", "").startswith("shim-")]
-    if non_shim_defaults:
-        default_route = sorted(non_shim_defaults, key=lambda x: x.get("metric", 999))[0]
-    else:
-        default_route = next(
-            (r for r in sorted(routes, key=lambda x: x.get("metric", 999)) if r.get("is_default")), None
-        )
-    default_gw = default_route.get("gateway") if default_route else ""
-    primary_iface = default_route.get("iface") if default_route else ""
-
-    for iface in sorted(all_ifaces):
+    for iface in sorted(os.listdir(sys_net_dir)):
         if iface in ("lo", "bonding_masters"):
             continue
-
         iface_dir = os.path.join(sys_net_dir, iface)
         if not os.path.exists(iface_dir):
             continue
-
-        # Check symlink target to distinguish physical from virtual
-        link_target = ""
-        try:
-            link_target = os.readlink(iface_dir)
-        except OSError:
-            pass
-
+        basics = _read_iface_basics(iface_dir)
+        link_target = basics["link_target"]
         is_pci_or_platform = (
             "devices/pci" in link_target or "devices/platform" in link_target
         ) and "devices/virtual" not in link_target
         is_virtual = "devices/virtual" in link_target or iface.startswith(
             ("veth", "br-", "docker", "shim-", "tunl", "wg", "tailscale", "tap", "tun")
         )
-
-        operstate = common._read_file(os.path.join(iface_dir, "operstate"), "unknown").lower()
-        carrier_str = common._read_file(os.path.join(iface_dir, "carrier"), "0")
-        carrier = 1 if carrier_str == "1" else 0
-        is_up = operstate == "up" and carrier == 1
-
-        raw_speed = common._read_file(os.path.join(iface_dir, "speed"), "-1")
-        try:
-            speed_val = int(raw_speed) if raw_speed and raw_speed.lstrip("-").isdigit() else -1
-            if speed_val < 0:
-                speed_val = None
-        except ValueError:
-            speed_val = None
-
-        duplex = common._read_file(os.path.join(iface_dir, "duplex"), "unknown").lower()
-        mtu = int(common._read_file(os.path.join(iface_dir, "mtu"), "1500") or 1500)
-        mac = common._read_file(os.path.join(iface_dir, "address"), "").lower()
-
-        # Master interface (e.g. bond0 or br0)
-        master = None
-        master_link = os.path.join(iface_dir, "master")
-        if os.path.exists(master_link):
-            try:
-                master = os.path.basename(os.readlink(master_link))
-            except OSError:
-                pass
-
         alias = saved_aliases.get(iface) or unraid_descs.get(iface) or ""
-
-        # 1. Check for physical NICs
         if is_pci_or_platform or (not is_virtual and iface.startswith(("eth", "en", "wl"))):
-            # Parse PCI uevent
-            pci_slot = ""
-            driver = ""
-            pci_id = ""
-            uevent_path = os.path.join(iface_dir, "device/uevent")
-            if os.path.isfile(uevent_path):
-                uevent_content = common._read_file(uevent_path)
-                for line in uevent_content.splitlines():
-                    if line.startswith("PCI_SLOT_NAME="):
-                        pci_slot = line.split("=", 1)[1]
-                    elif line.startswith("DRIVER="):
-                        driver = line.split("=", 1)[1]
-                    elif line.startswith("PCI_ID="):
-                        pci_id = line.split("=", 1)[1]
-
-            physical_interfaces.append(
-                {
-                    "name": iface,
-                    "alias": alias,
-                    "state": operstate,
-                    "carrier": carrier,
-                    "is_up": is_up,
-                    "speed_mbps": speed_val if is_up else None,
-                    "speed_human": common._format_speed(speed_val, is_up),
-                    "duplex": duplex,
-                    "mtu": mtu,
-                    "mac": mac,
-                    "master": master,
-                    "pci_slot": pci_slot,
-                    "driver": driver,
-                    "pci_id": pci_id,
-                    "rx_bytes": common._read_stat(iface_dir, "rx_bytes"),
-                    "tx_bytes": common._read_stat(iface_dir, "tx_bytes"),
-                    "rx_packets": common._read_stat(iface_dir, "rx_packets"),
-                    "tx_packets": common._read_stat(iface_dir, "tx_packets"),
-                    "rx_errors": common._read_stat(iface_dir, "rx_errors"),
-                    "tx_errors": common._read_stat(iface_dir, "tx_errors"),
-                    "rx_dropped": common._read_stat(iface_dir, "rx_dropped"),
-                    "tx_dropped": common._read_stat(iface_dir, "tx_dropped"),
-                }
-            )
-
-        # 2. Check for Bonding interfaces
+            physical_interfaces.append(_build_physical_nic(iface, iface_dir, alias, basics))
         elif os.path.isdir(os.path.join(iface_dir, "bonding")):
-            mode = common._read_file(os.path.join(iface_dir, "bonding/mode"), "")
-            slaves = common._read_file(os.path.join(iface_dir, "bonding/slaves"), "").split()
-            active_slave = common._read_file(os.path.join(iface_dir, "bonding/active_slave"), "")
-            xmit_hash_policy = common._read_file(os.path.join(iface_dir, "bonding/xmit_hash_policy"), "")
-            lacp_rate = common._read_file(os.path.join(iface_dir, "bonding/lacp_rate"), "")
-            ad_num_ports = common._read_file(os.path.join(iface_dir, "bonding/ad_num_ports"), "")
-            miimon_str = common._read_file(os.path.join(iface_dir, "bonding/miimon"), "100")
-            try:
-                miimon_val = int(miimon_str) if miimon_str.isdigit() else 100
-            except ValueError:
-                miimon_val = 100
-
-            mode_parts = mode.split()
-            if mode_parts and mode_parts[-1].isdigit():
-                mode_code = mode_parts[-1]
-            elif "802.3ad" in mode.lower():
-                mode_code = "4"
-            elif "balance-alb" in mode.lower():
-                mode_code = "6"
-            elif "balance-rr" in mode.lower():
-                mode_code = "0"
-            elif "balance-xor" in mode.lower():
-                mode_code = "2"
-            else:
-                mode_code = "1"
-
-            mode_info = common.BONDING_MODES.get(mode_code, common.BONDING_MODES["1"])
-
-            bonds.append(
-                {
-                    "name": iface,
-                    "alias": alias,
-                    "mode": mode,
-                    "mode_code": mode_code,
-                    "mode_name": mode_info.get("name", "active-backup"),
-                    "mode_title": mode_info.get("title", "Active-Backup"),
-                    "slaves": slaves,
-                    "active_slave": active_slave,
-                    "xmit_hash_policy": xmit_hash_policy,
-                    "lacp_rate": lacp_rate,
-                    "ad_num_ports": ad_num_ports,
-                    "miimon": miimon_val,
-                    "carrier": carrier,
-                    "is_up": is_up,
-                    "speed_mbps": speed_val if is_up else None,
-                    "speed_human": common._format_speed(speed_val, is_up),
-                    "duplex": duplex,
-                    "mtu": mtu,
-                    "mac": mac,
-                    "master": master,
-                    "rx_bytes": common._read_stat(iface_dir, "rx_bytes"),
-                    "tx_bytes": common._read_stat(iface_dir, "tx_bytes"),
-                }
-            )
-
-        # 3. Check for Host Bridges (e.g. br0)
+            bonds.append(_build_bond(iface, iface_dir, alias, basics))
         elif os.path.isdir(os.path.join(iface_dir, "bridge")) and not iface.startswith(("br-", "docker0")):
-            members = []
-            brif_dir = os.path.join(iface_dir, "brif")
-            if os.path.isdir(brif_dir):
-                members = os.listdir(brif_dir)
+            bridges.append(_build_bridge(iface, iface_dir, alias, basics, routes))
 
-            stp_raw = common._read_file(os.path.join(iface_dir, "bridge/stp_state"), "0").strip()
-            stp_enabled = stp_raw in ("1", "yes", "true")
-            fd_raw = common._read_file(os.path.join(iface_dir, "bridge/forward_delay"), "0").strip()
-            try:
-                fd_val = int(fd_raw)
-                if fd_val > 100:
-                    fd_val = fd_val // 100
-            except ValueError:
-                fd_val = 0
-
-            # Match IP address from routes or state
-            bridge_ip = ""
-            for r in routes:
-                if r.get("iface") == iface and r.get("destination") != "0.0.0.0":
-                    bridge_ip = f"{r.get('destination')}/{r.get('cidr')}"
-                    break
-
-            bridges.append(
-                {
-                    "name": iface,
-                    "alias": alias,
-                    "interfaces": sorted(members),
-                    "stp": stp_enabled,
-                    "forward_delay": fd_val,
-                    "carrier": carrier,
-                    "is_up": is_up,
-                    "mtu": mtu,
-                    "mac": mac,
-                    "ip_address": bridge_ip,
-                    "rx_bytes": common._read_stat(iface_dir, "rx_bytes"),
-                    "tx_bytes": common._read_stat(iface_dir, "tx_bytes"),
-                }
-            )
-
-    # 4. VLAN Sub-Interfaces (802.1Q)
     vlans = vlan_mod.get_vlans()
-
-    # Docker network inspection
     docker_networks = _get_docker_topology()
     total_containers = sum(len(n.get("containers") or []) for n in docker_networks)
-
-    # Calculate max speed across active physical NICs
     active_speeds = [p["speed_mbps"] for p in physical_interfaces if p["is_up"] and p["speed_mbps"]]
     max_speed_mbps = max(active_speeds) if active_speeds else 0
-    max_speed_str = common._format_speed(max_speed_mbps, is_up=bool(max_speed_mbps))
-
     port = primary_iface or ("br0" if bridges else "eth0")
     summary = {
         "primary_ip": read_ip(),
@@ -357,12 +343,11 @@ def get_network_topology() -> dict[str, Any]:
         "ipv6_addresses": common._ipv6_addresses(port),
         "total_physical": len(physical_interfaces),
         "active_physical": sum(1 for p in physical_interfaces if p["is_up"]),
-        "max_speed": max_speed_str,
+        "max_speed": common._format_speed(max_speed_mbps, is_up=bool(max_speed_mbps)),
         "vlan_count": len(vlans),
         "docker_networks_count": len(docker_networks),
         "docker_containers_count": total_containers,
     }
-
     listening_ports = []
     try:
         listening_ports = listening_mod.get_active_listening_ports()

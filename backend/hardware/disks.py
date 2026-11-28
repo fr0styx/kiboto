@@ -1,4 +1,5 @@
 import concurrent.futures
+import contextlib
 import json
 import logging
 import os
@@ -227,17 +228,35 @@ def _note_unreachable(dev_name: str, out: str) -> None:
         logger.warning("[SMART] %s unreachable: %s", dev_name, out.strip()[:200])
 
 
+def _opt_int(val: Any, fallback: int | None = None) -> int | None:
+    """Parses `val` as an int, returning `fallback` when missing or non-numeric."""
+    if val is None:
+        return fallback
+    try:
+        return int(val)
+    except (ValueError, TypeError):
+        return fallback
+
+
+def _parse_ata_temp(attr: dict[str, Any], raw_val: Any) -> int | None:
+    """Extracts a sane Celsius temperature (1..119) from an ATA SMART attribute (194 or 190)."""
+    try:
+        raw_str = attr.get("raw", {}).get("string", "")
+        digits = [int(x) for x in raw_str.split() if x.isdigit()]
+        t_val = digits[0] if digits else (int(raw_val) & 0xFF)
+        return t_val if 0 < t_val < 120 else None
+    except (ValueError, TypeError):
+        return None
+
+
 def _parse_smart_json(doc: dict, is_nvme: bool):
-    temp = None
+    temp: int | None = None
     passed = None
     realloc = pending = offline = crc = timeouts = spin_retries = 0
-    nvme_spare = None
-    nvme_spare_thresh = None
-    nvme_used = None
+    nvme_spare = nvme_spare_thresh = nvme_used = None
     nvme_media_err = 0
-    tbw_tb = None
-    tbr_tb = None
-    power_cycles = None
+    tbw_tb = tbr_tb = None
+    power_cycles: int | None = None
     critical_warning = None
 
     smart_status = doc.get("smart_status", {})
@@ -246,71 +265,35 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
 
     temp_obj = doc.get("temperature", {})
     if isinstance(temp_obj, dict) and "current" in temp_obj:
-        try:
-            temp = int(temp_obj["current"])
-        except (ValueError, TypeError):
-            pass
-
-    power_cycle_obj = doc.get("power_cycle_count")
-    if power_cycle_obj is not None:
-        try:
-            power_cycles = int(power_cycle_obj)
-        except (ValueError, TypeError):
-            pass
+        temp = _opt_int(temp_obj["current"], temp)
+    power_cycles = _opt_int(doc.get("power_cycle_count"), power_cycles)
 
     if is_nvme:
         nvme_log = doc.get("nvme_smart_health_information_log", {})
         if isinstance(nvme_log, dict):
-            if temp is None and "temperature" in nvme_log:
-                try:
-                    temp = int(nvme_log["temperature"])
-                except (ValueError, TypeError):
-                    pass
-            if "available_spare" in nvme_log:
-                try:
-                    nvme_spare = int(nvme_log["available_spare"])
-                except (ValueError, TypeError):
-                    pass
-            if "available_spare_threshold" in nvme_log:
-                try:
-                    nvme_spare_thresh = int(nvme_log["available_spare_threshold"])
-                except (ValueError, TypeError):
-                    pass
-            if "percentage_used" in nvme_log:
-                try:
-                    nvme_used = int(nvme_log["percentage_used"])
-                except (ValueError, TypeError):
-                    pass
-            if "media_errors" in nvme_log:
-                try:
-                    nvme_media_err = int(nvme_log["media_errors"])
-                except (ValueError, TypeError):
-                    pass
+            if temp is None:
+                temp = _opt_int(nvme_log.get("temperature"))
+            nvme_spare = _opt_int(nvme_log.get("available_spare"))
+            nvme_spare_thresh = _opt_int(nvme_log.get("available_spare_threshold"))
+            nvme_used = _opt_int(nvme_log.get("percentage_used"))
+            media_err = _opt_int(nvme_log.get("media_errors"))
+            if media_err is not None:
+                nvme_media_err = media_err
             if "critical_warning" in nvme_log:
                 cw = nvme_log["critical_warning"]
                 critical_warning = hex(cw) if isinstance(cw, int) else str(cw)
-            if power_cycles is None and "power_cycles" in nvme_log:
-                try:
-                    power_cycles = int(nvme_log["power_cycles"])
-                except (ValueError, TypeError):
-                    pass
-            if "data_units_written" in nvme_log:
-                try:
-                    duw = int(nvme_log["data_units_written"])
-                    tbw_tb = round((duw * 512000) / 1e12, 2)
-                except (ValueError, TypeError):
-                    pass
-            if "data_units_read" in nvme_log:
-                try:
-                    dur = int(nvme_log["data_units_read"])
-                    tbr_tb = round((dur * 512000) / 1e12, 2)
-                except (ValueError, TypeError):
-                    pass
+            if power_cycles is None:
+                power_cycles = _opt_int(nvme_log.get("power_cycles"))
+            duw = _opt_int(nvme_log.get("data_units_written"))
+            if duw is not None:
+                tbw_tb = round((duw * 512000) / 1e12, 2)
+            dur = _opt_int(nvme_log.get("data_units_read"))
+            if dur is not None:
+                tbr_tb = round((dur * 512000) / 1e12, 2)
     else:
         ata_table = doc.get("ata_smart_attributes", {}).get("table", [])
         if isinstance(ata_table, list):
-            temp_from_194 = None
-            temp_from_190 = None
+            temp_from_194 = temp_from_190 = None
             for attr in ata_table:
                 if not isinstance(attr, dict):
                     continue
@@ -329,57 +312,26 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
                 elif attr_id == 10:
                     spin_retries = int(raw_val)
                 elif attr_id == 194:
-                    try:
-                        raw_str = attr.get("raw", {}).get("string", "")
-                        digits = [int(x) for x in raw_str.split() if x.isdigit()]
-                        if digits:
-                            t_val = digits[0]
-                        else:
-                            t_val = int(raw_val) & 0xFF
-                        if 0 < t_val < 120:
-                            temp_from_194 = t_val
-                    except (ValueError, TypeError):
-                        pass
+                    temp_from_194 = _parse_ata_temp(attr, raw_val) or temp_from_194
                 elif attr_id == 190:
-                    try:
-                        raw_str = attr.get("raw", {}).get("string", "")
-                        digits = [int(x) for x in raw_str.split() if x.isdigit()]
-                        if digits:
-                            t_val = digits[0]
-                        else:
-                            t_val = int(raw_val) & 0xFF
-                        if 0 < t_val < 120:
-                            temp_from_190 = t_val
-                    except (ValueError, TypeError):
-                        pass
+                    temp_from_190 = _parse_ata_temp(attr, raw_val) or temp_from_190
                 elif attr_id == 12 and power_cycles is None:
-                    try:
-                        power_cycles = int(raw_val)
-                    except (ValueError, TypeError):
-                        pass
+                    power_cycles = _opt_int(raw_val)
                 elif attr_id == 241 and tbw_tb is None:
-                    try:
-                        tbw_tb = round((int(raw_val) * 512) / 1e12, 2)
-                    except (ValueError, TypeError):
-                        pass
+                    val_241 = _opt_int(raw_val)
+                    if val_241 is not None:
+                        tbw_tb = round((val_241 * 512) / 1e12, 2)
                 elif attr_id == 242 and tbr_tb is None:
-                    try:
-                        tbr_tb = round((int(raw_val) * 512) / 1e12, 2)
-                    except (ValueError, TypeError):
-                        pass
+                    val_242 = _opt_int(raw_val)
+                    if val_242 is not None:
+                        tbr_tb = round((val_242 * 512) / 1e12, 2)
             if temp is None:
-                if temp_from_194 is not None:
-                    temp = temp_from_194
-                elif temp_from_190 is not None:
-                    temp = temp_from_190
+                temp = temp_from_194 if temp_from_194 is not None else temp_from_190
 
         # Check for SAS / SCSI enterprise SMART data
-        defect_list = doc.get("scsi_grown_defect_list")
-        if defect_list is not None:
-            try:
-                realloc = int(defect_list)
-            except (ValueError, TypeError):
-                pass
+        sas_realloc = _opt_int(doc.get("scsi_grown_defect_list"))
+        if sas_realloc is not None:
+            realloc = sas_realloc
         # SAS drives only: SATA drives have no error counter log and keep attribute 198
         err_log = doc.get("scsi_error_counter_log")
         if isinstance(err_log, dict) and err_log:
@@ -899,10 +851,8 @@ def read_disk_temps_and_io(allow_sync_poll: bool = False):
                 if len(parts) >= 14:
                     dev = parts[2]
                     curr_io[dev] = int(parts[3]) + int(parts[7])
-                    try:
+                    with contextlib.suppress(ValueError, IndexError):
                         curr_sectors[dev] = (int(parts[5]), int(parts[9]))
-                    except (ValueError, IndexError):
-                        pass
     except Exception as e:
         logger.debug("Silenced exception: %s", e)
 

@@ -3,6 +3,7 @@
 Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
+import contextlib
 import json
 import os
 import stat
@@ -144,10 +145,8 @@ def _handle_browse_logic_unfiltered(path: str, dirs_only: bool, principal: Authe
     if root and real != root:
         parent_dir = os.path.dirname(real)
         parent_mtime = 0.0
-        try:
+        with contextlib.suppress(OSError):
             parent_mtime = os.path.getmtime(parent_dir)
-        except OSError:
-            pass
         out.append(
             {
                 "name": "..",
@@ -280,14 +279,12 @@ def _handle_browse_logic_unfiltered(path: str, dirs_only: bool, principal: Authe
             sz = 0
             mtime = 0.0
             mode = "0755" if is_dir else "0644"
-            try:
+            with contextlib.suppress(OSError):
                 st = os.stat(full, follow_symlinks=False)
                 if not is_dir and not is_symlink:
                     sz = st.st_size
                 mtime = st.st_mtime
                 mode = f"{stat.S_IMODE(st.st_mode):04o}"
-            except OSError:
-                pass
             ext = os.path.splitext(e)[1].lower() if not is_dir else ""
             out.append(
                 {
@@ -455,17 +452,15 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
 
         # Disks under /mnt/disks (Unassigned Devices)
         if os.path.isdir("/mnt/disks"):
-            try:
+            with contextlib.suppress(OSError):
                 for entry in sorted(os.listdir("/mnt/disks")):
                     dp = os.path.join("/mnt/disks", entry)
                     if os.path.isdir(dp) and not entry.startswith("."):
                         res["pools"].append({"name": entry, "path": dp, "available": True})
-            except OSError:
-                pass
 
         # Custom Pools under /mnt (e.g. pool1, pool2, nvme): Unraid's way; Kiboto's own pools are listed above
         if managed is None and os.path.isdir("/mnt"):
-            try:
+            with contextlib.suppress(OSError):
                 known_subdirs = {
                     "user",
                     "storage",
@@ -480,8 +475,6 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
                         p = os.path.join("/mnt", entry)
                         if os.path.isdir(p):
                             res["pools"].append({"name": entry, "path": p, "available": True})
-            except OSError:
-                pass
 
         # 3. Cloud Remotes & Connected Drives
         configured_remotes = {}
@@ -496,7 +489,7 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
 
         remotes_dir = getattr(config, "REMOTES_PATH", "/mnt/remotes")
         if os.path.isdir(remotes_dir):
-            try:
+            with contextlib.suppress(OSError):
                 for entry in sorted(os.listdir(remotes_dir)):
                     if entry.startswith("."):
                         continue
@@ -511,8 +504,6 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
                             "is_mounted": True,
                         }
                     )
-            except OSError:
-                pass
 
         for r_name, r_conf in configured_remotes.items():
             if not any(r["name"] == r_name for r in res["remotes"]):

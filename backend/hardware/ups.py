@@ -139,10 +139,8 @@ def _detect_host_nut_config(custom_dirs: list[str] | None = None) -> dict[str, A
                                         if ":" in u_host:
                                             h_part, p_part = u_host.split(":", 1)
                                             host = h_part
-                                            try:
+                                            with contextlib.suppress(ValueError):
                                                 port = int(p_part)
-                                            except ValueError:
-                                                pass
                                         else:
                                             host = u_host
                                 if len(parts) >= 5:
@@ -319,10 +317,8 @@ def save_ups_config(new_cfg: dict[str, Any]) -> dict[str, Any]:
         "container_shutdown_timeout_sec",
     ):
         if int_key in merged and merged[int_key] is not None:
-            try:
+            with contextlib.suppress(ValueError, TypeError):
                 merged[int_key] = int(merged[int_key])
-            except (ValueError, TypeError):
-                pass
 
     atomic_write_json(UPS_CONFIG_FILE, merged)
     _drop_old_copies()  # nothing older can stand in for this save later
@@ -495,10 +491,8 @@ def _query_nut_socket(
                         if k_clean == "battery.charge":
                             out["BCHARGE"] = v_clean
                         elif k_clean == "battery.runtime":
-                            try:
+                            with contextlib.suppress(ValueError):
                                 out["TIMELEFT"] = str(round(float(v_clean) / 60, 1))
-                            except ValueError:
-                                pass
                         elif k_clean in ("ups.load", "output.load", "output.power.percent", "ups.load.nominal"):
                             out["LOADPCT"] = v_clean
                         elif k_clean in ("input.voltage", "ups.input.voltage"):
@@ -567,10 +561,8 @@ def _query_nut_cli(ups_name: str = "ups") -> dict[str, str]:
                         if k_clean == "battery.charge":
                             out["BCHARGE"] = v_clean
                         elif k_clean == "battery.runtime":
-                            try:
+                            with contextlib.suppress(ValueError):
                                 out["TIMELEFT"] = str(round(float(v_clean) / 60, 1))
-                            except ValueError:
-                                pass
                         elif k_clean in ("ups.load", "output.load", "output.power.percent", "ups.load.nominal"):
                             out["LOADPCT"] = v_clean
                         elif k_clean in ("input.voltage", "ups.input.voltage"):
@@ -935,7 +927,7 @@ def _query_direct_usb(target_device: str | None = None) -> dict[str, Any]:
                                     "PRODUCT_ID": pid,
                                 }
                             except OSError:
-                                pass
+                                ignored("ups.query_direct_usb.open")
 
                     if fd is not None:
                         try:
@@ -1412,215 +1404,138 @@ def _no_reading(cfg: dict[str, Any], ups_mode: str, unreadable: bool) -> dict[st
     }
 
 
-def read_ups_status(force: bool = False, reprobe: bool = False) -> dict[str, Any]:
-    """Reads enriched real-time UPS telemetry across configured protocols. With no UPS set up and
-    none found, it looks again only on the back-off schedule (PERF-19); `reprobe` (the Power pane)
-    looks at the usual 10 s pace, `force` at once."""
-    global _CACHED_UPS, _LAST_UPS_POLL
-    now = time.time()
-    if not force and _CACHED_UPS and (now - _LAST_UPS_POLL) < _UPS_CACHE_TTL:
-        return _CACHED_UPS
-    if (
-        not force
-        and not reprobe
-        and _CACHED_UPS.get("protocol") == "offline"
-        and now < _NOTHING_FOUND["until"]
-        and _usb_devices() == _NOTHING_FOUND["usb"]
-    ):
-        return _CACHED_UPS
+def _disabled_ups_status(cfg: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "available": False,
+        "status": "Disabled",
+        "model": "Disabled in Settings",
+        "battery_charge_pct": None,
+        "time_left_min": None,
+        "load_pct": None,
+        "line_volts": None,
+        "battery_volts": None,
+        "power_watts": None,
+        "protocol": "disabled",
+        "mode": cfg.get("mode", "auto"),
+        "active_policy": cfg.get("shutdown_policy", "runtime_left"),
+    }
 
-    cfg = load_ups_config()
-    if not cfg.get("enabled", True):
-        disabled_obj = {
-            "available": False,
-            "status": "Disabled",
-            "model": "Disabled in Settings",
-            "battery_charge_pct": None,
-            "time_left_min": None,
-            "load_pct": None,
-            "line_volts": None,
-            "battery_volts": None,
-            "power_watts": None,
-            "protocol": "disabled",
-            "mode": cfg.get("mode", "auto"),
-            "active_policy": cfg.get("shutdown_policy", "runtime_left"),
-        }
-        _CACHED_UPS = disabled_obj
-        _LAST_UPS_POLL = now
-        return disabled_obj
 
-    ups_host = cfg.get("host", "127.0.0.1")
-    raw_port = cfg.get("port")
-    try:
-        ups_port = int(raw_port) if raw_port is not None else 3551
-    except (ValueError, TypeError):
-        ups_port = 3551
-    ups_mode = cfg.get("mode", "auto").lower()
-    ups_name = cfg.get("ups_name", "ups")
-    ups_user = cfg.get("username", "")
-    ups_pass = cfg.get("password", "")
+def _permission_ups_status(
+    raw: dict[str, Any], protocol: str | None, cfg: dict[str, Any], ups_mode: str
+) -> dict[str, Any]:
+    return {
+        "available": True,
+        "status": "Permission Required",
+        "model": raw.get("MODEL", "USB UPS"),
+        "battery_charge_pct": None,
+        "time_left_min": None,
+        "load_pct": None,
+        "line_volts": None,
+        "output_volts": None,
+        "output_amps": None,
+        "battery_volts": None,
+        "power_watts": None,
+        "battery_temp_c": None,
+        "line_freq_hz": None,
+        "protocol": protocol or "direct_usb",
+        "mode": ups_mode,
+        "on_battery": False,
+        "permission_error": True,
+        "permission_detail": raw.get("ERROR"),
+        "active_policy": cfg.get("shutdown_policy", "runtime_left"),
+        "failsafe_active": False,
+    }
 
-    protocol = None
-    raw: dict[str, Any] = {}
 
-    # 0. If configured for Direct USB mode (usb_hid)
+def _query_socket_with_gateway(query_fn: Any, ups_host: str, port: int, **kw: Any) -> dict[str, Any]:
+    """Queries a UPS socket on `ups_host`, falling back to the Docker host gateway for localhost."""
+    raw = query_fn(ups_host, port, **kw)
+    if raw or ups_host not in ("127.0.0.1", "localhost"):
+        return raw
+    gw = _get_docker_gateway()
+    return query_fn(gw, port, **kw) if gw and gw != ups_host else {}
+
+
+def _probe_ups_source(
+    ups_mode: str, ups_host: str, ups_port: int, ups_name: str, ups_user: str, ups_pass: str
+) -> tuple[str | None, dict[str, Any]]:
+    """Probes the configured UPS protocol (or auto-probes USB, apcupsd, NUT, and CLIs)."""
     if ups_mode in ("usb_hid", "usb"):
         raw = _query_direct_usb()
+        return (raw.get("PROTOCOL", "direct_usb_hid"), raw) if raw else (None, {})
+
+    if ups_mode in ("nut_client", "nut") or (ups_mode != "auto" and ups_port == 3493):
+        raw = _query_socket_with_gateway(
+            _query_nut_socket,
+            ups_host,
+            ups_port if ups_port > 0 else 3493,
+            ups_name=ups_name,
+            username=ups_user,
+            password=ups_pass,
+        )
         if raw:
-            protocol = raw.get("PROTOCOL", "direct_usb_hid")
+            return "nut_socket", raw
+        raw = _query_nut_cli(ups_name)
+        return ("upsc_cli", raw) if raw else (None, {})
 
-    # 1. NUT chosen, or its port 3493 with a mode other than "auto" (whose default port is apcupsd's)
-    elif ups_mode in ("nut_client", "nut") or (ups_mode != "auto" and ups_port == 3493):
-        target_port = ups_port if ups_port > 0 else 3493
-        raw = _query_nut_socket(ups_host, target_port, ups_name=ups_name, username=ups_user, password=ups_pass)
+    if ups_mode in ("apcupsd_client", "apcupsd") or (ups_mode != "auto" and ups_port == 3551):
+        raw = _query_socket_with_gateway(_query_apcupsd_socket, ups_host, ups_port if ups_port > 0 else 3551)
         if raw:
-            protocol = "nut_socket"
-        elif ups_host in ("127.0.0.1", "localhost"):
-            gw = _get_docker_gateway()
-            if gw and gw != ups_host:
-                raw = _query_nut_socket(gw, target_port, ups_name=ups_name, username=ups_user, password=ups_pass)
-                if raw:
-                    protocol = "nut_socket"
-        if not raw:
-            raw = _query_nut_cli(ups_name)
-            if raw:
-                protocol = "upsc_cli"
+            return "apcupsd_socket", raw
+        raw = _query_apcaccess_cli()
+        return ("apcaccess_cli", raw) if raw else (None, {})
 
-    # 2. If configured for APCUPSD mode or port 3551
-    elif ups_mode in ("apcupsd_client", "apcupsd") or (ups_mode != "auto" and ups_port == 3551):
-        target_port = ups_port if ups_port > 0 else 3551
-        raw = _query_apcupsd_socket(ups_host, target_port)
-        if raw:
-            protocol = "apcupsd_socket"
-        elif ups_host in ("127.0.0.1", "localhost"):
-            gw = _get_docker_gateway()
-            if gw and gw != ups_host:
-                raw = _query_apcupsd_socket(gw, target_port)
-                if raw:
-                    protocol = "apcupsd_socket"
-        if not raw:
-            raw = _query_apcaccess_cli()
-            if raw:
-                protocol = "apcaccess_cli"
+    # Auto mode: direct USB first, then apcupsd, NUT, and CLI fallbacks
+    raw = _query_direct_usb()
+    if raw:
+        return (None if raw.get("PERMISSION_ERROR") else raw.get("PROTOCOL", "direct_usb_hid")), raw
+    raw = _query_socket_with_gateway(_query_apcupsd_socket, ups_host, ups_port if ups_port > 0 else 3551)
+    if raw:
+        return "apcupsd_socket", raw
+    target_nut_port = ups_port if (ups_port > 0 and ups_port != 3551) else 3493
+    raw = _query_socket_with_gateway(_query_nut_socket, ups_host, target_nut_port, ups_name=ups_name)
+    if raw:
+        return "nut_socket", raw
+    raw = _query_apcaccess_cli()
+    if raw:
+        return "apcaccess_cli", raw
+    raw = _query_nut_cli(ups_name)
+    return ("upsc_cli", raw) if raw else (None, {})
 
-    # 3. Default / Auto Mode: Probe direct USB first, then apcupsd, then NUT, then CLI
-    else:
-        raw = _query_direct_usb()
-        if raw and not raw.get("PERMISSION_ERROR"):
-            protocol = raw.get("PROTOCOL", "direct_usb_hid")
 
-        if not raw:
-            target_apc_port = ups_port if ups_port > 0 else 3551
-            raw = _query_apcupsd_socket(ups_host, target_apc_port)
-            if raw:
-                protocol = "apcupsd_socket"
-            elif ups_host in ("127.0.0.1", "localhost"):
-                gw = _get_docker_gateway()
-                if gw and gw != ups_host:
-                    raw = _query_apcupsd_socket(gw, target_apc_port)
-                    if raw:
-                        protocol = "apcupsd_socket"
+def _extract_ups_float(val: Any) -> float | None:
+    if val is None or val == "":
+        return None
+    m = re.search(r"([0-9]+(?:\.[0-9]+)?)", str(val))
+    return float(m.group(1)) if m else None
 
-        if not raw:
-            target_nut_port = ups_port if (ups_port > 0 and ups_port != 3551) else 3493
-            raw = _query_nut_socket(ups_host, target_nut_port, ups_name=ups_name)
-            if raw:
-                protocol = "nut_socket"
-            elif ups_host in ("127.0.0.1", "localhost"):
-                gw = _get_docker_gateway()
-                if gw and gw != ups_host:
-                    raw = _query_nut_socket(gw, target_nut_port, ups_name=ups_name)
-                    if raw:
-                        protocol = "nut_socket"
 
-        if not raw:
-            raw = _query_apcaccess_cli()
-            if raw:
-                protocol = "apcaccess_cli"
-        if not raw:
-            raw = _query_nut_cli(ups_name)
-            if raw:
-                protocol = "upsc_cli"
+def _format_ups_reading(
+    raw: dict[str, Any], protocol: str | None, cfg: dict[str, Any], ups_mode: str
+) -> dict[str, Any]:
+    """Converts a raw UPS key/value dict into the enriched telemetry structure."""
+    charge_pct = _extract_ups_float(raw.get("BCHARGE"))
+    time_left = _extract_ups_float(raw.get("TIMELEFT"))
+    load_pct = _extract_ups_float(raw.get("LOADPCT"))
+    line_v = _extract_ups_float(raw.get("LINEV"))
+    batt_v = _extract_ups_float(raw.get("BATTV"))
+    batt_temp = _extract_ups_float(raw.get("ITEMP"))
+    line_freq = _extract_ups_float(raw.get("LINEFREQ"))
+    out_v = _extract_ups_float(raw.get("OUTV") or raw.get("OUTPUTV") or raw.get("NOMOUTV"))
+    out_curr = _extract_ups_float(raw.get("OUTCURR") or raw.get("OUTPUT_A") or raw.get("BATTCURR"))
+    direct_power = _extract_ups_float(raw.get("REALPOWER") or raw.get("APPARENTPOWER"))
 
-    # what came back without a status is not a reading (SET-08): it was shown as "online, 100 %"
-    unreadable = bool(raw) and not ups_state.is_reading(raw)
-    if unreadable:
-        logger.debug("[UPS] the UPS connection answered without a status: no reading")
-        raw = {}
-
-    if not raw:
-        status_obj = _no_reading(cfg, ups_mode, unreadable)
-        _CACHED_UPS = status_obj
-        _LAST_UPS_POLL = now
-        if _ups_set_up():
-            _NOTHING_FOUND.update(until=0.0, step=0, usb=None)
-        else:
-            step = int(_NOTHING_FOUND["step"])
-            delay = NOTHING_FOUND_BACKOFF_SECS[min(step, len(NOTHING_FOUND_BACKOFF_SECS) - 1)]
-            _NOTHING_FOUND.update(until=now + delay, step=step + 1, usb=_usb_devices())
-        return status_obj
-    _NOTHING_FOUND.update(until=0.0, step=0, usb=None)
-
-    if raw.get("PERMISSION_ERROR"):
-        status_obj = {
-            "available": True,
-            "status": "Permission Required",
-            "model": raw.get("MODEL", "USB UPS"),
-            "battery_charge_pct": None,
-            "time_left_min": None,
-            "load_pct": None,
-            "line_volts": None,
-            "output_volts": None,
-            "output_amps": None,
-            "battery_volts": None,
-            "power_watts": None,
-            "battery_temp_c": None,
-            "line_freq_hz": None,
-            "protocol": protocol or "direct_usb",
-            "mode": ups_mode,
-            "on_battery": False,
-            "permission_error": True,
-            "permission_detail": raw.get("ERROR"),
-            "active_policy": cfg.get("shutdown_policy", "runtime_left"),
-            "failsafe_active": False,
-        }
-        _CACHED_UPS = status_obj
-        _LAST_UPS_POLL = now
-        return status_obj
-
-    def _extract_float(val: Any):
-        if val is None or val == "":
-            return None
-        m = re.search(r"([0-9]+(?:\.[0-9]+)?)", str(val))
-        return float(m.group(1)) if m else None
-
-    charge_pct = _extract_float(raw.get("BCHARGE"))
-    time_left = _extract_float(raw.get("TIMELEFT"))
-    load_pct = _extract_float(raw.get("LOADPCT"))
-    line_v = _extract_float(raw.get("LINEV"))
-    batt_v = _extract_float(raw.get("BATTV"))
-    batt_temp = _extract_float(raw.get("ITEMP"))
-    line_freq = _extract_float(raw.get("LINEFREQ"))
-
-    out_v = _extract_float(raw.get("OUTV") or raw.get("OUTPUTV") or raw.get("NOMOUTV"))
-    out_curr = _extract_float(raw.get("OUTCURR") or raw.get("OUTPUT_A") or raw.get("BATTCURR"))
-    direct_power = _extract_float(raw.get("REALPOWER") or raw.get("APPARENTPOWER"))
-
-    effective_out_v = out_v
-    if effective_out_v is None:
-        effective_out_v = line_v if line_v is not None and line_v > 0 else batt_v
-
-    nom_power = _extract_float(raw.get("NOMPOWER"))
-    model_str = (raw.get("MODEL") or "").lower()
+    effective_out_v = out_v if out_v is not None else (line_v if line_v is not None and line_v > 0 else batt_v)
+    nom_power = _extract_ups_float(raw.get("NOMPOWER"))
     if nom_power is None and cfg.get("nominal_power_watts"):
-        nom_power = _extract_float(cfg.get("nominal_power_watts"))
+        nom_power = _extract_ups_float(cfg.get("nominal_power_watts"))
     if nom_power is None:
-        if "w180" in model_str:
-            nom_power = 180.0
-        elif "w150" in model_str:
-            nom_power = 150.0
-        elif "w120" in model_str:
-            nom_power = 120.0
+        model_str = (raw.get("MODEL") or "").lower()
+        for tag, watts in (("w180", 180.0), ("w150", 150.0), ("w120", 120.0)):
+            if tag in model_str:
+                nom_power = watts
+                break
         # no guess beyond the models above: a made-up 900 W turned the load into invented watts (SET-15, B5)
 
     power_watts = None
@@ -1637,8 +1552,6 @@ def read_ups_status(force: bool = False, reprobe: bool = False) -> dict[str, Any
         load_pct = round(max(0.0, min(150.0, load_pct)), 1)
 
     status_str = str(raw.get("STATUS") or "").strip().upper()
-    is_on_batt = ups_state.power_state(status_str) == ups_state.ON_BATTERY
-
     cable_str = str(raw.get("CABLE", "")).lower()
     driver_str = str(raw.get("DRIVER", "")).lower()
     proto_str = str(protocol or "").lower()
@@ -1651,7 +1564,7 @@ def read_ups_status(force: bool = False, reprobe: bool = False) -> dict[str, Any
         or ups_mode == "usb_hid"
     )
 
-    status_obj = {
+    return {
         "available": True,
         "status": status_str,
         "model": raw.get("MODEL", raw.get("UPSNAME", "Generic UPS")),
@@ -1671,7 +1584,7 @@ def read_ups_status(force: bool = False, reprobe: bool = False) -> dict[str, Any
         "cable": raw.get("CABLE"),
         "driver": raw.get("DRIVER"),
         "mode": ups_mode,
-        "on_battery": is_on_batt,
+        "on_battery": ups_state.power_state(status_str) == ups_state.ON_BATTERY,
         "power_state": ups_state.power_state(status_str),
         "battery_low": ups_state.battery_low(status_str),
         "active_policy": cfg.get("shutdown_policy", "runtime_left"),
@@ -1680,6 +1593,69 @@ def read_ups_status(force: bool = False, reprobe: bool = False) -> dict[str, Any
         "policy_threshold_timer": cfg.get("shutdown_timer_sec", 300),
     }
 
+
+def read_ups_status(force: bool = False, reprobe: bool = False) -> dict[str, Any]:
+    """Reads enriched real-time UPS telemetry across configured protocols. With no UPS set up and
+    none found, it looks again only on the back-off schedule (PERF-19); `reprobe` (the Power pane)
+    looks at the usual 10 s pace, `force` at once."""
+    global _CACHED_UPS, _LAST_UPS_POLL
+    now = time.time()
+    if not force and _CACHED_UPS and (now - _LAST_UPS_POLL) < _UPS_CACHE_TTL:
+        return _CACHED_UPS
+    if (
+        not force
+        and not reprobe
+        and _CACHED_UPS.get("protocol") == "offline"
+        and now < _NOTHING_FOUND["until"]
+        and _usb_devices() == _NOTHING_FOUND["usb"]
+    ):
+        return _CACHED_UPS
+
+    cfg = load_ups_config()
+    if not cfg.get("enabled", True):
+        _CACHED_UPS = _disabled_ups_status(cfg)
+        _LAST_UPS_POLL = now
+        return _CACHED_UPS
+
+    raw_port = cfg.get("port")
+    try:
+        ups_port = int(raw_port) if raw_port is not None else 3551
+    except (ValueError, TypeError):
+        ups_port = 3551
+    ups_mode = cfg.get("mode", "auto").lower()
+    protocol, raw = _probe_ups_source(
+        ups_mode,
+        cfg.get("host", "127.0.0.1"),
+        ups_port,
+        cfg.get("ups_name", "ups"),
+        cfg.get("username", ""),
+        cfg.get("password", ""),
+    )
+
+    # what came back without a status is not a reading (SET-08): it was shown as "online, 100 %"
+    unreadable = bool(raw) and not ups_state.is_reading(raw)
+    if unreadable:
+        logger.debug("[UPS] the UPS connection answered without a status: no reading")
+        raw = {}
+
+    if not raw:
+        status_obj = _no_reading(cfg, ups_mode, unreadable)
+        _CACHED_UPS = status_obj
+        _LAST_UPS_POLL = now
+        if _ups_set_up():
+            _NOTHING_FOUND.update(until=0.0, step=0, usb=None)
+        else:
+            step = int(_NOTHING_FOUND["step"])
+            delay = NOTHING_FOUND_BACKOFF_SECS[min(step, len(NOTHING_FOUND_BACKOFF_SECS) - 1)]
+            _NOTHING_FOUND.update(until=now + delay, step=step + 1, usb=_usb_devices())
+        return status_obj
+
+    _NOTHING_FOUND.update(until=0.0, step=0, usb=None)
+    status_obj = (
+        _permission_ups_status(raw, protocol, cfg, ups_mode)
+        if raw.get("PERMISSION_ERROR")
+        else _format_ups_reading(raw, protocol, cfg, ups_mode)
+    )
     _CACHED_UPS = status_obj
     _LAST_UPS_POLL = now
     return status_obj

@@ -5,6 +5,7 @@ and VM lifecycle orchestration.
 """
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import os
@@ -227,10 +228,8 @@ def _download_iso_worker(task_id: str, catalog_item: dict[str, Any], target_dir:
                 raise ValueError(f"HTTP {resp.status}")
             content_len = resp.headers.get("Content-Length")
             if content_len:
-                try:
+                with contextlib.suppress(ValueError):
                     total_bytes = int(content_len)
-                except ValueError:
-                    pass
             _DOWNLOAD_TASKS[task_id]["total_bytes"] = total_bytes
 
             chunk_size = 1024 * 512
@@ -238,10 +237,8 @@ def _download_iso_worker(task_id: str, catalog_item: dict[str, Any], target_dir:
                 if task_id in _ABORT_DOWNLOAD_TASKS:
                     _ABORT_DOWNLOAD_TASKS.discard(task_id)
                     if os.path.exists(tmp_path):
-                        try:
+                        with contextlib.suppress(OSError):
                             os.remove(tmp_path)
-                        except OSError:
-                            pass
                     _DOWNLOAD_TASKS[task_id].update(
                         {
                             "status": "cancelled",
@@ -277,10 +274,8 @@ def _download_iso_worker(task_id: str, catalog_item: dict[str, Any], target_dir:
         computed_sha256 = hasher.hexdigest()
         if expected_sha256 and computed_sha256.lower() != str(expected_sha256).lower():
             if os.path.exists(tmp_path):
-                try:
+                with contextlib.suppress(OSError):
                     os.remove(tmp_path)
-                except OSError:
-                    pass
             _DOWNLOAD_TASKS[task_id].update(
                 {
                     "status": "checksum_mismatch",
@@ -297,10 +292,8 @@ def _download_iso_worker(task_id: str, catalog_item: dict[str, Any], target_dir:
 
         if os.path.exists(tmp_path):
             os.replace(tmp_path, final_path)
-            try:
+            with contextlib.suppress(OSError):
                 os.chmod(final_path, 0o644)  # QEMU only reads it
-            except OSError:
-                pass
         if catalog_item.get("unpack") == "xz":  # a ready-made disk (Home Assistant OS): unpack it
             _DOWNLOAD_TASKS[task_id]["status"] = "unpacking"
             final_path = vm_store.unpack_xz(final_path)
@@ -322,10 +315,8 @@ def _download_iso_worker(task_id: str, catalog_item: dict[str, Any], target_dir:
     except Exception as e:
         logger.error("[VM-ISO] Download failed for %s: %s", catalog_item["name"], e)
         if os.path.exists(tmp_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            except OSError:
-                pass
         _DOWNLOAD_TASKS[task_id].update(
             {
                 "status": "failed",
@@ -508,10 +499,8 @@ async def upload_iso_file(
                 await asyncio.to_thread(_write_and_hash_chunk, f, flush_bytes, hasher)
     except Exception as e:
         if os.path.exists(tmp_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            except OSError:
-                pass
         raise _vm_failure("The ISO image was not uploaded", e) from e
 
     # ISO 9660 & UDF Magic Byte Verification
@@ -524,10 +513,8 @@ async def upload_iso_file(
         os.replace(tmp_path, out_path)
     except OSError as e:
         if os.path.exists(tmp_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            except OSError:
-                pass
         raise _vm_failure("The uploaded ISO image could not be stored", e) from e
 
     sha256_hash = hasher.hexdigest()
@@ -1358,11 +1345,9 @@ def get_vm_error(vm_id: VmId):
     err_log = os.path.join(vm_dir, "qemu_last_error.log")
     err_text = None
     if os.path.exists(err_log):
-        try:
+        with contextlib.suppress(OSError):
             with open(err_log, encoding="utf-8", errors="replace") as f:
                 err_text = f.read().strip()
-        except OSError:
-            pass
 
     return {
         "vm_id": vm_id,
@@ -1434,10 +1419,8 @@ def get_vm_screenshot(vm_id: VmId):
             img.save(out_buf, format="PNG")
             png_bytes = out_buf.getvalue()
 
-        try:
+        with contextlib.suppress(OSError):
             os.remove(ppm_path)
-        except OSError:
-            pass
         return Response(content=png_bytes, media_type="image/png")
     except Exception:
         return FileResponse(ppm_path, media_type="image/x-portable-pixmap")

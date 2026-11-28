@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import datetime
 import errno
 import glob
@@ -219,10 +220,8 @@ def rescan_media_slots(force_usb_reset: bool = True):
         try:
             if not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
                 os.makedirs("/dev/bus", exist_ok=True)
-                try:
+                with contextlib.suppress(OSError):
                     os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
-                except OSError:
-                    pass
             subprocess.run(["usbreset", "05e3:0764"], capture_output=True, timeout=3.0)
             time.sleep(0.8)
         except Exception as e:
@@ -230,11 +229,9 @@ def rescan_media_slots(force_usb_reset: bool = True):
 
     # Rescan SCSI devices
     for scsi_dev in glob.glob(os.path.join(HOST_SYS, "class/scsi_device/*/device/rescan")):
-        try:
+        with contextlib.suppress(OSError):
             with open(scsi_dev, "w") as f:
                 f.write("1\n")
-        except OSError:
-            pass
 
     time.sleep(0.5)
     slots = read_media_slots()
@@ -505,25 +502,19 @@ async def copy_one_file(src_f: str, dst_f: str, verify_checksum: bool = True) ->
                 await fdst.write(buf)
                 Z_STATE.copy.add("copied", len(buf))
             await fdst.flush()
-            try:
+            with contextlib.suppress(AttributeError, OSError):
                 os.fdatasync(fdst.fileno())
-            except (AttributeError, OSError):
-                pass
-            try:
+            with contextlib.suppress(AttributeError, OSError):
                 if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
                     os.posix_fadvise(fdst.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
-            except (AttributeError, OSError):
-                pass
 
         # read the copy back from the disk, not from the cache
         if verify_checksum:
             hasher_dst = hashlib.sha256()
             async with aiofiles.open(tmp, "rb") as fcheck:
-                try:
+                with contextlib.suppress(AttributeError, OSError):
                     if hasattr(os, "posix_fadvise") and hasattr(os, "POSIX_FADV_DONTNEED"):
                         os.posix_fadvise(fcheck.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
-                except (AttributeError, OSError):
-                    pass
                 while True:
                     cbuf = await fcheck.read(CHUNK)
                     if not cbuf:
@@ -558,7 +549,7 @@ def _slot_source(src_mode: str) -> tuple[str, bool]:
     target_lun = "1" if src_mode == "sd" else "0"
     found_dev = None
     for p in glob.glob(os.path.join(HOST_SYS, "block/sd*")):
-        try:
+        with contextlib.suppress(OSError, ValueError):
             target = os.readlink(p)
             if "usb" in target:
                 if target.split("/")[-3].endswith(f":{target_lun}"):
@@ -567,8 +558,6 @@ def _slot_source(src_mode: str) -> tuple[str, bool]:
                     if size > 0:
                         found_dev = dev
                         break
-        except (OSError, ValueError):
-            pass
 
     if not found_dev:
         raise Exception(f"No media detected in {src_mode.upper()} slot.")
@@ -577,14 +566,12 @@ def _slot_source(src_mode: str) -> tuple[str, bool]:
     if not os.path.exists(os.path.join(HOST_DEV, part_dev)):
         part_dev = found_dev
 
-    try:
+    with contextlib.suppress(OSError, IndexError):
         with open(os.path.join(HOST_PROC, "mounts")) as f:
             for line in f:
                 if f"/{part_dev}" in line or f"/{found_dev}" in line:
                     mounted_path = line.split()[1]
                     break
-    except (OSError, IndexError):
-        pass
 
     if not mounted_path:
         mounted_path = mount_card(os.path.join(HOST_DEV, part_dev))
@@ -844,10 +831,8 @@ async def _do_copy(cfg):
         Z_STATE.copy.update(file=f"Error: {e}")
         add_event("error", "Copy Failed", str(e), event_text("copy_failed", error=str(e)))
         _tell_copy_failed(e)
-        try:
+        with contextlib.suppress(OSError, ValueError):
             send_led_packet(5, 255, 0, 0, 0, 0, 0, speed=10)
-        except (OSError, ValueError):
-            pass
     finally:
         if tmp_mount and mounted_path:
             unmount_card()

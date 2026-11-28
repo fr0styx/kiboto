@@ -6,6 +6,7 @@ Split out of backend/api/vms.py (ARC-01); the API re-exports these names.
 """
 
 import asyncio
+import contextlib
 import functools
 import hashlib
 import json
@@ -95,10 +96,8 @@ def _is_qemu_process_alive(vm_id: str) -> bool:
             pid = 0
         if pid and _pid_is_machine(pid, vm_id):
             return True
-        try:
+        with contextlib.suppress(OSError):
             os.remove(pid_file)
-        except OSError:
-            pass
     return False
 
 
@@ -224,13 +223,11 @@ def _reconcile_vm_states(vms: list[dict[str, Any]]) -> bool:
         vm_dir = os.path.join(pool_places.vms_root(DATA_DIR), vm_id)
         err_log = os.path.join(vm_dir, "qemu_last_error.log")
         if os.path.exists(err_log):
-            try:
+            with contextlib.suppress(OSError):
                 with open(err_log, encoding="utf-8", errors="replace") as f:
                     content = f.read().strip()
                     if content:
                         vm["last_error"] = content
-            except OSError:
-                pass
 
         if current_state in ALIVE_STATES and not is_alive:
             logger.info(
@@ -367,10 +364,8 @@ def _prepare_vtpm(vm_id: str, vm_dir: str, wait_secs: float = 3.0) -> list[str]:
     os.makedirs(tpm_dir, exist_ok=True)
     tpm_sock = os.path.join(tpm_dir, "swtpm.sock")
     if os.path.exists(tpm_sock):
-        try:
+        with contextlib.suppress(OSError):
             os.remove(tpm_sock)
-        except OSError:
-            pass
 
     swtpm_cmd = [
         swtpm_bin,
@@ -504,10 +499,8 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
     qga_path = vm_guest._qga_socket_path(vm_id)
     for s in (sock_path, qmp_path, qga_path):
         if os.path.exists(s):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(s)
-            except OSError:
-                pass
 
     # Network Bridge inspection vs user-mode SLIRP fallback
     bridge_name = target_vm.get("bridge", "br0")
@@ -699,11 +692,9 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
         usb_devices = target_vm.get("usb_passthrough", [])
         if usb_devices:
             if not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
-                try:
+                with contextlib.suppress(OSError):
                     os.makedirs("/dev/bus", exist_ok=True)
                     os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
-                except OSError:
-                    pass
             c.extend(["-device", "qemu-xhci,id=xhci"])
             for idx_u, udev in enumerate(usb_devices):
                 raw_vid = str(udev.get("vendor_id", "")).strip().lower().replace("0x", "")
@@ -773,10 +764,8 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
             f.write(str(proc.pid))
 
         if os.path.exists(err_log_path):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(err_log_path)
-            except OSError:
-                pass
         target_vm["last_error"] = None
 
         t = threading.Thread(target=_drain_stderr, args=(proc, full_log_path, err_log_path, vm_id), daemon=True)
@@ -822,17 +811,13 @@ def _sync_cleanup_qemu_process(vm_id: str, force: bool = False):
 
     if pid and pid != TEST_PID and _pid_is_machine(pid, vm_id):
         sig = signal.SIGKILL if force else signal.SIGTERM
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, sig)
-        except OSError:
-            pass
 
     pid_file = vm_store.vm_file(vm_id, "qemu.pid")
     if os.path.exists(pid_file):
-        try:
+        with contextlib.suppress(OSError):
             os.remove(pid_file)
-        except OSError:
-            pass
 
     _forget_process(vm_id)
 
@@ -846,10 +831,8 @@ def _forget_process(vm_id: str) -> None:
         if not s.startswith("/tmp/") or os.path.dirname(s) != "/tmp":
             continue  # an id is checked long before; a path that leaves /tmp is never a socket of ours
         if os.path.exists(s):
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(s)
-            except OSError:
-                pass
 
 
 def ask_to_shut_down(vm_id: str) -> bool:
