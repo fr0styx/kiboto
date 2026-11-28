@@ -372,7 +372,7 @@ def scan_isos(asleep=_asleep, exts: tuple[str, ...] = (".iso", ".img")) -> list[
 
     for d in iso_dirs_list:
         if os.path.isdir(d) and not asleep(d):
-            try:
+            with contextlib.suppress(OSError):
                 for root, _, files in os.walk(d):
                     for f in files:
                         if f.lower().endswith(exts):
@@ -391,8 +391,6 @@ def scan_isos(asleep=_asleep, exts: tuple[str, ...] = (".iso", ".img")) -> list[
                                             "mtime": stat.st_mtime,
                                         }
                                     )
-            except OSError:
-                pass
 
     return sorted(discovered, key=lambda x: x["name"].lower())
 

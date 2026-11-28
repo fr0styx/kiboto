@@ -2,6 +2,7 @@
 
 Part of backend/hardware/network.py, split out by ARC-5."""
 
+import contextlib
 import os
 import re
 from typing import Any
@@ -55,10 +56,8 @@ def get_bond_config(bond_name: str) -> dict[str, Any]:
     if f"BONDNICS[{idx}]" in unraid_cfg and not slaves:
         slaves = unraid_cfg[f"BONDNICS[{idx}]"].split()
     if f"BONDING_MIIMON[{idx}]" in unraid_cfg:
-        try:
+        with contextlib.suppress(ValueError):
             miimon = int(unraid_cfg[f"BONDING_MIIMON[{idx}]"])
-        except ValueError:
-            pass
 
     # Saved config
     saved_cfg = common.load_network_config()
@@ -141,10 +140,8 @@ def get_bridge_config(br_name: str) -> dict[str, Any]:
     if f"BRSTP[{idx}]" in unraid_cfg:
         stp_enabled = unraid_cfg[f"BRSTP[{idx}]"].lower() == "yes"
     if f"BRFD[{idx}]" in unraid_cfg:
-        try:
+        with contextlib.suppress(ValueError):
             forward_delay = int(unraid_cfg[f"BRFD[{idx}]"])
-        except ValueError:
-            pass
     if f"BRNICS[{idx}]" in unraid_cfg and not members:
         members = unraid_cfg[f"BRNICS[{idx}]"].split()
 

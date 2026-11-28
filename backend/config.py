@@ -1,3 +1,4 @@
+import contextlib
 import json
 import logging
 import os
@@ -455,7 +456,7 @@ def get_server_hostname() -> str:
         "/etc/unraid-ident.cfg",
     )
     for u_path in unraid_paths:
-        try:
+        with contextlib.suppress(OSError):
             if os.path.exists(u_path):
                 with open(u_path, encoding="utf-8", errors="ignore") as f:
                     for line in f:
@@ -466,12 +467,10 @@ def get_server_hostname() -> str:
                                 _cached_server_hostname = parsed
                                 _cached_server_hostname_ts = now
                                 return parsed
-        except OSError:
-            pass
 
     # 3. Host /etc/hostname (/host/etc/hostname or /etc/hostname)
     for h_path in ("/host/etc/hostname", "/etc/hostname"):
-        try:
+        with contextlib.suppress(OSError):
             if os.path.exists(h_path):
                 with open(h_path, encoding="utf-8") as f:
                     content = f.read().strip()
@@ -479,8 +478,6 @@ def get_server_hostname() -> str:
                         _cached_server_hostname = content
                         _cached_server_hostname_ts = now
                         return content
-        except OSError:
-            pass
 
     # 4. Docker daemon via Unix Domain Socket
     sock_path = docker_sock()

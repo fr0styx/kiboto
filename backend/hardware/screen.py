@@ -1,3 +1,4 @@
+import contextlib
 import glob
 import json
 import os
@@ -106,13 +107,11 @@ def get_screen_state():
         "night_brightness": 10,
     }
     if os.path.exists(SCREEN_STATE_FILE):
-        try:
+        with contextlib.suppress(json.JSONDecodeError, OSError):
             with open(SCREEN_STATE_FILE) as f:
                 loaded = json.load(f)
                 if isinstance(loaded, dict):
                     state.update(loaded)
-        except (json.JSONDecodeError, OSError):
-            pass
     state["power"] = _normalize_power(state.get("power", True))
     _cached_screen_state = state
     return dict(state)
@@ -186,12 +185,10 @@ def set_fb_blank(power_on: bool) -> bool:
     success = False
     for p in bases:
         if os.path.exists(p):
-            try:
+            with contextlib.suppress(OSError):
                 with open(p, "w") as f:
                     f.write(val)
                 success = True
-            except OSError:
-                pass
     return success
 
 
@@ -287,11 +284,9 @@ def save_screen_state(updates: dict):
     state.update(clean_updates)
     state["power"] = _normalize_power(state.get("power", True))
     atomic_write_json(SCREEN_STATE_FILE, state)
-    try:
+    with contextlib.suppress(OSError):
         st = os.stat(SCREEN_STATE_FILE)
         _cached_screen_key = (str(SCREEN_STATE_FILE), st.st_mtime_ns, st.st_size)
-    except OSError:
-        pass
     _cached_screen_state = state
     _screen_checked_at = time.monotonic()
     eff_bri = get_effective_brightness()

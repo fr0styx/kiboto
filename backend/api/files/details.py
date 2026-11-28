@@ -3,6 +3,7 @@
 Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
+import contextlib
 import hashlib
 import os
 import stat
@@ -169,12 +170,10 @@ async def fs_folder_size(
             d_count += len(dirs)
             for f in files:
                 f_path = os.path.join(root, f)
-                try:
+                with contextlib.suppress(OSError):
                     if not os.path.islink(f_path):
                         total_sz += os.path.getsize(f_path)
                     f_count += 1
-                except OSError:
-                    pass
             # a walk over millions of files stops and says "at least" (PERF-25)
             if f_count + d_count >= FOLDER_SIZE_MAX_ENTRIES or time.monotonic() > deadline:
                 return total_sz, f_count, d_count, True

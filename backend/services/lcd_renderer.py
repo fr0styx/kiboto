@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import fcntl
 import io
 import mmap
@@ -36,13 +37,11 @@ def discover_fb_bpp() -> int:
     for base in bases:
         bpp_file = os.path.join(base, "bits_per_pixel")
         if os.path.exists(bpp_file):
-            try:
+            with contextlib.suppress(OSError, ValueError):
                 with open(bpp_file) as f:
                     b_val = int(f.read().strip())
                     if b_val in (16, 24, 32):
                         return b_val
-            except (OSError, ValueError):
-                pass
     return default_bpp
 
 

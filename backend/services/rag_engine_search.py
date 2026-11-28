@@ -2,6 +2,7 @@
 
 # pyright: reportAttributeAccessIssue=false
 
+import contextlib
 import json
 import os
 import re
@@ -803,7 +804,7 @@ class RagSearchMixin:
         # chosen folder (AI-23)
         bm25_map: dict[int, float] = {}
         if fts_query:
-            try:
+            with contextlib.suppress(sqlite3.OperationalError):
                 fts_rows = conn.execute(
                     f"""
                     SELECT rag_photos_fts.rowid AS file_id,
@@ -820,8 +821,6 @@ class RagSearchMixin:
                 for r in fts_rows:
                     raw_val = max(0.0, float(r["raw_bm25"] or 0.0))
                     bm25_map[int(r["file_id"])] = raw_val / (raw_val + 4.0)
-            except sqlite3.OperationalError:
-                pass
 
         # meaning (B14): photos whose SigLIP 2 vector stands out for the question, from every photo;
         # the SQL below still decides which of them this person may see
@@ -1084,7 +1083,7 @@ class RagSearchMixin:
         bm25_map: dict[int, float] = {}
         bm25_rank: dict[int, int] = {}
         if fts_query:
-            try:
+            with contextlib.suppress(sqlite3.OperationalError):
                 kw_hits = keyword_top(
                     conn,
                     "rag_chunks_fts",
@@ -1097,14 +1096,12 @@ class RagSearchMixin:
                     raw_val = max(0.0, raw)
                     bm25_map[cid] = raw_val / (raw_val + 5.0)
                     bm25_rank[cid] = rank_idx
-            except sqlite3.OperationalError:
-                pass
         # Chinese, Japanese and Korean text by character pairs, from their own index (AI-13)
         from backend.services import rag_cjk
 
         cjk_query = rag_cjk.match_query(raw_query)
         if cjk_query:
-            try:
+            with contextlib.suppress(sqlite3.OperationalError):
                 for cid, raw in keyword_top(
                     conn, rag_cjk.TABLE, f"-bm25({rag_cjk.TABLE})", cjk_query, scope_sql, scope_params
                 ):
@@ -1112,8 +1109,6 @@ class RagSearchMixin:
                     bm25_map[cid] = max(bm25_map.get(cid, 0.0), raw_val / (raw_val + 5.0))
                 ranked = sorted(bm25_map, key=lambda k: -bm25_map[k])
                 bm25_rank = {cid: i for i, cid in enumerate(ranked, start=1)}
-            except sqlite3.OperationalError:
-                pass  # no CJK index (an SQLite without contentless tables)
 
         fts_chunk_ids = list(bm25_map.keys())
         vec_ids: set[int] | None = None

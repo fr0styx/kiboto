@@ -66,7 +66,7 @@ async def stream_socket_to_websocket(ws: WebSocket, host: str, port: int, timeou
                     writer.write(message["text"].encode("utf-8"))
                     await writer.drain()
         except WebSocketDisconnect:
-            pass
+            return
         except Exception:
             ignored("backend.services.console_proxy.stream_socket_to_websocket.forward_ws_to_tcp")
 
@@ -154,7 +154,7 @@ async def stream_unix_socket_to_websocket(ws: WebSocket, socket_path: str, timeo
                     writer.write(data_bytes)
                     await writer.drain()
         except WebSocketDisconnect:
-            pass
+            return
         except Exception:
             ignored("backend.services.console_proxy.stream_unix_socket_to_websocket.forward_ws_to_sock")
 

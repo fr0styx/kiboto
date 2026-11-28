@@ -5,6 +5,7 @@ plus backup 3-2-1 automated pipelines (snapshots + Rclone offsite sync)
 and background scheduling.
 """
 
+import contextlib
 import errno
 import io
 import json
@@ -119,10 +120,8 @@ def _snapshot_db_bytes(path: str, clear_tables: tuple = ()) -> bytes:
         with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10.0) as src:
             src.backup(mem)
         for table in clear_tables:
-            try:
+            with contextlib.suppress(sqlite3.Error):
                 mem.execute(f"DELETE FROM {table}")
-            except sqlite3.Error:
-                pass
         mem.commit()
         return mem.serialize()
     finally:

@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import os
 import tempfile
 import time
@@ -184,10 +185,8 @@ async def restore_backup(request: Request):
         raise HTTPException(status_code=500, detail=str(e)) from e
     finally:
         if tmp_path:
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(tmp_path)
-            except OSError:
-                pass
 
 
 # -------------------------------------------------------------------------

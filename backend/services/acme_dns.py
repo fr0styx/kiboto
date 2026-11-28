@@ -11,6 +11,7 @@ requests with ES256; one dns-01 authorization; the certificate gets its own P-25
 from __future__ import annotations
 
 import base64
+import contextlib
 import datetime as dt
 import hashlib
 import json
@@ -307,10 +308,8 @@ def issue(now: float | None = None, http3=_http3, http: Http = ddns._http, sleep
         st["last_error"] = str(e) if isinstance(e, RuntimeError) else "The certificate could not be obtained."
     finally:
         if remove:
-            try:
+            with contextlib.suppress(OSError, RuntimeError):
                 remove()
-            except (OSError, RuntimeError):
-                pass
     _save(st)
     return public_state()
 

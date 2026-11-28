@@ -6,6 +6,7 @@ an in-memory counter would never trip. Counters live in DATA_DIR and are
 updated under an exclusive file lock.
 """
 
+import contextlib
 import fcntl
 import json
 import os
@@ -73,17 +74,13 @@ def register_failure(key: str) -> None:
             entry["locked_until"] = now + min(MAX_LOCK_SECS, 2**over * 5)
         return None, True
 
-    try:
+    with contextlib.suppress(OSError):
         _with_store(bump)
-    except OSError:
-        pass
 
 
 def clear(key: str) -> None:
     def drop(data):
         return None, data.pop(key, None) is not None
 
-    try:
+    with contextlib.suppress(OSError):
         _with_store(drop)
-    except OSError:
-        pass

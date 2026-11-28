@@ -174,14 +174,11 @@ def _run_tailscale_cmd(args: list[str], timeout: float = 10.0) -> tuple[int, str
         out = (_as_text(te.stdout) + "\n" + _as_text(te.stderr)).strip()
         return 1, out or "Command timed out"
     except FileNotFoundError:
-        pass
+        if c_info.get("exists"):
+            return 1, "Tailscale container is stopped"
+        return 127, "tailscale CLI or running container not found"
     except Exception as e:
         return 1, str(e)
-
-    if c_info.get("exists"):
-        return 1, "Tailscale container is stopped"
-
-    return 127, "tailscale CLI or running container not found"
 
 
 def detect_local_subnets(fallback: bool = True) -> list[str]:

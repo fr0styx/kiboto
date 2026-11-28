@@ -4,6 +4,7 @@ Provides context-aware validation for outbound HTTP/HTTPS and webhook calls.
 Adheres strictly to AGENTS.md §1.4 Cryptographic Security and Homelab Architecture Invariants.
 """
 
+import contextlib
 import ipaddress
 import socket
 from typing import Union
@@ -20,16 +21,12 @@ CLOUD_METADATA_IPS = {
 def _resolve_host_ips(hostname: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
     """Resolves a hostname to a list of IP address objects."""
     ips = []
-    try:
+    with contextlib.suppress(socket.gaierror, socket.herror, OSError):
         addrinfo = socket.getaddrinfo(hostname, None, proto=socket.IPPROTO_TCP)
         for _family, _, _, _, sockaddr in addrinfo:
             ip_str = sockaddr[0]
-            try:
+            with contextlib.suppress(ValueError):
                 ips.append(ipaddress.ip_address(ip_str))
-            except ValueError:
-                pass
-    except (socket.gaierror, socket.herror, OSError):
-        pass
     return ips
 
 

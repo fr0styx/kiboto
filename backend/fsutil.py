@@ -85,10 +85,8 @@ def atomic_write_json(path: str, data: Any, indent: int | None = None) -> None:
         except OSError:
             _JSON_CACHE.pop(path, None)  # read from the file next time
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_path)
-        except OSError:
-            pass
         raise
 
 

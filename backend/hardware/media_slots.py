@@ -2,6 +2,7 @@
 reader, whether a card is in, its size, and the kernel's polling of the slots. The copy service
 (services.copy_engine) acts on them: auto-import, eject and rescan."""
 
+import contextlib
 import glob
 import os
 import re
@@ -31,7 +32,7 @@ def _ensure_slot_polling(block_path: str, dev: str, is_empty: bool):
     """
     global _LAST_MEDIA_PROBE
     poll_file = os.path.join(block_path, "events_poll_msecs")
-    try:
+    with contextlib.suppress(OSError):
         if os.path.exists(poll_file):
             with open(poll_file, "r+") as f:
                 val = f.read().strip()
@@ -39,8 +40,6 @@ def _ensure_slot_polling(block_path: str, dev: str, is_empty: bool):
                     f.seek(0)
                     f.write("2000\n")
                     f.truncate()
-    except OSError:
-        pass
 
     now = time.time()
     # with the kernel's events heard, its own polling finds a new card: no need to open the slot
@@ -49,11 +48,9 @@ def _ensure_slot_polling(block_path: str, dev: str, is_empty: bool):
         for dev_prefix in ["/host/dev", "/dev"]:
             dev_path = os.path.join(dev_prefix, dev)
             if os.path.exists(dev_path):
-                try:
+                with contextlib.suppress(OSError):
                     fd = os.open(dev_path, os.O_RDONLY | os.O_NONBLOCK)
                     os.close(fd)
-                except OSError:
-                    pass
                 break
 
 
@@ -67,7 +64,7 @@ def probe_media_slot_capacity(dev: str, fallback_sysfs_path: str | None = None) 
     for dev_prefix in ["/host/dev", "/dev"]:
         dev_path = os.path.join(dev_prefix, dev)
         if os.path.exists(dev_path):
-            try:
+            with contextlib.suppress(subprocess.SubprocessError, OSError):
                 res = subprocess.run(
                     ["sg_readcap", dev_path],
                     capture_output=True,
@@ -82,14 +79,10 @@ def probe_media_slot_capacity(dev: str, fallback_sysfs_path: str | None = None) 
                                 return int(m.group(1))
                 # sg_readcap reported Device not ready / Unit not ready -> card is physically removed
                 return 0
-            except (subprocess.SubprocessError, OSError):
-                pass
 
     if fallback_sysfs_path and os.path.exists(fallback_sysfs_path):
-        try:
+        with contextlib.suppress(OSError, ValueError):
             return int(open(fallback_sysfs_path).read().strip()) * 512
-        except (OSError, ValueError):
-            pass
     return 0
 
 

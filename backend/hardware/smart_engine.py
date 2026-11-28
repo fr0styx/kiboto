@@ -4,6 +4,7 @@ Multi-Protocol Hardware Telemetry Provider with Zero-Wake Spindown Safety.
 Supports SATA, PCIe NVMe, SAS enterprise HBAs, and USB mass storage bridges.
 """
 
+import contextlib
 import json
 import os
 import re
@@ -82,17 +83,13 @@ class SmartTelemetryEngine:
                 cw = nvme_log["critical_warning"]
                 metrics["critical_warning"] = hex(cw) if isinstance(cw, int) else str(cw)
             if "data_units_written" in nvme_log:
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     duw = int(nvme_log["data_units_written"])
                     metrics["tbw_tb"] = round((duw * 512000) / 1e12, 2)
-                except (ValueError, TypeError):
-                    pass
             if "data_units_read" in nvme_log:
-                try:
+                with contextlib.suppress(ValueError, TypeError):
                     dur = int(nvme_log["data_units_read"])
                     metrics["tbr_tb"] = round((dur * 512000) / 1e12, 2)
-                except (ValueError, TypeError):
-                    pass
         elif protocol == "scsi":
             # Enterprise SAS SMART Decoding
             defect_list = doc.get("scsi_grown_defect_list")
@@ -145,15 +142,11 @@ class SmartTelemetryEngine:
                 elif aid == 12:
                     metrics["power_cycles"] = int(raw_val)
                 elif aid == 241 and metrics["tbw_tb"] is None:
-                    try:
+                    with contextlib.suppress(ValueError, TypeError):
                         metrics["tbw_tb"] = round((int(raw_val) * 512) / 1e12, 2)
-                    except (ValueError, TypeError):
-                        pass
                 elif aid == 242 and metrics["tbr_tb"] is None:
-                    try:
+                    with contextlib.suppress(ValueError, TypeError):
                         metrics["tbr_tb"] = round((int(raw_val) * 512) / 1e12, 2)
-                    except (ValueError, TypeError):
-                        pass
 
             if temp is None:
                 if temp_from_194 is not None:

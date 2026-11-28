@@ -6,6 +6,7 @@ data and erasing ask for the usual confirmation, and the person is told when som
 downloaded their data (B11, SEC-30); both are written to the security log.
 """
 
+import contextlib
 import json
 import time
 from typing import Any
@@ -53,14 +54,12 @@ def _tell_the_person(user: dict[str, Any], principal: AuthenticatedPrincipal) ->
     from backend.services.notifications import notify_person
 
     when = time.strftime("%Y-%m-%d %H:%M")
-    try:
+    with contextlib.suppress(Exception):
         notify_person(
             user.get("username", ""),
             "Your data was downloaded",
             f"{principal.username} downloaded a copy of your chats, Kib log and search data on {when}.",
         )
-    except Exception:
-        pass  # the security log has it either way
 
 
 @router.get("/users/{user_id}/export")

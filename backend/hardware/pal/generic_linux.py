@@ -2285,10 +2285,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         else:
             code, out, err = self._run_cmd(["btrfs", "subvolume", "delete", target_path])
         if os.path.isfile(meta_path) and code == 0:
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(meta_path)
-            except OSError:
-                pass
 
         # a missing tool (127) deleted nothing: it is an error like any other
         res: dict[str, Any] = {
@@ -2313,10 +2311,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             subvol = snapshot_name.split("_")[0] if "_" in snapshot_name else "restored_" + snapshot_name
 
         dest_dir = os.path.join(root, "@shares")
-        try:
+        with contextlib.suppress(OSError):
             os.makedirs(dest_dir, exist_ok=True)
-        except OSError:
-            pass
         dest_path = child_path(dest_dir, subvol)
 
         archived_path = None

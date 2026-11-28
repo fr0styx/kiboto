@@ -2,6 +2,7 @@
 
 Part of backend/api/fs.py, split out by ARC-5."""
 
+import contextlib
 import os
 from typing import Any
 
@@ -31,11 +32,9 @@ def _contained(path, must_exist=True):
         raise HTTPException(status_code=403, detail="Path is outside the allowed folders.")
     if must_exist and not os.path.exists(real):
         if os.path.basename(real.rstrip("/")) == ".RecycleBin":
-            try:
+            with contextlib.suppress(OSError):
                 os.makedirs(real, exist_ok=True)
                 return real
-            except OSError:
-                pass
         raise HTTPException(status_code=404, detail="Path does not exist.")
     return real
 

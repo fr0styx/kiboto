@@ -4,6 +4,7 @@ Universal userspace cloud integration (S3, B2, Google Drive, OneDrive, SFTP, Web
 """
 
 import configparser
+import contextlib
 import errno
 import json
 import logging
@@ -500,15 +501,13 @@ class RcloneEngine:
             return False
 
         # 1. Check in /proc/mounts
-        try:
+        with contextlib.suppress(OSError):
             if os.path.exists("/proc/mounts"):
                 with open("/proc/mounts") as f:
                     for line in f:
                         parts = line.split()
                         if len(parts) >= 2 and parts[1] == mount_path:
                             return True
-        except OSError:
-            pass
 
         # 2. Check tracked subprocess
         tracked = self._active_mounts.get(name)
@@ -854,10 +853,8 @@ class RcloneEngine:
             }
         finally:
             if tmp_conf and os.path.exists(tmp_conf):
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(tmp_conf)
-                except OSError:
-                    pass
 
     def mount_remote(
         self,
@@ -963,10 +960,8 @@ class RcloneEngine:
             except Exception as e:
                 logger.error(f"[RCLONE] Mount failure for {name}: {e}")
                 # Try to cleanup empty dir
-                try:
+                with contextlib.suppress(OSError):
                     os.rmdir(mount_path)
-                except OSError:
-                    pass
                 raise
 
     def unmount_remote(self, name: str) -> dict[str, Any]:
@@ -1010,10 +1005,8 @@ class RcloneEngine:
 
             # Clean up empty dir if not mounted anymore
             if not self._check_is_mounted(name, mount_path):
-                try:
+                with contextlib.suppress(OSError):
                     os.rmdir(mount_path)
-                except OSError:
-                    pass
                 return {"status": "unmounted", "name": name}
             else:
                 raise RuntimeError(f"Could not unmount {mount_path}; resource may be busy.")

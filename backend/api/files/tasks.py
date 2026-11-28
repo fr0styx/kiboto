@@ -54,7 +54,7 @@ async def fs_transfers_stream(
                 except TimeoutError:
                     yield ": ping\n\n"
         except asyncio.CancelledError:
-            pass
+            return
         finally:
             transfer_manager.unregister_listener(queue)
 

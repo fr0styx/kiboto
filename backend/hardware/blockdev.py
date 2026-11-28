@@ -12,6 +12,7 @@ disks_for_path() returns:
   this as "might be asleep" (fail closed).
 """
 
+import contextlib
 import os
 import re
 import subprocess
@@ -65,7 +66,7 @@ def _unescape(field: str) -> str:
 
 def read_mounts(mountinfo: str = "/proc/self/mountinfo") -> list[dict]:
     mounts = []
-    try:
+    with contextlib.suppress(OSError):
         with open(mountinfo, encoding="utf-8", errors="replace") as f:
             for line in f:
                 left, _, right = line.partition(" - ")
@@ -81,8 +82,6 @@ def read_mounts(mountinfo: str = "/proc/self/mountinfo") -> list[dict]:
                         "source": _unescape(rf[1]),
                     }
                 )
-    except OSError:
-        pass
     return mounts
 
 
@@ -166,7 +165,7 @@ def btrfs_disks(source: str, sysroot: str | None = None) -> list[str] | None:
     sysroot = sysroot or _sys_root()
     part = os.path.basename(source)
     base = os.path.join(sysroot, "fs", "btrfs")
-    try:
+    with contextlib.suppress(OSError):
         for uuid in os.listdir(base):
             devdir = os.path.join(base, uuid, "devices")
             if os.path.isdir(devdir) and part in os.listdir(devdir):
@@ -174,8 +173,6 @@ def btrfs_disks(source: str, sysroot: str | None = None) -> list[str] | None:
                 for d in sorted(os.listdir(devdir)):
                     out += [x for x in physical_disks(d, sysroot) if x not in out]
                 return out
-    except OSError:
-        pass
     disks = physical_disks(part, sysroot)
     return disks or None
 

@@ -13,6 +13,7 @@ that is the system's own merged folder (/mnt/user/<share> over the SSD pool and 
 On Unraid only a share that stays on the SSD pool fits (cache "only"): Unraid's own mover empties a
 "yes" share to the array every night and brings a "prefer" share's files back."""
 
+import contextlib
 import os
 import shutil
 import socket
@@ -544,13 +545,11 @@ def _run_all(names: list[str], now: float) -> None:
 
 def _booted() -> float:
     """When the system started (0 when it cannot be read): while it was off, nobody opened a file."""
-    try:
+    with contextlib.suppress(OSError, ValueError, IndexError):
         with open("/proc/stat", encoding="ascii") as f:
             for line in f:
                 if line.startswith("btime "):
                     return float(line.split()[1])
-    except (OSError, ValueError, IndexError):
-        pass
     return 0.0
 
 

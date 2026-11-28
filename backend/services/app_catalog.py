@@ -1,4 +1,5 @@
 import base64
+import contextlib
 import json
 import os
 import re
@@ -428,10 +429,8 @@ def delete_catalog_source(source_id: str) -> bool:
     save_catalog_sources(filtered)
     cache_file = os.path.join(CATALOG_CACHE_DIR, f"{source_id}.json")
     if os.path.exists(cache_file):
-        try:
+        with contextlib.suppress(OSError):
             os.remove(cache_file)
-        except OSError:
-            pass
     return True
 
 

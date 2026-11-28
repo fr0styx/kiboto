@@ -2,6 +2,7 @@
 
 Part of the storage abstraction layer (backend/hardware/pal); split out of pal_storage.py (ARC-5)."""
 
+import contextlib
 import json
 import os
 import re
@@ -577,10 +578,8 @@ class StoragePlatformAdapter(ABC):
                             result[current_md]["sync_action"] = action
                             pct_match = re.search(r"=\s*([0-9.]+)%", line_str)
                             if pct_match:
-                                try:
+                                with contextlib.suppress(ValueError):
                                     result[current_md]["progress_pct"] = float(pct_match.group(1))
-                                except ValueError:
-                                    pass
 
             for md_dev, info in result.items():
                 if info.get("size_bytes", 0) == 0:

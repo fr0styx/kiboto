@@ -16,6 +16,7 @@ installs that is the home router, and anything listening there would receive
 the conversation.
 """
 
+import contextlib
 import ipaddress
 import os
 import socket
@@ -36,14 +37,12 @@ _DOCKER_BRIDGES = ipaddress.ip_network("172.16.0.0/12")
 
 
 def _default_gateway() -> str | None:
-    try:
+    with contextlib.suppress(OSError, ValueError):
         with open("/proc/net/route") as f:
             for line in f:
                 fields = line.strip().split()
                 if len(fields) >= 3 and fields[1] == "00000000":
                     return socket.inet_ntoa(struct.pack("<L", int(fields[2], 16)))
-    except (OSError, ValueError):
-        pass
     return None
 
 
@@ -83,11 +82,9 @@ def candidate_hosts(host_ip: str | None = None) -> list[str]:
             add(name)
     add(host_ip)
     gw = _default_gateway()
-    try:
+    with contextlib.suppress(ValueError):
         if gw and ipaddress.ip_address(gw) in _DOCKER_BRIDGES:
             add(gw)  # a Docker bridge gateway is the host itself
-    except ValueError:
-        pass
     add("172.17.0.1")
     add("127.0.0.1")
     return hosts

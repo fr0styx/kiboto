@@ -8,6 +8,7 @@ Handles:
 100% Hardware & OS agnostic.
 """
 
+import contextlib
 import io
 import json
 import os
@@ -654,19 +655,15 @@ def restore_app_backup(
 
     with tarfile.open(filepath, "r:gz") as tar:
         # Extract and parse manifest
-        try:
+        with contextlib.suppress(KeyError):
             manifest_file = tar.extractfile("manifest.json")
             if manifest_file:
                 manifest = json.loads(manifest_file.read().decode("utf-8"))
-        except KeyError:
-            pass
 
-        try:
+        with contextlib.suppress(KeyError):
             compose_file = tar.extractfile("docker-compose.yml")
             if compose_file:
                 compose_yaml = compose_file.read().decode("utf-8")
-        except KeyError:
-            pass
 
         if not manifest:
             raise ValueError("Corrupt backup archive: Missing manifest.json.")

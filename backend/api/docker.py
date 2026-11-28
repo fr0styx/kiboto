@@ -300,7 +300,7 @@ async def stream_docker_container_logs(
 
             yield "event: done\ndata: {}\n\n"
         except asyncio.CancelledError:
-            pass
+            return
         except Exception as e:
             logger.error(f"[Docker Stream] Log stream error for {container_id}: {e}")
             yield f"event: error\ndata: {json.dumps({'error': str(e)})}\n\n"

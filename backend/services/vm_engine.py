@@ -104,7 +104,7 @@ class PersistentQmpClient:
                 if fut is not None and not fut.done():
                     fut.set_result(msg)  # same shape as before: {"return": ...} or {"error": ...}
         except (ConnectionError, OSError, ValueError, asyncio.IncompleteReadError):
-            pass
+            return
         except asyncio.CancelledError:
             raise
         finally:

@@ -9,6 +9,7 @@ forgets the id, so a later opt-in cannot be linked to the earlier one.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -49,13 +50,11 @@ def _state_path() -> str:
 
 def load_state() -> dict[str, Any]:
     state = {"enabled": False, "install_id": "", "last_sent": 0.0}
-    try:
+    with contextlib.suppress(OSError, ValueError):
         with open(_state_path(), encoding="utf-8") as fh:
             saved = json.load(fh)
         if isinstance(saved, dict):
             state.update({k: saved[k] for k in state if k in saved})
-    except (OSError, ValueError):
-        pass
     return state
 
 

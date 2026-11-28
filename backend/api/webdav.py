@@ -5,6 +5,7 @@ Provides WebDAV daemon controls, modern WebDAV Portal UI, and transparent HTTP p
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import hmac
 import logging
@@ -405,10 +406,8 @@ async def webdav_proxy_subpath(request: Request, path: str):
         home = user_info.get("home_directory")
         if not home or not os.path.exists(home):
             home = os.path.join(base_pool, "homes", user_info["username"].lower())
-        try:
+        with contextlib.suppress(OSError):
             os.makedirs(home, exist_ok=True)
-        except OSError:
-            pass
         root_path = os.path.abspath(home)
 
     clean_path = urllib.parse.unquote(path).strip("/")

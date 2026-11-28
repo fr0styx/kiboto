@@ -10,6 +10,7 @@ failures, are refused.
 Mounts isolated home directories or designated shares for standard users, and full pool for admins.
 """
 
+import contextlib
 import hmac
 import json
 import os
@@ -138,19 +139,15 @@ def main():
                                 for entry in os.listdir(user_chroot):
                                     link_p = os.path.join(user_chroot, entry)
                                     if os.path.islink(link_p) or os.path.isfile(link_p):
-                                        try:
+                                        with contextlib.suppress(OSError):
                                             os.unlink(link_p)
-                                        except OSError:
-                                            pass
                                 for s in shares:
                                     target_s = s if os.path.isabs(s) else os.path.join(pool_path, s)
                                     share_name = os.path.basename(s.rstrip("/\\"))
                                     if os.path.exists(target_s):
                                         link_target = os.path.join(user_chroot, share_name)
-                                        try:
+                                        with contextlib.suppress(OSError):
                                             os.symlink(target_s, link_target)
-                                        except OSError:
-                                            pass
                                 target_root = user_chroot
                             else:
                                 target_root = os.path.join(pool_path, "homes", username.lower())
@@ -193,10 +190,8 @@ def main():
 
     # 4. Resolve root path safely: never the data folder or a folder holding it (SEC-20)
     root = target_root or pool_path
-    try:
+    with contextlib.suppress(OSError):
         os.makedirs(root, exist_ok=True)
-    except OSError:
-        pass
     if not os.path.exists(root):
         root = pool_path
     chroot_base = os.path.join(tempfile.gettempdir(), "kiboto-sftp-chroot")

@@ -5,6 +5,7 @@ Modular Backend Architecture
 
 import asyncio
 import atexit
+import contextlib
 import glob
 import json
 import os
@@ -906,10 +907,8 @@ async def csp_report(request: Request):
     body = await request.body()
     if len(body) > 16384:
         return Response(status_code=413)
-    try:
+    with contextlib.suppress(ValueError):
         record_report(json.loads(body or b"{}"))
-    except ValueError:
-        pass
     return Response(status_code=204)
 
 

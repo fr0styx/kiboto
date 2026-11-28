@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import hmac
 import json
@@ -76,10 +77,8 @@ def save_tokens(tokens: dict) -> None:
         atomic_write_json(TOKENS_FILE, tokens)
         _TOKENS_CACHE = dict(tokens)
         if os.path.exists(TOKENS_FILE):
-            try:
+            with contextlib.suppress(OSError):
                 _tokens_file_mtime_ns = file_stamp(TOKENS_FILE)
-            except OSError:
-                pass
 
 
 def revoke_token(token_id_or_raw: str) -> bool:

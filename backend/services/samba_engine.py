@@ -6,6 +6,7 @@ Features Apple vfs_fruit extensions for native macOS Finder & Time Machine suppo
 """
 
 import configparser
+import contextlib
 import json
 import os
 import re
@@ -423,11 +424,9 @@ class SambaEngine:
     def __init__(self):
         os.makedirs(SAMBA_DIR, exist_ok=True)
         private_dir = os.path.join(SAMBA_DIR, "private")
-        try:
+        with contextlib.suppress(OSError):
             os.makedirs(private_dir, mode=0o700, exist_ok=True)
             os.chmod(private_dir, 0o700)
-        except OSError:
-            pass
         self._shares: dict[str, SambaShareConfig] = {}
         self._load_shares()
         self.sync_sidecar_policy()
@@ -778,13 +777,11 @@ class SambaEngine:
                 changed = None
             return samba_host.reload(changed, _host_numbers())
         # 1. Try smbcontrol if available in container/host
-        try:
+        with contextlib.suppress(FileNotFoundError, subprocess.SubprocessError):
             res = subprocess.run(["smbcontrol", "all", "reload-config"], capture_output=True, timeout=2)
             if res.returncode == 0:
                 logger.info("[SambaEngine] smbcontrol reload-config succeeded")
                 return True
-        except (FileNotFoundError, subprocess.SubprocessError):
-            pass
 
         # 2. The sidecar container: its settings reloaded in place where that is enough, else a restart
         changed, self._changed, self._pending = getattr(self, "_changed", None), None, False
@@ -860,7 +857,7 @@ class SambaEngine:
             person_env = [f"KB_UIDS={username.lower()}:{smb_accounts.uid_of(username)}"]
 
         # 1. Try local execution if smbpasswd exists on the system
-        try:
+        with contextlib.suppress(FileNotFoundError, subprocess.SubprocessError):
             if delete:
                 res = subprocess.run(["smbpasswd", "-x", username], capture_output=True, timeout=3)
                 if res.returncode == 0:
@@ -879,8 +876,6 @@ class SambaEngine:
                 if p.returncode == 0:
                     logger.info("[SambaEngine] Synchronized user '%s' into passdb.", username)
                     return True
-        except (FileNotFoundError, subprocess.SubprocessError):
-            pass
 
         # 2. Try docker exec into the Samba sidecar
         if sidecar_info.get("detected") and os.path.exists(docker_sock):

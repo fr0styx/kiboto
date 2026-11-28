@@ -3,6 +3,7 @@
 Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
+import contextlib
 import os
 import time
 
@@ -97,7 +98,7 @@ def _walk(root: str, query: str, recursive: bool, principal, budget: list[int]) 
                         continue
                     is_dir = entry.is_dir(follow_symlinks=False)
                     if query in entry.name.lower():
-                        try:
+                        with contextlib.suppress(OSError):
                             st = entry.stat(follow_symlinks=False)
                             matched.append(
                                 {
@@ -108,8 +109,6 @@ def _walk(root: str, query: str, recursive: bool, principal, budget: list[int]) 
                                     "mtime": st.st_mtime,
                                 }
                             )
-                        except OSError:
-                            pass
                     if recursive and is_dir and depth < 8 and not entry.is_symlink():
                         queue.append((entry.path, depth + 1))
         except OSError:

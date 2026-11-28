@@ -4,6 +4,7 @@
     python3 sftp_front.py <port> <cache dir>
 
 Starts rclone's SFTP server on a loopback port and answers on <port> itself: a connection
+import contextlib
 from a blocked address is closed before it reaches rclone, everything else is passed on
 byte for byte. The SFTP sidecar runs this as its command, and so does the fallback process
 inside the app; it ends when rclone ends, and stops rclone when it is stopped.
@@ -17,6 +18,7 @@ once, nobody is counted.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import signal
@@ -134,16 +136,13 @@ def _peer_ip(writer: asyncio.StreamWriter) -> str:
 
 async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
     try:
-        while data := await reader.read(CHUNK):
-            writer.write(data)
-            await writer.drain()
-    except (ConnectionError, OSError):
-        pass
+        with contextlib.suppress(ConnectionError, OSError):
+            while data := await reader.read(CHUNK):
+                writer.write(data)
+                await writer.drain()
     finally:
-        try:
+        with contextlib.suppress(ConnectionError, OSError):
             writer.close()
-        except (ConnectionError, OSError):
-            pass
 
 
 async def serve(

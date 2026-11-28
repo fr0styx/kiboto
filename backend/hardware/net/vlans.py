@@ -2,6 +2,7 @@
 
 Part of backend/hardware/network.py, split out by ARC-5."""
 
+import contextlib
 import os
 import re
 from typing import Any
@@ -33,10 +34,8 @@ def _parse_proc_net_vlan() -> dict[str, dict[str, Any]]:
                         parts = [p.strip() for p in line.split("|")]
                         if len(parts) >= 3:
                             vname, vid, parent = parts[0], parts[1], parts[2]
-                            try:
+                            with contextlib.suppress(ValueError):
                                 vlan_map[vname] = {"vlan_id": int(vid), "parent": parent}
-                            except ValueError:
-                                pass
         except Exception as e:
             logger.debug(f"Error parsing /proc/net/vlan/config: {e}")
     return vlan_map
@@ -88,13 +87,11 @@ def get_vlans() -> list[dict[str, Any]]:
 
                 # 4. Match parent from lower_* symlink only if already confirmed as VLAN
                 if is_vlan and not parent:
-                    try:
+                    with contextlib.suppress(OSError):
                         for entry in os.listdir(iface_dir):
                             if entry.startswith("lower_"):
                                 parent = entry[6:]
                                 break
-                    except OSError:
-                        pass
 
                 if is_vlan and 1 <= vlan_id <= 4094:
                     discovered_names.add(iface)

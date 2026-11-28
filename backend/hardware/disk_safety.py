@@ -7,6 +7,7 @@ container), not used as swap, not part of an md/LVM/dm device or an imported ZFS
 user explicitly agreed to erase it, carries no partition table or filesystem.
 """
 
+import contextlib
 import os
 import stat
 import subprocess
@@ -50,10 +51,8 @@ def _holders(name: str) -> list[str]:
         return found
     for sub in [""] + _partitions(name):
         h = os.path.join(sb, sub, "holders") if sub else os.path.join(sb, "holders")
-        try:
+        with contextlib.suppress(OSError):
             found += os.listdir(h)
-        except OSError:
-            pass
     return found
 
 

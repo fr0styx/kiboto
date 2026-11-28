@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 import os
 from typing import Any
@@ -103,11 +104,9 @@ async def stats_stream(request: Request, principal: AuthenticatedPrincipal = Dep
             detail="Maximum concurrent SSE telemetry connections reached. Try again later.",
         )
 
-    try:
+    with contextlib.suppress(RuntimeError):
         loop = asyncio.get_running_loop()
         broadcaster.set_loop(loop)
-    except RuntimeError:
-        pass
 
     initial = Z_STATE.cached_stats
     if not initial:

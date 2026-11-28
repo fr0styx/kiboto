@@ -17,6 +17,7 @@ Model Server, installed from the app catalog and set up for Kiboto.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -105,14 +106,12 @@ def box(proc: str | None = None, dev: str = "/dev") -> dict[str, Any]:
     from backend.config import HOST_PROC
 
     ram_kb = 0
-    try:
+    with contextlib.suppress(OSError, ValueError):
         with open(os.path.join(proc or HOST_PROC, "meminfo")) as f:
             for line in f:
                 if line.startswith("MemTotal:"):
                     ram_kb = int(line.split()[1])
                     break
-    except (OSError, ValueError):
-        pass
     try:
         gpu = any(n.startswith("renderD") for n in os.listdir(os.path.join(dev, "dri")))
     except OSError:

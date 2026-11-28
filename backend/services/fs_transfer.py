@@ -6,6 +6,7 @@ and cross-filesystem EXDEV (Invalid cross-device link) boundary fallbacks.
 
 import asyncio
 import collections
+import contextlib
 import errno
 import os
 import re
@@ -365,15 +366,12 @@ def merge_directory_tree(
         if action == "move":
             # Same filesystem: one rename moves the whole folder
             totals = tree_totals(src_dir) if progress is not None else (0, 0)
-            try:
+            with contextlib.suppress(OSError):
                 os.rename(src_dir, dst_dir)
                 stats["transferred"] += 1
                 prog.current(src_dir)
                 prog.done_totals(*totals)
                 return stats
-            except OSError:
-                # Cross-device move or FUSE/rclone remote: continue with recursive leaf transfer
-                pass
         owned.make_dirs(dst_dir)
     else:
         stats["merged_dirs"] += 1
@@ -588,10 +586,8 @@ def execute_transfer(
     into a folder already there, or a file kept under another name, is not listed.
     """
     collision_policy = CollisionPolicy(policy.lower())
-    try:
+    with contextlib.suppress(OSError):
         owned.make_dirs(destination_dir)
-    except OSError:
-        pass
 
     summary: dict[str, Any] = {
         "transferred": 0,
@@ -1326,19 +1322,15 @@ class TransferTaskManager:
         except InterruptedError:
             task.status = TransferTaskStatus.CANCELLED
             if os.path.exists(out_path):
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(out_path)
-                except OSError:
-                    pass
         except Exception as e:
             logger.error(f"[TransferManager] Archive create error: {e}")
             task.status = TransferTaskStatus.FAILED
             task.error = str(e)
             if os.path.exists(out_path):
-                try:
+                with contextlib.suppress(OSError):
                     os.unlink(out_path)
-                except OSError:
-                    pass
         finally:
             task.completed_at = time.time()
             self._notify_update(task)

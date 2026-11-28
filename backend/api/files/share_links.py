@@ -3,6 +3,7 @@
 Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
+import contextlib
 import mimetypes
 import os
 import secrets
@@ -576,10 +577,8 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
     if info:
         size = 0
         if not is_dir:
-            try:
+            with contextlib.suppress(OSError):
                 size = os.path.getsize(real_target)
-            except OSError:
-                pass
         return {
             "token": token,
             "filename": item.get("filename", os.path.basename(real_target)),

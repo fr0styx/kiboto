@@ -181,7 +181,7 @@ async def stream_container_terminal(
                     await writer.drain()
 
         except WebSocketDisconnect:
-            pass
+            return
         except (asyncio.CancelledError, Exception):
             ignored("backend.services.docker_terminal.stream_container_terminal.forward_ws_to_docker")
 

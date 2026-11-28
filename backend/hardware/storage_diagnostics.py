@@ -9,6 +9,7 @@ Never wake sleeping hard drives. Only read cached SMART telemetry, query persist
 WAL history, or execute smartctl with '-n standby' and exit code 2 handling.
 """
 
+import contextlib
 import glob
 import os
 import shutil
@@ -78,7 +79,7 @@ def get_mounts_audit() -> list[dict[str, Any]]:
 
                 # Get disk usage if accessible
                 usage_info = None
-                try:
+                with contextlib.suppress(PermissionError, OSError):
                     usage = shutil.disk_usage(target)
                     usage_info = {
                         "total_bytes": usage.total,
@@ -86,8 +87,6 @@ def get_mounts_audit() -> list[dict[str, Any]]:
                         "free_bytes": usage.free,
                         "used_percent": round((usage.used / usage.total * 100), 1) if usage.total > 0 else 0,
                     }
-                except (PermissionError, OSError):
-                    pass
 
                 mounts.append(
                     {

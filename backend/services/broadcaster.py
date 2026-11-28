@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 from typing import Any
 
@@ -47,10 +48,8 @@ class StatsBroadcaster:
         for q in list(self._subscribers):
             try:
                 if q.full():
-                    try:
+                    with contextlib.suppress(asyncio.QueueEmpty):
                         q.get_nowait()
-                    except asyncio.QueueEmpty:
-                        pass
                 q.put_nowait(None)
             except Exception:
                 ignored("backend.services.broadcaster.StatsBroadcaster.shutdown")
@@ -111,10 +110,8 @@ class StatsBroadcaster:
             return
 
         if self._loop and self._loop.is_running():
-            try:
+            with contextlib.suppress(RuntimeError):
                 self._loop.call_soon_threadsafe(self._deliver, payload)
-            except RuntimeError:
-                pass
         else:
             # Fallback if running synchronously or loop not yet set
             self._latest_payload = payload
