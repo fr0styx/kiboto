@@ -808,6 +808,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
         ${pool.parity_protected ? '<span class="topo-parity-badge" title="' + t('ui.protected_against_disk_failure', 'Protected against disk failure') + '">' + ico('🛡️') + ' ' + t('chassis.parity_protected', 'Parity protected') + '</span>' : ''}
         <span class="topo-status-pill ${statusClass}">${escapeHtml(statusLabel)}</span>
         ${pool.read_only ? `<span class="topo-status-pill status-syncing">${escapeHtml(t('chassis.pool_read_only', 'Read-only'))}</span>` : ''}
+        ${encryptionBadgeHtml(pool)}
       </div>
     </div>
 
@@ -833,6 +834,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${!isObserver ? `<button class="btn-pool-rename btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${escapeHtml(pool.name)}" title="${t('ui.rename_storage_pool', 'Rename storage pool')}" data-i18n-title="ui.rename_storage_pool">${ico('✏️')} ${t('chassis.rename', 'Rename')}</button>` : ''}
       ${pool.read_only ? `<button class="btn-pool-writable btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}">${escapeHtml(t('chassis.allow_changes', 'Allow changes'))}</button>` : ''}
       ${(!isObserver || pool.fs_type === 'zfs') && pool.id !== 'unraid_array' && pool.id !== 'default_pool' ? `<button class="btn-pool-export btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" style="background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.3); color: var(--kb-text-warn);" title="${t('ui.safely_flush_dirty_cache_and', 'Safely flush dirty cache and detach pool')}" data-i18n-title="ui.safely_flush_dirty_cache_and">${ico('⏏️')} ${t('chassis.eject', 'Safely eject')}</button>` : ''}
+      ${encryptionButtonHtml(pool, isObserver)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
       ${eraseButtonHtml(pool)}
@@ -902,6 +904,34 @@ function bindTopologyTreeEvents(tree, container) {
       const { openDriveReplace } = await import('./drive-replace.js');
       openDriveReplace(replaceBtn.dataset.poolId, replaceBtn.dataset.poolName, () =>
         fetchAndRenderStorageTopology(container)
+      );
+      return;
+    }
+
+    const unlockBtn = e.target.closest('.btn-pool-unlock');
+    if (unlockBtn) {
+      e.stopPropagation();
+      const { openUnlockPoolDialog } = await import('./pool-encryption.js');
+      openUnlockPoolDialog(
+        unlockBtn.dataset.poolId,
+        unlockBtn.dataset.poolName,
+        { autoUnlock: unlockBtn.dataset.autoUnlock === '1' },
+        () => fetchAndRenderStorageTopology(container)
+      );
+      return;
+    }
+
+    const encBtn = e.target.closest('.btn-pool-encryption');
+    if (encBtn) {
+      e.stopPropagation();
+      const { openPoolEncryptionDialog } = await import('./pool-encryption.js');
+      openPoolEncryptionDialog(
+        {
+          id: encBtn.dataset.poolId,
+          name: encBtn.dataset.poolName,
+          auto_unlock: encBtn.dataset.autoUnlock === '1',
+        },
+        () => fetchAndRenderStorageTopology(container)
       );
       return;
     }
@@ -3334,7 +3364,18 @@ export async function openCreateStoragePoolModal(onSuccess) {
 
   const fsSelect = document.getElementById('create-pool-fs');
   const profileSelect = document.getElementById('create-pool-profile');
+  const encBox = document.getElementById('create-pool-encryption-box');
+  const encCheck = /** @type {HTMLInputElement | null} */ (document.getElementById('create-pool-encrypt'));
+  const autoCheck = /** @type {HTMLInputElement | null} */ (document.getElementById('create-pool-auto-unlock'));
+  const syncEncControls = () => {
+    const isZfs = (fsSelect?.value || 'btrfs') === 'zfs';
+    if (encBox) encBox.hidden = !isZfs;
+    if (!isZfs && encCheck) encCheck.checked = false;
+    if (autoCheck) autoCheck.disabled = !(isZfs && encCheck?.checked);
+  };
+  if (encCheck) encCheck.onchange = syncEncControls;
   const updateProfiles = () => {
+    syncEncControls();
     if (!profileSelect) return;
     const fs = fsSelect?.value || 'btrfs';
     if (fs === 'zfs') {
@@ -3460,6 +3501,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
         submitBtn.textContent = t('ui.provisioning', 'Provisioning…');
       }
 
+      const encrypt = fsType === 'zfs' && Boolean(encCheck?.checked);
       const body = {
         name,
         fs_type: fsType,
@@ -3468,10 +3510,12 @@ export async function openCreateStoragePoolModal(onSuccess) {
         mountpoint,
         confirm_name: typed,
         current_password: password,
+        ...(encrypt ? { encrypt: true, auto_unlock: Boolean(autoCheck ? autoCheck.checked : true) } : {}),
       };
       try {
+        let created;
         try {
-          await api.post('/api/storage/pools', body, { confirmed: true });
+          created = await api.post('/api/storage/pools', body, { confirmed: true });
         } catch (err) {
           if (err && err.error === 'disks_not_safe' && err.body && err.body.erasable) {
             const erase = await new Promise((resolve) => {
@@ -3483,7 +3527,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
               );
             });
             if (!erase) throw err;
-            await api.post('/api/storage/pools', { ...body, erase_existing_data: true }, { confirmed: true });
+            created = await api.post('/api/storage/pools', { ...body, erase_existing_data: true }, { confirmed: true });
           } else {
             throw err;
           }
@@ -3496,6 +3540,13 @@ export async function openCreateStoragePoolModal(onSuccess) {
           }),
           'info'
         );
+        if (created?.recovery_key) {
+          const { openRecoveryKeyDialog } = await import('./pool-encryption.js');
+          openRecoveryKeyDialog(name, created.recovery_key, {
+            autoUnlock: Boolean(created.auto_unlock),
+            sealedTo: created.sealed_to || '',
+          });
+        }
         if (onSuccess) onSuccess();
       } catch (err) {
         if (errorBox) {
@@ -3800,6 +3851,26 @@ export function openRenameStoragePoolModal(poolId, currentName, onSuccess) {
       }
     };
   }
+}
+
+/** Encryption status pill for an encrypted ZFS pool card. */
+export function encryptionBadgeHtml(pool) {
+  if (!pool || !pool.encrypted) return '';
+  if (pool.locked) {
+    return `<span class="topo-status-pill status-degraded">${escapeHtml(t('pe.badge_locked', 'Locked'))}</span>`;
+  }
+  return `<span class="topo-parity-badge">${escapeHtml(t('pe.badge_encrypted', 'Encrypted'))}</span>`;
+}
+
+/** Unlock or Encryption management button for an encrypted ZFS pool card. */
+export function encryptionButtonHtml(pool, isObserver = false) {
+  if (!pool || !pool.encrypted || isObserver) return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  const auto = pool.auto_unlock ? '1' : '0';
+  if (pool.locked) {
+    return `<button class="btn-pool-unlock btn-pill-toggle is-primary" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}">${escapeHtml(t('pe.unlock', 'Unlock'))}</button>`;
+  }
+  return `<button class="btn-pool-encryption btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}">${escapeHtml(t('pe.encryption_btn', 'Encryption'))}</button>`;
 }
 
 /** "Add a drive": a ZFS or btrfs pool Kiboto manages (the dialog says when it cannot take one). */

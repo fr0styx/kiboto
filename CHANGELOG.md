@@ -6,7 +6,7 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 #### Changes
 
-Kiboto OS: new ZFS storage pools can be created with native AES-256-GCM encryption, a one-time 120-bit recovery key, optional TPM 2.0 auto-unlock at boot, and API actions to lock, unlock, and rotate the recovery key.
+Kiboto OS: new ZFS storage pools can be created with native AES-256-GCM encryption, a one-time 120-bit recovery key, optional TPM 2.0 auto-unlock at boot, and Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key.
 
 Where a feature is still being checked on your edition, or your NAS system does it, its card says so in the same words as the feature list on kiboto.net: on Kiboto OS, drive replacement and merged folders say they are still being checked.
 

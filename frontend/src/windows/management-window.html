@@ -4743,6 +4743,17 @@
         <input type="text" id="create-pool-mountpoint" class="tz-select-input cpool-xs-strong-box" placeholder="/mnt/storage/vault" />
       </div>
 
+      <div class="cpool-box" id="create-pool-encryption-box" hidden>
+        <label class="cv-row-xs-strong" for="create-pool-encrypt">
+          <input class="cv-x-9" type="checkbox" id="create-pool-encrypt" />
+          <span data-i18n="pe.create_encrypt">Encrypt this pool (AES-256-GCM)</span>
+        </label>
+        <label class="cv-row-xs-strong" for="create-pool-auto-unlock">
+          <input class="cv-x-9" type="checkbox" id="create-pool-auto-unlock" checked disabled />
+          <span data-i18n="pe.create_auto_unlock">Unlock automatically at boot with this machine’s TPM</span>
+        </label>
+      </div>
+
       <div id="create-pool-error-box" style="display: none; padding: 8px 12px; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.3); border-radius: 6px; color: var(--kb-text-crit); font-size: var(--kb-fs-xs);"></div>
 
       <div class="cpool-row-box">

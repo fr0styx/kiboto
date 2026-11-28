@@ -54,7 +54,7 @@
      "beside": "host",
      "linux": "partly",
      "os": "check",
-     "note": "New ZFS pools can use OpenZFS native AES-256-GCM encryption with a 120-bit recovery key and optional TPM 2.0 auto-unlock at boot (lock, unlock, and key rotation via API). Tried on a virtual machine with a virtual TPM, not yet on real hardware."
+     "note": "New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot, with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key. Tried on a virtual machine with a virtual TPM, not yet on real hardware."
     },
     {
      "name": "Windows and Mac shares (SMB)",
