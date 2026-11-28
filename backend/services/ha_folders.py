@@ -13,6 +13,7 @@ Links are not followed and not copied; only ordinary files and the folders that 
 from __future__ import annotations
 
 import base64
+import errno
 import itertools
 import json
 import os
@@ -24,7 +25,7 @@ import time
 from typing import Any
 
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, is_protected, json_locked, prune_protected, read_json
+from backend.fsutil import atomic_write_json, is_protected, json_locked, no_link_below, prune_protected, read_json
 from backend.services import ha_link
 from backend.services.ha_link import LinkError
 
@@ -319,15 +320,23 @@ def _fetched_before(name: str) -> dict[str, tuple[int, int]]:
     return out
 
 
+def _refuse_link(root: str, path: str) -> None:
+    if not no_link_below(root, path):
+        raise OSError(errno.ELOOP, "A folder or file along this path is a link; Kiboto does not follow it", path)
+
+
 def _fetch_file(
     ask: Any, name: str, rel: str, size: int, mtime_ns: int, mode: int, local: str, like: os.stat_result
 ) -> None:
     """Fetches one file beside its place and puts it there when it arrived whole."""
     os.makedirs(os.path.dirname(local), exist_ok=True)
     part = local + PART
+    if os.path.islink(part) or os.path.islink(local):
+        raise OSError(errno.ELOOP, "The target path is a link; Kiboto does not follow it", local)
     got = 0
     try:
-        with open(part, "wb") as f:
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as f:
             while True:
                 said = ask("file_piece", {"name": name, "rel": rel, "offset": got})
                 data = base64.b64decode(str(said.get("data") or ""))
@@ -348,7 +357,7 @@ def _fetch_file(
         os.replace(part, local)
         _to_the_folder(local)
     finally:
-        if os.path.lexists(part):
+        if os.path.lexists(part) and not os.path.islink(part):
             os.remove(part)
 
 
@@ -356,6 +365,7 @@ def _make_folders(root: str, folder: str, like: os.stat_result) -> None:
     """The folders between the shared folder and a fetched file, made with the shared folder's own
     owner and rights. Made as the server makes them (root, not writable by others), the people who
     may use the shared folder could read what is in them and change nothing."""
+    _refuse_link(root, folder)
     missing = []
     while len(folder) > len(root) and not os.path.isdir(folder):
         missing.append(folder)
@@ -382,15 +392,20 @@ def _to_the_folder(path: str) -> None:
 
 def _put_away(root: str, rel: str, day: str) -> None:
     """A file that is gone on the first NAS: kept in the hidden folder for a while."""
+    src = os.path.join(root, *rel.split("/"))
     target = os.path.join(root, REMOVED, day, *rel.split("/"))
+    _refuse_link(root, src)
+    _refuse_link(root, target)
     os.makedirs(os.path.dirname(target), exist_ok=True)
-    os.replace(os.path.join(root, *rel.split("/")), target)
+    os.replace(src, target)
 
 
 def prune_removed(root: str, now: float | None = None) -> int:
     """Removes what was put away more than KEEP_REMOVED_DAYS ago; returns how many days' folders went."""
     now = time.time() if now is None else now
     hidden, gone = os.path.join(root, REMOVED), 0
+    if not no_link_below(root, hidden):
+        return 0
     try:
         days = sorted(os.listdir(hidden))
     except OSError:
@@ -400,8 +415,11 @@ def prune_removed(root: str, now: float | None = None) -> int:
             put = time.mktime(time.strptime(day, "%Y-%m-%d"))
         except ValueError:
             continue
+        day_path = os.path.join(hidden, day)
+        if os.path.islink(day_path):
+            continue
         if now - put > KEEP_REMOVED_DAYS * 86400:
-            shutil.rmtree(os.path.join(hidden, day), ignore_errors=True)
+            shutil.rmtree(day_path, ignore_errors=True)
             gone += 1
     return gone
 
@@ -498,6 +516,7 @@ def _one(
 ) -> None:
     """One file of the first NAS's list: fetched, already the same, or left because it is this box's own."""
     local = _inside(root, rel)
+    _refuse_link(root, local)
     try:
         st: os.stat_result | None = os.lstat(local)
     except FileNotFoundError:

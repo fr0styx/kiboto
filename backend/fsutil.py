@@ -511,6 +511,22 @@ def single_name(name: str) -> str:
     return name
 
 
+def no_link_below(root: str, path: str) -> bool:
+    """True when `path` lies inside `root` and no path component below `root` (including `path`
+    itself) is a symbolic link."""
+    real_root = os.path.realpath(root)
+    rel = os.path.relpath(os.path.normpath(path), os.path.normpath(root))
+    if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
+        return False
+    cur = real_root
+    if rel != ".":
+        for part in rel.split(os.sep):
+            cur = os.path.join(cur, part)
+            if os.path.islink(cur):
+                return False
+    return _inside(os.path.realpath(cur), real_root)
+
+
 def child_path(parent: str, name: str) -> str:
     """parent/name for a single name (see single_name); never a path outside `parent`."""
     single_name(name)

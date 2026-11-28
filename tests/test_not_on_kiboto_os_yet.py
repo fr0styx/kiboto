@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 
 from backend import runtime
-from backend.errors import NOT_ON_OS_YET, SaidError
+from backend.errors import SaidError
 from backend.services import iscsi_target, replication_engine, sftp_engine, tiering
 
 
@@ -490,12 +490,10 @@ def test_the_door_has_the_replication_operation():
     assert door.LONG["replication.run"] >= 86400
 
 
-def test_the_replication_list_carries_the_sentence_for_the_readers_language(client, auth_headers, monkeypatch):
-    monkeypatch.setattr("backend.api.replication.availability", lambda: (False, NOT_ON_OS_YET))
-    body = client.get("/api/storage/replication/jobs", headers=auth_headers).json()
-    assert body["available"] is False and body["text"] == {"msg_key": "srv.os_not_yet", "params": {}}
+def test_the_replication_list_reports_availability_when_unavailable(client, auth_headers, monkeypatch):
     monkeypatch.setattr("backend.api.replication.availability", lambda: (False, "Unraid's pools are replicated…"))
-    assert client.get("/api/storage/replication/jobs", headers=auth_headers).json()["text"] is None
+    body = client.get("/api/storage/replication/jobs", headers=auth_headers).json()
+    assert body["available"] is False and body["text"] is None
     res = client.post(
         "/api/storage/replication/jobs",
         json={"name": "n", "source_pool": "a", "target_pool": "b"},

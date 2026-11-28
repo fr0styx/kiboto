@@ -51,7 +51,6 @@ BASELINE = {
     "backend/auth.py": 1,
     "backend/docker_proxy.py": 1,
     "backend/services/console_proxy.py": 1,
-    "backend/services/copy_engine.py": 1,
     "backend/services/docker_terminal.py": 1,
     "backend/services/vm_engine.py": 1,
 }

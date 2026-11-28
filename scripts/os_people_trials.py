@@ -221,6 +221,115 @@ def main():
         owner = sh(f"stat -c '%U %a' {home}/diary.txt")
         say(code == 200 and owner == "alma 660", "she restores it, and it is hers again", f"{code} {owner}")
 
+    check_scripts(admin, pool)
+
+
+def check_scripts(admin, pool):
+    """User scripts via kiboto-door: kiboto:users share files, folder-limited isolation, and cgroup stop."""
+    view = call("GET", "/api/scripts", token=admin)[1]
+    say(view.get("can_limit") is True, "user scripts can be limited to a folder on Kiboto OS", view)
+    was_on = bool(view.get("enabled"))
+    code, _ = confirmed("PUT", "/api/scripts/enabled", {"enabled": True}, admin)
+    say(code == 200, "user scripts turned on", code)
+    made = []
+
+    def wait_done(sid, seconds=15.0):
+        end = time.time() + seconds
+        while time.time() < end:
+            res = call("GET", f"/api/scripts/{sid}/runs", token=admin)[1]
+            if not res.get("running") and res.get("runs"):
+                return res["runs"][0]
+            time.sleep(0.2)
+        return {}
+
+    try:
+        # Unrestricted script writes kiboto:users 664 inside a shared folder
+        body_open = f"#!/bin/sh\nset -e\necho ok > {pool}/school/from-script.txt\n"
+        c, _ = confirmed(
+            "POST",
+            "/api/scripts",
+            {"name": "ci-open", "body": body_open, "limit_folder": "", "schedule": {"kind": "manual"}},
+            admin,
+        )
+        sid = next(
+            (s["id"] for s in call("GET", "/api/scripts", token=admin)[1].get("scripts", []) if s["name"] == "ci-open"),
+            "",
+        )
+        if sid:
+            made.append(sid)
+        call("POST", f"/api/scripts/{sid}/run", {}, admin)
+        run = wait_done(sid)
+        st = sh(f"stat -c '%U:%G %a' {pool}/school/from-script.txt")
+        say(
+            c == 200 and run.get("ok") and st == "kiboto:users 664",
+            "unrestricted script writes kiboto:users 664",
+            f"{run} {st}",
+        )
+        sh(f"rm -f {pool}/school/from-script.txt")
+
+        # Folder-limited script isolates DATA_DIR, host door, outside writes, and raw devices
+        body_lim = (
+            "#!/bin/sh\n"
+            "echo ok > lim.txt\n"
+            "ls /var/lib/kiboto >/dev/null 2>&1 && echo DATA_LEAK || echo DATA_OK\n"
+            "ls /run/kiboto-door >/dev/null 2>&1 && echo DOOR_LEAK || echo DOOR_OK\n"
+            f"touch {pool}/media/escape.txt 2>/dev/null && echo ESC_LEAK || echo ESC_OK\n"
+            "ls /dev/vda >/dev/null 2>&1 && echo DEV_LEAK || echo DEV_OK\n"
+        )
+        c, _ = confirmed(
+            "POST",
+            "/api/scripts",
+            {"name": "ci-lim", "body": body_lim, "limit_folder": f"{pool}/school", "schedule": {"kind": "manual"}},
+            admin,
+        )
+        sid_lim = next(
+            (s["id"] for s in call("GET", "/api/scripts", token=admin)[1].get("scripts", []) if s["name"] == "ci-lim"),
+            "",
+        )
+        if sid_lim:
+            made.append(sid_lim)
+        call("POST", f"/api/scripts/{sid_lim}/run", {}, admin)
+        run_lim = wait_done(sid_lim)
+        out_lim = run_lim.get("output") or ""
+        isolated = all(k in out_lim for k in ("DATA_OK", "DOOR_OK", "ESC_OK", "DEV_OK"))
+        say(
+            c == 200 and run_lim.get("ok") and isolated, "folder-limited script stays inside its folder", out_lim[-200:]
+        )
+        sh(f"rm -f {pool}/school/lim.txt {pool}/media/escape.txt")
+
+        # Stopping a running script kills its child process too
+        c, _ = confirmed(
+            "POST",
+            "/api/scripts",
+            {
+                "name": "ci-stop",
+                "body": "#!/bin/sh\nsleep 12346 & wait\n",
+                "limit_folder": "",
+                "schedule": {"kind": "manual"},
+            },
+            admin,
+        )
+        sid_stop = next(
+            (s["id"] for s in call("GET", "/api/scripts", token=admin)[1].get("scripts", []) if s["name"] == "ci-stop"),
+            "",
+        )
+        if sid_stop:
+            made.append(sid_stop)
+        call("POST", f"/api/scripts/{sid_stop}/run", {}, admin)
+        time.sleep(1.0)
+        sc, sr = call("POST", f"/api/scripts/{sid_stop}/stop", {}, admin)
+        run_stop = wait_done(sid_stop)
+        leftover = sh("ps -eo pid,args | grep '[s]leep 12346' || true")
+        say(
+            c == 200 and sc == 200 and sr.get("stopped") and run_stop.get("stopped") and not leftover,
+            "stopping a script kills its whole cgroup",
+            f"{sc} {sr} {run_stop} {leftover}",
+        )
+    finally:
+        for sid in made:
+            call("DELETE", f"/api/scripts/{sid}", token=admin)
+        call("PUT", "/api/scripts/enabled", {"enabled": was_on}, admin)
+
 
 if __name__ == "__main__":
     main()

@@ -5,6 +5,7 @@ plus backup 3-2-1 automated pipelines (snapshots + Rclone offsite sync)
 and background scheduling.
 """
 
+import errno
 import io
 import json
 import os
@@ -781,12 +782,16 @@ def _export_settings(job: dict[str, Any], retention: int) -> str:
         if not folder:
             raise ValueError("The destination folder must be inside the storage folders.")
         os.makedirs(folder, exist_ok=True)
+        dest = os.path.join(folder, name)
         tmp = os.path.join(folder, f".{name}.tmp")
-        with open(tmp, "wb") as f:
+        if os.path.islink(dest) or os.path.islink(tmp):
+            raise OSError(errno.ELOOP, "The backup destination is a link; Kiboto does not follow it", dest)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, os.path.join(folder, name))
+        os.replace(tmp, dest)
         # the files a job made before the rebrand count too, oldest first, so they go by the same rule
         ours = sorted(
             (n for n in os.listdir(folder) if n.startswith(CONFIG_EXPORT_PREFIX) and n.endswith(SETTINGS_EXT)),
@@ -794,7 +799,9 @@ def _export_settings(job: dict[str, Any], retention: int) -> str:
         )
         ours = sorted(n for n in os.listdir(folder) if legacy_names.is_old_settings_export(n)) + ours
         for old in ours[: -max(1, int(retention))]:
-            os.remove(os.path.join(folder, old))
+            old_path = os.path.join(folder, old)
+            if not os.path.islink(old_path):
+                os.remove(old_path)
         return os.path.join(folder, name)
     remote = str(job.get("remote_name") or "").strip()
     if not remote:

@@ -115,18 +115,40 @@ def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True) 
     return True
 
 
+def _clear_uid_holder(want: int, name: str, wanted_by_name: dict[str, int], do: Run) -> None:
+    """Frees a Kiboto-range UID held by a stale pre-restore account so `useradd -u <want>` succeeds."""
+    from backend.services.smb_accounts import FIRST_UID
+
+    if not FIRST_UID <= want < 60000:
+        return
+    code, line, _ = do(["getent", "passwd", str(want)])
+    if code != 0 or ":" not in line:
+        return
+    holder = line.split(":", 1)[0].strip().lower()
+    if not holder or holder == name or wanted_by_name.get(holder) == want or not _account_ok(holder):
+        return
+    logger.info("[Samba] Removing stale Kiboto account %s holding UID %d before creating %s", holder, want, name)
+    do(["smbpasswd", "-x", holder])
+    do(["userdel", holder])
+
+
 def ensure_accounts(numbers: dict[str, int], do: Run | None = None) -> None:
     """Each person as a user of the machine, with the number Kiboto gave them and no sign-in of
-    their own: made, or made again when an older one had another number."""
+    their own: made, or made again when an older one had another number. Frees colliding Kiboto-range
+    UIDs (e.g. an account created before restoring a settings backup) before running useradd."""
     do = _runner(do)
-    for name, want in numbers.items():
-        if not _account_ok(name):
-            continue
+    wanted = {name.lower(): want for name, want in numbers.items() if _account_ok(name)}
+    to_create: list[tuple[str, int]] = []
+    # First pass: remove any wanted account whose existing UID differs, freeing swapped/shifted UIDs.
+    for name, want in wanted.items():
         code, have, _ = do(["id", "-u", name])
         if code == 0 and have.strip() == str(want):
             continue
         if code == 0:
             do(["userdel", name])
+        to_create.append((name, want))
+    for name, want in to_create:
+        _clear_uid_holder(want, name, wanted, do)
         code, _, err = do(["useradd", "-M", "-N", "-u", str(want), "-g", "users", "-s", "/usr/sbin/nologin", name])
         if code != 0:
             logger.warning("[Samba] The account of %s could not be made: %s", name, err)

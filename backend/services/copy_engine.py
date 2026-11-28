@@ -1,5 +1,6 @@
 import asyncio
 import datetime
+import errno
 import glob
 import hashlib
 import os
@@ -14,7 +15,7 @@ import exifread
 
 from backend.config import ALLOWED_BROWSE_ROOTS, HOST_DEV, HOST_PROC, HOST_SYS, POOL_PATH, logger
 from backend.db import log_copy_event
-from backend.fsutil import prune_protected, resolve_within
+from backend.fsutil import no_link_below, prune_protected, resolve_within
 from backend.hardware.led import send_led_packet
 from backend.hardware.media_slots import EJECTED_SLOTS as _EJECTED_SLOTS
 from backend.hardware.media_slots import is_card_reader, probe_media_slot_capacity, read_media_slots  # noqa: F401
@@ -480,6 +481,8 @@ async def copy_one_file(src_f: str, dst_f: str, verify_checksum: bool = True) ->
     card, a read error, a checksum mismatch or a cancel never leaves you with neither copy.
     Returns False when the copy was cancelled."""
     tmp = dst_f + PART_SUFFIX
+    if os.path.islink(tmp) or os.path.islink(dst_f):
+        raise OSError(errno.ELOOP, "The copy destination is a link; Kiboto does not follow it", dst_f)
     hasher_src = hashlib.sha256()
     try:
         async with aiofiles.open(src_f, "rb") as fsrc, aiofiles.open(tmp, "wb") as fdst:
@@ -533,7 +536,7 @@ async def copy_one_file(src_f: str, dst_f: str, verify_checksum: bool = True) ->
         os.replace(tmp, dst_f)
         return True
     finally:
-        if os.path.exists(tmp):
+        if os.path.lexists(tmp) and not os.path.islink(tmp):
             os.remove(tmp)
 
 
@@ -806,6 +809,8 @@ async def _do_copy(cfg):
         for src_f, dst_f in files_to_copy:
             if Z_STATE.copy_abort_flag:
                 break
+            if not no_link_below(real_dst, dst_f):
+                raise OSError(errno.ELOOP, "A destination folder is a link; Kiboto does not follow it", dst_f)
             os.makedirs(os.path.dirname(dst_f), exist_ok=True)
             Z_STATE.copy.update(file=os.path.basename(src_f))
             try:

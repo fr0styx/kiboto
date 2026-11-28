@@ -32,9 +32,9 @@ You can start with Companion and move later. Kiboto OS is in beta: read
    and the passphrase somewhere other than this machine.
 2. **Install Kiboto OS** on its system disk from the install image ([KIBOTO_OS.md](KIBOTO_OS.md#install-from-the-usb-image)),
    with the pool drives connected, and sign in for the first time.
-3. **Import each pool:** Storage → **Import Pool**. Do this before the next step and before adding
-   anyone on Kiboto OS: a person made there first may take the account number a person in the
-   backup has, and then that person gets no share account.
+3. **Import each pool:** Storage → **Import Pool**. Do this before the next step so shares can
+   follow their pools right after the restore (any stale local share account holding a restored
+   person's account number is cleared automatically).
 4. **Restore the settings backup:** Settings → *Kiboto's settings file* → **Restore Backup**, the file
    and its passphrase, then **Restart now**. Kiboto restarts and asks you to sign in with the
    password from the backup.

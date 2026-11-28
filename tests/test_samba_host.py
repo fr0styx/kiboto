@@ -180,3 +180,43 @@ def test_a_share_or_address_that_reads_as_an_option_is_not_passed_on(tools):
     assert samba_host.reload({"shares": ["-x", "media"], "ips": ["--help", "10.0.0.9"]}, {}, tools) is True
     assert tools.did("smbcontrol all close-share") == [["smbcontrol", "all", "close-share", "media"]]
     assert tools.did("smbcontrol all kill-client-ip") == [["smbcontrol", "all", "kill-client-ip", "10.0.0.9"]]
+
+
+def test_ensure_accounts_clears_stale_kiboto_uid_holder_and_handles_swaps(tools):
+    # Stale account `tempuser` holds Kiboto-range UID 20000 before restore brings `ana: 20000`
+    tools.answers["id -u ana"] = (1, "", "no such user")
+    tools.answers["getent passwd 20000"] = (0, "tempuser:x:20000:100::/home/tempuser:/usr/sbin/nologin", "")
+    samba_host.ensure_accounts({"ana": 20000}, tools)
+    assert ["smbpasswd", "-x", "tempuser"] in tools.did("smbpasswd")
+    assert ["userdel", "tempuser"] in tools.did("userdel")
+    assert tools.did("useradd")[-1] == [
+        "useradd",
+        "-M",
+        "-N",
+        "-u",
+        "20000",
+        "-g",
+        "users",
+        "-s",
+        "/usr/sbin/nologin",
+        "ana",
+    ]
+
+    # Never deletes a system/non-Kiboto UID holder (< FIRST_UID)
+    tools.ran.clear()
+    tools.answers.clear()
+    tools.answers["id -u ana"] = (1, "", "no such user")
+    tools.answers["getent passwd 1000"] = (0, "debian:x:1000:1000::/home/debian:/bin/bash", "")
+    samba_host.ensure_accounts({"ana": 1000}, tools)
+    assert not tools.did("userdel")
+
+    # Swapped/shifted UIDs: `ben` is deleted in Pass 1 BEFORE `ana` takes 20000 in Pass 2
+    tools.ran.clear()
+    tools.answers.clear()
+    tools.answers["id -u ana"] = (1, "", "no such user")
+    tools.answers["id -u ben"] = (0, "20000", "")
+    samba_host.ensure_accounts({"ana": 20000, "ben": 20001}, tools)
+    cmds = [c for c, _ in tools.ran]
+    assert cmds.index(["userdel", "ben"]) < cmds.index(
+        ["useradd", "-M", "-N", "-u", "20000", "-g", "users", "-s", "/usr/sbin/nologin", "ana"]
+    )

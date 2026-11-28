@@ -62,6 +62,8 @@ Kiboto OS: your own scripts now run in their own system service with the shared 
 
 Kiboto OS: when Kiboto hands files and folders in a shared folder to their people, a link put in their place over the network is never followed, so a system file's owner or rights can never be changed that way.
 
+HA folder sync, card/USB photo import, and local settings backups refuse symlinks planted inside shared folders.
+
 #### Fixes
 
 A btrfs mirror that started without one of its drives can now have that drive replaced from the app: the missing drive is named as missing, the pool is opened for writing for the rebuild, and Storage shows it as degraded until then. Afterwards everything on it is mirrored again.
@@ -187,6 +189,8 @@ Merged folders: a link left in place of the hidden folder on either pool is refu
 Ransomware guard: a link left in place of a guard file is never written through, and is not used as a guard file.
 
 Recycle Bin: a link left in place of a share's Recycle Bin is never moved into, listed or emptied.
+
+Kiboto OS: restoring a settings backup clears stale local share accounts holding a restored person's UID instead of failing to create their share account.
 
 ## v2.0.8 (2026-11-26)
 ### 🛡️ Kiboto OS without root and on signed releases, with drive replacement and a move from the container
