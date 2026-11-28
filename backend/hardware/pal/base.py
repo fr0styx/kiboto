@@ -164,6 +164,9 @@ class StoragePool(BaseModel):
     autotrim: bool = False
     compression: str | None = "off"
     read_only: bool = False  # imported for a look: nothing on it changes until changes are allowed
+    encrypted: bool = False  # ZFS native encryption enabled on this pool
+    locked: bool = False  # encrypted pool whose key is not currently loaded
+    auto_unlock: bool = False  # sealed auto-unlock key saved on this machine
 
 
 class NetworkShare(BaseModel):
@@ -268,6 +271,8 @@ class StoragePlatformAdapter(ABC):
         profile: str,
         disks: list[str],
         mountpoint: str,
+        encrypt: bool = False,
+        auto_unlock: bool = True,
     ) -> dict[str, Any]:
         """Creates a storage pool (Active Provisioner mode only)."""
         ...

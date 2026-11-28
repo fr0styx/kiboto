@@ -514,7 +514,15 @@ def test_the_door_checks_a_new_pool_as_the_page_does(audit, monkeypatch, tmp_pat
         return [{"disk": d, "reason": in_use[d]} for d in disks if d in in_use]
 
     monkeypatch.setattr(disk_safety, "check_disks", check)
-    good = {"name": "tank", "fs_type": "btrfs", "profile": "raid1", "disks": ["sdb", "sdc"], "mountpoint": ""}
+    good = {
+        "name": "tank",
+        "fs_type": "btrfs",
+        "profile": "raid1",
+        "disks": ["sdb", "sdc"],
+        "mountpoint": "",
+        "encrypt": False,
+        "auto_unlock": True,
+    }
 
     def create(**changes):
         return host_door.handle({"op": "storage.create_pool", "args": {**good, **changes}}, 0)

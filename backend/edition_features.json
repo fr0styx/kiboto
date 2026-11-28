@@ -56,6 +56,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "pool_encryption": {
+   "beside": "host",
+   "linux": "partly",
+   "os": "check"
+  },
   "power_schedule": {
    "beside": "yes",
    "linux": "yes",

@@ -96,3 +96,13 @@ Restore those files from a backup or a snapshot, then run the check again: the l
 when nothing damaged is left. Up to 100 files are listed. Damage that has no file name (the
 pool's own bookkeeping) is counted but not listed. Btrfs pools report how many errors a check
 found but not which files, so for them Kiboto shows the count only.
+
+## Encrypted ZFS pools
+
+On Kiboto OS (and plain Linux with OpenZFS), a new ZFS pool can be created with native
+`aes-256-gcm` encryption (`encrypt: true`). Kiboto generates a 120-bit recovery key
+(`XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`) and shows it once when the pool is created. With
+`auto_unlock: true`, the key is sealed to the machine's TPM 2.0 via `systemd-creds` under
+`/etc/kiboto/keys/pools/<pool>.cred` (outside the data folder, never included in backups) so
+the pool unlocks automatically at boot. Pools can be locked, unlocked, rotated to a new
+recovery key, or switched between TPM auto-unlock and manual unlock through the Storage API.

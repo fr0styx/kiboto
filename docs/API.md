@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-839 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+843 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -871,18 +871,22 @@ request and response schemas.
 | `POST` | `/api/v1/storage/pools/import` | `storage:admin` | Imports an external storage pool into the platform |
 | `DELETE` | `/api/v1/storage/pools/{pool_id}` | `storage:admin` | Destroys/unmounts a storage pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/allow-changes` | `storage:admin` | Opens for writing a pool that was imported read-only; it is then one of this system's pools |
+| `PUT` | `/api/v1/storage/pools/{pool_id}/auto-unlock` | `storage:admin` | Enables or disables machine/TPM auto-unlock for an encrypted ZFS pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/erase` | `storage:admin` | Deletes the pool and erases its drives: only drives its own tool lists and whose labels carry its id; one that cannot be confirmed refuse… |
 | `GET` | `/api/v1/storage/pools/{pool_id}/erase-plan` | `storage:admin` | Which drives "Delete pool and erase its drives" would erase, each confirmed on disk (S29) |
 | `POST` | `/api/v1/storage/pools/{pool_id}/export` | `storage:admin` | Gracefully flushes dirty write cache, terminates active handles, and exports/unmounts a storage pool for safe physical detachment |
 | `GET` | `/api/v1/storage/pools/{pool_id}/grow` | `storage:admin` | The ways the pool can take another drive, the empty drives, and copying that runs now |
 | `POST` | `/api/v1/storage/pools/{pool_id}/grow` | `storage:admin` | Adds empty drives to the pool with its own tool |
+| `POST` | `/api/v1/storage/pools/{pool_id}/lock` | `storage:admin` | Unmounts an encrypted ZFS storage pool and unloads its encryption key |
 | `POST` | `/api/v1/storage/pools/{pool_id}/rename` | `storage:admin` | Renames an existing storage pool (OpenZFS or Btrfs) and creates an atomic backwards-compatibility symlink to preserve Docker container vo… |
 | `GET` | `/api/v1/storage/pools/{pool_id}/replace` | `storage:admin` | Whether the pool can rebuild onto a new drive, its drives, the empty drives that fit, and a rebuild that is running now |
 | `POST` | `/api/v1/storage/pools/{pool_id}/replace` | `storage:admin` | Starts rebuilding one of the pool's drives onto an empty one |
+| `POST` | `/api/v1/storage/pools/{pool_id}/rotate-key` | `storage:admin` | Rotates the recovery key of an unlocked encrypted ZFS pool and returns the new key once |
 | `GET` | `/api/v1/storage/pools/{pool_id}/snapshots` | any of `storage:read`, `storage:admin` | Lists filesystem subvolume snapshots for a storage pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/snapshots` | `storage:admin` | Creates an atomic Btrfs subvolume snapshot |
 | `POST` | `/api/v1/storage/pools/{pool_id}/snapshots/break-glass-delete` | `storage:admin` | Overrides Governance-mode WORM lock to delete a snapshot with mandatory audit logging |
 | `DELETE` | `/api/v1/storage/pools/{pool_id}/snapshots/{snapshot_name}` | `storage:admin` | Deletes a Btrfs subvolume snapshot |
+| `POST` | `/api/v1/storage/pools/{pool_id}/unlock` | `storage:admin` | Unlocks an encrypted ZFS storage pool using its recovery key or saved TPM credential |
 | `GET` | `/api/v1/storage/schedule` | `storage:read` | Retrieves current automated SMART self-test and storage scrub schedule |
 | `PUT` | `/api/v1/storage/schedule` | `storage:admin` | Updates automated SMART self-test and storage scrub schedule |
 | `POST` | `/api/v1/storage/scrub` | `storage:admin` | Initiates or monitors non-destructive array parity check or filesystem scrub |

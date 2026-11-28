@@ -37509,8 +37509,38 @@
     "title": "StopVmResponse",
     "type": "object"
    },
+   "StoragePoolAutoUnlockRequest": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "recovery_key": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Recovery Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "StoragePoolAutoUnlockRequest",
+    "type": "object"
+   },
    "StoragePoolCreateRequest": {
     "properties": {
+     "auto_unlock": {
+      "default": true,
+      "title": "Auto Unlock",
+      "type": "boolean"
+     },
      "confirm_name": {
       "default": "",
       "title": "Confirm Name",
@@ -37527,6 +37557,11 @@
       },
       "title": "Disks",
       "type": "array"
+     },
+     "encrypt": {
+      "default": false,
+      "title": "Encrypt",
+      "type": "boolean"
      },
      "erase_existing_data": {
       "default": false,
@@ -37627,6 +37662,40 @@
      "new_name"
     ],
     "title": "StoragePoolRenameRequest",
+    "type": "object"
+   },
+   "StoragePoolRotateKeyRequest": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     }
+    },
+    "title": "StoragePoolRotateKeyRequest",
+    "type": "object"
+   },
+   "StoragePoolUnlockRequest": {
+    "properties": {
+     "recovery_key": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Recovery Key",
+      "type": "string"
+     },
+     "remember": {
+      "default": false,
+      "title": "Remember",
+      "type": "boolean"
+     },
+     "use_saved": {
+      "default": false,
+      "title": "Use Saved",
+      "type": "boolean"
+     }
+    },
+    "title": "StoragePoolUnlockRequest",
     "type": "object"
    },
    "StorageScrubRequest": {
@@ -69655,6 +69724,67 @@
     ]
    }
   },
+  "/api/v1/storage/pools/{pool_id}/auto-unlock": {
+   "put": {
+    "description": "Enables or disables machine/TPM auto-unlock for an encrypted ZFS pool.",
+    "operationId": "set_storage_pool_auto_unlock_api_v1_storage_pools__pool_id__auto_unlock_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StoragePoolAutoUnlockRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Storage Pool Auto Unlock Api V1 Storage Pools  Pool Id  Auto Unlock Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set Storage Pool Auto Unlock",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/storage/pools/{pool_id}/erase": {
    "post": {
     "description": "Deletes the pool and erases its drives: only drives its own tool lists and whose labels carry\nits id; one that cannot be confirmed refuses the whole erase (S29).",
@@ -69940,6 +70070,57 @@
     ]
    }
   },
+  "/api/v1/storage/pools/{pool_id}/lock": {
+   "post": {
+    "description": "Unmounts an encrypted ZFS storage pool and unloads its encryption key.",
+    "operationId": "lock_storage_pool_api_v1_storage_pools__pool_id__lock_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Lock Storage Pool Api V1 Storage Pools  Pool Id  Lock Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Lock Storage Pool",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/storage/pools/{pool_id}/rename": {
    "post": {
     "description": "Renames an existing storage pool (OpenZFS or Btrfs) and creates an atomic\nbackwards-compatibility symlink to preserve Docker container volume mounts.\nForbidden in Observer Mode.",
@@ -70103,6 +70284,67 @@
      }
     },
     "summary": "Replace Pool Drive",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/rotate-key": {
+   "post": {
+    "description": "Rotates the recovery key of an unlocked encrypted ZFS pool and returns the new key once.",
+    "operationId": "rotate_storage_pool_key_api_v1_storage_pools__pool_id__rotate_key_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StoragePoolRotateKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rotate Storage Pool Key Api V1 Storage Pools  Pool Id  Rotate Key Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Rotate Storage Pool Key",
     "tags": [
      "Storage Subsystem & PAL"
     ],
@@ -70338,6 +70580,67 @@
      }
     },
     "summary": "Delete Storage Snapshot",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/unlock": {
+   "post": {
+    "description": "Unlocks an encrypted ZFS storage pool using its recovery key or saved TPM credential.",
+    "operationId": "unlock_storage_pool_api_v1_storage_pools__pool_id__unlock_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StoragePoolUnlockRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Unlock Storage Pool Api V1 Storage Pools  Pool Id  Unlock Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Unlock Storage Pool",
     "tags": [
      "Storage Subsystem & PAL"
     ],

@@ -31,6 +31,16 @@ const ACTIONS = {
     'Add the chosen drives to storage pool {target}? The pool stays in use while it copies onto them.',
     false,
   ],
+  'storage.pool.lock': [
+    'Lock the pool',
+    'Lock storage pool {target}? Its shares will be unmounted until you unlock it again.',
+    true,
+  ],
+  'storage.pool.rotate_key': [
+    'Rotate recovery key',
+    'Generate a new recovery key for storage pool {target}? Write the new key down; the old one will stop working.',
+    true,
+  ],
   'storage.snapshot.delete': ['Delete the snapshot', 'Delete the snapshot {target}?', true],
   'share.delete': ['Delete the share', 'Delete the share {target}?', true],
   'users.delete': ['Delete the account', 'Delete the account {target}?', true],

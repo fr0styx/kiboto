@@ -134,6 +134,8 @@ def _new_pool(kw: dict[str, Any]) -> None:
     pool_rules.new_pool_name(kw["name"])
     if kw["fs_type"].lower() not in pool_rules.KINDS_MADE:
         raise ValueError("Kiboto makes ZFS, btrfs and ext4 pools.")
+    if kw.get("encrypt") and kw["fs_type"].lower() != "zfs":
+        raise ValueError("Pool encryption is supported for ZFS pools only.")
     kw["mountpoint"] = pool_rules.new_pool_mount(kw["mountpoint"])
     disks = kw["disks"]
     if not disks or len(disks) > 64 or not all(type(d) is str and 0 < len(d) <= 256 for d in disks):
@@ -598,6 +600,18 @@ def _vm_tap_remove(name: str) -> bool:
     return True
 
 
+def _pool_enc(name: str) -> Callable[..., Any]:
+    """pool_encryption's own root operation for a checked ZFS pool name."""
+
+    def run(**kw: Any) -> Any:
+        from backend.hardware.pal import pool_encryption, pool_rules
+
+        pool_rules.pool_id(kw["pool_id"])
+        return getattr(pool_encryption, name)(**kw)
+
+    return run
+
+
 def _renamed(kw: dict[str, Any]) -> None:
     from backend.hardware.pal import pool_rules
 
@@ -671,9 +685,30 @@ OPERATIONS: dict[str, Operation] = {
     "storage.scrub": Operation(_storage("trigger_scrub"), {"pool_id": TEXT, "action": TEXT}, max_len=128),
     "storage.create_pool": Operation(
         _let_in_after(_storage("create_pool", _new_pool)),
-        {"name": TEXT, "fs_type": TEXT, "profile": TEXT, "disks": LIST, "mountpoint": TEXT},
+        {
+            "name": TEXT,
+            "fs_type": TEXT,
+            "profile": TEXT,
+            "disks": LIST,
+            "mountpoint": TEXT,
+            "encrypt": ON,
+            "auto_unlock": ON,
+        },
         max_len=256,
     ),
+    "storage.unlock_pool": Operation(
+        _let_in_after(_pool_enc("unlock_pool_here")),
+        {"pool_id": TEXT, "recovery_key": TEXT, "remember": ON, "use_saved": ON},
+        max_len=256,
+    ),
+    "storage.lock_pool": Operation(_pool_enc("lock_pool_here"), {"pool_id": TEXT}, max_len=128),
+    "storage.rotate_pool_key": Operation(_pool_enc("rotate_key_here"), {"pool_id": TEXT}, max_len=128),
+    "storage.pool_auto_unlock": Operation(
+        _pool_enc("set_auto_unlock_here"),
+        {"pool_id": TEXT, "enabled": ON, "recovery_key": TEXT},
+        max_len=256,
+    ),
+    "storage.pool_key_status": Operation(_pool_enc("key_status_here"), {"pool_id": TEXT}, max_len=128),
     "storage.import_pool": Operation(
         _let_in_after(_storage("import_pool", _imported)),
         {"pool_id": TEXT, "fs_type": TEXT, "target_mount": MAYBE_TEXT, "force": ON, "guid": TEXT},

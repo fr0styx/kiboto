@@ -502,10 +502,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             + (f" Not available here: {', '.join(missing)} tools are missing." if missing else ""),
         )
 
-    def _run_cmd(self, cmd: list[str]) -> tuple[int, str, str]:
+    def _run_cmd(self, cmd: list[str], feed: str | None = None) -> tuple[int, str, str]:
         """Runs a system command with error capture."""
         try:
-            res = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+            res = subprocess.run(cmd, input=feed, capture_output=True, text=True, timeout=60)
             return res.returncode, res.stdout.strip(), res.stderr.strip()
         except FileNotFoundError:
             return 127, "", f"Command not found: {cmd[0]}"
@@ -845,8 +845,15 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                         z_total = z_used + z_free
                         z_pct = round(z_used / z_total * 100, 1) if z_total > 0 else 0.0
 
-                    _, zmnt, _ = self._run_cmd(["zfs", "get", "-Hp", "-o", "value", "mountpoint", zp_name])
-                    z_mount = zmnt.strip() if zmnt.strip() and zmnt.strip() != "none" else f"/{zp_name}"
+                    from backend.hardware.pal import pool_encryption
+
+                    _, zmnt, _ = self._run_cmd(
+                        ["zfs", "get", "-Hp", "-o", "value", "mountpoint,encryption,keystatus", zp_name]
+                    )
+                    z_mount, z_encrypted, z_locked = pool_encryption.parse_zfs_props(zmnt, f"/{zp_name}")
+                    z_auto_unlock = (
+                        bool(pool_encryption.key_status(zp_name).get("auto_unlock")) if z_encrypted else False
+                    )
 
                     _, zstat, _ = self._run_cmd(["zpool", "status", zp_name])
                     z_profile = "single"
@@ -883,6 +890,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                             autotrim=True,
                             compression=pool_compression("zfs", z_mount, zp_name),
                             read_only=z_ro.strip() == "on",
+                            encrypted=z_encrypted,
+                            locked=z_locked,
+                            auto_unlock=z_auto_unlock,
                         )
                     )
         return pools
@@ -1214,9 +1224,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 logger.debug(f"[PAL] Error listing generic shares: {e}")
         return list(shares_map.values())
 
-    def _must(self, cmd: list[str], what: str) -> str:
+    def _must(self, cmd: list[str], what: str, feed: str | None = None) -> str:
         """Runs a step of pool creation; a failure stops it with the tool's own message."""
-        code, out, err = self._run_cmd(cmd)
+        code, out, err = self._run_cmd(cmd) if feed is None else self._run_cmd(cmd, feed=feed)
         if code != 0:
             raise RuntimeError(f"{what} failed ({code}): {(err or out or 'no output')[:300]}")
         return out
@@ -1228,6 +1238,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         profile: str,
         disks: list[str],
         mountpoint: str,
+        encrypt: bool = False,
+        auto_unlock: bool = True,
     ) -> dict[str, Any]:
         """Creates a multi-device Btrfs, OpenZFS, ext4, or XFS storage pool.
         Through the host door where it runs (ADR 0006)."""
@@ -1239,6 +1251,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             profile=profile,
             disks=list(disks),
             mountpoint=mountpoint or "",
+            encrypt=bool(encrypt),
+            auto_unlock=bool(auto_unlock),
         )
 
     def _create_pool_here(
@@ -1248,6 +1262,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         profile: str,
         disks: list[str],
         mountpoint: str,
+        encrypt: bool = False,
+        auto_unlock: bool = True,
     ) -> dict[str, Any]:
         """create_pool's own work, in this process."""
         if not disks:
@@ -1269,10 +1285,24 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if fs_lower != "zfs":  # ZFS makes and mounts its own folder
             pool_registry.protect(target_mount, self._run_cmd)
 
+        if encrypt and fs_lower != "zfs":
+            raise ValueError("Pool encryption is supported for ZFS pools only.")
+
+        recovery_key = ""
+        sealed_to = ""
         if fs_lower == "zfs":
             # ashift=12 (4Kn/512e modern sector alignment), zstd compression, posixacl, xattr=sa
             vdev_type = "" if profile_lower == "single" else profile_lower
             vdev_args = [vdev_type] + resolved_disks if vdev_type else resolved_disks
+            enc_args: list[str] = []
+            feed: str | None = None
+            if encrypt:
+                from backend import machine_key
+                from backend.hardware.pal import pool_encryption
+
+                recovery_key = machine_key.new_recovery_key()
+                enc_args = pool_encryption.create_args()
+                feed = f"{recovery_key}\n{recovery_key}\n"
             cmd = [
                 "zpool",
                 "create",
@@ -1288,11 +1318,16 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 "xattr=sa",
                 "-O",
                 "atime=off",
+                *enc_args,
                 "-m",
                 target_mount,
                 name,
             ] + vdev_args
-            self._must(cmd, "zpool create")
+            self._must(cmd, "zpool create", feed=feed)
+            if encrypt and auto_unlock:
+                from backend.hardware.pal import pool_encryption
+
+                sealed_to = pool_encryption.seal_key(name, recovery_key)
 
         elif fs_lower == "btrfs":
             cmd = ["mkfs.btrfs", "-f", "-L", name, "-m", profile_lower, "-d", profile_lower] + resolved_disks
@@ -1319,7 +1354,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             target_mount,
             options=BTRFS_MOUNT_OPTIONS if fs_lower == "btrfs" else "",
         )
-        return {
+        out: dict[str, Any] = {
             "status": "provisioned",
             "name": name,
             "fs_type": fs_lower,
@@ -1327,7 +1362,13 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             "mountpoint": target_mount,
             "disks": resolved_disks,
             "created_at": time.time(),
+            "encrypted": bool(encrypt),
         }
+        if encrypt:
+            out["recovery_key"] = recovery_key
+            out["auto_unlock"] = bool(auto_unlock)
+            out["sealed_to"] = sealed_to
+        return out
 
     def rename_pool(self, pool_id: str, new_name: str) -> dict[str, Any]:
         """Renames a pool; its record takes the new name with it.
@@ -1338,7 +1379,11 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         """rename_pool's own work, in this process."""
         res = self._rename_pool(pool_id, new_name)
         if res.get("status") == "renamed":
-            pool_registry.rename(str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip())
+            old_n, new_n = str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip()
+            pool_registry.rename(old_n, new_n)
+            from backend.hardware.pal import pool_encryption
+
+            pool_encryption.move_key(old_n, new_n)
         return res
 
     def _rename_pool(self, pool_id: str, new_name: str) -> dict[str, Any]:
@@ -1541,6 +1586,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             raise RuntimeError(str(e)) from e
         logger.warning("[Storage] pool %s deleted, drives erased: %s", p["pool"], erased)
         pool_registry.forget(p["pool"])
+        from backend.hardware.pal import pool_encryption
+
+        pool_encryption.forget_key(p["pool"])
         mp = p.get("mountpoint") or ""
         if mp and os.path.isdir(mp) and not os.path.ismount(mp):
             pool_registry.unprotect(mp, self._run_cmd)

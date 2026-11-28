@@ -1,0 +1,336 @@
+"""ZFS native pool encryption with TPM 2.0 auto-unlock and recovery keys (Kiboto OS & Linux).
+
+Encrypted ZFS pools use OpenZFS native `encryption=aes-256-gcm` with `keyformat=passphrase` and
+`keylocation=prompt`, keyed by a 120-bit recovery key (`XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`). That
+keeps disaster recovery self-contained with zero vendor lock-in: on a fresh system or any Linux
+live USB, `zpool import <pool> && zfs load-key <pool>` unlocks the pool directly with the written
+recovery key.
+
+When auto-unlock is enabled, the recovery key is sealed to the machine via `systemd-creds encrypt`
+(`--with-key=host+tpm2 --tpm2-pcrs=` when a TPM 2.0 is present, else `--with-key=host`) under
+`/etc/kiboto/keys/pools/<pool_id>.cred` (root 0600, outside `DATA_DIR` so backups and snapshots
+never carry it). At boot, `pools_at_boot.py` unseals the credential and feeds it to `zfs load-key`
+over stdin. On Kiboto OS all key operations run inside the host door (ADR 0006)."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+from collections.abc import Callable
+from typing import Any
+
+from backend import door, machine_key
+from backend.config import logger
+from backend.hardware.pal import pool_rules
+
+KEY_DIR = "/etc/kiboto/keys/pools"
+CRED_PREFIX = "kiboto-pool-"
+ENCRYPTION_ALGO = "aes-256-gcm"
+MIN_PASSPHRASE_LEN = 8
+Run = Callable[..., tuple[int, str, str]]
+
+
+def cred_name(pool_id: str) -> str:
+    pool_rules.pool_id(pool_id)
+    return f"{CRED_PREFIX}{pool_id}"
+
+
+def cred_path(pool_id: str) -> str:
+    pool_rules.pool_id(pool_id)
+    return os.path.join(KEY_DIR, f"{pool_id}.cred")
+
+
+def has_saved_key(pool_id: str) -> bool:
+    try:
+        return os.path.isfile(cred_path(pool_id))
+    except ValueError:
+        return False
+
+
+def normalize_key(raw_key: str) -> str:
+    """Normalizes a Kiboto recovery key (spacing/case) or validates a custom ZFS passphrase."""
+    cleaned = (raw_key or "").strip()
+    if not cleaned or "\n" in cleaned or "\r" in cleaned or "\x00" in cleaned:
+        raise ValueError("Enter a valid recovery key or passphrase.")
+    tidied = machine_key.tidy(cleaned)
+    if tidied:
+        return tidied
+    if len(cleaned) < MIN_PASSPHRASE_LEN:
+        raise ValueError(f"A pool passphrase must be at least {MIN_PASSPHRASE_LEN} characters.")
+    return cleaned
+
+
+def create_args() -> list[str]:
+    """OpenZFS dataset properties for native AES-256-GCM encryption."""
+    return [
+        "-O",
+        f"encryption={ENCRYPTION_ALGO}",
+        "-O",
+        "keyformat=passphrase",
+        "-O",
+        "keylocation=prompt",
+    ]
+
+
+def parse_zfs_props(output: str, fallback_mount: str) -> tuple[str, bool, bool]:
+    """Parses `zfs get -Hp -o value mountpoint,encryption,keystatus <pool>` output.
+    Accepts 1-line output (mountpoint only) cleanly for backwards-compatible callers/mocks."""
+    lines = [line.strip() for line in (output or "").splitlines() if line.strip()]
+    mount = lines[0] if lines and lines[0] != "none" else fallback_mount
+    enc = lines[1].lower() if len(lines) >= 2 else "off"
+    kstat = lines[2].lower() if len(lines) >= 3 else "-"
+    encrypted = enc not in ("", "off", "-")
+    locked = encrypted and kstat == "unavailable"
+    return mount, encrypted, locked
+
+
+def zfs_encryption_status(pool_id: str, do: Run | None = None) -> tuple[bool, bool]:
+    """Returns `(encrypted, locked)` for a ZFS pool."""
+    pool_rules.pool_id(pool_id)
+    do = do or machine_key.run
+    code, out, err = do(["zfs", "get", "-H", "-o", "value", "encryption,keystatus", pool_id])
+    if code != 0:
+        raise RuntimeError(f"Could not read encryption status for pool {pool_id}: {err or out or 'zfs get failed'}")
+    lines = [line.strip().lower() for line in out.splitlines() if line.strip()]
+    enc = lines[0] if lines else "off"
+    kstat = lines[1] if len(lines) >= 2 else "-"
+    encrypted = enc not in ("", "off", "-")
+    return encrypted, encrypted and kstat == "unavailable"
+
+
+def seal_key(pool_id: str, key: str, do: Run | None = None) -> str:
+    """Seals a pool's recovery key to this machine via systemd-creds; returns 'chip' or 'disk'."""
+    do = do or machine_key.run
+    target = cred_path(pool_id)
+    os.makedirs(KEY_DIR, mode=0o700, exist_ok=True)
+    chip = machine_key.has_chip(do)
+    how = ["--with-key=host+tpm2", "--tpm2-pcrs="] if chip else ["--with-key=host"]
+    part = target + ".part"
+    code, _, said = do(["systemd-creds", "encrypt", f"--name={cred_name(pool_id)}", *how, "-", part], feed=key)
+    if code != 0 or not os.path.exists(part):
+        with contextlib.suppress(OSError):
+            os.remove(part)
+        raise RuntimeError(f"The pool key could not be sealed to this machine: {said or 'systemd-creds failed'}")
+    os.chmod(part, 0o600)
+    os.replace(part, target)
+    return "chip" if chip else "disk"
+
+
+def unseal_key(pool_id: str, do: Run | None = None) -> str:
+    """Unseals a pool's saved key from systemd-creds."""
+    do = do or machine_key.run
+    target = cred_path(pool_id)
+    if not os.path.isfile(target):
+        raise ValueError(f"No saved auto-unlock key exists for pool {pool_id}.")
+    code, out, said = do(["systemd-creds", "decrypt", f"--name={cred_name(pool_id)}", target, "-"])
+    key = out.strip()
+    if code != 0 or len(key) < MIN_PASSPHRASE_LEN:
+        raise RuntimeError(f"The saved key for pool {pool_id} could not be opened: {said or 'systemd-creds failed'}")
+    return key
+
+
+def forget_key(pool_id: str) -> bool:
+    """Removes a pool's saved auto-unlock credential if present."""
+    try:
+        target = cred_path(pool_id)
+    except ValueError:
+        return False
+    if not os.path.lexists(target):
+        return False
+    with contextlib.suppress(OSError):
+        os.remove(target)
+        return True
+    return False
+
+
+def move_key(old_id: str, new_id: str, do: Run | None = None) -> bool:
+    """Re-seals a saved auto-unlock credential under `new_id` after a pool rename."""
+    if old_id == new_id or not has_saved_key(old_id):
+        return False
+    key = unseal_key(old_id, do=do)
+    seal_key(new_id, key, do=do)
+    forget_key(old_id)
+    return True
+
+
+def key_status_here(pool_id: str) -> dict[str, Any]:
+    pool_rules.pool_id(pool_id)
+    return {"pool_id": pool_id, "auto_unlock": has_saved_key(pool_id)}
+
+
+def unlock_pool_here(
+    pool_id: str,
+    recovery_key: str = "",
+    remember: bool = False,
+    use_saved: bool = False,
+    do: Run | None = None,
+) -> dict[str, Any]:
+    """Loads a ZFS pool's encryption key, mounts its datasets, and optionally seals the key for boot."""
+    pool_rules.pool_id(pool_id)
+    do = do or machine_key.run
+    encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    if not encrypted:
+        raise ValueError(f"Pool {pool_id} is not encrypted.")
+    if not locked:
+        return {"status": "already_unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id)}
+    key = unseal_key(pool_id, do=do) if use_saved else normalize_key(recovery_key)
+    code, out, err = do(["zfs", "load-key", pool_id], feed=key + "\n")
+    if code != 0:
+        msg = (err or out or "zfs load-key failed").strip()
+        if "incorrect key" in msg.lower():
+            raise ValueError("That recovery key did not unlock this pool.")
+        raise RuntimeError(f"Pool {pool_id} could not be unlocked: {msg[:240]}")
+    m_code, m_out, m_err = do(["zfs", "mount", "-a"])
+    if m_code != 0:
+        logger.warning("[Storage] zfs mount -a after unlocking %s: %s", pool_id, (m_err or m_out)[:200])
+    sealed_to = ""
+    if remember and not use_saved:
+        sealed_to = seal_key(pool_id, key, do=do)
+    return {
+        "status": "unlocked",
+        "pool_id": pool_id,
+        "auto_unlock": has_saved_key(pool_id),
+        "sealed_to": sealed_to,
+    }
+
+
+def lock_pool_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
+    """Unmounts a ZFS encrypted pool and unloads its encryption key from memory."""
+    pool_rules.pool_id(pool_id)
+    do = do or machine_key.run
+    encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    if not encrypted:
+        raise ValueError(f"Pool {pool_id} is not encrypted.")
+    if locked:
+        return {"status": "already_locked", "pool_id": pool_id}
+    u_code, u_out, u_err = do(["zfs", "unmount", pool_id])
+    if u_code != 0:
+        raise RuntimeError(
+            f"Pool {pool_id} could not be unmounted (files or apps may still be using it): {(u_err or u_out)[:200]}"
+        )
+    k_code, k_out, k_err = do(["zfs", "unload-key", pool_id])
+    if k_code != 0:
+        raise RuntimeError(f"Pool {pool_id} key could not be unloaded: {(k_err or k_out)[:200]}")
+    return {"status": "locked", "pool_id": pool_id}
+
+
+def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
+    """Generates a new 120-bit recovery key, applies `zfs change-key`, and updates TPM auto-unlock."""
+    pool_rules.pool_id(pool_id)
+    do = do or machine_key.run
+    encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    if not encrypted:
+        raise ValueError(f"Pool {pool_id} is not encrypted.")
+    if locked:
+        raise ValueError(f"Unlock pool {pool_id} before rotating its recovery key.")
+    new_key = machine_key.new_recovery_key()
+    code, out, err = do(
+        ["zfs", "change-key", "-o", "keyformat=passphrase", "-o", "keylocation=prompt", pool_id],
+        feed=f"{new_key}\n{new_key}\n",
+    )
+    if code != 0:
+        raise RuntimeError(f"Could not rotate recovery key for pool {pool_id}: {(err or out)[:240]}")
+    sealed_to = ""
+    if has_saved_key(pool_id):
+        sealed_to = seal_key(pool_id, new_key, do=do)
+    return {
+        "status": "rotated",
+        "pool_id": pool_id,
+        "recovery_key": new_key,
+        "auto_unlock": has_saved_key(pool_id),
+        "sealed_to": sealed_to,
+    }
+
+
+def set_auto_unlock_here(
+    pool_id: str,
+    enabled: bool,
+    recovery_key: str = "",
+    do: Run | None = None,
+) -> dict[str, Any]:
+    """Turns TPM/machine auto-unlock on or off for an encrypted ZFS pool."""
+    pool_rules.pool_id(pool_id)
+    do = do or machine_key.run
+    encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    if not encrypted:
+        raise ValueError(f"Pool {pool_id} is not encrypted.")
+    if not enabled:
+        forget_key(pool_id)
+        return {"pool_id": pool_id, "auto_unlock": False, "sealed_to": ""}
+    if has_saved_key(pool_id) and not recovery_key.strip():
+        return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": ""}
+    key = normalize_key(recovery_key)
+    if locked:
+        return unlock_pool_here(pool_id, recovery_key=key, remember=True, use_saved=False, do=do)
+    sealed_to = seal_key(pool_id, key, do=do)
+    return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to}
+
+
+def unlock_at_boot(pool_id: str, do: Run | None = None) -> str:
+    """Attempts to unlock one encrypted ZFS pool at boot using its sealed credential.
+    Returns '' when unlocked or not encrypted, or a short reason when still locked."""
+    do = do or machine_key.run
+    try:
+        encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    except (ValueError, RuntimeError) as e:
+        return str(e)
+    if not encrypted or not locked:
+        return ""
+    if not has_saved_key(pool_id):
+        return "locked (auto-unlock off)"
+    try:
+        unlock_pool_here(pool_id, use_saved=True, do=do)
+        return ""
+    except (ValueError, RuntimeError) as e:
+        logger.warning("[Storage] Pool %s stayed locked at boot: %s", pool_id, e)
+        return str(e)
+
+
+def unlock_all_at_boot(rows: list[dict[str, Any]] | None = None, do: Run | None = None) -> dict[str, str]:
+    """Unlocks every recorded ZFS pool that has a sealed auto-unlock credential at boot."""
+    from backend.hardware.pal import pool_registry
+
+    out: dict[str, str] = {}
+    for row in rows if rows is not None else pool_registry.load():
+        if row.get("ejected") or row.get("fs_type") != "zfs":
+            continue
+        name = str(row.get("name") or "")
+        if name:
+            out[name] = unlock_at_boot(name, do=do)
+    return out
+
+
+# --- door-routed client functions --------------------------------------------------------------
+def key_status(pool_id: str) -> dict[str, Any]:
+    return door.via("storage.pool_key_status", key_status_here, pool_id=pool_id)
+
+
+def unlock_pool(
+    pool_id: str, recovery_key: str = "", remember: bool = False, use_saved: bool = False
+) -> dict[str, Any]:
+    return door.via(
+        "storage.unlock_pool",
+        unlock_pool_here,
+        pool_id=pool_id,
+        recovery_key=recovery_key,
+        remember=bool(remember),
+        use_saved=bool(use_saved),
+    )
+
+
+def lock_pool(pool_id: str) -> dict[str, Any]:
+    return door.via("storage.lock_pool", lock_pool_here, pool_id=pool_id)
+
+
+def rotate_key(pool_id: str) -> dict[str, Any]:
+    return door.via("storage.rotate_pool_key", rotate_key_here, pool_id=pool_id)
+
+
+def set_auto_unlock(pool_id: str, enabled: bool, recovery_key: str = "") -> dict[str, Any]:
+    return door.via(
+        "storage.pool_auto_unlock",
+        set_auto_unlock_here,
+        pool_id=pool_id,
+        enabled=bool(enabled),
+        recovery_key=recovery_key,
+    )

@@ -57,6 +57,9 @@ def main() -> int:
     # a Secure Boot key enrolled at the screen just now: ZFS loads for the pools that come back next
     secure_boot.settle(lambda cmd: (lambda r: (r[0], f"{r[1]}\n{r[2]}"))(_run(cmd)))
     done = pool_registry.bring_back_all(_run)
+    from backend.hardware.pal import pool_encryption
+
+    pool_encryption.unlock_all_at_boot()
     adopt_zfs_marks()
     from backend.services import web_user
 

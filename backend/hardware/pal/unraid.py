@@ -504,6 +504,8 @@ class UnraidStorageAdapter(StoragePlatformAdapter):
         profile: str,
         disks: list[str],
         mountpoint: str,
+        encrypt: bool = False,
+        auto_unlock: bool = True,
     ) -> dict[str, Any]:
         raise PlatformCapabilityError(
             "Observer mode active: Unraid OS authoritatively manages array disks and pools. "

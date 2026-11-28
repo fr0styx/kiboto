@@ -59,6 +59,8 @@ class StoragePoolCreateRequest(BaseModel):
     confirm_name: str = ""
     current_password: str = ""
     erase_existing_data: bool = False
+    encrypt: bool = False
+    auto_unlock: bool = True
 
 
 class StoragePoolExportRequest(BaseModel):
@@ -379,9 +381,13 @@ def create_storage_pool(
             profile=layout,
             disks=req.disks,
             mountpoint=mountpoint,
+            encrypt=req.encrypt,
+            auto_unlock=req.auto_unlock,
         )
         _first_share_on_the_pool(adapter)
         return made
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except RuntimeError as e:
@@ -1225,3 +1231,116 @@ def get_storage_analysis(share: Annotated[str, Path(min_length=1, max_length=128
     from backend.services import storage_analyzer
 
     return {"share": share, "running": storage_analyzer.running(share), "result": storage_analyzer.last_result(share)}
+
+
+class StoragePoolUnlockRequest(BaseModel):
+    recovery_key: str = Field(default="", max_length=256)
+    remember: bool = False
+    use_saved: bool = False
+
+
+class StoragePoolRotateKeyRequest(BaseModel):
+    current_password: str = Field(default="", max_length=256)
+
+
+class StoragePoolAutoUnlockRequest(BaseModel):
+    enabled: bool
+    recovery_key: str = Field(default="", max_length=256)
+    current_password: str = Field(default="", max_length=256)
+
+
+def _require_manageable_pool_adapter():
+    adapter = get_storage_platform()
+    caps = adapter.get_capabilities()
+    if caps.is_observer_mode or not caps.can_create_pools:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Pool encryption is not managed by Kiboto on {adapter.get_platform_type().value}.",
+        )
+    return adapter
+
+
+def _check_admin_password(principal: AuthenticatedPrincipal, password: str) -> None:
+    from backend.passwords import verify_password
+    from backend.users_db import get_user_by_id
+
+    user = get_user_by_id(principal.user_id) if principal and principal.user_id else None
+    if not user or not verify_password(password or "", user.get("password_hash", "")):
+        raise HTTPException(status_code=403, detail="Current password is incorrect.")
+
+
+@router.post("/pools/{pool_id}/unlock", dependencies=[Depends(require_scope("storage:admin"))])
+def unlock_storage_pool(pool_id: PoolId, req: StoragePoolUnlockRequest) -> dict[str, Any]:
+    """Unlocks an encrypted ZFS storage pool using its recovery key or saved TPM credential."""
+    from backend.hardware.pal import pool_encryption
+
+    _require_manageable_pool_adapter()
+    try:
+        return pool_encryption.unlock_pool(
+            pool_id,
+            recovery_key=req.recovery_key,
+            remember=req.remember,
+            use_saved=req.use_saved,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post(
+    "/pools/{pool_id}/lock",
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.pool.lock"))],
+)
+def lock_storage_pool(pool_id: PoolId) -> dict[str, Any]:
+    """Unmounts an encrypted ZFS storage pool and unloads its encryption key."""
+    from backend.hardware.pal import pool_encryption
+
+    _require_manageable_pool_adapter()
+    try:
+        return pool_encryption.lock_pool(pool_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
+@router.post(
+    "/pools/{pool_id}/rotate-key",
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.pool.rotate_key"))],
+)
+def rotate_storage_pool_key(
+    pool_id: PoolId,
+    req: StoragePoolRotateKeyRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Rotates the recovery key of an unlocked encrypted ZFS pool and returns the new key once."""
+    from backend.hardware.pal import pool_encryption
+
+    _require_manageable_pool_adapter()
+    _check_admin_password(principal, req.current_password)
+    try:
+        return pool_encryption.rotate_key(pool_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.put("/pools/{pool_id}/auto-unlock", dependencies=[Depends(require_scope("storage:admin"))])
+def set_storage_pool_auto_unlock(
+    pool_id: PoolId,
+    req: StoragePoolAutoUnlockRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Enables or disables machine/TPM auto-unlock for an encrypted ZFS pool."""
+    from backend.hardware.pal import pool_encryption
+
+    _require_manageable_pool_adapter()
+    _check_admin_password(principal, req.current_password)
+    try:
+        return pool_encryption.set_auto_unlock(pool_id, enabled=req.enabled, recovery_key=req.recovery_key)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
