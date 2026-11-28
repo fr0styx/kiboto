@@ -37,6 +37,7 @@ LONG = {  # seconds an operation may take, where the default is too short
     "tier.move": 6 * 3600 + 120,  # one night's run, at most RUN_LIMIT_SECS
     "offsite.read": 6 * 3600 + 300,  # an off-site backup's restic, at most offsite_reader.LIMIT_SECS
     "offsite.restore": 6 * 3600 + 300,
+    "scripts.run": 12 * 3600 + 300,  # a user script, at most user_scripts.MAX_TIMEOUT_MIN
 }
 
 

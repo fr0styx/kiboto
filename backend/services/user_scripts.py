@@ -22,9 +22,10 @@ import time
 import uuid
 from typing import Any
 
-from backend import timing
+from backend import door, timing
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json, resolve_within
+from backend.services import user_scripts_door
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS
 
 STATE_FILE = os.path.join(DATA_DIR, "user_scripts.json")
@@ -264,17 +265,21 @@ LIMIT_FAILED = 97  # the wrap's own exit code: the limit could not be set up, so
 
 
 def limit_available(now: float | None = None) -> bool:
-    """Whether this system can limit a script to a folder (it needs unshare, setpriv and the right
-    to make a mount namespace). Asked at most every ten minutes."""
+    """Whether this system can limit a script to a folder (via systemd-run in the host door on
+    Kiboto OS, or unshare, setpriv and the right to make a mount namespace). Asked at most every
+    ten minutes."""
     now = time.time() if now is None else now
     if now - _LIMIT_OK["at"] < 600:
         return bool(_LIMIT_OK["ok"])
-    ok = bool(shutil.which("unshare") and shutil.which("setpriv") and shutil.which("mount"))
-    if ok:
-        try:
-            ok = subprocess.run(["unshare", "--mount", "true"], capture_output=True, timeout=10).returncode == 0
-        except (OSError, subprocess.SubprocessError):
-            ok = False
+    if user_scripts_door.use_door():
+        ok = user_scripts_door.limit_supported()
+    else:
+        ok = bool(shutil.which("unshare") and shutil.which("setpriv") and shutil.which("mount"))
+        if ok:
+            try:
+                ok = subprocess.run(["unshare", "--mount", "true"], capture_output=True, timeout=10).returncode == 0
+            except (OSError, subprocess.SubprocessError):
+                ok = False
     _LIMIT_OK.update(at=now, ok=ok)
     return ok
 
@@ -334,6 +339,9 @@ def stop(script_id: str) -> bool:
 
 
 def _kill(proc: Any) -> None:
+    if isinstance(proc, user_scripts_door.DoorRun):
+        proc.stop()
+        return
     try:
         os.killpg(proc.pid, signal.SIGKILL)
     except (ProcessLookupError, PermissionError, OSError):
@@ -351,8 +359,29 @@ def _collect(stream: Any, tail: "collections.deque[bytes]", seen: list[int]) -> 
             kept -= len(tail.popleft())
 
 
-def _run(script: dict[str, Any], entry: dict[str, Any]) -> None:
-    sid, started = script["id"], entry["started"]
+def _run_via_door(script: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
+    """Asks the host door to execute `script` in a transient systemd unit."""
+    sid = script["id"]
+    timeout_secs = int(script.get("timeout_min") or DEFAULT_TIMEOUT_MIN) * 60
+    with _LOCK:
+        entry["proc"] = user_scripts_door.DoorRun(sid)
+    try:
+        res = door.call("scripts.run", script_id=sid, timeout=timeout_secs + 300)
+        if not isinstance(res, dict):
+            raise door.DoorError("the door returned no script result", "runtime")
+        return res
+    except (door.DoorError, OSError) as e:
+        msg = f"kiboto: the script could not be started: {e}\n"
+        return {
+            "exit_code": None,
+            "timed_out": False,
+            "limit_failed": False,
+            "output": msg,
+            "output_bytes": len(msg.encode("utf-8")),
+        }
+
+
+def _run_local(script: dict[str, Any], entry: dict[str, Any]) -> dict[str, Any]:
     # not under /tmp: the limited view gets a /tmp of its own, and the script must still be there
     work = tempfile.mkdtemp(prefix="kiboto-script-", dir=WORK_DIR if os.path.isdir(WORK_DIR) else None)
     code: int | None = None
@@ -395,9 +424,24 @@ def _run(script: dict[str, Any], entry: dict[str, Any]) -> None:
         seen[0] += len(tail[-1])
     finally:
         shutil.rmtree(work, ignore_errors=True)
+    return {
+        "exit_code": code,
+        "timed_out": timed_out,
+        "limit_failed": code == LIMIT_FAILED and bool(script.get("limit_folder")),
+        "output": b"".join(tail)[-OUTPUT_KEPT_BYTES:].decode("utf-8", "replace"),
+        "output_bytes": seen[0],
+    }
+
+
+def _run(script: dict[str, Any], entry: dict[str, Any]) -> None:
+    sid, started = script["id"], entry["started"]
+    res = _run_via_door(script, entry) if user_scripts_door.use_door() else _run_local(script, entry)
     with _LOCK:
         stopped = bool(entry.get("stopped"))
-    output = b"".join(tail)[-OUTPUT_KEPT_BYTES:].decode("utf-8", "replace")
+    code = res.get("exit_code")
+    timed_out = bool(res.get("timed_out"))
+    if stopped and not timed_out and code == 0:
+        code = -signal.SIGTERM
     run = {
         "started": started,
         "ended": time.time(),
@@ -406,9 +450,9 @@ def _run(script: dict[str, Any], entry: dict[str, Any]) -> None:
         "exit_code": code,
         "timed_out": timed_out,
         "stopped": stopped and not timed_out,
-        "limit_failed": code == LIMIT_FAILED and bool(script.get("limit_folder")),
-        "output": output,
-        "output_bytes": seen[0],
+        "limit_failed": bool(res.get("limit_failed")),
+        "output": str(res.get("output") or ""),
+        "output_bytes": int(res.get("output_bytes") or 0),
     }
     run["ok"] = code == 0 and not timed_out and not run["stopped"]
     try:
@@ -533,6 +577,44 @@ def next_run(script: dict[str, Any], now: float | None = None) -> float | None:
         if due(script, time.localtime(base + i * 60)):
             return float(base + i * 60)
     return None
+
+
+def run_in_door(
+    script_id: str,
+    *,
+    popen: Any = None,
+    run: Any = None,
+) -> dict[str, Any]:
+    """Host door entry point: loads and re-validates one saved script from STATE_FILE without
+    following symlinks, then executes it in a transient systemd service as kiboto:users."""
+    import pwd
+
+    from backend.services.web_user import USER
+
+    user_scripts_door.unit(script_id)
+    who = pwd.getpwnam(USER)
+    state = user_scripts_door.read_state_no_link(STATE_FILE, who.pw_uid, MAX_SCRIPTS * MAX_BODY_BYTES * 2)
+    if not state.get("enabled"):
+        raise ValueError("Scripts are turned off.")
+    raw = next((s for s in state.get("scripts") or [] if isinstance(s, dict) and s.get("id") == script_id), None)
+    if raw is None:
+        raise LookupError(f"There is no script {script_id}.")
+    checked = clean(raw)
+    checked["id"] = script_id
+    return user_scripts_door.run_with(
+        checked,
+        data_dir=DATA_DIR,
+        output_kept=OUTPUT_KEPT_BYTES,
+        collect=_collect,
+        limit_failed_code=LIMIT_FAILED,
+        popen=popen,
+        run=run,
+    )
+
+
+def stop_in_door(script_id: str, *, run: Any = None) -> bool:
+    """Host door entry point: stops the transient systemd unit for `script_id`."""
+    return user_scripts_door.stop_here(script_id, run=run)
 
 
 def reset_for_tests() -> None:

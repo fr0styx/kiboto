@@ -37,6 +37,10 @@ not start at breakfast.
 can: every shared folder, and Kiboto's own settings. Treat a script from someone else as you
 would a program from someone else: read it before you save it.
 
+On **Kiboto OS**, each script runs in its own system service under Kiboto's user and the shared
+folders' group (`users`, umask `0002`), so files it creates in shared folders can be edited over
+SMB and NFS while the script still never runs as root.
+
 **Only one folder.** The script can change files only in the folder you choose, and in a
 scratch folder (`/tmp`) that is emptied when it ends. Everything else is read-only for it. It
 can still read your other shared folders. It cannot see Kiboto's own settings and passwords,

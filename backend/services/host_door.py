@@ -443,6 +443,19 @@ def _offsite_stop(repo_id: str) -> Any:
     return offsite_reader.stop_here(repo_id)
 
 
+def _scripts_run(script_id: str) -> Any:
+    """Runs one saved administrator script in a transient systemd service as kiboto:users."""
+    from backend.services import user_scripts
+
+    return user_scripts.run_in_door(script_id)
+
+
+def _scripts_stop(script_id: str) -> Any:
+    from backend.services import user_scripts
+
+    return user_scripts.stop_in_door(script_id)
+
+
 def _opens_watch(folders: list[Any]) -> Any:
     from backend.services import open_watch
 
@@ -734,6 +747,8 @@ OPERATIONS: dict[str, Operation] = {
     "opens.watch": Operation(_opens_watch, {"folders": LIST}, max_len=4096),
     "offsite.read": Operation(_offsite_read, {"repo_id": TEXT}, max_len=64),
     "offsite.stop_read": Operation(_offsite_stop, {"repo_id": TEXT}, max_len=64),
+    "scripts.run": Operation(_scripts_run, {"script_id": TEXT}, max_len=32),
+    "scripts.stop": Operation(_scripts_stop, {"script_id": TEXT}, max_len=32),
     "snapshots.list": Operation(_snapshots("listing_here"), {"name": TEXT, "rel": TEXT, "pool_id": TEXT}, max_len=8192),
     "snapshots.restore": Operation(
         _snapshots("restore_here"), {"name": TEXT, "rel": TEXT, "overwrite": ON, "pool_id": TEXT}, max_len=8192

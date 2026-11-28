@@ -56,6 +56,8 @@ Compose files name the service kiboto. The Unraid templates under the product's 
 
 Encrypted databases and stored secrets made before the product's rename are encrypted again once, at the next start.
 
+Kiboto OS: your own scripts now run in their own system service with the shared folders' group so created files can be edited over SMB/NFS, and folder-limited scripts are supported.
+
 #### Security
 
 Kiboto OS: when Kiboto hands files and folders in a shared folder to their people, a link put in their place over the network is never followed, so a system file's owner or rights can never be changed that way.
