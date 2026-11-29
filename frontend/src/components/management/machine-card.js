@@ -115,6 +115,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('htm.card_hint', 'Inspect scheduled systemd maintenance timers (scrubs, TRIM, updates).'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-timers-btn">${escapeHtml(t('htm.btn_label', 'Host timers'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hlg.card_hint', 'Monitor active terminal sessions and recent accepted or failed SSH logins.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-logins-btn">${escapeHtml(t('hlg.btn_label', 'SSH & logins'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsy.card_hint', 'Inspect live Linux /proc/sys tuning parameters (VM, TCP buffers, inotify).'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-sysctl-btn">${escapeHtml(t('hsy.btn_label', 'Kernel sysctl'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmnt.card_hint', 'Inspect local filesystem space, inode utilization, and read-only mounts.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-mounts-btn">${escapeHtml(t('hmnt.btn_label', 'Mounts & inodes'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -164,6 +165,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-sysctl-btn')?.addEventListener('click', async () => {
     const { openSysctlDialog } = await import('./sysctl-dialog.js');
     openSysctlDialog();
+  });
+  $('machine-mounts-btn')?.addEventListener('click', async () => {
+    const { openMountsDialog } = await import('./mounts-dialog.js');
+    openMountsDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
