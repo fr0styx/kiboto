@@ -837,6 +837,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${encryptionButtonHtml(pool, isObserver)}
       ${auxVdevsButtonHtml(pool, isObserver)}
       ${zfsArcButtonHtml(pool)}
+      ${zfsSettingsButtonHtml(pool)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
       ${eraseButtonHtml(pool)}
@@ -934,6 +935,16 @@ function bindTopologyTreeEvents(tree, container) {
           auto_unlock: encBtn.dataset.autoUnlock === '1',
         },
         () => fetchAndRenderStorageTopology(container)
+      );
+      return;
+    }
+
+    const zfsSetBtn = e.target.closest('.btn-pool-zfs-settings');
+    if (zfsSetBtn) {
+      e.stopPropagation();
+      const { openZfsSettingsDialog } = await import('./pool-zfs-settings.js');
+      openZfsSettingsDialog(zfsSetBtn.dataset.poolId, zfsSetBtn.dataset.poolName, () =>
+        fetchAndRenderStorageTopology(container)
       );
       return;
     }
@@ -3895,6 +3906,13 @@ export function encryptionButtonHtml(pool, isObserver = false) {
 
 /** "Cache & spares": ZFS L2ARC, SLOG, and hot spare management on writable unlocked ZFS pools. */
 /** "ARC cache": live ZFS ARC/L2ARC telemetry (and RAM cap tuning on managed hosts). */
+/** "ZFS tuning": OpenZFS pool defaults & SSD TRIM dialog on unlocked ZFS pools. */
+export function zfsSettingsButtonHtml(pool) {
+  if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  return `<button class="btn-pool-zfs-settings btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zp.btn_label', 'ZFS tuning'))}</button>`;
+}
+
 export function zfsArcButtonHtml(pool) {
   if (!pool || pool.fs_type !== 'zfs') return '';
   return `<button class="btn-pool-arc btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}">${escapeHtml(t('zarc.btn_label', 'ARC cache'))}</button>`;

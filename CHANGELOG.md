@@ -6,7 +6,7 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 #### Changes
 
-Storage: OpenZFS pools expose tuning properties (autotrim, autoexpand, default compression, atime, and recordsize) and on-demand SSD TRIM status and controls through the host door and Storage API.
+Storage: OpenZFS pools expose tuning properties (autotrim, autoexpand, default compression, atime, and recordsize) and on-demand SSD TRIM status and controls in the Storage UI and API.
 
 Storage: live OpenZFS ARC and L2ARC cache telemetry (size, hit rate, and effective cap) is shown in the Storage UI and API, and Kiboto OS and plain Linux hosts can cap ZFS ARC memory live (512 MiB to 75% of RAM, or automatic) and persist the limit across reboots.
 
