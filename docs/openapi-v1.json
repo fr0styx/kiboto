@@ -42379,6 +42379,54 @@
     "title": "ZfsAuxRemoveRequest",
     "type": "object"
    },
+   "ZfsPropertiesUpdateRequest": {
+    "properties": {
+     "atime": {
+      "default": "",
+      "maxLength": 16,
+      "title": "Atime",
+      "type": "string"
+     },
+     "autoexpand": {
+      "default": "",
+      "maxLength": 16,
+      "title": "Autoexpand",
+      "type": "string"
+     },
+     "autotrim": {
+      "default": "",
+      "maxLength": 16,
+      "title": "Autotrim",
+      "type": "string"
+     },
+     "compression": {
+      "default": "",
+      "maxLength": 16,
+      "title": "Compression",
+      "type": "string"
+     },
+     "recordsize": {
+      "default": "",
+      "maxLength": 16,
+      "title": "Recordsize",
+      "type": "string"
+     }
+    },
+    "title": "ZfsPropertiesUpdateRequest",
+    "type": "object"
+   },
+   "ZfsTrimRequest": {
+    "properties": {
+     "action": {
+      "default": "start",
+      "pattern": "^(start|cancel)$",
+      "title": "Action",
+      "type": "string"
+     }
+    },
+    "title": "ZfsTrimRequest",
+    "type": "object"
+   },
    "backend__api__family_access__InviteIn": {
     "properties": {
      "user_id": {
@@ -70812,6 +70860,67 @@
     ]
    }
   },
+  "/api/v1/storage/pools/{pool_id}/trim": {
+   "post": {
+    "description": "Starts or cancels an on-demand SSD TRIM sweep on a managed ZFS pool.",
+    "operationId": "trim_zfs_pool_api_v1_storage_pools__pool_id__trim_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ZfsTrimRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Trim Zfs Pool Api V1 Storage Pools  Pool Id  Trim Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Trim Zfs Pool",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/storage/pools/{pool_id}/unlock": {
    "post": {
     "description": "Unlocks an encrypted ZFS storage pool using its recovery key or saved TPM credential.",
@@ -70865,6 +70974,116 @@
      }
     },
     "summary": "Unlock Storage Pool",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/zfs-properties": {
+   "get": {
+    "description": "Reads ZFS pool/root-dataset properties (autotrim, autoexpand, compression, atime, recordsize) and TRIM status.",
+    "operationId": "get_zfs_pool_properties_api_v1_storage_pools__pool_id__zfs_properties_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zfs Pool Properties Api V1 Storage Pools  Pool Id  Zfs Properties Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Zfs Pool Properties",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   },
+   "put": {
+    "description": "Updates validated ZFS pool and root-dataset properties on a managed host.",
+    "operationId": "update_zfs_pool_properties_api_v1_storage_pools__pool_id__zfs_properties_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ZfsPropertiesUpdateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Update Zfs Pool Properties Api V1 Storage Pools  Pool Id  Zfs Properties Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Zfs Pool Properties",
     "tags": [
      "Storage Subsystem & PAL"
     ],

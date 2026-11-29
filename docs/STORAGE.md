@@ -124,3 +124,12 @@ including ARC size, hit rate, and L2ARC usage. On Kiboto OS and plain Linux, adm
 memory live (`PUT /api/storage/zfs/arc`, clamped between 512 MiB and 75% of host RAM, or `0` for OpenZFS's
 automatic default) so Docker apps, VMs, and local AI models keep predictable headroom. The limit is written
 to `/sys/module/zfs/parameters/zfs_arc_max` immediately and persisted in `/etc/modprobe.d/kiboto-zfs-arc.conf`.
+
+## ZFS pool tuning and SSD TRIM
+
+Kiboto exposes OpenZFS pool and root-dataset properties (`GET/PUT /api/storage/pools/{id}/zfs-properties`)
+and on-demand SSD TRIM (`POST /api/storage/pools/{id}/trim`) through the host door:
+
+- **`autotrim`** (`on` / `off`) and on-demand `zpool trim` / `zpool trim -c` with live progress from `zpool status -t`.
+- **`autoexpand`** (`on` / `off`) for automatic expansion after replacing drives with larger ones.
+- **`compression`** (`zstd`, `lz4`, `off`), **`atime`** (`off` / `on`), and **`recordsize`** (`16K`–`1M`).

@@ -1482,3 +1482,110 @@ def update_zfs_arc(
         details={"max_bytes": req.max_bytes},
     )
     return res
+
+
+class ZfsPropertiesUpdateRequest(BaseModel):
+    autotrim: str = Field(default="", max_length=16)
+    autoexpand: str = Field(default="", max_length=16)
+    compression: str = Field(default="", max_length=16)
+    atime: str = Field(default="", max_length=16)
+    recordsize: str = Field(default="", max_length=16)
+
+
+class ZfsTrimRequest(BaseModel):
+    action: str = Field(default="start", pattern=r"^(start|cancel)$")
+
+
+@router.get("/pools/{pool_id}/zfs-properties", dependencies=[Depends(require_scope("storage:read"))])
+def get_zfs_pool_properties(pool_id: PoolId) -> dict[str, Any]:
+    """Reads ZFS pool/root-dataset properties (autotrim, autoexpand, compression, atime, recordsize) and TRIM status."""
+    from backend.hardware.pal import zfs_properties
+
+    adapter = get_storage_platform()
+    caps = adapter.get_capabilities()
+    try:
+        data = zfs_properties.get_properties(pool_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    data["editable"] = bool(not caps.is_observer_mode and caps.can_create_pools and not data.get("read_only"))
+    return data
+
+
+@router.put("/pools/{pool_id}/zfs-properties", dependencies=[Depends(require_scope("storage:admin"))])
+def update_zfs_pool_properties(
+    pool_id: PoolId,
+    req: ZfsPropertiesUpdateRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Updates validated ZFS pool and root-dataset properties on a managed host."""
+    from backend.hardware.pal import zfs_properties
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = zfs_properties.set_properties(
+            pool_id,
+            autotrim=req.autotrim,
+            autoexpand=req.autoexpand,
+            compression=req.compression,
+            atime=req.atime,
+            recordsize=req.recordsize,
+        )
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    res["editable"] = True
+    log_security_event(
+        "storage.zfs_properties",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={
+            "pool": pool_id,
+            "autotrim": res.get("autotrim"),
+            "autoexpand": res.get("autoexpand"),
+            "compression": res.get("compression"),
+            "atime": res.get("atime"),
+            "recordsize": res.get("recordsize"),
+        },
+    )
+    return res
+
+
+@router.post("/pools/{pool_id}/trim", dependencies=[Depends(require_scope("storage:admin"))])
+def trim_zfs_pool(
+    pool_id: PoolId,
+    req: ZfsTrimRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Starts or cancels an on-demand SSD TRIM sweep on a managed ZFS pool."""
+    from backend.hardware.pal import zfs_properties
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = zfs_properties.trim_pool(pool_id, action=req.action)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    res["editable"] = True
+    log_security_event(
+        "storage.zfs_trim",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pool": pool_id, "action": req.action},
+    )
+    return res

@@ -73,6 +73,14 @@
      "note": "Shows live OpenZFS ARC and L2ARC size and hit rate; on Kiboto OS and plain Linux lets you set a live and persistent ARC memory cap (512 MiB to 75% of RAM, or automatic). Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "zfs_pool_properties",
+     "name": "ZFS pool tuning (autotrim, autoexpand, recordsize, compression) & SSD TRIM",
+     "beside": "view",
+     "linux": "yes",
+     "os": "check",
+     "note": "View ZFS pool properties and SSD TRIM status on any host; on Kiboto OS and plain Linux toggle autotrim, autoexpand, atime, default compression, and recordsize, and run or stop on-demand SSD TRIM. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "name": "Windows and Mac shares (SMB)",
      "beside": "view",
      "linux": "yes",
