@@ -154,7 +154,7 @@ def own_page_ports(dns: str) -> list[int]:
 
 def immich_to_move(dns: str | None = None) -> str:
     """Immich's new address, when its HTTPS address is the only other thing on the share links'
-    port and so stands in their way; "" when nothing has to move (SET-02, the owner's decision S7:
+    port and so stands in their way; "" when nothing has to move (SET-02:
     Immich moves only when someone turns share links on, after a question that shows this address)."""
     from urllib.parse import urlsplit
 

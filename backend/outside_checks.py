@@ -1,5 +1,5 @@
 """Checks that ask a service outside the home, each off until an administrator turns it on
-(the owner's decision, 19 Nov 2026). Kiboto calls nothing outside for these by default; the
+. Kiboto calls nothing outside for these by default; the
 Security page has one switch per check and says what each one sends (docs/PRIVACY.md too)."""
 
 from __future__ import annotations

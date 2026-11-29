@@ -1,5 +1,5 @@
 /**
- * Drive Health: "Check this new drive" (owner's decision, 19 Nov 2026). For a drive that is not in
+ * Drive Health: "Check this new drive". For a drive that is not in
  * use yet: Kiboto reads its whole surface (hours), compares the drive's own counters before and
  * after, and says whether to trust it. Started by hand only; it only reads.
  */

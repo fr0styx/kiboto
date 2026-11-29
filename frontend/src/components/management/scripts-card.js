@@ -1,5 +1,5 @@
 /**
- * Security: "Your own scripts" (owner's decision, 19 Nov 2026). An administrator's own scripts on a
+ * Security: "Your own scripts". An administrator's own scripts on a
  * timer: off until turned on, the main administrator only, every run on record. A script runs with
  * Kiboto's rights unless it is limited to one folder; the card says so before anything is saved.
  */

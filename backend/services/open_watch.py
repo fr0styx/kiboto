@@ -1,4 +1,4 @@
-"""Which files on the fast pool were opened, and on which day (data tiering, owner's decision 19 Nov 2026).
+"""Which files on the fast pool were opened, and on which day.
 
 Most systems do not note when a file is opened (Unraid mounts every drive that way), and making
 them note it costs a write per open. Kiboto listens instead: the kernel tells it about each open

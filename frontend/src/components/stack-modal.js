@@ -411,7 +411,7 @@ function renderStackDetails(data) {
     ? t('stk.from_disk', 'Loaded from the Compose file on disk')
     : t('stk.synth', 'Rebuilt from the running containers');
   // passwords are hidden until asked for; a hidden line that you change cannot be put back, so
-  // the save refuses it and points here (SET-07, the owner's decision S21)
+  // the save refuses it and points here
   const hidden = !data.secrets_shown && `${data.compose_yaml || ''}\n${data.env_content || ''}`.includes('••••••••');
   document.getElementById('stack-modal-msg').textContent = hidden
     ? `${from}. ${t('stk.secrets_hidden', 'Passwords and keys are hidden (••••••••). Leave those lines as they are, or press “Show secrets” to edit them.')}`

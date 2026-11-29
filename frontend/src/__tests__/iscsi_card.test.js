@@ -1,4 +1,4 @@
-// Network services: "Disks for other computers (iSCSI)" (owner's decision, 19 Nov 2026).
+// Network services: "Disks for other computers (iSCSI)".
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';

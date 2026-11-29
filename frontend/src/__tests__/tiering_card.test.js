@@ -1,4 +1,4 @@
-// Shared folders: "Old files move to the slower drives" (data tiering, owner's decisions 19 Nov 2026).
+// Shared folders: "Old files move to the slower drives".
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';

@@ -1,4 +1,4 @@
-"""The family portal (ADR 0007, the owner's decision D12 part 2): a person's own files and photos in
+"""The family portal: a person's own files and photos in
 a browser from anywhere, for family members who can't install the Tailscale app.
 
 This module keeps its state: whether it is on, who may use it, the single-use join links that let a

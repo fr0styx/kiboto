@@ -1941,7 +1941,7 @@ async function isEncryptedBackup(file) {
 
 /**
  * The card that says a settings backup is waiting, with "Restart now" and "Discard" (SET-06, the
- * owner's decision S17). Hidden while none waits, and for people who may not restore.
+ * ). Hidden while none waits, and for people who may not restore.
  */
 export async function renderStagedRestore() {
   const card = document.getElementById('restore-staged-card');
@@ -2003,7 +2003,7 @@ export function initSystemTab() {
   if (btnDownload) {
     btnDownload.addEventListener('click', async () => {
       const origHtml = btnDownload.innerHTML;
-      // always encrypted (SET-06, the owner's decision S19): the plain file held the keys of every
+      // always encrypted: the plain file held the keys of every
       // off-site backup and the cloud accounts
       const passphrase = await askBackupPassphrase(
         t('settings.backup_pass_title', 'A passphrase for this backup'),

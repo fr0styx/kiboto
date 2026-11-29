@@ -1,5 +1,5 @@
 """High availability: the second NAS keeps a copy of chosen shared folders of the first one (the
-owner's decisions of 19 Nov 2026: fetched every night and on "Fetch now"; they land in a shared
+fetched every night and on "Fetch now"; they land in a shared
 folder of the same name; a file deleted on the first NAS is kept 30 days on the second).
 
 Everything travels over the sealed link (ha_link.py): the first NAS lists a folder's files, the

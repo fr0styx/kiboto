@@ -654,7 +654,7 @@
 /* Power: electricity (re-audit R9) */
 .pwe-price-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; font-size: var(--kb-fs-sm); }
 .pwe-price { max-width: 120px; }
-/* Security: your own scripts (owner's decision, 19 Nov 2026) */
+/* Security: your own scripts */
 .scr-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; }
 .scr-head h4 { margin: 0; }
 .scr-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

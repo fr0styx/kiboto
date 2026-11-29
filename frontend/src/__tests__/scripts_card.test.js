@@ -1,4 +1,4 @@
-// Security: "Your own scripts" (owner's decision, 19 Nov 2026).
+// Security: "Your own scripts".
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { showToast, showDangerConfirm } from '../toast.js';

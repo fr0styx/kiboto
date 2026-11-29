@@ -1,5 +1,5 @@
 /**
- * Network → services: "Disks for other computers (iSCSI)" (owner's decision, 19 Nov 2026). Off until
+ * Network → services: "Disks for other computers (iSCSI)". Off until
  * turned on. A disk is a file in one of the NAS's folders that another computer uses as a drive of
  * its own; each has a user name and a password, which is sent once and never comes back.
  */

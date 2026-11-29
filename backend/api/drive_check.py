@@ -1,4 +1,4 @@
-"""The check for a new drive (owner's decision, 19 Nov 2026): started by hand, read-only, and only on
+"""The check for a new drive: started by hand, read-only, and only on
 a drive that is not in use. Starting it is confirmed: it keeps the drive awake and busy for hours."""
 
 from typing import Any

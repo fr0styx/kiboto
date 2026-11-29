@@ -1,4 +1,4 @@
-// "Kib answers with" (SET-26, AI 6; owner's decision 6): Automatic (recommended), or Fast / Balanced /
+// "Kib answers with": Automatic (recommended), or Fast / Balanced /
 // Best, each with the model's name small below and how it runs here, measured by "Test speed". No
 // model names unless you open the list under it. The choice is kept on the server, so a later speed
 // test moves it to the model that now fits.

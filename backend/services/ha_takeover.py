@@ -1,4 +1,4 @@
-"""High availability, fourth step: the second NAS takes over (the owner's decisions of 19 Nov 2026:
+"""High availability, fourth step: the second NAS takes over (
 by a button; only the name moves; the kept copy of people and settings is applied then; going back
 is done by hand).
 

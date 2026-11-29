@@ -1,4 +1,4 @@
-"""Disks for other computers over iSCSI (owner's decision, 19 Nov 2026): off until turned on.
+"""Disks for other computers over iSCSI: off until turned on.
 
 For whoever manages the storage. Turning it on, saving a disk (the service restarts, which cuts
 off a computer that is using one for a moment) and removing a disk are each confirmed."""

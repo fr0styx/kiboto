@@ -1,5 +1,5 @@
 // The weather card asks for a place on first use instead of showing another city's weather
-// (owner's decision, 17 Nov). "Find it for me" uses the time zone; when that finds nothing, it asks again.
+//. "Find it for me" uses the time zone; when that finds nothing, it asks again.
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import {
   fetchWeather,

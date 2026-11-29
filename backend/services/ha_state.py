@@ -1,5 +1,5 @@
 """High availability: the second NAS keeps a copy of the first one's people and settings (the
-owner's decision of 19 Nov 2026: it is applied only when the second NAS takes over; until then
+it is applied only when the second NAS takes over; until then
 the second NAS keeps its own sign-ins and settings).
 
 The copy is the same encrypted settings backup the Backup page makes (people with their password

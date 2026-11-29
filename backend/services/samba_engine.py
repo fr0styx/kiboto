@@ -1091,7 +1091,7 @@ def access_lines(share: "SambaShareConfig") -> list[str]:
         role = u.get("role_id") or ""
         if role in admins:
             # an administrator opens every shared folder, as in Files, whatever the folder's own
-            # list says (SET-01, the owner's decision S1: always in; a new folder used to be off
+            # list says (SET-01: always in; a new folder used to be off
             # for its owner too)
             levels[name] = "write"
         else:

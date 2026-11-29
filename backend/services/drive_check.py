@@ -1,4 +1,4 @@
-"""A check for a new drive, before it is trusted with data (owner's decision, 19 Nov 2026).
+"""A check for a new drive, before it is trusted with data.
 
 It reads the drive's whole surface from this side (so the cable and the controller are tried too,
 which the drive's own self-test does not do), notes how fast each part read and what could not be

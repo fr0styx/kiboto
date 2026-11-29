@@ -1,4 +1,4 @@
-"""An administrator's own scripts, run on a timer (owner's decision, 19 Nov 2026).
+"""An administrator's own scripts, run on a timer.
 
 Off until an administrator turns it on. A script runs inside Kiboto with Kiboto's rights: it can
 read and change every file Kiboto can. A script may instead be limited to one folder: then it

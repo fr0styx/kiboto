@@ -1,4 +1,4 @@
-"""Data tiering (owner's decision, 19 Nov 2026): files nobody opens move to the slow pool at night.
+"""Data tiering: files nobody opens move to the slow pool at night.
 
 For whoever manages the storage. Off for every shared folder until turned on, which is confirmed;
 so is moving a folder's old files now instead of at night, because it wakes the hard drives."""

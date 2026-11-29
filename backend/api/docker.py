@@ -963,7 +963,7 @@ async def get_apps_space(folders: bool = False) -> dict[str, Any]:
 
 class DockerPruneRequest(BaseModel):
     # off unless it is sent: "Clean up" removed every stopped app by default, also the copy an
-    # edit keeps for going back (SET-07, the owner's decision S22)
+    # edit keeps for going back
     prune_containers: bool = False
     prune_images: bool = True
     all_images: bool = False

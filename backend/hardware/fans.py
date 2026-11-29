@@ -634,7 +634,7 @@ def usable_fan_settings(saved, defaults: dict) -> dict:
     return cfg
 
 
-# The fan modes as curves (Hardware 1 Part B, S28; owner's decisions 12-14 Nov 2026): Balanced is
+# The fan modes as curves: Balanced is
 # the owner's own curve, Quiet the same 4 °C later, Performance 4 °C earlier. (°C, % of full speed);
 # while a drive spins the fans never go below their lowest running speed, whatever a point says.
 PRESET_CURVES = {

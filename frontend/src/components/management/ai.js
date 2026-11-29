@@ -3372,7 +3372,7 @@ function _buildAiExternalNoteHtml(res) {
   return `<div class="ai-chat-external-note aicm-xs-warn" title="${t('ui.this_answer_used_services_outside', 'This answer used services outside your NAS')}" data-i18n-title="ui.this_answer_used_services_outside">🌐 ${escapeHtml(t('aiq.data_left', 'Data left this device: {services}', { services: ext.join(', ') }))}</div>`;
 }
 
-// Web is a choice for one chat (SET-04, the owner's decision S13). It is never remembered: the
+// Web is a choice for one chat. It is never remembered: the
 // tick used to be kept in the browser, so it stayed on for every later chat and for the next
 // person who signed in there. What an older version stored is removed.
 function _initAiWebToggle() {

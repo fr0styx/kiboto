@@ -1,5 +1,5 @@
 /**
- * An administrator's set-up is for administrators (SET-03, the owner's decision S9): the security
+ * An administrator's set-up is for administrators: the security
  * check, the protection and sign-in settings, the alert set-up, API tokens and single sign-on. The
  * server refuses everyone else the data; these cards, marked data-admin-only, are not drawn for
  * them either, and their loaders are not started.

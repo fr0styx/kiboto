@@ -1,4 +1,4 @@
-// Backup: "A second NAS that can take over" (high availability, the owner's decisions of 19 Nov 2026).
+// Backup: "A second NAS that can take over".
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';

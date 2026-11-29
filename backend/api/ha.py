@@ -1,4 +1,4 @@
-"""High availability (the owner's decisions of 19 Nov 2026): the link between two Kiboto boxes.
+"""High availability: the link between two Kiboto boxes.
 
 The owner's routes need the right to change the system; pairing and unpairing are confirmed. The
 two routes the other box calls need no sign-in: pairing is proved with the one-time pairing key,

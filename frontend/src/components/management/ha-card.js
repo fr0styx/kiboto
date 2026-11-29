@@ -1,5 +1,5 @@
 /**
- * Backup: "A second NAS that can take over" (high availability, the owner's decisions of
+ * Backup: "A second NAS that can take over" (high availability
  * 19 Nov 2026). This card pairs the two boxes: the first NAS shows a pairing key, the second one
  * is given it together with the first one's address. The second NAS keeps a copy of people,
  * settings and chosen folders, and takes over by a button here; the first NAS then holds its name

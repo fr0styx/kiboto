@@ -1,5 +1,5 @@
 /**
- * Shared folders: "Old files move to the slower drives" (data tiering, owner's decisions 19 Nov 2026).
+ * Shared folders: "Old files move to the slower drives".
  * Per shared folder, off until turned on. Kiboto watches which files are opened; a file nobody
  * opened or changed for the folder's days moves at night, and stays where it moved to.
  */

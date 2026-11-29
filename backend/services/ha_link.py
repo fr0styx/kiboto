@@ -1,4 +1,4 @@
-"""Two Kiboto boxes that stand in for each other (high availability, the owner's decisions of
+"""Two Kiboto boxes that stand in for each other (high availability
 19 Nov 2026): the link between them.
 
 One box is the first NAS, the one the family uses. The other is the second NAS: it keeps a copy

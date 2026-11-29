@@ -1,4 +1,4 @@
-"""Scheduled scripts: an administrator's own scripts, run on a timer (owner's decision, 19 Nov 2026).
+"""Scheduled scripts: an administrator's own scripts, run on a timer.
 
 Every route is for the full administrator only: a script runs with Kiboto's rights. Turning the
 feature on and saving a script each ask for confirmation, so a stray request or an AI tool call

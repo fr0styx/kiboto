@@ -1,4 +1,4 @@
-"""Data tiering: files nobody opens move from the fast pool to the slow one (owner's decisions, 19 Nov 2026).
+"""Data tiering: files nobody opens move from the fast pool to the slow one.
 
 Per shared folder, off until turned on. The folder keeps showing every file in one place: on Unraid
 that is the system's own merged folder (/mnt/user/<share> over the SSD pool and the array).

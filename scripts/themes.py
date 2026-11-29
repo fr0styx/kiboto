@@ -12,7 +12,7 @@ hue). For each theme this writes frontend/src/styles/themes/<id>.css with
 - the tint slider: neutral colours with their chroma multiplied by --kb-tint (1 = Subtle, the
   palette itself; up to 3 = Strong), for browsers that understand oklch().
 
-Status colours are the same in every theme (owner's decision, 10 Nov 2026), so the palette's
+Status colours are the same in every theme, so the palette's
 per-theme status nudges are not used: every theme gets Lagoon's success, warning, danger and info.
 
 Lagoon's own file holds only the tint rules: Lagoon is what the stylesheets already say.
@@ -299,7 +299,7 @@ def base_vars(theme: str, mode: str, pal: dict) -> dict[str, str]:
     """The app's colour variables from the palette's roles.
 
     --ok2 is the app's accent in most places (about 290 uses) and also marks "healthy". It takes the
-    theme's main colour, which the owner allowed for "alive and healthy" (10 Nov 2026), except where
+    theme's main colour, which the owner allowed for "alive and healthy" , except where
     that colour sits within 60 degrees of hue of the critical red (Canyon's terracotta): there it
     takes the theme's accent, so "healthy" never reads red-ish (NUX-4)."""
     p = roles(theme, mode, pal)

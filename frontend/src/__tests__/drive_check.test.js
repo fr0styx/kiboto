@@ -1,4 +1,4 @@
-// Drive Health: "Check this new drive" (owner's decision, 19 Nov 2026).
+// Drive Health: "Check this new drive".
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';

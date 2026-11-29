@@ -6,7 +6,7 @@
  *
  * A name that is taken is never replaced without a question. The person is asked each time:
  * Replace, Keep both or Skip, with a tick to use the answer for the rest of this upload (the
- * owner's decision S16). The server answers 409 "name_taken" before it stores a byte.
+ * ). The server answers 409 "name_taken" before it stores a byte.
  */
 import { api, ApiError } from '../api.js';
 import { escapeHtml } from '../utils.js';

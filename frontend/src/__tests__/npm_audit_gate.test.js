@@ -1,4 +1,4 @@
-// The npm vulnerability gate and its one kind of exception (17 Nov, owner's decision).
+// The npm vulnerability gate and its one kind of exception.
 import { describe, it, expect } from 'vitest';
 import { problems, newer, advisoryId, EXCEPTIONS } from '../../scripts/npm-audit-gate.mjs';
 

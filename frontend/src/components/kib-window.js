@@ -1,4 +1,4 @@
-// The Kib window (SET-26, AI 5; owner's decision 1): Ask and Search are an app of their own, for
+// The Kib window: Ask and Search are an app of their own, for
 // every role that may use Kib; Settings → Kib holds only the settings. The two panes keep their
 // markup and code: the window takes them out of Settings the first time it opens, so every handler
 // the page code bound stays bound.
