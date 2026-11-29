@@ -839,6 +839,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${zfsArcButtonHtml(pool)}
       ${zfsSettingsButtonHtml(pool)}
       ${zfsDatasetsButtonHtml(pool)}
+      ${zfsHistoryButtonHtml(pool)}
       ${btrfsMaintButtonHtml(pool)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
@@ -968,6 +969,14 @@ function bindTopologyTreeEvents(tree, container) {
       openZfsDatasetsDialog(zfsDsBtn.dataset.poolId, zfsDsBtn.dataset.poolName, () =>
         fetchAndRenderStorageTopology(container)
       );
+      return;
+    }
+
+    const zfsHistBtn = e.target.closest('.btn-pool-zfs-history');
+    if (zfsHistBtn) {
+      e.stopPropagation();
+      const { openZfsHistoryDialog } = await import('./pool-zfs-history.js');
+      openZfsHistoryDialog(zfsHistBtn.dataset.poolId, zfsHistBtn.dataset.poolName);
       return;
     }
 
@@ -3955,6 +3964,13 @@ export function zfsDatasetsButtonHtml(pool) {
   if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);
   return `<button class="btn-pool-zfs-datasets btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zds.btn_label', 'Datasets'))}</button>`;
+}
+
+/** "History": OpenZFS pool command audit trail and kernel event log. */
+export function zfsHistoryButtonHtml(pool) {
+  if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  return `<button class="btn-pool-zfs-history btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zh.btn_label', 'History'))}</button>`;
 }
 
 export function zfsArcButtonHtml(pool) {
