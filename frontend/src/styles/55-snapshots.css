@@ -77,6 +77,8 @@
 .immich-form { display: flex; flex-wrap: wrap; gap: var(--kb-space-2); align-items: flex-end; margin: var(--kb-space-2) 0; }
 .immich-form label { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--muted); flex: 1; min-width: 240px; }
 .immich-form input { min-height: var(--kb-btn-h); padding: 0 var(--kb-space-2); border-radius: var(--kb-radius-sm); border: 1px solid var(--kb-line-strong); background: var(--kb-shade-30); color: var(--fg); font-size: var(--kb-fs-sm); }
+.immich-form label:has(> input[type='checkbox']) { flex-direction: row; align-items: center; gap: 8px; flex: 0 1 auto; min-width: auto; min-height: var(--kb-btn-h); color: var(--kb-text-soft); cursor: pointer; }
+.immich-form input[type='checkbox'] { min-height: 16px; width: 16px; height: 16px; padding: 0; margin: 0; flex: 0 0 auto; accent-color: var(--brand); cursor: pointer; }
 .immich-strip h4 { margin: 0 0 var(--kb-space-1); font-size: var(--kb-fs-sm); color: var(--muted); }
 .immich-strip ul { list-style: none; margin: 0 0 var(--kb-space-3); padding: 0; display: flex; gap: var(--kb-space-2); overflow-x: auto; }
 .immich-strip img { width: 120px; height: 90px; object-fit: cover; border-radius: var(--kb-radius-sm); display: block; }

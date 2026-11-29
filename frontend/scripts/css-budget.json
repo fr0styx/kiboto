@@ -1,9 +1,9 @@
 {
   "important": 3381,
   "buttonClasses": 76,
-  "inlineStyles": 1215,
+  "inlineStyles": 1214,
   "emojiIcons": 5,
-  "colours": 3557,
+  "colours": 3554,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -172,6 +172,6 @@
     "frontend/src/utils.js": 1,
     "frontend/src/vm-console-direct.css": 2,
     "frontend/src/windows/drawer.html": 115,
-    "frontend/src/windows/management-window.html": 407
+    "frontend/src/windows/management-window.html": 404
   }
 }

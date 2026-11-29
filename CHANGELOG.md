@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Network Diagnostics & Settings tabs UI/UX overhaul**: Redesigned the Network Diagnostics dialog with Ping/TCP KPI tiles, DNS PTR/A/AAAA record cards, quick-test chips, and filterable interface health cards; upgraded all `.drive-guide` dialogs with card framing, scroll containment, and light-dismiss; fixed missing card/form styling across Connections (Home Assistant TLS checkbox, API Tokens form flow), About/This machine, Dock, and sticky sub-tabs.
 - **Network diagnostics Ping & DNS reliability**: Installed `iputils-ping` and `iproute2` in the container image, added automatic TCP connect latency fallback when ICMP is restricted, added reverse PTR DNS lookup for IP targets plus IPv4/IPv6/CNAME/nameserver details, and normalized interface link/duplex reporting.
 - **OpenZFS pool feature flags API**: Added `GET /api/storage/pools/{pool_id}/zfs-features` returning active/enabled/disabled feature flags, compatibility profile, ashift, fragmentation, dedup, and block cloning stats.
 - **Open listening ports auditor UI**: Added an on-demand **Listening ports** dialog in Network displaying open TCP/UDP sockets, exposure badges, owning process/PID, and live filtering.

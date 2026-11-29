@@ -2403,10 +2403,12 @@ body.theme-oled .mgmt-sticky-subnav {
   background: var(--lt-b-00000073, rgba(0, 0, 0, 0.45));
   border: 1px solid var(--kb-line-8);
   border-radius: 8px;
-  padding: 4px;
+  padding: 4px 6px;
   margin-bottom: 20px;
   max-width: 100%;
   overflow-x: auto;
+  scroll-padding-inline: 36px;
+  scroll-snap-type: x proximity;
   scrollbar-width: none;
   -ms-overflow-style: none;
 }

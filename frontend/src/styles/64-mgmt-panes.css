@@ -113,21 +113,21 @@
 #mgmt-pane-language .lng-fs13-strong-box { width: 100%; padding: 10px 14px; font-size: 13px; cursor: pointer; border: 1px solid var(--kb-line-12); background: var(--kb-shade-30); border-radius: 6px; color: var(--kb-text-strong); }
 
 /* The mgmt-pane-theme pane: classes instead of inline styles (NUX-15), same look */
-#mgmt-pane-theme .thm-x { margin-top: 6px; }
+:is(#mgmt-pane-theme, #mgmt-pane-dock) .thm-x { margin-top: 6px; }
 #mgmt-pane-theme .thm-box { padding: 16px; background: var(--kb-glaze-3); border-radius: 8px; border: 1px solid var(--kb-line-8); }
-#mgmt-pane-theme .thm-xs-bold-muted { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 12px; letter-spacing: 0.5px; }
+:is(#mgmt-pane-theme, #mgmt-pane-dock) .thm-xs-bold-muted { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 12px; letter-spacing: 0.5px; }
 #mgmt-pane-theme .thm-box-2 { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--kb-line-6); }
 #mgmt-pane-theme .thm-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-#mgmt-pane-theme .thm-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); letter-spacing: 0.5px; }
+:is(#mgmt-pane-theme, #mgmt-pane-dock) .thm-xs-bold-muted-2 { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); letter-spacing: 0.5px; }
 #mgmt-pane-theme .thm-row-2 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 #mgmt-pane-theme .thm-row-3 { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 #mgmt-pane-theme .thm-box-3 { width: 28px; height: 28px; border: none; padding: 0; background: none; cursor: pointer; border-radius: 4px; }
-#mgmt-pane-theme .thm-xs-muted { font-size: var(--kb-fs-xs); font-family: monospace; color: var(--muted); }
+:is(#mgmt-pane-theme, #mgmt-pane-dock) .thm-xs-muted { font-size: var(--kb-fs-xs); font-family: monospace; color: var(--muted); }
 #mgmt-pane-theme .thm-box-4 { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--kb-line-6); }
-#mgmt-pane-theme .thm-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 1px; }
+:is(#mgmt-pane-theme, #mgmt-pane-dock) .thm-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 1px; }
 #mgmt-pane-theme .thm-size { width: 11px; height: 11px; }
 #mgmt-pane-theme .thm-row-4 { min-height: 28px; display: flex; gap: 8px; align-items: center; }
-#mgmt-pane-theme .thm-xs-muted-3 { font-size: var(--kb-fs-xs); color: var(--muted); font-style: italic; }
+:is(#mgmt-pane-theme, #mgmt-pane-dock) .thm-xs-muted-3 { font-size: var(--kb-fs-xs); color: var(--muted); font-style: italic; }
 #mgmt-pane-theme .thm-row-box { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--kb-line-6); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 #mgmt-pane-theme .thm-row-5 { display: flex; gap: 6px; align-items: center; }
 
@@ -175,33 +175,33 @@
 #mgmt-pane-screensaver .scr-row-5 { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
 
 /* The mgmt-pane-security pane: classes instead of inline styles (NUX-15), same look */
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-x { display: block; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-row { display: flex; justify-content: space-between; align-items: center; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-row-sm-bold-strong { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); display: flex; align-items: center; gap: 6px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-brand { width: 14px; height: 14px; color: var(--lt-ink-brand, var(--accent-cyan)); }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-col-xs { display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-xs); }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-box { padding-top: 8px; border-top: 1px solid var(--kb-line-8); }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-row-2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-col { display: flex; flex-direction: column; gap: 14px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 4px; letter-spacing: 0.5px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); padding: 8px 10px; color: var(--kb-text-strong); }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-box-2 { border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-xs-bold-warn { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--warn); margin-bottom: 4px; letter-spacing: 0.5px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-xs-bold-ok { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--ok2); margin-bottom: 4px; letter-spacing: 0.5px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-row-3 { display: flex; gap: 10px; margin-top: 6px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-grow { flex: 1; justify-content: center; padding: 10px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-box-3 { border-top: 1px solid var(--kb-line-6); margin-top: 4px; padding-top: 14px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-box-4 { border-top: 1px solid var(--kb-line-6); margin-top: 14px; padding-top: 14px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-row-4 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-sm-bold-strong { font-weight: 700; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); margin-bottom: 12px; line-height: 1.4; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-col-2 { margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-xs-muted-3 { font-size: var(--kb-fs-xs); color: var(--muted); text-align: center; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-row-5 { display: flex; gap: 8px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-sm-strong-box-grow { flex: 1; background: var(--kb-shade-25); border: 1px solid var(--kb-line-12); color: var(--kb-text-strong); padding: 7px 12px; font-size: var(--kb-fs-sm); border-radius: 6px; }
-:is(#mgmt-pane-security, #mgmt-pane-account) .sec-xs-muted-4 { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-x { display: block; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-row { display: flex; justify-content: space-between; align-items: center; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-row-sm-bold-strong { font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); display: flex; align-items: center; gap: 6px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-brand { width: 14px; height: 14px; color: var(--lt-ink-brand, var(--accent-cyan)); }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-col-xs { display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-xs); }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-box { padding-top: 8px; border-top: 1px solid var(--kb-line-8); }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-row-2 { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-col { display: flex; flex-direction: column; gap: 14px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-xs-bold-muted { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); margin-bottom: 4px; letter-spacing: 0.5px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-strong-box { width: 100%; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); padding: 8px 10px; color: var(--kb-text-strong); }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-box-2 { border-top: 1px solid var(--kb-line-6); padding-top: 12px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-xs-bold-warn { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--warn); margin-bottom: 4px; letter-spacing: 0.5px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-xs-bold-ok { display: block; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--ok2); margin-bottom: 4px; letter-spacing: 0.5px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-row-3 { display: flex; gap: 10px; margin-top: 6px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-grow { flex: 1; justify-content: center; padding: 10px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-box-3 { border-top: 1px solid var(--kb-line-6); margin-top: 4px; padding-top: 14px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-box-4 { border-top: 1px solid var(--kb-line-6); margin-top: 14px; padding-top: 14px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-row-4 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-sm-bold-strong { font-weight: 700; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); margin-bottom: 12px; line-height: 1.4; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-col-2 { margin-bottom: 12px; display: flex; flex-direction: column; gap: 8px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-xs-muted-3 { font-size: var(--kb-fs-xs); color: var(--muted); text-align: center; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-row-5 { display: flex; gap: 8px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-sm-strong-box-grow { flex: 1; background: var(--kb-shade-25); border: 1px solid var(--kb-line-12); color: var(--kb-text-strong); padding: 7px 12px; font-size: var(--kb-fs-sm); border-radius: 6px; }
+:is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) .sec-xs-muted-4 { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
 
 /* The mgmt-pane-ai-index pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-ai-index .aix-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
@@ -330,17 +330,17 @@
 #mgmt-pane-dock .dck-row-4 { display: flex; justify-content: space-between; align-items: center; }
 
 /* The mgmt-pane-network-services pane: classes instead of inline styles (NUX-15), same look */
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-row-2 { display: flex; gap: 8px; align-items: center; }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-col-box { background: var(--kb-glaze-3); border: 1px solid var(--kb-line-7); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-row-3 { display: flex; justify-content: space-between; align-items: center; }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-row-4 { display: flex; align-items: center; gap: 8px; }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-fs18 { font-size: 18px; }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-fs13-bold-strong { font-weight: 700; font-size: 13px; color: var(--kb-text-strong); }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nsv-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.4; }
-:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications) .nas-name-input { flex: 1; min-width: 0; padding: 6px 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-15); border-radius: 6px; color: var(--kb-text-strong); font-family: monospace; font-size: var(--kb-fs-xs); }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-row-2 { display: flex; gap: 8px; align-items: center; }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-col-box { background: var(--kb-glaze-3); border: 1px solid var(--kb-line-7); border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-row-3 { display: flex; justify-content: space-between; align-items: center; }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-row-4 { display: flex; align-items: center; gap: 8px; }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-fs18 { font-size: 18px; }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-fs13-bold-strong { font-weight: 700; font-size: 13px; color: var(--kb-text-strong); }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nsv-xs-muted-2 { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.4; }
+:is(#mgmt-pane-network-services, #mgmt-pane-network-wireguard, #mgmt-pane-backups, #mgmt-pane-notifications, #mgmt-pane-connections, #mgmt-pane-about, #mgmt-pane-network) .nas-name-input { flex: 1; min-width: 0; padding: 6px 10px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-15); border-radius: 6px; color: var(--kb-text-strong); font-family: monospace; font-size: var(--kb-fs-xs); }
 
 /* The mgmt-pane-unraid pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-unraid .unr-row { display: flex; justify-content: space-between; align-items: center; }
