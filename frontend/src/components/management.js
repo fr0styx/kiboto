@@ -1801,6 +1801,13 @@ export function initManagement() {
       openNvmeHealthDialog();
     });
   }
+  const bqueBtn = document.getElementById('btn-block-queues');
+  if (bqueBtn) {
+    bqueBtn.addEventListener('click', async () => {
+      const { openBlockQueuesDialog } = await import('./block-queues-dialog.js');
+      openBlockQueuesDialog();
+    });
+  }
 
   // Replication refresh and create pipeline buttons
   const refreshReplBtn = document.getElementById('btn-refresh-replication');
