@@ -103,6 +103,14 @@
      "os": "yes"
     },
     {
+     "id": "smb_sessions",
+     "name": "Active SMB sessions, open files, and client disconnect",
+     "beside": "host",
+     "linux": "partly",
+     "os": "check",
+     "note": "Shows connected SMB clients, protocol & encryption status, open shares, and open file locks via smbstatus --json, with verified per-session disconnect through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "nfs",
      "name": "NFS shares",
      "beside": "host",

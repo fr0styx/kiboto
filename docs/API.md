@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-856 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+858 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -667,6 +667,8 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/samba/config` | any of `shares:manage`, `storage:admin` | Returns current smb.conf text |
 | `POST` | `/api/v1/samba/reload` | `shares:manage` | Reloads Samba service configuration |
+| `GET` | `/api/v1/samba/sessions` | any of `shares:manage`, `storage:read` | Returns active SMB client sessions, connected shares, protocol/encryption, and open files |
+| `POST` | `/api/v1/samba/sessions/{pid}/disconnect` | `shares:manage` | Disconnects an active SMB client session by verified smbd PID |
 | `GET` | `/api/v1/samba/shares` | any of `shares:manage`, `storage:read` | Returns all configured Samba shares |
 | `POST` | `/api/v1/samba/shares` | `shares:manage` | Creates or updates a Samba share |
 | `DELETE` | `/api/v1/samba/shares/{name}` | `shares:manage` | Deletes a configured Samba share |

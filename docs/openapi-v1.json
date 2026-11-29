@@ -66914,6 +66914,90 @@
     ]
    }
   },
+  "/api/v1/samba/sessions": {
+   "get": {
+    "description": "Returns active SMB client sessions, connected shares, protocol/encryption, and open files.",
+    "operationId": "get_samba_sessions_api_v1_samba_sessions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Samba Sessions Api V1 Samba Sessions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Samba Sessions",
+    "tags": [
+     "Samba File Sharing"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "storage:read"
+    ]
+   }
+  },
+  "/api/v1/samba/sessions/{pid}/disconnect": {
+   "post": {
+    "description": "Disconnects an active SMB client session by verified smbd PID.",
+    "operationId": "disconnect_samba_session_api_v1_samba_sessions__pid__disconnect_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "title": "Pid",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Disconnect Samba Session Api V1 Samba Sessions  Pid  Disconnect Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Disconnect Samba Session",
+    "tags": [
+     "Samba File Sharing"
+    ],
+    "x-required-scopes": [
+     "shares:manage"
+    ]
+   }
+  },
   "/api/v1/samba/shares": {
    "get": {
     "description": "Returns all configured Samba shares.",

@@ -77,6 +77,18 @@ def _samba(name: str) -> Callable[..., Any]:
     return run
 
 
+def _samba_sessions_list() -> dict[str, Any]:
+    from backend.services import smb_sessions
+
+    return smb_sessions.list_sessions_here()
+
+
+def _samba_sessions_disconnect(pid: int) -> dict[str, Any]:
+    from backend.services import smb_sessions
+
+    return smb_sessions.disconnect_session_here(int(pid))
+
+
 def _samba_point_here() -> bool:
     from backend.services import samba_host
     from backend.services.samba_engine import SAMBA_CONF_FILE
@@ -716,6 +728,8 @@ OPERATIONS: dict[str, Operation] = {
         _samba("set_password"), {"name": TEXT, "number": NUMBER, "password": TEXT}, max_len=128
     ),
     "samba.remove": Operation(_samba("remove"), {"name": TEXT}, max_len=64),
+    "samba.sessions": Operation(_samba_sessions_list, {}, max_len=64),
+    "samba.disconnect_session": Operation(_samba_sessions_disconnect, {"pid": NUMBER}, max_len=64),
     "samba.set_enabled": Operation(_samba("set_enabled"), {"name": TEXT, "enabled": ON}, max_len=64),
     "nfs.apply": Operation(_nfs_apply, {}),
     # storage (ADR 0006 step 4)

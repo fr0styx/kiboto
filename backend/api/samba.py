@@ -6,9 +6,9 @@ shares, configuration, and macOS Time Machine integration.
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 
-from backend.auth import require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import require_confirmation
 from backend.errors import SaidError
 from backend.hardware.pal_storage import (
@@ -104,3 +104,76 @@ def reload_samba_service() -> dict[str, Any]:
     engine = get_samba_engine()
     success = engine.reload_service()
     return {"status": "reloaded" if success else "triggered", "success": success}
+
+
+@router.get(
+    "/sessions",
+    dependencies=[Depends(require_scope("shares:manage", "storage:read"))],
+)
+def get_samba_sessions() -> dict[str, Any]:
+    """Returns active SMB client sessions, connected shares, protocol/encryption, and open files."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import smb_sessions
+
+    pal = get_storage_platform()
+    caps = pal.get_capabilities()
+    if caps.is_observer_mode:
+        return {
+            "supported": False,
+            "editable": False,
+            "version": "",
+            "session_count": 0,
+            "open_file_count": 0,
+            "sessions": [],
+            "open_files": [],
+        }
+    try:
+        data = smb_sessions.list_sessions()
+    except RuntimeError as e:
+        logger.error("[SambaAPI] List SMB sessions failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read active SMB sessions.") from e
+    data["editable"] = bool(data.get("supported") and caps.can_manage_shares)
+    return data
+
+
+@router.post(
+    "/sessions/{pid}/disconnect",
+    dependencies=[Depends(require_scope("shares:manage"))],
+)
+def disconnect_samba_session(
+    pid: int,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Disconnects an active SMB client session by verified smbd PID."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import smb_sessions
+    from backend.users_db import log_security_event
+
+    pal = get_storage_platform()
+    if pal.get_capabilities().is_observer_mode:
+        raise HTTPException(
+            status_code=403,
+            detail=f"Observer Mode active: SMB sessions on {pal.get_platform_type().value} are managed by the host OS.",
+        )
+    try:
+        res = smb_sessions.disconnect_session(pid)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[SambaAPI] Disconnect SMB session failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=409, detail="Could not disconnect SMB session.") from e
+    res["editable"] = True
+    log_security_event(
+        "samba.session_disconnect",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pid": pid},
+    )
+    return res

@@ -151,3 +151,13 @@ consumption (`usedbysnapshots`), alongside compression ratio, active compression
 and current quota. On Kiboto OS and plain Linux, administrators can set or clear (`0` =
 unlimited) per-dataset quotas via `PUT /api/storage/pools/{id}/datasets/quota` through the
 host door (`storage.zfs_dataset_quota`, minimum 100 MiB when enabled).
+
+## Active SMB sessions and open files
+
+On Kiboto OS (and plain Linux hosts with `smbstatus`), `GET /api/samba/sessions` reads
+`smbstatus --json` through the host door (`samba.sessions`) to report connected SMB
+clients, SMB dialect (such as `SMB3_11`), transport encryption and signing status,
+mounted shares, and open file locks. Administrators can disconnect a stuck or unwanted
+client via `POST /api/samba/sessions/{pid}/disconnect` (`samba.disconnect_session`),
+which verifies the PID belongs to an active `smbd` session before running
+`smbcontrol <pid> shutdown`.
