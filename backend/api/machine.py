@@ -542,6 +542,31 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/vmstat", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_vmstat() -> dict[str, Any]:
+    """Returns kernel VM OOM kill counters, reclaim stalls, swap activity, and `/proc/sys/vm` settings."""
+    from backend.services import host_vmstat
+
+    res = await asyncio.to_thread(host_vmstat.collect)
+    return {
+        "available": bool(res.get("available")),
+        "oom_kills": int(res.get("oom_kills", 0)),
+        "alloc_stalls": int(res.get("alloc_stalls", 0)),
+        "compact_stalls": int(res.get("compact_stalls", 0)),
+        "major_page_faults": int(res.get("major_page_faults", 0)),
+        "swap_in_pages": int(res.get("swap_in_pages", 0)),
+        "swap_out_pages": int(res.get("swap_out_pages", 0)),
+        "swappiness": int(res["swappiness"]) if res.get("swappiness") is not None else None,
+        "vfs_cache_pressure": int(res["vfs_cache_pressure"]) if res.get("vfs_cache_pressure") is not None else None,
+        "dirty_ratio": int(res["dirty_ratio"]) if res.get("dirty_ratio") is not None else None,
+        "dirty_background_ratio": int(res["dirty_background_ratio"])
+        if res.get("dirty_background_ratio") is not None
+        else None,
+        "status": str(res.get("status") or "ok"),
+        "hint": str(res.get("hint") or ""),
+    }
+
+
 @router.get("/system/machine/thermal-zones", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_thermal_zones() -> dict[str, Any]:
     """Returns Linux sysfs thermal zones, trip points, and cooling device throttling state."""

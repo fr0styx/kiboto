@@ -131,6 +131,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_vmstat": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "iscsi": {
    "beside": "yes",
    "linux": "yes",

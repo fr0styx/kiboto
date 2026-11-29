@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Virtual memory & OOM auditor API:** Added read-only `GET /api/system/machine/vmstat` inspecting OOM kills, memory reclaim stalls, swap paging, and `/proc/sys/vm` tunables.
 - **Thermal zones & throttling UI:** Added a lazy-loaded thermal zones, trip points, and cooling throttling inspector dialog on the This machine card.
 - **Thermal zones & throttling API:** Added read-only `GET /api/system/machine/thermal-zones` inspecting ACPI/CPU/NVMe thermal zones, trip points, and cooling device throttle states via sysfs.
 - **Code health refactor:** Decomposed oversized functions in `totp`, `stats_collector`, and `unraid` hardware status parsing (`long_functions` `51 → 48`).
