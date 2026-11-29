@@ -1,3 +1,4 @@
+import '../styles/time-picker-lazy.css';
 /**
  * Kiboto - Glassmorphic Time Picker Component
  * Provides a responsive, accessible, theme-aware time picker dropdown in the OS design language.

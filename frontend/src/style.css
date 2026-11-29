@@ -7,12 +7,10 @@
 @import './styles/05-studio-stage.css';
 @import './styles/06-lcd-bigip-layout.css';
 @import './styles/07-toolkit-drawer.css';
-@import './styles/08-theme-picker.css';
 @import './styles/09-drawer-cards.css';
 @import './styles/10-lcd-preview.css';
 @import './styles/11-fans-smart.css';
 @import './styles/12-cloud-remote.css';
-@import './styles/13-lcd-status-badge.css';
 @import './styles/14-tablet-overlay.css';
 @import './styles/15-studio-mobile.css';
 @import './styles/16-dock.css';
@@ -34,9 +32,7 @@
 @import './styles/36-wallpaper-drop.css';
 @import './styles/37-screensaver.css';
 @import './styles/39-workspaces.css';
-@import './styles/43-security-advisor.css';
 @import './styles/44-file-explorer.css';
-@import './styles/46-time-picker.css';
 @import './styles/50-components.css';
 @import './styles/52-jobs-centre.css';
 @import './styles/53-getting-started.css';
@@ -46,8 +42,6 @@
 @import './styles/58-light-palette.css';
 @import './styles/59-icons.css';
 @import './styles/61-touch.css';
-@import './styles/62-drive-health.css';
 @import './styles/63-start-page.css';
 @import './styles/65-index-markup.css';
-@import './styles/79-restore-box.css';
 @import './styles/64-forced-colors.css';

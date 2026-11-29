@@ -1,7 +1,9 @@
 /**
- * Lazy loaders for direct-mode stylesheets (LCD / VM console) and drawer controls
- * so they stay off the sign-in and first-paint bundle (FE-01 / B6).
+ * Lazy loaders for direct-mode stylesheets (LCD / VM console), drawer controls,
+ * and post-sign-in / on-demand desktop features so they stay off the sign-in
+ * and first-paint bundle (FE-01 / B6).
  */
+import { KibotoEventBus } from './event-bus.js';
 
 export function initFanControl() {
   return import('./components/fan-control.js').then((m) => m.initFanControl()).catch(() => {});
@@ -17,4 +19,34 @@ export function initLcdDirectStyles() {
 
 export function initVmConsoleDirectStyles() {
   return import('./vm-console-direct.css').catch(() => {});
+}
+
+export function initGlassTimePickersLazy() {
+  return import('./components/time-picker.js').then((m) => m.initGlassTimePickers()).catch(() => {});
+}
+
+let _screensaverPromise = null;
+export function initScreensaverLazy() {
+  _screensaverPromise ||= import('./components/screensaver.js').then((m) => m.initScreensaverSystem()).catch(() => {});
+  return _screensaverPromise;
+}
+
+export function initManagementExtrasLazy() {
+  return Promise.all([
+    import('./components/events.js').then((m) => m.initEvents()).catch(() => {}),
+    initGlassTimePickersLazy(),
+    initScreensaverLazy(),
+  ]);
+}
+
+/**
+ * Registers the `modal:smart:open` event listener immediately without pulling the
+ * 37 kB Drive Health module onto the sign-in screen.
+ */
+export function initDriveHealthLazy() {
+  KibotoEventBus.addEventListener('modal:smart:open', (e) => {
+    const d = /** @type {CustomEvent} */ (e).detail;
+    const dev = d && typeof d === 'object' ? d.dev : d;
+    import('./components/drive-health.js').then((m) => m.openDriveHealth(dev)).catch(() => {});
+  });
 }

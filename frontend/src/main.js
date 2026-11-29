@@ -60,14 +60,21 @@ const initDashboardClicks = () =>
   dashboard()
     .then((m) => m.initDashboardClicks())
     .catch(() => {});
-import { initFanControl, initLcdDirectStyles, initLedControl, initVmConsoleDirectStyles } from './direct-loaders.js';
+import {
+  initDriveHealthLazy,
+  initFanControl,
+  initLcdDirectStyles,
+  initLedControl,
+  initManagementExtrasLazy,
+  initScreensaverLazy,
+  initVmConsoleDirectStyles,
+} from './direct-loaders.js';
 import { applyDashboardLayout, fetchDashboardLayout, fitMiniPreviewScale } from './components/mini-preview.js';
 import { initWallpapers, loadWallpapers } from './components/wallpapers.js';
 import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { lazyWindow, whenTextsReady } from './lazy-windows.js';
 import { initJobsCentre } from './components/jobs-centre.js';
-import { initDriveHealth } from './components/drive-health.js';
 import { initGettingStarted } from './components/getting-started.js';
 import { initRouter } from './router.js';
 import { initPhoneShell } from './components/phone-shell.js';
@@ -78,10 +85,8 @@ import { installDialogChrome } from './dialog-chrome.js';
 import { initDesktopContextMenu } from './components/desktop-context-menu.js';
 import { initKibBuddy } from './components/kib-buddy.js';
 import { initDesktopDragAndDrop } from './components/desktop-drag-drop.js';
-import { initScreensaverSystem } from './components/screensaver.js';
 import { initI18n } from './i18n.js';
 import { initA11y } from './a11y.js';
-import { initGlassTimePickers } from './components/time-picker.js';
 
 import './i18n.js';
 import { renderLcdBadge, renderStreamBadge } from './status-badges.js';
@@ -360,7 +365,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initLedControl();
   });
   initWallpapers();
-  onManagementDom(() => import('./components/events.js').then((m) => m.initEvents())); // not in the first load (FE-01)
+  onManagementDom(initManagementExtrasLazy); // not in the first load (FE-01)
   loadLater(); // the settings drawer and the users code (B6 first-load budget)
   initSetupWizardLauncher(); // the wizard itself loads when it is needed (PERF-9)
   // Mission Control's markup (FE-04) and code (FE-02) load on first use, or a few seconds
@@ -388,7 +393,7 @@ document.addEventListener('DOMContentLoaded', () => {
       () =>
         m.forDesktopUser(
           () =>
-            ensureManagement().then(
+            (initScreensaverLazy(), ensureManagement()).then(
               () => {
                 managementReady = true;
               },
@@ -402,7 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
   );
   initCommandPalette();
   initJobsCentre();
-  initDriveHealth(); // the drive view: everything that opened the S.M.A.R.T. window opens it
+  initDriveHealthLazy();
   initGettingStarted();
   initRouter();
   initPhoneShell();
@@ -446,9 +451,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDesktopContextMenu();
   initKibBuddy(); // Kib's face in a desktop corner opens its window
   initDesktopDragAndDrop();
-  initScreensaverSystem();
   initA11y();
-  initGlassTimePickers();
 
   applyDesktopTheme(state.desktopTheme, state.desktopCustomAccent);
   applyLcdTheme(state.lcdTheme, state.lcdCustomAccent, state.lcdTextClarity);

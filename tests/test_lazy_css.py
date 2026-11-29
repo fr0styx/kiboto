@@ -28,6 +28,8 @@ LAZY = {
     "stack-lazy.css": [os.path.join(COMPONENTS, "stack-modal.js")],
     "users-lazy.css": [os.path.join(COMPONENTS, "users.js")],
     "drawer-lazy.css": [os.path.join(ROOT, "frontend", "src", "drawer-sheet.js")],
+    "drive-health-lazy.css": [os.path.join(COMPONENTS, "drive-health.js")],
+    "time-picker-lazy.css": [os.path.join(COMPONENTS, "time-picker.js")],
     "photo-import-lazy.css": [
         os.path.join(COMPONENTS, "photo-import.js"),
         os.path.join(COMPONENTS, "icloud-photos.js"),

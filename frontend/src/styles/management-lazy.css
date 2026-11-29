@@ -14,6 +14,8 @@
 @import './64-mgmt-panes.css';
 @import './77-mc-lists.css';
 @import './34-desktop-twin-preview.css'; /* the desktop preview, shown only in Appearance (first-load budget) */
+@import './43-security-advisor.css';
+@import './79-restore-box.css';
 
 /* The security check's rows: loaded with Mission Control's own sheet, not on every page (first-load budget, SET-14) */
 .sec-advisor-item {

@@ -1,3 +1,4 @@
+import '../styles/drive-health-lazy.css';
 /**
  * Drive Health: every drive with one verdict, the reason in words and what to do, its
  * self-tests and, for whoever wants them, all the readings. It replaces the S.M.A.R.T. window:
