@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Kernel & hardware log UI**: Added an on-demand **Kernel log** dialog in **This machine** displaying BIOS/UEFI firmware info and subsystem-tagged `dmesg` hardware errors since boot.
 - **Kernel hardware error & firmware diagnostics API**: Added `GET /api/system/machine/kernel-diagnostics` returning BIOS/UEFI firmware info and subsystem-tagged `dmesg` hardware errors (storage, memory/MCE, network, USB, thermal).
 - **OpenZFS snapshot explorer & hold manager UI**: Added an on-demand **Snapshots** dialog on unlocked ZFS pool cards showing reclaimable snapshot space, live filtering, hold lock/unlock, and unheld snapshot deletion.
 - **OpenZFS pool-wide snapshot explorer & holds API**: Added `GET /api/storage/pools/{id}/zfs-snapshots`, `POST .../hold` (`zfs hold kiboto-keep` / `release`), and `POST .../delete` to inspect reclaimable snapshot space and lock important snapshots against pruning.
