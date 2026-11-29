@@ -75,7 +75,7 @@ OCR_PROMPT = (
     "This is a page of a scanned document. Copy all of its text exactly, keeping line breaks. "
     'Reply with JSON only: {"text": "<the text>"}'
 )
-MAX_PDF_PAGES = 8
+MAX_PDF_PAGES = 24
 MAX_PAGE_BYTES = 12 * 1024 * 1024
 RENDER_LONG_SIDE = 1600  # pixels on a rendered page's long side, what the OCR call sends anyway
 
@@ -91,14 +91,62 @@ def _http_json(url: str, body: dict | None = None, timeout: float = 10.0) -> Any
         return json.loads(resp.read().decode("utf-8", errors="replace") or "{}")
 
 
+def _is_openai_host(host: str) -> bool:
+    """True when host speaks OpenAI-compatible /v1 or /v3 APIs (e.g. OVMS, llama.cpp, vLLM)."""
+    clean = (host or "").rstrip("/").lower()
+    return clean.endswith(("/v1", "/v3")) or "/v1/" in clean or "/v3/" in clean
+
+
+def _openai_vision_body(model: str, prompt: str, b64_jpeg: str) -> dict[str, Any]:
+    return {
+        "model": model,
+        "stream": False,
+        "temperature": 0,
+        "max_tokens": 768,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_jpeg}"}},
+                ],
+            }
+        ],
+    }
+
+
+def _extract_reply_content(reply: Any) -> str:
+    if not isinstance(reply, dict):
+        return ""
+    choices = reply.get("choices")
+    if isinstance(choices, list) and choices:
+        first = choices[0] if isinstance(choices[0], dict) else {}
+        msg = first.get("message")
+        if isinstance(msg, dict) and msg.get("content"):
+            return str(msg["content"])
+    return str(((reply.get("message") or {}).get("content")) or "")
+
+
 def pick_model(cfg: dict, host: str, fetch: Callable = _http_json) -> str | None:
-    """The configured vision model, else the first installed model that can see images."""
+    """The configured vision model, else the first installed model that can see images (Ollama or OpenAI/OVMS)."""
     if cfg.get("vision_model"):
         return str(cfg["vision_model"])
     hit = _MODEL_CACHE.get(host)
     if hit and time.time() - hit[0] < 600:
         return hit[1]
     found = None
+    if _is_openai_host(host):
+        try:
+            items = (fetch(f"{host.rstrip('/')}/models") or {}).get("data") or []
+            for item in items:
+                name = str((item or {}).get("id") or "").strip()
+                if name and any(f in name.lower() for f in VISION_FAMILIES):
+                    found = name
+                    break
+        except (OSError, ValueError, RuntimeError, TypeError):
+            logger.debug("vision_queue.pick_model: OpenAI /models unavailable", exc_info=True)
+        _MODEL_CACHE[host] = (time.time(), found)
+        return found
     try:
         names = [m.get("name") or m.get("model") for m in (fetch(f"{host}/api/tags") or {}).get("models") or []]
     except Exception:
@@ -222,17 +270,23 @@ def ocr_image_bytes(data: bytes, model: str, host: str, post: Callable = _http_j
         im.thumbnail((1600, 1600))
         buf = io.BytesIO()
         im.save(buf, format="JPEG", quality=88)
-    body = {
-        "model": model,
-        "stream": False,
-        "format": "json",
-        "keep_alive": "2m",
-        "options": {"temperature": 0},
-        "messages": [{"role": "user", "content": OCR_PROMPT, "images": [base64.b64encode(buf.getvalue()).decode()]}],
-    }
+    b64 = base64.b64encode(buf.getvalue()).decode()
+    if _is_openai_host(host):
+        endpoint = f"{host.rstrip('/')}/chat/completions"
+        body = _openai_vision_body(model, OCR_PROMPT, b64)
+    else:
+        endpoint = f"{host}/api/chat"
+        body = {
+            "model": model,
+            "stream": False,
+            "format": "json",
+            "keep_alive": "2m",
+            "options": {"temperature": 0},
+            "messages": [{"role": "user", "content": OCR_PROMPT, "images": [b64]}],
+        }
     with gpu_queue.use(gpu_queue.VISION):
-        reply = post(f"{host}/api/chat", body, timeout=300)
-    content = (((reply or {}).get("message") or {}).get("content")) or ""
+        reply = post(endpoint, body, timeout=300)
+    content = _extract_reply_content(reply)
     m = re.search(r"\{.*\}", content, re.S)
     if m:
         try:
@@ -247,17 +301,24 @@ def _clean_text(s: Any) -> str:
 
 
 def describe_image(path: str, model: str, host: str, post: Callable = _http_json) -> tuple[str, str]:
-    body = {
-        "model": model,
-        "stream": False,
-        "format": "json",
-        "keep_alive": "2m",
-        "options": {"temperature": 0},
-        "messages": [{"role": "user", "content": caption_prompt(_CAPTION_LANG.get()), "images": [encode_image(path)]}],
-    }
+    prompt = caption_prompt(_CAPTION_LANG.get())
+    b64 = encode_image(path)
+    if _is_openai_host(host):
+        endpoint = f"{host.rstrip('/')}/chat/completions"
+        body = _openai_vision_body(model, prompt, b64)
+    else:
+        endpoint = f"{host}/api/chat"
+        body = {
+            "model": model,
+            "stream": False,
+            "format": "json",
+            "keep_alive": "2m",
+            "options": {"temperature": 0},
+            "messages": [{"role": "user", "content": prompt, "images": [b64]}],
+        }
     with gpu_queue.use(gpu_queue.VISION):
-        reply = post(f"{host}/api/chat", body, timeout=180)
-    return parse_reply(((reply or {}).get("message") or {}).get("content") or "")
+        reply = post(endpoint, body, timeout=180)
+    return parse_reply(_extract_reply_content(reply))
 
 
 def system_idle() -> bool:
