@@ -74168,6 +74168,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/hardware-inventory": {
+   "get": {
+    "description": "Returns attached PCIe and USB hardware devices with kernel driver and IOMMU group info.",
+    "operationId": "get_machine_hardware_inventory_api_v1_system_machine_hardware_inventory_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Hardware Inventory Api V1 System Machine Hardware Inventory Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Hardware Inventory",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/kernel-diagnostics": {
    "get": {
     "description": "Returns kernel/BIOS/UEFI metadata and recent dmesg hardware/kernel error entries.",

@@ -353,6 +353,14 @@
      "note": "Shows kernel version, BIOS/UEFI firmware metadata, and filtered dmesg hardware errors (storage/NVMe/ZFS, memory/MCE, network, USB, thermal) through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "hardware_inventory",
+     "name": "PCIe and USB hardware inventory (drivers & IOMMU groups)",
+     "beside": "yes",
+     "linux": "yes",
+     "os": "yes",
+     "note": "Lists attached PCIe cards (GPUs, NVMe controllers, HBAs, NICs with kernel driver and IOMMU group) and USB peripherals (UPS, dongles, hubs) using lspci/lsusb with sysfs fallback."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",

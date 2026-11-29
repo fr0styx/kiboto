@@ -31,6 +31,11 @@
    "linux": "yes",
    "os": "partly"
   },
+  "hardware_inventory": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "host_services": {
    "beside": "host",
    "linux": "host",

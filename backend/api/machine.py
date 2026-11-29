@@ -455,3 +455,17 @@ async def get_machine_kernel_diagnostics(
         "entries": list(res.get("entries") or []),
         "firmware": dict(res.get("firmware") or {}),
     }
+
+
+@router.get("/system/machine/hardware-inventory", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_hardware_inventory() -> dict[str, Any]:
+    """Returns attached PCIe and USB hardware devices with kernel driver and IOMMU group info."""
+    from backend.services import hardware_inventory
+
+    res = await asyncio.to_thread(hardware_inventory.collect)
+    return {
+        "pci_count": int(res.get("pci_count", 0)),
+        "usb_count": int(res.get("usb_count", 0)),
+        "pci_devices": list(res.get("pci_devices") or []),
+        "usb_devices": list(res.get("usb_devices") or []),
+    }
