@@ -16,7 +16,9 @@ def _routes():
     from backend.api_docs import iter_routes, response_schema_for
 
     out = []
-    for full, route in iter_routes():
+    from backend.main import app
+
+    for full, route in iter_routes(app.router):
         if route.response_model is not None:
             continue
         for method in route.methods:

@@ -84,9 +84,9 @@ def _find_tailscale_bin() -> str | None:
 def _get_tailscale_container_info() -> dict[str, Any]:
     """Checks if a Docker container named 'tailscale' exists and returns its state."""
     try:
-        from backend.services.container_mutator import _docker_request
+        from backend.docker_client import docker_request
 
-        status, data = _docker_request("GET", "/containers/tailscale/json")
+        status, data = docker_request("GET", "/containers/tailscale/json")
         if status == 200 and isinstance(data, dict):
             state = data.get("State", {})
             return {

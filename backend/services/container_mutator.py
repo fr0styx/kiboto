@@ -32,13 +32,10 @@ def _docker_request(
     timeout: float = 15.0,
     headers: dict[str, str] | None = None,
 ) -> tuple[int, Any]:
-    """Docker API request: status and decoded body (see backend.services.docker_client)."""
-    from backend.services.docker_client import DockerUnavailable, request
+    """Docker API request: status and decoded body (see backend.docker_client)."""
+    from backend.docker_client import docker_request as _core_docker_request
 
-    try:
-        return request(method, path, body=body, timeout=timeout, headers=headers)
-    except DockerUnavailable as e:
-        raise RuntimeError(f"Docker socket not reachable: {e.message}") from e
+    return _core_docker_request(method, path, body=body, timeout=timeout, headers=headers)
 
 
 docker_request = _docker_request  # shared with the name service (NFEAT-8)

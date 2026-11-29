@@ -259,7 +259,7 @@ def test_the_container_carries_the_login_server(tmp_path, monkeypatch):
             return 201, {"Id": "abc123def456"}
         return 204, {}
 
-    monkeypatch.setattr("backend.services.container_mutator._docker_request", docker)
+    monkeypatch.setattr("backend.docker_client.docker_request", docker)
     monkeypatch.setattr(tailscale_setup.common, "docker_sock", lambda: __file__)
     monkeypatch.setattr(tailscale_setup.time, "sleep", lambda s: None)
     monkeypatch.setattr(

@@ -20,9 +20,9 @@ def execute_tailscale_up(
     c_info = tailscale._get_tailscale_container_info()
     if c_info.get("exists") and not c_info.get("running"):
         try:
-            from backend.services.container_mutator import _docker_request
+            from backend.docker_client import docker_request
 
-            _docker_request("POST", "/containers/tailscale/start")
+            docker_request("POST", "/containers/tailscale/start")
             time.sleep(2.0)
         except Exception as e:
             logger.debug(f"[Tailscale] Failed to start container before tailscale up: {e}")
@@ -81,11 +81,11 @@ def execute_tailscale_down() -> dict[str, Any]:
     c_info = tailscale._get_tailscale_container_info()
     if c_info.get("exists"):
         try:
-            from backend.services.container_mutator import _docker_request
+            from backend.docker_client import docker_request
 
             if c_info.get("running"):
                 tailscale._run_tailscale_cmd(["down"], timeout=5.0)
-                _docker_request("POST", "/containers/tailscale/stop?t=5")
+                docker_request("POST", "/containers/tailscale/stop?t=5")
             return {
                 "status": "success",
                 "code": 0,
@@ -152,8 +152,8 @@ def deploy_tailscale_container(
     1-Click turnkey provisioning of the official Tailscale Docker container
     with host network mode, NET_ADMIN caps, and persistent state storage.
     """
+    from backend.docker_client import docker_request as _docker_request
     from backend.hardware.docker_stats import UnixHTTPConnection
-    from backend.services.container_mutator import _docker_request
 
     sock_path = common.docker_sock()
     if not os.path.exists(sock_path):

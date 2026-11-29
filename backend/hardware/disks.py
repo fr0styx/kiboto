@@ -1868,103 +1868,140 @@ def check_active_smart_tests():
             temp_start = test_info.get("start_temp")
             temp_end, _ = Z_STATE.cached_smart_data.get(dev_name, (None, None))
 
-            # Determine pass/fail outcome
-            is_aborted = bool(progress.get("is_aborted"))
-            top_entry = log_entries[0] if log_entries else {}
-            lba_err = top_entry.get("lba_first_error", "-") if top_entry else "-"
-
-            if is_aborted:
-                status = "ABORTED"
-                passed = False
-                level = "warning"
-                title = f"S.M.A.R.T. {test_type.title()} Test Aborted: /dev/{dev_name}"
-                summary = f"Self-test on {model} ({serial}) was interrupted before completion."
-                rec = "Test was cancelled. Re-run Short or Extended test when array activity is low."
-            elif top_entry.get("passed", True) and lba_err == "-":
-                status = "PASSED"
-                passed = True
-                level = "success"
-                title = f"S.M.A.R.T. {test_type.title()} Test Passed: /dev/{dev_name}"
-                summary = f"Drive {model} ({serial}) passed all diagnostic routines without error."
-                rec = "Drive passed all internal mechanical, magnetic, and electronics checks. Safe for array storage."
-            else:
-                status = "FAILED"
-                passed = False
-                level = "error"
-                title = f"S.M.A.R.T. {test_type.title()} Test FAILED: /dev/{dev_name}"
-                summary = f"Defect detected on {model} ({serial})! First failing LBA: {lba_err}."
-                rec = f"CRITICAL: Hardware surface read failure detected at LBA {lba_err}. Immediately backup data and prepare disk replacement."
-
-            # Fetch metrics
-            _, _, metrics = {}, {}, {}
-            poh = 0
-            if doc:
-                from backend.hardware.smart_engine import SmartTelemetryEngine
-
-                _, _, metrics, _, _, hours_str = SmartTelemetryEngine.decode_smart_json(doc, is_nvme=is_nvme_drive)
-                poh = int(hours_str) if str(hours_str).isdigit() else 0
-
-            # Generate markdown report
-            report_md = generate_smart_test_report_markdown(
-                dev=dev_name,
+            _record_smart_test_completion(
+                dev_name=dev_name,
                 test_type=test_type,
-                status=status,
-                passed=passed,
                 model=model,
                 serial=serial,
+                is_nvme_drive=is_nvme_drive,
                 duration_sec=duration_sec,
-                power_on_hours=poh,
                 temp_start=temp_start,
                 temp_end=temp_end,
-                lba_first_error=lba_err,
-                is_nvme=is_nvme_drive,
-                metrics=metrics,
-                recommendation=rec,
+                progress=progress,
+                log_entries=log_entries,
+                doc=doc,
             )
-
-            # Persist to database
-            log_smart_test_result(
-                dev=dev_name,
-                test_type=test_type,
-                status=status,
-                passed=passed,
-                duration_sec=duration_sec,
-                power_on_hours=poh,
-                temp_start=temp_start,
-                temp_end=temp_end,
-                lba_first_error=lba_err,
-                model=model,
-                serial=serial,
-                is_nvme=is_nvme_drive,
-                summary=summary,
-                recommendation=rec,
-                report_markdown=report_md,
-                raw_details=top_entry,
-            )
-
-            # Publish to System Event Ledger
-            add_event(
-                level=level,
-                title=title,
-                message=summary,
-                details={
-                    "type": "smart_test_result",
-                    "dev": dev_name,
-                    "test_type": test_type,
-                    "status": status,
-                    "passed": passed,
-                    "duration_sec": duration_sec,
-                    "lba_first_error": lba_err,
-                    "report_markdown": report_md,
-                },
-            )
-
-            # If failed, send notification via Apprise
-            if not passed and not is_aborted:
-                _alert_smart_failed(dev_name, model, serial, test_type, lba_err)
 
         except Exception as e:
             logger.error(f"[SMART] Error checking active self-test for {dev_name}: {e}")
+
+
+def _classify_smart_test_outcome(
+    dev_name: str, test_type: str, model: Any, serial: Any, is_aborted: bool, top_entry: dict[str, Any], lba_err: Any
+) -> tuple[str, bool, str, str, str, str]:
+    """Classify a completed SMART self-test into (status, passed, level, title, summary, recommendation)."""
+    if is_aborted:
+        return (
+            "ABORTED",
+            False,
+            "warning",
+            f"S.M.A.R.T. {test_type.title()} Test Aborted: /dev/{dev_name}",
+            f"Self-test on {model} ({serial}) was interrupted before completion.",
+            "Test was cancelled. Re-run Short or Extended test when array activity is low.",
+        )
+    if top_entry.get("passed", True) and lba_err == "-":
+        return (
+            "PASSED",
+            True,
+            "success",
+            f"S.M.A.R.T. {test_type.title()} Test Passed: /dev/{dev_name}",
+            f"Drive {model} ({serial}) passed all diagnostic routines without error.",
+            "Drive passed all internal mechanical, magnetic, and electronics checks. Safe for array storage.",
+        )
+    return (
+        "FAILED",
+        False,
+        "error",
+        f"S.M.A.R.T. {test_type.title()} Test FAILED: /dev/{dev_name}",
+        f"Defect detected on {model} ({serial})! First failing LBA: {lba_err}.",
+        f"CRITICAL: Hardware surface read failure detected at LBA {lba_err}. Immediately backup data and prepare disk replacement.",
+    )
+
+
+def _record_smart_test_completion(
+    *,
+    dev_name: str,
+    test_type: str,
+    model: Any,
+    serial: Any,
+    is_nvme_drive: bool,
+    duration_sec: float,
+    temp_start: Any,
+    temp_end: Any,
+    progress: dict[str, Any],
+    log_entries: list[dict[str, Any]],
+    doc: dict[str, Any] | None,
+) -> None:
+    """Persist report, publish ledger event, and alert on a finished SMART self-test."""
+    is_aborted = bool(progress.get("is_aborted"))
+    top_entry = log_entries[0] if log_entries else {}
+    lba_err = top_entry.get("lba_first_error", "-") if top_entry else "-"
+    status, passed, level, title, summary, rec = _classify_smart_test_outcome(
+        dev_name, test_type, model, serial, is_aborted, top_entry, lba_err
+    )
+
+    metrics: dict[str, Any] = {}
+    poh = 0
+    if doc:
+        from backend.hardware.smart_engine import SmartTelemetryEngine
+
+        _, _, metrics, _, _, hours_str = SmartTelemetryEngine.decode_smart_json(doc, is_nvme=is_nvme_drive)
+        poh = int(hours_str) if str(hours_str).isdigit() else 0
+
+    report_md = generate_smart_test_report_markdown(
+        dev=dev_name,
+        test_type=test_type,
+        status=status,
+        passed=passed,
+        model=model,
+        serial=serial,
+        duration_sec=duration_sec,
+        power_on_hours=poh,
+        temp_start=temp_start,
+        temp_end=temp_end,
+        lba_first_error=lba_err,
+        is_nvme=is_nvme_drive,
+        metrics=metrics,
+        recommendation=rec,
+    )
+
+    log_smart_test_result(
+        dev=dev_name,
+        test_type=test_type,
+        status=status,
+        passed=passed,
+        duration_sec=duration_sec,
+        power_on_hours=poh,
+        temp_start=temp_start,
+        temp_end=temp_end,
+        lba_first_error=lba_err,
+        model=model,
+        serial=serial,
+        is_nvme=is_nvme_drive,
+        summary=summary,
+        recommendation=rec,
+        report_markdown=report_md,
+        raw_details=top_entry,
+    )
+
+    add_event(
+        level=level,
+        title=title,
+        message=summary,
+        details={
+            "type": "smart_test_result",
+            "dev": dev_name,
+            "test_type": test_type,
+            "status": status,
+            "passed": passed,
+            "duration_sec": duration_sec,
+            "lba_first_error": lba_err,
+            "report_markdown": report_md,
+        },
+    )
+
+    if not passed and not is_aborted:
+        _alert_smart_failed(dev_name, model, serial, test_type, lba_err)
 
 
 def _alert_smart_failed(dev_name: str, model: Any, serial: Any, test_type: str, lba_err: Any) -> None:

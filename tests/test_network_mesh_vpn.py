@@ -173,7 +173,7 @@ def test_execute_tailscale_up_starts_stopped_container():
             "backend.hardware.net.tailscale._get_tailscale_container_info",
             return_value={"exists": True, "running": False, "id": "abc123def456"},
         ),
-        patch("backend.services.container_mutator._docker_request", return_value=(204, {})) as mock_start,
+        patch("backend.docker_client.docker_request", return_value=(204, {})) as mock_start,
         patch("backend.hardware.net.tailscale._run_tailscale_cmd", return_value=(0, "Success")),
         patch("time.sleep"),
     ):
@@ -199,7 +199,7 @@ def test_execute_tailscale_down():
             return_value={"exists": True, "running": True},
         ),
         patch("backend.hardware.net.tailscale._run_tailscale_cmd", return_value=(0, "")),
-        patch("backend.services.container_mutator._docker_request", return_value=(204, {})) as mock_stop,
+        patch("backend.docker_client.docker_request", return_value=(204, {})) as mock_stop,
     ):
         res = execute_tailscale_down()
         assert res["status"] == "success"
@@ -218,7 +218,7 @@ def test_deploy_tailscale_container_existing_running():
     fake_info = {"Id": "aabbccddeeff112233", "State": {"Running": True}}
     with (
         patch("os.path.exists", return_value=True),
-        patch("backend.services.container_mutator._docker_request", return_value=(200, fake_info)),
+        patch("backend.docker_client.docker_request", return_value=(200, fake_info)),
         patch("backend.hardware.net.tailscale_setup.execute_tailscale_up", return_value={"status": "success"}),
     ):
         res = deploy_tailscale_container(auth_key="tskey-auth-test")
@@ -241,7 +241,7 @@ def test_deploy_tailscale_container_new_flow(tmp_path):
     with (
         patch("os.path.exists", return_value=True),
         patch("time.sleep", return_value=None),
-        patch("backend.services.container_mutator._docker_request", side_effect=fake_docker_req),
+        patch("backend.docker_client.docker_request", side_effect=fake_docker_req),
         patch(
             "backend.hardware.net.tailscale_setup.execute_tailscale_up",
             return_value={"status": "needs_login", "auth_url": "https://login.tailscale.com/a/xyz999"},

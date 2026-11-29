@@ -28,7 +28,7 @@ def test_the_container_request_says_a_person_agreed(tmp_path):
     with (
         patch("os.path.exists", return_value=True),
         patch("time.sleep", return_value=None),
-        patch("backend.services.container_mutator._docker_request", side_effect=docker),
+        patch("backend.docker_client.docker_request", side_effect=docker),
         patch("backend.hardware.net.tailscale_setup.execute_tailscale_up", return_value={"status": "needs_login"}),
     ):
         res = tailscale_setup.deploy_tailscale_container(state_dir=str(tmp_path / "tailscale"))

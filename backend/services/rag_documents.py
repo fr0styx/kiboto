@@ -299,146 +299,16 @@ def _chunk_python_ast(
     parent_chunks: list[dict[str, Any]] = []
     child_chunks: list[dict[str, Any]] = []
 
-    def _get_decorators(node: Any) -> list[str]:
-        decs: list[str] = []
-        for d in getattr(node, "decorator_list", []):
-            try:
-                decs.append("@" + ast.unparse(d))
-            except Exception:
-                decs.append("@decorator")
-        return decs
-
-    def _get_returns(node: Any) -> str | None:
-        if getattr(node, "returns", None):
-            try:
-                return ast.unparse(node.returns)
-            except Exception:
-                return None
-        return None
-
     current_parent_index = 0
-
     for node in tree.body:
         if isinstance(node, ast.ClassDef):
-            class_name = node.name
-            c_start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
-            c_end = getattr(node, "end_lineno", len(lines)) or len(lines)
-            class_body = "\n".join(lines[c_start - 1 : c_end]).strip()
-            class_decs = _get_decorators(node)
-
-            p_id = f"parent_{current_parent_index}"
-            parent_chunks.append(
-                {
-                    "parent_index": current_parent_index,
-                    "parent_chunk_id": p_id,
-                    "chunk_level": "parent",
-                    "heading_context": f"Class: {class_name}",
-                    "chunk_text": class_body,
-                    "raw_chunk_text": class_body,
-                    "text": class_body,
-                    "line_start": c_start,
-                    "line_end": c_end,
-                    "token_count": max(1, len(class_body.split())),
-                }
+            _append_ast_class_chunks(
+                node, lines, folder_prefix, base_title, current_parent_index, parent_chunks, child_chunks
             )
-
-            methods = [n for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
-            if methods:
-                for m in methods:
-                    m_start = m.decorator_list[0].lineno if m.decorator_list else m.lineno
-                    m_end = getattr(m, "end_lineno", c_end) or c_end
-                    m_body = "\n".join(lines[m_start - 1 : m_end]).strip()
-                    m_decs = _get_decorators(m)
-                    m_ret = _get_returns(m)
-                    heading_ctx = f"Class: {class_name} > Method: {m.name}"
-                    struct_ctx = f"decorators: {m_decs} | returns: {m_ret}"
-                    breadcrumb = f"[{folder_prefix}Doc: {base_title} > {heading_ctx}]"
-                    full_text = f"{breadcrumb}\n{struct_ctx}\n{m_body}"
-
-                    child_chunks.append(
-                        {
-                            "chunk_index": len(child_chunks),
-                            "parent_index": current_parent_index,
-                            "parent_chunk_id": p_id,
-                            "chunk_level": "child",
-                            "heading_context": heading_ctx,
-                            "structural_context": struct_ctx,
-                            "chunk_text": full_text,
-                            "raw_chunk_text": m_body,
-                            "raw_text": m_body,
-                            "text": full_text,
-                            "line_start": m_start,
-                            "line_end": m_end,
-                            "token_count": max(1, len(full_text.split())),
-                        }
-                    )
-            else:
-                breadcrumb = f"[{folder_prefix}Doc: {base_title} > Class: {class_name}]"
-                struct_ctx = f"decorators: {class_decs}"
-                full_text = f"{breadcrumb}\n{struct_ctx}\n{class_body}"
-                child_chunks.append(
-                    {
-                        "chunk_index": len(child_chunks),
-                        "parent_index": current_parent_index,
-                        "parent_chunk_id": p_id,
-                        "chunk_level": "child",
-                        "heading_context": f"Class: {class_name}",
-                        "structural_context": struct_ctx,
-                        "chunk_text": full_text,
-                        "raw_chunk_text": class_body,
-                        "raw_text": class_body,
-                        "text": full_text,
-                        "line_start": c_start,
-                        "line_end": c_end,
-                        "token_count": max(1, len(full_text.split())),
-                    }
-                )
             current_parent_index += 1
-
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            fn_name = node.name
-            f_start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
-            f_end = getattr(node, "end_lineno", len(lines)) or len(lines)
-            fn_body = "\n".join(lines[f_start - 1 : f_end]).strip()
-            fn_decs = _get_decorators(node)
-            fn_ret = _get_returns(node)
-            heading_ctx = f"{base_title} > Function: {fn_name}"
-            struct_ctx = f"decorators: {fn_decs} | returns: {fn_ret}"
-            breadcrumb = f"[{folder_prefix}Doc: {heading_ctx}]"
-            full_text = f"{breadcrumb}\n{struct_ctx}\n{fn_body}"
-
-            p_id = f"parent_{current_parent_index}"
-            parent_chunks.append(
-                {
-                    "parent_index": current_parent_index,
-                    "parent_chunk_id": p_id,
-                    "chunk_level": "parent",
-                    "heading_context": heading_ctx,
-                    "chunk_text": fn_body,
-                    "raw_chunk_text": fn_body,
-                    "text": fn_body,
-                    "line_start": f_start,
-                    "line_end": f_end,
-                    "token_count": max(1, len(fn_body.split())),
-                }
-            )
-
-            child_chunks.append(
-                {
-                    "chunk_index": len(child_chunks),
-                    "parent_index": current_parent_index,
-                    "parent_chunk_id": p_id,
-                    "chunk_level": "child",
-                    "heading_context": heading_ctx,
-                    "structural_context": struct_ctx,
-                    "chunk_text": full_text,
-                    "raw_chunk_text": fn_body,
-                    "raw_text": fn_body,
-                    "text": full_text,
-                    "line_start": f_start,
-                    "line_end": f_end,
-                    "token_count": max(1, len(full_text.split())),
-                }
+            _append_ast_function_chunks(
+                node, lines, folder_prefix, base_title, current_parent_index, parent_chunks, child_chunks
             )
             current_parent_index += 1
 
@@ -446,6 +316,138 @@ def _chunk_python_ast(
         return None
 
     return ("code", base_title, doc_metadata, child_chunks, parent_chunks)
+
+
+def _ast_decorators(node: Any) -> list[str]:
+    decs: list[str] = []
+    for d in getattr(node, "decorator_list", []):
+        try:
+            decs.append("@" + ast.unparse(d))
+        except Exception:
+            decs.append("@decorator")
+    return decs
+
+
+def _ast_returns(node: Any) -> str | None:
+    if getattr(node, "returns", None):
+        try:
+            return ast.unparse(node.returns)
+        except Exception:
+            return None
+    return None
+
+
+def _make_ast_parent_chunk(
+    parent_index: int, heading_context: str, body: str, line_start: int, line_end: int
+) -> dict[str, Any]:
+    return {
+        "parent_index": parent_index,
+        "parent_chunk_id": f"parent_{parent_index}",
+        "chunk_level": "parent",
+        "heading_context": heading_context,
+        "chunk_text": body,
+        "raw_chunk_text": body,
+        "text": body,
+        "line_start": line_start,
+        "line_end": line_end,
+        "token_count": max(1, len(body.split())),
+    }
+
+
+def _make_ast_child_chunk(
+    chunk_index: int,
+    parent_index: int,
+    heading_context: str,
+    struct_ctx: str,
+    full_text: str,
+    raw_body: str,
+    line_start: int,
+    line_end: int,
+) -> dict[str, Any]:
+    return {
+        "chunk_index": chunk_index,
+        "parent_index": parent_index,
+        "parent_chunk_id": f"parent_{parent_index}",
+        "chunk_level": "child",
+        "heading_context": heading_context,
+        "structural_context": struct_ctx,
+        "chunk_text": full_text,
+        "raw_chunk_text": raw_body,
+        "raw_text": raw_body,
+        "text": full_text,
+        "line_start": line_start,
+        "line_end": line_end,
+        "token_count": max(1, len(full_text.split())),
+    }
+
+
+def _append_ast_class_chunks(
+    node: ast.ClassDef,
+    lines: list[str],
+    folder_prefix: str,
+    base_title: str,
+    parent_index: int,
+    parent_chunks: list[dict[str, Any]],
+    child_chunks: list[dict[str, Any]],
+) -> None:
+    class_name = node.name
+    c_start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+    c_end = getattr(node, "end_lineno", len(lines)) or len(lines)
+    class_body = "\n".join(lines[c_start - 1 : c_end]).strip()
+    parent_chunks.append(_make_ast_parent_chunk(parent_index, f"Class: {class_name}", class_body, c_start, c_end))
+
+    methods = [n for n in node.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    if methods:
+        for m in methods:
+            m_start = m.decorator_list[0].lineno if m.decorator_list else m.lineno
+            m_end = getattr(m, "end_lineno", c_end) or c_end
+            m_body = "\n".join(lines[m_start - 1 : m_end]).strip()
+            heading_ctx = f"Class: {class_name} > Method: {m.name}"
+            struct_ctx = f"decorators: {_ast_decorators(m)} | returns: {_ast_returns(m)}"
+            full_text = f"[{folder_prefix}Doc: {base_title} > {heading_ctx}]\n{struct_ctx}\n{m_body}"
+            child_chunks.append(
+                _make_ast_child_chunk(
+                    len(child_chunks), parent_index, heading_ctx, struct_ctx, full_text, m_body, m_start, m_end
+                )
+            )
+    else:
+        struct_ctx = f"decorators: {_ast_decorators(node)}"
+        full_text = f"[{folder_prefix}Doc: {base_title} > Class: {class_name}]\n{struct_ctx}\n{class_body}"
+        child_chunks.append(
+            _make_ast_child_chunk(
+                len(child_chunks),
+                parent_index,
+                f"Class: {class_name}",
+                struct_ctx,
+                full_text,
+                class_body,
+                c_start,
+                c_end,
+            )
+        )
+
+
+def _append_ast_function_chunks(
+    node: ast.FunctionDef | ast.AsyncFunctionDef,
+    lines: list[str],
+    folder_prefix: str,
+    base_title: str,
+    parent_index: int,
+    parent_chunks: list[dict[str, Any]],
+    child_chunks: list[dict[str, Any]],
+) -> None:
+    f_start = node.decorator_list[0].lineno if node.decorator_list else node.lineno
+    f_end = getattr(node, "end_lineno", len(lines)) or len(lines)
+    fn_body = "\n".join(lines[f_start - 1 : f_end]).strip()
+    heading_ctx = f"{base_title} > Function: {node.name}"
+    struct_ctx = f"decorators: {_ast_decorators(node)} | returns: {_ast_returns(node)}"
+    full_text = f"[{folder_prefix}Doc: {heading_ctx}]\n{struct_ctx}\n{fn_body}"
+    parent_chunks.append(_make_ast_parent_chunk(parent_index, heading_ctx, fn_body, f_start, f_end))
+    child_chunks.append(
+        _make_ast_child_chunk(
+            len(child_chunks), parent_index, heading_ctx, struct_ctx, full_text, fn_body, f_start, f_end
+        )
+    )
 
 
 def late_interaction_rerank(

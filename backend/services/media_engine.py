@@ -677,37 +677,9 @@ def build_llm_recommendations(
             removed_models = []
     removed_set = {str(r).lower().strip() for r in (removed_models or []) if r}
 
-    if has_npu and has_gpu:
-        tier_headline = f"{npu_label} + {gpu_label} ({eff_ram:.1f} GB RAM)"
-        tier_words = _part("ai_tier_both", npu=_device(npu_label), gpu=_device(gpu_label), ram=_num(eff_ram))
-        advice_words = _part("ai_advice_both", gpu=_device(gpu_label), npu=_device(npu_label))
-        advisor_summary = (
-            f"Chat models run in Ollama on the {gpu_label}; models served by OpenVINO Model Server "
-            f"can use the {npu_label}."
-        )
-        primary_rec = "qwen2.5:7b" if eff_ram >= 16.0 else DEFAULT_CHAT_MODEL
-    elif has_npu:
-        tier_headline = f"{npu_label} ({eff_ram:.1f} GB RAM)"
-        tier_words = _part("ai_tier_one", device=_device(npu_label), ram=_num(eff_ram))
-        advice_words = _part("ai_advice_npu", npu=_device(npu_label))
-        advisor_summary = (
-            f"Ollama models run on the CPU here; models served by OpenVINO Model Server can use the {npu_label}."
-        )
-        primary_rec = "deepseek-r1-distill-qwen-1.5b-npu-ov"
-    elif has_gpu:
-        tier_headline = f"{gpu_label} ({eff_ram:.1f} GB RAM)"
-        tier_words = _part("ai_tier_one", device=_device(gpu_label), ram=_num(eff_ram))
-        advice_words = _part("ai_advice_gpu", gpu=_device(gpu_label))
-        advisor_summary = f"Chat models run in Ollama on the {gpu_label}; 3B–8B models fit well."
-        primary_rec = "qwen2.5:7b" if eff_ram >= 16.0 else DEFAULT_CHAT_MODEL
-    else:
-        tier_headline = f"CPU AVX2/NEON Execution ({eff_ram:.1f} GB RAM)"
-        tier_words = _part("ai_tier_cpu", ram=_num(eff_ram))
-        advice_words = _part("ai_advice_cpu")
-        advisor_summary = (
-            "No GPU or NPU found: chat runs on the CPU, so small (1.5B–4B) models keep the NAS responsive."
-        )
-        primary_rec = DEFAULT_CHAT_MODEL if eff_ram >= 8.0 else ""  # too little memory for a chat model
+    tier_headline, tier_words, advice_words, advisor_summary, primary_rec = _describe_llm_hardware_tier(
+        has_npu, has_gpu, npu_label, gpu_label, eff_ram
+    )
 
     hw = {"has_npu": has_npu, "has_gpu": has_gpu, "has_dgpu": has_dgpu, "npu_label": npu_label, "gpu_label": gpu_label}
     hw["class"] = hardware_class(accel)
@@ -765,34 +737,9 @@ def build_llm_recommendations(
             if not include_incompatible and not is_sel:
                 continue
 
-        enriched = dict(m)
-        enriched["id"] = m.get("ollama_tag") or m.get("id")
-        enriched["model_key"] = m.get("id") or m.get("ollama_tag")
-        enriched["source"] = m.get("source", "huggingface")
-        enriched["hf_repo"] = m.get("hf_repo") or m.get("id")
-        enriched["hf_url"] = m.get("hf_url") or f"https://huggingface.co/{enriched['hf_repo']}"
-        enriched.update(fit_eval)
-        enriched["why_recommended"] = fit_eval["fit_reason"]
-        enriched["why_recommended_text"] = fit_eval["fit_reason_text"]
-        enriched["use_case"] = m.get("role", "Hugging Face Release Model")
-        enriched["use_case_text"] = m.get("role_text")
-        enriched["vram_or_ram_gb"] = m.get("est_ram_gb", 2.0)
-        enriched["estimated_speed"] = m.get("est_speed")  # measured only (AI-02, AI-29)
-        enriched["recommended"] = fit_eval["fit_status"] == "best_match" or (
-            m.get("ollama_tag") == "deepseek-r1:14b" and eff_ram >= 32.0 and (has_npu or has_gpu)
+        enriched_models.append(
+            _enrich_recommended_model(m, fit_eval, eff_ram=eff_ram, has_accel=(has_npu or has_gpu), is_sel=bool(is_sel))
         )
-        enriched["is_selected"] = is_sel
-        enriched["active"] = is_sel
-
-        # Date & Release metadata
-        raw_m_date = m.get("created_at") or m.get("release_date") or m.get("createdAt") or ""
-        r_disp, r_ts, r_iso = _parse_hf_date(raw_m_date)
-        enriched["created_at"] = m.get("created_at") or r_iso or raw_m_date
-        enriched["release_date"] = m.get("release_date") or (r_iso[:10] if r_iso else "")
-        enriched["release_date_str"] = m.get("release_date_str") or r_disp
-        enriched["release_timestamp"] = float(m.get("release_timestamp") or r_ts)
-
-        enriched_models.append(enriched)
 
     _sort_models(enriched_models, sort_by)
 
@@ -831,6 +778,76 @@ def build_llm_recommendations(
         },
         "models": enriched_models,
     }
+
+
+def _describe_llm_hardware_tier(
+    has_npu: bool, has_gpu: bool, npu_label: str, gpu_label: str, eff_ram: float
+) -> tuple[str, dict[str, Any], dict[str, Any], str, str]:
+    """Build hardware tier headline, localized parts, advisor copy, and primary model recommendation."""
+    if has_npu and has_gpu:
+        return (
+            f"{npu_label} + {gpu_label} ({eff_ram:.1f} GB RAM)",
+            _part("ai_tier_both", npu=_device(npu_label), gpu=_device(gpu_label), ram=_num(eff_ram)),
+            _part("ai_advice_both", gpu=_device(gpu_label), npu=_device(npu_label)),
+            f"Chat models run in Ollama on the {gpu_label}; models served by OpenVINO Model Server "
+            f"can use the {npu_label}.",
+            "qwen2.5:7b" if eff_ram >= 16.0 else DEFAULT_CHAT_MODEL,
+        )
+    if has_npu:
+        return (
+            f"{npu_label} ({eff_ram:.1f} GB RAM)",
+            _part("ai_tier_one", device=_device(npu_label), ram=_num(eff_ram)),
+            _part("ai_advice_npu", npu=_device(npu_label)),
+            f"Ollama models run on the CPU here; models served by OpenVINO Model Server can use the {npu_label}.",
+            "deepseek-r1-distill-qwen-1.5b-npu-ov",
+        )
+    if has_gpu:
+        return (
+            f"{gpu_label} ({eff_ram:.1f} GB RAM)",
+            _part("ai_tier_one", device=_device(gpu_label), ram=_num(eff_ram)),
+            _part("ai_advice_gpu", gpu=_device(gpu_label)),
+            f"Chat models run in Ollama on the {gpu_label}; 3B–8B models fit well.",
+            "qwen2.5:7b" if eff_ram >= 16.0 else DEFAULT_CHAT_MODEL,
+        )
+    return (
+        f"CPU AVX2/NEON Execution ({eff_ram:.1f} GB RAM)",
+        _part("ai_tier_cpu", ram=_num(eff_ram)),
+        _part("ai_advice_cpu"),
+        "No GPU or NPU found: chat runs on the CPU, so small (1.5B–4B) models keep the NAS responsive.",
+        DEFAULT_CHAT_MODEL if eff_ram >= 8.0 else "",
+    )
+
+
+def _enrich_recommended_model(
+    m: dict[str, Any], fit_eval: dict[str, Any], *, eff_ram: float, has_accel: bool, is_sel: bool
+) -> dict[str, Any]:
+    """Merge hardware fit evaluation and release date metadata onto a catalog entry."""
+    enriched = dict(m)
+    enriched["id"] = m.get("ollama_tag") or m.get("id")
+    enriched["model_key"] = m.get("id") or m.get("ollama_tag")
+    enriched["source"] = m.get("source", "huggingface")
+    enriched["hf_repo"] = m.get("hf_repo") or m.get("id")
+    enriched["hf_url"] = m.get("hf_url") or f"https://huggingface.co/{enriched['hf_repo']}"
+    enriched.update(fit_eval)
+    enriched["why_recommended"] = fit_eval["fit_reason"]
+    enriched["why_recommended_text"] = fit_eval["fit_reason_text"]
+    enriched["use_case"] = m.get("role", "Hugging Face Release Model")
+    enriched["use_case_text"] = m.get("role_text")
+    enriched["vram_or_ram_gb"] = m.get("est_ram_gb", 2.0)
+    enriched["estimated_speed"] = m.get("est_speed")
+    enriched["recommended"] = fit_eval["fit_status"] == "best_match" or (
+        m.get("ollama_tag") == "deepseek-r1:14b" and eff_ram >= 32.0 and has_accel
+    )
+    enriched["is_selected"] = is_sel
+    enriched["active"] = is_sel
+
+    raw_m_date = m.get("created_at") or m.get("release_date") or m.get("createdAt") or ""
+    r_disp, r_ts, r_iso = _parse_hf_date(raw_m_date)
+    enriched["created_at"] = m.get("created_at") or r_iso or raw_m_date
+    enriched["release_date"] = m.get("release_date") or (r_iso[:10] if r_iso else "")
+    enriched["release_date_str"] = m.get("release_date_str") or r_disp
+    enriched["release_timestamp"] = float(m.get("release_timestamp") or r_ts)
+    return enriched
 
 
 # a Hugging Face model id: owner/name, each starting with a letter or digit (so never . or ..)
@@ -974,6 +991,68 @@ def _format_hf_api_item(
     return candidate
 
 
+def _fetch_live_huggingface_models(
+    clean_q: str,
+    safe_limit: int,
+    accel: dict[str, Any],
+    eff_ram: float,
+    active_norm: str,
+) -> tuple[list[dict[str, Any]], str, dict[str, Any] | None]:
+    """Query the live Hugging Face API when not in test mode, returning (results, source_mode, exact_match)."""
+    if test_mode():
+        return [], "test_catalog", None
+
+    results: list[dict[str, Any]] = []
+    source_mode = "huggingface_live"
+    exact_match_item: dict[str, Any] | None = None
+    try:
+        if is_hf_repo_id(clean_q):
+            exact_url = f"https://huggingface.co/api/models/{urllib.parse.quote(clean_q, safe='/')}"
+            req_exact = urllib.request.Request(
+                exact_url,
+                headers={"User-Agent": "Kiboto/1.0 (https://huggingface.co)"},
+            )
+            try:
+                with urllib.request.urlopen(req_exact, timeout=4.0) as resp:
+                    exact_data = json.loads(resp.read().decode("utf-8"))
+                    if isinstance(exact_data, dict) and exact_data.get("id"):
+                        formatted_exact = _format_hf_api_item(exact_data, accel, eff_ram, active_norm)
+                        exact_match_item = formatted_exact
+                        results.append(formatted_exact)
+            except Exception:
+                ignored("backend.services.media_engine.search_huggingface_models")
+
+        api_fetch_limit = min(60, max(40, safe_limit * 3))
+        params = {
+            "search": clean_q or "Instruct GGUF",
+            "limit": str(api_fetch_limit),
+            "sort": "downloads",
+            "direction": "-1",
+            "full": "true",
+        }
+        api_url = f"https://huggingface.co/api/models?{urllib.parse.urlencode(params)}"
+        req = urllib.request.Request(
+            api_url,
+            headers={"User-Agent": "Kiboto/1.0 (https://huggingface.co)"},
+        )
+        with urllib.request.urlopen(req, timeout=5.0) as resp:
+            raw_items = json.loads(resp.read().decode("utf-8"))
+            if isinstance(raw_items, list):
+                seen = {r["hf_repo"].lower() for r in results}
+                for item in raw_items:
+                    if not isinstance(item, dict) or not item.get("id"):
+                        continue
+                    rid = str(item["id"]).lower()
+                    if rid in seen:
+                        continue
+                    seen.add(rid)
+                    results.append(_format_hf_api_item(item, accel, eff_ram, active_norm))
+    except Exception as e:
+        logger.debug(f"[MediaEngine] Live Hugging Face API search fallback ({e})")
+        source_mode = "catalog_fallback"
+    return results, source_mode, exact_match_item
+
+
 def search_huggingface_models(
     query: str = "",
     limit: int = 12,
@@ -997,59 +1076,9 @@ def search_huggingface_models(
     clean_q = _normalize_hf_repo_input(query)
     safe_limit = max(1, min(int(limit or 16), 50))
 
-    results: list[dict[str, Any]] = []
-    source_mode = "huggingface_live"
-    exact_match_item: dict[str, Any] | None = None
-
-    if not test_mode():
-        try:
-            # If user pasted an exact `org/repo` or full huggingface.co URL, fetch that exact model first
-            if is_hf_repo_id(clean_q):
-                exact_url = f"https://huggingface.co/api/models/{urllib.parse.quote(clean_q, safe='/')}"
-                req_exact = urllib.request.Request(
-                    exact_url,
-                    headers={"User-Agent": "Kiboto/1.0 (https://huggingface.co)"},
-                )
-                try:
-                    with urllib.request.urlopen(req_exact, timeout=4.0) as resp:
-                        exact_data = json.loads(resp.read().decode("utf-8"))
-                        if isinstance(exact_data, dict) and exact_data.get("id"):
-                            formatted_exact = _format_hf_api_item(exact_data, accel, eff_ram, active_norm)
-                            exact_match_item = formatted_exact
-                            results.append(formatted_exact)
-                except Exception:
-                    ignored("backend.services.media_engine.search_huggingface_models")
-
-            api_fetch_limit = min(60, max(40, safe_limit * 3))
-            params = {
-                "search": clean_q or "Instruct GGUF",
-                "limit": str(api_fetch_limit),
-                "sort": "downloads",
-                "direction": "-1",
-                "full": "true",
-            }
-            api_url = f"https://huggingface.co/api/models?{urllib.parse.urlencode(params)}"
-            req = urllib.request.Request(
-                api_url,
-                headers={"User-Agent": "Kiboto/1.0 (https://huggingface.co)"},
-            )
-            with urllib.request.urlopen(req, timeout=5.0) as resp:
-                raw_items = json.loads(resp.read().decode("utf-8"))
-                if isinstance(raw_items, list):
-                    seen = {r["hf_repo"].lower() for r in results}
-                    for item in raw_items:
-                        if not isinstance(item, dict) or not item.get("id"):
-                            continue
-                        rid = str(item["id"]).lower()
-                        if rid in seen:
-                            continue
-                        seen.add(rid)
-                        results.append(_format_hf_api_item(item, accel, eff_ram, active_norm))
-        except Exception as e:
-            logger.debug(f"[MediaEngine] Live Hugging Face API search fallback ({e})")
-            source_mode = "catalog_fallback"
-    else:
-        source_mode = "test_catalog"
+    results, source_mode, exact_match_item = _fetch_live_huggingface_models(
+        clean_q, safe_limit, accel, eff_ram, active_norm
+    )
 
     # Also match against the built-in Hugging Face release catalog (or synthesize if exact repo was requested offline)
     builtin_recs = build_llm_recommendations(

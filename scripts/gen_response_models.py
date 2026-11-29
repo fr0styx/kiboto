@@ -268,7 +268,9 @@ def shape_from_source(func, depth: int = 0) -> Shape | None | str:
 
 
 def main(samples_path: str, out_path: str) -> None:
-    routes = list(iter_routes())
+    from backend.main import app as _app
+
+    routes = list(iter_routes(_app.router))
     compiled = []
     from starlette.routing import compile_path
 

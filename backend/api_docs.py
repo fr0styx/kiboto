@@ -20,14 +20,21 @@ from fastapi.routing import APIRoute
 from fastapi.utils import create_model_field
 
 API_PREFIXES = ("/api/v1", "/api")
+_DEFAULT_ROUTER: Any = None
+
+
+def set_default_router(router: Any) -> None:
+    """Register the root FastAPI router so iter_routes() avoids importing backend.main."""
+    global _DEFAULT_ROUTER
+    _DEFAULT_ROUTER = router
 
 
 def iter_routes(router: Any = None, prefix: str = "") -> Iterator[tuple[str, APIRoute]]:
     """(full path, route) for every API route, through included routers."""
     if router is None:
-        from backend.main import app
-
-        router = app.router
+        router = _DEFAULT_ROUTER
+    if router is None:
+        return
     for r in router.routes:
         if isinstance(r, APIRoute):
             yield prefix + r.path, r
@@ -52,6 +59,7 @@ def response_schema_for(method: str, full_path: str) -> Any:
 
 def document_responses(app: Any) -> int:
     """Attaches the documented response schemas to the routes. Returns how many routes got one."""
+    set_default_router(app.router)
     from backend.models.responses import ROUTE_RESPONSES
 
     done: set[int] = set()
@@ -242,6 +250,7 @@ def finish_schema(schema: dict[str, Any], app: Any) -> dict[str, Any]:
 
 def install_openapi(app: Any) -> None:
     """Builds /openapi.json once, finished by finish_schema()."""
+    set_default_router(app.router)
     from fastapi.openapi.utils import get_openapi
 
     def openapi() -> dict[str, Any]:

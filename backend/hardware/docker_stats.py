@@ -48,7 +48,7 @@ def _keys_of(container_id: str) -> tuple[str, ...]:
 
 def _docker_ttl() -> float:
     try:
-        from backend.services.broadcaster import broadcaster
+        from backend.broadcaster import broadcaster
 
         return _DOCKER_CACHE_TTL if broadcaster.get_subscriber_count() else _DOCKER_IDLE_TTL
     except Exception:

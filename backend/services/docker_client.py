@@ -10,6 +10,7 @@ from backend.docker_client import (
     DockerUnavailable,
     UnixHTTPConnection,
     call,
+    docker_request,
     raw_request,
     request,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "UnixHTTPConnection",
     "call",
     "raw_request",
+    "docker_request",
     "request",
 ]
 _sys.modules[__name__] = _core

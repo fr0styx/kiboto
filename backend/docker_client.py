@@ -121,3 +121,17 @@ def call(method: str, path: str, body: Any = None, timeout: float = 15.0, header
     message = (data.get("message") or data.get("raw") or "") if isinstance(data, dict) else str(data)
     error_cls = {404: DockerNotFound, 409: DockerConflict}.get(status, DockerError)
     raise error_cls(status, str(message)[:500], path)
+
+
+def docker_request(
+    method: str,
+    path: str,
+    body: dict | None = None,
+    timeout: float = 15.0,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, Any]:
+    """Docker API request returning (status, decoded body) and raising RuntimeError if unreachable."""
+    try:
+        return request(method, path, body=body, timeout=timeout, headers=headers)
+    except DockerUnavailable as e:
+        raise RuntimeError(f"Docker socket not reachable: {e.message}") from e

@@ -621,7 +621,7 @@ def fake_host(tmp_path, monkeypatch):
     monkeypatch.setattr(
         "shutil.which", lambda b: f"/usr/bin/{b}" if b in ("tailscale", "wg", "ethtool", "ip", "iptables") else None
     )
-    monkeypatch.setattr("backend.services.container_mutator._docker_request", host.docker)
+    monkeypatch.setattr("backend.docker_client.docker_request", host.docker)
     monkeypatch.setattr("backend.services.compose_synthesizer.execute_in_container", host.exec_in)
     monkeypatch.setattr(
         "backend.hardware.docker_stats.read_docker_containers",

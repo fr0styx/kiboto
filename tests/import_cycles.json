@@ -20,16 +20,6 @@
   "backend.users_db"
  ],
  [
-  "backend.hardware.chassis",
-  "backend.hardware.disks",
-  "backend.hardware.fans",
-  "backend.hardware.led",
-  "backend.hardware.locate",
-  "backend.hardware.screen",
-  "backend.hardware.storage",
-  "backend.services.copy_engine"
- ],
- [
   "backend.services.ai_actions",
   "backend.services.ai_chat_agent",
   "backend.services.chat_context",
@@ -37,6 +27,13 @@
   "backend.services.chat_nas_tools",
   "backend.services.chat_synthesis",
   "backend.services.chat_tool_registry"
+ ],
+ [
+  "backend.hardware.chassis",
+  "backend.hardware.fans",
+  "backend.hardware.led",
+  "backend.hardware.screen",
+  "backend.hardware.storage"
  ],
  [
   "backend.services.rag_engine",
@@ -48,9 +45,5 @@
  [
   "backend.api.docker",
   "backend.api.system"
- ],
- [
-  "backend.api_docs",
-  "backend.main"
  ]
 ]
