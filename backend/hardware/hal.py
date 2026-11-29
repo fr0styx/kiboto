@@ -180,6 +180,31 @@ class DiskDiscoveryHAL:
             return "sat,auto"
         return "sat"
 
+    @staticmethod
+    def _query_lsblk_disks() -> list[dict[str, Any]]:
+        """Run lsblk -J and return top-level physical disk entries."""
+        lsblk_cmd = [
+            "lsblk",
+            "-J",
+            "-b",
+            "-o",
+            "NAME,KNAME,PATH,TYPE,TRAN,SUBSYSTEMS,ROTA,SIZE,MODEL,SERIAL,WWN,VENDOR,REV,MOUNTPOINT,HOTPLUG",
+        ]
+        lsblk_disks: list[dict[str, Any]] = []
+        try:
+            res = subprocess.run(lsblk_cmd, capture_output=True, text=True, timeout=8)
+            if res.returncode == 0 and res.stdout.strip():
+                data = json.loads(res.stdout)
+                for item in data.get("blockdevices", []):
+                    bname = item.get("name", "")
+                    if item.get("type") in ("disk", "mmc") and not bname.startswith(
+                        ("loop", "zram", "ram", "mmcblk0boot", "mmcblk0rpmb", "mmcblk1boot", "mmcblk1rpmb")
+                    ):
+                        lsblk_disks.append(item)
+        except (OSError, ValueError, subprocess.SubprocessError) as e:
+            logger.debug("[HAL] lsblk execution failed or unavailable: %s", e)
+        return lsblk_disks
+
     @classmethod
     def discover_physical_disks(cls, force: bool = False) -> list[PhysicalDiskRecord]:
         now = time.time()
@@ -197,28 +222,7 @@ class DiskDiscoveryHAL:
         by_id_map = cls._read_by_id_links()
         records: list[PhysicalDiskRecord] = []
 
-        # 1. Execute lsblk -J for comprehensive, structured hardware inspection
-        lsblk_cmd = [
-            "lsblk",
-            "-J",
-            "-b",
-            "-o",
-            "NAME,KNAME,PATH,TYPE,TRAN,SUBSYSTEMS,ROTA,SIZE,MODEL,SERIAL,WWN,VENDOR,REV,MOUNTPOINT,HOTPLUG",
-        ]
-        lsblk_disks: list[dict[str, Any]] = []
-        try:
-            res = subprocess.run(lsblk_cmd, capture_output=True, text=True, timeout=8)
-            if res.returncode == 0 and res.stdout.strip():
-                data = json.loads(res.stdout)
-                for item in data.get("blockdevices", []):
-                    # Filter for top-level physical disks (exclude partitions, lvm, loops, rom, zram, mmc boot/rpmb)
-                    bname = item.get("name", "")
-                    if item.get("type") in ("disk", "mmc") and not bname.startswith(
-                        ("loop", "zram", "ram", "mmcblk0boot", "mmcblk0rpmb", "mmcblk1boot", "mmcblk1rpmb")
-                    ):
-                        lsblk_disks.append(item)
-        except Exception as e:
-            logger.debug(f"[DiskDiscoveryHAL] lsblk execution fallback: {e}")
+        lsblk_disks = cls._query_lsblk_disks()
 
         # 2. Fallback to sysfs if lsblk is unavailable
         if not lsblk_disks:

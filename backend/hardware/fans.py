@@ -960,7 +960,7 @@ def _is_writable(path):
 def _tell_watchdog_released():
     """A clean release: the host fan watchdog has nothing to do."""
     try:
-        from backend.services.fan_heartbeat import beat
+        from backend.fan_heartbeat import beat
 
         beat(released=True, force=True)
     except Exception:

@@ -88,6 +88,31 @@ def _pdf_text(file_path: str, max_pages: int) -> str:
     return "\n\f\n".join(pages)  # empty pages kept, so the breaks count pages (AI-21)
 
 
+def _extract_docx_text(file_path: str) -> str:
+    """Extract plain paragraph text from a .docx archive with zip-bomb bounds."""
+    try:
+        with zipfile.ZipFile(file_path, "r") as zf:
+            if "word/document.xml" not in zf.namelist():
+                return ""
+            if zf.getinfo("word/document.xml").file_size > MAX_EXPANDED_BYTES:
+                return ""
+            with zf.open("word/document.xml") as member:
+                xml_bytes = member.read(MAX_EXPANDED_BYTES + 1)
+            if len(xml_bytes) > MAX_EXPANDED_BYTES:
+                return ""
+        root = ET.fromstring(xml_bytes)
+        paragraphs: list[str] = []
+        for p in root.iter():
+            if p.tag.endswith("}p"):
+                runs = [t.text for t in p.iter() if t.tag.endswith("}t") and t.text]
+                if runs:
+                    paragraphs.append("".join(runs))
+        return "\n\n".join(paragraphs)
+    except (OSError, zipfile.BadZipFile, ET.ParseError, KeyError, ValueError) as e:
+        logger.debug("[RAG] DOCX parse error on %s: %s", sanitize_string(file_path), e)
+        return ""
+
+
 def extract_document_text(file_path: str, file_ext: str) -> str:
     """
     Extracts plain text from supported document/code files (.md, .txt, .docx, .pdf, .html, .json, .csv, etc.)
@@ -104,27 +129,7 @@ def extract_document_text(file_path: str, file_ext: str) -> str:
             return ""
 
     if ext == ".docx":
-        try:
-            with zipfile.ZipFile(file_path, "r") as zf:
-                if "word/document.xml" not in zf.namelist():
-                    return ""
-                if zf.getinfo("word/document.xml").file_size > MAX_EXPANDED_BYTES:
-                    return ""
-                with zf.open("word/document.xml") as member:
-                    xml_bytes = member.read(MAX_EXPANDED_BYTES + 1)
-                if len(xml_bytes) > MAX_EXPANDED_BYTES:
-                    return ""
-            root = ET.fromstring(xml_bytes)
-            paragraphs: list[str] = []
-            for p in root.iter():
-                if p.tag.endswith("}p"):
-                    runs = [t.text for t in p.iter() if t.tag.endswith("}t") and t.text]
-                    if runs:
-                        paragraphs.append("".join(runs))
-            return "\n\n".join(paragraphs)
-        except Exception as e:
-            logger.debug(f"[RAG] DOCX parse error on {sanitize_string(file_path)}: {e}")
-            return ""
+        return _extract_docx_text(file_path)
 
     if ext in OFFICE_EXTENSIONS:
         return extract_office_text(file_path, ext)

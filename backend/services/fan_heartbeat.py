@@ -1,46 +1,9 @@
-"""The app's side of the host fan watchdog: a heartbeat in the host's /dev/shm.
+"""Compatibility re-export of core backend.fan_heartbeat (Batch 5.4 upward-import cleanup)."""
 
-While Kiboto controls the fans it rewrites a tiny file every few seconds. If the app is killed
-(SIGKILL, out of memory, a crash) the beats stop with "released": false, and the watchdog,
-running in its own container, puts the fans in their safe state. A clean shutdown writes a last
-beat with "released": true. /dev/shm is memory: the beats never wake a disk."""
+import sys as _sys
 
-import os
-import time
+from backend import fan_heartbeat as _core
+from backend.fan_heartbeat import BEAT_EVERY, beat, heartbeat_path, legacy_path
 
-from backend import legacy_names
-from backend.config import HOST_DEV, logger
-from backend.fsutil import atomic_write_json
-
-BEAT_EVERY = 5.0
-_last = 0.0
-
-
-def heartbeat_path() -> str:
-    return os.environ.get("FAN_WATCHDOG_HEARTBEAT") or os.path.join(HOST_DEV, "shm", "kiboto-fan-heartbeat.json")
-
-
-def legacy_path() -> str | None:
-    """Where a watchdog from before the rebrand looks; None when the path is set by hand."""
-    if os.environ.get("FAN_WATCHDOG_HEARTBEAT"):
-        return None
-    return os.path.join(HOST_DEV, "shm", legacy_names.OLD_FAN_HEARTBEAT)
-
-
-def beat(released: bool = False, now: float | None = None, force: bool = False) -> bool:
-    """Writes a beat (at most every BEAT_EVERY seconds unless forced). False when it can't."""
-    global _last
-    now = time.time() if now is None else now
-    if not force and now - _last < BEAT_EVERY:
-        return True
-    data = {"ts": now, "released": bool(released), "pid": os.getpid()}
-    try:
-        atomic_write_json(heartbeat_path(), data)
-        old = legacy_path()
-        if old:
-            atomic_write_json(old, data)  # a watchdog pinned to an older image still hears it (until 2.2)
-    except OSError:
-        logger.debug("fan heartbeat not written", exc_info=True)
-        return False
-    _last = now
-    return True
+__all__ = ["BEAT_EVERY", "beat", "heartbeat_path", "legacy_path"]
+_sys.modules[__name__] = _core

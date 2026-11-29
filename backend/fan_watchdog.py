@@ -111,7 +111,7 @@ def watch(
 def main(argv: list[str] | None = None) -> None:
     import sys
 
-    from backend.services.fan_heartbeat import heartbeat_path
+    from backend.fan_heartbeat import heartbeat_path
 
     path = heartbeat_path()
     if "--check" in (sys.argv[1:] if argv is None else argv):

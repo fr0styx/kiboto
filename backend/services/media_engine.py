@@ -50,6 +50,26 @@ def read_total_ram_bytes() -> int:
     return 0
 
 
+def _probe_npu_accelerators() -> tuple[bool, bool, bool, bool, bool]:
+    """Probe Tier-1 NPU device nodes (Intel AI Boost, Rockchip, Hailo, Coral)."""
+    has_intel_npu = any(
+        os.path.exists(p)
+        for p in (
+            "/dev/accel/accel0",
+            os.path.join(HOST_DEV, "accel/accel0"),
+            "/dev/accel0",
+            "/sys/class/accel/accel0",
+            os.path.join(HOST_SYS, "class/accel/accel0"),
+        )
+    )
+    has_rknpu = any(
+        os.path.exists(p) for p in ("/dev/rknpu", os.path.join(HOST_DEV, "rknpu"), "/sys/kernel/debug/rknpu")
+    )
+    has_hailo = any(os.path.exists(p) for p in ("/dev/hailo0", os.path.join(HOST_DEV, "hailo0")))
+    has_coral = any(os.path.exists(p) for p in ("/dev/apex_0", os.path.join(HOST_DEV, "apex_0")))
+    return has_intel_npu, has_rknpu, has_hailo, has_coral, (has_intel_npu or has_rknpu or has_hailo or has_coral)
+
+
 def detect_hardware_accelerator() -> dict[str, Any]:
     """
     Probes hardware compute accelerators in strict priority order:
@@ -57,38 +77,7 @@ def detect_hardware_accelerator() -> dict[str, Any]:
       Tier 2 (GPU): NVIDIA CUDA, Intel QuickSync/Arc iGPU, AMD ROCm
       Tier 3 (CPU): AVX-512 / AVX2 / ARM NEON Software Execution Provider
     """
-    # --- Tier 1: NPU Probes ---
-    has_intel_npu = False
-    for p in [
-        "/dev/accel/accel0",
-        os.path.join(HOST_DEV, "accel/accel0"),
-        "/dev/accel0",
-        "/sys/class/accel/accel0",
-        os.path.join(HOST_SYS, "class/accel/accel0"),
-    ]:
-        if os.path.exists(p):
-            has_intel_npu = True
-            break
-
-    has_rknpu = False
-    for p in ["/dev/rknpu", os.path.join(HOST_DEV, "rknpu"), "/sys/kernel/debug/rknpu"]:
-        if os.path.exists(p):
-            has_rknpu = True
-            break
-
-    has_hailo = False
-    for p in ["/dev/hailo0", os.path.join(HOST_DEV, "hailo0")]:
-        if os.path.exists(p):
-            has_hailo = True
-            break
-
-    has_coral = False
-    for p in ["/dev/apex_0", os.path.join(HOST_DEV, "apex_0")]:
-        if os.path.exists(p):
-            has_coral = True
-            break
-
-    has_npu = has_intel_npu or has_rknpu or has_hailo or has_coral
+    has_intel_npu, has_rknpu, has_hailo, has_coral, has_npu = _probe_npu_accelerators()
 
     # --- Tier 2: GPU Probes ---
     has_cuda = False
