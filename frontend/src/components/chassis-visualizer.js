@@ -843,6 +843,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${zfsFeaturesButtonHtml(pool)}
       ${zfsSnapshotsButtonHtml(pool)}
       ${btrfsMaintButtonHtml(pool)}
+      ${btrfsSubvolumesButtonHtml(pool)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
       ${eraseButtonHtml(pool)}
@@ -951,6 +952,14 @@ function bindTopologyTreeEvents(tree, container) {
       openBtrfsMaintenanceDialog(btrfsBtn.dataset.poolId, btrfsBtn.dataset.poolName, () =>
         fetchAndRenderStorageTopology(container)
       );
+      return;
+    }
+
+    const btrfsSubBtn = e.target.closest('.btn-pool-btrfs-subvols');
+    if (btrfsSubBtn) {
+      e.stopPropagation();
+      const { openBtrfsSubvolumesDialog } = await import('./pool-btrfs-subvolumes.js');
+      openBtrfsSubvolumesDialog(btrfsSubBtn.dataset.poolId, btrfsSubBtn.dataset.poolName);
       return;
     }
 
@@ -3979,6 +3988,13 @@ export function btrfsMaintButtonHtml(pool) {
   if (!pool || pool.fs_type !== 'btrfs') return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);
   return `<button class="btn-pool-btrfs-maint btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('bm.btn_label', 'Btrfs health'))}</button>`;
+}
+
+/** "Subvolumes": Btrfs subvolume and snapshot tree explorer dialog on Btrfs pools. */
+export function btrfsSubvolumesButtonHtml(pool) {
+  if (!pool || pool.fs_type !== 'btrfs') return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  return `<button class="btn-pool-btrfs-subvols btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('bsv.btn_label', 'Subvolumes'))}</button>`;
 }
 
 export function zfsSettingsButtonHtml(pool) {

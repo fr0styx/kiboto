@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Btrfs subvolumes & snapshot explorer UI**: Added an on-demand **Subvolumes** dialog on Btrfs pool cards to browse subvolumes, snapshots, read-only status, and qgroup space with live filtering.
 - **Btrfs subvolumes & snapshot explorer API**: Added `GET /api/storage/pools/{pool_id}/btrfs-subvolumes` listing subvolumes, snapshots, read-only status, and optional qgroup space usage via the host door.
 - **OpenZFS pool feature flags UI**: Added an on-demand **Features** dialog on unlocked OpenZFS pool cards showing active/enabled/disabled feature flags, compatibility profile, ashift, and block cloning stats with live filtering.
 - **Network Diagnostics & Settings tabs UI/UX overhaul**: Redesigned the Network Diagnostics dialog with Ping/TCP KPI tiles, DNS PTR/A/AAAA record cards, quick-test chips, and filterable interface health cards; upgraded all `.drive-guide` dialogs with card framing, scroll containment, and light-dismiss; fixed missing card/form styling across Connections (Home Assistant TLS checkbox, API Tokens form flow), About/This machine, Dock, and sticky sub-tabs.
