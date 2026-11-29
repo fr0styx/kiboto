@@ -14,6 +14,7 @@ file from moving leaves it where it was."""
 
 import errno
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -194,6 +195,18 @@ def acls_like(src: int, dst: int, folder: bool = False) -> None:
                 raise
 
 
+def _hash_at(dir_fd: int, name: str) -> str:
+    """SHA-256 of a file opened without following symlinks inside dir_fd."""
+    h = hashlib.sha256()
+    with open(name, "rb", opener=lambda n, f: os.open(n, f | os.O_NOFOLLOW, dir_fd=dir_fd)) as fh:
+        while True:
+            chunk = fh.read(8 * 1024 * 1024)
+            if not chunk:
+                break
+            h.update(chunk)
+    return h.hexdigest()
+
+
 def _copy_and_swap(sdir: int, ddir: int, name: str, before: os.stat_result) -> tuple[str, int]:
     part = name + PART
     made = False
@@ -223,6 +236,10 @@ def _copy_and_swap(sdir: int, ddir: int, name: str, before: os.stat_result) -> t
             os.unlink(part, dir_fd=ddir)
             made = False
             return "changed", 0  # someone wrote to it while it was copied: it stays, and is tried another night
+        if _hash_at(sdir, name) != _hash_at(ddir, part):
+            os.unlink(part, dir_fd=ddir)
+            made = False
+            return "corrupt", 0
         os.replace(part, name, src_dir_fd=ddir, dst_dir_fd=ddir)
         made = False
         os.fsync(ddir)

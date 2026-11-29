@@ -19,7 +19,7 @@ def test_node_versions_agree_and_are_patched():
         r"FROM --platform=\$BUILDPLATFORM node:([0-9.]+)-alpine@sha256:[0-9a-f]{64} AS frontend-builder", dockerfile
     )
     runtime = re.search(
-        r"COPY --from=node:([0-9.]+)-[a-z]+-slim@sha256:[0-9a-f]{64} /usr/local/bin/node \S+/playwright/driver/node",
+        r"(?:COPY --from=|--mount=type=bind,from=)node:([0-9.]+)-[a-z]+-slim@sha256:[0-9a-f]{64}[^\n]*(?:/usr/local/bin/node)",
         dockerfile,
     )
     assert builder and runtime, "Node images must be pinned by version and digest"

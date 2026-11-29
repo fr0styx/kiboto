@@ -169,16 +169,23 @@ ARG DEV_BUILD=0
 # --no-compile: no __pycache__ in the layer people download (about 40 MB): Python writes each module's
 # bytecode on its first import instead (a fraction of a second, once per container), and the image
 # stays inside its download budget (PERF-29)
-RUN --mount=type=cache,target=/root/.cache/pip pip install --no-compile --require-hashes -r requirements.lock
+# Playwright (LCD renderer) ships its own Node.js, which lags behind security releases.
+# Replace it inside the same RUN layer via bind-mount so no vulnerable copy stays in a lower layer,
+# and uninstall playwright completely on VARIANT=core (no Chromium/LCD renderer).
+RUN --mount=type=cache,target=/root/.cache/pip \
+    --mount=type=bind,from=node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc,source=/usr/local/bin/node,target=/tmp/patched-node \
+    pip install --no-compile --require-hashes -r requirements.lock \
+    && if [ "$VARIANT" = "core" ] && [ "$DEV_BUILD" != "1" ]; then \
+         pip uninstall -y playwright; \
+       else \
+         cp /tmp/patched-node /opt/kiboto/venv/lib/python3.13/site-packages/playwright/driver/node \
+         && chmod 755 /opt/kiboto/venv/lib/python3.13/site-packages/playwright/driver/node; \
+       fi
 COPY requirements-dev.txt requirements-dev.lock ./
 RUN --mount=type=cache,target=/root/.cache/pip if [ "$DEV_BUILD" = "1" ]; then pip install --no-compile --require-hashes -r requirements-dev.lock; fi
 # ARC-29: in the image people install, the test switches (TESTING, KIBOTO_TEST_MODE,
 # KIBOTO_FAST_HASH) do nothing (backend/settings.py: test_mode); the dev build keeps them
 RUN if [ "$DEV_BUILD" != "1" ]; then echo "release image: test switches are off" > /etc/kiboto-release; fi
-
-# Playwright (LCD renderer) ships its own Node.js, which lags behind security releases.
-# Replace it with the patched official build so no vulnerable copy stays in the image.
-COPY --from=node:26.13.1-trixie-slim@sha256:e6bedef217677b276c591795e169840edd9096dbf13f29df8ef8d1856b8820bc /usr/local/bin/node /opt/kiboto/venv/lib/python3.13/site-packages/playwright/driver/node
 
 # Build metadata arguments injected by CI
 ARG BUILD_COMMIT=""
