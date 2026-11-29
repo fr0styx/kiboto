@@ -313,7 +313,6 @@
   "backend.hardware.pal.unraid.UnraidStorageAdapter.list_pools": 196,
   "backend.hardware.pal.zettos.ZettOSStorageAdapter.list_pools": 264,
   "backend.hardware.storage.detect_chassis_model": 216,
-  "backend.hardware.unraid.read_unraid_status": 151,
   "backend.services.ai_chat_agent._run_agentic_chat_turn": 181,
   "backend.services.ai_chat_agent._turn_fallback_reply": 186,
   "backend.services.ai_chat_agent._turn_run_requested_tools": 222,
@@ -344,12 +343,10 @@
   "backend.services.rag_engine_search.RagSearchMixin._search_photos_ro": 252,
   "backend.services.rag_engine_search.RagSearchMixin.ask": 193,
   "backend.services.rag_engine_search.RagSearchMixin.search": 312,
-  "backend.services.stats_collector._build_payload": 152,
   "backend.services.vm_qemu._start_qemu": 358,
   "backend.services.vm_qemu._start_qemu._build_cmd": 208,
   "backend.services.webdav_portal.render_webdav_login": 152,
-  "backend.services.webdav_portal.render_webdav_portal": 406,
-  "backend.totp.generate_qr_svg": 201
+  "backend.services.webdav_portal.render_webdav_portal": 406
  },
  "private_imports": {
   "backend.api.catalog": 1,

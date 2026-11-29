@@ -229,136 +229,108 @@ def _reed_solomon_compute_remainder(data: list[int], num_ec: int) -> list[int]:
     return remainder
 
 
-def generate_qr_svg(text: str, size: int = 240) -> str:
-    """
-    Generate a clean, standalone, responsive SVG string for a QR code.
-    Encodes text into a standard QR Code matrix (Version 4, Medium EC) with zero external dependencies.
-    """
-    # Version 4-M supports up to 64 bytes (8-bit byte mode)
-    # Header format: mode indicator (0100 for 8-bit byte) + 8-bit count indicator
-    data_bytes = text.encode("utf-8")
-    if len(data_bytes) > 62:
-        if "otpauth://" in text and "&issuer=" in text:
-            compact_text = text.split("&issuer=")[0]
-            data_bytes = compact_text.encode("utf-8")[:62]
-        else:
-            data_bytes = data_bytes[:62]
-
-    # Pre-calculated Version 4 (33x33) generator
-    # For robust homelab usage without binary wheel dependencies, we construct a 33x33 matrix
-    # with finder patterns, timing patterns, alignment pattern, and interleaved data bits.
-    width = 33
+def _qr_init_matrix(width: int) -> tuple[list[list[bool]], list[list[bool]]]:
+    """Initializes a Version-4 QR matrix with finder, alignment, timing, and reserved zones."""
     modules = [[False] * width for _ in range(width)]
     reserved = [[False] * width for _ in range(width)]
 
-    def set_finder(r0: int, c0: int):
+    def set_finder(r0: int, c0: int) -> None:
         for r in range(7):
             for c in range(7):
-                is_black = r == 0 or r == 6 or c == 0 or c == 6 or (2 <= r <= 4 and 2 <= c <= 4)
-                modules[r0 + r][c0 + c] = is_black
+                modules[r0 + r][c0 + c] = r in (0, 6) or c in (0, 6) or (2 <= r <= 4 and 2 <= c <= 4)
                 reserved[r0 + r][c0 + c] = True
-        # Separator borders
         for r in range(-1, 8):
             for c in range(-1, 8):
                 if 0 <= r0 + r < width and 0 <= c0 + c < width and not reserved[r0 + r][c0 + c]:
                     reserved[r0 + r][c0 + c] = True
 
-    # 1. Finder patterns at 3 corners
     set_finder(0, 0)
     set_finder(0, width - 7)
     set_finder(width - 7, 0)
 
-    # 2. Alignment pattern at (24, 24) for Version 4
     for r in range(22, 27):
         for c in range(22, 27):
             modules[r][c] = r in (22, 26) or c in (22, 26) or (r == 24 and c == 24)
             reserved[r][c] = True
 
-    # 3. Timing lines
     for i in range(8, width - 8):
         modules[6][i] = i % 2 == 0
         reserved[6][i] = True
         modules[i][6] = i % 2 == 0
         reserved[i][6] = True
 
-    # 4. Dark module
     modules[4 * 4 + 9][8] = True
     reserved[4 * 4 + 9][8] = True
 
-    # 5. Format info area reserve
     for i in range(9):
-        if not reserved[8][i]:
-            reserved[8][i] = True
-        if not reserved[i][8]:
-            reserved[i][8] = True
-        if not reserved[8][width - 1 - i]:
-            reserved[8][width - 1 - i] = True
-        if not reserved[width - 1 - i][8]:
-            reserved[width - 1 - i][8] = True
+        reserved[8][i] = True
+        reserved[i][8] = True
+        reserved[8][width - 1 - i] = True
+        reserved[width - 1 - i][8] = True
+    return modules, reserved
 
-    # 6. Encode payload bits (Byte mode 0100 + length + data + terminator)
-    bit_stream = []
-    bit_stream.extend([0, 1, 0, 0])  # 8-bit byte mode
+
+def _qr_encode_interleaved_bits(data_bytes: bytes) -> list[int]:
+    """Encodes payload bytes into interleaved Version 4-M data + Reed-Solomon EC bits."""
+    bit_stream = [0, 1, 0, 0]
     for bit_idx in range(7, -1, -1):
         bit_stream.append((len(data_bytes) >> bit_idx) & 1)
     for b in data_bytes:
         for bit_idx in range(7, -1, -1):
             bit_stream.append((b >> bit_idx) & 1)
 
-    # Terminator & padding to 64 codewords (512 bits for 4-M)
     bit_stream.extend([0] * min(4, 512 - len(bit_stream)))
     while len(bit_stream) % 8 != 0:
         bit_stream.append(0)
 
-    codewords = []
+    codewords: list[int] = []
     for i in range(0, len(bit_stream), 8):
         byte_val = 0
         for b in bit_stream[i : i + 8]:
             byte_val = (byte_val << 1) | b
         codewords.append(byte_val)
 
-    # Pad codewords with 0xEC, 0x11
-    pad_bytes = [0xEC, 0x11]
+    pad_bytes = (0xEC, 0x11)
     pad_idx = 0
     while len(codewords) < 64:
         codewords.append(pad_bytes[pad_idx % 2])
         pad_idx += 1
 
-    # Reed Solomon error correction (2 blocks of 18 EC codewords for 4-M)
-    b1 = codewords[:32]
-    b2 = codewords[32:64]
+    b1, b2 = codewords[:32], codewords[32:64]
     ec1 = _reed_solomon_compute_remainder(b1, 18)
     ec2 = _reed_solomon_compute_remainder(b2, 18)
 
-    # Standard QR interleaving (data words block 1, block 2, then EC words block 1, block 2)
-    interleaved_data = []
+    interleaved: list[int] = []
     for i in range(32):
-        interleaved_data.append(b1[i])
-        interleaved_data.append(b2[i])
+        interleaved.append(b1[i])
+        interleaved.append(b2[i])
     for i in range(18):
-        interleaved_data.append(ec1[i])
-        interleaved_data.append(ec2[i])
+        interleaved.append(ec1[i])
+        interleaved.append(ec2[i])
 
-    # Final interleaved bit sequence
-    final_bits = []
-    for byte in interleaved_data:
+    final_bits: list[int] = []
+    for byte in interleaved:
         for bit_idx in range(7, -1, -1):
             final_bits.append((byte >> bit_idx) & 1)
+    return final_bits
 
-    # 7. Fill data modules in 2-column zig-zag right to left
+
+def _qr_fill_and_format_matrix(
+    modules: list[list[bool]], reserved: list[list[bool]], final_bits: list[int], width: int
+) -> None:
+    """Places masked data bits in 2-column zig-zag order and writes BCH format information."""
     bit_ptr = 0
     right = width - 1
     upward = True
     while right > 0:
-        if right == 6:  # Skip vertical timing column
+        if right == 6:
             right -= 1
-        cols = [right, right - 1]
+        cols = (right, right - 1)
         rows = range(width - 1, -1, -1) if upward else range(width)
         for r in rows:
             for c in cols:
                 if not reserved[r][c]:
                     b = final_bits[bit_ptr] if bit_ptr < len(final_bits) else 0
-                    # Mask 0: (r + c) % 2 == 0
                     if (r + c) % 2 == 0:
                         b ^= 1
                     modules[r][c] = bool(b)
@@ -366,9 +338,7 @@ def generate_qr_svg(text: str, size: int = 240) -> str:
         upward = not upward
         right -= 2
 
-    # 7.5 Write 15-bit BCH Format Information bits (ECC Level M + Mask 0 = 0x5412)
     format_bits = 0x5412
-    # Top-left copy around finder pattern
     coords_tl = [
         (8, 0),
         (8, 1),
@@ -386,10 +356,6 @@ def generate_qr_svg(text: str, size: int = 240) -> str:
         (1, 8),
         (0, 8),
     ]
-    for bit_idx, (r, c) in enumerate(coords_tl):
-        modules[r][c] = bool((format_bits >> bit_idx) & 1)
-
-    # Top-right copy (bits 0..7) and bottom-left copy (bits 8..14)
     coords_split = [
         (8, width - 1),
         (8, width - 2),
@@ -407,26 +373,45 @@ def generate_qr_svg(text: str, size: int = 240) -> str:
         (width - 2, 8),
         (width - 1, 8),
     ]
+    for bit_idx, (r, c) in enumerate(coords_tl):
+        modules[r][c] = bool((format_bits >> bit_idx) & 1)
     for bit_idx, (r, c) in enumerate(coords_split):
         modules[r][c] = bool((format_bits >> bit_idx) & 1)
 
-    # 8. Render clean SVG paths
-    path_d = []
+
+def _qr_render_svg(modules: list[list[bool]], width: int, size: int) -> str:
+    """Renders a QR boolean matrix into a compact standalone SVG path string."""
     box_size = 8
     border = 4
     total_size = (width + (border * 2)) * box_size
-
-    for r in range(width):
-        for c in range(width):
-            if modules[r][c]:
-                x = (c + border) * box_size
-                y = (r + border) * box_size
-                path_d.append(f"M{x},{y}h{box_size}v{box_size}h-{box_size}z")
-
-    svg = (
+    path_d = [
+        f"M{(c + border) * box_size},{(r + border) * box_size}h{box_size}v{box_size}h-{box_size}z"
+        for r in range(width)
+        for c in range(width)
+        if modules[r][c]
+    ]
+    return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {total_size} {total_size}" '
         f'width="{size}" height="{size}" style="border-radius:12px;background:#ffffff;padding:8px;box-sizing:border-box;">'
         f'<path d="{" ".join(path_d)}" fill="#0f172a" />'
         f"</svg>"
     )
-    return svg
+
+
+def generate_qr_svg(text: str, size: int = 240) -> str:
+    """
+    Generate a clean, standalone, responsive SVG string for a QR code.
+    Encodes text into a standard QR Code matrix (Version 4, Medium EC) with zero external dependencies.
+    """
+    data_bytes = text.encode("utf-8")
+    if len(data_bytes) > 62:
+        if "otpauth://" in text and "&issuer=" in text:
+            data_bytes = text.split("&issuer=")[0].encode("utf-8")[:62]
+        else:
+            data_bytes = data_bytes[:62]
+
+    width = 33
+    modules, reserved = _qr_init_matrix(width)
+    final_bits = _qr_encode_interleaved_bits(data_bytes)
+    _qr_fill_and_format_matrix(modules, reserved, final_bits, width)
+    return _qr_render_svg(modules, width, size)
