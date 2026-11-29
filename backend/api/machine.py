@@ -542,6 +542,31 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/acpi-wakeup", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_acpi_wakeup() -> dict[str, Any]:
+    """Returns supported kernel sleep states and armed `/proc/acpi/wakeup` devices."""
+    from backend.services import host_acpi_wakeup
+
+    res = await asyncio.to_thread(host_acpi_wakeup.collect)
+    return {
+        "available": bool(res.get("available")),
+        "sleep_states": [str(s) for s in list(res.get("sleep_states") or [])],
+        "mem_sleep_active": str(res.get("mem_sleep_active") or ""),
+        "mem_sleep_modes": [str(m) for m in list(res.get("mem_sleep_modes") or [])],
+        "enabled_count": int(res.get("enabled_count", 0)),
+        "total_count": int(res.get("total_count", 0)),
+        "devices": [
+            {
+                "device": str(d["device"]),
+                "sleep_state": str(d["sleep_state"]),
+                "enabled": bool(d["enabled"]),
+                "sysfs_node": str(d["sysfs_node"]),
+            }
+            for d in list(res.get("devices") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/inotify", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_inotify(limit: int = Query(default=15, ge=5, le=50)) -> dict[str, Any]:
     """Returns kernel inotify/AIO limits and top processes holding inotify watches."""

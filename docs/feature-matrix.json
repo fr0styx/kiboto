@@ -410,6 +410,14 @@
      "note": "Shows live CPU frequency driver, scaling governor, energy preference (EPP), and clock speed; on Kiboto OS switches between powersave, balanced, and performance and persists via systemd-tmpfiles. Tried in unit tests and on Linux sysfs, awaiting bare-metal Kiboto OS verification."
     },
     {
+     "id": "host_acpi_wakeup",
+     "name": "ACPI wakeup sources & sleep states auditor",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /proc/acpi/wakeup and /sys/power sleep modes without subprocesses to verify Wake-on-LAN readiness and diagnose unwanted USB/PCIe wakes. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "ups",
      "name": "Battery backup (UPS)",
      "beside": "yes",

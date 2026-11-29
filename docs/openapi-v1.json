@@ -74637,6 +74637,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/acpi-wakeup": {
+   "get": {
+    "description": "Returns supported kernel sleep states and armed `/proc/acpi/wakeup` devices.",
+    "operationId": "get_machine_acpi_wakeup_api_v1_system_machine_acpi_wakeup_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Acpi Wakeup Api V1 System Machine Acpi Wakeup Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Acpi Wakeup",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/boot-profile": {
    "get": {
     "description": "Returns systemd boot timing stages and slowest startup units (`systemd-analyze`).",
