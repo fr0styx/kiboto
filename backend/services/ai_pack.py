@@ -102,8 +102,79 @@ def _docker(method: str, path: str, body: dict | None = None, headers: dict | No
 # --- the box ---------------------------------------------------------------------------------
 
 
+VENDOR_BACKENDS: dict[str, dict[str, Any]] = {
+    "intel": {
+        "backend": "openvino",
+        "label": "Intel GPU (OpenVINO)",
+        "image_hint": "openvino/model_server",
+        "api_style": "openai_v3",
+    },
+    "nvidia": {
+        "backend": "cuda",
+        "label": "NVIDIA GPU (CUDA)",
+        "image_hint": "ollama/ollama:latest",
+        "api_style": "ollama",
+    },
+    "amd": {
+        "backend": "rocm",
+        "label": "AMD GPU (ROCm)",
+        "image_hint": "ollama/ollama:rocm",
+        "api_style": "ollama",
+    },
+    "cpu": {
+        "backend": "cpu",
+        "label": "CPU",
+        "image_hint": "openvino/model_server",
+        "api_style": "openai_v3",
+    },
+}
+
+
+def detect_gpu_vendor(dev: str = "/dev") -> str:
+    """Detect GPU accelerator vendor from host device nodes: nvidia, amd, intel, or cpu."""
+    if os.path.exists(os.path.join(dev, "nvidia0")) or os.path.exists(os.path.join(dev, "nvidiactl")):
+        return "nvidia"
+    has_dri = False
+    try:
+        has_dri = any(n.startswith("renderD") for n in os.listdir(os.path.join(dev, "dri")))
+    except OSError:
+        has_dri = False
+    if has_dri and os.path.exists(os.path.join(dev, "kfd")):
+        return "amd"
+    if has_dri:
+        return "intel"
+    return "cpu"
+
+
+def vendor_runtime_spec(vendor: str, dev: str = "/dev") -> dict[str, Any]:
+    """Return Docker HostConfig runtime additions and backend metadata for the detected GPU vendor."""
+    v = vendor if vendor in VENDOR_BACKENDS else "cpu"
+    meta = dict(VENDOR_BACKENDS[v])
+    if v == "nvidia":
+        return {
+            **meta,
+            "vendor": "nvidia",
+            "devices": [],
+            "device_requests": [{"Driver": "nvidia", "Count": -1, "Capabilities": [["gpu"]]}],
+            "env": ["NVIDIA_VISIBLE_DEVICES=all", "NVIDIA_DRIVER_CAPABILITIES=compute,utility"],
+        }
+    if v == "amd":
+        devs = [d for d in ("/dev/kfd", "/dev/dri") if os.path.exists(os.path.join(dev, d[len("/dev/") :]))]
+        return {
+            **meta,
+            "vendor": "amd",
+            "devices": devs,
+            "device_requests": [],
+            "env": ["HSA_OVERRIDE_GFX_VERSION=10.3.0"],
+        }
+    if v == "intel":
+        devs = [d for d in ("/dev/dri", "/dev/accel/accel0") if os.path.exists(os.path.join(dev, d[len("/dev/") :]))]
+        return {**meta, "vendor": "intel", "devices": devs, "device_requests": [], "env": []}
+    return {**meta, "vendor": "cpu", "devices": [], "device_requests": [], "env": []}
+
+
 def box(proc: str | None = None, dev: str = "/dev") -> dict[str, Any]:
-    """Memory, Intel GPU and NPU of this machine."""
+    """Memory, GPU (Intel/NVIDIA/AMD) and NPU of this machine."""
     from backend.config import HOST_PROC
 
     ram_kb = 0
@@ -113,27 +184,31 @@ def box(proc: str | None = None, dev: str = "/dev") -> dict[str, Any]:
                 if line.startswith("MemTotal:"):
                     ram_kb = int(line.split()[1])
                     break
-    try:
-        gpu = any(n.startswith("renderD") for n in os.listdir(os.path.join(dev, "dri")))
-    except OSError:
-        gpu = False
+    vendor = detect_gpu_vendor(dev)
+    gpu = vendor != "cpu"
     return {
         "ram_gb": round(ram_kb / 1048576, 1),
         "gpu": gpu,
+        "gpu_vendor": vendor,
+        "gpu_backend": VENDOR_BACKENDS[vendor]["backend"],
         "npu": os.path.exists(os.path.join(dev, "accel", "accel0")),
         "cpus": os.cpu_count() or 1,
     }
 
 
 def recommend(b: dict[str, Any]) -> dict[str, Any]:
-    """The preset for this box, and why."""
+    """The preset for this box, and why (supporting Intel OpenVINO, NVIDIA CUDA, and AMD ROCm)."""
     ram = float(b.get("ram_gb") or 0)
+    vendor = str(b.get("gpu_vendor") or ("intel" if b.get("gpu") else "cpu"))
+    if vendor not in VENDOR_BACKENDS:
+        vendor = "intel" if b.get("gpu") else "cpu"
+    vlabel = VENDOR_BACKENDS[vendor]["label"]
     if not b.get("gpu"):
-        name, why = "small", "no Intel GPU was found, so the small chat model runs on the processor"
+        name, why = "small", "no supported GPU was found, so the small chat model runs on the processor"
     elif ram >= PRESETS["large"]["min_ram_gb"]:
-        name, why = "large", f"{ram:.0f} GB of memory and an Intel GPU"
+        name, why = "large", f"{ram:.0f} GB of memory and {vlabel}"
     elif ram >= PRESETS["standard"]["min_ram_gb"]:
-        name, why = "standard", f"{ram:.0f} GB of memory and an Intel GPU"
+        name, why = "standard", f"{ram:.0f} GB of memory and {vlabel}"
     else:
         name, why = "small", f"{ram:.0f} GB of memory leaves room for the small chat model only"
     p = PRESETS[name]
@@ -144,6 +219,8 @@ def recommend(b: dict[str, Any]) -> dict[str, Any]:
         "embed_model": EMBED_MODEL,
         "mem_mb": p["mem_mb"],
         "device": "GPU" if b.get("gpu") else "CPU",
+        "gpu_vendor": vendor,
+        "gpu_backend": VENDOR_BACKENDS[vendor]["backend"],
     }
 
 
