@@ -777,225 +777,202 @@ def _cached_hid_ups() -> dict[str, Any] | None:
     return out if out.get("STATUS") else None
 
 
-def _query_direct_usb(target_device: str | None = None) -> dict[str, Any]:
-    """
-    Directly queries local USB HID Power Devices via sysfs and /dev/hidraw ioctl.
-    Supports WalleCube (04d8:d005 / OpenUPS), APC, CyberPower, Eaton, and standard USB HID UPS units.
-    Does not require external daemons (apcupsd/nut) or third-party pip libraries.
-    """
-    out: dict[str, Any] = {}
+def _read_text_file(path: str) -> str:
+    if not os.path.isfile(path):
+        return ""
+    with open(path) as f:
+        return f.read().strip()
 
-    # Layer 1: Check Linux sysfs power_supply class (e.g. /sys/class/power_supply/* or /host/sys/class/power_supply/*)
-    psy_roots = [p for p in PSY_ROOTS if os.path.isdir(p)]
-    for root in psy_roots:
+
+def _read_psy_attr(node_dir: str, name: str) -> str | None:
+    fp = os.path.join(node_dir, name)
+    if os.path.isfile(fp):
+        try:
+            with open(fp) as f:
+                return f.read().strip()
+        except Exception:
+            ignored("backend.hardware.ups._query_direct_usb._read_attr")
+    return None
+
+
+def _query_psy_usb_ups() -> dict[str, Any]:
+    """Layer 1: Linux sysfs power_supply class UPS telemetry."""
+    out: dict[str, Any] = {}
+    for root in (p for p in PSY_ROOTS if os.path.isdir(p)):
         try:
             for node in sorted(os.listdir(root)):
                 node_dir = os.path.join(root, node)
                 if not os.path.isdir(node_dir):
                     continue
                 type_file = os.path.join(node_dir, "type")
-                psy_type = ""
-                if os.path.isfile(type_file):
-                    with open(type_file) as f:
-                        psy_type = f.read().strip().upper()
-                if psy_type in ("UPS", "BATTERY") or "ups" in node.lower() or "battery" in node.lower():
-
-                    def _read_attr(name: str) -> str | None:
-                        fp = os.path.join(node_dir, name)  # noqa: B023
-                        if os.path.isfile(fp):
-                            try:
-                                with open(fp) as f:
-                                    return f.read().strip()
-                            except Exception:
-                                ignored("backend.hardware.ups._query_direct_usb._read_attr")
-                        return None
-
-                    cap = _read_attr("capacity")
-                    status = _read_attr("status")
-                    online = _read_attr("online")
-                    v_now = _read_attr("voltage_now")
-                    curr_now = _read_attr("current_now")
-                    p_now = _read_attr("power_now")
-                    mfr = _read_attr("manufacturer")
-                    model = _read_attr("model_name")
-                    time_left = _read_attr("time_to_empty_now")
-
-                    if cap or status or v_now or curr_now or p_now:
-                        if cap and cap.isdigit():
-                            out["BCHARGE"] = cap
-                        if status:
-                            s_up = status.upper()
-                            if "DISCHARG" in s_up:
-                                out["STATUS"] = "OB"
-                            elif "CHARG" in s_up:
-                                out["STATUS"] = "ONLINE CHRG"
-                            else:
-                                out["STATUS"] = "ONLINE"
-                        elif online is not None:
-                            out["STATUS"] = "ONLINE" if online == "1" else "OB"
-                        if v_now and v_now.isdigit():
-                            volts = float(v_now) / 1_000_000.0
-                            if volts > 1.0:
-                                out["BATTV"] = str(round(volts, 1))
-                                out.setdefault("OUTV", str(round(volts, 1)))
-                        if curr_now and curr_now.lstrip("-").isdigit():
-                            amps = abs(float(curr_now)) / 1_000_000.0
-                            if amps > 0:
-                                out["OUTCURR"] = str(round(amps, 2))
-                        if p_now and p_now.lstrip("-").isdigit():
-                            watts = abs(float(p_now)) / 1_000_000.0
-                            if watts > 0:
-                                out["REALPOWER"] = str(round(watts, 1))
-                        if time_left and time_left.isdigit():
-                            out["TIMELEFT"] = str(round(float(time_left) / 60.0, 1))
-                        if model:
-                            out["MODEL"] = model
-                        if mfr:
-                            out["MFR"] = mfr
-                        out["PROTOCOL"] = "direct_usb_sysfs"
-                        return out
+                psy_type = _read_text_file(type_file).upper()
+                if not (psy_type in ("UPS", "BATTERY") or "ups" in node.lower() or "battery" in node.lower()):
+                    continue
+                cap = _read_psy_attr(node_dir, "capacity")
+                status = _read_psy_attr(node_dir, "status")
+                online = _read_psy_attr(node_dir, "online")
+                v_now = _read_psy_attr(node_dir, "voltage_now")
+                curr_now = _read_psy_attr(node_dir, "current_now")
+                p_now = _read_psy_attr(node_dir, "power_now")
+                mfr = _read_psy_attr(node_dir, "manufacturer")
+                model = _read_psy_attr(node_dir, "model_name")
+                time_left = _read_psy_attr(node_dir, "time_to_empty_now")
+                if not (cap or status or v_now or curr_now or p_now):
+                    continue
+                if cap and cap.isdigit():
+                    out["BCHARGE"] = cap
+                if status:
+                    s_up = status.upper()
+                    out["STATUS"] = "OB" if "DISCHARG" in s_up else ("ONLINE CHRG" if "CHARG" in s_up else "ONLINE")
+                elif online is not None:
+                    out["STATUS"] = "ONLINE" if online == "1" else "OB"
+                if v_now and v_now.isdigit() and float(v_now) / 1_000_000.0 > 1.0:
+                    volts = str(round(float(v_now) / 1_000_000.0, 1))
+                    out["BATTV"] = volts
+                    out.setdefault("OUTV", volts)
+                if curr_now and curr_now.lstrip("-").isdigit() and abs(float(curr_now)) > 0:
+                    out["OUTCURR"] = str(round(abs(float(curr_now)) / 1_000_000.0, 2))
+                if p_now and p_now.lstrip("-").isdigit() and abs(float(p_now)) > 0:
+                    out["REALPOWER"] = str(round(abs(float(p_now)) / 1_000_000.0, 1))
+                if time_left and time_left.isdigit():
+                    out["TIMELEFT"] = str(round(float(time_left) / 60.0, 1))
+                if model:
+                    out["MODEL"] = model
+                if mfr:
+                    out["MFR"] = mfr
+                out["PROTOCOL"] = "direct_usb_sysfs"
+                return out
         except Exception as e:
             logger.debug(f"[Direct USB] sysfs power_supply scan error: {e}")
+    return {}
 
-    # Layer 2: Direct HIDRAW Query via fcntl ioctl (the device found last time first, PERF-1)
+
+def _query_hidraw_usb_ups() -> tuple[dict[str, Any], dict[str, Any] | None]:
+    """Layer 2: Direct HIDRAW query via fcntl ioctl (with cached device fast-path)."""
     cached = _cached_hid_ups()
     if cached:
-        return cached
-    hidraw_roots = [p for p in HIDRAW_ROOTS if os.path.isdir(p)]
-    permission_error_info = None
-
-    if fcntl is not None:
-        for root in hidraw_roots:
-            try:
-                for node in sorted(os.listdir(root)):
-                    node_dir = os.path.join(root, node)
-                    uevent_file = os.path.join(node_dir, "device/uevent")
-                    if not os.path.isfile(uevent_file):
-                        continue
-
-                    vid, pid, hid_name = "", "", ""
-                    with open(uevent_file) as f:
-                        for line in f:
-                            if line.startswith("HID_ID="):
-                                parts = line.strip().split("=")[1].split(":")
-                                if len(parts) >= 3:
-                                    vid = parts[1].lstrip("0").lower().zfill(4)
-                                    pid = parts[2].lstrip("0").lower().zfill(4)
-                            elif line.startswith("HID_NAME="):
-                                hid_name = line.strip().split("=", 1)[1].strip()
-
-                    is_ups = vid in KNOWN_UPS_VENDORS or any(
-                        k in hid_name.lower()
-                        for k in (
-                            "ups",
-                            "power",
-                            "battery",
-                            "wallecube",
-                            "open",
-                            "apc",
-                            "cyberpower",
-                            "eaton",
-                            "tripp",
-                        )
-                    )
-                    if not is_ups:
-                        continue
-
-                    char_cands = [os.path.join(d, node) for d in DEV_ROOTS]
-                    desc_file = os.path.join(node_dir, "device/report_descriptor")
-                    if not os.path.isfile(desc_file):
-                        continue
-
-                    fd = None
-                    for c_path in char_cands:
-                        if os.path.exists(c_path):
-                            try:
-                                fd = os.open(c_path, os.O_RDWR | os.O_NONBLOCK)
-                                break
-                            except PermissionError:
-                                permission_error_info = {
-                                    "MODEL": hid_name or KNOWN_UPS_VENDORS.get(vid, "USB UPS"),
-                                    "MFR": KNOWN_UPS_VENDORS.get(vid, "USB Power Device"),
-                                    "STATUS": "PERMISSION_REQUIRED",
-                                    "PROTOCOL": "direct_usb_hid",
-                                    "PERMISSION_ERROR": True,
-                                    "ERROR": (
-                                        f"Docker lacks permission to open {c_path}. "
-                                        "Add device_cgroup_rules for hidraw or run with privileged: true."
-                                    ),
-                                    "VENDOR_ID": vid,
-                                    "PRODUCT_ID": pid,
-                                }
-                            except OSError:
-                                ignored("ups.query_direct_usb.open")
-
-                    if fd is not None:
-                        try:
-                            with open(desc_file, "rb") as df:
-                                desc_data = df.read()
-                            mapping = _parse_hid_report_descriptor(desc_data)
-                            out.update(_read_hid_reports(fd, mapping, vid, pid, hid_name))
-                            _HID_UPS_CACHE.update(
-                                node_dir=node_dir, char=c_path, vid=vid, pid=pid, name=hid_name, mapping=mapping
-                            )
-                            return out
-                        finally:
-                            os.close(fd)
-            except Exception as e:
-                logger.debug(f"[Direct USB] hidraw scan error: {e}")
-
-    # If hidraw was discovered but access was blocked by cgroup permissions
-    if permission_error_info:
-        return permission_error_info
-
-    # Layer 3: Scan /sys/bus/usb/devices/ to detect connected USB UPS device metadata
-    usb_roots = [p for p in USB_DEVICE_ROOTS if os.path.isdir(p)]
-    for u_root in usb_roots:
+        return cached, None
+    permission_error_info: dict[str, Any] | None = None
+    if fcntl is None:
+        return {}, None
+    for root in (p for p in HIDRAW_ROOTS if os.path.isdir(p)):
         try:
-            for d in sorted(os.listdir(u_root)):
-                d_path = os.path.join(u_root, d)
-                v_f = os.path.join(d_path, "idVendor")
-                p_f = os.path.join(d_path, "idProduct")
-                if os.path.isfile(v_f) and os.path.isfile(p_f):
-                    with open(v_f) as f:
-                        vid = f.read().strip().lower()
-                    with open(p_f) as f:
-                        pid = f.read().strip().lower()
-                    prod, mfr = "", ""
-                    if os.path.isfile(os.path.join(d_path, "product")):
-                        with open(os.path.join(d_path, "product")) as f:
-                            prod = f.read().strip()
-                    if os.path.isfile(os.path.join(d_path, "manufacturer")):
-                        with open(os.path.join(d_path, "manufacturer")) as f:
-                            mfr = f.read().strip()
-
-                    is_ups = (
-                        vid in KNOWN_UPS_VENDORS
-                        or "ups" in prod.lower()
-                        or "power" in prod.lower()
-                        or "battery" in prod.lower()
-                        or "wallecube" in mfr.lower()
-                    )
-                    if is_ups:
-                        vendor_name = KNOWN_UPS_VENDORS.get(vid, mfr or "Generic USB")
-                        model_name = prod or f"{vendor_name} UPS"
-                        return {
-                            "MODEL": model_name,
-                            "MFR": mfr or vendor_name,
-                            "STATUS": "ACTION_REQUIRED",
-                            "PROTOCOL": "direct_usb_sysfs",
+            for node in sorted(os.listdir(root)):
+                node_dir = os.path.join(root, node)
+                uevent_file = os.path.join(node_dir, "device/uevent")
+                if not os.path.isfile(uevent_file):
+                    continue
+                vid, pid, hid_name = "", "", ""
+                with open(uevent_file) as f:
+                    for line in f:
+                        if line.startswith("HID_ID="):
+                            parts = line.strip().split("=")[1].split(":")
+                            if len(parts) >= 3:
+                                vid = parts[1].lstrip("0").lower().zfill(4)
+                                pid = parts[2].lstrip("0").lower().zfill(4)
+                        elif line.startswith("HID_NAME="):
+                            hid_name = line.strip().split("=", 1)[1].strip()
+                is_ups = vid in KNOWN_UPS_VENDORS or any(
+                    k in hid_name.lower()
+                    for k in ("ups", "power", "battery", "wallecube", "open", "apc", "cyberpower", "eaton", "tripp")
+                )
+                desc_file = os.path.join(node_dir, "device/report_descriptor")
+                if not is_ups or not os.path.isfile(desc_file):
+                    continue
+                fd = None
+                c_path = ""
+                for cand in (os.path.join(d, node) for d in DEV_ROOTS):
+                    if not os.path.exists(cand):
+                        continue
+                    try:
+                        fd = os.open(cand, os.O_RDWR | os.O_NONBLOCK)
+                        c_path = cand
+                        break
+                    except PermissionError:
+                        permission_error_info = {
+                            "MODEL": hid_name or KNOWN_UPS_VENDORS.get(vid, "USB UPS"),
+                            "MFR": KNOWN_UPS_VENDORS.get(vid, "USB Power Device"),
+                            "STATUS": "PERMISSION_REQUIRED",
+                            "PROTOCOL": "direct_usb_hid",
                             "PERMISSION_ERROR": True,
                             "ERROR": (
-                                f"Direct USB device detected ({model_name}), but Docker lacks permission to open character device. "
-                                "Add device_cgroup_rules for hidraw or privileged: true in container configuration."
+                                f"Docker lacks permission to open {cand}. "
+                                "Add device_cgroup_rules for hidraw or run with privileged: true."
                             ),
                             "VENDOR_ID": vid,
                             "PRODUCT_ID": pid,
                         }
+                    except OSError:
+                        ignored("ups.query_direct_usb.open")
+                if fd is not None:
+                    try:
+                        with open(desc_file, "rb") as df:
+                            mapping = _parse_hid_report_descriptor(df.read())
+                        out = _read_hid_reports(fd, mapping, vid, pid, hid_name)
+                        _HID_UPS_CACHE.update(
+                            node_dir=node_dir, char=c_path, vid=vid, pid=pid, name=hid_name, mapping=mapping
+                        )
+                        return out, None
+                    finally:
+                        os.close(fd)
+        except Exception as e:
+            logger.debug(f"[Direct USB] hidraw scan error: {e}")
+    return {}, permission_error_info
+
+
+def _query_sysfs_usb_ups() -> dict[str, Any]:
+    """Layer 3: Scan /sys/bus/usb/devices/ to detect connected USB UPS metadata when hidraw is inaccessible."""
+    for u_root in (p for p in USB_DEVICE_ROOTS if os.path.isdir(p)):
+        try:
+            for d in sorted(os.listdir(u_root)):
+                d_path = os.path.join(u_root, d)
+                v_f, p_f = os.path.join(d_path, "idVendor"), os.path.join(d_path, "idProduct")
+                if not (os.path.isfile(v_f) and os.path.isfile(p_f)):
+                    continue
+                vid = _read_text_file(v_f).lower()
+                pid = _read_text_file(p_f).lower()
+                prod = _read_text_file(os.path.join(d_path, "product"))
+                mfr = _read_text_file(os.path.join(d_path, "manufacturer"))
+                if (
+                    vid in KNOWN_UPS_VENDORS
+                    or any(k in prod.lower() for k in ("ups", "power", "battery"))
+                    or "wallecube" in mfr.lower()
+                ):
+                    vendor_name = KNOWN_UPS_VENDORS.get(vid, mfr or "Generic USB")
+                    model_name = prod or f"{vendor_name} UPS"
+                    return {
+                        "MODEL": model_name,
+                        "MFR": mfr or vendor_name,
+                        "STATUS": "ACTION_REQUIRED",
+                        "PROTOCOL": "direct_usb_sysfs",
+                        "PERMISSION_ERROR": True,
+                        "ERROR": (
+                            f"Direct USB device detected ({model_name}), but Docker lacks permission to open character device. "
+                            "Add device_cgroup_rules for hidraw or privileged: true in container configuration."
+                        ),
+                        "VENDOR_ID": vid,
+                        "PRODUCT_ID": pid,
+                    }
         except Exception as e:
             logger.debug(f"[Direct USB] sysfs usb scan error: {e}")
+    return {}
 
-    return out
+
+def _query_direct_usb(target_device: str | None = None) -> dict[str, Any]:
+    """
+    Directly queries local USB HID Power Devices via sysfs and /dev/hidraw ioctl.
+    Supports WalleCube (04d8:d005 / OpenUPS), APC, CyberPower, Eaton, and standard USB HID UPS units.
+    Does not require external daemons (apcupsd/nut) or third-party pip libraries.
+    """
+    psy = _query_psy_usb_ups()
+    if psy:
+        return psy
+    hid, perm_err = _query_hidraw_usb_ups()
+    if hid:
+        return hid
+    if perm_err:
+        return perm_err
+    return _query_sysfs_usb_ups()
 
 
 def _discover_usb_hid(candidates: Any) -> Any:

@@ -902,221 +902,25 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         is_overlay = self._is_os_overlay_or_emmc(self._pool_path)
         hal_disks = {d.name: d for d in self._discover_hal_disks()}
         mounts = self._parse_mounts()
-        claimed_mount_paths: set = set()
-        claimed_devices: set = set()  # the block devices a listed pool stands on
+        claimed_mount_paths: set[str] = set()
+        claimed_devices: set[str] = set()  # the block devices a listed pool stands on
 
-        # 1. Discover mdadm Linux Software RAID arrays if present
-        mdstats = self._parse_mdstat()
-        data_md_arrays = [m for m, i in mdstats.items() if i.get("size_bytes", 0) >= 20 * 1024 * 1024 * 1024]
-        has_multiple_md = len(data_md_arrays) > 1
+        pools.extend(_discover_md_pools(self, hal_disks, mounts, claimed_mount_paths, claimed_devices))
 
-        for md_dev, info in sorted(mdstats.items()):
-            size_b = info.get("size_bytes", 0)
-            if size_b < 20 * 1024 * 1024 * 1024:
-                continue
-
-            level = info.get("level", "raid5").lower()
-            degraded = info.get("degraded", False)
-            status = "DEGRADED" if degraded else "HEALTHY"
-            parity = level in ("raid1", "raid5", "raid6", "raid10")
-
-            members: list[PoolMember] = []
-            for m_token in info.get("members", []):
-                clean_disk = _whole_disk(m_token)
-                if clean_disk in hal_disks:
-                    members.append(hal_disks[clean_disk])
-                else:
-                    members.append(
-                        PoolMember(
-                            name=m_token,
-                            device=clean_disk,
-                            id=m_token,
-                            type="Data" if "nvme" not in clean_disk else "Cache",
-                            role="data" if "nvme" not in clean_disk else "cache",
-                            status="OK" if not degraded else "DEGRADED",
-                        )
-                    )
-
-            mount_path = None
-            md_devices, md_mounts = _md_mounts(md_dev, mounts)
-            if md_mounts:
-                mount_path = md_mounts[0]
-                claimed_mount_paths.update(md_mounts)
-                claimed_devices.update(d for d in md_devices if d.startswith("/dev/"))
-
-            size_b, used_b, free_b, pct, resolved_fstype = self._get_mount_or_device_usage(
-                mount_path=mount_path,
-                dev_name=md_dev,
-                fallback_total=size_b,
-            )
-
-            is_nvme_array = "nvme" in str(members[0].device if members else "")
-            if not has_multiple_md:
-                friendly_name = (
-                    f"Primary Storage Array ({level.upper()})"
-                    if not is_nvme_array
-                    else f"NVMe Storage Array ({level.upper()})"
-                )
-            else:
-                friendly_name = (
-                    f"Storage Array {md_dev.upper()} ({level.upper()})"
-                    if not is_nvme_array
-                    else f"NVMe Storage Array {md_dev.upper()} ({level.upper()})"
-                )
-
-            pools.append(
-                StoragePool(
-                    id=md_dev,
-                    name=friendly_name,
-                    pool_type=f"md_{level}",
-                    fs_type=resolved_fstype or ("btrfs" if mount_path and "btrfs" in str(mounts) else "ext4"),
-                    fs_profile=level,
-                    status=status,
-                    mountpoint=mount_path or f"/{md_dev}",
-                    total_bytes=size_b,
-                    used_bytes=used_b,
-                    free_bytes=free_b,
-                    used_pct=pct,
-                    members=members,
-                    parity_protected=parity,
-                    autotrim="nvme" in str(members),
-                    compression=md_compression(str(resolved_fstype or mounts), mount_path),
-                )
-            )
-
-        # 1b. The pools Kiboto made or imported here, from their record: never guessed from drive
-        # names or sizes, and listed as missing when they are not there
         recorded = [r for r in pool_registry.load() if not r.get("ejected")]
         for row in recorded:
             if row["fs_type"] != "zfs":
                 pools.append(self._recorded_pool(row, hal_disks))
                 claimed_mount_paths.add(row["mountpoint"])
 
-        # 2. Discover bcache and block device mounts
-        for m in mounts:
-            dev = m.get("device", "")
-            mp = m.get("mountpoint", "")
-            fstype = m.get("fstype", "")
-            if dev.startswith("/dev/bcache") or (
-                dev.startswith(("/dev/sd", "/dev/nvme", "/dev/mapper")) and not dev.startswith("/dev/mmcblk")
-            ):
-                if self._is_os_overlay_or_emmc(mp) or mp in claimed_mount_paths:
-                    continue
-                if any(p.id == os.path.basename(dev) or p.mountpoint == mp for p in pools) or dev in claimed_devices:
-                    continue
-
-                try:
-                    u = shutil.disk_usage(mp)
-                    tot, usd, fre = u.total, u.used, u.free
-                except Exception:
-                    continue
-
-                if tot < 20 * 1024 * 1024 * 1024:
-                    continue
-
-                pct = round(usd / tot * 100, 1) if tot > 0 else 0.0
-
-                pool_members = []
-                for d_name, d_rec in hal_disks.items():
-                    if d_rec.role == "cache" or "nvme" in d_name:
-                        pool_members.append(d_rec)
-                if not pool_members:
-                    pool_members = list(hal_disks.values())
-
-                dev_base = os.path.basename(dev)
-                p_name = (
-                    "Fast Storage & Apps Pool (Btrfs)"
-                    if "bcache" in dev or "nvme" in dev
-                    else f"{dev_base} ({fstype.upper()})"
-                )
-                claimed_devices.add(dev)
-                pools.append(
-                    StoragePool(
-                        id=dev_base,
-                        name=p_name,
-                        pool_type="btrfs" if fstype == "btrfs" else "single",
-                        fs_type=fstype,
-                        fs_profile="single",
-                        status="HEALTHY",
-                        mountpoint=mp,
-                        total_bytes=tot,
-                        used_bytes=usd,
-                        free_bytes=fre,
-                        used_pct=pct,
-                        members=pool_members,
-                        parity_protected=True,
-                    )
-                )
-
-        # 3. Discover OpenZFS pools
+        pools.extend(_discover_block_mount_pools(self, hal_disks, mounts, pools, claimed_mount_paths, claimed_devices))
         pools.extend(self._zfs_pools())
 
-        # 3b. A recorded ZFS pool that is not imported is missing, not gone
         for row in recorded:
             if row["fs_type"] == "zfs" and not any(p.id == row["name"] for p in pools):
                 pools.append(self._recorded_pool(row, hal_disks, there=False))
 
-        # 4. Standard pool at self._pool_path (on a managed host the system disk holds none: system_disk.py)
-        if not is_overlay and (os.path.ismount(self._pool_path) or not system_disk.applies()):
-            total, used, free = 0, 0, 0
-            try:
-                u = shutil.disk_usage(self._pool_path if os.path.exists(self._pool_path) else "/")
-                total, used, free = u.total, u.used, u.free
-            except Exception:
-                ignored("backend.hardware.pal_storage.GenericLinuxStorageAdapter.list_pools")
-            pct = round(used / total * 100, 1) if total > 0 else 0.0
-
-            members = self._main_pool_members(hal_disks)
-
-            fs_type, profile = self._main_pool_facts()
-            parity_protected = profile in ("raid1", "raid10", "raid5", "raid6")
-
-            same_device = _mount_device(mounts, self._pool_path) in claimed_devices
-            if not same_device and not any(p.mountpoint == self._pool_path for p in pools):
-                pools.insert(
-                    0,
-                    StoragePool(
-                        id="default_pool",
-                        name="Primary Storage Pool",
-                        pool_type="btrfs_raid" if parity_protected or profile == "raid0" else "single",
-                        fs_type=fs_type,
-                        fs_profile=profile,
-                        status="HEALTHY",
-                        mountpoint=self._pool_path,
-                        total_bytes=total,
-                        used_bytes=used,
-                        free_bytes=free,
-                        used_pct=pct,
-                        members=members,
-                        parity_protected=parity_protected,
-                        autotrim=True,
-                        compression=pool_compression(fs_type, self._pool_path),
-                    ),
-                )
-        elif not pools:
-            try:
-                u = shutil.disk_usage(self._pool_path if os.path.exists(self._pool_path) else "/")
-                total, used, free = u.total, u.used, u.free
-            except Exception:
-                total, used, free = 0, 0, 0
-            pct = round(used / total * 100, 1) if total > 0 else 0.0
-            pools.append(
-                StoragePool(
-                    id="system_flash",
-                    name="System Boot Flash (eMMC)",
-                    pool_type="os_boot",
-                    fs_type="overlay",
-                    status="HEALTHY",
-                    mountpoint=self._pool_path,
-                    total_bytes=total,
-                    used_bytes=used,
-                    free_bytes=free,
-                    used_pct=pct,
-                    members=[],
-                    parity_protected=False,
-                )
-            )
-
+        _append_default_or_boot_pool(self, hal_disks, mounts, pools, claimed_devices, is_overlay)
         return pools
 
     def _share_figures(self, path: str) -> dict:
@@ -2419,3 +2223,194 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if not cand.startswith(base.rstrip(os.sep) + os.sep) or os.sep in pool_id:
             return self._pool_path
         return cand if os.path.exists(cand) else self._pool_path
+
+
+def _discover_md_pools(
+    adapter: "GenericLinuxStorageAdapter",
+    hal_disks: dict[str, PoolMember],
+    mounts: list[dict[str, str]],
+    claimed_mount_paths: set[str],
+    claimed_devices: set[str],
+) -> list[StoragePool]:
+    """Discovers mdadm Linux software RAID arrays larger than 20 GiB."""
+    out: list[StoragePool] = []
+    mdstats = adapter._parse_mdstat()
+    data_md_arrays = [m for m, i in mdstats.items() if i.get("size_bytes", 0) >= 20 * 1024 * 1024 * 1024]
+    has_multiple_md = len(data_md_arrays) > 1
+    for md_dev, info in sorted(mdstats.items()):
+        size_b = info.get("size_bytes", 0)
+        if size_b < 20 * 1024 * 1024 * 1024:
+            continue
+        level = info.get("level", "raid5").lower()
+        degraded = info.get("degraded", False)
+        members: list[PoolMember] = []
+        for m_token in info.get("members", []):
+            clean_disk = _whole_disk(m_token)
+            members.append(
+                hal_disks[clean_disk]
+                if clean_disk in hal_disks
+                else PoolMember(
+                    name=m_token,
+                    device=clean_disk,
+                    id=m_token,
+                    type="Data" if "nvme" not in clean_disk else "Cache",
+                    role="data" if "nvme" not in clean_disk else "cache",
+                    status="OK" if not degraded else "DEGRADED",
+                )
+            )
+        mount_path = None
+        md_devices, md_mounts = _md_mounts(md_dev, mounts)
+        if md_mounts:
+            mount_path = md_mounts[0]
+            claimed_mount_paths.update(md_mounts)
+            claimed_devices.update(d for d in md_devices if d.startswith("/dev/"))
+        size_b, used_b, free_b, pct, resolved_fstype = adapter._get_mount_or_device_usage(
+            mount_path=mount_path, dev_name=md_dev, fallback_total=size_b
+        )
+        is_nvme = "nvme" in str(members[0].device if members else "")
+        prefix = (
+            "NVMe Storage Array" if is_nvme else ("Primary Storage Array" if not has_multiple_md else "Storage Array")
+        )
+        name = f"{prefix} {md_dev.upper()} ({level.upper()})" if has_multiple_md else f"{prefix} ({level.upper()})"
+        out.append(
+            StoragePool(
+                id=md_dev,
+                name=name,
+                pool_type=f"md_{level}",
+                fs_type=resolved_fstype or ("btrfs" if mount_path and "btrfs" in str(mounts) else "ext4"),
+                fs_profile=level,
+                status="DEGRADED" if degraded else "HEALTHY",
+                mountpoint=mount_path or f"/{md_dev}",
+                total_bytes=size_b,
+                used_bytes=used_b,
+                free_bytes=free_b,
+                used_pct=pct,
+                members=members,
+                parity_protected=level in ("raid1", "raid5", "raid6", "raid10"),
+                autotrim="nvme" in str(members),
+                compression=md_compression(str(resolved_fstype or mounts), mount_path),
+            )
+        )
+    return out
+
+
+def _discover_block_mount_pools(
+    adapter: "GenericLinuxStorageAdapter",
+    hal_disks: dict[str, PoolMember],
+    mounts: list[dict[str, str]],
+    existing: list[StoragePool],
+    claimed_mount_paths: set[str],
+    claimed_devices: set[str],
+) -> list[StoragePool]:
+    """Discovers bcache and standalone block-device mounts >= 20 GiB not claimed by RAID or registry."""
+    out: list[StoragePool] = []
+    for m in mounts:
+        dev = m.get("device", "")
+        mp = m.get("mountpoint", "")
+        fstype = m.get("fstype", "")
+        if not (
+            dev.startswith("/dev/bcache")
+            or (dev.startswith(("/dev/sd", "/dev/nvme", "/dev/mapper")) and not dev.startswith("/dev/mmcblk"))
+        ):
+            continue
+        if adapter._is_os_overlay_or_emmc(mp) or mp in claimed_mount_paths:
+            continue
+        if any(p.id == os.path.basename(dev) or p.mountpoint == mp for p in existing + out) or dev in claimed_devices:
+            continue
+        try:
+            u = shutil.disk_usage(mp)
+            tot, usd, fre = u.total, u.used, u.free
+        except Exception:
+            continue
+        if tot < 20 * 1024 * 1024 * 1024:
+            continue
+        pool_members = [d_rec for d_name, d_rec in hal_disks.items() if d_rec.role == "cache" or "nvme" in d_name]
+        if not pool_members:
+            pool_members = list(hal_disks.values())
+        dev_base = os.path.basename(dev)
+        p_name = (
+            "Fast Storage & Apps Pool (Btrfs)" if "bcache" in dev or "nvme" in dev else f"{dev_base} ({fstype.upper()})"
+        )
+        claimed_devices.add(dev)
+        out.append(
+            StoragePool(
+                id=dev_base,
+                name=p_name,
+                pool_type="btrfs" if fstype == "btrfs" else "single",
+                fs_type=fstype,
+                fs_profile="single",
+                status="HEALTHY",
+                mountpoint=mp,
+                total_bytes=tot,
+                used_bytes=usd,
+                free_bytes=fre,
+                used_pct=round(usd / tot * 100, 1) if tot > 0 else 0.0,
+                members=pool_members,
+                parity_protected=True,
+            )
+        )
+    return out
+
+
+def _append_default_or_boot_pool(
+    adapter: "GenericLinuxStorageAdapter",
+    hal_disks: dict[str, PoolMember],
+    mounts: list[dict[str, str]],
+    pools: list[StoragePool],
+    claimed_devices: set[str],
+    is_overlay: bool,
+) -> None:
+    """Adds the default pool at adapter._pool_path, or a fallback boot-flash entry when no pool exists."""
+    if not is_overlay and (os.path.ismount(adapter._pool_path) or not system_disk.applies()):
+        total, used, free = 0, 0, 0
+        try:
+            u = shutil.disk_usage(adapter._pool_path if os.path.exists(adapter._pool_path) else "/")
+            total, used, free = u.total, u.used, u.free
+        except Exception:
+            ignored("backend.hardware.pal_storage.GenericLinuxStorageAdapter.list_pools")
+        fs_type, profile = adapter._main_pool_facts()
+        parity_protected = profile in ("raid1", "raid10", "raid5", "raid6")
+        same_device = _mount_device(mounts, adapter._pool_path) in claimed_devices
+        if not same_device and not any(p.mountpoint == adapter._pool_path for p in pools):
+            pools.insert(
+                0,
+                StoragePool(
+                    id="default_pool",
+                    name="Primary Storage Pool",
+                    pool_type="btrfs_raid" if parity_protected or profile == "raid0" else "single",
+                    fs_type=fs_type,
+                    fs_profile=profile,
+                    status="HEALTHY",
+                    mountpoint=adapter._pool_path,
+                    total_bytes=total,
+                    used_bytes=used,
+                    free_bytes=free,
+                    used_pct=round(used / total * 100, 1) if total > 0 else 0.0,
+                    members=adapter._main_pool_members(hal_disks),
+                    parity_protected=parity_protected,
+                    autotrim=True,
+                    compression=pool_compression(fs_type, adapter._pool_path),
+                ),
+            )
+    elif not pools:
+        try:
+            u = shutil.disk_usage(adapter._pool_path if os.path.exists(adapter._pool_path) else "/")
+            total, used, free = u.total, u.used, u.free
+        except Exception:
+            total, used, free = 0, 0, 0
+        pools.append(
+            StoragePool(
+                id="system_flash",
+                name="System Boot Flash (eMMC)",
+                pool_type="os_boot",
+                fs_type="overlay",
+                status="HEALTHY",
+                mountpoint=adapter._pool_path,
+                total_bytes=total,
+                used_bytes=used,
+                free_bytes=free,
+                used_pct=round(used / total * 100, 1) if total > 0 else 0.0,
+                members=[],
+                parity_protected=False,
+            )
+        )

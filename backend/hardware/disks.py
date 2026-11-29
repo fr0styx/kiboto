@@ -1309,6 +1309,108 @@ def refresh_drive_verdicts() -> int:
     return done
 
 
+def _standby_smart_detail(dev_name: str, cached_temp: int | None) -> dict[str, Any]:
+    """Builds the non-intrusive STANDBY detail response without waking sleeping drive platters."""
+    Z_STATE.smart.set_reading(dev_name, cached_temp, "standby")
+    return {
+        "dev": dev_name,
+        "is_nvme": False,
+        "model": "SATA HDD (Standby)",
+        "serial": "Hidden while in standby",
+        "power_on_hours": "Unknown (Standby)",
+        "health": "STANDBY",
+        "is_standby": True,
+        "temp": cached_temp,
+        "self_test_status": None,
+        "self_test_progress": {
+            "in_progress": False,
+            "percent_remaining": 0,
+            "percent_completed": 100,
+            "status_text": "Drive in standby",
+            "is_aborted": False,
+            "polling_minutes": {},
+        },
+        "self_test_log": [],
+        "latest_report": get_latest_smart_test_result(dev_name),
+        "metrics": {},
+        "degradation": query_smart_velocity(dev_name),
+        "drive_health": drive_health_for(dev_name, None),
+        "nvme_endurance": None,
+        "raw": "Device is in low-power STANDBY mode. Platters are not spinning.\nIssue a wake command to inspect live SMART counters.",
+    }
+
+
+def _wake_hdd(dev: str, clean_name: str) -> None:
+    """Explicitly spins up a sleeping SATA HDD via Unraid mdcmd (when present) and a 512-byte direct read."""
+    try:
+        for md_path in ("/proc/mdcmd", "/host/proc/mdcmd"):
+            if os.path.exists(md_path) and os.access(md_path, os.W_OK):
+                from backend.hardware.unraid import _find_emhttp_dir
+
+                emhttp_dir = _find_emhttp_dir()
+                if emhttp_dir:
+                    disks_ini = os.path.join(emhttp_dir, "disks.ini")
+                    if os.path.isfile(disks_ini):
+                        import configparser
+
+                        cp = configparser.ConfigParser()
+                        cp.read(disks_ini)
+                        for sec in cp.sections():
+                            dev_val = cp.get(sec, "device", fallback="").strip("\"'")
+                            if dev_val == clean_name:
+                                idx = cp.get(sec, "idx", fallback="").strip("\"'")
+                                if idx:
+                                    with open(md_path, "w") as f_cmd:
+                                        f_cmd.write(f"spinup {idx}\n")
+                                    logger.info(
+                                        f"[Storage] Issued Unraid spinup {idx} for /dev/{clean_name} to {md_path}"
+                                    )
+                                    break
+    except Exception as e:
+        logger.debug(f"Unraid mdcmd spinup attempt on {clean_name} threw: {e}")
+
+    try:
+        subprocess.Popen(
+            ["dd", f"if={dev}", "of=/dev/null", "count=1", "bs=512", "iflag=direct"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except Exception as e:
+        logger.debug(f"Direct block wake read on {dev} threw: {e}")
+
+
+def _sysfs_removable_fallback(dev_name: str) -> tuple[str, str, str, str, str] | None:
+    """Fallback metadata from sysfs for USB mass storage / SD cards that do not support ATA SMART."""
+
+    def _read_sysfs(attr: str) -> str:
+        try:
+            with open(os.path.join(HOST_SYS, "block", dev_name, attr)) as f:
+                return f.read().strip()
+        except Exception:
+            return ""
+
+    sys_model = _read_sysfs("device/model")
+    sys_vendor = _read_sysfs("device/vendor")
+    if not (sys_model or sys_vendor):
+        return None
+    sys_removable = _read_sysfs("removable") == "1"
+    sys_size = _read_sysfs("size")
+    cap_str = f"{(int(sys_size) * 512) / (1024**3):.1f} GB" if sys_size.isdigit() and int(sys_size) > 0 else ""
+    combined = f"{sys_vendor} {sys_model}".strip()
+    model = f"{combined} ({cap_str})".strip() if cap_str else combined
+    serial = "N/A (Removable Media)" if sys_removable else "N/A"
+    raw_text = (
+        f"Device: /dev/{dev_name} (USB Mass Storage / Flash Media)\n"
+        f"Vendor: {sys_vendor}\n"
+        f"Model: {sys_model}\n"
+        f"Capacity: {cap_str}\n"
+        f"Removable: {'Yes' if sys_removable else 'No'}\n\n"
+        "Notice: Removable flash cards and USB storage bridges do not support\n"
+        "ATA S.M.A.R.T. commands. The device is online, responsive, and available for I/O."
+    )
+    return model, serial, "N/A (Flash Media)", "PASSED", raw_text
+
+
 def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
     if not VALID_DEV_PATTERN.fullmatch(dev_name):
         return {"error": "Invalid device name format."}
@@ -1325,75 +1427,12 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
             r_sb = smart_read.run(["-n", "standby", "-i", "-d", dtype, dev], timeout=6)
             sb_out = ((r_sb.stdout or "") + " " + (r_sb.stderr or "")).upper()
             if is_standby_out(r_sb.returncode, sb_out):
-                Z_STATE.smart.set_reading(dev_name, cached_temp, "standby")
-                return {
-                    "dev": dev_name,
-                    "is_nvme": False,
-                    "model": "SATA HDD (Standby)",
-                    "serial": "Hidden while in standby",
-                    "power_on_hours": "Unknown (Standby)",
-                    "health": "STANDBY",
-                    "is_standby": True,
-                    "temp": cached_temp,
-                    "self_test_status": None,
-                    "self_test_progress": {
-                        "in_progress": False,
-                        "percent_remaining": 0,
-                        "percent_completed": 100,
-                        "status_text": "Drive in standby",
-                        "is_aborted": False,
-                        "polling_minutes": {},
-                    },
-                    "self_test_log": [],
-                    "latest_report": get_latest_smart_test_result(dev_name),
-                    "metrics": {},
-                    "degradation": query_smart_velocity(dev_name),
-                    "drive_health": drive_health_for(dev_name, None),
-                    "nvme_endurance": None,
-                    "raw": "Device is in low-power STANDBY mode. Platters are not spinning.\nIssue a wake command to inspect live SMART counters.",
-                }
+                return _standby_smart_detail(dev_name, cached_temp)
         except Exception:
             ignored("backend.hardware.disks.fetch_disk_smart_detail")
 
-    # For spinning HDDs, trigger hardware / kernel spinup if wake_if_standby was explicitly requested
     if not is_nvme and wake_if_standby:
-        # 1. Unraid kernel mdcmd spinup integration
-        try:
-            for md_path in ("/proc/mdcmd", "/host/proc/mdcmd"):
-                if os.path.exists(md_path) and os.access(md_path, os.W_OK):
-                    from backend.hardware.unraid import _find_emhttp_dir
-
-                    emhttp_dir = _find_emhttp_dir()
-                    if emhttp_dir:
-                        disks_ini = os.path.join(emhttp_dir, "disks.ini")
-                        if os.path.isfile(disks_ini):
-                            import configparser
-
-                            cp = configparser.ConfigParser()
-                            cp.read(disks_ini)
-                            for sec in cp.sections():
-                                dev_val = cp.get(sec, "device", fallback="").strip("\"'")
-                                if dev_val == clean_name:
-                                    idx = cp.get(sec, "idx", fallback="").strip("\"'")
-                                    if idx:
-                                        with open(md_path, "w") as f_cmd:
-                                            f_cmd.write(f"spinup {idx}\n")
-                                        logger.info(
-                                            f"[Storage] Issued Unraid spinup {idx} for /dev/{clean_name} to {md_path}"
-                                        )
-                                        break
-        except Exception as e:
-            logger.debug(f"Unraid mdcmd spinup attempt on {clean_name} threw: {e}")
-
-        # 2. Universal SATA PHY direct block read spinup
-        try:
-            subprocess.Popen(
-                ["dd", f"if={dev}", "of=/dev/null", "count=1", "bs=512", "iflag=direct"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except Exception as e:
-            logger.debug(f"Direct block wake read on {dev} threw: {e}")
+        _wake_hdd(dev, clean_name)
 
     doc = None
     cmd_j = ["smartctl", "-x", "-j", "-d", dtype]
@@ -1406,33 +1445,7 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
         if not is_nvme and not wake_if_standby:
             out_sb = ((rj.stdout or "") + " " + (rj.stderr or "")).upper()
             if is_standby_out(rj.returncode, out_sb):
-                Z_STATE.smart.set_reading(dev_name, cached_temp, "standby")
-                return {
-                    "dev": dev_name,
-                    "is_nvme": False,
-                    "model": "SATA HDD (Standby)",
-                    "serial": "Hidden while in standby",
-                    "power_on_hours": "Unknown (Standby)",
-                    "health": "STANDBY",
-                    "is_standby": True,
-                    "temp": cached_temp,
-                    "self_test_status": None,
-                    "self_test_progress": {
-                        "in_progress": False,
-                        "percent_remaining": 0,
-                        "percent_completed": 100,
-                        "status_text": "Drive in standby",
-                        "is_aborted": False,
-                        "polling_minutes": {},
-                    },
-                    "self_test_log": [],
-                    "latest_report": get_latest_smart_test_result(dev_name),
-                    "metrics": {},
-                    "degradation": query_smart_velocity(dev_name),
-                    "drive_health": drive_health_for(dev_name, None),
-                    "nvme_endurance": None,
-                    "raw": "Device is in low-power STANDBY mode. Platters are not spinning.\nIssue a wake command to inspect live SMART counters.",
-                }
+                return _standby_smart_detail(dev_name, cached_temp)
         if rj.stdout and rj.stdout.strip().startswith("{"):
             doc = json.loads(rj.stdout)
     except Exception:
@@ -1480,40 +1493,10 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
         elif "self-test execution status:" in low or "self-test status:" in low:
             self_test_status = line.split(":", 1)[1].strip()
 
-    # Fallback to sysfs for USB Mass Storage / SD Cards where smartctl returns unsupported
     if model == "Unknown":
-
-        def _read_sysfs(name, attr):
-            try:
-                with open(os.path.join(HOST_SYS, "block", name, attr)) as f:
-                    return f.read().strip()
-            except Exception:
-                return ""
-
-        sys_model = _read_sysfs(dev_name, "device/model")
-        sys_vendor = _read_sysfs(dev_name, "device/vendor")
-        sys_removable = _read_sysfs(dev_name, "removable") == "1"
-        sys_size = _read_sysfs(dev_name, "size")
-        cap_str = ""
-        if sys_size and sys_size.isdigit() and int(sys_size) > 0:
-            gb = (int(sys_size) * 512) / (1024**3)
-            cap_str = f"{gb:.1f} GB"
-
-        if sys_model or sys_vendor:
-            combined = f"{sys_vendor} {sys_model}".strip()
-            model = f"{combined} ({cap_str})".strip() if cap_str else combined
-            serial = "N/A (Removable Media)" if sys_removable else "N/A"
-            power_hours = "N/A (Flash Media)"
-            health_verdict = "PASSED"
-            raw_text = (
-                f"Device: /dev/{dev_name} (USB Mass Storage / Flash Media)\n"
-                f"Vendor: {sys_vendor}\n"
-                f"Model: {sys_model}\n"
-                f"Capacity: {cap_str}\n"
-                f"Removable: {'Yes' if sys_removable else 'No'}\n\n"
-                "Notice: Removable flash cards and USB storage bridges do not support\n"
-                "ATA S.M.A.R.T. commands. The device is online, responsive, and available for I/O."
-            )
+        fb = _sysfs_removable_fallback(dev_name)
+        if fb:
+            model, serial, power_hours, health_verdict, raw_text = fb
 
     temp, smart_health, metrics = _parse_smart(doc if doc else raw_text, is_nvme)
     if temp is not None or smart_health != "standby":
