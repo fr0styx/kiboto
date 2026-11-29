@@ -127,6 +127,7 @@ function html(st) {
       <div class="nsv-xs-muted-2">${escapeHtml(t('machine.diag_boot', 'Storage, boot & schedules'))}</div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmnt.card_hint', 'Inspect local filesystem space, inode utilization, and read-only mounts.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-mounts-btn">${escapeHtml(t('hmnt.btn_label', 'Mounts & inodes'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbt.card_hint', 'Inspect systemd boot stages and the slowest startup units.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-btn">${escapeHtml(t('hbt.btn_label', 'Boot profile'))}</button></div>
+      <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbe.card_hint', 'Inspect OS root mirror/LUKS status, offline bundle, and pre-upgrade boot snapshots.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-envs-btn">${escapeHtml(t('hbe.btn_label', 'Boot environments'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hfu.card_hint', 'Check failed systemd units and error-level boot journal messages.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-failed-units-btn">${escapeHtml(t('hfu.btn_label', 'Failed units'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('htm.card_hint', 'Inspect scheduled systemd maintenance timers (scrubs, TRIM, updates).'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-timers-btn">${escapeHtml(t('htm.btn_label', 'Host timers'))}</button></div>
       <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hcr.card_hint', 'Audit scheduled tasks in /etc/crontab, /etc/cron.d, and periodic cron folders.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-cron-btn">${escapeHtml(t('hcr.btn_label', 'Cron jobs'))}</button></div>
@@ -211,6 +212,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-boot-btn')?.addEventListener('click', async () => {
     const { openBootProfileDialog } = await import('./boot-dialog.js');
     openBootProfileDialog();
+  });
+  $('machine-boot-envs-btn')?.addEventListener('click', async () => {
+    const { openBootEnvironmentsDialog } = await import('./boot-envs-dialog.js');
+    openBootEnvironmentsDialog();
   });
   $('machine-fd-limits-btn')?.addEventListener('click', async () => {
     const { openFdLimitsDialog } = await import('./fd-limits-dialog.js');

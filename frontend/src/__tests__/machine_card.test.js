@@ -194,7 +194,7 @@ describe('This machine', () => {
     const details = mount().querySelector('#machine-diag-details');
     expect(details).not.toBeNull();
     expect(details.hasAttribute('open')).toBe(false);
-    expect(details.querySelectorAll('button[id^="machine-"]').length).toBe(23);
+    expect(details.querySelectorAll('button[id^="machine-"]').length).toBe(24);
     expect(mount().querySelector('#machine-services-btn')?.closest('#machine-diag-details')).toBeNull();
     expect(mount().querySelector('#machine-power-btn')?.closest('#machine-diag-details')).toBeNull();
   });
