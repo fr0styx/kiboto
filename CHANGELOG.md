@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Open listening ports auditor UI**: Added an on-demand **Listening ports** dialog in Network displaying open TCP/UDP sockets, exposure badges, owning process/PID, and live filtering.
 - **Open listening ports auditor API**: Added `GET /api/network/diagnostics/listening-ports` reporting open TCP/UDP listening sockets, exposure scope (all interfaces, specific IP, or loopback), and owning process/PID across Companion and Kiboto OS.
 - **Live disk I/O UI**: Added an on-demand **Live disk I/O** dialog in Storage displaying auto-refreshing per-drive read/write MB/s, IOPS, queue depth, and % busy without waking sleeping drives.
 - **Live per-drive disk I/O API**: Added `GET /api/storage/disks/io` sampling `/proc/diskstats` for real-time read/write MB/s, IOPS, queue depth, and % busy without waking sleeping drives.
