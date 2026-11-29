@@ -1151,3 +1151,95 @@ dialog.drive-guide::backdrop {
   padding: 16px;
   margin-top: 10px;
 }
+
+/* Consumer Outcome Bundles hero strip (catalog-bundles.js) */
+.kb-bundles-strip {
+  margin-bottom: 16px;
+}
+.kb-bundles-section {
+  background: var(--kb-glaze-3);
+  border: 1px solid var(--kb-line-8);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.kb-bundles-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.kb-bundles-heading {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.kb-bundles-sub {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+.kb-bundles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.kb-bundle-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--kb-shade-25);
+  border: 1px solid var(--kb-line-8);
+}
+.kb-bundle-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kb-bundle-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.kb-bundle-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.kb-bundle-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: var(--kb-glaze-5);
+  border: 1px solid var(--kb-line-10);
+  color: var(--text-muted);
+}
+.kb-bundle-pill--ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.kb-bundle-summary {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+.kb-bundle-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--kb-line-8);
+}
+.kb-bundle-share {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}

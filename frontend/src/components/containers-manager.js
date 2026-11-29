@@ -226,6 +226,7 @@ export function initContainersManager() {
               </div>
               <button type="button" class="btn-pill-toggle cw-own-app" id="btn-cw-own-app">${t('own.title', 'Add your own app')}</button>
             </div>
+            <div id="cw-catalog-bundles-strip" class="kb-bundles-strip" hidden></div>
             <div class="cwm-x-5" id="cw-catalog-grid" style="display: grid;">
               <div class="cwm-muted-center-2">${t('cw.loading_catalog', 'Loading the app catalog…')}</div>
             </div>
@@ -771,6 +772,17 @@ export async function loadContainersData(isBackground = false) {
 export async function loadCwCatalogData() {
   const grid = document.getElementById('cw-catalog-grid');
   if (!grid) return;
+  const bundlesEl = document.getElementById('cw-catalog-bundles-strip');
+  if (bundlesEl) {
+    import('./catalog-bundles.js')
+      .then((m) =>
+        m.loadConsumerBundles(bundlesEl, async (appId) => {
+          const mgmt = await import('./management.js');
+          if (typeof mgmt.openAppDeployModal === 'function') mgmt.openAppDeployModal(appId);
+        })
+      )
+      .catch(() => {});
+  }
   try {
     const res = await api.get('/api/docker/catalog');
     _cwCatalogApps = res.templates || res.apps || (Array.isArray(res) ? res : []);
@@ -785,6 +797,10 @@ export async function loadCwCatalogData() {
 export function renderCwCatalogGrid() {
   const grid = document.getElementById('cw-catalog-grid');
   if (!grid) return;
+  const bundlesEl = document.getElementById('cw-catalog-bundles-strip');
+  if (bundlesEl && bundlesEl.dataset.hasBundles === '1') {
+    bundlesEl.hidden = Boolean(_cwCatalogSearch.trim() || _cwCatalogCategory !== 'all');
+  }
   const pills = document.querySelector('.cw-catalog-filter-pills');
   if (pills) {
     if (_cwCatalogCategory !== 'all' && !_cwCatalogApps.some((a) => (a.category || 'other') === _cwCatalogCategory))
