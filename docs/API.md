@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-906 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+907 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -956,6 +956,7 @@ request and response schemas.
 | `PUT` | `/api/v1/system/machine` | `system:config` | Turns SSH or setting the clock from the internet on or off |
 | `GET` | `/api/v1/system/machine/acpi-wakeup` | any of `system:view`, `system:config` | Returns supported kernel sleep states and armed `/proc/acpi/wakeup` devices |
 | `GET` | `/api/v1/system/machine/boot-profile` | any of `system:view`, `system:config` | Returns systemd boot timing stages and slowest startup units (`systemd-analyze`) |
+| `GET` | `/api/v1/system/machine/clocksource` | any of `system:view`, `system:config` | Returns active kernel clocksource and core kernel hardening sysctl posture |
 | `GET` | `/api/v1/system/machine/cpu-mitigations` | any of `system:view`, `system:config` | Returns CPU microcode revision, SMT status, and Linux kernel vulnerability mitigations |
 | `GET` | `/api/v1/system/machine/cron` | any of `system:view`, `system:config` | Returns system crontab entries (`/etc/crontab`, `/etc/cron.d/*`) and periodic cron scripts |
 | `GET` | `/api/v1/system/machine/failed-units` | any of `system:view`, `system:config` | Returns failed systemd units and recent current-boot error journal lines |

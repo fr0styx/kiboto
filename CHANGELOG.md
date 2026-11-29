@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Kernel clocksource & hardening API:** Added read-only `GET /api/system/machine/clocksource` checking active TSC clocksource health and core kernel hardening sysctls.
 - **Software RAID & Device-Mapper UI:** Added a lazy-loaded MDADM software RAID and Device-Mapper/LUKS volume inspector dialog under Storage Disks Inventory.
 - **Software RAID & Device-Mapper API:** Added read-only `GET /api/storage/disks/raid-dm` inspecting Linux MDADM RAID arrays and LUKS/LVM/multipath Device-Mapper layers without waking drives.
 - **ACPI wakeup & sleep modes UI:** Added a lazy-loaded ACPI wakeup sources and suspend mode auditor dialog on the This machine card.

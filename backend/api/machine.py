@@ -542,6 +542,28 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/clocksource", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_clocksource() -> dict[str, Any]:
+    """Returns active kernel clocksource and core kernel hardening sysctl posture."""
+    from backend.services import host_clocksource
+
+    res = await asyncio.to_thread(host_clocksource.collect)
+    return {
+        "available": bool(res.get("available")),
+        "current_clocksource": str(res.get("current_clocksource") or ""),
+        "available_clocksources": [str(c) for c in list(res.get("available_clocksources") or [])],
+        "aslr_level": int(res["aslr_level"]) if res.get("aslr_level") is not None else None,
+        "kptr_restrict": int(res["kptr_restrict"]) if res.get("kptr_restrict") is not None else None,
+        "dmesg_restrict": int(res["dmesg_restrict"]) if res.get("dmesg_restrict") is not None else None,
+        "unprivileged_bpf_disabled": (
+            int(res["unprivileged_bpf_disabled"]) if res.get("unprivileged_bpf_disabled") is not None else None
+        ),
+        "ptrace_scope": int(res["ptrace_scope"]) if res.get("ptrace_scope") is not None else None,
+        "status": str(res.get("status") or "ok"),
+        "hint": str(res.get("hint") or ""),
+    }
+
+
 @router.get("/system/machine/acpi-wakeup", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_acpi_wakeup() -> dict[str, Any]:
     """Returns supported kernel sleep states and armed `/proc/acpi/wakeup` devices."""

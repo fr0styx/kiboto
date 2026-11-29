@@ -609,6 +609,14 @@
      "note": "Reads /sys/devices/system/cpu/vulnerabilities, SMT control, and /proc/cpuinfo microcode revision without subprocesses to audit Spectre/Meltdown/MDS/Downfall mitigations. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_clocksource",
+     "name": "Kernel clocksource & hardening posture inspector",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads sysfs clocksource0 (TSC vs HPET/ACPI fallback) and kernel hardening sysctls (ASLR, kptr_restrict, dmesg_restrict, BPF, Yama ptrace) without subprocesses. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",

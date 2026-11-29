@@ -71,6 +71,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_clocksource": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_cpu_mitigations": {
    "beside": "view",
    "linux": "view",

@@ -74755,6 +74755,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/clocksource": {
+   "get": {
+    "description": "Returns active kernel clocksource and core kernel hardening sysctl posture.",
+    "operationId": "get_machine_clocksource_api_v1_system_machine_clocksource_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Clocksource Api V1 System Machine Clocksource Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Clocksource",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/cpu-mitigations": {
    "get": {
     "description": "Returns CPU microcode revision, SMT status, and Linux kernel vulnerability mitigations.",
