@@ -121,6 +121,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_thermal_zones": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_timers": {
    "beside": "no",
    "linux": "view",

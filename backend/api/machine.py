@@ -542,6 +542,40 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/thermal-zones", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_thermal_zones() -> dict[str, Any]:
+    """Returns Linux sysfs thermal zones, trip points, and cooling device throttling state."""
+    from backend.services import host_thermal_zones
+
+    res = await asyncio.to_thread(host_thermal_zones.collect)
+    return {
+        "available": bool(res.get("available")),
+        "throttling_count": int(res.get("throttling_count", 0)),
+        "zones": [
+            {
+                "zone": str(z["zone"]),
+                "type": str(z["type"]),
+                "temp_c": float(z["temp_c"]) if z.get("temp_c") is not None else None,
+                "critical_c": float(z["critical_c"]) if z.get("critical_c") is not None else None,
+                "trip_points": [
+                    {"type": str(tp["type"]), "temp_c": float(tp["temp_c"])} for tp in list(z.get("trip_points") or [])
+                ],
+            }
+            for z in list(res.get("zones") or [])
+        ],
+        "cooling_devices": [
+            {
+                "device": str(c["device"]),
+                "type": str(c["type"]),
+                "cur_state": int(c["cur_state"]),
+                "max_state": int(c["max_state"]),
+                "throttled": bool(c["throttled"]),
+            }
+            for c in list(res.get("cooling_devices") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/pcie-links", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_pcie_links() -> dict[str, Any]:
     """Returns PCIe endpoint link speed/width negotiation and flags downgraded links."""

@@ -497,6 +497,14 @@
      "note": "Reads /sys/bus/pci/devices current vs max PCIe link speed and lane width without subprocesses to flag NVMe drives, HBAs, NICs, or GPUs running below rated bandwidth. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_thermal_zones",
+     "name": "Thermal zones, trip points & cooling throttling inspector",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /sys/class/thermal zones, ACPI trip points, and processor cooling device throttling states without subprocesses or disk wake. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "host_modules",
      "name": "Loaded kernel modules & drivers inspector (/proc/modules)",
      "beside": "view",

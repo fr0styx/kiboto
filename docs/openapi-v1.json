@@ -75713,6 +75713,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/thermal-zones": {
+   "get": {
+    "description": "Returns Linux sysfs thermal zones, trip points, and cooling device throttling state.",
+    "operationId": "get_machine_thermal_zones_api_v1_system_machine_thermal_zones_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Thermal Zones Api V1 System Machine Thermal Zones Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Thermal Zones",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/timers": {
    "get": {
     "description": "Returns scheduled systemd maintenance timers (next/last run times and activated units).",
