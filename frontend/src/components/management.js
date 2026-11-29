@@ -1794,6 +1794,13 @@ export function initManagement() {
       openBlockTopologyDialog();
     });
   }
+  const nvmeBtn = document.getElementById('btn-nvme-health');
+  if (nvmeBtn) {
+    nvmeBtn.addEventListener('click', async () => {
+      const { openNvmeHealthDialog } = await import('./nvme-health-dialog.js');
+      openNvmeHealthDialog();
+    });
+  }
 
   // Replication refresh and create pipeline buttons
   const refreshReplBtn = document.getElementById('btn-refresh-replication');
