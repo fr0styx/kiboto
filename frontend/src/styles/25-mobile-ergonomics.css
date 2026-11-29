@@ -115,10 +115,10 @@
     flex-shrink: 0 !important;
     white-space: nowrap !important;
   }
-  #mgmt-sec-disks .btn-locate-row {
+  #mgmt-pane-storage-disks .btn-locate-row {
     display: none !important;
   }
-  #mgmt-sec-disks .btn-disk-more-sheet {
+  #mgmt-pane-storage-disks .btn-disk-more-sheet {
     display: inline-flex !important;
   }
 
@@ -243,10 +243,10 @@ body.mobile-mode .ci-tab-btn {
   flex-shrink: 0 !important;
   white-space: nowrap !important;
 }
-body.mobile-mode #mgmt-sec-disks .btn-locate-row {
+body.mobile-mode #mgmt-pane-storage-disks .btn-locate-row {
   display: none !important;
 }
-body.mobile-mode #mgmt-sec-disks .btn-disk-more-sheet {
+body.mobile-mode #mgmt-pane-storage-disks .btn-disk-more-sheet {
   display: inline-flex !important;
 }
 body.mobile-mode input[type="text"],

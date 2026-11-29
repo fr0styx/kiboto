@@ -1461,14 +1461,14 @@ body.mobile-mode .slide-drawer::-webkit-scrollbar-thumb:active {
 /* Mobile Stacked Responsive Cards for Tables (body.mobile-mode) */
 body.mobile-mode .docker-table thead,
 body.mobile-mode #mgmt-pane-docker table thead,
-body.mobile-mode #mgmt-sec-disks table thead,
+body.mobile-mode #mgmt-pane-storage-disks table thead,
 body.mobile-mode .copy-history-table.responsive-cards thead {
   display: none !important;
 }
 
 body.mobile-mode .docker-table tbody,
 body.mobile-mode #mgmt-pane-docker table tbody,
-body.mobile-mode #mgmt-sec-disks table tbody,
+body.mobile-mode #mgmt-pane-storage-disks table tbody,
 body.mobile-mode .copy-history-table.responsive-cards tbody {
   display: flex !important;
   flex-direction: column !important;
@@ -1478,7 +1478,7 @@ body.mobile-mode .copy-history-table.responsive-cards tbody {
 
 body.mobile-mode .docker-table tbody tr,
 body.mobile-mode #mgmt-pane-docker table tbody tr,
-body.mobile-mode #mgmt-sec-disks table tbody tr,
+body.mobile-mode #mgmt-pane-storage-disks table tbody tr,
 body.mobile-mode .copy-history-table.responsive-cards tbody tr {
   display: flex !important;
   flex-direction: column !important;
@@ -1494,7 +1494,7 @@ body.mobile-mode .copy-history-table.responsive-cards tbody tr {
 
 body.mobile-mode .docker-table tbody td,
 body.mobile-mode #mgmt-pane-docker table tbody td,
-body.mobile-mode #mgmt-sec-disks table tbody td,
+body.mobile-mode #mgmt-pane-storage-disks table tbody td,
 body.mobile-mode .copy-history-table.responsive-cards tbody td {
   display: flex !important;
   justify-content: space-between !important;
@@ -1509,7 +1509,7 @@ body.mobile-mode .copy-history-table.responsive-cards tbody td {
 
 body.mobile-mode .docker-table tbody td.docker-actions-cell,
 body.mobile-mode #mgmt-pane-docker table tbody td.docker-actions-cell,
-body.mobile-mode #mgmt-sec-disks table tbody td:last-child,
+body.mobile-mode #mgmt-pane-storage-disks table tbody td:last-child,
 body.mobile-mode .copy-history-table.responsive-cards tbody td:last-child {
   border-bottom: none !important;
   padding-top: 8px !important;
@@ -1609,7 +1609,7 @@ body.mobile-mode div:has(> #btn-docker-stacks-menu) > div {
 
 body.mobile-mode .docker-table tbody tr:has(td[colspan]),
 body.mobile-mode #mgmt-pane-docker table tbody tr:has(td[colspan]),
-body.mobile-mode #mgmt-sec-disks table tbody tr:has(td[colspan]) {
+body.mobile-mode #mgmt-pane-storage-disks table tbody tr:has(td[colspan]) {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
@@ -1617,7 +1617,7 @@ body.mobile-mode #mgmt-sec-disks table tbody tr:has(td[colspan]) {
 
 body.mobile-mode .docker-table tbody tr td[colspan],
 body.mobile-mode #mgmt-pane-docker table tbody tr td[colspan],
-body.mobile-mode #mgmt-sec-disks table tbody tr td[colspan] {
+body.mobile-mode #mgmt-pane-storage-disks table tbody tr td[colspan] {
   justify-content: center !important;
   border-bottom: none !important;
   text-align: center !important;

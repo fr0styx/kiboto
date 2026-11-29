@@ -474,9 +474,13 @@ export function filterSpotlightResults(query = '') {
             window.openManagementWindow('mgmt-sec-ai', isPhoto ? 'mgmt-pane-ai-visual' : 'mgmt-pane-ai-rag');
             setTimeout(() => {
               if (isPhoto) {
-                const visIn = document.getElementById('ai-visual-query-input');
+                const visIn =
+                  /** @type {HTMLInputElement | null} */ (document.getElementById('ai-visual-search-input')) ||
+                  /** @type {HTMLInputElement | null} */ (document.getElementById('ai-visual-query-input'));
+                const ragIn = /** @type {HTMLInputElement | null} */ (document.getElementById('ai-rag-query-input'));
                 const visBtn = document.getElementById('btn-ai-visual-search');
                 if (visIn) visIn.value = cleanPrompt;
+                if (ragIn) ragIn.value = cleanPrompt;
                 if (visBtn) visBtn.click();
               } else {
                 const askIn = /** @type {HTMLInputElement} */ (document.getElementById('ai-rag-query-input'));

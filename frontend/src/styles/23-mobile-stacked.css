@@ -1373,14 +1373,14 @@
   /* Mobile Stacked Responsive Cards for Tables (Batch 3) */
   .docker-table thead,
   #mgmt-pane-docker table thead,
-  #mgmt-sec-disks table thead,
+  #mgmt-pane-storage-disks table thead,
   .copy-history-table.responsive-cards thead {
     display: none !important;
   }
 
   .docker-table tbody,
   #mgmt-pane-docker table tbody,
-  #mgmt-sec-disks table tbody,
+  #mgmt-pane-storage-disks table tbody,
   .copy-history-table.responsive-cards tbody {
     display: flex !important;
     flex-direction: column !important;
@@ -1390,7 +1390,7 @@
 
   .docker-table tbody tr,
   #mgmt-pane-docker table tbody tr,
-  #mgmt-sec-disks table tbody tr,
+  #mgmt-pane-storage-disks table tbody tr,
   .copy-history-table.responsive-cards tbody tr {
     display: flex !important;
     flex-direction: column !important;
@@ -1406,7 +1406,7 @@
 
   .docker-table tbody td,
   #mgmt-pane-docker table tbody td,
-  #mgmt-sec-disks table tbody td,
+  #mgmt-pane-storage-disks table tbody td,
   .copy-history-table.responsive-cards tbody td {
     display: flex !important;
     justify-content: space-between !important;
@@ -1421,7 +1421,7 @@
 
   .docker-table tbody td.docker-actions-cell,
   #mgmt-pane-docker table tbody td.docker-actions-cell,
-  #mgmt-sec-disks table tbody td:last-child,
+  #mgmt-pane-storage-disks table tbody td:last-child,
   .copy-history-table.responsive-cards tbody td:last-child {
     border-bottom: none !important;
     padding-top: 8px !important;
@@ -1521,7 +1521,7 @@
 
   .docker-table tbody tr:has(td[colspan]),
   #mgmt-pane-docker table tbody tr:has(td[colspan]),
-  #mgmt-sec-disks table tbody tr:has(td[colspan]) {
+  #mgmt-pane-storage-disks table tbody tr:has(td[colspan]) {
     background: transparent !important;
     border: none !important;
     box-shadow: none !important;
@@ -1529,7 +1529,7 @@
 
   .docker-table tbody tr td[colspan],
   #mgmt-pane-docker table tbody tr td[colspan],
-  #mgmt-sec-disks table tbody tr td[colspan] {
+  #mgmt-pane-storage-disks table tbody tr td[colspan] {
     justify-content: center !important;
     border-bottom: none !important;
     text-align: center !important;

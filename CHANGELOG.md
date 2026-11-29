@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- UI fixes: repaired Spotlight photo search query handoff and restored mobile/tablet disk inventory responsive CSS selectors.
+
 - Security & tests: fixed SEC-19 fallback fields on GET /api/auth/users-list and added unit tests for heat_shutdown, portal_admin, family_filter, and lost_device.
 
 - Code health: decomposed WebDAV portal renderers, PAL platform detector, and chassis feature helpers (long_functions 48 -> 44).
