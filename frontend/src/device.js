@@ -32,3 +32,36 @@ export function isPhone() {
 export function isTouch() {
   return matches(TOUCH_QUERY);
 }
+
+export const RESPONSIVE_QUERY = '(max-width: 1024px), (pointer: coarse)';
+let _responsiveCssPromise = null;
+let _responsiveWatchInstalled = false;
+
+/** Load mobile/tablet/touch stylesheets once when a narrow viewport, touch pointer, or mobile mode is active. */
+export function ensureResponsiveStyles() {
+  if (_responsiveCssPromise) return _responsiveCssPromise;
+  _responsiveCssPromise = import('./styles/responsive-lazy.css').catch(() => {
+    _responsiveCssPromise = null;
+  });
+  return _responsiveCssPromise;
+}
+
+/** Watch viewport & pointer changes so desktop loads zero mobile CSS while resize/touch loads it immediately. */
+export function initResponsiveStyles() {
+  const b = body();
+  const needsNow =
+    matches(RESPONSIVE_QUERY) ||
+    (typeof window !== 'undefined' && window.innerWidth <= TABLET_MAX) ||
+    Boolean(b && (b.classList.contains('mobile-mode') || b.classList.contains('phone-shell')));
+  if (needsNow) {
+    ensureResponsiveStyles();
+  }
+  if (_responsiveWatchInstalled || typeof window === 'undefined' || !window.matchMedia) return;
+  _responsiveWatchInstalled = true;
+  const mq = window.matchMedia(RESPONSIVE_QUERY);
+  const onChange = (ev) => {
+    if (ev.matches) ensureResponsiveStyles();
+  };
+  if (typeof mq.addEventListener === 'function') mq.addEventListener('change', onChange);
+  else if (typeof mq.addListener === 'function') mq.addListener(onChange);
+}

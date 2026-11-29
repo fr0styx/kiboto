@@ -1,3 +1,4 @@
+import { ensureResponsiveStyles } from '../device.js';
 /**
  * Phone mode (UX-13): on a phone, a launcher of big tiles, one full-screen page at a time with
  * a Back button, and tabs at the bottom instead of desktop windows and a dock.
@@ -406,6 +407,7 @@ export function followTopBar(bar) {
 }
 
 export function enablePhoneShell(on) {
+  if (on) ensureResponsiveStyles();
   document.body.classList.toggle('phone-shell', on);
   let shell = document.getElementById('phone-shell');
   if (!on) {

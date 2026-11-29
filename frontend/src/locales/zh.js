@@ -10404,4 +10404,5 @@ export default {
   "machine.diag_hw": "硬件与电源",
   "machine.diag_boot": "存储、启动与定时任务",
   "machine.diag_sec": "内核与安全",
+  'a11y.skip_to_workspace': '跳转到工作区',
 };

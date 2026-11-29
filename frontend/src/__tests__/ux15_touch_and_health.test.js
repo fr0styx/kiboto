@@ -66,7 +66,9 @@ describe('one definition of each kind of screen', () => {
     // equal room above and below: the bar's bottom line has an unseen match above
     expect(bar).toMatch(/\.suite-navbar \{\s*border-top: 1px solid transparent;/);
     expect(bar).toMatch(/\.suite-navbar \.topbar-jobs-btn \{\s*justify-content: center;/);
-    expect(fs.readFileSync(path.resolve(__dirname, '..', 'style.css'), 'utf8')).toContain('styles/61-touch.css');
+    expect(fs.readFileSync(path.resolve(__dirname, '..', 'styles', 'responsive-lazy.css'), 'utf8')).toContain(
+      '61-touch.css'
+    );
   });
 });
 

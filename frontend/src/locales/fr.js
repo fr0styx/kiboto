@@ -10404,4 +10404,5 @@ export default {
   "machine.diag_hw": "Matériel et alimentation",
   "machine.diag_boot": "Stockage, démarrage et planifications",
   "machine.diag_sec": "Noyau et sécurité",
+  'a11y.skip_to_workspace': 'Aller à l\'espace de travail',
 };

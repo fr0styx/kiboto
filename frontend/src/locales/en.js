@@ -10404,4 +10404,5 @@ export default {
   "machine.diag_hw": "Hardware & power",
   "machine.diag_boot": "Storage, boot & schedules",
   "machine.diag_sec": "Kernel & security",
+  'a11y.skip_to_workspace': 'Skip to workspace',
 };

@@ -10404,4 +10404,5 @@ export default {
   "machine.diag_hw": "Hardware & Stromversorgung",
   "machine.diag_boot": "Speicher, Start & Zeitpläne",
   "machine.diag_sec": "Kernel & Sicherheit",
+  'a11y.skip_to_workspace': 'Zum Arbeitsbereich springen',
 };

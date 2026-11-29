@@ -10,7 +10,11 @@ import './style.css';
 import { initClientLogger } from './client-logger.js';
 import { startIconizer } from './icons.js';
 import { installDomActions } from './dom-actions.js';
+import { initResponsiveStyles } from './device.js';
+import { installDialogFocusRestore } from './a11y-dialogs.js';
 
+initResponsiveStyles();
+installDialogFocusRestore();
 installDomActions();
 initClientLogger();
 // Emoji in the interface are drawn as icons from here on (UX-14)

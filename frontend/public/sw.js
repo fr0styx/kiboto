@@ -56,8 +56,30 @@ function offlinePage(languages) {
   );
 }
 
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+const SHELL_CACHE = 'kiboto-shell-v1';
+const SHELL_PRECACHE = ['/manifest.json', '/img/icon-192.png'];
+
+function isImmutableStaticAsset(pathname) {
+  return pathname.startsWith('/assets/') || pathname.startsWith('/img/') || pathname === '/manifest.json';
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => cache.addAll(SHELL_PRECACHE).catch(() => {}))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== SHELL_CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -65,6 +87,20 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (req.method === 'POST' && url.pathname === '/share-target') {
     event.respondWith(receiveShare(req));
+    return;
+  }
+  if (req.method === 'GET' && isImmutableStaticAsset(url.pathname)) {
+    event.respondWith(
+      caches.open(SHELL_CACHE).then((cache) =>
+        cache.match(req).then((hit) => {
+          if (hit) return hit;
+          return fetch(req).then((res) => {
+            if (res && res.ok) cache.put(req, res.clone()).catch(() => {});
+            return res;
+          });
+        })
+      )
+    );
     return;
   }
   if (req.mode === 'navigate') {

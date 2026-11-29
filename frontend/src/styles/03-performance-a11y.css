@@ -399,3 +399,50 @@ body.lcd-direct.lcd-theme-light.text-clarity-on #screen {
     }
   }
 }
+
+/* Top-level keyboard skip link */
+.kb-skip-link {
+  position: fixed;
+  left: -9999px;
+  top: 8px;
+  z-index: 99999;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+.kb-skip-link:focus {
+  left: 12px;
+  outline: 3px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+/* Reusable content-shaped loading skeleton primitive */
+.kb-skeleton {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    var(--surface-soft) 25%,
+    var(--surface-hover) 50%,
+    var(--surface-soft) 75%
+  );
+  background-size: 200% 100%;
+  animation: kb-skeleton-shimmer 1.4s ease-in-out infinite;
+  min-height: 14px;
+}
+.kb-skeleton-row {
+  height: 36px;
+  margin-bottom: 8px;
+}
+@keyframes kb-skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-skeleton {
+    animation: none;
+  }
+}
