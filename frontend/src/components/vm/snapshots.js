@@ -78,6 +78,7 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
             </div>
           </div>
 
+          <div id="vm-snap-schedule-mount"></div>
           <div class="vmsn-box" id="vm-snapshots-container">
             <div class="vmsn-xs-muted-center">${t('vsn.loading', 'Loading snapshots…')}</div>
           </div>
@@ -157,6 +158,10 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
       paneSnaps.style.display = 'flex';
       paneBackups.style.display = 'none';
       loadSnapshotsList();
+      const schedMount = modal.querySelector('#vm-snap-schedule-mount');
+      if (schedMount) {
+        import('./snapshot-schedule-card.js').then((m) => m.mountVmSnapshotSchedule(schedMount, vmId)).catch(() => {});
+      }
     };
     tabBackups.onclick = () => {
       tabBackups.classList.add('active');

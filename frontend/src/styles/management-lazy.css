@@ -1281,3 +1281,17 @@ dialog.drive-guide::backdrop {
   font-weight: 600;
   color: var(--text-muted);
 }
+
+/* VM snapshot schedule card (snapshot-schedule-card.js) */
+.kb-vsched-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.kb-vsched-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
