@@ -9831,7 +9831,7 @@ export default {
   "zvpn.load_failed": "Could not load remote access options: {error}",
   "pe.status_auto_pcr7_on": "This pool is encrypted with AES-256-GCM and auto-unlocks with Strict Secure Boot lock (TPM PCR 7).",
   "pe.threat_model_note": "Standard TPM auto-unlock protects stolen drives while surviving BIOS updates, but an unencrypted OS disk allows local boot tampering. Enable Strict Secure Boot lock (PCR 7) only after saving your recovery key.",
-  "pe.strict_pcr7_label": "Strict Secure Boot lock (bind TPM to PCR 7)",
+  "pe.pcr7_opt_in": "Strict Secure Boot lock (bind TPM to PCR 7)",
   "pe.rk_confirmed_label": "I have saved my recovery key safely (needed if Secure Boot or firmware keys change)",
   "pe.confirm_rk_required": "Confirm you have saved your recovery key before enabling PCR 7 lock.",
 };

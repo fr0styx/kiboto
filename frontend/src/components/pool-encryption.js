@@ -278,7 +278,7 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
               />
               <label class="pg-choice">
                 <input type="checkbox" id="pe-strict-pcr7" ${strictPcr7 ? 'checked' : ''} />
-                <span>${t('pe.strict_pcr7_label', 'Strict Secure Boot lock (bind TPM to PCR 7)')}</span>
+                <span>${t('pe.pcr7_opt_in', 'Strict Secure Boot lock (bind TPM to PCR 7)')}</span>
               </label>
               <label class="pg-choice" id="pe-rk-confirm-wrap" ${strictPcr7 ? '' : 'hidden'}>
                 <input type="checkbox" id="pe-rk-confirmed" />

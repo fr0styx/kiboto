@@ -9831,7 +9831,7 @@ export default {
   "zvpn.load_failed": "Fernzugriffsoptionen konnten nicht geladen werden: {error}",
   "pe.status_auto_pcr7_on": "Dieser Pool ist mit AES-256-GCM verschlüsselt und wird automatisch mit strenger Secure-Boot-Sperre (TPM PCR 7) entsperrt.",
   "pe.threat_model_note": "Standard-TPM-Autoentsperrung schützt gestohlene Laufwerke und übersteht BIOS-Updates, aber ein unverschlüsseltes Systemlaufwerk erlaubt lokale Boot-Manipulationen. Aktivieren Sie die strenge Secure-Boot-Sperre (PCR 7) erst, nachdem Sie Ihren Wiederherstellungsschlüssel gesichert haben.",
-  "pe.strict_pcr7_label": "Strenge Secure-Boot-Sperre (TPM an PCR 7 binden)",
+  "pe.pcr7_opt_in": "Strenge Secure-Boot-Sperre (TPM an PCR 7 binden)",
   "pe.rk_confirmed_label": "Ich habe meinen Wiederherstellungsschlüssel sicher gespeichert (erforderlich bei Änderungen an Secure Boot oder Firmware-Schlüsseln)",
   "pe.confirm_rk_required": "Bitte bestätigen Sie, dass Sie Ihren Wiederherstellungsschlüssel gespeichert haben, bevor Sie die PCR-7-Sperre aktivieren.",
 };

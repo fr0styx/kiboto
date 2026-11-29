@@ -9831,7 +9831,7 @@ export default {
   "zvpn.load_failed": "Impossible de charger les options d'accès à distance : {error}",
   "pe.status_auto_pcr7_on": "Ce pool est chiffré en AES-256-GCM et se déverrouille automatiquement avec verrouillage Secure Boot strict (TPM PCR 7).",
   "pe.threat_model_note": "Le déverrouillage TPM standard protège contre le vol de disques tout en résistant aux mises à jour du BIOS, mais un disque système non chiffré reste sensible aux modifications locales de démarrage. N'activez le verrouillage Secure Boot strict (PCR 7) qu'après avoir sauvegardé votre clé de récupération.",
-  "pe.strict_pcr7_label": "Verrouillage Secure Boot strict (lier le TPM au PCR 7)",
+  "pe.pcr7_opt_in": "Verrouillage Secure Boot strict (lier le TPM au PCR 7)",
   "pe.rk_confirmed_label": "J'ai enregistré ma clé de récupération en lieu sûr (nécessaire si Secure Boot ou les clés du micrologiciel changent)",
   "pe.confirm_rk_required": "Confirmez que vous avez enregistré votre clé de récupération avant d'activer le verrouillage PCR 7.",
 };

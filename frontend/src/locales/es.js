@@ -9831,7 +9831,7 @@ export default {
   "zvpn.load_failed": "No se pudieron cargar las opciones de acceso remoto: {error}",
   "pe.status_auto_pcr7_on": "Este pool está cifrado con AES-256-GCM y se desbloquea automáticamente con bloqueo estricto de Secure Boot (TPM PCR 7).",
   "pe.threat_model_note": "El desbloqueo automático estándar por TPM protege discos robados y sobrevive a actualizaciones de BIOS, pero un disco del sistema sin cifrar permite manipulaciones locales de arranque. Activa el bloqueo estricto de Secure Boot (PCR 7) solo tras guardar tu clave de recuperación.",
-  "pe.strict_pcr7_label": "Bloqueo estricto de Secure Boot (vincular TPM a PCR 7)",
+  "pe.pcr7_opt_in": "Bloqueo estricto de Secure Boot (vincular TPM a PCR 7)",
   "pe.rk_confirmed_label": "He guardado mi clave de recuperación de forma segura (necesaria si cambian Secure Boot o las claves del firmware)",
   "pe.confirm_rk_required": "Confirma que has guardado tu clave de recuperación antes de activar el bloqueo PCR 7.",
 };
