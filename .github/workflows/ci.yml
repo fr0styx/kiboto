@@ -322,11 +322,13 @@ jobs:
       - name: Build frontend
         run: npm run build
 
-      - name: Share built frontend static distribution with E2E shards
+      - name: Share built frontend static distribution and axe-core with E2E shards
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-static
-          path: static
+          path: |
+            static
+            node_modules/axe-core/axe.min.js
           retention-days: 1
 
       - name: First-load size budget (FE-01)
@@ -403,11 +405,11 @@ jobs:
           node-version-file: ".nvmrc"
           cache: "npm"
 
-      - name: Download built frontend static distribution
+      - name: Download built frontend static distribution and axe-core
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: frontend-static
-          path: static
+          path: .
 
       - name: Set up Python 3.12
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7

@@ -7,13 +7,7 @@ describe('Batch 2.3a (r558): media-gated mobile CSS, dialog focus restore, skip-
   it('excludes mobile/tablet stylesheets from global style.css and groups them in responsive-lazy.css', () => {
     const globalCss = fs.readFileSync('frontend/src/style.css', 'utf8');
     const lazyCss = fs.readFileSync('frontend/src/styles/responsive-lazy.css', 'utf8');
-    for (const sheet of [
-      '23-mobile-stacked.css',
-      '24-tablet-bottom-sheet.css',
-      '25-mobile-ergonomics.css',
-      '56-phone.css',
-      '61-touch.css',
-    ]) {
+    for (const sheet of ['23-mobile-stacked.css', '24-tablet-bottom-sheet.css', '61-touch.css']) {
       expect(globalCss).not.toContain(sheet);
       expect(lazyCss).toContain(sheet);
     }

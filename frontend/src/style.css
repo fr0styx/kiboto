@@ -11,6 +11,7 @@
 @import './styles/10-lcd-preview.css';
 @import './styles/11-fans-smart.css';
 @import './styles/12-cloud-remote.css';
+@import './styles/15-studio-mobile.css';
 @import './styles/16-dock.css';
 @import './styles/17-dock-preview.css';
 @import './styles/18-toasts-dialogs.css';
@@ -18,6 +19,7 @@
 @import './styles/20-backup-buttons.css';
 @import './styles/21-lcd-carousel.css';
 @import './styles/22-window-snap.css';
+@import './styles/25-mobile-ergonomics.css';
 @import './styles/26-desktop-widgets.css';
 @import './styles/27-chassis-twin.css';
 @import './styles/28-spotlight-resize.css';
@@ -32,6 +34,7 @@
 @import './styles/52-jobs-centre.css';
 @import './styles/53-getting-started.css';
 @import './styles/54-empty-state.css';
+@import './styles/56-phone.css';
 @import './styles/57-light-surfaces.css';
 @import './styles/58-light-palette.css';
 @import './styles/59-icons.css';
