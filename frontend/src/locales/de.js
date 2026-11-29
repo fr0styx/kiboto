@@ -10353,4 +10353,17 @@ export default {
   "hclk.bpf": "Unprivilegiertes eBPF sperren",
   "hclk.ptrace": "Yama-ptrace-Geltungsbereich",
   "hclk.refresh": "Aktualisieren",
+
+  "hirq.btn_label": "Interrupts",
+  "hirq.card_hint": "Prüfen Sie Top-Hardware-Interrupts von NVMe, NIC und HBA sowie CPU-IRQ-Verteilung.",
+  "hirq.title": "Hardware-Interrupts & IRQ-Verteilung",
+  "hirq.intro": "Prüfen Sie die aktivsten Hardware-Interruptquellen (NVMe, NIC, HBA, USB) und erkennen Sie Einzel-CPU-Hotspots.",
+  "hirq.unavailable": "Hardware-Interrupt-Telemetrie (/proc/interrupts) ist in dieser Umgebung nicht verfügbar.",
+  "hirq.summary_label": "IRQ-Verteilung:",
+  "hirq.summary_counts": "{cpus, plural, one {# CPU} other {# CPUs}} · {hot, plural, one {# Hotspot} other {# Hotspots}}",
+  "hirq.imbalanced": "Einzel-CPU-Hotspot",
+  "hirq.filter_label": "Filter",
+  "hirq.filter_placeholder": "IRQ oder Treiber suchen (nvme, igc, ahci, xhci)...",
+  "hirq.no_matches": "Keine passenden Hardware-Interrupts gefunden.",
+  "hirq.refresh": "Aktualisieren",
 };

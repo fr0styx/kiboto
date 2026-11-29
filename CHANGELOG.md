@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Hardware interrupts & IRQ balance UI:** Added a lazy-loaded hardware IRQ and CPU affinity balance dialog on the This machine card.
 - **Hardware IRQ & CPU balance API:** Added read-only `GET /api/system/machine/interrupts` surfacing top NVMe/NIC/HBA interrupt consumers and single-CPU IRQ hotspots.
 - **Clocksource & kernel hardening UI:** Added a lazy-loaded kernel clocksource and security hardening sysctl inspector dialog on the This machine card.
 - **Kernel clocksource & hardening API:** Added read-only `GET /api/system/machine/clocksource` checking active TSC clocksource health and core kernel hardening sysctls.

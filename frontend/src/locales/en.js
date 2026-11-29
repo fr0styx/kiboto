@@ -10353,4 +10353,17 @@ export default {
   "hclk.bpf": "Disable unprivileged eBPF",
   "hclk.ptrace": "Yama ptrace scope",
   "hclk.refresh": "Refresh",
+
+  "hirq.btn_label": "Interrupts",
+  "hirq.card_hint": "Inspect top NVMe, NIC, and HBA hardware interrupts and CPU IRQ balance.",
+  "hirq.title": "Hardware interrupts & IRQ balance",
+  "hirq.intro": "Inspect top hardware interrupt sources (NVMe, NIC, HBA, USB) and spot single-CPU IRQ hotspots.",
+  "hirq.unavailable": "Hardware interrupt telemetry (/proc/interrupts) is not available in this environment.",
+  "hirq.summary_label": "Interrupt balance:",
+  "hirq.summary_counts": "{cpus, plural, one {# CPU} other {# CPUs}} · {hot, plural, one {# hotspot} other {# hotspots}}",
+  "hirq.imbalanced": "Single-CPU hotspot",
+  "hirq.filter_label": "Filter",
+  "hirq.filter_placeholder": "Search IRQ or driver (nvme, igc, ahci, xhci)...",
+  "hirq.no_matches": "No matching hardware interrupts found.",
+  "hirq.refresh": "Refresh",
 };

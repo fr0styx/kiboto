@@ -10353,4 +10353,17 @@ export default {
   "hclk.bpf": "Deshabilitar eBPF sin privilegios",
   "hclk.ptrace": "Ámbito Yama ptrace",
   "hclk.refresh": "Actualizar",
+
+  "hirq.btn_label": "Interrupciones",
+  "hirq.card_hint": "Inspeccione las interrupciones de hardware de NVMe, NIC y HBA y su balanceo por CPU.",
+  "hirq.title": "Interrupciones de hardware y balanceo IRQ",
+  "hirq.intro": "Inspeccione las principales fuentes de interrupciones (NVMe, NIC, HBA, USB) y detecte cuellos en una sola CPU.",
+  "hirq.unavailable": "La telemetría de interrupciones (/proc/interrupts) no está disponible en este entorno.",
+  "hirq.summary_label": "Balanceo IRQ:",
+  "hirq.summary_counts": "{cpus, plural, one {# CPU} other {# CPUs}} · {hot, plural, one {# foco} other {# focos}}",
+  "hirq.imbalanced": "Foco en una CPU",
+  "hirq.filter_label": "Filtro",
+  "hirq.filter_placeholder": "Buscar IRQ o controlador (nvme, igc, ahci, xhci)...",
+  "hirq.no_matches": "No se encontraron interrupciones de hardware coincidentes.",
+  "hirq.refresh": "Actualizar",
 };

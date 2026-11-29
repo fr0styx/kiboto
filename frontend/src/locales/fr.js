@@ -10353,4 +10353,17 @@ export default {
   "hclk.bpf": "Désactiver eBPF non privilégié",
   "hclk.ptrace": "Portée Yama ptrace",
   "hclk.refresh": "Actualiser",
+
+  "hirq.btn_label": "Interruptions",
+  "hirq.card_hint": "Consultez les interruptions matérielles NVMe, NIC et HBA et leur équilibrage CPU.",
+  "hirq.title": "Interruptions matérielles et équilibrage IRQ",
+  "hirq.intro": "Consultez les principales sources d'interruptions matérielles (NVMe, NIC, HBA, USB) et repérez les points chauds mono-CPU.",
+  "hirq.unavailable": "La télémétrie des interruptions (/proc/interrupts) n'est pas disponible dans cet environnement.",
+  "hirq.summary_label": "Équilibrage IRQ :",
+  "hirq.summary_counts": "{cpus, plural, one {# CPU} other {# CPUs}} · {hot, plural, one {# point chaud} other {# points chauds}}",
+  "hirq.imbalanced": "Point chaud mono-CPU",
+  "hirq.filter_label": "Filtre",
+  "hirq.filter_placeholder": "Rechercher IRQ ou pilote (nvme, igc, ahci, xhci)...",
+  "hirq.no_matches": "Aucune interruption matérielle correspondante trouvée.",
+  "hirq.refresh": "Actualiser",
 };

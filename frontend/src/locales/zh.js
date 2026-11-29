@@ -10353,4 +10353,17 @@ export default {
   "hclk.bpf": "禁用非特权 eBPF",
   "hclk.ptrace": "Yama ptrace 范围",
   "hclk.refresh": "刷新",
+
+  "hirq.btn_label": "硬件中断",
+  "hirq.card_hint": "查看 NVMe、网卡和 HBA 硬件中断排行与 CPU 中断均衡情况。",
+  "hirq.title": "硬件中断与 IRQ 均衡",
+  "hirq.intro": "查看 NVMe、网卡、HBA 与 USB 等主要硬件中断源，快速发现单核 CPU 中断热点。",
+  "hirq.unavailable": "当前环境不支持硬件中断遥测（/proc/interrupts）。",
+  "hirq.summary_label": "中断均衡：",
+  "hirq.summary_counts": "{cpus, plural, one {# 核 CPU} other {# 核 CPU}} · {hot, plural, one {# 个热点} other {# 个热点}}",
+  "hirq.imbalanced": "单核中断热点",
+  "hirq.filter_label": "筛选",
+  "hirq.filter_placeholder": "搜索 IRQ 编号或驱动（nvme、igc、ahci、xhci）...",
+  "hirq.no_matches": "未找到匹配的硬件中断。",
+  "hirq.refresh": "刷新",
 };

@@ -130,6 +130,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hino.card_hint', 'Monitor inotify file watches and kernel AIO limits across running services.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-inotify-btn">${escapeHtml(t('hino.btn_label', 'File watchers'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hacp.card_hint', 'Inspect ACPI wakeup devices, Wake-on-LAN readiness, and suspend modes.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-acpi-wakeup-btn">${escapeHtml(t('hacp.btn_label', 'ACPI wakeup'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hclk.card_hint', 'Verify active TSC clocksource health and core kernel hardening sysctls.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-clocksource-btn">${escapeHtml(t('hclk.btn_label', 'Clocksource'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hirq.card_hint', 'Inspect top NVMe, NIC, and HBA hardware interrupts and CPU IRQ balance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-irqs-btn">${escapeHtml(t('hirq.btn_label', 'Interrupts'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -239,6 +240,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-clocksource-btn')?.addEventListener('click', async () => {
     const { openClocksourceDialog } = await import('./clocksource-dialog.js');
     openClocksourceDialog();
+  });
+  $('machine-irqs-btn')?.addEventListener('click', async () => {
+    const { openIrqsDialog } = await import('./irqs-dialog.js');
+    openIrqsDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
