@@ -388,6 +388,14 @@
      "note": "Reads /proc/net/softnet_stat and /proc/sys/net/netfilter/nf_conntrack_* without subprocesses to detect SoftIRQ packet drops and firewall conntrack exhaustion. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "net_bonds",
+     "name": "NIC bonding, Linux bridge & 802.1Q VLAN health inspector",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /proc/net/bonding/*, /sys/class/net/*/bridge, and /proc/net/vlan/config without subprocesses to verify LACP/failover slave status, link failure counts, STP bridges, and VLAN tags. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "firewall",
      "name": "Firewall",
      "beside": "host",

@@ -196,6 +196,11 @@
    "linux": "no",
    "os": "check"
   },
+  "net_bonds": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "net_diagnostics": {
    "beside": "yes",
    "linux": "yes",

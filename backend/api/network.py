@@ -554,6 +554,49 @@ async def run_network_dns(req: NetDiagTargetRequest) -> dict:
     }
 
 
+@router.get("/network/diagnostics/bonds", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_network_bonds_vlans() -> dict:
+    """Returns read-only NIC bond slave health, Linux bridges, and 802.1Q VLAN configuration."""
+    from backend.services import net_bonds
+
+    res = await asyncio.to_thread(net_bonds.collect)
+    return {
+        "available": bool(res.get("available")),
+        "degraded_bonds": int(res.get("degraded_bonds", 0)),
+        "bonds": [
+            {
+                "name": str(b["name"]),
+                "mode": str(b["mode"]),
+                "mii_status": str(b["mii_status"]),
+                "active_slave": str(b["active_slave"]),
+                "degraded": bool(b["degraded"]),
+                "slaves": [
+                    {
+                        "name": str(s["name"]),
+                        "mii_status": str(s["mii_status"]),
+                        "speed": str(s["speed"]),
+                        "link_failures": int(s["link_failures"]),
+                    }
+                    for s in list(b.get("slaves") or [])
+                ],
+            }
+            for b in list(res.get("bonds") or [])
+        ],
+        "bridges": [
+            {
+                "name": str(br["name"]),
+                "stp_enabled": bool(br["stp_enabled"]),
+                "ports": [str(p) for p in list(br.get("ports") or [])],
+            }
+            for br in list(res.get("bridges") or [])
+        ],
+        "vlans": [
+            {"interface": str(v["interface"]), "vid": int(v["vid"]), "parent": str(v["parent"])}
+            for v in list(res.get("vlans") or [])
+        ],
+    }
+
+
 @router.get("/network/diagnostics/softnet", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_network_softnet_conntrack() -> dict:
     """Returns per-CPU SoftIRQ network drop stats and Netfilter conntrack table utilization."""

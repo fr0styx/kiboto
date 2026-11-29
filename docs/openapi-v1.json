@@ -62326,6 +62326,40 @@
     ]
    }
   },
+  "/api/v1/network/diagnostics/bonds": {
+   "get": {
+    "description": "Returns read-only NIC bond slave health, Linux bridges, and 802.1Q VLAN configuration.",
+    "operationId": "get_network_bonds_vlans_api_v1_network_diagnostics_bonds_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Network Bonds Vlans Api V1 Network Diagnostics Bonds Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Network Bonds Vlans",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/diagnostics/dns": {
    "post": {
     "description": "Resolves a hostname to IPv4/IPv6 addresses and measures DNS lookup latency.",
