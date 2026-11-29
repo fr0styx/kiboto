@@ -1340,13 +1340,18 @@ async def audit_folder_endpoint(
     "/ai/chat/tools",
     dependencies=[Depends(require_scope("system:read", "shares:read", "storage:read"))],
 )
-def get_ai_chat_tools() -> dict[str, Any]:
+def get_ai_chat_tools(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
     """The server and web search tools Ask Kib can use."""
+    from backend.services.ai_chat_agent import TOOL_REGISTRY
+
     rag_cfg = get_rag_engine().get_config()
+    allowed = [t for t in AVAILABLE_NAS_TOOLS if TOOL_REGISTRY.allowed(str(t.get("name") or ""), principal)]
     return {
         "status": "ok",
         "active_model": rag_cfg.get("active_model") or DEFAULT_CHAT_MODEL,
-        "tools": AVAILABLE_NAS_TOOLS,
+        "tools": allowed,
     }
 
 

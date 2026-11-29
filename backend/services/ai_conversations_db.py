@@ -642,7 +642,21 @@ def get_dynamic_token_budget(
     raw_window = context_window
     if not raw_window and model_name:
         m_lower = model_name.lower().strip()
-        if any(k in m_lower for k in ("qwen2.5", "deepseek-r1", "llama-3.1", "llama3.1", "mistral-nemo", "command-r")):
+        if any(
+            k in m_lower
+            for k in (
+                "qwen3",
+                "qwen-3",
+                "qwen2.5",
+                "gemma3",
+                "gemma-3",
+                "deepseek-r1",
+                "llama-3.1",
+                "llama3.1",
+                "mistral-nemo",
+                "command-r",
+            )
+        ):
             raw_window = 32768
         elif any(k in m_lower for k in ("llama-3.2", "llama3.2", "phi-3", "phi3", "gemma-2", "gemma2")):
             raw_window = 8192

@@ -320,7 +320,7 @@ class RagSearchMixin:
         return (sql, [*public_params, username, username])
 
     def _photo_filters(
-        self, query: str, mode: str | None, taken: str | None, place: str | None
+        self, query: str, mode: str | None, taken: str | None, place: str | None, principal: Any = None
     ) -> tuple[tuple[float, float] | None, str | None]:
         """The date span and place the photos are filtered on (AI-24): the chips chosen, else what
         a question about photos names ("photos from Rome in June 2023")."""
@@ -336,14 +336,26 @@ class RagSearchMixin:
                 found = photo_place.when_in_question(query)
                 when = (found[0], found[1]) if found else None
             if chosen is None:
-                chosen = photo_place.place_in_question(query, self._place_labels())
+                chosen = photo_place.place_in_question(query, self._place_labels(principal))
         return when, chosen
 
-    def _place_labels(self) -> list[str]:
-        """The places photos were taken, for reading them in questions; kept ten minutes."""
-        cached = getattr(self, "_place_labels_cache", None)
+    def _place_labels(self, principal: Any = None) -> list[str]:
+        """The places photos visible to this principal were taken; cached 10 minutes per user."""
+        if principal is None:
+            return []
+        cache_key = (
+            getattr(principal, "username", "") or "",
+            getattr(principal, "role_id", "") or "",
+            tuple(sorted(getattr(principal, "scopes", ()) or ())),
+        )
+        caches = getattr(self, "_place_labels_caches", None)
+        if caches is None:
+            caches = {}
+            self._place_labels_caches = caches
+        cached = caches.get(cache_key)
         if cached and time.time() - cached[0] < 600:
             return cached[1]
+        rbac_sql, rbac_params = self._build_rbac_clause(principal, "f")
         labels: list[str] = []
         try:
             conn = self._get_conn(readonly=True)
@@ -351,14 +363,18 @@ class RagSearchMixin:
                 labels = [
                     r[0]
                     for r in conn.execute(
-                        "SELECT location_label FROM photo_assets WHERE location_label != '' GROUP BY location_label LIMIT 5000"
+                        f"SELECT pa.location_label FROM photo_assets pa JOIN indexed_files f ON f.file_id = pa.file_id "
+                        f"WHERE pa.location_label != '' AND ({rbac_sql}) GROUP BY pa.location_label LIMIT 5000",
+                        rbac_params,
                     )
                 ]
             finally:
                 conn.close()
         except sqlite3.Error:
             logger.debug("[RAG] place labels unavailable", exc_info=True)
-        self._place_labels_cache = (time.time(), labels)
+        if len(caches) > 64:
+            caches.clear()
+        caches[cache_key] = (time.time(), labels)
         return labels
 
     def photo_facets(self, principal: Any = None) -> dict[str, Any]:
@@ -487,7 +503,7 @@ class RagSearchMixin:
         from backend.services import rag_tags
 
         want_tags = rag_tags.valid(tags)
-        photo_when, photo_place_name = self._photo_filters(query, mode, taken, place)
+        photo_when, photo_place_name = self._photo_filters(query, mode, taken, place, principal=principal)
         intent = parse_multimodal_query(query)
         cfg = self.get_config()
         fav_set = {os.path.normpath(p) for p in self.my_favorites(principal)}

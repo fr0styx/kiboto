@@ -244,7 +244,7 @@ def score_answer_grounding(
     if not texts or not sentences:
         return None
     src_tokens = [set(text_tokens(t.lower())) for t in texts]
-    src_digits = [set(_DIGITS.findall(t)) for t in texts]
+    src_digits = [set(_DIGITS.findall(re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", t))) for t in texts]
     src_vecs: list[Any] | None = None
     sent_vecs: list[Any] | None = None
     method = "lexical"
@@ -253,7 +253,7 @@ def score_answer_grounding(
         # the sources and every sentence in one call, at a question's priority (AI-27)
         vecs: list[Any] | None
         try:
-            got = many([t[:1500] for t in texts] + list(sentences))
+            got = many([t[:3500] for t in texts] + list(sentences))
             vecs = list(got) if isinstance(got, list) else None
         except Exception:
             vecs = None
@@ -261,7 +261,7 @@ def score_answer_grounding(
             src_vecs, sent_vecs, method = vecs[: len(texts)], vecs[len(texts) :], "neural"
     elif embed is not None:
         try:
-            src_vecs = [embed(t[:1500]) for t in texts]
+            src_vecs = [embed(t[:3500]) for t in texts]
             method = "neural" if all(v for v in src_vecs) else "lexical"
         except Exception:
             src_vecs = None
@@ -270,7 +270,7 @@ def score_answer_grounding(
 
     rows = []
     for n, sent in enumerate(sentences):
-        digits = set(_DIGITS.findall(sent))
+        digits = set(_DIGITS.findall(re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", sent)))
         words = [w for w in text_tokens(sent.lower()) if w not in _STOPWORDS and not w.isdigit()]
         sent_vec = sent_vecs[n] if sent_vecs else None
         if sent_vec is None and method == "neural" and src_vecs and embed is not None and not callable(many):

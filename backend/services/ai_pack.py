@@ -22,6 +22,7 @@ import json
 import os
 import re
 import socket
+import threading
 import time
 import urllib.request
 from collections.abc import Iterator
@@ -405,6 +406,9 @@ def _ours_running() -> tuple[bool, bool]:
     return ours, running
 
 
+_WAKE_LOCK = threading.Lock()
+
+
 def wake_for(url: str | None, sleep=time.sleep, clock=time.monotonic, wait: float | None = None) -> bool:
     """Before a request to url: when it is the pack and the pack was stopped for idling, start it
     and wait until its models are loaded, at most `wait` seconds (a search passes what its own
@@ -418,13 +422,16 @@ def wake_for(url: str | None, sleep=time.sleep, clock=time.monotonic, wait: floa
     limit = WARM_TIMEOUT_SECS if wait is None else max(0.0, min(wait, WARM_TIMEOUT_SECS))
     if wait is not None and clock() - _NOT_READY["at"] < NOT_READY_SECS:
         limit = 0.0  # it didn't come up a moment ago: don't hold this search for it
-    ours, running = _ours_running()
-    if not ours:
-        return True  # not ours to start: the request goes as it would have
-    if not running:
-        logger.info("[AI pack] starting the AI container for a request (warming up)")
-        _docker("POST", f"/containers/{pack_name()}/start")
-        _STARTED["at"] = clock()
+    with _WAKE_LOCK:
+        if clock() - _RUNNING["at"] < RUNNING_CACHE_SECS and _RUNNING["value"]:
+            return True
+        ours, running = _ours_running()
+        if not ours:
+            return True  # not ours to start: the request goes as it would have
+        if not running:
+            logger.info("[AI pack] starting the AI container for a request (warming up)")
+            _docker("POST", f"/containers/{pack_name()}/start")
+            _STARTED["at"] = clock()
     deadline = clock() + limit
     while True:
         if models_ready():
@@ -446,6 +453,11 @@ def idle_tick(cfg: dict[str, Any], indexing: bool = False, clock=time.monotonic)
     except (TypeError, ValueError):
         idle_secs = 15 * 60
     if indexing or not in_use(cfg) or clock() - _LAST_USE["at"] < idle_secs:
+        return False
+    from backend.services import gpu_queue
+
+    snap = gpu_queue.snapshot()
+    if snap.get("active") or snap.get("waiting"):
         return False
     ours, running = _ours_running()
     if not (ours and running):

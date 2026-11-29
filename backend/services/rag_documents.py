@@ -757,9 +757,9 @@ def generate_contextual_hierarchical_chunks(
             {
                 "card_type": "recipe",
                 "title": doc_title,
-                "prep_time": prep_time or "15 mins",
-                "cook_time": cook_time or "25 mins",
-                "servings": servings or "4",
+                "prep_time": prep_time or "",
+                "cook_time": cook_time or "",
+                "servings": servings or "",
                 "ingredients": ingredients[:20],
                 "steps": steps[:12],
             }
