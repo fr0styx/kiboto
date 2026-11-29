@@ -74469,6 +74469,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/cron": {
+   "get": {
+    "description": "Returns system crontab entries (`/etc/crontab`, `/etc/cron.d/*`) and periodic cron scripts.",
+    "operationId": "get_machine_cron_jobs_api_v1_system_machine_cron_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Cron Jobs Api V1 System Machine Cron Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Cron Jobs",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/hardware-inventory": {
    "get": {
     "description": "Returns attached PCIe and USB hardware devices with kernel driver and IOMMU group info.",

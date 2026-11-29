@@ -542,6 +542,30 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/cron", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_cron_jobs() -> dict[str, Any]:
+    """Returns system crontab entries (`/etc/crontab`, `/etc/cron.d/*`) and periodic cron scripts."""
+    from backend.services import host_cron
+
+    res = await asyncio.to_thread(host_cron.collect)
+    return {
+        "available": bool(res.get("available")),
+        "total_count": int(res.get("total_count", 0)),
+        "crontab_count": int(res.get("crontab_count", 0)),
+        "periodic_count": int(res.get("periodic_count", 0)),
+        "jobs": [
+            {
+                "schedule": str(j["schedule"]),
+                "user": str(j["user"]),
+                "command": str(j["command"]),
+                "source": str(j["source"]),
+                "kind": str(j["kind"]),
+            }
+            for j in list(res.get("jobs") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/processes", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_processes(
     sort_by: str = Query(default="memory", pattern="^(memory|cpu)$"),

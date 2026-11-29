@@ -51,6 +51,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "host_cron": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_logins": {
    "beside": "no",
    "linux": "view",
