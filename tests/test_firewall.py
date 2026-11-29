@@ -244,6 +244,7 @@ def test_settings_kept_by_the_version_before_open_nothing_new_to_the_outside(tmp
         "ssh": True,
         "smb": True,
         "nfs": False,
+        "iscsi": False,
         "webdav": False,
         "sftp": False,
         "tailscale": True,
@@ -344,3 +345,23 @@ def test_the_install_image_leaves_the_mark():
         late = f.read()
     assert ": > /target/etc/kiboto/from-install-image" in late
     assert firewall.FROM_IMAGE.endswith("from-install-image")
+
+
+def test_docker_bridges_cannot_reach_host_input_services():
+    rules = firewall.ruleset(firewall.state())
+    drop_idx = rules.index('iifname { "docker0", "br-*" } drop')
+    home_idx = rules.index("# the home network")
+    est_idx = rules.index("ct state established,related accept")
+    assert est_idx < drop_idx < home_idx
+
+
+def test_iscsi_and_dynamic_webdav_port_in_firewall_services(monkeypatch):
+    from dataclasses import replace
+
+    from backend import config as cfg
+
+    monkeypatch.setattr(cfg, "SETTINGS", replace(cfg.SETTINGS, webdav_port=9443))
+    st = firewall.cleaned({"enabled": True, "outside": {"iscsi": True, "webdav": True}})
+    rules = firewall.ruleset(st)
+    assert "tcp dport { 3260 } accept  # iscsi, from outside" in rules
+    assert "tcp dport { 9443 } accept  # webdav, from outside" in rules

@@ -26,14 +26,14 @@ from backend.fsutil import atomic_write_json, read_json
 
 STATE_FILE = os.path.join(DATA_DIR, "firewall.json")
 # Left by Kiboto's install image (packaging/image/late.sh): a machine installed from it starts with
-# the firewall on, home open and nothing open to the outside (the owner's decision of 26 Nov 2026)
+# the firewall on, home open and nothing open to the outside by default.
 FROM_IMAGE = "/etc/kiboto/from-install-image"
 TABLE = "kiboto"
 LAN4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
 LAN6 = ("fc00::/7", "fe80::/10")
 IF_INET6 = "/proc/net/if_inet6"
 NFT_PLACES = ("/usr/sbin/nft", "/sbin/nft")  # a service's PATH may leave the sbin folders out
-SERVICE_IDS = ("web", "ssh", "smb", "nfs", "webdav", "sftp", "tailscale", "apps")  # apps: no ports of its own
+SERVICE_IDS = ("web", "ssh", "smb", "nfs", "iscsi", "webdav", "sftp", "tailscale", "apps")  # apps: no ports of its own
 CHECK_EVERY_SECS = 900
 
 _loaded = {"text": ""}  # the rules this process last loaded: a change of the home network loads them again
@@ -47,12 +47,14 @@ def services() -> dict[str, tuple[tuple[int, ...], tuple[int, ...]]]:
     web = tuple(
         sorted({int(getattr(SETTINGS, "port", 8082) or 8082), int(getattr(SETTINGS, "https_port", 8443) or 8443)})
     )
+    webdav = int(getattr(SETTINGS, "webdav_port", 8084) or 8084)
     return {
         "web": (web, ()),
         "ssh": ((22,), ()),
         "smb": ((139, 445), ()),
         "nfs": ((111, 2049), (111, 2049)),
-        "webdav": ((8084,), ()),
+        "iscsi": ((3260,), ()),
+        "webdav": ((webdav,), ()),
         "sftp": ((2222,), ()),
         "tailscale": ((), (41641,)),
     }
@@ -171,6 +173,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         '    iif "lo" accept',
         "    ip protocol icmp accept",
         "    meta l4proto ipv6-icmp accept",
+        '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
         f"    ip saddr {_set(v4)} accept  # the home network",
         f"    ip6 saddr {_set(v6)} accept  # the home network",
     ]

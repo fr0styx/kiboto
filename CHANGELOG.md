@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- Security: blocked unsolicited Docker bridge input in host firewall, added iSCSI (3260/tcp), and read WebDAV port dynamically from settings.
+
 - Security: isolated unscoped user scripts from DATA_DIR, host-door, and Docker sockets; added door-audit.log rotation and bounded host-door concurrency.
 
 - System UI: organized This machine host diagnostics into a grouped collapsible section across all 5 locales.
