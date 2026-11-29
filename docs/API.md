@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-858 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+860 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -938,6 +938,8 @@ request and response schemas.
 | `POST` | `/api/v1/system/machine/key/recovery-key` | `system:config` | The recovery key, while it is waiting to be written down (409 afterwards: Kiboto no longer has it) |
 | `POST` | `/api/v1/system/machine/key/unlock` | `system:config` | Opens the data key with the recovery key after a new board or a restored system, seals it to the machine as it is now, and starts Kiboto… |
 | `POST` | `/api/v1/system/machine/key/written-down` | `system:config` | The person has the recovery key: Kiboto forgets it |
+| `GET` | `/api/v1/system/machine/ntp` | `system:config` | Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS |
+| `PUT` | `/api/v1/system/machine/ntp` | `system:config` | Configures custom NTP time servers (or clears to system defaults) on Kiboto OS |
 | `GET` | `/api/v1/system/power-schedule` | `system:view` | Get Power Schedule |
 | `PUT` | `/api/v1/system/power-schedule` | `system:power` | Put Power Schedule |
 | `GET` | `/api/v1/system/settings-copy` | `system:config` | Per pool, when the copy of Kiboto's settings on it was last written and whether the last try failed |

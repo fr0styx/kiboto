@@ -29421,6 +29421,20 @@
     "title": "NotificationConfigModel",
     "type": "object"
    },
+   "NtpServersUpdate": {
+    "properties": {
+     "servers": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 6,
+      "title": "Servers",
+      "type": "array"
+     }
+    },
+    "title": "NtpServersUpdate",
+    "type": "object"
+   },
    "NutServerClientResponse": {
     "additionalProperties": true,
     "description": "GET /ups/nut-server/client",
@@ -73844,6 +73858,83 @@
      }
     },
     "summary": "Recovery Key Written Down",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/ntp": {
+   "get": {
+    "description": "Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS.",
+    "operationId": "get_machine_ntp_api_v1_system_machine_ntp_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Ntp Api V1 System Machine Ntp Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Ntp",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Configures custom NTP time servers (or clears to system defaults) on Kiboto OS.",
+    "operationId": "put_machine_ntp_api_v1_system_machine_ntp_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NtpServersUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Machine Ntp Api V1 System Machine Ntp Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Machine Ntp",
     "tags": [
      "System"
     ],

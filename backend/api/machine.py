@@ -212,3 +212,66 @@ async def apply_host_set(
     if not await asyncio.to_thread(host_set.start):
         raise HTTPException(status_code=409, detail="There is nothing to bring up to date, or it is already running.")
     return await asyncio.to_thread(host_set.status)
+
+
+class NtpServersUpdate(BaseModel):
+    servers: list[str] = Field(default_factory=list, max_length=6)
+
+
+def _ntp_payload(raw: dict[str, Any]) -> dict[str, Any]:
+    if not raw.get("managed"):
+        return {"managed": False}
+    return {
+        "managed": True,
+        "can": bool(raw.get("can")),
+        "automatic": bool(raw.get("automatic")),
+        "in_step": bool(raw.get("in_step")),
+        "server": str(raw.get("server") or ""),
+        "server_ip": str(raw.get("server_ip") or ""),
+        "stratum": raw.get("stratum") if isinstance(raw.get("stratum"), int) else None,
+        "offset": str(raw.get("offset") or ""),
+        "jitter": str(raw.get("jitter") or ""),
+        "poll_interval": str(raw.get("poll_interval") or ""),
+        "servers": [str(s) for s in (raw.get("servers") or [])],
+    }
+
+
+@router.get("/system/machine/ntp", dependencies=[Depends(require_scope("system:config"))])
+async def get_machine_ntp() -> dict[str, Any]:
+    """Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS."""
+    from backend.services import host_ntp
+
+    return _ntp_payload(await asyncio.to_thread(host_ntp.status))
+
+
+@router.put("/system/machine/ntp", dependencies=[Depends(require_scope("system:config"))])
+async def put_machine_ntp(
+    req: NtpServersUpdate,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Configures custom NTP time servers (or clears to system defaults) on Kiboto OS."""
+    from backend import runtime
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_ntp
+    from backend.users_db import log_security_event
+
+    if not runtime.managed_host():
+        raise HTTPException(status_code=409, detail="These settings belong to the system Kiboto runs on.")
+    try:
+        res = await asyncio.to_thread(host_ntp.set_servers, req.servers)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[MachineAPI] Update NTP servers failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=502, detail="Could not update NTP time servers.") from e
+    log_security_event(
+        "system.ntp_servers_set",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"servers": res.get("servers", [])},
+    )
+    return _ntp_payload(res)

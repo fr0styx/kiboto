@@ -289,6 +289,14 @@
      "os": "yes"
     },
     {
+     "id": "ntp_sync",
+     "name": "Clock sync (NTP) status and custom time servers",
+     "beside": "host",
+     "linux": "host",
+     "os": "check",
+     "note": "Shows live systemd-timesyncd server, stratum, offset, and jitter, and configures custom NTP time servers (or system defaults) via /etc/systemd/timesyncd.conf.d/kiboto.conf through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",

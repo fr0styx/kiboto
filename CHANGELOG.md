@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **NTP clock sync & custom time servers API**: Added `GET/PUT /api/system/machine/ntp` on Kiboto OS to view live `systemd-timesyncd` server/stratum/offset/jitter and configure custom NTP servers via `/etc/systemd/timesyncd.conf.d/kiboto.conf` through the host door.
 - **Active SMB sessions UI**: Added an on-demand **Active sessions** dialog in Shared Folders showing connected SMB clients, encryption status, open files, and per-session disconnect on managed hosts.
 - **Active SMB sessions & open files API**: Added `GET /api/samba/sessions` (connected SMB clients, dialect, encryption/signing, shares, and open files via `smbstatus --json`) and `POST /api/samba/sessions/{pid}/disconnect` (verified per-session disconnect through the host door on Kiboto OS).
 - **OpenZFS dataset space & quota explorer UI**: Added an on-demand **Datasets** dialog on unlocked ZFS pool cards showing live data vs. snapshot usage, compression ratios, and per-dataset quota editing on managed hosts.

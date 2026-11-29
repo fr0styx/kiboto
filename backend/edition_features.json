@@ -56,6 +56,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "ntp_sync": {
+   "beside": "host",
+   "linux": "host",
+   "os": "check"
+  },
   "pool_copy": {
    "beside": "no",
    "linux": "no",

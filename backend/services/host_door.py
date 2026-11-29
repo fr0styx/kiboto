@@ -43,6 +43,12 @@ class Operation:
     max_len: int = 256  # for text arguments
 
 
+def _host_ntp_set(servers: list[str]) -> dict[str, Any]:
+    from backend.services import host_ntp
+
+    return host_ntp.set_servers_here(list(servers))
+
+
 def _host(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import host_basics
@@ -699,6 +705,7 @@ OPERATIONS: dict[str, Operation] = {
     "host.set_name": Operation(_host("set_host_name"), {"name": TEXT}, max_len=63),
     "host.set_time_zone": Operation(_host("set_time_zone"), {"zone": TEXT}, max_len=64),
     "host.set_clock_automatic": Operation(_host("set_clock_automatic"), {"on": ON}),
+    "host.set_ntp_servers": Operation(_host_ntp_set, {"servers": LIST}, max_len=256),
     "host.set_ssh": Operation(_host("set_ssh"), {"on": ON}),
     "host.ssh_passwords": Operation(_host("set_ssh_passwords"), {"on": ON}),
     # the network's settings, each tried with the machine's own way back (hardware/net/managed.py,
