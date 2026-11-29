@@ -542,6 +542,35 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/pcie-links", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_pcie_links() -> dict[str, Any]:
+    """Returns PCIe endpoint link speed/width negotiation and flags downgraded links."""
+    from backend.services import host_pcie_links
+
+    res = await asyncio.to_thread(host_pcie_links.collect)
+    return {
+        "available": bool(res.get("available")),
+        "device_count": int(res.get("device_count", 0)),
+        "downgraded_count": int(res.get("downgraded_count", 0)),
+        "devices": [
+            {
+                "address": str(d["address"]),
+                "driver": str(d["driver"]),
+                "vendor": str(d["vendor"]),
+                "device_id": str(d["device_id"]),
+                "current_speed": str(d["current_speed"]),
+                "max_speed": str(d["max_speed"]),
+                "current_width": int(d["current_width"]),
+                "max_width": int(d["max_width"]),
+                "power_state": str(d["power_state"]),
+                "downgraded": bool(d["downgraded"]),
+                "hint": str(d["hint"]),
+            }
+            for d in list(res.get("devices") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/cpu-mitigations", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_cpu_mitigations() -> dict[str, Any]:
     """Returns CPU microcode revision, SMT status, and Linux kernel vulnerability mitigations."""

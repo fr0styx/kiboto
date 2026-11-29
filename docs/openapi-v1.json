@@ -75293,6 +75293,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/pcie-links": {
+   "get": {
+    "description": "Returns PCIe endpoint link speed/width negotiation and flags downgraded links.",
+    "operationId": "get_machine_pcie_links_api_v1_system_machine_pcie_links_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Pcie Links Api V1 System Machine Pcie Links Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Pcie Links",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/power-profile": {
    "get": {
     "description": "Returns live CPU frequency scaling governor, EPP, clock speeds, and active power profile.",

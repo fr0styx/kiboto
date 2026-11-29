@@ -91,6 +91,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_pcie_links": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_processes": {
    "beside": "view",
    "linux": "view",

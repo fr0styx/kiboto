@@ -481,6 +481,14 @@
      "note": "Lists attached PCIe cards (GPUs, NVMe controllers, HBAs, NICs with kernel driver and IOMMU group) and USB peripherals (UPS, dongles, hubs) using lspci/lsusb with sysfs fallback."
     },
     {
+     "id": "host_pcie_links",
+     "name": "PCIe link negotiation & bandwidth bottleneck auditor",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /sys/bus/pci/devices current vs max PCIe link speed and lane width without subprocesses to flag NVMe drives, HBAs, NICs, or GPUs running below rated bandwidth. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "host_modules",
      "name": "Loaded kernel modules & drivers inspector (/proc/modules)",
      "beside": "view",
