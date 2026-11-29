@@ -673,6 +673,13 @@ def _block_topology(**kw: Any) -> Any:
     return block_topology.get_topology_here(include_virtual=bool(kw.get("include_virtual", False)))
 
 
+def _machine_boot_profile(**kw: Any) -> Any:
+    """Read-only systemd boot time and slow-unit startup profiler via host door."""
+    from backend.services import host_boot
+
+    return host_boot.get_boot_profile_here(limit=int(kw.get("limit", 30)))
+
+
 def _machine_logins(**kw: Any) -> Any:
     """Read-only active host sessions and recent SSH authentication audit via host door."""
     from backend.services import host_logins
@@ -903,6 +910,7 @@ OPERATIONS: dict[str, Operation] = {
     "storage.btrfs_subvolumes": Operation(_btrfs_subvols, {"pool_id": TEXT}, max_len=128),
     "machine.timers": Operation(_machine_timers, {}, max_len=64),
     "machine.logins": Operation(_machine_logins, {"limit": NUMBER}, max_len=64),
+    "machine.boot_profile": Operation(_machine_boot_profile, {"limit": NUMBER}, max_len=64),
     "storage.block_topology": Operation(_block_topology, {"include_virtual": ON}, max_len=64),
     "storage.btrfs_balance_start": Operation(
         _btrfs_maint("start_balance_here"),

@@ -409,6 +409,14 @@
      "note": "Shows live systemd health for core NAS services (Samba, NFS, Docker, ZFS, SMART, NTP, Kiboto), streams recent journalctl logs, and restarts safe allowlisted services through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_boot_profile",
+     "name": "Boot time breakdown & startup unit profiler (systemd-analyze)",
+     "beside": "no",
+     "linux": "view",
+     "os": "check",
+     "note": "Shows firmware, bootloader, kernel, initrd, and userspace boot durations plus the slowest systemd startup units through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "host_timers",
      "name": "Scheduled host maintenance timers (systemd timers)",
      "beside": "no",

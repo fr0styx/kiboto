@@ -74502,6 +74502,57 @@
     ]
    }
   },
+  "/api/v1/system/machine/boot-profile": {
+   "get": {
+    "description": "Returns systemd boot timing stages and slowest startup units (`systemd-analyze`).",
+    "operationId": "get_machine_boot_profile_api_v1_system_machine_boot_profile_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 100,
+       "minimum": 5,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Boot Profile Api V1 System Machine Boot Profile Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Boot Profile",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/cron": {
    "get": {
     "description": "Returns system crontab entries (`/etc/crontab`, `/etc/cron.d/*`) and periodic cron scripts.",

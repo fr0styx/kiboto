@@ -542,6 +542,38 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/boot-profile", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_boot_profile(limit: int = Query(default=30, ge=5, le=100)) -> dict[str, Any]:
+    """Returns systemd boot timing stages and slowest startup units (`systemd-analyze`)."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_boot
+
+    try:
+        res = await asyncio.to_thread(host_boot.get_boot_profile, limit)
+    except RuntimeError as e:
+        logger.error("[MachineAPI] Read boot profile failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read system boot profile.") from e
+    return {
+        "available": bool(res.get("available")),
+        "summary": str(res.get("summary") or ""),
+        "total_ms": int(res.get("total_ms", 0)),
+        "firmware_ms": int(res.get("firmware_ms", 0)),
+        "loader_ms": int(res.get("loader_ms", 0)),
+        "kernel_ms": int(res.get("kernel_ms", 0)),
+        "initrd_ms": int(res.get("initrd_ms", 0)),
+        "userspace_ms": int(res.get("userspace_ms", 0)),
+        "units": [
+            {
+                "unit": str(u["unit"]),
+                "duration_text": str(u["duration_text"]),
+                "duration_ms": int(u["duration_ms"]),
+            }
+            for u in list(res.get("units") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/modules", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_kernel_modules() -> dict[str, Any]:
     """Returns loaded Linux kernel modules and hardware drivers from `/proc/modules`."""
