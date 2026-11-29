@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **System cron & periodic jobs UI**: Added an on-demand **Cron jobs** dialog on the This machine card to audit `/etc/crontab`, `/etc/cron.d`, and periodic cron scripts.
 - **System cron & periodic jobs auditor API**: Added `GET /api/system/machine/cron` auditing `/etc/crontab`, `/etc/cron.d/*`, and periodic `/etc/cron.*` directories without subprocesses.
 - **Top CPU & memory processes UI**: Added an on-demand **Processes** dialog on the This machine card to inspect top memory and CPU processes with live filtering.
 - **Top CPU & memory process inspector API**: Added `GET /api/system/machine/processes` reading `/proc` directly to inspect top processes by resident memory (RSS) or cumulative CPU time.
