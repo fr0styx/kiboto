@@ -146,6 +146,11 @@
    "linux": "host",
    "os": "check"
   },
+  "nvme_health": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "pool_copy": {
    "beside": "no",
    "linux": "no",

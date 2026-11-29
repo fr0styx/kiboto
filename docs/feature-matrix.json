@@ -209,6 +209,14 @@
      "note": "Displays the full Linux block device, partition, filesystem, UUID, transport, and mountpoint tree via lsblk without spinning up sleeping drives. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "nvme_health",
+     "name": "NVMe controller health, wear endurance & PCIe link telemetry",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads NVMe sysfs controller details (firmware, PCIe speed/width) and NVMe SMART health logs (percentage used, available spare, media errors, total bytes read/written) without waking SATA/SAS HDDs. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "pool_copy",
      "name": "Settings copy on the pools, to rebuild after a new system disk",
      "beside": "no",

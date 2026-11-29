@@ -2014,6 +2014,20 @@ def delete_zfs_pool_snapshot(
     return _zfs_snaps_payload(res, True)
 
 
+@router.get("/disks/nvme-health", dependencies=[Depends(require_scope("storage:read"))])
+def get_nvme_controller_health() -> dict[str, Any]:
+    """Returns NVMe controller wear, spare capacity, media errors, TBW, and PCIe link speed."""
+    from backend.hardware import nvme_health
+
+    data = nvme_health.collect()
+    return {
+        "available": bool(data.get("available")),
+        "controller_count": int(data.get("controller_count", 0)),
+        "attention_count": int(data.get("attention_count", 0)),
+        "controllers": list(data.get("controllers") or []),
+    }
+
+
 @router.get("/disks/topology", dependencies=[Depends(require_scope("storage:read"))])
 def get_disk_block_topology(include_virtual: bool = Query(default=False)) -> dict[str, Any]:
     """Returns read-only Linux block device, partition table, filesystem, and mountpoint tree (`lsblk -J`)."""

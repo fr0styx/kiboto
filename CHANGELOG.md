@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **NVMe controller health & wear telemetry API**: Added `GET /api/storage/disks/nvme-health` reporting NVMe wear percentage, spare blocks, media errors, lifetime writes, and PCIe link speed/width without waking HDDs.
 - **System cron & periodic jobs UI**: Added an on-demand **Cron jobs** dialog on the This machine card to audit `/etc/crontab`, `/etc/cron.d`, and periodic cron scripts.
 - **System cron & periodic jobs auditor API**: Added `GET /api/system/machine/cron` auditing `/etc/crontab`, `/etc/cron.d/*`, and periodic `/etc/cron.*` directories without subprocesses.
 - **Top CPU & memory processes UI**: Added an on-demand **Processes** dialog on the This machine card to inspect top memory and CPU processes with live filtering.
