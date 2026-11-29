@@ -49523,6 +49523,39 @@
     ]
    }
   },
+  "/api/v1/docker/catalog/bundles": {
+   "get": {
+    "description": "Curated 1-click consumer outcome bundles with live install & Pocket ID SSO readiness.",
+    "operationId": "get_consumer_bundles_api_v1_docker_catalog_bundles_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Consumer Bundles Api V1 Docker Catalog Bundles Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Consumer Bundles",
+    "tags": [
+     "Docker App Catalog"
+    ],
+    "x-required-scopes": [
+     "docker:read"
+    ]
+   }
+  },
   "/api/v1/docker/catalog/defaults": {
    "get": {
     "description": "What the install dialog starts with on this host: where apps keep their data (NUX-12).",

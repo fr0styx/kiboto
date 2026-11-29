@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-910 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+911 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -191,6 +191,7 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/docker/catalog` | any of `containers:read`, `containers:manage` | Get Docker Catalog |
+| `GET` | `/api/v1/docker/catalog/bundles` | `docker:read` | Curated 1-click consumer outcome bundles with live install & Pocket ID SSO readiness |
 | `GET` | `/api/v1/docker/catalog/defaults` | any of `containers:read`, `containers:manage` | What the install dialog starts with on this host: where apps keep their data (NUX-12) |
 | `GET` | `/api/v1/docker/catalog/logo` | any of `containers:read`, `containers:manage` | An app's logo, fetched once by Kiboto so the browser doesn't ask a third party (SEC-38) |
 | `GET` | `/api/v1/docker/catalog/office-suite/family` | any of `users:read`, `containers:read` | The family calendar and address book (NFEAT-7): whether the office suite is installed and the address phones use, with this server's name… |

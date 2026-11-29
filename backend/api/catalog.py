@@ -352,3 +352,11 @@ async def post_docker_catalog_deploy(app_id: str, req: AppDeployRequest | None =
             yield json.dumps(event) + "\n"
 
     return StreamingResponse(event_stream(), media_type="application/x-ndjson")
+
+
+@router.get("/docker/catalog/bundles", dependencies=[Depends(require_scope("docker:read"))])
+def get_consumer_bundles() -> dict[str, Any]:
+    """Curated 1-click consumer outcome bundles with live install & Pocket ID SSO readiness."""
+    from backend.services.consumer_bundles import list_bundles
+
+    return {"status": "ok", "bundles": list_bundles()}
