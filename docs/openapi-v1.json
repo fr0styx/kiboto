@@ -62519,6 +62519,40 @@
     ]
    }
   },
+  "/api/v1/network/diagnostics/sockets": {
+   "get": {
+    "description": "Returns kernel TCP/UDP socket state counts and connection health advisories from `/proc/net`.",
+    "operationId": "get_network_socket_summary_api_v1_network_diagnostics_sockets_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Network Socket Summary Api V1 Network Diagnostics Sockets Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Network Socket Summary",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/docker/create": {
    "post": {
     "description": "Create a new Docker bridge or custom network.",

@@ -554,6 +554,24 @@ async def run_network_dns(req: NetDiagTargetRequest) -> dict:
     }
 
 
+@router.get("/network/diagnostics/sockets", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_network_socket_summary() -> dict:
+    """Returns kernel TCP/UDP socket state counts and connection health advisories from `/proc/net`."""
+    from backend.services import net_sockets
+
+    res = await asyncio.to_thread(net_sockets.collect)
+    return {
+        "available": bool(res.get("available")),
+        "sockets_used": int(res.get("sockets_used", 0)),
+        "tcp_total": int(res.get("tcp_total", 0)),
+        "udp_total": int(res.get("udp_total", 0)),
+        "tcp_orphan": int(res.get("tcp_orphan", 0)),
+        "states": {str(k): int(v) for k, v in dict(res.get("states") or {}).items()},
+        "status": str(res.get("status") or "ok"),
+        "hint": str(res.get("hint") or ""),
+    }
+
+
 @router.get("/network/diagnostics/neighbors", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_network_routes_and_neighbors() -> dict:
     """Returns kernel IPv4/IPv6 routing table (`ip -j route`) and ARP/NDP LAN neighbors (`ip -j neigh`)."""

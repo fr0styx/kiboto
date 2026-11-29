@@ -348,6 +348,14 @@
      "note": "Inspects IPv4/IPv6 kernel routing tables (default gateways, metrics, Docker/VLAN subnets) and live ARP/NDP MAC-to-IP LAN neighbors via iproute2 JSON. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "net_sockets",
+     "name": "TCP/UDP socket state summary & connection leak monitor",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /proc/net/tcp*, /proc/net/sockstat* directly without subprocesses to track ESTABLISHED, LISTEN, TIME_WAIT, CLOSE_WAIT, and UDP socket counts with connection leak advisories. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "firewall",
      "name": "Firewall",
      "beside": "host",
