@@ -377,6 +377,14 @@
      "note": "Shows live systemd health for core NAS services (Samba, NFS, Docker, ZFS, SMART, NTP, Kiboto), streams recent journalctl logs, and restarts safe allowlisted services through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_timers",
+     "name": "Scheduled host maintenance timers (systemd timers)",
+     "beside": "no",
+     "linux": "view",
+     "os": "check",
+     "note": "Shows all scheduled systemd maintenance timers (fstrim, e2scrub, zfs-scrub, apt-daily, logrotate, and Kiboto timers) with next and last run timestamps through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "kernel_diagnostics",
      "name": "Kernel hardware error log (dmesg) and BIOS/UEFI firmware info",
      "beside": "view",

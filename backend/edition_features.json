@@ -51,6 +51,11 @@
    "linux": "host",
    "os": "check"
   },
+  "host_timers": {
+   "beside": "no",
+   "linux": "view",
+   "os": "check"
+  },
   "iscsi": {
    "beside": "yes",
    "linux": "yes",

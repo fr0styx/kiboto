@@ -666,6 +666,13 @@ def _btrfs_maint(name: str) -> Callable[..., Any]:
     return run
 
 
+def _machine_timers() -> Any:
+    """Read-only systemd timer schedule listing on Kiboto OS."""
+    from backend.services import host_timers
+
+    return host_timers.list_timers_here()
+
+
 def _btrfs_subvols(**kw: Any) -> Any:
     """Read-only Btrfs subvolume and snapshot listing for a checked Btrfs pool id."""
     from backend.hardware.pal import btrfs_subvolumes, pool_rules
@@ -880,6 +887,7 @@ OPERATIONS: dict[str, Operation] = {
     ),
     "storage.btrfs_status": Operation(_btrfs_maint("status_here"), {"pool_id": TEXT}, max_len=128),
     "storage.btrfs_subvolumes": Operation(_btrfs_subvols, {"pool_id": TEXT}, max_len=128),
+    "machine.timers": Operation(_machine_timers, {}, max_len=64),
     "storage.btrfs_balance_start": Operation(
         _btrfs_maint("start_balance_here"),
         {"pool_id": TEXT, "dusage": NUMBER, "musage": NUMBER, "full": ON},

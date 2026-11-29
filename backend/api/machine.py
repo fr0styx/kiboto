@@ -471,6 +471,38 @@ async def get_machine_hardware_inventory() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/timers", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_timers() -> dict[str, Any]:
+    """Returns scheduled systemd maintenance timers (next/last run times and activated units)."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_timers
+
+    try:
+        res = await asyncio.to_thread(host_timers.list_timers)
+    except RuntimeError as e:
+        logger.error("[MachineAPI] Read host timers failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read scheduled system timers.") from e
+    return {
+        "available": bool(res.get("available")),
+        "total_count": int(res.get("total_count", 0)),
+        "scheduled_count": int(res.get("scheduled_count", 0)),
+        "timers": [
+            {
+                "unit": str(item["unit"]),
+                "activates": str(item.get("activates") or ""),
+                "category": str(item.get("category") or "system"),
+                "scheduled": bool(item.get("scheduled")),
+                "next_epoch": int(item["next_epoch"]) if item.get("next_epoch") is not None else None,
+                "next_iso": str(item.get("next_iso") or ""),
+                "last_epoch": int(item["last_epoch"]) if item.get("last_epoch") is not None else None,
+                "last_iso": str(item.get("last_iso") or ""),
+            }
+            for item in list(res.get("timers") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/pressure", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_resource_pressure() -> dict[str, Any]:
     """Returns Linux PSI (CPU/memory/I/O contention), detailed RAM breakdown, and swap/ZRAM usage."""
