@@ -116,6 +116,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hlg.card_hint', 'Monitor active terminal sessions and recent accepted or failed SSH logins.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-logins-btn">${escapeHtml(t('hlg.btn_label', 'SSH & logins'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsy.card_hint', 'Inspect live Linux /proc/sys tuning parameters (VM, TCP buffers, inotify).'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-sysctl-btn">${escapeHtml(t('hsy.btn_label', 'Kernel sysctl'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmnt.card_hint', 'Inspect local filesystem space, inode utilization, and read-only mounts.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-mounts-btn">${escapeHtml(t('hmnt.btn_label', 'Mounts & inodes'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hpr.card_hint', 'Inspect top processes by resident memory (RSS) or cumulative CPU time.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-processes-btn">${escapeHtml(t('hpr.btn_label', 'Processes'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -169,6 +170,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-mounts-btn')?.addEventListener('click', async () => {
     const { openMountsDialog } = await import('./mounts-dialog.js');
     openMountsDialog();
+  });
+  $('machine-processes-btn')?.addEventListener('click', async () => {
+    const { openProcessesDialog } = await import('./processes-dialog.js');
+    openProcessesDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
