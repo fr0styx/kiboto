@@ -1474,6 +1474,14 @@ export async function fetchAndRenderNetworkShares(container) {
       btnCreateShare.style.display = canManageShares ? 'inline-flex' : 'none';
       btnCreateShare.onclick = () => openCreateNetworkShareModal(() => fetchAndRenderNetworkShares(container));
     }
+    const btnSmbSessions = document.getElementById('btn-smb-sessions');
+    if (btnSmbSessions) {
+      btnSmbSessions.hidden = !canManageShares;
+      btnSmbSessions.onclick = async () => {
+        const { openSmbSessionsDialog } = await import('./smb-sessions-dialog.js');
+        openSmbSessionsDialog();
+      };
+    }
 
     // Update platform badge in pane header
     const badge = document.getElementById('mgmt-shares-platform-badge');
