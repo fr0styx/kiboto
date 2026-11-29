@@ -170,6 +170,11 @@
    "beside": "view",
    "linux": "yes",
    "os": "check"
+  },
+  "zfs_snapshots_explorer": {
+   "beside": "view",
+   "linux": "yes",
+   "os": "check"
   }
  }
 }

@@ -174,3 +174,11 @@ On Kiboto OS, `GET /api/storage/nfs/sessions` queries `exportfs -v`, `/proc/fs/n
 and `/var/lib/nfs/rmtab` through the host door (`nfs.sessions`) to report applied kernel
 exports (path, allowed subnet, read/write, sync, squash mode) and currently connected NFSv4/v3
 clients with open file/lock state counts.
+
+## ZFS pool-wide snapshot holds and space reclaim
+
+`GET /api/storage/pools/{id}/zfs-snapshots` lists all snapshots across every dataset in an
+OpenZFS pool with exact reclaimable bytes (`used`), referenced size, creation time, and
+`userrefs` hold count. On managed pools (Kiboto OS and plain Linux), administrators can lock
+important snapshots against automatic pruning (`POST /api/storage/pools/{id}/zfs-snapshots/hold`
+using `zfs hold kiboto-keep`) or delete unheld snapshots (`POST /api/storage/pools/{id}/zfs-snapshots/delete`).

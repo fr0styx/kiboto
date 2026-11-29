@@ -666,6 +666,18 @@ def _zfs_props(name: str) -> Callable[..., Any]:
     return run
 
 
+def _zfs_snaps(name: str) -> Callable[..., Any]:
+    """zfs_snapshots' own root operation for a checked ZFS pool name."""
+
+    def run(**kw: Any) -> Any:
+        from backend.hardware.pal import pool_rules, zfs_snapshots
+
+        pool_rules.pool_id(kw["pool_id"])
+        return getattr(zfs_snapshots, name)(**kw)
+
+    return run
+
+
 def _zfs_datasets(name: str) -> Callable[..., Any]:
     """zfs_datasets' own root operation for a checked ZFS pool name."""
 
@@ -829,6 +841,16 @@ OPERATIONS: dict[str, Operation] = {
         max_len=128,
     ),
     "storage.zfs_trim": Operation(_zfs_props("trim_pool_here"), {"pool_id": TEXT, "action": TEXT}, max_len=128),
+    "storage.zfs_snapshot_hold": Operation(
+        _zfs_snaps("set_hold_here"),
+        {"pool_id": TEXT, "snapshot": TEXT, "hold": ON},
+        max_len=350,
+    ),
+    "storage.zfs_snapshot_destroy": Operation(
+        _zfs_snaps("destroy_snapshot_here"),
+        {"pool_id": TEXT, "snapshot": TEXT},
+        max_len=350,
+    ),
     "storage.zfs_dataset_quota": Operation(
         _zfs_datasets("set_quota_here"),
         {"pool_id": TEXT, "dataset": TEXT, "quota_bytes": NUMBER},

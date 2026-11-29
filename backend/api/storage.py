@@ -1800,3 +1800,111 @@ def get_nfs_sessions() -> dict[str, Any]:
         "clients": list(data.get("clients") or []),
         "v3_mounts": list(data.get("v3_mounts") or []),
     }
+
+
+class ZfsSnapshotHoldRequest(BaseModel):
+    snapshot: str = Field(min_length=3, max_length=330)
+    hold: bool
+
+
+class ZfsSnapshotDeleteRequest(BaseModel):
+    snapshot: str = Field(min_length=3, max_length=330)
+
+
+def _zfs_snaps_payload(data: dict[str, Any], editable: bool) -> dict[str, Any]:
+    return {
+        "pool_id": str(data["pool_id"]),
+        "read_only": bool(data.get("read_only")),
+        "editable": bool(editable),
+        "snapshot_count": int(data.get("snapshot_count", 0)),
+        "held_count": int(data.get("held_count", 0)),
+        "total_used_bytes": int(data.get("total_used_bytes", 0)),
+        "snapshots": list(data.get("snapshots") or []),
+    }
+
+
+@router.get("/pools/{pool_id}/zfs-snapshots", dependencies=[Depends(require_scope("storage:read"))])
+def get_zfs_pool_snapshots(
+    pool_id: PoolId,
+    limit: int = Query(default=200, ge=1, le=500),
+) -> dict[str, Any]:
+    """Lists ZFS snapshots across all datasets in a pool with reclaimable bytes and hold state."""
+    from backend.hardware.pal import zfs_snapshots
+
+    adapter = get_storage_platform()
+    caps = adapter.get_capabilities()
+    try:
+        data = zfs_snapshots.list_snapshots(pool_id, limit=limit)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] List ZFS snapshots failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not list ZFS snapshots.") from e
+    editable = bool(not caps.is_observer_mode and caps.can_create_pools and not data.get("read_only"))
+    return _zfs_snaps_payload(data, editable)
+
+
+@router.post("/pools/{pool_id}/zfs-snapshots/hold", dependencies=[Depends(require_scope("storage:admin"))])
+def set_zfs_snapshot_hold(
+    pool_id: PoolId,
+    req: ZfsSnapshotHoldRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Places or releases a ZFS hold (`kiboto-keep`) to protect a snapshot from accidental pruning."""
+    from backend.hardware.pal import zfs_snapshots
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = zfs_snapshots.set_hold(pool_id, snapshot=req.snapshot, hold=req.hold)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] ZFS snapshot hold failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=409, detail="Could not update ZFS snapshot hold.") from e
+    log_security_event(
+        "storage.zfs_snapshot_hold",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pool": pool_id, "snapshot": req.snapshot, "hold": req.hold},
+    )
+    return _zfs_snaps_payload(res, True)
+
+
+@router.post("/pools/{pool_id}/zfs-snapshots/delete", dependencies=[Depends(require_scope("storage:admin"))])
+def delete_zfs_pool_snapshot(
+    pool_id: PoolId,
+    req: ZfsSnapshotDeleteRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Deletes an unheld ZFS snapshot in a managed pool to reclaim space."""
+    from backend.hardware.pal import zfs_snapshots
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = zfs_snapshots.destroy_snapshot(pool_id, snapshot=req.snapshot)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] ZFS snapshot delete failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=409, detail="Could not delete ZFS snapshot.") from e
+    log_security_event(
+        "storage.zfs_snapshot_destroy",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pool": pool_id, "snapshot": req.snapshot},
+    )
+    return _zfs_snaps_payload(res, True)

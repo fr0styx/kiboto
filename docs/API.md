@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-870 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+873 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -905,6 +905,9 @@ request and response schemas.
 | `GET` | `/api/v1/storage/pools/{pool_id}/zfs-history` | `storage:read` | Returns recent OpenZFS command history (`zpool history`) and kernel events (`zpool events`) |
 | `GET` | `/api/v1/storage/pools/{pool_id}/zfs-properties` | `storage:read` | Reads ZFS pool/root-dataset properties (autotrim, autoexpand, compression, atime, recordsize) and TRIM status |
 | `PUT` | `/api/v1/storage/pools/{pool_id}/zfs-properties` | `storage:admin` | Updates validated ZFS pool and root-dataset properties on a managed host |
+| `GET` | `/api/v1/storage/pools/{pool_id}/zfs-snapshots` | `storage:read` | Lists ZFS snapshots across all datasets in a pool with reclaimable bytes and hold state |
+| `POST` | `/api/v1/storage/pools/{pool_id}/zfs-snapshots/delete` | `storage:admin` | Deletes an unheld ZFS snapshot in a managed pool to reclaim space |
+| `POST` | `/api/v1/storage/pools/{pool_id}/zfs-snapshots/hold` | `storage:admin` | Places or releases a ZFS hold (`kiboto-keep`) to protect a snapshot from accidental pruning |
 | `GET` | `/api/v1/storage/schedule` | `storage:read` | Retrieves current automated SMART self-test and storage scrub schedule |
 | `PUT` | `/api/v1/storage/schedule` | `storage:admin` | Updates automated SMART self-test and storage scrub schedule |
 | `POST` | `/api/v1/storage/scrub` | `storage:admin` | Initiates or monitors non-destructive array parity check or filesystem scrub |

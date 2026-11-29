@@ -42510,6 +42510,41 @@
     "title": "ZfsPropertiesUpdateRequest",
     "type": "object"
    },
+   "ZfsSnapshotDeleteRequest": {
+    "properties": {
+     "snapshot": {
+      "maxLength": 330,
+      "minLength": 3,
+      "title": "Snapshot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "snapshot"
+    ],
+    "title": "ZfsSnapshotDeleteRequest",
+    "type": "object"
+   },
+   "ZfsSnapshotHoldRequest": {
+    "properties": {
+     "hold": {
+      "title": "Hold",
+      "type": "boolean"
+     },
+     "snapshot": {
+      "maxLength": 330,
+      "minLength": 3,
+      "title": "Snapshot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "snapshot",
+     "hold"
+    ],
+    "title": "ZfsSnapshotHoldRequest",
+    "type": "object"
+   },
    "ZfsTrimRequest": {
     "properties": {
      "action": {
@@ -71761,6 +71796,191 @@
      }
     },
     "summary": "Update Zfs Pool Properties",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/zfs-snapshots": {
+   "get": {
+    "description": "Lists ZFS snapshots across all datasets in a pool with reclaimable bytes and hold state.",
+    "operationId": "get_zfs_pool_snapshots_api_v1_storage_pools__pool_id__zfs_snapshots_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "maximum": 500,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zfs Pool Snapshots Api V1 Storage Pools  Pool Id  Zfs Snapshots Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Zfs Pool Snapshots",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/zfs-snapshots/delete": {
+   "post": {
+    "description": "Deletes an unheld ZFS snapshot in a managed pool to reclaim space.",
+    "operationId": "delete_zfs_pool_snapshot_api_v1_storage_pools__pool_id__zfs_snapshots_delete_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ZfsSnapshotDeleteRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Zfs Pool Snapshot Api V1 Storage Pools  Pool Id  Zfs Snapshots Delete Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Zfs Pool Snapshot",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/zfs-snapshots/hold": {
+   "post": {
+    "description": "Places or releases a ZFS hold (`kiboto-keep`) to protect a snapshot from accidental pruning.",
+    "operationId": "set_zfs_snapshot_hold_api_v1_storage_pools__pool_id__zfs_snapshots_hold_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ZfsSnapshotHoldRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Zfs Snapshot Hold Api V1 Storage Pools  Pool Id  Zfs Snapshots Hold Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set Zfs Snapshot Hold",
     "tags": [
      "Storage Subsystem & PAL"
     ],
