@@ -74707,6 +74707,57 @@
     ]
    }
   },
+  "/api/v1/system/machine/logins": {
+   "get": {
+    "description": "Returns active host login sessions (`who`) and recent accepted/failed SSH auth events.",
+    "operationId": "get_machine_logins_api_v1_system_machine_logins_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 40,
+       "maximum": 100,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Logins Api V1 System Machine Logins Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Logins",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/ntp": {
    "get": {
     "description": "Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS.",

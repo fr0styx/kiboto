@@ -401,6 +401,14 @@
      "note": "Shows all scheduled systemd maintenance timers (fstrim, e2scrub, zfs-scrub, apt-daily, logrotate, and Kiboto timers) with next and last run timestamps through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_logins",
+     "name": "Active host login sessions & SSH access audit",
+     "beside": "no",
+     "linux": "view",
+     "os": "check",
+     "note": "Shows currently active host TTY/SSH login sessions and recent accepted or failed SSH authentication attempts from the systemd journal through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "kernel_diagnostics",
      "name": "Kernel hardware error log (dmesg) and BIOS/UEFI firmware info",
      "beside": "view",

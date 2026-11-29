@@ -471,6 +471,45 @@ async def get_machine_hardware_inventory() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/logins", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_logins(limit: int = Query(default=40, ge=1, le=100)) -> dict[str, Any]:
+    """Returns active host login sessions (`who`) and recent accepted/failed SSH auth events."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_logins
+
+    try:
+        res = await asyncio.to_thread(host_logins.get_logins, limit)
+    except RuntimeError as e:
+        logger.error("[MachineAPI] Read host logins failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read host login sessions.") from e
+    return {
+        "available": bool(res.get("available")),
+        "active_count": int(res.get("active_count", 0)),
+        "recent_count": int(res.get("recent_count", 0)),
+        "failed_count": int(res.get("failed_count", 0)),
+        "active_sessions": [
+            {
+                "user": str(s["user"]),
+                "terminal": str(s["terminal"]),
+                "since": str(s["since"]),
+                "source": str(s["source"]),
+            }
+            for s in list(res.get("active_sessions") or [])
+        ],
+        "recent_events": [
+            {
+                "timestamp": str(ev["timestamp"]),
+                "outcome": str(ev["outcome"]),
+                "method": str(ev["method"]),
+                "user": str(ev["user"]),
+                "source": str(ev["source"]),
+            }
+            for ev in list(res.get("recent_events") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/timers", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_timers() -> dict[str, Any]:
     """Returns scheduled systemd maintenance timers (next/last run times and activated units)."""
