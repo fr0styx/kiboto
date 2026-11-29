@@ -332,6 +332,14 @@
      "note": "Lists open listening TCP and UDP ports with bind address, exposure scope (all interfaces vs. loopback), and owning process via ss (through the host door on Kiboto OS)."
     },
     {
+     "id": "net_neighbors",
+     "name": "Network routing table & ARP/NDP LAN neighbor cache",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Inspects IPv4/IPv6 kernel routing tables (default gateways, metrics, Docker/VLAN subnets) and live ARP/NDP MAC-to-IP LAN neighbors via iproute2 JSON. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "firewall",
      "name": "Firewall",
      "beside": "host",

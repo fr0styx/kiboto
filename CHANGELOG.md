@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Network routing table & ARP/NDP neighbor cache API**: Added `GET /api/network/diagnostics/neighbors` to inspect kernel IPv4/IPv6 routes and live ARP/NDP MAC-to-IP LAN neighbors.
 - **Kernel sysctl tuning inspector UI**: Added an on-demand **Kernel tuning** dialog on the This machine card displaying curated `/proc/sys` parameters with category filters and NAS bottleneck advisories.
 - **Kernel sysctl tuning inspector API**: Added `GET /api/system/machine/sysctl` to inspect curated Linux `/proc/sys` VM, network, inotify, and kernel tuning parameters with NAS bottleneck advisories.
 - **Active host logins & SSH audit UI**: Added an on-demand **Host logins** dialog on the This machine card showing active sessions and recent accepted or failed SSH authentication attempts.

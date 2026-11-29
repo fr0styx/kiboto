@@ -554,6 +554,22 @@ async def run_network_dns(req: NetDiagTargetRequest) -> dict:
     }
 
 
+@router.get("/network/diagnostics/neighbors", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_network_routes_and_neighbors() -> dict:
+    """Returns kernel IPv4/IPv6 routing table (`ip -j route`) and ARP/NDP LAN neighbors (`ip -j neigh`)."""
+    from backend.services import net_neighbors
+
+    res = await asyncio.to_thread(net_neighbors.collect)
+    return {
+        "available": bool(res.get("available")),
+        "route_count": int(res.get("route_count", 0)),
+        "neighbor_count": int(res.get("neighbor_count", 0)),
+        "reachable_count": int(res.get("reachable_count", 0)),
+        "routes": list(res.get("routes") or []),
+        "neighbors": list(res.get("neighbors") or []),
+    }
+
+
 @router.get("/network/diagnostics/listening-ports", dependencies=[Depends(require_scope("system:config"))])
 async def get_network_listening_ports() -> dict:
     """Returns open listening TCP/UDP ports, bind addresses, exposure level, and owning processes."""

@@ -62439,6 +62439,40 @@
     ]
    }
   },
+  "/api/v1/network/diagnostics/neighbors": {
+   "get": {
+    "description": "Returns kernel IPv4/IPv6 routing table (`ip -j route`) and ARP/NDP LAN neighbors (`ip -j neigh`).",
+    "operationId": "get_network_routes_and_neighbors_api_v1_network_diagnostics_neighbors_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Network Routes And Neighbors Api V1 Network Diagnostics Neighbors Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Network Routes And Neighbors",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/diagnostics/ping": {
    "post": {
     "description": "Runs a bounded 1-5 packet ICMP ping probe against a validated hostname or IP.",
