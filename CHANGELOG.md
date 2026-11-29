@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Network diagnostics API**: Added `GET /api/network/diagnostics/interfaces` (per-NIC link speed, MTU, RX/TX traffic, error/drop counters) plus `POST /api/network/diagnostics/ping` and `/dns` across Companion and Kiboto OS.
 - **CPU power mode UI**: Added an on-demand **Power mode** dialog in **This machine** displaying live CPU clock/governor/EPP stats with Quiet/Balanced/Performance switching on Kiboto OS.
 - **CPU power mode & governor API**: Added `GET/PUT /api/system/machine/power-profile` to inspect CPU scaling driver/governor/EPP/frequency and switch between `powersave`, `balanced`, and `performance` on Kiboto OS (persisted via `systemd-tmpfiles`).
 - **Active NFS clients & exports UI**: Added an on-demand **NFS clients** dialog in Shared Folders on Kiboto OS showing connected NFSv4/v3 clients and applied kernel exports.

@@ -488,6 +488,64 @@ async def get_listening_ports():
     return {"ports": ports, "total": len(ports)}
 
 
+class NetDiagTargetRequest(BaseModel):
+    target: str = Field(min_length=1, max_length=253)
+    count: int = Field(default=3, ge=1, le=5)
+
+
+@router.get("/network/diagnostics/interfaces", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_network_interface_counters() -> dict:
+    """Returns per-NIC link state, speed, MTU, traffic totals, and error/drop counters."""
+    from backend.services import net_diagnostics
+
+    rows = await asyncio.to_thread(net_diagnostics.interface_counters)
+    return {"count": len(rows), "interfaces": rows}
+
+
+@router.post("/network/diagnostics/ping", dependencies=[Depends(require_scope("system:config"))])
+async def run_network_ping(req: NetDiagTargetRequest) -> dict:
+    """Runs a bounded 1-5 packet ICMP ping probe against a validated hostname or IP."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import net_diagnostics
+
+    try:
+        res = await asyncio.to_thread(net_diagnostics.ping_host, req.target, req.count)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[NetworkAPI] Ping diagnostic failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=503, detail="Ping tool is not available on this host.") from e
+    return {
+        "target": str(res["target"]),
+        "reachable": bool(res["reachable"]),
+        "transmitted": int(res["transmitted"]),
+        "received": int(res["received"]),
+        "loss_percent": float(res["loss_percent"]),
+        "min_ms": res["min_ms"],
+        "avg_ms": res["avg_ms"],
+        "max_ms": res["max_ms"],
+    }
+
+
+@router.post("/network/diagnostics/dns", dependencies=[Depends(require_scope("system:config"))])
+async def run_network_dns(req: NetDiagTargetRequest) -> dict:
+    """Resolves a hostname to IPv4/IPv6 addresses and measures DNS lookup latency."""
+    from backend.services import net_diagnostics
+
+    try:
+        res = await asyncio.to_thread(net_diagnostics.dns_lookup, req.target)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {
+        "target": str(res["target"]),
+        "resolved": bool(res["resolved"]),
+        "addresses": [str(a) for a in res["addresses"]],
+        "elapsed_ms": float(res["elapsed_ms"]),
+        "error": str(res.get("error") or ""),
+    }
+
+
 # Removed in SET-16 (decisions D3 and D5, and the old connect form the "Use from anywhere" card
 # replaced): for one release these answer 410 with what replaced them, so a script that still
 # calls them learns why instead of meeting a 404.

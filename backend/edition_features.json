@@ -56,6 +56,11 @@
    "linux": "no",
    "os": "check"
   },
+  "net_diagnostics": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "network": {
    "beside": "view",
    "linux": "view",

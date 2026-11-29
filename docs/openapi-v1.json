@@ -29131,6 +29131,28 @@
     "title": "NasNameUpdate",
     "type": "object"
    },
+   "NetDiagTargetRequest": {
+    "properties": {
+     "count": {
+      "default": 3,
+      "maximum": 5.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "type": "integer"
+     },
+     "target": {
+      "maxLength": 253,
+      "minLength": 1,
+      "title": "Target",
+      "type": "string"
+     }
+    },
+    "required": [
+     "target"
+    ],
+    "title": "NetDiagTargetRequest",
+    "type": "object"
+   },
    "NetbirdConnectRequest": {
     "properties": {
      "management_url": {
@@ -62261,6 +62283,132 @@
      }
     },
     "summary": "Update Ddns Now",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/diagnostics/dns": {
+   "post": {
+    "description": "Resolves a hostname to IPv4/IPv6 addresses and measures DNS lookup latency.",
+    "operationId": "run_network_dns_api_v1_network_diagnostics_dns_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NetDiagTargetRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Run Network Dns Api V1 Network Diagnostics Dns Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Run Network Dns",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/diagnostics/interfaces": {
+   "get": {
+    "description": "Returns per-NIC link state, speed, MTU, traffic totals, and error/drop counters.",
+    "operationId": "get_network_interface_counters_api_v1_network_diagnostics_interfaces_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Network Interface Counters Api V1 Network Diagnostics Interfaces Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Network Interface Counters",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/diagnostics/ping": {
+   "post": {
+    "description": "Runs a bounded 1-5 packet ICMP ping probe against a validated hostname or IP.",
+    "operationId": "run_network_ping_api_v1_network_diagnostics_ping_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NetDiagTargetRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Run Network Ping Api V1 Network Diagnostics Ping Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Run Network Ping",
     "tags": [
      "Network & Switching"
     ],

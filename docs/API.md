@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-867 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+870 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -496,6 +496,9 @@ request and response schemas.
 | `GET` | `/api/v1/network/ddns` | `system:view` | Get Ddns |
 | `PUT` | `/api/v1/network/ddns` | `system:config` | Put Ddns |
 | `POST` | `/api/v1/network/ddns/update` | `system:config` | Update Ddns Now |
+| `POST` | `/api/v1/network/diagnostics/dns` | `system:config` | Resolves a hostname to IPv4/IPv6 addresses and measures DNS lookup latency |
+| `GET` | `/api/v1/network/diagnostics/interfaces` | any of `system:view`, `system:config` | Returns per-NIC link state, speed, MTU, traffic totals, and error/drop counters |
+| `POST` | `/api/v1/network/diagnostics/ping` | `system:config` | Runs a bounded 1-5 packet ICMP ping probe against a validated hostname or IP |
 | `POST` | `/api/v1/network/docker/create` | `containers:manage` | Create a new Docker bridge or custom network |
 | `DELETE` | `/api/v1/network/docker/{net_id_or_name}` | `containers:manage` | Delete a custom Docker network |
 | `GET` | `/api/v1/network/exposure` | `system:view` | What reaches this NAS from outside, read from the live settings: off, private (Tailscale or NetBird) or public (what Funnel publishes), w… |
