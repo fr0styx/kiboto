@@ -10,7 +10,7 @@ import os
 import shutil
 from typing import Annotated, Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, Field
 
@@ -1743,3 +1743,30 @@ def set_zfs_dataset_quota(
         details={"pool": pool_id, "dataset": req.dataset, "quota_bytes": req.quota_bytes},
     )
     return res
+
+
+@router.get("/pools/{pool_id}/zfs-history", dependencies=[Depends(require_scope("storage:read"))])
+def get_zfs_pool_history(
+    pool_id: PoolId,
+    limit: int = Query(default=80, ge=1, le=200),
+) -> dict[str, Any]:
+    """Returns recent OpenZFS command history (`zpool history`) and kernel events (`zpool events`)."""
+    from backend.hardware.pal import zfs_history
+
+    try:
+        data = zfs_history.get_history(pool_id, limit=limit)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] Read ZFS history failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read ZFS pool history.") from e
+    return {
+        "pool_id": str(data["pool_id"]),
+        "command_count": int(data["command_count"]),
+        "commands": list(data["commands"]),
+        "event_count": int(data["event_count"]),
+        "error_event_count": int(data["error_event_count"]),
+        "events": list(data["events"]),
+    }

@@ -161,3 +161,9 @@ mounted shares, and open file locks. Administrators can disconnect a stuck or un
 client via `POST /api/samba/sessions/{pid}/disconnect` (`samba.disconnect_session`),
 which verifies the PID belongs to an active `smbd` session before running
 `smbcontrol <pid> shutdown`.
+
+## ZFS pool command history and kernel events
+
+For any OpenZFS pool, `GET /api/storage/pools/{id}/zfs-history` reads `zpool history <pool>`
+and `zpool events` on demand, returning recent pool operations newest-first alongside kernel
+events with checksum/I/O/vdev error highlighting.

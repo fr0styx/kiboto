@@ -89,6 +89,14 @@
      "note": "Lists every dataset in an OpenZFS pool with live data bytes, snapshot bytes, compression ratio, and current quota; on Kiboto OS and plain Linux sets or clears per-dataset quotas through the host door. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "zfs_history",
+     "name": "ZFS pool command history and kernel event log",
+     "beside": "view",
+     "linux": "yes",
+     "os": "check",
+     "note": "Shows the recent OpenZFS pool command audit trail (zpool history) and kernel event log (zpool events), flagging checksum, I/O, or vdev fault ereports. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "btrfs_maintenance",
      "name": "Btrfs space allocation, device I/O error stats, and filtered balance",
      "beside": "view",

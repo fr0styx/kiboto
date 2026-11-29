@@ -141,6 +141,11 @@
    "linux": "yes",
    "os": "check"
   },
+  "zfs_history": {
+   "beside": "view",
+   "linux": "yes",
+   "os": "check"
+  },
   "zfs_pool_properties": {
    "beside": "view",
    "linux": "yes",

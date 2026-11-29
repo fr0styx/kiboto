@@ -71399,6 +71399,69 @@
     ]
    }
   },
+  "/api/v1/storage/pools/{pool_id}/zfs-history": {
+   "get": {
+    "description": "Returns recent OpenZFS command history (`zpool history`) and kernel events (`zpool events`).",
+    "operationId": "get_zfs_pool_history_api_v1_storage_pools__pool_id__zfs_history_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 80,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zfs Pool History Api V1 Storage Pools  Pool Id  Zfs History Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Zfs Pool History",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
   "/api/v1/storage/pools/{pool_id}/zfs-properties": {
    "get": {
     "description": "Reads ZFS pool/root-dataset properties (autotrim, autoexpand, compression, atime, recordsize) and TRIM status.",

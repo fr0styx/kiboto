@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-860 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+861 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -898,6 +898,7 @@ request and response schemas.
 | `DELETE` | `/api/v1/storage/pools/{pool_id}/snapshots/{snapshot_name}` | `storage:admin` | Deletes a Btrfs subvolume snapshot |
 | `POST` | `/api/v1/storage/pools/{pool_id}/trim` | `storage:admin` | Starts or cancels an on-demand SSD TRIM sweep on a managed ZFS pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/unlock` | `storage:admin` | Unlocks an encrypted ZFS storage pool using its recovery key or saved TPM credential |
+| `GET` | `/api/v1/storage/pools/{pool_id}/zfs-history` | `storage:read` | Returns recent OpenZFS command history (`zpool history`) and kernel events (`zpool events`) |
 | `GET` | `/api/v1/storage/pools/{pool_id}/zfs-properties` | `storage:read` | Reads ZFS pool/root-dataset properties (autotrim, autoexpand, compression, atime, recordsize) and TRIM status |
 | `PUT` | `/api/v1/storage/pools/{pool_id}/zfs-properties` | `storage:admin` | Updates validated ZFS pool and root-dataset properties on a managed host |
 | `GET` | `/api/v1/storage/schedule` | `storage:read` | Retrieves current automated SMART self-test and storage scrub schedule |
