@@ -1491,6 +1491,14 @@ export async function fetchAndRenderNetworkShares(container) {
         openSmbSessionsDialog();
       };
     }
+    const btnNfsSessions = document.getElementById('btn-nfs-sessions');
+    if (btnNfsSessions) {
+      btnNfsSessions.hidden = !(canManageShares && nfsServed === true);
+      btnNfsSessions.onclick = async () => {
+        const { openNfsSessionsDialog } = await import('./nfs-sessions-dialog.js');
+        openNfsSessionsDialog();
+      };
+    }
 
     // Update platform badge in pane header
     const badge = document.getElementById('mgmt-shares-platform-badge');
