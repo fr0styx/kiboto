@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **NUMA & HugePages UI:** Added a lazy-loaded NUMA memory topology and HugePages/THP auditor dialog on the This machine card.
 - **NUMA & HugePages auditor API:** Added read-only `GET /api/system/machine/hugepages` inspecting Transparent HugePages policy, static HugePages allocation, and NUMA nodes.
 - **Hardware interrupts & IRQ balance UI:** Added a lazy-loaded hardware IRQ and CPU affinity balance dialog on the This machine card.
 - **Hardware IRQ & CPU balance API:** Added read-only `GET /api/system/machine/interrupts` surfacing top NVMe/NIC/HBA interrupt consumers and single-CPU IRQ hotspots.

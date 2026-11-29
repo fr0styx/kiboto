@@ -10366,4 +10366,18 @@ export default {
   "hirq.filter_placeholder": "IRQ oder Treiber suchen (nvme, igc, ahci, xhci)...",
   "hirq.no_matches": "Keine passenden Hardware-Interrupts gefunden.",
   "hirq.refresh": "Aktualisieren",
+
+  "hhpg.btn_label": "NUMA & HugePages",
+  "hhpg.card_hint": "Prüfen Sie Transparent HugePages, statische HugePages und NUMA-Speicherknoten.",
+  "hhpg.title": "NUMA-Topologie & HugePages",
+  "hhpg.intro": "Prüfen Sie Transparent-HugePages-Richtlinie, statische HugePages und NUMA-Speicher-/CPU-Knoten für VMs und Datenbanken.",
+  "hhpg.unavailable": "NUMA- & HugePages-Telemetrie ist in dieser Umgebung nicht verfügbar.",
+  "hhpg.thp_label": "Transparent HugePages:",
+  "hhpg.defrag": "Defrag",
+  "hhpg.static_line": "Statische HugePages: {used} belegt / {total} gesamt ({size} KiB je Seite)",
+  "hhpg.anon": "Anon-THP",
+  "hhpg.free": "{val} frei",
+  "hhpg.no_numa": "Einheitlicher Speicherbereich (keine NUMA-Knoten gemeldet).",
+  "hhpg.cpus": "CPUs",
+  "hhpg.refresh": "Aktualisieren",
 };

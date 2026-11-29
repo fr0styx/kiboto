@@ -10366,4 +10366,18 @@ export default {
   "hirq.filter_placeholder": "搜索 IRQ 编号或驱动（nvme、igc、ahci、xhci）...",
   "hirq.no_matches": "未找到匹配的硬件中断。",
   "hirq.refresh": "刷新",
+
+  "hhpg.btn_label": "NUMA 与大页内存",
+  "hhpg.card_hint": "查看透明大页（THP）策略、静态大页分配与 NUMA 内存节点拓扑。",
+  "hhpg.title": "NUMA 拓扑与大页内存",
+  "hhpg.intro": "查看透明大页策略、静态 HugePages 分配及 NUMA 节点内存分布，辅助虚拟机与数据库性能调优。",
+  "hhpg.unavailable": "当前环境不支持 NUMA 与大页内存遥测。",
+  "hhpg.thp_label": "透明大页（THP）：",
+  "hhpg.defrag": "整理策略",
+  "hhpg.static_line": "静态大页：已用 {used} / 共 {total}（每页 {size} KiB）",
+  "hhpg.anon": "匿名 THP",
+  "hhpg.free": "空闲 {val}",
+  "hhpg.no_numa": "单一统一内存域（未报告多 NUMA 节点）。",
+  "hhpg.cpus": "CPU",
+  "hhpg.refresh": "刷新",
 };

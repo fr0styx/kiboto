@@ -10366,4 +10366,18 @@ export default {
   "hirq.filter_placeholder": "Rechercher IRQ ou pilote (nvme, igc, ahci, xhci)...",
   "hirq.no_matches": "Aucune interruption matérielle correspondante trouvée.",
   "hirq.refresh": "Actualiser",
+
+  "hhpg.btn_label": "NUMA & HugePages",
+  "hhpg.card_hint": "Consultez la politique Transparent HugePages, les HugePages statiques et les nœuds NUMA.",
+  "hhpg.title": "Topologie NUMA et HugePages",
+  "hhpg.intro": "Consultez la politique Transparent HugePages, les HugePages statiques et les nœuds NUMA pour les VM et bases de données.",
+  "hhpg.unavailable": "La télémétrie NUMA et HugePages n'est pas disponible dans cet environnement.",
+  "hhpg.thp_label": "Transparent HugePages :",
+  "hhpg.defrag": "Défrag",
+  "hhpg.static_line": "HugePages statiques : {used} utilisées / {total} au total ({size} Kio)",
+  "hhpg.anon": "THP anonyme",
+  "hhpg.free": "{val} libre",
+  "hhpg.no_numa": "Domaine mémoire uniforme (aucun nœud NUMA signalé).",
+  "hhpg.cpus": "CPU",
+  "hhpg.refresh": "Actualiser",
 };
