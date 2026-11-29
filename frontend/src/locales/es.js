@@ -10322,4 +10322,18 @@ export default {
   "hacp.filter_placeholder": "Buscar dispositivo ACPI, estado o nodo PCI...",
   "hacp.no_matches": "No se encontraron dispositivos ACPI coincidentes.",
   "hacp.refresh": "Actualizar",
+
+  "brdm.btn_label": "RAID y LUKS",
+  "brdm.title": "RAID por software y Device-Mapper",
+  "brdm.intro": "Inspeccione matrices MDADM, progreso de reconstrucción y volúmenes LUKS, LVM o multipath activos sin despertar discos.",
+  "brdm.unavailable": "La telemetría de RAID por software y Device-Mapper no está disponible en este entorno.",
+  "brdm.summary_label": "Capas de almacenamiento:",
+  "brdm.summary_counts": "{md, plural, one {# matriz MD} other {# matrices MD}} · {dm, plural, one {# volumen DM/LUKS} other {# volúmenes DM/LUKS}}",
+  "brdm.st_healthy": "Saludable",
+  "brdm.st_degraded": "Degradado",
+  "brdm.no_md": "No se detectaron matrices MDADM de Linux.",
+  "brdm.no_dm": "No se encontraron volúmenes Device-Mapper / LUKS / LVM coincidentes.",
+  "brdm.filter_label": "Filtrar volúmenes mapper",
+  "brdm.filter_placeholder": "Buscar nombre o tipo (luks, lvm, multipath)...",
+  "brdm.refresh": "Actualizar",
 };

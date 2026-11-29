@@ -1808,6 +1808,13 @@ export function initManagement() {
       openBlockQueuesDialog();
     });
   }
+  const brdmBtn = document.getElementById('btn-block-raid-dm');
+  if (brdmBtn) {
+    brdmBtn.addEventListener('click', async () => {
+      const { openBlockRaidDmDialog } = await import('./block-raid-dm-dialog.js');
+      openBlockRaidDmDialog();
+    });
+  }
 
   // Replication refresh and create pipeline buttons
   const refreshReplBtn = document.getElementById('btn-refresh-replication');

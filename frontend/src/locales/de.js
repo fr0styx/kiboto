@@ -10322,4 +10322,18 @@ export default {
   "hacp.filter_placeholder": "ACPI-Gerät, Schlafmodus oder PCI-Knoten suchen...",
   "hacp.no_matches": "Keine passenden ACPI-Weckgeräte gefunden.",
   "hacp.refresh": "Aktualisieren",
+
+  "brdm.btn_label": "RAID & LUKS",
+  "brdm.title": "Software-RAID & Device-Mapper",
+  "brdm.intro": "Prüfen Sie Linux-MDADM-Software-RAID-Arrays, Wiederherstellungsfortschritt und aktive LUKS-, LVM- oder Multipath-Volumes ohne Laufwerke aufzuwecken.",
+  "brdm.unavailable": "Software-RAID- & Device-Mapper-Telemetrie ist in dieser Umgebung nicht verfügbar.",
+  "brdm.summary_label": "Zugeordnete Speicherebenen:",
+  "brdm.summary_counts": "{md, plural, one {# MD-Array} other {# MD-Arrays}} · {dm, plural, one {# DM/LUKS-Volume} other {# DM/LUKS-Volumes}}",
+  "brdm.st_healthy": "Intakt",
+  "brdm.st_degraded": "Herabgestuft",
+  "brdm.no_md": "Keine Linux-MDADM-Software-RAID-Arrays erkannt.",
+  "brdm.no_dm": "Keine passenden Device-Mapper-/LUKS-/LVM-Volumes gefunden.",
+  "brdm.filter_label": "Mapper-Volumes filtern",
+  "brdm.filter_placeholder": "Mapper-Name oder Typ suchen (luks, lvm, multipath)...",
+  "brdm.refresh": "Aktualisieren",
 };

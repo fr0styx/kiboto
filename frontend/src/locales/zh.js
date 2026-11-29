@@ -10322,4 +10322,18 @@ export default {
   "hacp.filter_placeholder": "搜索 ACPI 设备、休眠状态或 PCI 节点...",
   "hacp.no_matches": "未找到匹配的 ACPI 唤醒设备。",
   "hacp.refresh": "刷新",
+
+  "brdm.btn_label": "软 RAID 与 LUKS",
+  "brdm.title": "软件 RAID 与 Device-Mapper 卷",
+  "brdm.intro": "在不唤醒硬盘的情况下检查 Linux MDADM 软件 RAID 阵列、重建进度与活跃 LUKS/LVM/多路径映射卷。",
+  "brdm.unavailable": "当前环境不支持软件 RAID 与 Device-Mapper 遥测。",
+  "brdm.summary_label": "映射存储层：",
+  "brdm.summary_counts": "{md, plural, one {# 个 MD 阵列} other {# 个 MD 阵列}} · {dm, plural, one {# 个 DM/LUKS 卷} other {# 个 DM/LUKS 卷}}",
+  "brdm.st_healthy": "健康",
+  "brdm.st_degraded": "降级",
+  "brdm.no_md": "未检测到 Linux MDADM 软件 RAID 阵列。",
+  "brdm.no_dm": "未找到匹配的 Device-Mapper / LUKS / LVM 卷。",
+  "brdm.filter_label": "筛选映射卷",
+  "brdm.filter_placeholder": "搜索映射卷名称或类型（luks、lvm、multipath）...",
+  "brdm.refresh": "刷新",
 };

@@ -10322,4 +10322,18 @@ export default {
   "hacp.filter_placeholder": "Search ACPI device, sleep state, or PCI node...",
   "hacp.no_matches": "No matching ACPI wakeup devices found.",
   "hacp.refresh": "Refresh",
+
+  "brdm.btn_label": "RAID & LUKS",
+  "brdm.title": "Software RAID & Device-Mapper",
+  "brdm.intro": "Inspect Linux MDADM software RAID arrays, rebuild progress, and active LUKS, LVM, or multipath Device-Mapper layers without waking drives.",
+  "brdm.unavailable": "Software RAID & Device-Mapper telemetry is not available in this environment.",
+  "brdm.summary_label": "Mapped storage layers:",
+  "brdm.summary_counts": "{md, plural, one {# MD array} other {# MD arrays}} · {dm, plural, one {# DM/LUKS volume} other {# DM/LUKS volumes}}",
+  "brdm.st_healthy": "Healthy",
+  "brdm.st_degraded": "Degraded",
+  "brdm.no_md": "No Linux MDADM software RAID arrays detected.",
+  "brdm.no_dm": "No matching Device-Mapper / LUKS / LVM volumes found.",
+  "brdm.filter_label": "Filter mapper volumes",
+  "brdm.filter_placeholder": "Search mapper name or type (luks, lvm, multipath)...",
+  "brdm.refresh": "Refresh",
 };
