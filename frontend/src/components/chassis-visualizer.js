@@ -838,6 +838,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${auxVdevsButtonHtml(pool, isObserver)}
       ${zfsArcButtonHtml(pool)}
       ${zfsSettingsButtonHtml(pool)}
+      ${btrfsMaintButtonHtml(pool)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
       ${eraseButtonHtml(pool)}
@@ -935,6 +936,16 @@ function bindTopologyTreeEvents(tree, container) {
           auto_unlock: encBtn.dataset.autoUnlock === '1',
         },
         () => fetchAndRenderStorageTopology(container)
+      );
+      return;
+    }
+
+    const btrfsBtn = e.target.closest('.btn-pool-btrfs-maint');
+    if (btrfsBtn) {
+      e.stopPropagation();
+      const { openBtrfsMaintenanceDialog } = await import('./pool-btrfs-maintenance.js');
+      openBtrfsMaintenanceDialog(btrfsBtn.dataset.poolId, btrfsBtn.dataset.poolName, () =>
+        fetchAndRenderStorageTopology(container)
       );
       return;
     }
@@ -3907,6 +3918,13 @@ export function encryptionButtonHtml(pool, isObserver = false) {
 /** "Cache & spares": ZFS L2ARC, SLOG, and hot spare management on writable unlocked ZFS pools. */
 /** "ARC cache": live ZFS ARC/L2ARC telemetry (and RAM cap tuning on managed hosts). */
 /** "ZFS tuning": OpenZFS pool defaults & SSD TRIM dialog on unlocked ZFS pools. */
+/** "Btrfs health": chunk allocation, device error stats, and filtered balance dialog on Btrfs pools. */
+export function btrfsMaintButtonHtml(pool) {
+  if (!pool || pool.fs_type !== 'btrfs') return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  return `<button class="btn-pool-btrfs-maint btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('bm.btn_label', 'Btrfs health'))}</button>`;
+}
+
 export function zfsSettingsButtonHtml(pool) {
   if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);

@@ -6,7 +6,7 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 #### Changes
 
-Storage: Btrfs pools expose chunk space allocation (Data, Metadata, System, Unallocated), per-device I/O and corruption error counters, and safe background filtered or full balance with live progress and cancel via the host door and Storage API.
+Storage: Btrfs pools expose chunk space allocation (Data, Metadata, System, Unallocated), per-device I/O and corruption error counters, and safe background filtered or full balance with live progress and cancel in the Storage UI and API.
 
 Storage: OpenZFS pools expose tuning properties (autotrim, autoexpand, default compression, atime, and recordsize) and on-demand SSD TRIM status and controls in the Storage UI and API.
 
