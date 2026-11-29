@@ -114,7 +114,7 @@ def _open() -> Iterator[sqlite3.Connection]:
     """A session on history.db with the events table in place (made once per database file)."""
     from backend import db
 
-    with db.db_session() as conn:
+    with db.history_session() as conn:
         if _state["table_in"] != db.DB_PATH:
             db.create_events_table(conn)  # the table is defined with history.db's others (ARC-24)
             _state["table_in"] = db.DB_PATH

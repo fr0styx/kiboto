@@ -406,6 +406,36 @@ def _fan_control_block(
     }
 
 
+IDLE_FULL_POLL_SECS = 30.0
+_IDLE_POLL_STATE = {"last_full": 0.0}
+
+
+def _collect_ui_telemetry() -> tuple[dict[str, Any], bool, dict[str, Any], dict[str, Any]]:
+    """Gather dashboard-only telemetry, reusing cached values for 30 s when 0 clients and LCD inactive."""
+    hw_features = ChassisEngine.detect_hardware_features()
+    lcd_active = bool(hw_features.get("has_lcd")) and not getattr(Z_STATE, "lcd_blanked", False)
+    now_mono = time.monotonic()
+    prev = Z_STATE.cached_stats if isinstance(Z_STATE.cached_stats, dict) else {}
+    idle_reuse = (
+        broadcaster.get_subscriber_count() == 0
+        and not lcd_active
+        and bool(prev)
+        and (now_mono - _IDLE_POLL_STATE["last_full"]) < IDLE_FULL_POLL_SECS
+    )
+    if not idle_reuse:
+        _IDLE_POLL_STATE["last_full"] = now_mono
+    vals = {
+        "events": prev.get("events", []) if idle_reuse else events_snapshot(),
+        "docker": prev.get("docker", []) if idle_reuse else read_docker_containers(),
+        "cpu": get_cpu_telemetry(),
+        "dmi": prev.get("motherboard") if idle_reuse and prev.get("motherboard") else get_dmi_telemetry(),
+        "os": prev.get("system") if idle_reuse and prev.get("system") else get_os_telemetry(),
+        "gpu": dict(prev.get("gpu") or {}) if idle_reuse and prev.get("gpu") else get_gpu_telemetry(),
+        "npu": dict(prev.get("npu") or {}) if idle_reuse and prev.get("npu") else get_npu_telemetry(),
+    }
+    return hw_features, idle_reuse, prev, vals
+
+
 def _build_payload(
     active_pwm1,
     active_pwm2,
@@ -443,15 +473,10 @@ def _build_payload(
     disk_hold_rem = max(get_hold_remaining("pwm1", disk_hold_secs), get_hold_remaining("pwm2", disk_hold_secs))
     cpu_hold_rem = get_hold_remaining("pwm3", cpu_hold_secs)
 
-    events_list = events_snapshot()
-    docker_list = read_docker_containers()
-
-    hw_features = ChassisEngine.detect_hardware_features()
-    cpu_telemetry = get_cpu_telemetry()
-    dmi_telemetry = get_dmi_telemetry()
-    os_telemetry = get_os_telemetry()
-    gpu_telemetry = get_gpu_telemetry()
-    npu_telemetry = get_npu_telemetry()
+    hw_features, idle_reuse, prev, _ui = _collect_ui_telemetry()
+    events_list, docker_list = _ui["events"], _ui["docker"]
+    cpu_telemetry, dmi_telemetry, os_telemetry = _ui["cpu"], _ui["dmi"], _ui["os"]
+    gpu_telemetry, npu_telemetry = _ui["gpu"], _ui["npu"]
 
     ai_active = getattr(Z_STATE, "ai_active", False)
     ai_accel = getattr(Z_STATE, "ai_accelerator", "")
@@ -468,7 +493,7 @@ def _build_payload(
         "name": get_server_hostname(),
         "status": status,
         "ip": read_ip(),
-        "storage": read_storage(),
+        "storage": prev.get("storage") if idle_reuse and prev.get("storage") is not None else read_storage(),
         "cpu": _cpu_block(cpu_temp, cpu_telemetry),
         "system": os_telemetry,
         "motherboard": dmi_telemetry,
@@ -477,7 +502,9 @@ def _build_payload(
         "ai_active": ai_active,
         "ai_accelerator": ai_accel,
         "ai_model": ai_model,
-        "reindex_status": get_ai_reindex_status(),
+        "reindex_status": prev.get("reindex_status")
+        if idle_reuse and prev.get("reindex_status") is not None
+        else get_ai_reindex_status(),
         "mem": read_mem(),
         "fans": fans,
         "copy_state": {

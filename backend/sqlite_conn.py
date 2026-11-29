@@ -28,6 +28,9 @@ PROFILES: dict[str, dict[str, Any]] = {
 }
 
 
+_WAL_READY: set[tuple[str, int]] = set()
+
+
 def connect(name: str, path: str, *, readonly: bool = False, row_factory: bool = True, timeout: float = 15.0) -> Any:
     """A connection to database `name` at `path`, with that database's pragmas applied."""
     profile = PROFILES[name]
@@ -47,7 +50,18 @@ def connect(name: str, path: str, *, readonly: bool = False, row_factory: bool =
         conn.row_factory = module.Row
     try:
         if profile.get("wal") and not readonly:
-            conn.execute("PRAGMA journal_mode=WAL;")
+            abs_p = os.path.abspath(path)
+            try:
+                ino = os.stat(abs_p).st_ino
+            except OSError:
+                ino = 0
+            key = (abs_p, ino)
+            if ino == 0 or key not in _WAL_READY:
+                conn.execute("PRAGMA journal_mode=WAL;")
+                try:
+                    _WAL_READY.add((abs_p, os.stat(abs_p).st_ino))
+                except OSError:
+                    ino = 0
         for pragma in profile["pragmas"]:
             conn.execute(f"PRAGMA {pragma};")
     except Exception:

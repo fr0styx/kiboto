@@ -208,8 +208,20 @@ def _run_usb_disks() -> None:
         usb_copy.tick()
     except (OSError, ValueError, KeyError, LookupError, RuntimeError) as e:
         logger.warning("[Scheduler] USB disk check failed: %s", e)
-    on_its_own("two-way sync", _run_two_way_sync)
-    on_its_own("Frigate", _run_frigate)
+    try:
+        from backend.services import two_way_sync
+
+        if any(p.get("state") == "active" for p in two_way_sync.list_pairs()):
+            on_its_own("two-way sync", _run_two_way_sync)
+    except (OSError, ValueError, RuntimeError):
+        on_its_own("two-way sync", _run_two_way_sync)
+    try:
+        from backend.services import frigate_events
+
+        if frigate_events.settings().get("enabled"):
+            on_its_own("Frigate", _run_frigate)
+    except (OSError, ValueError, RuntimeError):
+        on_its_own("Frigate", _run_frigate)
 
 
 def _run_upload_sweep(now: float) -> None:
@@ -292,6 +304,46 @@ def until_next_look(now: float | None = None) -> float:
     return 60.5 - now % 60.0
 
 
+OPPORTUNISTIC_SMART_INTERVAL_SECS = 30 * 86400
+_OPP_SMART_CHECK = {"at": 0.0}
+
+
+def _opportunistic_short_smart(cfg: dict[str, Any], now: float) -> list[str]:
+    """Run a standby-safe short SMART test on already-awake drives that haven't been tested in 30 days.
+    Sleeping drives are never woken (skip_if_standby=True). Checked at most once per hour."""
+    if now - _OPP_SMART_CHECK["at"] < 3600:
+        return []
+    _OPP_SMART_CHECK["at"] = now
+    if read_unraid_status().get("parity_check_running"):
+        return []
+    per_disk = dict(cfg.get("last_short_by_disk") or {})
+    started: list[str] = []
+    for d in _discover_disks():
+        dev = str(d.get("dev") or "")
+        if not dev:
+            continue
+        if now - float(per_disk.get(dev) or 0.0) < OPPORTUNISTIC_SMART_INTERVAL_SECS:
+            continue
+        res = run_disk_smart_test(dev, "short", skip_if_standby=True)
+        if isinstance(res, dict) and res.get("status") in ("ok", "started"):
+            per_disk[dev] = now
+            started.append(dev)
+    if started:
+        cfg["last_short_by_disk"] = per_disk
+        save_smart_schedule(cfg)
+    return started
+
+
+def _maybe_run_weakness_feed(now: float) -> None:
+    try:
+        from backend.services import weakness_feed
+
+        if weakness_feed.due(now):
+            on_its_own("weakness feed", _run_weakness_feed, now)
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] weakness feed due check failed", exc_info=True)
+
+
 def _run_scheduled_tasks():
     logger.info("[Scheduler] System background scheduler started.")
     from backend.services.supervisor import beat
@@ -328,7 +380,7 @@ def _run_scheduled_tasks():
         _run_user_scripts(now)
         _run_tiering(now)
         _run_ha(now)
-        on_its_own("weakness feed", _run_weakness_feed, now)
+        _maybe_run_weakness_feed(now)
         cfg = get_smart_schedule()
 
         if not cfg.get("enabled", True):
@@ -373,6 +425,8 @@ def _run_scheduled_tasks():
                     f"Scheduled SMART short tests started for {len(disks)} disks (sleeping disks preserved: {skip_standby}).",
                     event_text("sched_short_asleep" if skip_standby else "sched_short", n=len(disks)),
                 )
+        elif short_interval != "disabled" and skip_standby:
+            _opportunistic_short_smart(cfg, now)
 
         # 2. Extended SMART Test evaluation
         ext_interval = cfg.get("extended_test_interval", "monthly")
@@ -422,6 +476,8 @@ def _run_scheduled_tasks():
                 logger.info(
                     f"[Scheduler] Skipping scheduled scrub: platform {adapter.get_platform_type().value} does not permit direct scrub."
                 )
+            elif adapter.get_platform_type().value == "kiboto_os":
+                logger.debug("[Scheduler] Skipping legacy default-pool scrub on Kiboto OS (handled per-pool)")
             elif not adapter.is_storage_busy():
                 logger.info("[Scheduler] Starting scheduled storage scrub")
                 cfg["last_scrub_run"] = now

@@ -326,68 +326,93 @@ def _devfreq_gpu_mhz() -> tuple[int, int]:
     return 0, 0
 
 
+_DRM_SYSFS_PATHS: dict[str, list[str]] | None = None
+_DRM_SYSFS_HOST: str | None = None
+
+
+def _resolve_drm_sysfs_paths() -> dict[str, list[str]]:
+    """Resolve DRM frequency & RC6 sysfs paths once per HOST_SYS instead of globbing every 2 s."""
+    global _DRM_SYSFS_PATHS, _DRM_SYSFS_HOST
+    if _DRM_SYSFS_PATHS is not None and _DRM_SYSFS_HOST == HOST_SYS:
+        return _DRM_SYSFS_PATHS
+
+    def _collect(patterns: list[str]) -> list[str]:
+        found: list[str] = []
+        for pattern in dict.fromkeys(patterns):
+            for match in glob.glob(pattern):
+                if match not in found:
+                    found.append(match)
+        return found
+
+    resolved = {
+        "act_freq": _collect(
+            [
+                os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rps_act_freq_mhz"),
+                os.path.join(HOST_SYS, "class/drm/card*/gt_act_freq_mhz"),
+                "/sys/class/drm/card*/gt/gt*/rps_act_freq_mhz",
+                "/sys/class/drm/card*/gt_act_freq_mhz",
+                "/host/sys/class/drm/card*/gt/gt*/rps_act_freq_mhz",
+                "/host/sys/class/drm/card*/gt_act_freq_mhz",
+            ]
+        ),
+        "max_freq": _collect(
+            [
+                os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rps_max_freq_mhz"),
+                os.path.join(HOST_SYS, "class/drm/card*/gt_max_freq_mhz"),
+                "/sys/class/drm/card*/gt/gt*/rps_max_freq_mhz",
+                "/sys/class/drm/card*/gt_max_freq_mhz",
+                "/host/sys/class/drm/card*/gt/gt*/rps_max_freq_mhz",
+                "/host/sys/class/drm/card*/gt_max_freq_mhz",
+            ]
+        ),
+        "rc6": _collect(
+            [
+                os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rc6_residency_ms"),
+                "/sys/class/drm/card*/gt/gt*/rc6_residency_ms",
+                "/host/sys/class/drm/card*/gt/gt*/rc6_residency_ms",
+                os.path.join(HOST_SYS, "class/drm/card*/power/rc6_residency_ms"),
+                "/sys/class/drm/card*/power/rc6_residency_ms",
+                "/host/sys/class/drm/card*/power/rc6_residency_ms",
+            ]
+        ),
+    }
+    _DRM_SYSFS_PATHS = resolved
+    _DRM_SYSFS_HOST = HOST_SYS
+    return resolved
+
+
 def _sample_gpu_dynamic() -> dict[str, Any]:
     """Computes real-time GPU engine utilization % and active frequency from DRM sysfs."""
     global _GPU_LAST_SAMPLE
     now = time.time()
     cur_freq = 0
     max_freq = 2200
+    drm_paths = _resolve_drm_sysfs_paths()
 
-    freq_patterns = [
-        os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rps_act_freq_mhz"),
-        os.path.join(HOST_SYS, "class/drm/card*/gt_act_freq_mhz"),
-        "/sys/class/drm/card*/gt/gt*/rps_act_freq_mhz",
-        "/sys/class/drm/card*/gt_act_freq_mhz",
-        "/host/sys/class/drm/card*/gt/gt*/rps_act_freq_mhz",
-        "/host/sys/class/drm/card*/gt_act_freq_mhz",
-    ]
-    for pattern in freq_patterns:
-        matches = glob.glob(pattern)
-        for m in matches:
-            try:
-                with open(m, encoding="utf-8", errors="replace") as f:
-                    val = int(f.read().strip())
-                    if val > cur_freq:
-                        cur_freq = val
-            except Exception:
-                ignored("backend.hardware.host_telemetry._sample_gpu_dynamic")
+    for m in drm_paths["act_freq"]:
+        try:
+            with open(m, encoding="utf-8", errors="replace") as f:
+                val = int(f.read().strip())
+                if val > cur_freq:
+                    cur_freq = val
+        except (OSError, ValueError):
+            ignored("backend.hardware.host_telemetry._sample_gpu_dynamic")
 
     if not cur_freq:  # an ARM GPU (a Mali on the D4) tells its clock through devfreq, in Hz (#71)
         cur_freq, devfreq_max = _devfreq_gpu_mhz()
         if devfreq_max:
             max_freq = devfreq_max
-    max_freq_patterns = [
-        os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rps_max_freq_mhz"),
-        os.path.join(HOST_SYS, "class/drm/card*/gt_max_freq_mhz"),
-        "/sys/class/drm/card*/gt/gt*/rps_max_freq_mhz",
-        "/sys/class/drm/card*/gt_max_freq_mhz",
-        "/host/sys/class/drm/card*/gt/gt*/rps_max_freq_mhz",
-        "/host/sys/class/drm/card*/gt_max_freq_mhz",
-    ]
-    for pattern in max_freq_patterns:
-        matches = glob.glob(pattern)
-        for m in matches:
-            try:
-                with open(m, encoding="utf-8", errors="replace") as f:
-                    val = int(f.read().strip())
-                    if val > max_freq:
-                        max_freq = val
-            except Exception:
-                ignored("backend.hardware.host_telemetry._sample_gpu_dynamic")
 
-    rc6_patterns = [
-        os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rc6_residency_ms"),
-        "/sys/class/drm/card*/gt/gt*/rc6_residency_ms",
-        "/host/sys/class/drm/card*/gt/gt*/rc6_residency_ms",
-        os.path.join(HOST_SYS, "class/drm/card*/power/rc6_residency_ms"),
-        "/sys/class/drm/card*/power/rc6_residency_ms",
-        "/host/sys/class/drm/card*/power/rc6_residency_ms",
-    ]
-    rc6_files = []
-    for pattern in rc6_patterns:
-        for m in glob.glob(pattern):
-            if m not in rc6_files:
-                rc6_files.append(m)
+    for m in drm_paths["max_freq"]:
+        try:
+            with open(m, encoding="utf-8", errors="replace") as f:
+                val = int(f.read().strip())
+                if val > max_freq:
+                    max_freq = val
+        except (OSError, ValueError):
+            ignored("backend.hardware.host_telemetry._sample_gpu_dynamic")
+
+    rc6_files = drm_paths["rc6"]
 
     rc6_by_path = _GPU_LAST_SAMPLE.get("rc6_by_path", {})
     last_ts = _GPU_LAST_SAMPLE.get("ts", 0.0)
