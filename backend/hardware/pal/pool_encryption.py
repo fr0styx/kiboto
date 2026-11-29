@@ -104,13 +104,27 @@ def zfs_encryption_status(pool_id: str, do: Run | None = None) -> tuple[bool, bo
     return encrypted, encrypted and kstat == "unavailable"
 
 
-def seal_key(pool_id: str, key: str, do: Run | None = None) -> str:
-    """Seals a pool's recovery key to this machine via systemd-creds; returns 'chip' or 'disk'."""
+def _pcr7_marker_path(pool_id: str) -> str:
+    return cred_path(pool_id) + ".pcr7"
+
+
+def has_pcr7_lock(pool_id: str) -> bool:
+    try:
+        return os.path.isfile(_pcr7_marker_path(pool_id))
+    except ValueError:
+        return False
+
+
+def seal_key(pool_id: str, key: str, do: Run | None = None, *, strict_pcr7: bool = False) -> str:
+    """Seals a pool's recovery key to this machine via systemd-creds; returns 'chip+pcr7', 'chip', or 'disk'."""
     do = do or machine_key.run
     target = cred_path(pool_id)
     os.makedirs(KEY_DIR, mode=0o700, exist_ok=True)
     chip = machine_key.has_chip(do)
-    how = ["--with-key=host+tpm2", "--tpm2-pcrs="] if chip else ["--with-key=host"]
+    if strict_pcr7 and not chip:
+        raise ValueError("Strict Secure Boot Lock (PCR 7) requires a hardware TPM 2.0 chip.")
+    pcr_arg = "--tpm2-pcrs=7" if strict_pcr7 else "--tpm2-pcrs="
+    how = ["--with-key=host+tpm2", pcr_arg] if chip else ["--with-key=host"]
     part = target + ".part"
     code, _, said = do(["systemd-creds", "encrypt", f"--name={cred_name(pool_id)}", *how, "-", part], feed=key)
     if code != 0 or not os.path.exists(part):
@@ -119,6 +133,14 @@ def seal_key(pool_id: str, key: str, do: Run | None = None) -> str:
         raise RuntimeError(f"The pool key could not be sealed to this machine: {said or 'systemd-creds failed'}")
     os.chmod(part, 0o600)
     os.replace(part, target)
+    marker = _pcr7_marker_path(pool_id)
+    if strict_pcr7:
+        with open(marker, "w", encoding="utf-8") as mf:
+            mf.write("7\n")
+        os.chmod(marker, 0o600)
+        return "chip+pcr7"
+    with contextlib.suppress(OSError):
+        os.remove(marker)
     return "chip" if chip else "disk"
 
 
@@ -144,6 +166,8 @@ def forget_key(pool_id: str) -> bool:
     if not os.path.lexists(target):
         return False
     with contextlib.suppress(OSError):
+        os.remove(_pcr7_marker_path(pool_id))
+    with contextlib.suppress(OSError):
         os.remove(target)
         return True
     return False
@@ -161,7 +185,11 @@ def move_key(old_id: str, new_id: str, do: Run | None = None) -> bool:
 
 def key_status_here(pool_id: str) -> dict[str, Any]:
     pool_rules.pool_id(pool_id)
-    return {"pool_id": pool_id, "auto_unlock": has_saved_key(pool_id)}
+    return {
+        "pool_id": pool_id,
+        "auto_unlock": has_saved_key(pool_id),
+        "strict_pcr7": has_pcr7_lock(pool_id),
+    }
 
 
 def unlock_pool_here(
@@ -253,6 +281,8 @@ def set_auto_unlock_here(
     enabled: bool,
     recovery_key: str = "",
     do: Run | None = None,
+    strict_pcr7: bool = False,
+    recovery_key_confirmed: bool = False,
 ) -> dict[str, Any]:
     """Turns TPM/machine auto-unlock on or off for an encrypted ZFS pool."""
     pool_rules.pool_id(pool_id)
@@ -262,14 +292,26 @@ def set_auto_unlock_here(
         raise ValueError(f"Pool {pool_id} is not encrypted.")
     if not enabled:
         forget_key(pool_id)
-        return {"pool_id": pool_id, "auto_unlock": False, "sealed_to": ""}
+        return {"pool_id": pool_id, "auto_unlock": False, "sealed_to": "", "strict_pcr7": False}
+    if strict_pcr7 and not recovery_key_confirmed:
+        raise ValueError(
+            "Confirm that you have backed up the recovery key offline before enabling Strict Secure Boot Lock (PCR 7)."
+        )
     if has_saved_key(pool_id) and not recovery_key.strip():
-        return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": ""}
+        if bool(strict_pcr7) == has_pcr7_lock(pool_id):
+            return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": "", "strict_pcr7": has_pcr7_lock(pool_id)}
+        key = unseal_key(pool_id, do=do)
+        sealed_to = seal_key(pool_id, key, do=do, strict_pcr7=bool(strict_pcr7))
+        return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to, "strict_pcr7": bool(strict_pcr7)}
     key = normalize_key(recovery_key)
     if locked:
-        return unlock_pool_here(pool_id, recovery_key=key, remember=True, use_saved=False, do=do)
-    sealed_to = seal_key(pool_id, key, do=do)
-    return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to}
+        res = unlock_pool_here(pool_id, recovery_key=key, remember=True, use_saved=False, do=do)
+        if strict_pcr7:
+            sealed_to = seal_key(pool_id, key, do=do, strict_pcr7=True)
+            res = {**res, "sealed_to": sealed_to, "strict_pcr7": True}
+        return res
+    sealed_to = seal_key(pool_id, key, do=do, strict_pcr7=bool(strict_pcr7))
+    return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to, "strict_pcr7": bool(strict_pcr7)}
 
 
 def unlock_at_boot(pool_id: str, do: Run | None = None) -> str:
@@ -332,11 +374,20 @@ def rotate_key(pool_id: str) -> dict[str, Any]:
     return door.via("storage.rotate_pool_key", rotate_key_here, pool_id=pool_id)
 
 
-def set_auto_unlock(pool_id: str, enabled: bool, recovery_key: str = "") -> dict[str, Any]:
+def set_auto_unlock(
+    pool_id: str,
+    enabled: bool,
+    recovery_key: str = "",
+    *,
+    strict_pcr7: bool = False,
+    recovery_key_confirmed: bool = False,
+) -> dict[str, Any]:
     return door.via(
         "storage.pool_auto_unlock",
         set_auto_unlock_here,
         pool_id=pool_id,
         enabled=bool(enabled),
         recovery_key=recovery_key,
+        strict_pcr7=bool(strict_pcr7),
+        recovery_key_confirmed=bool(recovery_key_confirmed),
     )

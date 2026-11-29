@@ -37602,6 +37602,16 @@
       "maxLength": 256,
       "title": "Recovery Key",
       "type": "string"
+     },
+     "recovery_key_confirmed": {
+      "default": false,
+      "title": "Recovery Key Confirmed",
+      "type": "boolean"
+     },
+     "strict_pcr7": {
+      "default": false,
+      "title": "Strict Pcr7",
+      "type": "boolean"
      }
     },
     "required": [

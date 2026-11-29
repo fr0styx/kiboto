@@ -1247,6 +1247,8 @@ class StoragePoolAutoUnlockRequest(BaseModel):
     enabled: bool
     recovery_key: str = Field(default="", max_length=256)
     current_password: str = Field(default="", max_length=256)
+    strict_pcr7: bool = False
+    recovery_key_confirmed: bool = False
 
 
 def _require_manageable_pool_adapter():
@@ -1341,6 +1343,14 @@ def set_storage_pool_auto_unlock(
     _require_manageable_pool_adapter()
     _check_admin_password(principal, req.current_password)
     try:
+        if req.strict_pcr7 or req.recovery_key_confirmed:
+            return pool_encryption.set_auto_unlock(
+                pool_id,
+                enabled=req.enabled,
+                recovery_key=req.recovery_key,
+                strict_pcr7=req.strict_pcr7,
+                recovery_key_confirmed=req.recovery_key_confirmed,
+            )
         return pool_encryption.set_auto_unlock(pool_id, enabled=req.enabled, recovery_key=req.recovery_key)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

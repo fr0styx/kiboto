@@ -58,7 +58,7 @@ def test_seal_unseal_move_and_forget_key(key_dir):
     rk = machine_key.new_recovery_key()
     assert pe.seal_key("vault", rk, do=do) == "chip"
     assert pe.has_saved_key("vault") is True
-    assert pe.key_status_here("vault") == {"pool_id": "vault", "auto_unlock": True}
+    assert pe.key_status_here("vault") == {"pool_id": "vault", "auto_unlock": True, "strict_pcr7": False}
     assert pe.unseal_key("vault", do=do) == rk
 
     assert pe.move_key("vault", "vault2", do=do) is True
