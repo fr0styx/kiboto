@@ -113,6 +113,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hwi.card_hint', 'Inspect attached PCIe cards, kernel drivers, IOMMU groups, and USB devices.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hwi-btn">${escapeHtml(t('hwi.btn_label', 'Hardware'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('rp.card_hint', 'Inspect kernel RAM cache, swap/ZRAM, and CPU/memory/I/O stall pressure.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-pressure-btn">${escapeHtml(t('rp.btn_label', 'Memory & PSI'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('htm.card_hint', 'Inspect scheduled systemd maintenance timers (scrubs, TRIM, updates).'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-timers-btn">${escapeHtml(t('htm.btn_label', 'Host timers'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hlg.card_hint', 'Monitor active terminal sessions and recent accepted or failed SSH logins.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-logins-btn">${escapeHtml(t('hlg.btn_label', 'SSH & logins'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -154,6 +155,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-timers-btn')?.addEventListener('click', async () => {
     const { openTimersDialog } = await import('./timers-dialog.js');
     openTimersDialog();
+  });
+  $('machine-logins-btn')?.addEventListener('click', async () => {
+    const { openLoginsDialog } = await import('./logins-dialog.js');
+    openLoginsDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');

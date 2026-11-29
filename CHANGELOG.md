@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Active host logins & SSH audit UI**: Added an on-demand **Host logins** dialog on the This machine card showing active sessions and recent accepted or failed SSH authentication attempts.
 - **Active host logins & SSH audit API**: Added `GET /api/system/machine/logins` reporting active TTY/SSH sessions and recent accepted or failed SSH authentication attempts via the host door.
 - **Disk partition & block topology UI**: Added an on-demand **Partitions** dialog in Storage displaying disks, partitions, filesystems, UUIDs, and mountpoints without waking sleeping drives.
 - **Disk partition & block topology API**: Added `GET /api/storage/disks/topology` returning the full block device, partition, filesystem, UUID, and mountpoint tree via `lsblk` without waking sleeping drives.
