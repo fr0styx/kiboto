@@ -542,6 +542,27 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/fd-limits", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_fd_limits(limit: int = Query(default=15, ge=5, le=50)) -> dict[str, Any]:
+    """Returns kernel open file descriptor totals (`fs/file-nr`) and top per-process FD holders."""
+    from backend.services import host_fd_limits
+
+    res = await asyncio.to_thread(host_fd_limits.collect, "/proc", limit)
+    return {
+        "available": bool(res.get("available")),
+        "allocated_fds": int(res.get("allocated_fds", 0)),
+        "max_fds": int(res.get("max_fds", 0)),
+        "usage_pct": float(res.get("usage_pct", 0.0)),
+        "threads_max": int(res.get("threads_max", 0)),
+        "status": str(res.get("status") or "ok"),
+        "hint": str(res.get("hint") or ""),
+        "top_holders": [
+            {"pid": int(h["pid"]), "name": str(h["name"]), "fd_count": int(h["fd_count"])}
+            for h in list(res.get("top_holders") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/boot-profile", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_boot_profile(limit: int = Query(default=30, ge=5, le=100)) -> dict[str, Any]:
     """Returns systemd boot timing stages and slowest startup units (`systemd-analyze`)."""

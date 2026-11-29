@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-893 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+894 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -952,6 +952,7 @@ request and response schemas.
 | `PUT` | `/api/v1/system/machine` | `system:config` | Turns SSH or setting the clock from the internet on or off |
 | `GET` | `/api/v1/system/machine/boot-profile` | any of `system:view`, `system:config` | Returns systemd boot timing stages and slowest startup units (`systemd-analyze`) |
 | `GET` | `/api/v1/system/machine/cron` | any of `system:view`, `system:config` | Returns system crontab entries (`/etc/crontab`, `/etc/cron.d/*`) and periodic cron scripts |
+| `GET` | `/api/v1/system/machine/fd-limits` | any of `system:view`, `system:config` | Returns kernel open file descriptor totals (`fs/file-nr`) and top per-process FD holders |
 | `GET` | `/api/v1/system/machine/hardware-inventory` | any of `system:view`, `system:config` | Returns attached PCIe and USB hardware devices with kernel driver and IOMMU group info |
 | `GET` | `/api/v1/system/machine/kernel-diagnostics` | `system:config` | Returns kernel/BIOS/UEFI metadata and recent dmesg hardware/kernel error entries |
 | `GET` | `/api/v1/system/machine/key` | `system:config` | Whether this machine keeps its data key sealed to itself, to what (its security chip or its system disk), whether it could open it, and w… |

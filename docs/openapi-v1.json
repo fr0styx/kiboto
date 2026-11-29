@@ -74621,6 +74621,57 @@
     ]
    }
   },
+  "/api/v1/system/machine/fd-limits": {
+   "get": {
+    "description": "Returns kernel open file descriptor totals (`fs/file-nr`) and top per-process FD holders.",
+    "operationId": "get_machine_fd_limits_api_v1_system_machine_fd_limits_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 15,
+       "maximum": 50,
+       "minimum": 5,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Fd Limits Api V1 System Machine Fd Limits Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Fd Limits",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/hardware-inventory": {
    "get": {
     "description": "Returns attached PCIe and USB hardware devices with kernel driver and IOMMU group info.",

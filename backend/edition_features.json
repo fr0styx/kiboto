@@ -61,6 +61,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_fd_limits": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_logins": {
    "beside": "no",
    "linux": "view",
