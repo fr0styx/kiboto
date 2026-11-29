@@ -10174,4 +10174,17 @@ export default {
   "neth.filter_placeholder": "Schnittstelle, Treiber oder PCI-Bus suchen...",
   "neth.empty": "Keine passenden Netzwerkschnittstellen gefunden.",
   "neth.refresh": "Aktualisieren",
+
+  "hfu.btn_label": "Fehlgeschlagene Units",
+  "hfu.card_hint": "Prüfen Sie fehlgeschlagene systemd-Units und Boot-Fehlermeldungen.",
+  "hfu.title": "Fehlgeschlagene Units & Boot-Fehler",
+  "hfu.intro": "Erkennen Sie fehlgeschlagene systemd-Dienste und Fehler im aktuellen Boot-Journal auf einen Blick.",
+  "hfu.unavailable": "Systemd-Fehlertelemetrie ist in dieser Host-Umgebung nicht verfügbar.",
+  "hfu.summary_label": "Fehlgeschlagene Units:",
+  "hfu.summary_counts": "{failed, plural, one {# fehlgeschlagene Unit} other {# fehlgeschlagene Units}} · {errs, plural, one {# Boot-Fehler} other {# Boot-Fehler}}",
+  "hfu.filter_label": "Filter",
+  "hfu.filter_placeholder": "Unit-Namen oder Beschreibung filtern...",
+  "hfu.none_failed": "Keine fehlgeschlagenen systemd-Units erkannt.",
+  "hfu.boot_errors_title": "Aktuelle Boot-Fehler (journalctl)",
+  "hfu.refresh": "Aktualisieren",
 };

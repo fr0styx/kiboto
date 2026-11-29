@@ -10174,4 +10174,17 @@ export default {
   "neth.filter_placeholder": "Rechercher interface, pilote ou bus PCI...",
   "neth.empty": "Aucune interface réseau correspondante trouvée.",
   "neth.refresh": "Actualiser",
+
+  "hfu.btn_label": "Unités en échec",
+  "hfu.card_hint": "Vérifiez les unités systemd en échec et les erreurs du journal de démarrage.",
+  "hfu.title": "Unités en échec et erreurs de démarrage",
+  "hfu.intro": "Repérez en un coup d'œil les services systemd en échec et les erreurs du journal du démarrage actuel.",
+  "hfu.unavailable": "La télémétrie des unités systemd en échec n'est pas disponible sur cet hôte.",
+  "hfu.summary_label": "Unités en échec :",
+  "hfu.summary_counts": "{failed, plural, one {# unité en échec} other {# unités en échec}} · {errs, plural, one {# erreur de démarrage} other {# erreurs de démarrage}}",
+  "hfu.filter_label": "Filtre",
+  "hfu.filter_placeholder": "Filtrer par nom d'unité ou description...",
+  "hfu.none_failed": "Aucune unité systemd en échec détectée.",
+  "hfu.boot_errors_title": "Erreurs de démarrage récentes (journalctl)",
+  "hfu.refresh": "Actualiser",
 };

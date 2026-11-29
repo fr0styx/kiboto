@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Failed units & boot errors UI:** Added a lazy-loaded failed systemd units and boot error journal dialog on the This machine card.
 - **Systemd failed units & boot error journal API:** Added read-only `GET /api/system/machine/failed-units` (via `kiboto-door` on Kiboto OS) listing failed systemd units and recent error-level boot journal lines.
 - **NIC offloads & rings UI:** Added a lazy-loaded NIC offloads, ring buffers, and driver firmware inspector dialog under Network settings.
 - **NIC hardware offloads, ring buffers & firmware API:** Added read-only `GET /api/network/diagnostics/ethtool` inspecting NIC driver firmware, TSO/GSO/GRO/checksum offloads, and RX/TX ring buffer sizes with sysfs fallback and tuning advisories.

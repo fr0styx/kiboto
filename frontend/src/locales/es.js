@@ -10174,4 +10174,17 @@ export default {
   "neth.filter_placeholder": "Buscar interfaz, controlador o bus PCI...",
   "neth.empty": "No se encontraron interfaces de red coincidentes.",
   "neth.refresh": "Actualizar",
+
+  "hfu.btn_label": "Unidades fallidas",
+  "hfu.card_hint": "Revise unidades de systemd fallidas y errores del registro de arranque.",
+  "hfu.title": "Unidades fallidas y errores de arranque",
+  "hfu.intro": "Detecte servicios de systemd fallidos y errores del registro del arranque actual en una sola vista.",
+  "hfu.unavailable": "La telemetría de unidades fallidas de systemd no está disponible en este entorno.",
+  "hfu.summary_label": "Unidades fallidas:",
+  "hfu.summary_counts": "{failed, plural, one {# unidad fallida} other {# unidades fallidas}} · {errs, plural, one {# error de arranque} other {# errores de arranque}}",
+  "hfu.filter_label": "Filtro",
+  "hfu.filter_placeholder": "Filtrar nombre o descripción de unidad...",
+  "hfu.none_failed": "No se detectaron unidades de systemd fallidas.",
+  "hfu.boot_errors_title": "Errores recientes de arranque (journalctl)",
+  "hfu.refresh": "Actualizar",
 };

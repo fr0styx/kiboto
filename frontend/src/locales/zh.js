@@ -10174,4 +10174,17 @@ export default {
   "neth.filter_placeholder": "搜索网卡名、驱动或 PCI 总线...",
   "neth.empty": "未找到匹配的网络接口。",
   "neth.refresh": "刷新",
+
+  "hfu.btn_label": "故障服务单元",
+  "hfu.card_hint": "查看启动失败的 systemd 服务单元与本次启动错误日志。",
+  "hfu.title": "故障服务单元与启动错误",
+  "hfu.intro": "一站式查看启动失败的 systemd 服务以及本次启动的错误级别日志。",
+  "hfu.unavailable": "当前主机环境不支持 systemd 故障单元遥测。",
+  "hfu.summary_label": "故障单元：",
+  "hfu.summary_counts": "{failed, plural, one {# 个故障单元} other {# 个故障单元}} · {errs, plural, one {# 条启动错误} other {# 条启动错误}}",
+  "hfu.filter_label": "筛选",
+  "hfu.filter_placeholder": "筛选服务单元名称或描述...",
+  "hfu.none_failed": "未检测到故障 systemd 服务单元。",
+  "hfu.boot_errors_title": "近期启动错误（journalctl）",
+  "hfu.refresh": "刷新",
 };

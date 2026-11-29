@@ -10174,4 +10174,17 @@ export default {
   "neth.filter_placeholder": "Search interface, driver, or PCI bus...",
   "neth.empty": "No matching network interfaces found.",
   "neth.refresh": "Refresh",
+
+  "hfu.btn_label": "Failed units",
+  "hfu.card_hint": "Check failed systemd units and error-level boot journal messages.",
+  "hfu.title": "Failed units & boot errors",
+  "hfu.intro": "Spot failed systemd services and error-level boot journal entries in one quick view.",
+  "hfu.unavailable": "Systemd failed-unit telemetry is not available in this host environment.",
+  "hfu.summary_label": "Failed units:",
+  "hfu.summary_counts": "{failed, plural, one {# failed unit} other {# failed units}} · {errs, plural, one {# boot error} other {# boot errors}}",
+  "hfu.filter_label": "Filter",
+  "hfu.filter_placeholder": "Filter failed unit name or description...",
+  "hfu.none_failed": "No failed systemd units detected.",
+  "hfu.boot_errors_title": "Recent boot errors (journalctl)",
+  "hfu.refresh": "Refresh",
 };
