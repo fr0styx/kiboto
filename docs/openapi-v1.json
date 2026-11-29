@@ -74706,6 +74706,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/hardware-security": {
+   "get": {
+    "description": "Returns TPM 2.0 presence, EFI Secure Boot state, kernel entropy, and CPU crypto offload flags.",
+    "operationId": "get_machine_hardware_security_api_v1_system_machine_hardware_security_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Hardware Security Api V1 System Machine Hardware Security Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Hardware Security",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/kernel-diagnostics": {
    "get": {
     "description": "Returns kernel/BIOS/UEFI metadata and recent dmesg hardware/kernel error entries.",

@@ -542,6 +542,25 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/hardware-security", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_hardware_security() -> dict[str, Any]:
+    """Returns TPM 2.0 presence, EFI Secure Boot state, kernel entropy, and CPU crypto offload flags."""
+    from backend.services import host_security_hw
+
+    res = await asyncio.to_thread(host_security_hw.collect)
+    return {
+        "tpm_present": bool(res.get("tpm_present")),
+        "tpm_version": str(res.get("tpm_version") or ""),
+        "tpm_devices": [str(d) for d in list(res.get("tpm_devices") or [])],
+        "secure_boot": str(res.get("secure_boot") or "efi_unknown"),
+        "entropy_bits": int(res.get("entropy_bits", 0)),
+        "entropy_pool_bits": int(res.get("entropy_pool_bits", 0)),
+        "hw_rng": str(res.get("hw_rng") or ""),
+        "aes_ni": bool(res.get("aes_ni")),
+        "crypto_flags": [str(f) for f in list(res.get("crypto_flags") or [])],
+    }
+
+
 @router.get("/system/machine/fd-limits", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_fd_limits(limit: int = Query(default=15, ge=5, le=50)) -> dict[str, Any]:
     """Returns kernel open file descriptor totals (`fs/file-nr`) and top per-process FD holders."""

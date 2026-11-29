@@ -86,6 +86,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_security_hw": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_services": {
    "beside": "host",
    "linux": "host",

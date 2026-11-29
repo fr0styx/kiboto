@@ -513,6 +513,14 @@
      "note": "Reads /proc/sys/fs/file-nr and per-process /proc/<pid>/fd counts without subprocesses to detect file descriptor leaks before services hit EMFILE. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_security_hw",
+     "name": "Hardware security posture (TPM 2.0, Secure Boot, AES-NI & entropy)",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads sysfs and /proc directly without subprocesses to verify TPM 2.0 readiness, EFI Secure Boot state, hardware RNG, kernel entropy pool, and CPU AES-NI/SHA hardware crypto offload. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",
