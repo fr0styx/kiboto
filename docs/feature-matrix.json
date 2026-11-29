@@ -449,6 +449,14 @@
      "note": "Reads curated Linux /proc/sys tuning parameters (swappiness, dirty ratios, TCP congestion control, socket buffers, inotify watch limits) and highlights common NAS bottlenecks. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_mounts",
+     "name": "Mounted filesystems, read-only health & inode capacity",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Inspects local mounted filesystems (/proc/mounts + statvfs) for disk space, inode exhaustion warnings, and unexpected read-only remounts without blocking on remote shares. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",

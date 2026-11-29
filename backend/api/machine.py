@@ -542,6 +542,38 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/mounts", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_mounts() -> dict[str, Any]:
+    """Returns mounted local filesystems with byte usage, inode utilization, and read-only mount alerts."""
+    from backend.services import host_mounts
+
+    res = await asyncio.to_thread(host_mounts.collect)
+    return {
+        "available": bool(res.get("available")),
+        "mount_count": int(res.get("mount_count", 0)),
+        "attention_count": int(res.get("attention_count", 0)),
+        "mounts": [
+            {
+                "device": str(m["device"]),
+                "mountpoint": str(m["mountpoint"]),
+                "fstype": str(m["fstype"]),
+                "read_only": bool(m["read_only"]),
+                "options": str(m["options"]),
+                "total_bytes": int(m["total_bytes"]),
+                "used_bytes": int(m["used_bytes"]),
+                "avail_bytes": int(m["avail_bytes"]),
+                "space_pct": float(m["space_pct"]),
+                "inodes_total": int(m["inodes_total"]),
+                "inodes_used": int(m["inodes_used"]),
+                "inode_pct": float(m["inode_pct"]) if m.get("inode_pct") is not None else None,
+                "status": str(m["status"]),
+                "hint": str(m.get("hint") or ""),
+            }
+            for m in list(res.get("mounts") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/sysctl", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_sysctl() -> dict[str, Any]:
     """Returns curated Linux kernel sysctl parameters (memory, network, inotify, kernel) with NAS advisories."""

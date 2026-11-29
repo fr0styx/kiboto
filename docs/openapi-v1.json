@@ -74792,6 +74792,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/mounts": {
+   "get": {
+    "description": "Returns mounted local filesystems with byte usage, inode utilization, and read-only mount alerts.",
+    "operationId": "get_machine_mounts_api_v1_system_machine_mounts_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Mounts Api V1 System Machine Mounts Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Mounts",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/ntp": {
    "get": {
     "description": "Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS.",
