@@ -235,6 +235,7 @@ if [ -n "${KB_OS_FROM:-}" ] && [ -z "${KB_OS_INSTALLER:-}" ]; then
   INSTALLER=$WORK/install-from.sh
   say "with the installer of $(docker run --rm --entrypoint python3 "$KB_OS_FROM" -c 'from backend import __version__; print(__version__)' 2>/dev/null || echo 'that release')"
 fi
+$SSH "systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service 2>/dev/null || true; for _i in \$(seq 1 45); do fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || break; sleep 2; done"
 $SSH "cat > /root/install.sh" < "$INSTALLER"
 rc=0
 $SSH "sh /root/install.sh --image '$FIRST' --unsigned > /root/install.log 2>&1" || rc=$?
