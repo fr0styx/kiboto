@@ -838,6 +838,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${auxVdevsButtonHtml(pool, isObserver)}
       ${zfsArcButtonHtml(pool)}
       ${zfsSettingsButtonHtml(pool)}
+      ${zfsDatasetsButtonHtml(pool)}
       ${btrfsMaintButtonHtml(pool)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
@@ -955,6 +956,16 @@ function bindTopologyTreeEvents(tree, container) {
       e.stopPropagation();
       const { openZfsSettingsDialog } = await import('./pool-zfs-settings.js');
       openZfsSettingsDialog(zfsSetBtn.dataset.poolId, zfsSetBtn.dataset.poolName, () =>
+        fetchAndRenderStorageTopology(container)
+      );
+      return;
+    }
+
+    const zfsDsBtn = e.target.closest('.btn-pool-zfs-datasets');
+    if (zfsDsBtn) {
+      e.stopPropagation();
+      const { openZfsDatasetsDialog } = await import('./pool-zfs-datasets.js');
+      openZfsDatasetsDialog(zfsDsBtn.dataset.poolId, zfsDsBtn.dataset.poolName, () =>
         fetchAndRenderStorageTopology(container)
       );
       return;
@@ -3929,6 +3940,13 @@ export function zfsSettingsButtonHtml(pool) {
   if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);
   return `<button class="btn-pool-zfs-settings btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zp.btn_label', 'ZFS tuning'))}</button>`;
+}
+
+/** "Datasets": ZFS dataset space breakdown (data vs. snapshots) and quota editor. */
+export function zfsDatasetsButtonHtml(pool) {
+  if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  return `<button class="btn-pool-zfs-datasets btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zds.btn_label', 'Datasets'))}</button>`;
 }
 
 export function zfsArcButtonHtml(pool) {
