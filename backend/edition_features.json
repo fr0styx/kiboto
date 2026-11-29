@@ -41,6 +41,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "kernel_diagnostics": {
+   "beside": "view",
+   "linux": "yes",
+   "os": "check"
+  },
   "light_bar": {
    "beside": "yes",
    "linux": "yes",

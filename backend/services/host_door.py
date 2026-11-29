@@ -55,6 +55,12 @@ def _host_service_restart(service_id: str) -> dict[str, Any]:
     return host_services.restart_service_here(service_id)
 
 
+def _host_kernel_diag(include_warnings: bool, limit: int) -> dict[str, Any]:
+    from backend.services import host_kernel_diag
+
+    return host_kernel_diag.collect_here(include_warnings=bool(include_warnings), limit=int(limit))
+
+
 def _host_power_profile_set(profile: str) -> dict[str, Any]:
     from backend.services import host_power_profile
 
@@ -745,6 +751,7 @@ OPERATIONS: dict[str, Operation] = {
     "host.service_logs": Operation(_host_service_logs, {"service_id": TEXT, "lines": NUMBER}, max_len=64),
     "host.restart_service": Operation(_host_service_restart, {"service_id": TEXT}, max_len=64),
     "host.set_power_profile": Operation(_host_power_profile_set, {"profile": TEXT}, max_len=32),
+    "host.kernel_diag": Operation(_host_kernel_diag, {"include_warnings": ON, "limit": NUMBER}, max_len=64),
     "host.set_ssh": Operation(_host("set_ssh"), {"on": ON}),
     "host.ssh_passwords": Operation(_host("set_ssh_passwords"), {"on": ON}),
     # the network's settings, each tried with the machine's own way back (hardware/net/managed.py,

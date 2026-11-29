@@ -428,3 +428,30 @@ async def put_machine_power_profile(
         details={"profile": res.get("profile", req.profile)},
     )
     return _power_profile_payload(res)
+
+
+@router.get("/system/machine/kernel-diagnostics", dependencies=[Depends(require_scope("system:config"))])
+async def get_machine_kernel_diagnostics(
+    include_warnings: bool = Query(default=False),
+    limit: int = Query(default=80, ge=1, le=200),
+) -> dict[str, Any]:
+    """Returns kernel/BIOS/UEFI metadata and recent dmesg hardware/kernel error entries."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_kernel_diag
+
+    try:
+        res = await asyncio.to_thread(host_kernel_diag.collect, include_warnings, limit)
+    except RuntimeError as e:
+        logger.error("[MachineAPI] Read kernel diagnostics failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read kernel diagnostics.") from e
+    return {
+        "dmesg_available": bool(res.get("dmesg_available")),
+        "dmesg_note": str(res.get("dmesg_note") or ""),
+        "include_warnings": bool(res.get("include_warnings")),
+        "entry_count": int(res.get("entry_count", 0)),
+        "storage_error_count": int(res.get("storage_error_count", 0)),
+        "memory_error_count": int(res.get("memory_error_count", 0)),
+        "entries": list(res.get("entries") or []),
+        "firmware": dict(res.get("firmware") or {}),
+    }
