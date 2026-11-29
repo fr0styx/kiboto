@@ -10398,4 +10398,10 @@ export default {
   "nbnd.vlan_tag": "VLAN {vid}",
   "nbnd.vlans_title": "802.1Q VLANs",
   "nbnd.refresh": "Refresh",
+
+  "machine.diag_group": "System diagnostics & kernel inspectors",
+  "machine.diag_perf": "Performance & memory",
+  "machine.diag_hw": "Hardware & power",
+  "machine.diag_boot": "Storage, boot & schedules",
+  "machine.diag_sec": "Kernel & security",
 };

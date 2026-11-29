@@ -10398,4 +10398,10 @@ export default {
   "nbnd.vlan_tag": "VLAN {vid}",
   "nbnd.vlans_title": "VLANs 802.1Q",
   "nbnd.refresh": "Actualizar",
+
+  "machine.diag_group": "Diagnóstico del sistema e inspectores del kernel",
+  "machine.diag_perf": "Rendimiento y memoria",
+  "machine.diag_hw": "Hardware y energía",
+  "machine.diag_boot": "Almacenamiento, arranque y tareas",
+  "machine.diag_sec": "Kernel y seguridad",
 };

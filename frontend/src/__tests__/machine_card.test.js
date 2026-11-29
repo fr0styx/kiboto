@@ -188,4 +188,14 @@ describe('This machine', () => {
     await flush();
     expect(el('machine-error').textContent).toBe('The machine did not take the change.');
   });
+
+  it('groups deep host diagnostic buttons inside a collapsed details section', async () => {
+    await renderMachineCard();
+    const details = mount().querySelector('#machine-diag-details');
+    expect(details).not.toBeNull();
+    expect(details.hasAttribute('open')).toBe(false);
+    expect(details.querySelectorAll('button[id^="machine-"]').length).toBe(23);
+    expect(mount().querySelector('#machine-services-btn')?.closest('#machine-diag-details')).toBeNull();
+    expect(mount().querySelector('#machine-power-btn')?.closest('#machine-diag-details')).toBeNull();
+  });
 });
