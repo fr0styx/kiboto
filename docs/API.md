@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-875 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+876 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -952,6 +952,7 @@ request and response schemas.
 | `PUT` | `/api/v1/system/machine/ntp` | `system:config` | Configures custom NTP time servers (or clears to system defaults) on Kiboto OS |
 | `GET` | `/api/v1/system/machine/power-profile` | any of `system:view`, `system:config` | Returns live CPU frequency scaling governor, EPP, clock speeds, and active power profile |
 | `PUT` | `/api/v1/system/machine/power-profile` | `system:config` | Switches CPU power profile (powersave, balanced, performance) on Kiboto OS and persists across reboots |
+| `GET` | `/api/v1/system/machine/pressure` | any of `system:view`, `system:config` | Returns Linux PSI (CPU/memory/I/O contention), detailed RAM breakdown, and swap/ZRAM usage |
 | `GET` | `/api/v1/system/machine/services` | `system:config` | Returns live systemd status of core NAS services on Kiboto OS |
 | `GET` | `/api/v1/system/machine/services/{service_id}/logs` | `system:config` | Returns recent journalctl log lines for an allowlisted core NAS service on Kiboto OS |
 | `POST` | `/api/v1/system/machine/services/{service_id}/restart` | `system:config` | Restarts a safe allowlisted core NAS service on Kiboto OS through the host door |

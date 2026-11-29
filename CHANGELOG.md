@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Memory, swap/ZRAM & PSI stall pressure API**: Added `GET /api/system/machine/pressure` returning Linux PSI CPU/memory/I/O stall metrics, kernel cache/slab/dirty breakdown, and active swap/ZRAM devices.
 - **PCIe & USB hardware inventory UI**: Added an on-demand **Hardware** dialog in **This machine** listing PCIe cards (with kernel drivers and IOMMU groups) and USB peripherals with live search.
 - **PCIe & USB hardware inventory API**: Added `GET /api/system/machine/hardware-inventory` listing attached PCIe devices (with kernel driver and IOMMU group) and USB peripherals across Companion and Kiboto OS.
 - **Kernel & hardware log UI**: Added an on-demand **Kernel log** dialog in **This machine** displaying BIOS/UEFI firmware info and subsystem-tagged `dmesg` hardware errors since boot.

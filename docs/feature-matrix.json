@@ -361,6 +361,14 @@
      "note": "Lists attached PCIe cards (GPUs, NVMe controllers, HBAs, NICs with kernel driver and IOMMU group) and USB peripherals (UPS, dongles, hubs) using lspci/lsusb with sysfs fallback."
     },
     {
+     "id": "resource_pressure",
+     "name": "Memory breakdown, swap/ZRAM, and Linux PSI stall pressure",
+     "beside": "yes",
+     "linux": "yes",
+     "os": "yes",
+     "note": "Reads Linux Pressure Stall Information (/proc/pressure for CPU, memory, and I/O contention), detailed RAM cache/slab/dirty breakdown, and active swap/ZRAM devices without waking drives."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",

@@ -469,3 +469,18 @@ async def get_machine_hardware_inventory() -> dict[str, Any]:
         "pci_devices": list(res.get("pci_devices") or []),
         "usb_devices": list(res.get("usb_devices") or []),
     }
+
+
+@router.get("/system/machine/pressure", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_resource_pressure() -> dict[str, Any]:
+    """Returns Linux PSI (CPU/memory/I/O contention), detailed RAM breakdown, and swap/ZRAM usage."""
+    from backend.services import resource_pressure
+
+    res = await asyncio.to_thread(resource_pressure.collect)
+    return {
+        "psi_supported": bool(res.get("psi_supported")),
+        "psi": dict(res.get("psi") or {}),
+        "memory": dict(res.get("memory") or {}),
+        "swap_count": int(res.get("swap_count", 0)),
+        "swaps": list(res.get("swaps") or []),
+    }

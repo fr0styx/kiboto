@@ -74595,6 +74595,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/pressure": {
+   "get": {
+    "description": "Returns Linux PSI (CPU/memory/I/O contention), detailed RAM breakdown, and swap/ZRAM usage.",
+    "operationId": "get_machine_resource_pressure_api_v1_system_machine_pressure_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Resource Pressure Api V1 System Machine Pressure Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Resource Pressure",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/services": {
    "get": {
     "description": "Returns live systemd status of core NAS services on Kiboto OS.",
