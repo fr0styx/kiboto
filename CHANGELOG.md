@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Loaded kernel modules & drivers UI**: Added an on-demand **Kernel drivers** dialog on the This machine card displaying loaded Linux modules by category with live filtering.
 - **Loaded kernel modules & drivers API**: Added `GET /api/system/machine/modules` reading `/proc/modules` to categorize loaded storage, filesystem, network, GPU, and virtualization drivers.
 - **NVMe health & wear endurance UI**: Added an on-demand **NVMe wear** dialog in Storage Disks Inventory showing NVMe endurance, spare capacity, media errors, lifetime writes, and PCIe link width.
 - **NVMe controller health & wear telemetry API**: Added `GET /api/storage/disks/nvme-health` reporting NVMe wear percentage, spare blocks, media errors, lifetime writes, and PCIe link speed/width without waking HDDs.

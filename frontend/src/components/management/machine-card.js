@@ -118,6 +118,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmnt.card_hint', 'Inspect local filesystem space, inode utilization, and read-only mounts.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-mounts-btn">${escapeHtml(t('hmnt.btn_label', 'Mounts & inodes'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hpr.card_hint', 'Inspect top processes by resident memory (RSS) or cumulative CPU time.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-processes-btn">${escapeHtml(t('hpr.btn_label', 'Processes'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hcr.card_hint', 'Audit scheduled tasks in /etc/crontab, /etc/cron.d, and periodic cron folders.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-cron-btn">${escapeHtml(t('hcr.btn_label', 'Cron jobs'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmod.card_hint', 'Inspect loaded Linux storage, filesystem, network, and GPU kernel modules.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-modules-btn">${escapeHtml(t('hmod.btn_label', 'Kernel drivers'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -179,6 +180,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-cron-btn')?.addEventListener('click', async () => {
     const { openCronDialog } = await import('./cron-dialog.js');
     openCronDialog();
+  });
+  $('machine-modules-btn')?.addEventListener('click', async () => {
+    const { openModulesDialog } = await import('./modules-dialog.js');
+    openModulesDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
