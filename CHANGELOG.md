@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Conntrack & SoftIRQ UI:** Added a lazy-loaded Netfilter conntrack and per-CPU SoftIRQ packet drop monitor dialog under Network settings.
 - **Netfilter conntrack & SoftIRQ API:** Added read-only `GET /api/network/diagnostics/softnet` monitoring per-CPU SoftIRQ packet drops, time squeezes, and conntrack utilization.
 - **Virtual memory & OOM UI:** Added a lazy-loaded virtual memory, OOM killer, and reclaim stall auditor dialog on the This machine card.
 - **Virtual memory & OOM auditor API:** Added read-only `GET /api/system/machine/vmstat` inspecting OOM kills, memory reclaim stalls, swap paging, and `/proc/sys/vm` tunables.
