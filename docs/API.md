@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-908 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+909 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -963,6 +963,7 @@ request and response schemas.
 | `GET` | `/api/v1/system/machine/fd-limits` | any of `system:view`, `system:config` | Returns kernel open file descriptor totals (`fs/file-nr`) and top per-process FD holders |
 | `GET` | `/api/v1/system/machine/hardware-inventory` | any of `system:view`, `system:config` | Returns attached PCIe and USB hardware devices with kernel driver and IOMMU group info |
 | `GET` | `/api/v1/system/machine/hardware-security` | any of `system:view`, `system:config` | Returns TPM 2.0 presence, EFI Secure Boot state, kernel entropy, and CPU crypto offload flags |
+| `GET` | `/api/v1/system/machine/hugepages` | any of `system:view`, `system:config` | Returns Transparent HugePages policy, static HugePages allocation, and NUMA topology |
 | `GET` | `/api/v1/system/machine/inotify` | any of `system:view`, `system:config` | Returns kernel inotify/AIO limits and top processes holding inotify watches |
 | `GET` | `/api/v1/system/machine/interrupts` | any of `system:view`, `system:config` | Returns top hardware IRQ interrupt sources and CPU affinity balance from `/proc/interrupts` |
 | `GET` | `/api/v1/system/machine/kernel-diagnostics` | `system:config` | Returns kernel/BIOS/UEFI metadata and recent dmesg hardware/kernel error entries |

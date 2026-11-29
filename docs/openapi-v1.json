@@ -75027,6 +75027,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/hugepages": {
+   "get": {
+    "description": "Returns Transparent HugePages policy, static HugePages allocation, and NUMA topology.",
+    "operationId": "get_machine_hugepages_api_v1_system_machine_hugepages_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Hugepages Api V1 System Machine Hugepages Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Hugepages",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/inotify": {
    "get": {
     "description": "Returns kernel inotify/AIO limits and top processes holding inotify watches.",

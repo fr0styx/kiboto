@@ -96,6 +96,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_hugepages": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_inotify": {
    "beside": "view",
    "linux": "view",

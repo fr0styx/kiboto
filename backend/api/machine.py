@@ -542,6 +542,35 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/hugepages", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_hugepages() -> dict[str, Any]:
+    """Returns Transparent HugePages policy, static HugePages allocation, and NUMA topology."""
+    from backend.services import host_hugepages
+
+    res = await asyncio.to_thread(host_hugepages.collect)
+    return {
+        "available": bool(res.get("available")),
+        "thp_enabled": str(res.get("thp_enabled") or ""),
+        "thp_defrag": str(res.get("thp_defrag") or ""),
+        "hugepages_total": int(res.get("hugepages_total", 0)),
+        "hugepages_free": int(res.get("hugepages_free", 0)),
+        "hugepages_rsvd": int(res.get("hugepages_rsvd", 0)),
+        "hugepage_size_kb": int(res.get("hugepage_size_kb", 0)),
+        "anon_hugepages_bytes": int(res.get("anon_hugepages_bytes", 0)),
+        "numa_node_count": int(res.get("numa_node_count", 0)),
+        "numa_nodes": [
+            {
+                "node": int(n["node"]),
+                "cpus": str(n["cpus"]),
+                "mem_total_bytes": int(n["mem_total_bytes"]),
+                "mem_free_bytes": int(n["mem_free_bytes"]),
+            }
+            for n in list(res.get("numa_nodes") or [])
+        ],
+        "hint": str(res.get("hint") or ""),
+    }
+
+
 @router.get("/system/machine/interrupts", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_interrupts(limit: int = Query(default=25, ge=5, le=60)) -> dict[str, Any]:
     """Returns top hardware IRQ interrupt sources and CPU affinity balance from `/proc/interrupts`."""

@@ -553,6 +553,14 @@
      "note": "Reads /proc/vmstat (OOM kills, direct reclaim stalls, compaction stalls, swap I/O) and /proc/sys/vm tuning parameters without subprocesses to diagnose memory pressure. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_hugepages",
+     "name": "NUMA topology & HugePages / THP auditor",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /proc/meminfo HugePages, sysfs Transparent HugePages policy, and NUMA node memory/CPU topology without subprocesses for VM and database tuning. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "host_sysctl",
      "name": "Kernel sysctl tuning inspector (VM, network buffers, inotify)",
      "beside": "view",
