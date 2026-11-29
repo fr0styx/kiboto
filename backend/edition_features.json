@@ -186,6 +186,11 @@
    "linux": "view",
    "os": "check"
   },
+  "net_softnet": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "network": {
    "beside": "view",
    "linux": "view",

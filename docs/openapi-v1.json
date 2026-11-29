@@ -62587,6 +62587,40 @@
     ]
    }
   },
+  "/api/v1/network/diagnostics/softnet": {
+   "get": {
+    "description": "Returns per-CPU SoftIRQ network drop stats and Netfilter conntrack table utilization.",
+    "operationId": "get_network_softnet_conntrack_api_v1_network_diagnostics_softnet_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Network Softnet Conntrack Api V1 Network Diagnostics Softnet Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Network Softnet Conntrack",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/docker/create": {
    "post": {
     "description": "Create a new Docker bridge or custom network.",

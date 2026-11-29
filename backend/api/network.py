@@ -554,6 +554,34 @@ async def run_network_dns(req: NetDiagTargetRequest) -> dict:
     }
 
 
+@router.get("/network/diagnostics/softnet", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_network_softnet_conntrack() -> dict:
+    """Returns per-CPU SoftIRQ network drop stats and Netfilter conntrack table utilization."""
+    from backend.services import net_softnet
+
+    res = await asyncio.to_thread(net_softnet.collect)
+    return {
+        "available": bool(res.get("available")),
+        "conntrack_count": int(res["conntrack_count"]) if res.get("conntrack_count") is not None else None,
+        "conntrack_max": int(res["conntrack_max"]) if res.get("conntrack_max") is not None else None,
+        "conntrack_pct": float(res["conntrack_pct"]) if res.get("conntrack_pct") is not None else None,
+        "total_dropped": int(res.get("total_dropped", 0)),
+        "total_time_squeeze": int(res.get("total_time_squeeze", 0)),
+        "cpu_count": int(res.get("cpu_count", 0)),
+        "cpus": [
+            {
+                "cpu": int(c["cpu"]),
+                "processed": int(c["processed"]),
+                "dropped": int(c["dropped"]),
+                "time_squeeze": int(c["time_squeeze"]),
+            }
+            for c in list(res.get("cpus") or [])
+        ],
+        "status": str(res.get("status") or "ok"),
+        "hint": str(res.get("hint") or ""),
+    }
+
+
 @router.get("/network/diagnostics/ethtool", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_network_ethtool_info() -> dict:
     """Returns read-only NIC driver firmware, offload flags (TSO/GSO/GRO), and RX/TX ring buffers."""
