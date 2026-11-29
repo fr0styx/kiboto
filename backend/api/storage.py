@@ -1602,6 +1602,48 @@ class BtrfsBalanceStartRequest(BaseModel):
     full: bool = False
 
 
+@router.get("/pools/{pool_id}/btrfs-subvolumes", dependencies=[Depends(require_scope("storage:read"))])
+def get_btrfs_subvolumes(pool_id: PoolId) -> dict[str, Any]:
+    """Returns Btrfs subvolumes, snapshots, read-only flags, and optional qgroup space usage."""
+    from backend.hardware.pal import btrfs_subvolumes
+
+    try:
+        data = btrfs_subvolumes.list_subvolumes(pool_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] Read Btrfs subvolumes failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read Btrfs subvolumes.") from e
+    return {
+        "pool_id": str(data["pool_id"]),
+        "mountpoint": str(data["mountpoint"]),
+        "total_count": int(data["total_count"]),
+        "subvolume_count": int(data["subvolume_count"]),
+        "snapshot_count": int(data["snapshot_count"]),
+        "readonly_count": int(data["readonly_count"]),
+        "quotas_enabled": bool(data["quotas_enabled"]),
+        "subvolumes": [
+            {
+                "id": int(item["id"]),
+                "gen": int(item["gen"]),
+                "parent_id": int(item["parent_id"]),
+                "top_level": int(item["top_level"]),
+                "path": str(item["path"]),
+                "uuid": str(item["uuid"]),
+                "parent_uuid": str(item["parent_uuid"]),
+                "received_uuid": str(item["received_uuid"]),
+                "is_snapshot": bool(item["is_snapshot"]),
+                "read_only": bool(item["read_only"]),
+                "referenced_bytes": int(item["referenced_bytes"]) if item.get("referenced_bytes") is not None else None,
+                "exclusive_bytes": int(item["exclusive_bytes"]) if item.get("exclusive_bytes") is not None else None,
+            }
+            for item in list(data["subvolumes"])
+        ],
+    }
+
+
 @router.get("/pools/{pool_id}/btrfs-maintenance", dependencies=[Depends(require_scope("storage:read"))])
 def get_btrfs_maintenance(pool_id: PoolId) -> dict[str, Any]:
     """Returns Btrfs space allocation breakdown, per-device I/O error counters, and balance progress."""

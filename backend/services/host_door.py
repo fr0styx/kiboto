@@ -666,6 +666,14 @@ def _btrfs_maint(name: str) -> Callable[..., Any]:
     return run
 
 
+def _btrfs_subvols(**kw: Any) -> Any:
+    """Read-only Btrfs subvolume and snapshot listing for a checked Btrfs pool id."""
+    from backend.hardware.pal import btrfs_subvolumes, pool_rules
+
+    pool_rules.pool_id(kw["pool_id"])
+    return btrfs_subvolumes.list_subvolumes_here(kw["pool_id"])
+
+
 def _zfs_props(name: str) -> Callable[..., Any]:
     """zfs_properties' own root operation for a checked ZFS pool name."""
 
@@ -871,6 +879,7 @@ OPERATIONS: dict[str, Operation] = {
         max_len=256,
     ),
     "storage.btrfs_status": Operation(_btrfs_maint("status_here"), {"pool_id": TEXT}, max_len=128),
+    "storage.btrfs_subvolumes": Operation(_btrfs_subvols, {"pool_id": TEXT}, max_len=128),
     "storage.btrfs_balance_start": Operation(
         _btrfs_maint("start_balance_here"),
         {"pool_id": TEXT, "dusage": NUMBER, "musage": NUMBER, "full": ON},

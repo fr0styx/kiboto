@@ -121,6 +121,14 @@
      "note": "Shows Btrfs data/metadata/unallocated chunk breakdown and per-device I/O & corruption counters; on Kiboto OS and plain Linux runs safe filtered or full background balances with live progress and cancel. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "btrfs_subvolumes",
+     "name": "Btrfs subvolumes, snapshot tree, and optional qgroup space explorer",
+     "beside": "view",
+     "linux": "yes",
+     "os": "check",
+     "note": "Lists every subvolume and snapshot in a mounted Btrfs pool with generation, parent link, read-only status, and qgroup space when enabled, through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "name": "Windows and Mac shares (SMB)",
      "beside": "view",
      "linux": "yes",
