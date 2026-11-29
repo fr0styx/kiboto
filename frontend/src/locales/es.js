@@ -10123,4 +10123,18 @@ export default {
   "nsock.st_last_ack": "LAST_ACK",
   "nsock.st_closing": "CLOSING",
   "nsock.refresh": "Actualizar",
+
+  "hfd.btn_label": "FDs abiertos",
+  "hfd.card_hint": "Supervise los descriptores de archivos del núcleo frente a fs.file-max.",
+  "hfd.title": "Descriptores de archivos abiertos y límites",
+  "hfd.intro": "Supervise los descriptores de archivos abiertos frente a fs.file-max e inspeccione los procesos con más identificadores.",
+  "hfd.unavailable": "La telemetría de descriptores de archivos (/proc/sys/fs/file-nr) no está disponible en este entorno.",
+  "hfd.summary_label": "Descriptores del núcleo:",
+  "hfd.summary_counts": "{alloc} asignados / {max} máx ({pct}%)",
+  "hfd.threads_max": "Límite de hilos del núcleo: {n}",
+  "hfd.fd_count": "{n, plural, one {# FD abierto} other {# FDs abiertos}}",
+  "hfd.filter_label": "Filtro",
+  "hfd.filter_placeholder": "Buscar nombre de proceso o PID...",
+  "hfd.no_matches": "No se encontraron procesos coincidentes con descriptores abiertos.",
+  "hfd.refresh": "Actualizar",
 };

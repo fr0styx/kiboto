@@ -10123,4 +10123,18 @@ export default {
   "nsock.st_last_ack": "LAST_ACK",
   "nsock.st_closing": "CLOSING",
   "nsock.refresh": "Actualiser",
+
+  "hfd.btn_label": "FDs ouverts",
+  "hfd.card_hint": "Surveillez les descripteurs de fichiers ouverts par rapport à fs.file-max.",
+  "hfd.title": "Descripteurs de fichiers ouverts et limites",
+  "hfd.intro": "Surveillez les descripteurs de fichiers système face à fs.file-max et consultez les principaux processus détenteurs.",
+  "hfd.unavailable": "La télémétrie des descripteurs (/proc/sys/fs/file-nr) n'est pas disponible dans cet environnement.",
+  "hfd.summary_label": "Descripteurs noyau :",
+  "hfd.summary_counts": "{alloc} alloués / {max} max ({pct}%)",
+  "hfd.threads_max": "Limite de threads noyau : {n}",
+  "hfd.fd_count": "{n, plural, one {# FD ouvert} other {# FDs ouverts}}",
+  "hfd.filter_label": "Filtre",
+  "hfd.filter_placeholder": "Rechercher un nom de processus ou un PID...",
+  "hfd.no_matches": "Aucun processus correspondant avec descripteurs ouverts trouvé.",
+  "hfd.refresh": "Actualiser",
 };

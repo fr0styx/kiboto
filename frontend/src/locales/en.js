@@ -10123,4 +10123,18 @@ export default {
   "nsock.st_last_ack": "LAST_ACK",
   "nsock.st_closing": "CLOSING",
   "nsock.refresh": "Refresh",
+
+  "hfd.btn_label": "Open FDs",
+  "hfd.card_hint": "Monitor kernel open file descriptors against fs.file-max and top FD holders.",
+  "hfd.title": "Open file descriptors & limits",
+  "hfd.intro": "Monitor system-wide open file descriptors against fs.file-max and inspect top processes holding file handles.",
+  "hfd.unavailable": "File descriptor telemetry (/proc/sys/fs/file-nr) is not available in this environment.",
+  "hfd.summary_label": "Kernel file descriptors:",
+  "hfd.summary_counts": "{alloc} allocated / {max} max ({pct}%)",
+  "hfd.threads_max": "Kernel threads limit: {n}",
+  "hfd.fd_count": "{n, plural, one {# open FD} other {# open FDs}}",
+  "hfd.filter_label": "Filter",
+  "hfd.filter_placeholder": "Search process name or PID...",
+  "hfd.no_matches": "No matching processes with open file descriptors found.",
+  "hfd.refresh": "Refresh",
 };

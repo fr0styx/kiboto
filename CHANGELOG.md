@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Open file descriptors & limits UI**: Added an on-demand **Open FDs** dialog on the This machine card showing kernel FD utilization and top per-process FD holders.
 - **Open file descriptors & kernel limits API**: Added `GET /api/system/machine/fd-limits` reading `/proc/sys/fs/file-nr` and top per-process open FD holders.
 - **TCP/UDP socket states UI**: Added an on-demand **Socket states** dialog in Network settings displaying kernel TCP state counts and connection leak advisories.
 - **TCP/UDP socket state summary API**: Added `GET /api/network/diagnostics/sockets` reading `/proc/net` directly to summarize TCP states and flag elevated `CLOSE_WAIT`/`TIME_WAIT` counts.

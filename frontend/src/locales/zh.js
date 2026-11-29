@@ -10123,4 +10123,18 @@ export default {
   "nsock.st_last_ack": "LAST_ACK",
   "nsock.st_closing": "CLOSING",
   "nsock.refresh": "刷新",
+
+  "hfd.btn_label": "文件句柄",
+  "hfd.card_hint": "监控系统已打开文件描述符与 fs.file-max 上限及高占用进程。",
+  "hfd.title": "已打开文件描述符与上限",
+  "hfd.intro": "对照 fs.file-max 监控全局已打开文件描述符数量，并查看占用最多句柄的进程。",
+  "hfd.unavailable": "当前环境不支持文件描述符遥测（/proc/sys/fs/file-nr）。",
+  "hfd.summary_label": "内核文件描述符：",
+  "hfd.summary_counts": "已分配 {alloc} / 上限 {max}（{pct}%）",
+  "hfd.threads_max": "内核线程上限：{n}",
+  "hfd.fd_count": "{n, plural, one {# 个打开 FD} other {# 个打开 FD}}",
+  "hfd.filter_label": "筛选",
+  "hfd.filter_placeholder": "搜索进程名或 PID...",
+  "hfd.no_matches": "未找到匹配的打开文件描述符进程。",
+  "hfd.refresh": "刷新",
 };

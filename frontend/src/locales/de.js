@@ -10123,4 +10123,18 @@ export default {
   "nsock.st_last_ack": "LAST_ACK",
   "nsock.st_closing": "CLOSING",
   "nsock.refresh": "Aktualisieren",
+
+  "hfd.btn_label": "Offene FDs",
+  "hfd.card_hint": "Überwachen Sie offene Kernel-Dateideskriptoren gegen fs.file-max und Top-Prozesse.",
+  "hfd.title": "Offene Dateideskriptoren & Limits",
+  "hfd.intro": "Überwachen Sie systemweite offene Dateideskriptoren im Vergleich zu fs.file-max und prüfen Sie Prozesse mit den meisten Handles.",
+  "hfd.unavailable": "Dateideskriptor-Telemetrie (/proc/sys/fs/file-nr) ist in dieser Umgebung nicht verfügbar.",
+  "hfd.summary_label": "Kernel-Dateideskriptoren:",
+  "hfd.summary_counts": "{alloc} belegt / {max} max ({pct}%)",
+  "hfd.threads_max": "Kernel-Thread-Limit: {n}",
+  "hfd.fd_count": "{n, plural, one {# offener FD} other {# offene FDs}}",
+  "hfd.filter_label": "Filter",
+  "hfd.filter_placeholder": "Prozessname oder PID durchsuchen...",
+  "hfd.no_matches": "Keine passenden Prozesse mit offenen Dateideskriptoren gefunden.",
+  "hfd.refresh": "Aktualisieren",
 };
