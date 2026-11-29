@@ -886,6 +886,84 @@ def _backup_notice(
     }
 
 
+def _resolve_backup_source_dir(pal: Any, pool_id: str, subvol: str, snap_result: Any) -> str:
+    """Resolve and validate the backup source directory, preferring an atomic read-only snapshot."""
+    source_dir = None
+    if snap_result and isinstance(snap_result, dict):
+        source_dir = snap_result.get("snapshot") or snap_result.get("snapshot_path") or snap_result.get("path")
+    if not source_dir or not os.path.exists(source_dir):
+        pool_path = pal.get_pool_path(pool_id)
+        source_dir = os.path.join(pool_path, "@shares", subvol) if subvol else pool_path
+        if not os.path.exists(source_dir):
+            source_dir = os.path.join(pool_path, subvol) if subvol else pool_path
+        from backend.fsutil import resolve_within
+
+        if resolve_within(source_dir, [pool_path]) is None:
+            raise ValueError("The backup source is outside the pool.")
+    if _source_is_empty(source_dir):
+        raise ValueError(
+            "The backup source is empty or not mounted (is the array started?). Nothing was changed at the destination."
+        )
+    return source_dir
+
+
+def _sync_backup_to_remote(
+    *,
+    job: dict[str, Any],
+    job_id: str,
+    pal: Any,
+    pool_id: str,
+    subvol: str,
+    snap_result: Any,
+    remote_name: str,
+    remote_path: str,
+    retention: int,
+    history_record: dict[str, Any],
+) -> str:
+    """Copy a validated backup source to a configured rclone remote with optional crypt overlay."""
+    source_dir = _resolve_backup_source_dir(pal, pool_id, subvol, snap_result)
+    dest_target = f"{remote_name}:{remote_path}"
+    rclone = get_rclone_engine()
+
+    if job.get("encrypted") and job.get("encryption_password"):
+        crypt_remote_name = f"crypt_{job_id[:8]}"
+        try:
+            rclone.create_crypt_remote(
+                name=crypt_remote_name,
+                base_remote_path=dest_target,
+                password=job_passphrase(job),
+            )
+        except Exception as crypt_err:
+            raise ValueError(
+                f"Encryption for this backup could not be set up ({crypt_err}). "
+                "Nothing was uploaded and the existing backup is unchanged."
+            ) from crypt_err
+        dest_target = f"{crypt_remote_name}:"
+        logger.info(f"[HYPER-BACKUP] Initialized client-side encrypted crypt overlay: {dest_target}")
+
+    versions = f"{_versions_of(dest_target)}/{time.strftime('%Y%m%d-%H%M%S')}"
+    sync_job = rclone.start_sync_job(
+        src=source_dir,
+        dst=dest_target,
+        action="copy",
+        extra_flags=_copy_flags(versions),
+    )
+    history_record["rclone_job_id"] = sync_job.get("id")
+    logger.info("[HYPER-BACKUP] Dispatched Rclone offsite sync to %s (Job: %s)", dest_target, sync_job.get("id"))
+    final = _wait_for_sync(rclone, str(sync_job.get("id")))
+    if final.get("status") != "success":
+        detail = str(final.get("error") or "the upload failed")
+        log_text = " ".join(str(e.get("message", "")) for e in final.get("transfer_log") or []).lower()
+        if "max" in log_text and "delete" in log_text:
+            detail = (
+                f"more than {MAX_DELETE_PER_RUN} files would have been deleted from the backup; "
+                "the run stopped to protect it. Check the source folder."
+            )
+        raise ValueError(f"Upload to {dest_target} did not finish: {detail}")
+    history_record["pruned_versions"] = _prune_versions(rclone, dest_target, retention)
+    return dest_target
+
+
 def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
     job_id = str(job.get("id"))
 
@@ -949,79 +1027,18 @@ def _execute_backup_job(job: dict[str, Any]) -> dict[str, Any]:
 
             # Step 2: Trigger Rclone offsite sync if configured
             if dest_type == "remote" and remote_name:
-                # Determine source path - prioritize read-only snapshot directory for atomic point-in-time consistency
-                source_dir = None
-                if snap_result and isinstance(snap_result, dict):
-                    # "snapshot" is the key the storage layer answers with; the two older names were
-                    # never sent, so the copy always read the live folder and not the snapshot
-                    source_dir = (
-                        snap_result.get("snapshot") or snap_result.get("snapshot_path") or snap_result.get("path")
-                    )
-                if not source_dir or not os.path.exists(source_dir):
-                    pool_path = pal.get_pool_path(pool_id)
-                    source_dir = os.path.join(pool_path, "@shares", subvol) if subvol else pool_path
-                    if not os.path.exists(source_dir):
-                        source_dir = os.path.join(pool_path, subvol) if subvol else pool_path
-                    from backend.fsutil import resolve_within
-
-                    if resolve_within(source_dir, [pool_path]) is None:
-                        raise ValueError("The backup source is outside the pool.")
-
-                # An empty or unmounted source would make the mirror delete the whole backup (REL-1)
-                if _source_is_empty(source_dir):
-                    raise ValueError(
-                        "The backup source is empty or not mounted (is the array started?). "
-                        "Nothing was changed at the destination."
-                    )
-
-                dest_target = f"{remote_name}:{remote_path}"
-                rclone = get_rclone_engine()
-
-                # Client-side rclone crypt encryption wrapper. If it can't be set up the run stops:
-                # falling back would mirror plaintext over the encrypted copy (SEC-5).
-                if job.get("encrypted") and job.get("encryption_password"):
-                    crypt_remote_name = f"crypt_{job_id[:8]}"
-                    try:
-                        rclone.create_crypt_remote(
-                            name=crypt_remote_name,
-                            base_remote_path=dest_target,
-                            password=job_passphrase(job),
-                        )
-                    except Exception as crypt_err:
-                        raise ValueError(
-                            f"Encryption for this backup could not be set up ({crypt_err}). "
-                            "Nothing was uploaded and the existing backup is unchanged."
-                        ) from crypt_err
-                    dest_target = f"{crypt_remote_name}:"
-                    logger.info(f"[HYPER-BACKUP] Initialized client-side encrypted crypt overlay: {dest_target}")
-
-                # copy, never sync: a file deleted (or encrypted away) at home is never deleted
-                # from the backup. Versions of changed files are what offsite backup (restic) is for.
-                # A file the copy would replace is moved to .kiboto-versions/<run> first, so a file
-                # encrypted at home never overwrites the good copy (REL-9)
-                versions = f"{_versions_of(dest_target)}/{time.strftime('%Y%m%d-%H%M%S')}"
-                sync_job = rclone.start_sync_job(
-                    src=source_dir,
-                    dst=dest_target,
-                    action="copy",
-                    extra_flags=_copy_flags(versions),
+                dest_target = _sync_backup_to_remote(
+                    job=job,
+                    job_id=job_id,
+                    pal=pal,
+                    pool_id=pool_id,
+                    subvol=subvol,
+                    snap_result=snap_result,
+                    remote_name=remote_name,
+                    remote_path=remote_path,
+                    retention=int(retention),
+                    history_record=history_record,
                 )
-                history_record["rclone_job_id"] = sync_job.get("id")
-                logger.info(
-                    "[HYPER-BACKUP] Dispatched Rclone offsite sync to %s (Job: %s)", dest_target, sync_job.get("id")
-                )
-                # The run succeeds only when the upload does (ARC-1)
-                final = _wait_for_sync(rclone, str(sync_job.get("id")))
-                if final.get("status") != "success":
-                    detail = str(final.get("error") or "the upload failed")
-                    log_text = " ".join(str(e.get("message", "")) for e in final.get("transfer_log") or []).lower()
-                    if "max" in log_text and "delete" in log_text:
-                        detail = (
-                            f"more than {MAX_DELETE_PER_RUN} files would have been deleted from the backup; "
-                            "the run stopped to protect it. Check the source folder."
-                        )
-                    raise ValueError(f"Upload to {dest_target} did not finish: {detail}")
-                history_record["pruned_versions"] = _prune_versions(rclone, dest_target, int(retention))
 
         # Mark job run success
         job["last_run_at"] = time.time()

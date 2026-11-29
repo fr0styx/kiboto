@@ -415,6 +415,63 @@ def _verify_live(
         )
 
 
+def _build_recreate_create_body(
+    *,
+    inspect_data: dict[str, Any],
+    config: dict[str, Any],
+    host_config: dict[str, Any],
+    env: list[str] | None,
+    binds: list[str] | None,
+    port_bindings: list[dict[str, Any]] | None,
+    network_mode: str | None,
+    restart_policy: str | None,
+    target_image: str,
+) -> dict[str, Any]:
+    """Assemble Docker /containers/create payload preserving ports, mounts, and custom networks."""
+    cloned_exposed_ports, cloned_port_bindings = _recreate_ports(config, host_config, port_bindings)
+    new_host_config = dict(host_config)
+    new_host_config["PortBindings"] = cloned_port_bindings
+
+    if binds is not None:
+        new_host_config["Binds"] = [b.strip() for b in binds if b and b.strip()]
+    if network_mode is not None and network_mode.strip():
+        new_host_config["NetworkMode"] = network_mode.strip()
+    if restart_policy is not None and restart_policy.strip():
+        pol = restart_policy.strip()
+        if pol in ("no", "always", "unless-stopped", "on-failure"):
+            new_host_config["RestartPolicy"] = {"Name": pol}
+
+    create_body = _recreate_payload(cloned_exposed_ports, config, env, new_host_config, target_image)
+    if new_host_config.get("NetworkMode", "") not in ("host", "none"):
+        networks = inspect_data.get("NetworkSettings", {}).get("Networks", {})
+        if networks:
+            create_body["NetworkingConfig"] = {"EndpointsConfig": networks}
+    return create_body
+
+
+def _rollback_recreate_container(
+    *, new_id: str | None, backup_id: str, backup_name: str, orig_name: str, exc: Exception
+) -> None:
+    """Delete a failed replacement container, restore the original name, and restart the backup."""
+    logger.error("[Container Recreate] Error occurred during recreation: %s. Initiating automatic rollback!", exc)
+    if new_id:
+        try:
+            logger.info("[Rollback] Removing failed container %s...", new_id[:12])
+            _docker_request("DELETE", f"/containers/{new_id}?v=false&force=true")
+        except Exception as e:
+            logger.warning(f"[Rollback] Failed to delete temporary container {new_id}: {e}")
+    try:
+        logger.info("[Rollback] Restoring container name '%s' -> '%s'...", backup_name, orig_name)
+        _docker_request("POST", f"/containers/{backup_id}/rename?name={orig_name}")
+    except Exception as e:
+        logger.warning(f"[Rollback] Failed to restore original container name: {e}")
+    try:
+        logger.info("[Rollback] Restarting original container '%s'...", orig_name)
+        _docker_request("POST", f"/containers/{backup_id}/start")
+    except Exception as e:
+        logger.error(f"[Rollback] Failed to restart original container: {e}")
+
+
 def recreate_container(
     cid: str,
     name: str | None = None,
@@ -468,33 +525,17 @@ def recreate_container(
         logger.info(f"[Container Recreate] Pulling image '{target_image}' before recreate...")
         pull_container_image(target_image, timeout=120.0)
 
-    cloned_exposed_ports, cloned_port_bindings = _recreate_ports(config, host_config, port_bindings)
-
-    # Step 4: Prepare new HostConfig
-    new_host_config = dict(host_config)
-    new_host_config["PortBindings"] = cloned_port_bindings
-
-    if binds is not None:
-        new_host_config["Binds"] = [b.strip() for b in binds if b and b.strip()]
-
-    if network_mode is not None and network_mode.strip():
-        new_host_config["NetworkMode"] = network_mode.strip()
-
-    if restart_policy is not None and restart_policy.strip():
-        valid_policies = ["no", "always", "unless-stopped", "on-failure"]
-        pol = restart_policy.strip()
-        if pol in valid_policies:
-            new_host_config["RestartPolicy"] = {"Name": pol}
-
-    create_body = _recreate_payload(cloned_exposed_ports, config, env, new_host_config, target_image)
-
-    # NetworkingConfig (EndpointsConfig for custom networks if not host/none)
-    net_mode = new_host_config.get("NetworkMode", "")
-    if net_mode not in ("host", "none"):
-        network_settings = inspect_data.get("NetworkSettings", {})
-        networks = network_settings.get("Networks", {})
-        if networks:
-            create_body["NetworkingConfig"] = {"EndpointsConfig": networks}
+    create_body = _build_recreate_create_body(
+        inspect_data=inspect_data,
+        config=config,
+        host_config=host_config,
+        env=env,
+        binds=binds,
+        port_bindings=port_bindings,
+        network_mode=network_mode,
+        restart_policy=restart_policy,
+        target_image=target_image,
+    )
 
     # Host access: what the container already had stays; anything new needs approval (SEC-2)
     added = recreate_elevation(host_config, create_body, config.get("Image", ""), target_image)
@@ -566,31 +607,9 @@ def recreate_container(
         }
 
     except Exception as exc:
-        # AUTOMATIC ROLLBACK PROCEDURE
-        logger.error("[Container Recreate] Error occurred during recreation: %s. Initiating automatic rollback!", exc)
-
-        # If new container was partially created, delete it
-        if new_id:
-            try:
-                logger.info("[Rollback] Removing failed container %s...", new_id[:12])
-                _docker_request("DELETE", f"/containers/{new_id}?v=false&force=true")
-            except Exception as e:
-                logger.warning(f"[Rollback] Failed to delete temporary container {new_id}: {e}")
-
-        # Restore original container name
-        try:
-            logger.info("[Rollback] Restoring container name '%s' -> '%s'...", backup_name, orig_name)
-            _docker_request("POST", f"/containers/{backup_id}/rename?name={orig_name}")
-        except Exception as e:
-            logger.warning(f"[Rollback] Failed to restore original container name: {e}")
-
-        # Restart original container
-        try:
-            logger.info("[Rollback] Restarting original container '%s'...", orig_name)
-            _docker_request("POST", f"/containers/{backup_id}/start")
-        except Exception as e:
-            logger.error(f"[Rollback] Failed to restart original container: {e}")
-
+        _rollback_recreate_container(
+            new_id=new_id, backup_id=backup_id, backup_name=backup_name, orig_name=orig_name, exc=exc
+        )
         raise RuntimeError(
             f"Container mutation aborted. Automatic rollback restored original state. Reason: {exc}"
         ) from exc

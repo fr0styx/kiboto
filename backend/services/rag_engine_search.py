@@ -268,6 +268,49 @@ def _lines(r: Any) -> dict[str, int]:
     return {"line_start": int(r["line_start"]), "line_end": int(r["line_end"]), "page": int(page or 0)}
 
 
+def _build_ask_citations(hits: list[dict[str, Any]], p_map: dict[int, sqlite3.Row]) -> list[dict[str, Any]]:
+    """Build normalized citation dicts from document hits and resolved parent chunk rows."""
+    raw_citations: list[dict[str, Any]] = []
+    for idx, hit in enumerate(hits, start=1):
+        breadcrumb = hit.get("breadcrumb") or hit.get("title") or hit["name"]
+        p_id = hit.get("parent_chunk_id")
+        p_row = p_map.get(int(p_id)) if p_id is not None else None
+        if p_row:
+            raw_excerpt = p_row["raw_chunk_text"] or p_row["chunk_text"] or ""
+            line_start = p_row["line_start"]
+            line_end = p_row["line_end"]
+        else:
+            raw_excerpt = hit.get("raw_chunk_text") or hit.get("excerpt") or hit.get("ocr_snippet") or ""
+            line_start = hit.get("line_start", 1)
+            line_end = hit.get("line_end", 1)
+
+        collapsed_excerpt = re.sub(r"\s+", " ", raw_excerpt).strip()
+        raw_citations.append(
+            {
+                "index": idx,
+                "citation_index": idx,
+                "file_id": hit["file_id"],
+                "path": hit["path"],
+                "file_path": hit["path"],
+                "name": hit["name"],
+                "file_name": hit["name"],
+                "doc_title": hit.get("doc_title") or hit.get("title") or hit.get("name") or "",
+                "doc_type": hit.get("doc_type", "generic"),
+                "source_modality": hit.get("source_modality", hit.get("modality", "document")),
+                "breadcrumb": breadcrumb,
+                "section_title": breadcrumb,
+                "excerpt": collapsed_excerpt[:320],
+                "full_parent_context": collapsed_excerpt,
+                "line_start": line_start,
+                "line_end": line_end,
+                "score": hit["score"],
+                "thumbnail_url": hit.get("thumbnail_url"),
+                "disk_state": hit.get("disk_state", "active"),
+            }
+        )
+    return raw_citations
+
+
 class RagSearchMixin:
     """Search, ask and thumbnails for RagSearchEngine (split out of rag_engine.py, ARCH-1)."""
 
@@ -1432,6 +1475,22 @@ class RagSearchMixin:
         results = sorted(per_file_best.values(), key=lambda x: x["score"], reverse=True)
         return results[:limit]
 
+    def _load_parent_chunk_map(self, hits: list[dict[str, Any]]) -> dict[int, sqlite3.Row]:
+        """Batch-fetch parent chunks referenced by top document search hits."""
+        p_ids = {int(hit["parent_chunk_id"]) for hit in hits if hit.get("parent_chunk_id") is not None}
+        if not p_ids:
+            return {}
+        conn_p = self._get_conn(readonly=True)
+        try:
+            p_placeholders = ",".join("?" for _ in p_ids)
+            p_rows = conn_p.execute(
+                f"SELECT chunk_id, heading_context, chunk_text, raw_chunk_text, line_start, line_end FROM document_chunks WHERE chunk_id IN ({p_placeholders})",
+                list(p_ids),
+            ).fetchall()
+            return {int(r["chunk_id"]): r for r in p_rows}
+        finally:
+            conn_p.close()
+
     def ask(
         self,
         query: str,
@@ -1466,59 +1525,8 @@ class RagSearchMixin:
         doc_hits = search_res.get("document_results", [])
         photo_hits = search_res.get("photo_results", [])
 
-        # Pre-load parent chunks for clean unfragmented generation context
-        p_ids = {int(hit["parent_chunk_id"]) for hit in doc_hits[:top_k] if hit.get("parent_chunk_id") is not None}
-        p_map: dict[int, sqlite3.Row] = {}
-        if p_ids:
-            conn_p = self._get_conn(readonly=True)
-            try:
-                p_placeholders = ",".join("?" for _ in p_ids)
-                p_rows = conn_p.execute(
-                    f"SELECT chunk_id, heading_context, chunk_text, raw_chunk_text, line_start, line_end FROM document_chunks WHERE chunk_id IN ({p_placeholders})",
-                    list(p_ids),
-                ).fetchall()
-                p_map = {int(r["chunk_id"]): r for r in p_rows}
-            finally:
-                conn_p.close()
-
-        raw_citations: list[dict[str, Any]] = []
-        for idx, hit in enumerate(doc_hits[:top_k], start=1):
-            breadcrumb = hit.get("breadcrumb") or hit.get("title") or hit["name"]
-            p_id = hit.get("parent_chunk_id")
-            p_row = p_map.get(int(p_id)) if p_id is not None else None
-            if p_row:
-                raw_excerpt = p_row["raw_chunk_text"] or p_row["chunk_text"] or ""
-                line_start = p_row["line_start"]
-                line_end = p_row["line_end"]
-            else:
-                raw_excerpt = hit.get("raw_chunk_text") or hit.get("excerpt") or hit.get("ocr_snippet") or ""
-                line_start = hit.get("line_start", 1)
-                line_end = hit.get("line_end", 1)
-
-            collapsed_excerpt = re.sub(r"\s+", " ", raw_excerpt).strip()
-            raw_citations.append(
-                {
-                    "index": idx,
-                    "citation_index": idx,
-                    "file_id": hit["file_id"],
-                    "path": hit["path"],
-                    "file_path": hit["path"],
-                    "name": hit["name"],
-                    "file_name": hit["name"],
-                    "doc_title": hit.get("doc_title") or hit.get("title") or hit.get("name") or "",
-                    "doc_type": hit.get("doc_type", "generic"),
-                    "source_modality": hit.get("source_modality", hit.get("modality", "document")),
-                    "breadcrumb": breadcrumb,
-                    "section_title": breadcrumb,
-                    "excerpt": collapsed_excerpt[:320],
-                    "full_parent_context": collapsed_excerpt,
-                    "line_start": line_start,
-                    "line_end": line_end,
-                    "score": hit["score"],
-                    "thumbnail_url": hit.get("thumbnail_url"),
-                    "disk_state": hit.get("disk_state", "active"),
-                }
-            )
+        p_map = self._load_parent_chunk_map(doc_hits[:top_k])
+        raw_citations = _build_ask_citations(doc_hits[:top_k], p_map)
 
         # Apply Primacy-Recency Alternating Inversion to preserve top context at prompt attention peaks
         # Best first: the prompt says the answer is usually in document 1, and trimming cuts from

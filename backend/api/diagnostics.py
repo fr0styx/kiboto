@@ -366,8 +366,95 @@ def _build_bundle_sync(payload_dict: dict[str, Any] | None = None) -> bytes:
     return zip_bytes
 
 
-def _build_summary_sync() -> dict[str, Any]:
-    uptime_sec = 0.0
+def _compile_summary_alerts(
+    *,
+    degraded_disks: list[str],
+    has_cpu_throttle: bool,
+    troubled_names: list[str],
+    port_conflicts: list[Any],
+    ups_permission_blocked: bool,
+) -> tuple[list[dict[str, str]], str]:
+    """Build diagnostic alert entries and overall executive health status."""
+    alerts: list[dict[str, str]] = []
+    if degraded_disks:
+        alerts.append(
+            {
+                "level": "critical",
+                "message": f"Degraded SMART health detected on drive(s): {', '.join(degraded_disks)}",
+            }
+        )
+    if has_cpu_throttle:
+        alerts.append({"level": "warning", "message": "CPU thermal throttling events detected in host dmesg"})
+    if troubled_names:
+        alerts.append({"level": "warning", "message": f"Containers requiring attention: {', '.join(troubled_names)}"})
+    if port_conflicts:
+        alerts.append(
+            {"level": "warning", "message": f"Host port conflicts detected across {len(port_conflicts)} port(s)"}
+        )
+    if ups_permission_blocked:
+        alerts.append(
+            {
+                "level": "warning",
+                "message": "UPS USB device detected but container lacks read/write permissions to /dev/hidraw*",
+            }
+        )
+    if any(a["level"] == "critical" for a in alerts):
+        return alerts, "CRITICAL"
+    return alerts, ("ATTENTION_REQUIRED" if alerts else "HEALTHY")
+
+
+def _format_summary_markdown(
+    *,
+    executive_status: str,
+    chassis: str,
+    uptime_sec: float,
+    has_cpu_throttle: bool,
+    pct: Any,
+    used_gb: Any,
+    total_gb: Any,
+    pools_count: int,
+    disks_count: int,
+    standby_count: int,
+    degraded_disks: list[str],
+    c_sum: dict[str, Any],
+    troubled_names: list[str],
+    vm_tel: dict[str, Any],
+    ups_mode: str,
+    ups_connected: bool,
+    ups_permission_blocked: bool,
+    port_conflicts: list[Any],
+) -> list[str]:
+    """Render concise Markdown lines for the diagnostics summary card."""
+    md_lines = [
+        "### Kiboto Support Diagnostics",
+        f"- **Health Status:** `{executive_status}`",
+        f"- **Toolkit Version:** `{__version__}`",
+        f"- **Host OS / Kernel:** `{platform.system()} {platform.release()} ({platform.machine()})`",
+        f"- **Chassis / Hardware:** `{chassis}`",
+        f"- **Uptime:** `{round(uptime_sec / 3600, 1)} hours`",
+        f"- **CPU / Cores:** `{os.cpu_count()} vCPUs`" + (" *(⚠️ Throttling Detected)*" if has_cpu_throttle else ""),
+        f"- **Memory Usage:** `{pct}%` (`{used_gb} GB` of `{total_gb} GB` RAM)",
+        f"- **Storage Topology:** `{pools_count} pools`, `{disks_count} drives` (`{standby_count} in standby`)"
+        + (f" — ⚠️ Degraded: `{', '.join(degraded_disks)}`" if degraded_disks else ""),
+        f"- **Docker Fleet:** `{c_sum.get('total', 0)} total` (`{c_sum.get('running', 0)} running`, `{c_sum.get('restarting', 0)} restarting`, `{c_sum.get('dead', 0)} dead`)"
+        + (f" — ⚠️ Needs Attention: `{', '.join(troubled_names)}`" if troubled_names else ""),
+        f"- **Virtual Machines:** `{vm_tel.get('total_vm_count', 0)} configured` (`{vm_tel.get('active_vm_count', 0)} running`)",
+    ]
+    _ign = ignored_snapshot(top=1)
+    if _ign["total"]:
+        md_lines.append(f"- **Ignored errors:** `{_ign['total']}` at {_ign['places']} place(s) since start")
+    if ups_mode != "disabled":
+        ups_status_str = "Connected (Online)" if ups_connected else "Standby / Offline"
+        if ups_permission_blocked:
+            ups_status_str += " — ⚠️ /dev/hidraw* Permission Blocked"
+        md_lines.append(f"- **UPS Protection:** `{ups_status_str}` ({ups_mode.upper()} mode)")
+    if port_conflicts:
+        md_lines.append(f"- **Port Conflicts:** `⚠️ {len(port_conflicts)} conflict(s) detected`")
+    return md_lines
+
+
+def _read_summary_uptime_and_ram() -> tuple[float, Any, Any, Any]:
+    """Read host uptime in seconds and normalized (used_gb, total_gb, pct) RAM metrics."""
     try:
         if os.path.exists("/proc/uptime"):
             with open("/proc/uptime") as f:
@@ -377,7 +464,7 @@ def _build_summary_sync() -> dict[str, Any]:
     except Exception:
         uptime_sec = round(time.time() - Z_STATE.boot_time, 1)
 
-    ram = {}
+    ram: dict[str, Any] = {}
     try:
         ram = read_mem()
     except Exception:
@@ -392,6 +479,11 @@ def _build_summary_sync() -> dict[str, Any]:
         total_gb = round(ram.get("total_bytes", 0) / (1024**3), 1)
     if used_gb is None:
         used_gb = round(ram.get("used_bytes", 0) / (1024**3), 1)
+    return uptime_sec, used_gb, total_gb, pct
+
+
+def _build_summary_sync() -> dict[str, Any]:
+    uptime_sec, used_gb, total_gb, pct = _read_summary_uptime_and_ram()
 
     chassis = get_chassis_friendly_name(detect_chassis_model())
 
@@ -460,77 +552,33 @@ def _build_summary_sync() -> dict[str, Any]:
     ups_connected = ups_tel.get("connected", False)
     ups_permission_blocked = ups_tel.get("direct_usb_access", {}).get("permission_blocked", False)
 
-    # Compile Alerts
-    alerts = []
-    if degraded_disks:
-        alerts.append(
-            {
-                "level": "critical",
-                "message": f"Degraded SMART health detected on drive(s): {', '.join(degraded_disks)}",
-            }
-        )
-    if has_cpu_throttle:
-        alerts.append(
-            {
-                "level": "warning",
-                "message": "CPU thermal throttling events detected in host dmesg",
-            }
-        )
-    if troubled_names:
-        alerts.append(
-            {
-                "level": "warning",
-                "message": f"Containers requiring attention: {', '.join(troubled_names)}",
-            }
-        )
-    if dock.get("port_conflicts"):
-        alerts.append(
-            {
-                "level": "warning",
-                "message": f"Host port conflicts detected across {len(dock['port_conflicts'])} port(s)",
-            }
-        )
-    if ups_permission_blocked:
-        alerts.append(
-            {
-                "level": "warning",
-                "message": "UPS USB device detected but container lacks read/write permissions to /dev/hidraw*",
-            }
-        )
-
-    if any(a["level"] == "critical" for a in alerts):
-        executive_status = "CRITICAL"
-    elif alerts:
-        executive_status = "ATTENTION_REQUIRED"
-    else:
-        executive_status = "HEALTHY"
-
-    # Generate Markdown
-    md_lines = [
-        "### Kiboto Support Diagnostics",
-        f"- **Health Status:** `{executive_status}`",
-        f"- **Toolkit Version:** `{__version__}`",
-        f"- **Host OS / Kernel:** `{platform.system()} {platform.release()} ({platform.machine()})`",
-        f"- **Chassis / Hardware:** `{chassis}`",
-        f"- **Uptime:** `{round(uptime_sec / 3600, 1)} hours`",
-        f"- **CPU / Cores:** `{os.cpu_count()} vCPUs`" + (" *(⚠️ Throttling Detected)*" if has_cpu_throttle else ""),
-        f"- **Memory Usage:** `{pct}%` (`{used_gb} GB` of `{total_gb} GB` RAM)",
-        f"- **Storage Topology:** `{len(pools)} pools`, `{len(disks)} drives` (`{standby_count} in standby`)"
-        + (f" — ⚠️ Degraded: `{', '.join(degraded_disks)}`" if degraded_disks else ""),
-        f"- **Docker Fleet:** `{c_sum.get('total', 0)} total` (`{c_sum.get('running', 0)} running`, `{c_sum.get('restarting', 0)} restarting`, `{c_sum.get('dead', 0)} dead`)"
-        + (f" — ⚠️ Needs Attention: `{', '.join(troubled_names)}`" if troubled_names else ""),
-        f"- **Virtual Machines:** `{vm_tel.get('total_vm_count', 0)} configured` (`{vm_tel.get('active_vm_count', 0)} running`)",
-    ]
-    _ign = ignored_snapshot(top=1)
-    if _ign["total"]:
-        md_lines.append(f"- **Ignored errors:** `{_ign['total']}` at {_ign['places']} place(s) since start")
-    if ups_mode != "disabled":
-        ups_status_str = "Connected (Online)" if ups_connected else "Standby / Offline"
-        if ups_permission_blocked:
-            ups_status_str += " — ⚠️ /dev/hidraw* Permission Blocked"
-        md_lines.append(f"- **UPS Protection:** `{ups_status_str}` ({ups_mode.upper()} mode)")
-    if dock.get("port_conflicts"):
-        md_lines.append(f"- **Port Conflicts:** `⚠️ {len(dock['port_conflicts'])} conflict(s) detected`")
+    alerts, executive_status = _compile_summary_alerts(
+        degraded_disks=degraded_disks,
+        has_cpu_throttle=has_cpu_throttle,
+        troubled_names=troubled_names,
+        port_conflicts=dock.get("port_conflicts") or [],
+        ups_permission_blocked=ups_permission_blocked,
+    )
+    md_lines = _format_summary_markdown(
+        executive_status=executive_status,
+        chassis=chassis,
+        uptime_sec=uptime_sec,
+        has_cpu_throttle=has_cpu_throttle,
+        pct=pct,
+        used_gb=used_gb,
+        total_gb=total_gb,
+        pools_count=len(pools),
+        disks_count=len(disks),
+        standby_count=standby_count,
+        degraded_disks=degraded_disks,
+        c_sum=c_sum,
+        troubled_names=troubled_names,
+        vm_tel=vm_tel,
+        ups_mode=ups_mode,
+        ups_connected=ups_connected,
+        ups_permission_blocked=ups_permission_blocked,
+        port_conflicts=dock.get("port_conflicts") or [],
+    )
 
     return {
         "toolkit_version": __version__,

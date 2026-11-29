@@ -53,6 +53,96 @@ def _flat_ini(path: str) -> dict[str, str]:
     return out
 
 
+def _parse_unraid_disk_member(sec_name: str, d: dict[str, Any]) -> tuple[PoolMember, str] | None:
+    """Parse one disks.ini section into (PoolMember, dtype), or None for absent slots."""
+    device = d.get("device", "").strip()
+    try:
+        size_kib = int(d.get("size", "0"))
+    except ValueError:
+        size_kib = 0
+    if not device and size_kib == 0:
+        return None
+
+    dtype = d.get("type", "Data").strip()
+    raw_temp = d.get("temp", "*")
+    spundown = d.get("spundown", "0") == "1"
+    status_str = d.get("status", "DISK_OK")
+    member = PoolMember(
+        name=sec_name,
+        device=device,
+        id=d.get("id", ""),
+        type=dtype,
+        role=dtype.lower(),
+        size_bytes=size_kib * 1024,
+        status="STANDBY" if spundown else ("OK" if status_str == "DISK_OK" else status_str),
+        rotational=d.get("rotational", "1") == "1",
+        spundown=spundown,
+        temp_c=int(raw_temp) if raw_temp.isdigit() else None,
+        num_reads=int(d.get("numReads", 0)) if str(d.get("numReads", 0)).isdigit() else 0,
+        num_writes=int(d.get("numWrites", 0)) if str(d.get("numWrites", 0)).isdigit() else 0,
+        num_errors=int(d.get("numErrors", 0)) if str(d.get("numErrors", 0)).isdigit() else 0,
+    )
+    return member, dtype
+
+
+def _build_unraid_aux_pools(
+    cache_pools: dict[str, list[PoolMember]],
+    cache_pool_meta: dict[str, dict[str, Any]],
+    boot_members: list[PoolMember],
+    boot_meta: dict[str, Any],
+) -> list[StoragePool]:
+    """Assemble StoragePool records for Unraid cache pools and boot flash media."""
+    out: list[StoragePool] = []
+    for pool_key, members in cache_pools.items():
+        meta = cache_pool_meta.get(pool_key, {})
+        tot = meta.get("fs_size", 0) * 1024
+        usd = meta.get("fs_used", 0) * 1024
+        fre = meta.get("fs_free", 0) * 1024
+        out.append(
+            StoragePool(
+                id=f"cache_{pool_key}",
+                name=f"{pool_key.upper()} (Cache Pool)",
+                pool_type="btrfs_raid" if "btrfs" in meta.get("fs_type", "") else "zfs_pool",
+                fs_type=meta.get("fs_type", "btrfs"),
+                fs_profile=meta.get("fs_profile", "raid1"),
+                status=meta.get("status", "HEALTHY"),
+                mountpoint=meta.get("mountpoint", f"/mnt/{pool_key}"),
+                total_bytes=tot,
+                used_bytes=usd,
+                free_bytes=fre,
+                used_pct=round(usd / tot * 100, 1) if tot > 0 else 0.0,
+                members=members,
+                parity_protected=meta.get("fs_profile") in ("raid1", "raid10", "raid5", "raid6", "mirror"),
+                autotrim=meta.get("autotrim", False),
+                compression=_cache_pool_compression(meta, pool_key),
+            )
+        )
+    if boot_members:
+        tot = boot_meta.get("fs_size", 0) * 1024
+        usd = boot_meta.get("fs_used", 0) * 1024
+        fre = boot_meta.get("fs_free", 0) * 1024
+        out.append(
+            StoragePool(
+                id="boot_pool",
+                name="Boot Pool (Unraid OS)",
+                pool_type="zfs_pool" if "zfs" in boot_meta.get("fs_type", "") else "single",
+                fs_type=boot_meta.get("fs_type", "zfs"),
+                fs_profile="single",
+                status=boot_meta.get("status", "HEALTHY"),
+                mountpoint=boot_meta.get("mountpoint", "/boot"),
+                total_bytes=tot,
+                used_bytes=usd,
+                free_bytes=fre,
+                used_pct=round(usd / tot * 100, 1) if tot > 0 else 0.0,
+                members=boot_members,
+                parity_protected=False,
+                autotrim=True,
+                compression="off",
+            )
+        )
+    return out
+
+
 class UnraidStorageAdapter(StoragePlatformAdapter):
     """
     Unraid OS Storage Platform Adapter.
@@ -138,45 +228,10 @@ class UnraidStorageAdapter(StoragePlatformAdapter):
         array_fs_types = set()
 
         for sec_name, d in disks_data.items():
-            device = d.get("device", "").strip()
-            size_raw = d.get("size", "0")
-            try:
-                size_kib = int(size_raw)
-            except ValueError:
-                size_kib = 0
-
-            # Skip not present disks
-            if not device and size_kib == 0:
+            parsed = _parse_unraid_disk_member(sec_name, d)
+            if parsed is None:
                 continue
-
-            size_bytes = size_kib * 1024
-            dtype = d.get("type", "Data").strip()
-            raw_temp = d.get("temp", "*")
-            temp_c = int(raw_temp) if raw_temp.isdigit() else None
-            spundown = d.get("spundown", "0") == "1"
-            status_str = d.get("status", "DISK_OK")
-            rotational = d.get("rotational", "1") == "1"
-            ident = d.get("id", "")
-
-            reads = int(d.get("numReads", 0)) if str(d.get("numReads", 0)).isdigit() else 0
-            writes = int(d.get("numWrites", 0)) if str(d.get("numWrites", 0)).isdigit() else 0
-            errors = int(d.get("numErrors", 0)) if str(d.get("numErrors", 0)).isdigit() else 0
-
-            member = PoolMember(
-                name=sec_name,
-                device=device,
-                id=ident,
-                type=dtype,
-                role=dtype.lower(),
-                size_bytes=size_bytes,
-                status="STANDBY" if spundown else ("OK" if status_str == "DISK_OK" else status_str),
-                rotational=rotational,
-                spundown=spundown,
-                temp_c=temp_c,
-                num_reads=reads,
-                num_writes=writes,
-                num_errors=errors,
-            )
+            member, dtype = parsed
 
             if dtype == "Parity":
                 has_parity = True
@@ -254,60 +309,7 @@ class UnraidStorageAdapter(StoragePlatformAdapter):
             )
         )
 
-        # 2. Cache Pools (e.g. ark)
-        for pool_key, members in cache_pools.items():
-            meta = cache_pool_meta.get(pool_key, {})
-            tot = meta.get("fs_size", 0) * 1024
-            usd = meta.get("fs_used", 0) * 1024
-            fre = meta.get("fs_free", 0) * 1024
-            pct = round(usd / tot * 100, 1) if tot > 0 else 0.0
-
-            pools.append(
-                StoragePool(
-                    id=f"cache_{pool_key}",
-                    name=f"{pool_key.upper()} (Cache Pool)",
-                    pool_type="btrfs_raid" if "btrfs" in meta.get("fs_type", "") else "zfs_pool",
-                    fs_type=meta.get("fs_type", "btrfs"),
-                    fs_profile=meta.get("fs_profile", "raid1"),
-                    status=meta.get("status", "HEALTHY"),
-                    mountpoint=meta.get("mountpoint", f"/mnt/{pool_key}"),
-                    total_bytes=tot,
-                    used_bytes=usd,
-                    free_bytes=fre,
-                    used_pct=pct,
-                    members=members,
-                    parity_protected=meta.get("fs_profile") in ("raid1", "raid10", "raid5", "raid6", "mirror"),
-                    autotrim=meta.get("autotrim", False),
-                    compression=_cache_pool_compression(meta, pool_key),
-                )
-            )
-
-        # 3. Boot / Flash
-        if boot_members:
-            tot = boot_meta.get("fs_size", 0) * 1024
-            usd = boot_meta.get("fs_used", 0) * 1024
-            fre = boot_meta.get("fs_free", 0) * 1024
-            pct = round(usd / tot * 100, 1) if tot > 0 else 0.0
-
-            pools.append(
-                StoragePool(
-                    id="boot_pool",
-                    name="Boot Pool (Unraid OS)",
-                    pool_type="zfs_pool" if "zfs" in boot_meta.get("fs_type", "") else "single",
-                    fs_type=boot_meta.get("fs_type", "zfs"),
-                    fs_profile="single",
-                    status=boot_meta.get("status", "HEALTHY"),
-                    mountpoint=boot_meta.get("mountpoint", "/boot"),
-                    total_bytes=tot,
-                    used_bytes=usd,
-                    free_bytes=fre,
-                    used_pct=pct,
-                    members=boot_members,
-                    parity_protected=False,
-                    autotrim=True,
-                    compression="off",
-                )
-            )
+        pools.extend(_build_unraid_aux_pools(cache_pools, cache_pool_meta, boot_members, boot_meta))
 
         return pools
 
