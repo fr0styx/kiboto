@@ -554,6 +554,39 @@ async def run_network_dns(req: NetDiagTargetRequest) -> dict:
     }
 
 
+@router.get("/network/diagnostics/ethtool", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_network_ethtool_info() -> dict:
+    """Returns read-only NIC driver firmware, offload flags (TSO/GSO/GRO), and RX/TX ring buffers."""
+    from backend.services import net_ethtool
+
+    res = await asyncio.to_thread(net_ethtool.collect)
+    return {
+        "available": bool(res.get("available")),
+        "ethtool_present": bool(res.get("ethtool_present")),
+        "interfaces": [
+            {
+                "name": str(i["name"]),
+                "operstate": str(i["operstate"]),
+                "speed_mbps": int(i["speed_mbps"]),
+                "mtu": int(i["mtu"]),
+                "driver": str(i["driver"]),
+                "driver_version": str(i["driver_version"]),
+                "firmware": str(i["firmware"]),
+                "bus_info": str(i["bus_info"]),
+                "offloads": {str(k): str(v) for k, v in dict(i.get("offloads") or {}).items()},
+                "rings": {
+                    "rx_max": int(i["rings"].get("rx_max", 0)),
+                    "tx_max": int(i["rings"].get("tx_max", 0)),
+                    "rx_current": int(i["rings"].get("rx_current", 0)),
+                    "tx_current": int(i["rings"].get("tx_current", 0)),
+                },
+                "hint": str(i.get("hint") or ""),
+            }
+            for i in list(res.get("interfaces") or [])
+        ],
+    }
+
+
 @router.get("/network/diagnostics/sockets", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_network_socket_summary() -> dict:
     """Returns kernel TCP/UDP socket state counts and connection health advisories from `/proc/net`."""

@@ -141,6 +141,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "net_ethtool": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "net_neighbors": {
    "beside": "view",
    "linux": "view",

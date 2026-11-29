@@ -62372,6 +62372,40 @@
     ]
    }
   },
+  "/api/v1/network/diagnostics/ethtool": {
+   "get": {
+    "description": "Returns read-only NIC driver firmware, offload flags (TSO/GSO/GRO), and RX/TX ring buffers.",
+    "operationId": "get_network_ethtool_info_api_v1_network_diagnostics_ethtool_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Network Ethtool Info Api V1 Network Diagnostics Ethtool Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Network Ethtool Info",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/network/diagnostics/interfaces": {
    "get": {
     "description": "Returns per-NIC link state, speed, MTU, traffic totals, and error/drop counters.",

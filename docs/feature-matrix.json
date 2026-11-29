@@ -356,6 +356,14 @@
      "note": "Reads /proc/net/tcp*, /proc/net/sockstat* directly without subprocesses to track ESTABLISHED, LISTEN, TIME_WAIT, CLOSE_WAIT, and UDP socket counts with connection leak advisories. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "net_ethtool",
+     "name": "NIC hardware offloads, ring buffers & driver firmware (ethtool)",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads NIC driver/firmware, hardware offload flags (TSO, GSO, GRO, RX/TX checksum), and RX/TX ring buffer sizing via ethtool with sysfs fallback to diagnose multi-gigabit NAS throughput bottlenecks. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "firewall",
      "name": "Firewall",
      "beside": "host",
