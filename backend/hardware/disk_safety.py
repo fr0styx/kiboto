@@ -32,9 +32,18 @@ def _sys_block(name: str) -> str:
     if not name or "/" in name or chr(92) in name or name in (".", ".."):
         return ""
     for base in (HOST_SYS, "/sys"):
-        root = os.path.realpath(os.path.join(base, "block"))
-        p = resolve_within(os.path.join(root, name), root)
-        if p and p.startswith(root.rstrip(os.sep) + os.sep) and os.path.isdir(p):
+        sys_root = os.path.realpath(base)
+        block_root = os.path.join(sys_root, "block")
+        try:
+            entries = os.listdir(block_root)
+        except OSError:
+            continue
+        matched = next((e for e in entries if e == name), "")
+        if not matched:
+            continue
+        # Linux /sys/block/<dev> entries are symlinks into /sys/devices/.../block/<dev>.
+        p = resolve_within(os.path.join(block_root, matched), sys_root)
+        if p and p.startswith(sys_root.rstrip(os.sep) + os.sep) and os.path.isdir(p):
             return p
     return ""
 

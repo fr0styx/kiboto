@@ -126,3 +126,18 @@ def test_failed_format_is_an_error_not_provisioned(monkeypatch, tmp_path):
         adapter.create_pool(
             name="p1", fs_type="ext4", profile="single", disks=["/dev/zza"], mountpoint=str(tmp_path / "p1")
         )
+
+
+def test_sys_block_follows_linux_sysfs_symlink_and_blocks_escape(host):
+    real_dev = host / "sys" / "devices" / "virtual" / "block" / "zzloop"
+    (real_dev / "holders").mkdir(parents=True)
+    (host / "sys" / "block" / "zzloop").symlink_to("../devices/virtual/block/zzloop")
+
+    outside = host / "outside"
+    outside.mkdir()
+    (host / "sys" / "block" / "zzesc").symlink_to(outside)
+
+    assert disk_safety._sys_block("zzloop") == str(real_dev.resolve())
+    assert disk_safety.check_disks(["/dev/zzloop"]) == []
+    assert disk_safety._sys_block("zzesc") == ""
+    assert disk_safety._sys_block("../etc") == ""
