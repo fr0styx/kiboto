@@ -42404,6 +42404,25 @@
     "title": "ZfsAuxRemoveRequest",
     "type": "object"
    },
+   "ZfsDatasetQuotaRequest": {
+    "properties": {
+     "dataset": {
+      "title": "Dataset",
+      "type": "string"
+     },
+     "quota_bytes": {
+      "minimum": 0.0,
+      "title": "Quota Bytes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "dataset",
+     "quota_bytes"
+    ],
+    "title": "ZfsDatasetQuotaRequest",
+    "type": "object"
+   },
    "ZfsPropertiesUpdateRequest": {
     "properties": {
      "atime": {
@@ -70242,6 +70261,118 @@
     ],
     "x-required-scopes": [
      "storage:read"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/datasets": {
+   "get": {
+    "description": "Lists ZFS datasets in a pool with data vs. snapshot usage, compression ratio, and quotas.",
+    "operationId": "get_zfs_datasets_api_v1_storage_pools__pool_id__datasets_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zfs Datasets Api V1 Storage Pools  Pool Id  Datasets Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Zfs Datasets",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/datasets/quota": {
+   "put": {
+    "description": "Sets or clears (0 = unlimited) a ZFS dataset quota on a managed pool.",
+    "operationId": "set_zfs_dataset_quota_api_v1_storage_pools__pool_id__datasets_quota_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ZfsDatasetQuotaRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Zfs Dataset Quota Api V1 Storage Pools  Pool Id  Datasets Quota Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set Zfs Dataset Quota",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
     ]
    }
   },

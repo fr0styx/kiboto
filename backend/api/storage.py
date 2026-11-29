@@ -1686,3 +1686,60 @@ def cancel_btrfs_balance(
         details={"pool": pool_id},
     )
     return res
+
+
+class ZfsDatasetQuotaRequest(BaseModel):
+    dataset: str
+    quota_bytes: int = Field(ge=0)
+
+
+@router.get("/pools/{pool_id}/datasets", dependencies=[Depends(require_scope("storage:read"))])
+def get_zfs_datasets(pool_id: PoolId) -> dict[str, Any]:
+    """Lists ZFS datasets in a pool with data vs. snapshot usage, compression ratio, and quotas."""
+    from backend.hardware.pal import zfs_datasets
+
+    adapter = get_storage_platform()
+    caps = adapter.get_capabilities()
+    try:
+        data = zfs_datasets.list_datasets(pool_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] List ZFS datasets failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not list ZFS datasets.") from e
+    data["editable"] = bool(not caps.is_observer_mode and caps.can_create_pools and not data.get("read_only"))
+    return data
+
+
+@router.put("/pools/{pool_id}/datasets/quota", dependencies=[Depends(require_scope("storage:admin"))])
+def set_zfs_dataset_quota(
+    pool_id: PoolId,
+    req: ZfsDatasetQuotaRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Sets or clears (0 = unlimited) a ZFS dataset quota on a managed pool."""
+    from backend.hardware.pal import zfs_datasets
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = zfs_datasets.set_quota(pool_id, dataset=req.dataset, quota_bytes=req.quota_bytes)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    res["editable"] = True
+    log_security_event(
+        "storage.zfs_dataset_quota",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pool": pool_id, "dataset": req.dataset, "quota_bytes": req.quota_bytes},
+    )
+    return res

@@ -624,6 +624,18 @@ def _zfs_props(name: str) -> Callable[..., Any]:
     return run
 
 
+def _zfs_datasets(name: str) -> Callable[..., Any]:
+    """zfs_datasets' own root operation for a checked ZFS pool name."""
+
+    def run(**kw: Any) -> Any:
+        from backend.hardware.pal import pool_rules, zfs_datasets
+
+        pool_rules.pool_id(kw["pool_id"])
+        return getattr(zfs_datasets, name)(**kw)
+
+    return run
+
+
 def _zfs_arc_set(max_bytes: int) -> dict[str, Any]:
     from backend.hardware.pal import zfs_arc
 
@@ -768,6 +780,11 @@ OPERATIONS: dict[str, Operation] = {
         max_len=128,
     ),
     "storage.zfs_trim": Operation(_zfs_props("trim_pool_here"), {"pool_id": TEXT, "action": TEXT}, max_len=128),
+    "storage.zfs_dataset_quota": Operation(
+        _zfs_datasets("set_quota_here"),
+        {"pool_id": TEXT, "dataset": TEXT, "quota_bytes": NUMBER},
+        max_len=256,
+    ),
     "storage.btrfs_status": Operation(_btrfs_maint("status_here"), {"pool_id": TEXT}, max_len=128),
     "storage.btrfs_balance_start": Operation(
         _btrfs_maint("start_balance_here"),

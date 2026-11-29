@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-854 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+856 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -878,6 +878,8 @@ request and response schemas.
 | `POST` | `/api/v1/storage/pools/{pool_id}/btrfs-balance` | `storage:admin` | Starts a background Btrfs balance (filtered by chunk usage % or full) on a managed pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/btrfs-balance/cancel` | `storage:admin` | Cancels an active background Btrfs balance on a managed pool |
 | `GET` | `/api/v1/storage/pools/{pool_id}/btrfs-maintenance` | `storage:read` | Returns Btrfs space allocation breakdown, per-device I/O error counters, and balance progress |
+| `GET` | `/api/v1/storage/pools/{pool_id}/datasets` | `storage:read` | Lists ZFS datasets in a pool with data vs |
+| `PUT` | `/api/v1/storage/pools/{pool_id}/datasets/quota` | `storage:admin` | Sets or clears (0 = unlimited) a ZFS dataset quota on a managed pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/erase` | `storage:admin` | Deletes the pool and erases its drives: only drives its own tool lists and whose labels carry its id; one that cannot be confirmed refuse… |
 | `GET` | `/api/v1/storage/pools/{pool_id}/erase-plan` | `storage:admin` | Which drives "Delete pool and erase its drives" would erase, each confirmed on disk (S29) |
 | `POST` | `/api/v1/storage/pools/{pool_id}/export` | `storage:admin` | Gracefully flushes dirty write cache, terminates active handles, and exports/unmounts a storage pool for safe physical detachment |

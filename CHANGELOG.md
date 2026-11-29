@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **OpenZFS dataset space & quota API**: Added `GET /api/storage/pools/{id}/datasets` (per-dataset live data vs. snapshot usage, compression ratio, and current quota) and `PUT /api/storage/pools/{id}/datasets/quota` (set or clear per-dataset quotas through the host door on managed hosts).
 
 #### Changes
 

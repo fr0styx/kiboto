@@ -142,3 +142,12 @@ I/O and corruption error counters (`btrfs device stats`), and balance progress v
 start a safe filtered background balance (`POST /api/storage/pools/{id}/btrfs-balance`, default
 `dusage=50`, `musage=50`, or `full=true`) to reclaim unallocated space and cancel an active balance
 via `POST /api/storage/pools/{id}/btrfs-balance/cancel`.
+
+## ZFS dataset space and quotas
+
+For OpenZFS pools, Kiboto lists every dataset via `GET /api/storage/pools/{id}/datasets`
+(`zfs list -Hp -r <pool>`), separating live dataset data (`usedbydataset`) from snapshot
+consumption (`usedbysnapshots`), alongside compression ratio, active compression algorithm,
+and current quota. On Kiboto OS and plain Linux, administrators can set or clear (`0` =
+unlimited) per-dataset quotas via `PUT /api/storage/pools/{id}/datasets/quota` through the
+host door (`storage.zfs_dataset_quota`, minimum 100 MiB when enabled).
