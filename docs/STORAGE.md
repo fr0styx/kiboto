@@ -106,3 +106,13 @@ On Kiboto OS (and plain Linux with OpenZFS), a new ZFS pool can be created with 
 `/etc/kiboto/keys/pools/<pool>.cred` (outside the data folder, never included in backups) so
 the pool unlocks automatically at boot. Pools can be locked, unlocked, rotated to a new
 recovery key, or switched between TPM auto-unlock and manual unlock through the Storage API.
+
+## ZFS cache, write log, and hot spares
+
+On managed OpenZFS pools (Kiboto OS and plain Linux), empty unused drives can be added or
+removed as auxiliary vdevs through the host door and Storage API (`/api/storage/pools/{id}/aux-vdevs`):
+
+- **Read cache (`cache` / L2ARC):** fast SSD(s) for repeated reads; safely removable at any time.
+- **Sync write log (`log` / SLOG):** single SSD or 2-drive mirror for synchronous writes; safely removable.
+- **Hot spare (`spare`):** standby drive at least as large as the pool's largest data drive, for redundant
+  (mirror or RAIDZ) pools.

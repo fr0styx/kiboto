@@ -1344,3 +1344,96 @@ def set_storage_pool_auto_unlock(
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+class ZfsAuxAddRequest(BaseModel):
+    role: str = Field(..., pattern=r"^(cache|log|spare)$")
+    drives: list[str] = Field(..., min_length=1, max_length=4)
+
+
+class ZfsAuxRemoveRequest(BaseModel):
+    device: str = Field(..., min_length=1, max_length=256)
+
+
+@router.get("/pools/{pool_id}/aux-vdevs", dependencies=[Depends(require_scope("storage:read"))])
+def get_zfs_aux_vdevs(pool_id: PoolId) -> dict[str, Any]:
+    """Lists ZFS cache (L2ARC), write log (SLOG), and hot spare drives plus eligible empty drives."""
+    from backend.hardware.pal import zfs_aux
+
+    _require_manageable_pool_adapter()
+    try:
+        return zfs_aux.plan(pool_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.post(
+    "/pools/{pool_id}/aux-vdevs",
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.pool.aux_add"))],
+)
+def add_zfs_aux_vdev(
+    pool_id: PoolId,
+    req: ZfsAuxAddRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Adds empty drive(s) as a ZFS read cache (L2ARC), sync write log (SLOG), or hot spare."""
+    from backend.hardware.pal import zfs_aux
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = zfs_aux.add(pool_id, req.role, req.drives)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    log_security_event(
+        "storage.pool_aux_add",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pool": pool_id, "role": req.role, "drives": res.get("drives", [])},
+    )
+    return res
+
+
+@router.post(
+    "/pools/{pool_id}/aux-vdevs/remove",
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.pool.aux_remove"))],
+)
+def remove_zfs_aux_vdev(
+    pool_id: PoolId,
+    req: ZfsAuxRemoveRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Removes a ZFS read cache (L2ARC), sync write log (SLOG), or hot spare device from a pool."""
+    from backend.hardware.pal import zfs_aux
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = zfs_aux.remove(pool_id, req.device)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    log_security_event(
+        "storage.pool_aux_remove",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pool": pool_id, "role": res.get("role", ""), "device": res.get("device", "")},
+    )
+    return res

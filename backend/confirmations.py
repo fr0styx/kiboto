@@ -39,6 +39,8 @@ ACTIONS: dict[str, str] = {
     "storage.pool.grow": "Add drives to storage pool {target}. The pool copies onto them while it stays in use",
     "storage.pool.lock": "Lock encrypted storage pool {target} and unmount its shares",
     "storage.pool.rotate_key": "Rotate the recovery key for encrypted storage pool {target}",
+    "storage.pool.aux_add": "Add a cache, write log, or hot spare drive to ZFS pool {target}",
+    "storage.pool.aux_remove": "Remove an auxiliary drive from ZFS pool {target}",
     "storage.snapshot.delete": "Delete snapshot {target}",
     "share.delete": "Delete share {target}",
     "users.delete": "Delete user {target}",

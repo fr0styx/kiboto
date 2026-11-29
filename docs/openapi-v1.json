@@ -42326,6 +42326,45 @@
     "title": "WebdavToggleRequest",
     "type": "object"
    },
+   "ZfsAuxAddRequest": {
+    "properties": {
+     "drives": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Drives",
+      "type": "array"
+     },
+     "role": {
+      "pattern": "^(cache|log|spare)$",
+      "title": "Role",
+      "type": "string"
+     }
+    },
+    "required": [
+     "role",
+     "drives"
+    ],
+    "title": "ZfsAuxAddRequest",
+    "type": "object"
+   },
+   "ZfsAuxRemoveRequest": {
+    "properties": {
+     "device": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Device",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device"
+    ],
+    "title": "ZfsAuxRemoveRequest",
+    "type": "object"
+   },
    "backend__api__family_access__InviteIn": {
     "properties": {
      "user_id": {
@@ -69777,6 +69816,177 @@
      }
     },
     "summary": "Set Storage Pool Auto Unlock",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/aux-vdevs": {
+   "get": {
+    "description": "Lists ZFS cache (L2ARC), write log (SLOG), and hot spare drives plus eligible empty drives.",
+    "operationId": "get_zfs_aux_vdevs_api_v1_storage_pools__pool_id__aux_vdevs_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zfs Aux Vdevs Api V1 Storage Pools  Pool Id  Aux Vdevs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Zfs Aux Vdevs",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   },
+   "post": {
+    "description": "Adds empty drive(s) as a ZFS read cache (L2ARC), sync write log (SLOG), or hot spare.",
+    "operationId": "add_zfs_aux_vdev_api_v1_storage_pools__pool_id__aux_vdevs_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ZfsAuxAddRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Add Zfs Aux Vdev Api V1 Storage Pools  Pool Id  Aux Vdevs Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Add Zfs Aux Vdev",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/aux-vdevs/remove": {
+   "post": {
+    "description": "Removes a ZFS read cache (L2ARC), sync write log (SLOG), or hot spare device from a pool.",
+    "operationId": "remove_zfs_aux_vdev_api_v1_storage_pools__pool_id__aux_vdevs_remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ZfsAuxRemoveRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Remove Zfs Aux Vdev Api V1 Storage Pools  Pool Id  Aux Vdevs Remove Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Zfs Aux Vdev",
     "tags": [
      "Storage Subsystem & PAL"
     ],

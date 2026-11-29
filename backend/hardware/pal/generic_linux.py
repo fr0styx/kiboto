@@ -1732,16 +1732,25 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 "message": f"Pool '{pool_id}' imported at {row['mountpoint']}",
             }
         if fs_lower == "zfs":
+            from backend.hardware.pal import pool_encryption
+
             if row:  # ejected here: it comes back as it was
                 why = pool_registry.bring_back(row, self._run_cmd)
                 if why:
                     raise RuntimeError(f"Failed to import zpool '{pool_id}': {why}")
                 pool_registry.set_ejected(pool_id, False)
+                pool_encryption.unlock_at_boot(pool_id, do=self._run_cmd)
+                try:
+                    enc, locked = pool_encryption.zfs_encryption_status(pool_id, do=self._run_cmd)
+                except (ValueError, RuntimeError):
+                    enc, locked = False, False
                 return {
                     "status": "imported",
                     "pool_id": pool_id,
                     "fs_type": "zfs",
                     "read_only": False,
+                    "encrypted": enc,
+                    "locked": locked,
                     "message": f"OpenZFS pool '{pool_id}' successfully imported.",
                 }
             # A pool from elsewhere is opened for reading only and is not kept across a restart:
@@ -1753,11 +1762,17 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 if not force and _used_elsewhere(why):
                     raise PoolUsedElsewhere(f"{pool_id} was last used by another system.")
                 raise RuntimeError(f"Failed to import zpool '{pool_id}': {why}")
+            try:
+                enc, locked = pool_encryption.zfs_encryption_status(pool_id, do=self._run_cmd)
+            except (ValueError, RuntimeError):
+                enc, locked = False, False
             return {
                 "status": "imported",
                 "pool_id": pool_id,
                 "fs_type": "zfs",
                 "read_only": True,
+                "encrypted": enc,
+                "locked": locked,
                 "message": f"OpenZFS pool '{pool_id}' is open for reading. Nothing on it was changed.",
             }
         else:

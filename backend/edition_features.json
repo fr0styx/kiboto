@@ -105,6 +105,11 @@
    "beside": "host",
    "linux": "no",
    "os": "yes"
+  },
+  "zfs_aux_vdevs": {
+   "beside": "host",
+   "linux": "yes",
+   "os": "check"
   }
  }
 }

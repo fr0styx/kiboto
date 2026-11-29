@@ -41,6 +41,16 @@ const ACTIONS = {
     'Generate a new recovery key for storage pool {target}? Write the new key down; the old one will stop working.',
     true,
   ],
+  'storage.pool.aux_add': [
+    'Add auxiliary drive',
+    'Add the chosen empty drive(s) as cache, write log, or hot spare on ZFS pool {target}?',
+    false,
+  ],
+  'storage.pool.aux_remove': [
+    'Remove auxiliary drive',
+    'Remove this cache, write log, or hot spare drive from ZFS pool {target}?',
+    true,
+  ],
   'storage.snapshot.delete': ['Delete the snapshot', 'Delete the snapshot {target}?', true],
   'share.delete': ['Delete the share', 'Delete the share {target}?', true],
   'users.delete': ['Delete the account', 'Delete the account {target}?', true],

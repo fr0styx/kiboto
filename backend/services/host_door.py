@@ -600,6 +600,18 @@ def _vm_tap_remove(name: str) -> bool:
     return True
 
 
+def _zfs_aux(name: str) -> Callable[..., Any]:
+    """zfs_aux's own root operation for a checked ZFS pool name."""
+
+    def run(**kw: Any) -> Any:
+        from backend.hardware.pal import pool_rules, zfs_aux
+
+        pool_rules.pool_id(kw["pool_id"])
+        return getattr(zfs_aux, name)(**kw)
+
+    return run
+
+
 def _pool_enc(name: str) -> Callable[..., Any]:
     """pool_encryption's own root operation for a checked ZFS pool name."""
 
@@ -709,6 +721,9 @@ OPERATIONS: dict[str, Operation] = {
         max_len=256,
     ),
     "storage.pool_key_status": Operation(_pool_enc("key_status_here"), {"pool_id": TEXT}, max_len=128),
+    "storage.aux_plan": Operation(_zfs_aux("plan_here"), {"pool_id": TEXT}, max_len=128),
+    "storage.aux_add": Operation(_zfs_aux("add_here"), {"pool_id": TEXT, "role": TEXT, "drives": LIST}, max_len=256),
+    "storage.aux_remove": Operation(_zfs_aux("remove_here"), {"pool_id": TEXT, "device": TEXT}, max_len=256),
     "storage.import_pool": Operation(
         _let_in_after(_storage("import_pool", _imported)),
         {"pool_id": TEXT, "fs_type": TEXT, "target_mount": MAYBE_TEXT, "force": ON, "guid": TEXT},
