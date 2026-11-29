@@ -1057,6 +1057,144 @@ def _external_services(tool_results: list[dict[str, Any]]) -> list[str]:
     return out[:8]
 
 
+def _test_mode_weather_response(clean_loc: str) -> dict[str, Any]:
+    """Deterministic weather fixture returned in test mode without external network calls."""
+    loc_low = clean_loc.lower()
+    if "santo domingo" in loc_low and not any(c in loc_low for c in ("dominican", "chile", "dr", "cl")):
+        return {
+            "tool": "get_weather",
+            "status": "ok",
+            "is_ambiguous": True,
+            "location": "Santo Domingo",
+            "candidates": [
+                {
+                    "name": "Santo Domingo",
+                    "country": "Dominican Republic",
+                    "flag": "🇩🇴",
+                    "region": "Distrito Nacional (Capital)",
+                    "temp_c": 31,
+                    "temp_f": 87,
+                    "feels_like_c": 34,
+                    "feels_like_f": 93,
+                    "condition": "Sunny",
+                    "icon": "☀️",
+                    "humidity": 60,
+                    "wind_kmph": 11,
+                    "wind_dir": "SE",
+                    "uv_index": 8,
+                    "forecast": [
+                        {
+                            "day_label": "Today",
+                            "maxtemp_c": 31,
+                            "maxtemp_f": 88,
+                            "mintemp_c": 22,
+                            "mintemp_f": 72,
+                            "condition": "Sunny",
+                            "icon": "☀️",
+                        },
+                        {
+                            "day_label": "Tomorrow",
+                            "maxtemp_c": 32,
+                            "maxtemp_f": 90,
+                            "mintemp_c": 23,
+                            "mintemp_f": 73,
+                            "condition": "Partly Cloudy",
+                            "icon": "⛅",
+                        },
+                        {
+                            "day_label": "Next Day",
+                            "maxtemp_c": 31,
+                            "maxtemp_f": 88,
+                            "mintemp_c": 23,
+                            "mintemp_f": 73,
+                            "condition": "Light Rain",
+                            "icon": "🌧️",
+                        },
+                    ],
+                },
+                {
+                    "name": "Santo Domingo",
+                    "country": "Chile",
+                    "flag": "🇨🇱",
+                    "region": "Valparaíso Region (San Antonio)",
+                    "temp_c": 16,
+                    "temp_f": 61,
+                    "feels_like_c": 16,
+                    "feels_like_f": 61,
+                    "condition": "Light rain shower",
+                    "icon": "🌧️",
+                    "humidity": 78,
+                    "wind_kmph": 14,
+                    "wind_dir": "WSW",
+                    "uv_index": 4,
+                    "forecast": [
+                        {
+                            "day_label": "Today",
+                            "maxtemp_c": 17,
+                            "maxtemp_f": 63,
+                            "mintemp_c": 10,
+                            "mintemp_f": 50,
+                            "condition": "Rain",
+                            "icon": "🌧️",
+                        },
+                        {
+                            "day_label": "Tomorrow",
+                            "maxtemp_c": 18,
+                            "maxtemp_f": 64,
+                            "mintemp_c": 9,
+                            "mintemp_f": 48,
+                            "condition": "Cloudy",
+                            "icon": "☁️",
+                        },
+                    ],
+                },
+            ],
+            "disambiguation_prompt": "Did you mean Santo Domingo, Dominican Republic 🇩🇴 or Santo Domingo, Chile 🇨🇱?",
+            "summary": "Ambiguous location 'Santo Domingo'. Retrieved live conditions for 2 countries.",
+            "zero_disk_wakeups": True,
+        }
+    else:
+        is_chile = "chile" in loc_low or "cl" in loc_low
+        c_name = (
+            "Chile" if is_chile else ("Dominican Republic" if "dominican" in loc_low or "dr" in loc_low else "Global")
+        )
+        c_flag = "🇨🇱" if is_chile else ("🇩🇴" if "dominican" in loc_low or "dr" in loc_low else "🌍")
+        t_c = 16 if is_chile else 31
+        t_f = 61 if is_chile else 87
+        cond = "Light rain shower" if is_chile else "Sunny"
+        return {
+            "tool": "get_weather",
+            "status": "ok",
+            "is_ambiguous": False,
+            "location": clean_loc.split(",")[0].strip().title(),
+            "country": c_name,
+            "flag": c_flag,
+            "temperature_c": t_c,
+            "temperature_f": t_f,
+            "feels_like_c": t_c,
+            "feels_like_f": t_f,
+            "condition": cond,
+            "icon": "🌧️" if is_chile else "☀️",
+            "humidity_pct": 78 if is_chile else 60,
+            "wind_kmph": 14 if is_chile else 11,
+            "wind_dir": "WSW" if is_chile else "SE",
+            "uv_index": 4 if is_chile else 8,
+            "forecast": [
+                {
+                    "day_label": "Today",
+                    "maxtemp_c": t_c,
+                    "maxtemp_f": t_f,
+                    "mintemp_c": t_c - 6,
+                    "mintemp_f": t_f - 11,
+                    "condition": cond,
+                    "icon": "☀️",
+                },
+            ],
+            "summary": f"{clean_loc.title()}, {c_name} {c_flag}: {t_c}°C ({t_f}°F), {cond}",
+            "zero_disk_wakeups": True,
+        }
+
+
 def tool_get_weather(location: str) -> dict[str, Any]:
     if not _WEB_ALLOWED.get():
         return {"tool": "get_weather", "status": "blocked", "error": _WEB_BLOCKED_MSG, "location": location}
@@ -1075,143 +1213,7 @@ def tool_get_weather(location: str) -> dict[str, Any]:
 
     # Deterministic test mode
     if test_mode():
-        loc_low = clean_loc.lower()
-        if "santo domingo" in loc_low and not any(c in loc_low for c in ("dominican", "chile", "dr", "cl")):
-            return {
-                "tool": "get_weather",
-                "status": "ok",
-                "is_ambiguous": True,
-                "location": "Santo Domingo",
-                "candidates": [
-                    {
-                        "name": "Santo Domingo",
-                        "country": "Dominican Republic",
-                        "flag": "🇩🇴",
-                        "region": "Distrito Nacional (Capital)",
-                        "temp_c": 31,
-                        "temp_f": 87,
-                        "feels_like_c": 34,
-                        "feels_like_f": 93,
-                        "condition": "Sunny",
-                        "icon": "☀️",
-                        "humidity": 60,
-                        "wind_kmph": 11,
-                        "wind_dir": "SE",
-                        "uv_index": 8,
-                        "forecast": [
-                            {
-                                "day_label": "Today",
-                                "maxtemp_c": 31,
-                                "maxtemp_f": 88,
-                                "mintemp_c": 22,
-                                "mintemp_f": 72,
-                                "condition": "Sunny",
-                                "icon": "☀️",
-                            },
-                            {
-                                "day_label": "Tomorrow",
-                                "maxtemp_c": 32,
-                                "maxtemp_f": 90,
-                                "mintemp_c": 23,
-                                "mintemp_f": 73,
-                                "condition": "Partly Cloudy",
-                                "icon": "⛅",
-                            },
-                            {
-                                "day_label": "Next Day",
-                                "maxtemp_c": 31,
-                                "maxtemp_f": 88,
-                                "mintemp_c": 23,
-                                "mintemp_f": 73,
-                                "condition": "Light Rain",
-                                "icon": "🌧️",
-                            },
-                        ],
-                    },
-                    {
-                        "name": "Santo Domingo",
-                        "country": "Chile",
-                        "flag": "🇨🇱",
-                        "region": "Valparaíso Region (San Antonio)",
-                        "temp_c": 16,
-                        "temp_f": 61,
-                        "feels_like_c": 16,
-                        "feels_like_f": 61,
-                        "condition": "Light rain shower",
-                        "icon": "🌧️",
-                        "humidity": 78,
-                        "wind_kmph": 14,
-                        "wind_dir": "WSW",
-                        "uv_index": 4,
-                        "forecast": [
-                            {
-                                "day_label": "Today",
-                                "maxtemp_c": 17,
-                                "maxtemp_f": 63,
-                                "mintemp_c": 10,
-                                "mintemp_f": 50,
-                                "condition": "Rain",
-                                "icon": "🌧️",
-                            },
-                            {
-                                "day_label": "Tomorrow",
-                                "maxtemp_c": 18,
-                                "maxtemp_f": 64,
-                                "mintemp_c": 9,
-                                "mintemp_f": 48,
-                                "condition": "Cloudy",
-                                "icon": "☁️",
-                            },
-                        ],
-                    },
-                ],
-                "disambiguation_prompt": "Did you mean Santo Domingo, Dominican Republic 🇩🇴 or Santo Domingo, Chile 🇨🇱?",
-                "summary": "Ambiguous location 'Santo Domingo'. Retrieved live conditions for 2 countries.",
-                "zero_disk_wakeups": True,
-            }
-        else:
-            is_chile = "chile" in loc_low or "cl" in loc_low
-            c_name = (
-                "Chile"
-                if is_chile
-                else ("Dominican Republic" if "dominican" in loc_low or "dr" in loc_low else "Global")
-            )
-            c_flag = "🇨🇱" if is_chile else ("🇩🇴" if "dominican" in loc_low or "dr" in loc_low else "🌍")
-            t_c = 16 if is_chile else 31
-            t_f = 61 if is_chile else 87
-            cond = "Light rain shower" if is_chile else "Sunny"
-            return {
-                "tool": "get_weather",
-                "status": "ok",
-                "is_ambiguous": False,
-                "location": clean_loc.split(",")[0].strip().title(),
-                "country": c_name,
-                "flag": c_flag,
-                "temperature_c": t_c,
-                "temperature_f": t_f,
-                "feels_like_c": t_c,
-                "feels_like_f": t_f,
-                "condition": cond,
-                "icon": "🌧️" if is_chile else "☀️",
-                "humidity_pct": 78 if is_chile else 60,
-                "wind_kmph": 14 if is_chile else 11,
-                "wind_dir": "WSW" if is_chile else "SE",
-                "uv_index": 4 if is_chile else 8,
-                "forecast": [
-                    {
-                        "day_label": "Today",
-                        "maxtemp_c": t_c,
-                        "maxtemp_f": t_f,
-                        "mintemp_c": t_c - 6,
-                        "mintemp_f": t_f - 11,
-                        "condition": cond,
-                        "icon": "☀️",
-                    },
-                ],
-                "summary": f"{clean_loc.title()}, {c_name} {c_flag}: {t_c}°C ({t_f}°F), {cond}",
-                "zero_disk_wakeups": True,
-            }
-
+        return _test_mode_weather_response(clean_loc)
     loc_lower = clean_loc.lower().strip()
     norm_city = re.sub(r"[\,\.\-\_]+", " ", loc_lower).strip()
 

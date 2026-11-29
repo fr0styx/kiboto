@@ -159,11 +159,125 @@ def _read_dt_text(field: str = "model") -> str:
     return ""
 
 
+def _count_physical_bay_disks(*, suppress_errors: bool = True) -> int:
+    """Count internal non-OS bay disks (excluding NVMe, USB, MMC, loop, and RAM devices)."""
+    try:
+        from backend.hardware.hal import DiskDiscoveryHAL
+
+        records = DiskDiscoveryHAL.discover_physical_disks()
+        return len(
+            [
+                r
+                for r in records
+                if r.transport not in ("nvme", "usb", "mmc")
+                and not r.dev_name.startswith(("nvme", "mmcblk", "loop", "ram", "zram"))
+                and r.role != "os"
+                and not r.removable
+            ]
+        )
+    except Exception:
+        try:
+            disks = _discover_disks()
+            return len(
+                [
+                    d
+                    for d in disks
+                    if not str(d.get("dev", "")).startswith(("nvme", "mmcblk", "loop", "ram", "zram"))
+                    and d.get("role") != "os"
+                    and d.get("transport") != "mmc"
+                ]
+            )
+        except Exception:
+            if not suppress_errors:
+                raise
+            ignored("backend.hardware.storage.detect_chassis_model")
+            return 0
+
+
+def _unraid_reports_d8u() -> bool:
+    """Return True when Unraid status identifies an 8-bay D8U chassis."""
+    try:
+        from backend.hardware.unraid import read_unraid_status
+
+        u_status = read_unraid_status()
+        if u_status and u_status.get("available"):
+            u_model = (u_status.get("model") or "").lower()
+            return any(k in u_model for k in ("d8u", "d8 ultra", "nas-8", "8-bay", "d8"))
+    except Exception:
+        ignored("backend.hardware.storage.detect_chassis_model")
+    return False
+
+
+def _match_dt_chassis_model(dt_combined: str, bay_count: int) -> str | None:
+    """Identify appliance chassis from ARM64 Device Tree model/compatible strings."""
+    if not dt_combined:
+        return None
+    if any(k in dt_combined for k in ("wy110", "d4 ultra", "d4u", "d4 pro", "nas-4")) or (
+        "d4" in dt_combined and any(k in dt_combined for k in ("zettlab", "rk3588", "rockchip", "zettos"))
+    ):
+        return "d4"
+    if any(k in dt_combined for k in ("wy140", "d8 ultra", "d8u", "nas-8")) or (
+        "d8u" in dt_combined and any(k in dt_combined for k in ("zettlab", "rk3588", "rockchip", "zettos"))
+    ):
+        return "d8u"
+    if any(k in dt_combined for k in ("wy120", "d6 ultra", "d6u", "d6 pro", "nas-6")) or (
+        "d6" in dt_combined and any(k in dt_combined for k in ("zettlab", "rk3588", "rockchip", "zettos"))
+    ):
+        return "d8u" if (bay_count > 6 or _unraid_reports_d8u()) else "d6u"
+    return None
+
+
+def _match_dmi_chassis_model(
+    combined_dmi: str, prod: str, board: str, sku: str, bay_count: int
+) -> tuple[str | None, bool]:
+    """Identify appliance chassis from DMI fields; returns (model_or_None, always_cache)."""
+    is_appliance_vendor = any(k in combined_dmi for k in ("zettlab", "zettos", "aoostar", "zettbox"))
+    if any(k in combined_dmi for k in ("wy110", "d4 ultra", "d4 pro", "d4u", "nas-4", "wtr pro", "wtr-pro")) or (
+        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d4", "d4u", "wtr", "wtr pro"))
+    ):
+        return "d4", False
+    if any(k in combined_dmi for k in ("wy140", "d8 ultra", "d8u", "nas-8")) or (
+        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d8", "d8u", "d8 ultra"))
+    ):
+        return "d8u", False
+    if any(k in combined_dmi for k in ("wy120", "d6 ultra", "d6u", "d6 pro", "nas-6")) or (
+        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d6", "d6u", "d6 ultra"))
+    ):
+        if bay_count > 6:
+            return "d8u", False
+        if _unraid_reports_d8u():
+            return "d8u", True
+        return "d6u", True
+    return None, False
+
+
+def _detect_zettlab_d4_by_fans() -> bool:
+    """Return True if hwmon exposes pwm1 without pwm2 (single-chassis-fan D4 layout)."""
+    pwm1_found = False
+    pwm2_found = False
+    for base_hwmon in (
+        os.path.join(HOST_SYS, "class/hwmon") if HOST_SYS else None,
+        "/sys/class/hwmon",
+        "/host/sys/class/hwmon",
+    ):
+        if not base_hwmon or not os.path.exists(base_hwmon):
+            continue
+        try:
+            for h in os.listdir(base_hwmon):
+                h_path = os.path.join(base_hwmon, h)
+                if os.path.exists(os.path.join(h_path, "pwm1")):
+                    pwm1_found = True
+                if os.path.exists(os.path.join(h_path, "pwm2")):
+                    pwm2_found = True
+        except Exception:
+            ignored("backend.hardware.storage.detect_chassis_model")
+    return pwm1_found and not pwm2_found
+
+
 def detect_chassis_model(force: bool = False, allow_fallback: bool = True):
     if not force and allow_fallback and Z_STATE.cached_chassis_model is not None:
         return Z_STATE.cached_chassis_model
 
-    # 1. User manual bay mapping configuration override
     if allow_fallback:
         try:
             from backend.hardware.chassis import ChassisEngine
@@ -183,194 +297,51 @@ def detect_chassis_model(force: bool = False, allow_fallback: bool = True):
         except Exception as e:
             logger.debug(f"[detect_chassis_model] Bay config check ignored: {e}")
 
-    # 1.5 Physical Bay Drive Count check for shared mainboards (e.g. WY120 used in both D6U and D8U)
-    bay_count = 0
-    try:
-        from backend.hardware.hal import DiskDiscoveryHAL
+    bay_count = _count_physical_bay_disks(suppress_errors=True)
 
-        records = DiskDiscoveryHAL.discover_physical_disks()
-        bay_disks = [
-            r
-            for r in records
-            if r.transport not in ("nvme", "usb", "mmc")
-            and not r.dev_name.startswith(("nvme", "mmcblk", "loop", "ram", "zram"))
-            and r.role != "os"
-            and not r.removable
-        ]
-        bay_count = len(bay_disks)
-    except Exception:
-        try:
-            disks = _discover_disks()
-            bay_count = len(
-                [
-                    d
-                    for d in disks
-                    if not str(d.get("dev", "")).startswith(("nvme", "mmcblk", "loop", "ram", "zram"))
-                    and d.get("role") != "os"
-                    and d.get("transport") != "mmc"
-                ]
-            )
-        except Exception:
-            ignored("backend.hardware.storage.detect_chassis_model")
-
-    # 2. Comprehensive DMI & ARM64 Device Tree Hardware Identification
     prod = _read_dmi_text("product_name").lower()
     board = _read_dmi_text("board_name").lower()
     sku = _read_dmi_text("product_sku").lower()
     family = _read_dmi_text("product_family").lower()
     vendor = _read_dmi_text("sys_vendor").lower()
     board_vendor = _read_dmi_text("board_vendor").lower()
-
     combined_dmi = f"{prod} {board} {sku} {family} {vendor} {board_vendor}"
+    dt_combined = f"{_read_dt_text('model').lower()} {_read_dt_text('compatible').lower()}".strip()
 
-    # ARM64 Device Tree model/compatible checks (Rockchip RK3588, Zettlab D4 ARM64 SBCs)
-    dt_model = _read_dt_text("model").lower()
-    dt_compat = _read_dt_text("compatible").lower()
-    dt_combined = f"{dt_model} {dt_compat}".strip()
+    dt_model = _match_dt_chassis_model(dt_combined, bay_count)
+    if dt_model:
+        if allow_fallback:
+            Z_STATE.cached_chassis_model = dt_model
+        return dt_model
 
-    if dt_combined:
-        if any(k in dt_combined for k in ("wy110", "d4 ultra", "d4u", "d4 pro", "nas-4")) or (
-            "d4" in dt_combined and any(k in dt_combined for k in ("zettlab", "rk3588", "rockchip", "zettos"))
-        ):
-            if allow_fallback:
-                Z_STATE.cached_chassis_model = "d4"
-            return "d4"
-        if any(k in dt_combined for k in ("wy140", "d8 ultra", "d8u", "nas-8")) or (
-            "d8u" in dt_combined and any(k in dt_combined for k in ("zettlab", "rk3588", "rockchip", "zettos"))
-        ):
-            if allow_fallback:
-                Z_STATE.cached_chassis_model = "d8u"
-            return "d8u"
-        if any(k in dt_combined for k in ("wy120", "d6 ultra", "d6u", "d6 pro", "nas-6")) or (
-            "d6" in dt_combined and any(k in dt_combined for k in ("zettlab", "rk3588", "rockchip", "zettos"))
-        ):
-            if bay_count > 6:
-                if allow_fallback:
-                    Z_STATE.cached_chassis_model = "d8u"
-                return "d8u"
-            try:
-                from backend.hardware.unraid import read_unraid_status
+    dmi_model, always_cache = _match_dmi_chassis_model(combined_dmi, prod, board, sku, bay_count)
+    if dmi_model:
+        if allow_fallback or always_cache:
+            Z_STATE.cached_chassis_model = dmi_model
+        return dmi_model
 
-                u_status = read_unraid_status()
-                if u_status and u_status.get("available"):
-                    u_model = (u_status.get("model") or "").lower()
-                    if any(k in u_model for k in ("d8u", "d8 ultra", "nas-8", "8-bay", "d8")):
-                        if allow_fallback:
-                            Z_STATE.cached_chassis_model = "d8u"
-                        return "d8u"
-            except Exception:
-                ignored("backend.hardware.storage.detect_chassis_model")
-            if allow_fallback:
-                Z_STATE.cached_chassis_model = "d6u"
-            return "d6u"
-
-    # Identify whether vendor is an explicit appliance builder
-    is_appliance_vendor = any(k in combined_dmi for k in ("zettlab", "zettos", "aoostar", "zettbox"))
-
-    # D4 Motherboard (WY110 / N100 4-bay / Aoostar WTR) check
-    if any(k in combined_dmi for k in ("wy110", "d4 ultra", "d4 pro", "d4u", "nas-4", "wtr pro", "wtr-pro")) or (
-        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d4", "d4u", "wtr", "wtr pro"))
-    ):
+    is_zettlab_brand = any(
+        tok in src
+        for tok, src in (
+            ("zettlab", vendor),
+            ("zettlab", board_vendor),
+            ("zettos", family),
+            ("zettlab", dt_combined),
+            ("zettos", dt_combined),
+        )
+    )
+    if is_zettlab_brand and _detect_zettlab_d4_by_fans():
         if allow_fallback:
             Z_STATE.cached_chassis_model = "d4"
         return "d4"
 
-    # D8U Motherboard (WY140 / 8-bay) check
-    if any(k in combined_dmi for k in ("wy140", "d8 ultra", "d8u", "nas-8")) or (
-        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d8", "d8u", "d8 ultra"))
-    ):
-        if allow_fallback:
-            Z_STATE.cached_chassis_model = "d8u"
-        return "d8u"
-
-    # D6 Motherboard (WY120 / i3-N305 6-bay) check
-    if any(k in combined_dmi for k in ("wy120", "d6 ultra", "d6u", "d6 pro", "nas-6")) or (
-        is_appliance_vendor and any(k in (prod, board, sku) for k in ("d6", "d6u", "d6 ultra"))
-    ):
-        if bay_count > 6:
-            if allow_fallback:
-                Z_STATE.cached_chassis_model = "d8u"
-            return "d8u"
-        try:
-            from backend.hardware.unraid import read_unraid_status
-
-            u_status = read_unraid_status()
-            if u_status and u_status.get("available"):
-                u_model = (u_status.get("model") or "").lower()
-                if any(k in u_model for k in ("d8u", "d8 ultra", "nas-8", "8-bay", "d8")):
-                    Z_STATE.cached_chassis_model = "d8u"
-                    return "d8u"
-        except Exception:
-            ignored("backend.hardware.storage.detect_chassis_model")
-        Z_STATE.cached_chassis_model = "d6u"
-        return "d6u"
-
-    # 3. Hardware Fan Topology Check (Physical Zettlab Appliance)
-    # Zettlab D4 hardware has ONLY 1 chassis fan channel (pwm1) and 1 CPU fan (pwm3).
-    # Zettlab D6U and D8U appliances have 2 chassis fan channels (pwm1 and pwm2) and 1 CPU fan (pwm3).
-    is_zettlab_brand = (
-        "zettlab" in vendor
-        or "zettlab" in board_vendor
-        or "zettos" in family
-        or "zettlab" in dt_combined
-        or "zettos" in dt_combined
-    )
-    if is_zettlab_brand:
-        pwm2_found = False
-        pwm1_found = False
-        for base_hwmon in (
-            os.path.join(HOST_SYS, "class/hwmon") if HOST_SYS else None,
-            "/sys/class/hwmon",
-            "/host/sys/class/hwmon",
-        ):
-            if not base_hwmon or not os.path.exists(base_hwmon):
-                continue
-            try:
-                for h in os.listdir(base_hwmon):
-                    h_path = os.path.join(base_hwmon, h)
-                    if os.path.exists(os.path.join(h_path, "pwm1")):
-                        pwm1_found = True
-                    if os.path.exists(os.path.join(h_path, "pwm2")):
-                        pwm2_found = True
-            except Exception:
-                ignored("backend.hardware.storage.detect_chassis_model")
-        if pwm1_found and not pwm2_found:
-            if allow_fallback:
-                Z_STATE.cached_chassis_model = "d4"
-            return "d4"
-
-    # 4. Fallback: Physical Internal Bay Drive Count (Filter out M.2 NVMe, USB, eMMC flash, and OS disks!)
     if not allow_fallback:
         return "generic"
 
-    try:
-        from backend.hardware.hal import DiskDiscoveryHAL
-
-        records = DiskDiscoveryHAL.discover_physical_disks()
-        bay_disks = [
-            r
-            for r in records
-            if r.transport not in ("nvme", "usb", "mmc")
-            and not r.dev_name.startswith(("nvme", "mmcblk", "loop", "ram", "zram"))
-            and r.role != "os"
-            and not r.removable
-        ]
-        count = len(bay_disks)
-    except Exception:
-        disks = _discover_disks()
-        count = len(
-            [
-                d
-                for d in disks
-                if not str(d.get("dev", "")).startswith(("nvme", "mmcblk", "loop", "ram", "zram"))
-                and d.get("role") != "os"
-                and d.get("transport") != "mmc"
-            ]
-        )
-
+    count = _count_physical_bay_disks(suppress_errors=False)
     if count > 6:
         Z_STATE.cached_chassis_model = "d8u"
-    elif count <= 4 and count > 0:
+    elif 0 < count <= 4:
         Z_STATE.cached_chassis_model = "d4"
     else:
         Z_STATE.cached_chassis_model = "d6u"

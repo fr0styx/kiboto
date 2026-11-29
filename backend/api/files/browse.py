@@ -136,6 +136,76 @@ def _handle_browse_logic(path: str, dirs_only: bool, principal: AuthenticatedPri
 browse_folder = _handle_browse_logic  # the family portal lists folders the same way
 
 
+def _browse_remote_entries(
+    real: str,
+    dirs_only: bool,
+    is_homes_dir: bool,
+    is_admin: bool,
+    principal: AuthenticatedPrincipal | None,
+) -> list[dict[str, Any]]:
+    """Read, filter, and normalize entries from an isolated FUSE remote mount."""
+    remote_entries = _scan_remote_dir_isolated(real, dirs_only)
+    remote_entries.sort(key=lambda x: x["name"])
+    items: list[dict[str, Any]] = []
+    for item in remote_entries:
+        if is_protected(str(item.get("path") or "")):
+            continue
+        if is_homes_dir and not is_admin and principal:
+            if item["name"].lower() != (principal.username or "").lower():
+                continue
+        item.setdefault("mtime", 0.0)
+        item.setdefault("mode", "0755" if item.get("is_dir") else "0644")
+        item.setdefault("is_symlink", False)
+        if "ext" not in item:
+            item["ext"] = os.path.splitext(item["name"])[1].lower() if not item.get("is_dir") else ""
+        items.append(item)
+    return items
+
+
+def _scan_local_dir_entries(
+    real: str,
+    is_homes_dir: bool,
+    is_admin: bool,
+    principal: AuthenticatedPrincipal | None,
+) -> tuple[bool, list[Any]]:
+    """Scan local directory via scandir (with listdir fallback), auto-provisioning user home if needed."""
+    try:
+        with os.scandir(real) as it:
+            scanned_entries: list[Any] = list(it)
+        use_scandir = True
+    except (TypeError, AttributeError, OSError):
+        try:
+            scanned_entries = os.listdir(real)
+            use_scandir = False
+        except PermissionError:
+            raise HTTPException(status_code=403, detail="Permission denied.") from None
+        except OSError as e:
+            logger.warning("[BROWSE] listdir failed for %s: %s", real, e)
+            raise HTTPException(status_code=500, detail="Unable to read directory.") from e
+
+    if is_homes_dir and not is_admin and principal and principal.username:
+        user_home_name = principal.username.lower()
+        user_home_path = os.path.join(real, user_home_name)
+        if not os.path.exists(user_home_path):
+            try:
+                os.makedirs(user_home_path, exist_ok=True)
+                if use_scandir:
+                    with os.scandir(real) as it:
+                        scanned_entries = list(it)
+                elif user_home_name not in scanned_entries:
+                    scanned_entries.append(user_home_name)
+            except OSError as e:
+                logger.warning(f"[BROWSE] Failed to auto-provision home directory {user_home_path}: {e}")
+
+    filtered = [
+        e
+        for e in scanned_entries
+        if (e.name if use_scandir else str(e)) != ".RecycleBin"
+        and not is_protected(os.path.join(real, e.name if use_scandir else str(e)))
+    ]
+    return use_scandir, filtered
+
+
 def _handle_browse_logic_unfiltered(path: str, dirs_only: bool, principal: AuthenticatedPrincipal | None = None):
     real = _contained(path or ALLOWED_BROWSE_ROOTS[0])
     if not os.path.isdir(real):
@@ -169,63 +239,10 @@ def _handle_browse_logic_unfiltered(path: str, dirs_only: bool, principal: Authe
 
     # FUSE Isolation for remote mounts under /mnt/remotes/*
     if real.startswith("/mnt/remotes/") and real != "/mnt/remotes":
-        remote_entries = _scan_remote_dir_isolated(real, dirs_only)
-        remote_entries.sort(key=lambda x: x["name"])
-        for item in remote_entries:
-            if is_protected(str(item.get("path") or "")):
-                continue
-            if is_homes_dir and not is_admin and principal:
-                if item["name"].lower() != (principal.username or "").lower():
-                    continue
-            if "mtime" not in item:
-                item["mtime"] = 0.0
-            if "mode" not in item:
-                item["mode"] = "0755" if item.get("is_dir") else "0644"
-            if "is_symlink" not in item:
-                item["is_symlink"] = False
-            if "ext" not in item:
-                item["ext"] = os.path.splitext(item["name"])[1].lower() if not item.get("is_dir") else ""
-            out.append(item)
+        out.extend(_browse_remote_entries(real, dirs_only, is_homes_dir, is_admin, principal))
         return {"current": real, "roots": list(ALLOWED_BROWSE_ROOTS), "dirs": out}
 
-    use_scandir = False
-    scanned_entries: list[Any] = []  # DirEntry objects from scandir, names from listdir
-    try:
-        with os.scandir(real) as it:
-            scanned_entries = list(it)
-        use_scandir = True
-    except (TypeError, AttributeError, OSError):
-        try:
-            scanned_entries = os.listdir(real)
-            use_scandir = False
-        except PermissionError:
-            raise HTTPException(status_code=403, detail="Permission denied.") from None
-        except OSError as e:
-            logger.warning("[BROWSE] listdir failed for %s: %s", real, e)
-            raise HTTPException(status_code=500, detail="Unable to read directory.") from e
-
-    if is_homes_dir and not is_admin and principal and principal.username:
-        user_home_name = principal.username.lower()
-        user_home_path = os.path.join(real, user_home_name)
-        if not os.path.exists(user_home_path):
-            try:
-                os.makedirs(user_home_path, exist_ok=True)
-                # the listing was read before the folder existed: read it again so it shows now
-                if use_scandir:
-                    with os.scandir(real) as it:
-                        scanned_entries = list(it)
-                elif user_home_name not in scanned_entries:
-                    scanned_entries.append(user_home_name)
-            except OSError as e:
-                logger.warning(f"[BROWSE] Failed to auto-provision home directory {user_home_path}: {e}")
-
-    # the app's own folders are never listed (SEC-3), nor the Recycle Bins: they have their own view (REL-15)
-    scanned_entries = [
-        e
-        for e in scanned_entries
-        if (e.name if use_scandir else str(e)) != ".RecycleBin"
-        and not is_protected(os.path.join(real, e.name if use_scandir else str(e)))
-    ]
+    use_scandir, scanned_entries = _scan_local_dir_entries(real, is_homes_dir, is_admin, principal)
     if use_scandir:
         scanned_entries.sort(key=lambda x: x.name.lower())
         for entry in scanned_entries:

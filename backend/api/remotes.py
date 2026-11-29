@@ -637,13 +637,7 @@ async def mobile_exchange_oauth_code(req: OAuthExchangeRequest):
     return {"status": res["status"], "session_id": req.session_id}
 
 
-@router.get("/remotes/oauth/mobile-page", response_class=HTMLResponse)
-async def get_mobile_oauth_page(sid: str):
-    """Serves a mobile-optimized authorization companion page when scanning the QR code."""
-    session = _ACTIVE_OAUTH_SESSIONS.get(sid)
-    if not session:
-        return HTMLResponse(
-            content="""<!DOCTYPE html>
+_OAUTH_EXPIRED_HTML = """<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
@@ -662,21 +656,9 @@ async def get_mobile_oauth_page(sid: str):
         <p>This authorization session has expired or was already completed. Please click <strong>Refresh</strong> on your desktop screen to generate a new QR code.</p>
     </div>
 </body>
-</html>""",
-            status_code=404,
-        )
+</html>"""
 
-    provider = session.get("provider_type", "cloud")
-    provider_name = html.escape(
-        "Microsoft OneDrive"
-        if provider == "onedrive"
-        else ("Google Drive" if provider == "drive" else provider.capitalize())
-    )
-    auth_url = session.get("auth_url", "")
-    safe_auth_url = html.escape(auth_url, quote=True)
-    safe_sid = html.escape(urllib.parse.quote(sid, safe=""), quote=True)
-
-    html_content = f"""<!DOCTYPE html>
+_OAUTH_CONNECT_HTML_TEMPLATE = """<!DOCTYPE html>
 <html>
 <head>
     <meta charset="utf-8">
@@ -930,6 +912,29 @@ async def get_mobile_oauth_page(sid: str):
     </script>
 </body>
 </html>"""
+
+
+@router.get("/remotes/oauth/mobile-page", response_class=HTMLResponse)
+async def get_mobile_oauth_page(sid: str):
+    """Serves a mobile-optimized authorization companion page when scanning the QR code."""
+    session = _ACTIVE_OAUTH_SESSIONS.get(sid)
+    if not session:
+        return HTMLResponse(content=_OAUTH_EXPIRED_HTML, status_code=404)
+
+    provider = session.get("provider_type", "cloud")
+    provider_name = html.escape(
+        "Microsoft OneDrive"
+        if provider == "onedrive"
+        else ("Google Drive" if provider == "drive" else provider.capitalize())
+    )
+    auth_url = session.get("auth_url", "")
+    safe_auth_url = html.escape(auth_url, quote=True)
+    safe_sid = html.escape(urllib.parse.quote(sid, safe=""), quote=True)
+    html_content = _OAUTH_CONNECT_HTML_TEMPLATE.format(
+        provider_name=provider_name,
+        safe_auth_url=safe_auth_url,
+        safe_sid=safe_sid,
+    )
     return HTMLResponse(content=html_content)
 
 

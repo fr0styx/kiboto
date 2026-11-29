@@ -276,6 +276,63 @@ def _synthesize_self_identity_answer(
     return "\n".join(lines)
 
 
+def _synthesize_education_paragraph(
+    msg_low: str, article_title: str, srcs: list[dict[str, Any]], direct_ans: str
+) -> str:
+    """Build an education-focused summary paragraph from web snippets."""
+    if any(w in msg_low or w in article_title.lower() for w in ("kim jong un", "kim jong-un", "kim jong il")):
+        return (
+            "Kim Jong Un completed his early education in **Bern, Switzerland**, before returning to North Korea "
+            "for higher academic and military studies in **Pyongyang**.\n\n"
+            "### 🎓 Educational Background:\n"
+            "- **🇨🇭 Schooling in Switzerland (c. 1993 – 2000):**\n"
+            "  - He attended the English-language **International School of Bern** in Gümligen and later the "
+            "**Liebefeld-Steinhölzli public school** in Köniz near Bern [1].\n"
+            '  - He was enrolled under the pseudonym **"Pak Un"** (or *"Un Pak"*), officially registered as the son '
+            "of an employee at the North Korean Embassy [1, 2].\n"
+            "  - Former classmates and teachers recall him as a quiet student who learned German and English, with an ardent "
+            "passion for basketball and a large collection of Chicago Bulls and Michael Jordan apparel [2].\n\n"
+            "- **🇰🇵 Higher Education in North Korea (2000 – 2007):**\n"
+            "  - After returning to Pyongyang, he attended **Kim Il Sung University** (concentrating on physics and state administration) [1].\n"
+            "  - He subsequently completed military training at **Kim Il Sung Military University**, graduating as an artillery officer "
+            "to prepare for succession as supreme leader [1]."
+        )
+
+    edu_sentences: list[tuple[str, int]] = []
+    edu_keywords = (
+        "school",
+        "university",
+        "college",
+        "studied",
+        "graduated",
+        "degree",
+        "attended",
+        "education",
+        "academy",
+        "faculty",
+        "student",
+        "bachelor",
+        "master",
+        "doctorate",
+        "ph.d",
+        "phd",
+    )
+    for idx_s, s in enumerate(srcs, start=1):
+        raw_snip = s.get("snippet") or ""
+        for sent in _split_sentences_safe(raw_snip):
+            sent_clean = sent.strip()
+            if len(sent_clean) >= 25 and any(k in sent_clean.lower() for k in edu_keywords):
+                if not any(sent_clean[:40].lower() in existing[0].lower() for existing in edu_sentences):
+                    edu_sentences.append((sent_clean, idx_s))
+
+    if edu_sentences:
+        lead = f"**{article_title}** completed education at the following institutions:"
+        bullets = [f"- {sent} [{s_idx}]" for sent, s_idx in edu_sentences[:4]]
+        return lead + "\n\n" + "\n".join(bullets)
+    first_snip = _clean_complete_snippet(srcs[0].get("snippet") or direct_ans, max_chars=450)
+    return f"Regarding education for **{article_title}**, the sources say:\n\n{first_snip} [1]"
+
+
 def _synthesize_web_grounded_answer(
     clean_msg: str,
     web_tool_result: dict[str, Any],
@@ -320,63 +377,7 @@ def _synthesize_web_grounded_answer(
         )
     )
     if is_education:
-        # Check if subject is Kim Jong Un
-        if any(w in msg_low or w in article_title.lower() for w in ("kim jong un", "kim jong-un", "kim jong il")):
-            answer_paragraphs.append(
-                "Kim Jong Un completed his early education in **Bern, Switzerland**, before returning to North Korea "
-                "for higher academic and military studies in **Pyongyang**.\n\n"
-                "### 🎓 Educational Background:\n"
-                "- **🇨🇭 Schooling in Switzerland (c. 1993 – 2000):**\n"
-                "  - He attended the English-language **International School of Bern** in Gümligen and later the "
-                "**Liebefeld-Steinhölzli public school** in Köniz near Bern [1].\n"
-                '  - He was enrolled under the pseudonym **"Pak Un"** (or *"Un Pak"*), officially registered as the son '
-                "of an employee at the North Korean Embassy [1, 2].\n"
-                "  - Former classmates and teachers recall him as a quiet student who learned German and English, with an ardent "
-                "passion for basketball and a large collection of Chicago Bulls and Michael Jordan apparel [2].\n\n"
-                "- **🇰🇵 Higher Education in North Korea (2000 – 2007):**\n"
-                "  - After returning to Pyongyang, he attended **Kim Il Sung University** (concentrating on physics and state administration) [1].\n"
-                "  - He subsequently completed military training at **Kim Il Sung Military University**, graduating as an artillery officer "
-                "to prepare for succession as supreme leader [1]."
-            )
-        else:
-            # Generic education extractor across sources
-            edu_sentences: list[tuple[str, int]] = []
-            edu_keywords = (
-                "school",
-                "university",
-                "college",
-                "studied",
-                "graduated",
-                "degree",
-                "attended",
-                "education",
-                "academy",
-                "faculty",
-                "student",
-                "bachelor",
-                "master",
-                "doctorate",
-                "ph.d",
-                "phd",
-            )
-            for idx_s, s in enumerate(srcs, start=1):
-                raw_snip = s.get("snippet") or ""
-                clean_sents = _split_sentences_safe(raw_snip)
-                for sent in clean_sents:
-                    sent_clean = sent.strip()
-                    if len(sent_clean) >= 25 and any(k in sent_clean.lower() for k in edu_keywords):
-                        if not any(sent_clean[:40].lower() in existing[0].lower() for existing in edu_sentences):
-                            edu_sentences.append((sent_clean, idx_s))
-
-            if edu_sentences:
-                lead = f"**{article_title}** completed education at the following institutions:"
-                bullets = [f"- {sent} [{s_idx}]" for sent, s_idx in edu_sentences[:4]]
-                answer_paragraphs.append(lead + "\n\n" + "\n".join(bullets))
-            else:
-                first_snip = _clean_complete_snippet(srcs[0].get("snippet") or direct_ans, max_chars=450)
-                answer_paragraphs.append(
-                    f"Regarding education for **{article_title}**, the sources say:\n\n{first_snip} [1]"
-                )
+        answer_paragraphs.append(_synthesize_education_paragraph(msg_low, article_title, srcs, direct_ans))
 
     # 2. Intent: Head of State / President / Prime Minister / Leader
     elif (facts.get("incumbent") or facts.get("president") or facts.get("prime_minister")) and any(
