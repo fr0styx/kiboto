@@ -89,5 +89,8 @@ export function applyAdvancedEverywhere(on = advancedOn(), root = document) {
     const r = el.dataset.phoneOpen;
     if (ADVANCED_ROUTES.includes(r)) mark(el, ADVANCED_OFF, !on && isAdvancedRoute(r)); // never over the person's rights
   });
+  root.querySelectorAll('[data-advanced-only]').forEach((el) => {
+    mark(el, ADVANCED_OFF, !on && !el.classList.contains('is-alert'));
+  });
   KibotoEventBus.emit('advanced:changed', { on });
 }
