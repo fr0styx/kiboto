@@ -75,6 +75,8 @@ RUN echo "Debian packages of ${APT_DAY:-the cached day}" && apt-get update && ap
     udev \
     sg3-utils \
     usbutils \
+    iputils-ping \
+    iproute2 \
     rclone \
     restic \
     fuse3 \

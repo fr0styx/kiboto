@@ -518,6 +518,8 @@ async def run_network_ping(req: NetDiagTargetRequest) -> dict:
         raise HTTPException(status_code=503, detail="Ping tool is not available on this host.") from e
     return {
         "target": str(res["target"]),
+        "method": str(res.get("method") or "icmp"),
+        "tcp_port": int(res["tcp_port"]) if res.get("tcp_port") is not None else None,
         "reachable": bool(res["reachable"]),
         "transmitted": int(res["transmitted"]),
         "received": int(res["received"]),
@@ -539,10 +541,16 @@ async def run_network_dns(req: NetDiagTargetRequest) -> dict:
         raise HTTPException(status_code=400, detail=str(e)) from e
     return {
         "target": str(res["target"]),
+        "record_type": str(res.get("record_type") or "A/AAAA"),
         "resolved": bool(res["resolved"]),
+        "ptr_hostname": str(res.get("ptr_hostname") or ""),
+        "canonical_name": str(res.get("canonical_name") or ""),
         "addresses": [str(a) for a in res["addresses"]],
+        "ipv4_addresses": [str(a) for a in res.get("ipv4_addresses") or []],
+        "ipv6_addresses": [str(a) for a in res.get("ipv6_addresses") or []],
+        "nameservers": [str(n) for n in res.get("nameservers") or []],
         "elapsed_ms": float(res["elapsed_ms"]),
-        "error": str(res.get("error") or ""),
+        "error": str(res["error"]),
     }
 
 

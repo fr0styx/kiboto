@@ -68,8 +68,24 @@ def test_ping_and_dns_helpers():
     )
     assert fail["reachable"] is False and fail["loss_percent"] == 100.0
 
-    with pytest.raises(RuntimeError):
-        net_diagnostics.ping_host("1.1.1.1", do=lambda cmd: (127, "", "not found"))
+    fb = net_diagnostics.ping_host(
+        "1.1.1.1",
+        count=2,
+        do=lambda cmd: (127, "", "not found"),
+        tcp_probe=lambda tgt, c: {
+            "target": tgt,
+            "method": "tcp",
+            "tcp_port": 443,
+            "reachable": True,
+            "transmitted": c,
+            "received": c,
+            "loss_percent": 0.0,
+            "min_ms": 1.0,
+            "avg_ms": 1.0,
+            "max_ms": 1.0,
+        },
+    )
+    assert fb["method"] == "tcp" and fb["reachable"] is True
 
     ok_dns = net_diagnostics.dns_lookup(
         "example.com",
@@ -126,3 +142,114 @@ def test_network_diagnostics_api(client, auth_headers, monkeypatch):
 
     monkeypatch.setattr(net_diagnostics, "dns_lookup", lambda t: (_ for _ in ()).throw(ValueError("bad")))
     assert client.post("/api/network/diagnostics/dns", json={"target": "bad"}, headers=auth_headers).status_code == 400
+
+
+def test_ping_host_falls_back_to_tcp_when_ping_missing_or_unpermitted():
+    called: list[tuple[str, int]] = []
+
+    def fake_tcp(target: str, count: int) -> dict[str, object]:
+        called.append((target, count))
+        return {
+            "target": target,
+            "method": "tcp",
+            "tcp_port": 443,
+            "reachable": True,
+            "transmitted": count,
+            "received": count,
+            "loss_percent": 0.0,
+            "min_ms": 1.2,
+            "avg_ms": 1.5,
+            "max_ms": 1.9,
+        }
+
+    res_missing = net_diagnostics.ping_host(
+        "1.1.1.1", count=3, do=lambda _c: (127, "", "not found"), tcp_probe=fake_tcp
+    )
+    assert res_missing["method"] == "tcp"
+    assert res_missing["reachable"] is True
+    assert res_missing["tcp_port"] == 443
+
+    res_perm = net_diagnostics.ping_host(
+        "1.1.1.1", count=2, do=lambda _c: (2, "", "ping: socket: Operation not permitted"), tcp_probe=fake_tcp
+    )
+    assert res_perm["method"] == "tcp"
+    assert res_perm["received"] == 2
+    assert called == [("1.1.1.1", 3), ("1.1.1.1", 2)]
+
+
+def test_dns_lookup_reverse_ptr_and_forward_cname():
+    ptr = net_diagnostics.dns_lookup(
+        "1.1.1.1",
+        reverse_resolver=lambda ip: ("one.one.one.one", [], [ip]),
+    )
+    assert ptr["record_type"] == "PTR"
+    assert ptr["resolved"] is True
+    assert ptr["ptr_hostname"] == "one.one.one.one"
+    assert ptr["ipv4_addresses"] == ["1.1.1.1"]
+
+    ptr_fail = net_diagnostics.dns_lookup(
+        "192.0.2.1",
+        reverse_resolver=lambda _ip: (_ for _ in ()).throw(OSError("Unknown host")),
+    )
+    assert ptr_fail["record_type"] == "PTR"
+    assert ptr_fail["resolved"] is False
+    assert "Unknown host" in ptr_fail["error"]
+
+    fwd = net_diagnostics.dns_lookup(
+        "www.example.com",
+        resolver=lambda _h, _p, proto=0, flags=0: [
+            (2, 1, 6, "example.com", ("93.184.216.34", 0)),
+            (10, 1, 6, "", ("2606:2800:220:1:248:1893:25c8:1946", 0, 0, 0)),
+        ],
+    )
+    assert fwd["record_type"] == "A/AAAA"
+    assert fwd["resolved"] is True
+    assert fwd["canonical_name"] == "example.com"
+    assert fwd["ipv4_addresses"] == ["93.184.216.34"]
+    assert fwd["ipv6_addresses"] == ["2606:2800:220:1:248:1893:25c8:1946"]
+
+
+def test_tcp_connect_probe_direct_success_refused_and_unreachable(monkeypatch: pytest.MonkeyPatch):
+    class _DummySock:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    calls = []
+
+    def ok_conn(addr, timeout=1.5):
+        calls.append(addr)
+        if len(calls) == 1:
+            return _DummySock()
+        raise ConnectionRefusedError("rst")
+
+    monkeypatch.setattr(socket, "create_connection", ok_conn)
+    res = net_diagnostics._tcp_connect_probe("1.1.1.1", count=2)
+    assert res["method"] == "tcp"
+    assert res["tcp_port"] == 443
+    assert res["reachable"] is True
+    assert res["received"] == 2
+    assert res["loss_percent"] == 0.0
+
+    # First port times out, second port succeeds via RST
+    seq = [OSError("timeout"), ConnectionRefusedError("rst"), OSError("timeout")]
+
+    def mixed_conn(addr, timeout=1.5):
+        val = seq.pop(0)
+        raise val
+
+    monkeypatch.setattr(socket, "create_connection", mixed_conn)
+    res2 = net_diagnostics._tcp_connect_probe("192.0.2.10", count=2)
+    assert res2["tcp_port"] == 80
+    assert res2["reachable"] is True
+    assert res2["received"] == 1
+    assert res2["loss_percent"] == 50.0
+
+    # All ports unreachable
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: (_ for _ in ()).throw(OSError("unreachable")))
+    res3 = net_diagnostics._tcp_connect_probe("192.0.2.99", count=2)
+    assert res3["reachable"] is False
+    assert res3["received"] == 0
+    assert res3["loss_percent"] == 100.0
