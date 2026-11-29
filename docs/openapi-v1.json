@@ -70041,6 +70041,39 @@
     ]
    }
   },
+  "/api/v1/storage/disks/queues": {
+   "get": {
+    "description": "Returns read-only block device I/O scheduler, read-ahead, sector size, write cache, and TRIM support.",
+    "operationId": "get_block_device_queues_api_v1_storage_disks_queues_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Block Device Queues Api V1 Storage Disks Queues Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Block Device Queues",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
   "/api/v1/storage/disks/topology": {
    "get": {
     "description": "Returns read-only Linux block device, partition table, filesystem, and mountpoint tree (`lsblk -J`).",

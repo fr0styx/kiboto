@@ -1,6 +1,11 @@
 {
  "_about": "Written by scripts/feature_matrix.py from docs/feature-matrix.json. Do not edit by hand.",
  "features": {
+  "block_queues": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "block_topology": {
    "beside": "view",
    "linux": "view",

@@ -2014,6 +2014,35 @@ def delete_zfs_pool_snapshot(
     return _zfs_snaps_payload(res, True)
 
 
+@router.get("/disks/queues", dependencies=[Depends(require_scope("storage:read"))])
+def get_block_device_queues() -> dict[str, Any]:
+    """Returns read-only block device I/O scheduler, read-ahead, sector size, write cache, and TRIM support."""
+    from backend.hardware import block_queues
+
+    res = block_queues.collect()
+    return {
+        "available": bool(res.get("available")),
+        "device_count": int(res.get("device_count", 0)),
+        "devices": [
+            {
+                "device": str(d["device"]),
+                "model": str(d["model"]),
+                "rotational": bool(d["rotational"]),
+                "scheduler": str(d["scheduler"]),
+                "available_schedulers": [str(s) for s in list(d.get("available_schedulers") or [])],
+                "read_ahead_kb": int(d["read_ahead_kb"]),
+                "nr_requests": int(d["nr_requests"]),
+                "logical_block_size": int(d["logical_block_size"]),
+                "physical_block_size": int(d["physical_block_size"]),
+                "trim_supported": bool(d["trim_supported"]),
+                "write_cache": str(d["write_cache"]),
+                "hint": str(d["hint"]),
+            }
+            for d in list(res.get("devices") or [])
+        ],
+    }
+
+
 @router.get("/disks/nvme-health", dependencies=[Depends(require_scope("storage:read"))])
 def get_nvme_controller_health() -> dict[str, Any]:
     """Returns NVMe controller wear, spare capacity, media errors, TBW, and PCIe link speed."""

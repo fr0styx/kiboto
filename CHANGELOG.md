@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Block device I/O queues API:** Added read-only `GET /api/storage/disks/queues` reading active Linux I/O schedulers, read-ahead KB, queue depth, sector sizes, write cache, and TRIM support without waking sleeping drives.
 - **PCIe link negotiation UI:** Added a lazy-loaded PCIe link speed and lane width bottleneck auditor dialog on the This machine card.
 - **PCIe link negotiation auditor API:** Added read-only `GET /api/system/machine/pcie-links` comparing negotiated vs. rated PCIe speed and lane width to flag slot or riser bottlenecks.
 - **CPU microcode & mitigations UI:** Added a lazy-loaded CPU microcode, SMT, and vulnerability mitigations inspector dialog on the This machine card.

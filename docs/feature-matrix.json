@@ -217,6 +217,14 @@
      "note": "Reads NVMe sysfs controller details (firmware, PCIe speed/width) and NVMe SMART health logs (percentage used, available spare, media errors, total bytes read/written) without waking SATA/SAS HDDs. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "block_queues",
+     "name": "Block device I/O scheduler, read-ahead & TRIM queue auditor",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /sys/block/*/queue directly without waking sleeping drives to audit active I/O scheduler, read-ahead KB, queue depth, 512e/4Kn sector sizes, write cache, and hardware TRIM support. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "pool_copy",
      "name": "Settings copy on the pools, to rebuild after a new system disk",
      "beside": "no",
