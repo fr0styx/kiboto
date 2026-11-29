@@ -10406,4 +10406,11 @@ export default {
   "machine.diag_sec": "Noyau et sécurité",
   'a11y.skip_to_workspace': 'Aller à l\'espace de travail',
   'sp.machine_sub': 'Services système, profil d\'alimentation, synchronisation horaire et diagnostics hôte',
+  'setup.hw_details_toggle': 'Détails du matériel (facultatif)',
+  'setup.alert_presets_label': 'Modèles d\'alerte',
+  'setup.preset_email': 'E-mail',
+  'setup.preset_ntfy': 'Push ntfy',
+  'setup.preset_telegram': 'Telegram',
+  'setup.preset_discord': 'Discord',
+  'setup.preset_webhook': 'Webhook',
 };

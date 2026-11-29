@@ -10406,4 +10406,11 @@ export default {
   "machine.diag_sec": "Kernel & security",
   'a11y.skip_to_workspace': 'Skip to workspace',
   'sp.machine_sub': 'System services, power profile, clock sync and host diagnostics',
+  'setup.hw_details_toggle': 'Hardware details (optional)',
+  'setup.alert_presets_label': 'Alert presets',
+  'setup.preset_email': 'Email',
+  'setup.preset_ntfy': 'ntfy push',
+  'setup.preset_telegram': 'Telegram',
+  'setup.preset_discord': 'Discord',
+  'setup.preset_webhook': 'Webhook',
 };

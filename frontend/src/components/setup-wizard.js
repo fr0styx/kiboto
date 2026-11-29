@@ -265,6 +265,26 @@ export function initWizardStepper(modal) {
   };
 }
 
+/** Bind guided consumer alert preset chips on Step 6 (Batch 2.2). */
+export function wireAlertPresets(root = document) {
+  const wrap = root.getElementById ? root.getElementById('setup-alert-presets') : null;
+  const input = /** @type {HTMLInputElement | null} */ (
+    root.getElementById ? root.getElementById('setup-notif-url') : null
+  );
+  if (!wrap || !input || wrap.dataset.bound === '1') return;
+  wrap.dataset.bound = '1';
+  wrap.addEventListener('click', (ev) => {
+    const btn = /** @type {HTMLElement | null} */ (ev.target)?.closest?.('[data-alert-preset]');
+    if (!btn) return;
+    const tpl = btn.getAttribute('data-alert-preset') || '';
+    if (tpl) {
+      input.value = tpl;
+      input.focus();
+      input.select?.();
+    }
+  });
+}
+
 export function initSetupWizard() {
   if (_wizardInitialized) return;
   _wizardInitialized = true;
@@ -275,6 +295,7 @@ export function initSetupWizard() {
 
   const modal = document.getElementById('setup-wizard-modal');
   if (!modal) return;
+  wireAlertPresets(document);
 
   const btnClose = document.getElementById('setup-wizard-close');
   const btnSkip = document.getElementById('setup-wizard-skip');

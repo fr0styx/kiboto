@@ -1295,8 +1295,6 @@
         <span class="swz-fs18">⚡</span> <span data-i18n="setup.title">Kiboto Setup Wizard</span>
       </span>
       <div class="os-window-controls">
-        <button class="win-btn min-btn" id="setup-wizard-min" title="Minimize" data-i18n-title="window.minimize" aria-label="Minimize" data-i18n-aria-label="window.minimize"></button>
-        <button class="win-btn max-btn" id="setup-wizard-max" title="Maximize" data-i18n-title="ui.maximize" aria-label="Maximize" data-i18n-aria-label="ui.maximize"></button>
         <button class="win-btn close-btn" id="setup-wizard-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
       </div>
     </div>
@@ -1312,15 +1310,19 @@
         <button type="button" class="btn-pill-toggle is-small" id="setup-restore-drives" data-i18n="setup.restore_drives" hidden>Look on this machine's drives</button>
       </div>
 
-      <div data-setup-step="1">
-        <div class="swz-xs-bold-muted" data-i18n="setup.step1_title">Your hardware</div>
+      <details data-setup-step="1" class="setup-hw-details">
+        <summary class="swz-xs-bold-muted" data-i18n="setup.hw_details_toggle">Hardware details (optional)</summary>
         <div class="smart-meta-grid swz-x-3">
           <div class="smart-meta-cell swz-x-4"><span class="lbl" data-i18n="setup.chassis_model">Model</span><span class="val swz-xs-accent" id="setup-hw-chassis" data-sample>Detecting...</span></div>
           <div class="smart-meta-cell swz-x-4"><span class="lbl" data-i18n="setup.lcd_screen">Front screen</span><span class="val" id="setup-hw-fb">…</span></div>
           <div class="smart-meta-cell swz-x-4"><span class="lbl" data-i18n="setup.fans_controller">Fans</span><span class="val" id="setup-hw-fans">…</span></div>
           <div class="smart-meta-cell swz-x-4"><span class="lbl" data-i18n="setup.argb_lightbar">Light bar</span><span class="val" id="setup-hw-leds">…</span></div>
         </div>
-      </div>
+        <div class="swz-xs-muted-box" id="setup-hw-ups">
+          <span id="setup-ups-badge" style="display: inline-block;"></span>
+          <span id="setup-ups-text" data-i18n="setup.ups_none">Checking UPS status...</span>
+        </div>
+      </details>
 
       <div data-setup-step="1">
         <label for="setup-server-name" class="setup-label" data-i18n="setup.server_name">Name this server</label>
@@ -1350,13 +1352,7 @@
         <div class="swz-xs-semi-crit" id="setup-wizard-err" style="display: none;"></div>
       </div>
 
-      <div data-setup-step="1">
-        <div class="swz-xs-bold-muted" data-i18n="setup.step4_title">Power protection</div>
-        <div class="swz-xs-muted-box" id="setup-hw-ups">
-          <span id="setup-ups-badge" style="display: inline-block;"></span>
-          <span id="setup-ups-text" data-i18n="setup.ups_none">Checking UPS status...</span>
-        </div>
-      </div>
+
 
       <div data-setup-step="3">
         <div class="setup-head" data-i18n="setup.storage_title">Your storage</div>
@@ -1399,6 +1395,13 @@
       <div data-setup-step="6">
         <div class="swz-xs-bold-muted" data-i18n="setup.step5_title">Alerts (optional)</div>
         <div class="swz-xs-soft-2" data-i18n="setup.notif_desc">Receive instant alerts for power outages, failing drives, and emergency thermal clamps.</div>
+        <div class="setup-alert-presets" id="setup-alert-presets" role="group" aria-label="Alert presets" data-i18n-aria-label="setup.alert_presets_label">
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="mailto://user:app_password@gmail.com" data-i18n="setup.preset_email">Email</button>
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="ntfy://your-private-topic" data-i18n="setup.preset_ntfy">ntfy push</button>
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="tgram://bot_token/chat_id" data-i18n="setup.preset_telegram">Telegram</button>
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="discord://webhook_id/token" data-i18n="setup.preset_discord">Discord</button>
+          <button type="button" class="btn-pill-toggle is-small" data-alert-preset="json://example.com/webhook" data-i18n="setup.preset_webhook">Webhook</button>
+        </div>
         <input id="setup-notif-url" type="text" placeholder="e.g., discord://webhook_id/token or tgram://bot_token/chat_id" data-i18n-placeholder="setup.notif_placeholder" class="input-text swz-xs-strong-box" aria-label="e.g., discord://webhook_id/token or tgram://bot_token/chat_id" data-i18n-aria-label="setup.notif_placeholder">
       </div>
 

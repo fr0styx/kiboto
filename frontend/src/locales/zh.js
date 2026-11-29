@@ -10406,4 +10406,11 @@ export default {
   "machine.diag_sec": "内核与安全",
   'a11y.skip_to_workspace': '跳转到工作区',
   'sp.machine_sub': '系统服务、电源模式、时钟同步与主机诊断',
+  'setup.hw_details_toggle': '硬件详情（可选）',
+  'setup.alert_presets_label': '通知预设',
+  'setup.preset_email': '电子邮件',
+  'setup.preset_ntfy': 'ntfy 推送',
+  'setup.preset_telegram': 'Telegram',
+  'setup.preset_discord': 'Discord',
+  'setup.preset_webhook': 'Webhook',
 };
