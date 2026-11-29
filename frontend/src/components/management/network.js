@@ -1566,6 +1566,13 @@ export function initNetworkControls() {
       import('./net-softnet-dialog.js').then((m) => m.openNetSoftnetDialog()).catch(() => {});
     });
   }
+  const nbndBtn = document.getElementById('btn-net-bonds');
+  if (nbndBtn && !nbndBtn.dataset.bound) {
+    nbndBtn.dataset.bound = '1';
+    nbndBtn.addEventListener('click', () => {
+      import('./net-bonds-dialog.js').then((m) => m.openNetBondsDialog()).catch(() => {});
+    });
+  }
   initNetworkPortsInspector();
   const btnOpenHostIp = document.getElementById('btn-open-host-ip-modal');
   if (btnOpenHostIp && !btnOpenHostIp.dataset.bound) {
