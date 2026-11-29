@@ -292,6 +292,14 @@
      "note": "Shows per-interface link speed, MTU, RX/TX traffic, and error/drop counters from sysfs, plus bounded ping and DNS latency checks from the NAS."
     },
     {
+     "id": "listening_ports",
+     "name": "Open listening TCP/UDP ports and process audit",
+     "beside": "yes",
+     "linux": "yes",
+     "os": "yes",
+     "note": "Lists open listening TCP and UDP ports with bind address, exposure scope (all interfaces vs. loopback), and owning process via ss (through the host door on Kiboto OS)."
+    },
+    {
      "id": "firewall",
      "name": "Firewall",
      "beside": "host",

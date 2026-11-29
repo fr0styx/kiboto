@@ -546,6 +546,26 @@ async def run_network_dns(req: NetDiagTargetRequest) -> dict:
     }
 
 
+@router.get("/network/diagnostics/listening-ports", dependencies=[Depends(require_scope("system:config"))])
+async def get_network_listening_ports() -> dict:
+    """Returns open listening TCP/UDP ports, bind addresses, exposure level, and owning processes."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import listening_ports
+
+    try:
+        res = await asyncio.to_thread(listening_ports.list_ports)
+    except RuntimeError as e:
+        logger.error("[NetworkAPI] List listening ports failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not list listening ports.") from e
+    return {
+        "supported": bool(res.get("supported")),
+        "total_count": int(res.get("total_count", 0)),
+        "exposed_count": int(res.get("exposed_count", 0)),
+        "ports": list(res.get("ports") or []),
+    }
+
+
 # Removed in SET-16 (decisions D3 and D5, and the old connect form the "Use from anywhere" card
 # replaced): for one release these answer 410 with what replaced them, so a script that still
 # calls them learns why instead of meeting a 404.

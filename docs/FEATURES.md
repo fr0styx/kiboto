@@ -69,6 +69,7 @@ What the words mean:
 | System updates: kernel, ZFS, Docker<br><sub>Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them. ZFS and Docker move to versions a release was tested with.</sub> | Your NAS system does this | Your NAS system does this | Yes |
 | Network settings<br><sub>Kiboto OS changes the address, IPv6, further routes, the DNS servers, VLANs, the packet size, a bond of ports and the bridge for virtual machines, each with a way back, and Wake-on-LAN.</sub> | View only | View only | Partly |
 | Network diagnostics: NIC error counters, ping, and DNS lookup<br><sub>Shows per-interface link speed, MTU, RX/TX traffic, and error/drop counters from sysfs, plus bounded ping and DNS latency checks from the NAS.</sub> | Yes | Yes | Yes |
+| Open listening TCP/UDP ports and process audit<br><sub>Lists open listening TCP and UDP ports with bind address, exposure scope (all interfaces vs. loopback), and owning process via ss (through the host door on Kiboto OS).</sub> | Yes | Yes | Yes |
 | Firewall<br><sub>On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything, and the outside only what you tick, apps included.</sub> | Your NAS system does this | Your NAS system does this | Yes |
 | Restart and shut down | Yes | Yes | Yes |
 | Power schedule: wake and sleep at set times<br><sub>On Kiboto OS it is tried on a virtual machine, not yet for a night on a real one.</sub> | Yes | Yes | Being checked |

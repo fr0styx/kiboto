@@ -126,6 +126,12 @@ def _samba_point_here() -> bool:
     return samba_host.point_samba_here(SAMBA_CONF_FILE)  # the door's own path, not one it was sent
 
 
+def _network_listening_ports() -> dict[str, Any]:
+    from backend.services import listening_ports
+
+    return listening_ports.list_ports_here()
+
+
 def _nfs_sessions() -> dict[str, Any]:
     from backend.services import nfs_sessions
 
@@ -773,6 +779,7 @@ OPERATIONS: dict[str, Operation] = {
     "network.settle": Operation(_net("settle"), {}),
     "network.trial_status": Operation(_net("trial_status"), {}),
     "network.ensure_fallback": Operation(_net("ensure_fallback"), {}),
+    "network.listening_ports": Operation(_network_listening_ports, {}, max_len=64),
     "firewall.apply": Operation(_firewall_apply, {"st": MAP}),
     # accounts and file servers (samba_host checks the names; the door checks the numbers)
     "samba.point_here": Operation(_samba_point_here, {}),

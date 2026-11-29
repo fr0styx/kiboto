@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-877 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+878 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -498,6 +498,7 @@ request and response schemas.
 | `POST` | `/api/v1/network/ddns/update` | `system:config` | Update Ddns Now |
 | `POST` | `/api/v1/network/diagnostics/dns` | `system:config` | Resolves a hostname to IPv4/IPv6 addresses and measures DNS lookup latency |
 | `GET` | `/api/v1/network/diagnostics/interfaces` | any of `system:view`, `system:config` | Returns per-NIC link state, speed, MTU, traffic totals, and error/drop counters |
+| `GET` | `/api/v1/network/diagnostics/listening-ports` | `system:config` | Returns open listening TCP/UDP ports, bind addresses, exposure level, and owning processes |
 | `POST` | `/api/v1/network/diagnostics/ping` | `system:config` | Runs a bounded 1-5 packet ICMP ping probe against a validated hostname or IP |
 | `POST` | `/api/v1/network/docker/create` | `containers:manage` | Create a new Docker bridge or custom network |
 | `DELETE` | `/api/v1/network/docker/{net_id_or_name}` | `containers:manage` | Delete a custom Docker network |
