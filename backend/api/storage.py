@@ -1437,3 +1437,48 @@ def remove_zfs_aux_vdev(
         details={"pool": pool_id, "role": res.get("role", ""), "device": res.get("device", "")},
     )
     return res
+
+
+class ZfsArcUpdateRequest(BaseModel):
+    max_bytes: int = Field(..., ge=0)
+
+
+@router.get("/zfs/arc", dependencies=[Depends(require_scope("storage:read"))])
+def get_zfs_arc() -> dict[str, Any]:
+    """Returns live OpenZFS ARC and L2ARC cache telemetry and current memory cap."""
+    from backend.hardware.pal import zfs_arc
+
+    adapter = get_storage_platform()
+    caps = adapter.get_capabilities()
+    data = zfs_arc.read_arc_stats()
+    data["editable"] = bool(not caps.is_observer_mode and caps.can_create_pools)
+    return data
+
+
+@router.put("/zfs/arc", dependencies=[Depends(require_scope("storage:admin"))])
+def update_zfs_arc(
+    req: ZfsArcUpdateRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Sets the ZFS ARC memory cap live (0 = automatic default) and persists it for boot."""
+    from backend.hardware.pal import zfs_arc
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = zfs_arc.set_arc_max(req.max_bytes)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+    res["editable"] = True
+    log_security_event(
+        "storage.zfs_arc_max",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"max_bytes": req.max_bytes},
+    )
+    return res

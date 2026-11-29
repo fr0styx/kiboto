@@ -116,3 +116,11 @@ removed as auxiliary vdevs through the host door and Storage API (`/api/storage/
 - **Sync write log (`log` / SLOG):** single SSD or 2-drive mirror for synchronous writes; safely removable.
 - **Hot spare (`spare`):** standby drive at least as large as the pool's largest data drive, for redundant
   (mirror or RAIDZ) pools.
+
+## ZFS ARC memory limit
+
+Kiboto reads live OpenZFS cache statistics from `/proc/spl/kstat/zfs/arcstats` (`GET /api/storage/zfs/arc`),
+including ARC size, hit rate, and L2ARC usage. On Kiboto OS and plain Linux, administrators can cap ZFS ARC
+memory live (`PUT /api/storage/zfs/arc`, clamped between 512 MiB and 75% of host RAM, or `0` for OpenZFS's
+automatic default) so Docker apps, VMs, and local AI models keep predictable headroom. The limit is written
+to `/sys/module/zfs/parameters/zfs_arc_max` immediately and persisted in `/etc/modprobe.d/kiboto-zfs-arc.conf`.

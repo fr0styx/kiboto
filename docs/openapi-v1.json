@@ -42326,6 +42326,20 @@
     "title": "WebdavToggleRequest",
     "type": "object"
    },
+   "ZfsArcUpdateRequest": {
+    "properties": {
+     "max_bytes": {
+      "minimum": 0.0,
+      "title": "Max Bytes",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "max_bytes"
+    ],
+    "title": "ZfsArcUpdateRequest",
+    "type": "object"
+   },
    "ZfsAuxAddRequest": {
     "properties": {
      "drives": {
@@ -71939,6 +71953,83 @@
     "x-required-scopes": [
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/storage/zfs/arc": {
+   "get": {
+    "description": "Returns live OpenZFS ARC and L2ARC cache telemetry and current memory cap.",
+    "operationId": "get_zfs_arc_api_v1_storage_zfs_arc_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zfs Arc Api V1 Storage Zfs Arc Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Zfs Arc",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   },
+   "put": {
+    "description": "Sets the ZFS ARC memory cap live (0 = automatic default) and persists it for boot.",
+    "operationId": "update_zfs_arc_api_v1_storage_zfs_arc_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ZfsArcUpdateRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Update Zfs Arc Api V1 Storage Zfs Arc Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Zfs Arc",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
     ]
    }
   },

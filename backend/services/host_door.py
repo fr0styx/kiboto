@@ -600,6 +600,12 @@ def _vm_tap_remove(name: str) -> bool:
     return True
 
 
+def _zfs_arc_set(max_bytes: int) -> dict[str, Any]:
+    from backend.hardware.pal import zfs_arc
+
+    return zfs_arc.set_arc_max_here(int(max_bytes))
+
+
 def _zfs_aux(name: str) -> Callable[..., Any]:
     """zfs_aux's own root operation for a checked ZFS pool name."""
 
@@ -724,6 +730,7 @@ OPERATIONS: dict[str, Operation] = {
     "storage.aux_plan": Operation(_zfs_aux("plan_here"), {"pool_id": TEXT}, max_len=128),
     "storage.aux_add": Operation(_zfs_aux("add_here"), {"pool_id": TEXT, "role": TEXT, "drives": LIST}, max_len=256),
     "storage.aux_remove": Operation(_zfs_aux("remove_here"), {"pool_id": TEXT, "device": TEXT}, max_len=256),
+    "storage.set_zfs_arc_max": Operation(_zfs_arc_set, {"max_bytes": NUMBER}),
     "storage.import_pool": Operation(
         _let_in_after(_storage("import_pool", _imported)),
         {"pool_id": TEXT, "fs_type": TEXT, "target_mount": MAYBE_TEXT, "force": ON, "guid": TEXT},

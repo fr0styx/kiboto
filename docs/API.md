@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-846 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+848 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -907,6 +907,8 @@ request and response schemas.
 | `POST` | `/api/v1/storage/smart/schedule` | `storage:admin` | Configures automated Short and Extended SMART test schedules |
 | `GET` | `/api/v1/storage/time-machine` | `shares:manage` | Shares R3: the folders Macs back up to, with their size limits, where Kiboto runs the shares |
 | `GET` | `/api/v1/storage/unraid-api/status` | any of `storage:read`, `system:view` | Array, disks, shares and parity check from the Unraid API (the API link, D5) |
+| `GET` | `/api/v1/storage/zfs/arc` | `storage:read` | Returns live OpenZFS ARC and L2ARC cache telemetry and current memory cap |
+| `PUT` | `/api/v1/storage/zfs/arc` | `storage:admin` | Sets the ZFS ARC memory cap live (0 = automatic default) and persists it for boot |
 
 ### System
 
