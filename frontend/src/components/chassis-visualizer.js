@@ -840,6 +840,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${zfsSettingsButtonHtml(pool)}
       ${zfsDatasetsButtonHtml(pool)}
       ${zfsHistoryButtonHtml(pool)}
+      ${zfsSnapshotsButtonHtml(pool)}
       ${btrfsMaintButtonHtml(pool)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
@@ -977,6 +978,16 @@ function bindTopologyTreeEvents(tree, container) {
       e.stopPropagation();
       const { openZfsHistoryDialog } = await import('./pool-zfs-history.js');
       openZfsHistoryDialog(zfsHistBtn.dataset.poolId, zfsHistBtn.dataset.poolName);
+      return;
+    }
+
+    const zfsSnapBtn = e.target.closest('.btn-pool-zfs-snapshots');
+    if (zfsSnapBtn) {
+      e.stopPropagation();
+      const { openZfsSnapshotsDialog } = await import('./pool-zfs-snapshots.js');
+      openZfsSnapshotsDialog(zfsSnapBtn.dataset.poolId, zfsSnapBtn.dataset.poolName, () =>
+        fetchAndRenderStorageTopology(container)
+      );
       return;
     }
 
@@ -3979,6 +3990,13 @@ export function zfsHistoryButtonHtml(pool) {
   if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);
   return `<button class="btn-pool-zfs-history btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zh.btn_label', 'History'))}</button>`;
+}
+
+/** "Snapshots": OpenZFS pool-wide snapshot explorer, hold protection, and space reclaim. */
+export function zfsSnapshotsButtonHtml(pool) {
+  if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  return `<button class="btn-pool-zfs-snapshots btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zsn.btn_label', 'Snapshots'))}</button>`;
 }
 
 export function zfsArcButtonHtml(pool) {

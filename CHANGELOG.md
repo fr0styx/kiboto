@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **OpenZFS snapshot explorer & hold manager UI**: Added an on-demand **Snapshots** dialog on unlocked ZFS pool cards showing reclaimable snapshot space, live filtering, hold lock/unlock, and unheld snapshot deletion.
 - **OpenZFS pool-wide snapshot explorer & holds API**: Added `GET /api/storage/pools/{id}/zfs-snapshots`, `POST .../hold` (`zfs hold kiboto-keep` / `release`), and `POST .../delete` to inspect reclaimable snapshot space and lock important snapshots against pruning.
 - **Network diagnostics UI**: Added an on-demand **Network diagnostics** dialog in Network showing per-NIC link speed and error/drop counters plus live Ping and DNS lookup tools.
 - **Network diagnostics API**: Added `GET /api/network/diagnostics/interfaces` (per-NIC link speed, MTU, RX/TX traffic, error/drop counters) plus `POST /api/network/diagnostics/ping` and `/dns` across Companion and Kiboto OS.
