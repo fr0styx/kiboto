@@ -290,6 +290,14 @@
      "note": "On Kiboto OS it is tried on a virtual machine, not yet for a night on a real one."
     },
     {
+     "id": "cpu_power_profile",
+     "name": "CPU power mode (quiet/powersave, balanced, performance)",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Shows live CPU frequency driver, scaling governor, energy preference (EPP), and clock speed; on Kiboto OS switches between powersave, balanced, and performance and persists via systemd-tmpfiles. Tried in unit tests and on Linux sysfs, awaiting bare-metal Kiboto OS verification."
+    },
+    {
      "id": "ups",
      "name": "Battery backup (UPS)",
      "beside": "yes",

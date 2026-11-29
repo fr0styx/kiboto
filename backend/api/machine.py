@@ -366,3 +366,65 @@ async def restart_machine_service(
         details={"service": service_id},
     )
     return {"status": "restarted", "service_id": str(res.get("service_id") or service_id), **_services_payload(res)}
+
+
+class PowerProfileUpdate(BaseModel):
+    profile: str = Field(min_length=1, max_length=32)
+
+
+def _power_profile_payload(raw: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "supported": bool(raw.get("supported")),
+        "editable": bool(raw.get("editable")),
+        "driver": str(raw.get("driver") or ""),
+        "profile": str(raw.get("profile") or ""),
+        "governor": str(raw.get("governor") or ""),
+        "available_governors": [str(g) for g in (raw.get("available_governors") or [])],
+        "epp": str(raw.get("epp") or ""),
+        "available_epps": [str(p) for p in (raw.get("available_epps") or [])],
+        "cur_mhz": raw.get("cur_mhz") if isinstance(raw.get("cur_mhz"), int) else None,
+        "min_mhz": raw.get("min_mhz") if isinstance(raw.get("min_mhz"), int) else None,
+        "max_mhz": raw.get("max_mhz") if isinstance(raw.get("max_mhz"), int) else None,
+        "core_count": int(raw.get("core_count", 0)),
+    }
+
+
+@router.get("/system/machine/power-profile", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_power_profile() -> dict[str, Any]:
+    """Returns live CPU frequency scaling governor, EPP, clock speeds, and active power profile."""
+    from backend.services import host_power_profile
+
+    return _power_profile_payload(await asyncio.to_thread(host_power_profile.status))
+
+
+@router.put("/system/machine/power-profile", dependencies=[Depends(require_scope("system:config"))])
+async def put_machine_power_profile(
+    req: PowerProfileUpdate,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Switches CPU power profile (powersave, balanced, performance) on Kiboto OS and persists across reboots."""
+    from backend import runtime
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_power_profile
+    from backend.users_db import log_security_event
+
+    if not runtime.managed_host():
+        raise HTTPException(status_code=409, detail="CPU power settings belong to the system Kiboto runs on.")
+    try:
+        res = await asyncio.to_thread(host_power_profile.set_profile, req.profile)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[MachineAPI] Set CPU power profile failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=502, detail="Could not apply CPU power profile.") from e
+    log_security_event(
+        "system.power_profile_set",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"profile": res.get("profile", req.profile)},
+    )
+    return _power_profile_payload(res)

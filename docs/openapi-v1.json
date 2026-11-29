@@ -33333,6 +33333,21 @@
     "title": "PostUpsTestConnectionResponse",
     "type": "object"
    },
+   "PowerProfileUpdate": {
+    "properties": {
+     "profile": {
+      "maxLength": 32,
+      "minLength": 1,
+      "title": "Profile",
+      "type": "string"
+     }
+    },
+    "required": [
+     "profile"
+    ],
+    "title": "PowerProfileUpdate",
+    "type": "object"
+   },
    "PowerScheduleIn": {
     "properties": {
      "days": {
@@ -74032,6 +74047,84 @@
      }
     },
     "summary": "Put Machine Ntp",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/power-profile": {
+   "get": {
+    "description": "Returns live CPU frequency scaling governor, EPP, clock speeds, and active power profile.",
+    "operationId": "get_machine_power_profile_api_v1_system_machine_power_profile_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Power Profile Api V1 System Machine Power Profile Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Power Profile",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Switches CPU power profile (powersave, balanced, performance) on Kiboto OS and persists across reboots.",
+    "operationId": "put_machine_power_profile_api_v1_system_machine_power_profile_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PowerProfileUpdate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Machine Power Profile Api V1 System Machine Power Profile Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Machine Power Profile",
     "tags": [
      "System"
     ],
