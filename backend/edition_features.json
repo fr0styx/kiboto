@@ -111,6 +111,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "user_scripts": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "zfs_arc_tuning": {
    "beside": "view",
    "linux": "yes",

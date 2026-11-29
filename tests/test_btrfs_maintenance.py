@@ -159,6 +159,8 @@ def test_btrfs_maintenance_host_door_and_api_routes(client, auth_headers, monkey
     assert client.get("/api/storage/pools/media/btrfs-maintenance", headers=auth_headers).status_code == 404
     monkeypatch.setattr(bm, "status", lambda pid: (_ for _ in ()).throw(ValueError("not btrfs")))
     assert client.get("/api/storage/pools/media/btrfs-maintenance", headers=auth_headers).status_code == 400
+    monkeypatch.setattr(bm, "status", lambda pid: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert client.get("/api/storage/pools/media/btrfs-maintenance", headers=auth_headers).status_code == 500
     monkeypatch.setattr(bm, "start_balance", lambda *a, **k: (_ for _ in ()).throw(ValueError("already running")))
     assert (
         client.post(

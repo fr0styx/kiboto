@@ -36,8 +36,14 @@ def cred_name(pool_id: str) -> str:
 
 
 def cred_path(pool_id: str) -> str:
+    from backend.fsutil import resolve_within
+
     pool_rules.pool_id(pool_id)
-    return os.path.join(KEY_DIR, f"{pool_id}.cred")
+    base = os.path.realpath(str(KEY_DIR))
+    resolved = resolve_within(os.path.join(base, f"{pool_id}.cred"), base)
+    if not resolved or not resolved.startswith(base.rstrip(os.sep) + os.sep):
+        raise ValueError("Invalid pool credential path.")
+    return resolved
 
 
 def has_saved_key(pool_id: str) -> bool:

@@ -1285,7 +1285,8 @@ def unlock_storage_pool(pool_id: PoolId, req: StoragePoolUnlockRequest) -> dict[
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.error("[StorageAPI] Unlock pool failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not unlock the storage pool.") from e
 
 
 @router.post(
@@ -1324,7 +1325,8 @@ def rotate_storage_pool_key(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.error("[StorageAPI] Rotate pool key failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not rotate the pool recovery key.") from e
 
 
 @router.put("/pools/{pool_id}/auto-unlock", dependencies=[Depends(require_scope("storage:admin"))])
@@ -1343,7 +1345,8 @@ def set_storage_pool_auto_unlock(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.error("[StorageAPI] Update pool auto-unlock failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not update pool auto-unlock.") from e
 
 
 class ZfsAuxAddRequest(BaseModel):
@@ -1368,7 +1371,8 @@ def get_zfs_aux_vdevs(pool_id: PoolId) -> dict[str, Any]:
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.error("[StorageAPI] Read ZFS aux vdevs failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read ZFS auxiliary drives.") from e
 
 
 @router.post(
@@ -1471,7 +1475,8 @@ def update_zfs_arc(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.error("[StorageAPI] Update ZFS ARC limit failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not update the ZFS ARC memory limit.") from e
     res["editable"] = True
     log_security_event(
         "storage.zfs_arc_max",
@@ -1611,7 +1616,8 @@ def get_btrfs_maintenance(pool_id: PoolId) -> dict[str, Any]:
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=500, detail=str(e)) from e
+        logger.error("[StorageAPI] Read Btrfs maintenance failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read Btrfs maintenance status.") from e
     data["editable"] = bool(not caps.is_observer_mode and caps.can_create_pools and not data.get("read_only"))
     return data
 

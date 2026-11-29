@@ -279,6 +279,14 @@
      "linux": "yes",
      "os": "check",
      "note": "Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name."
+    },
+    {
+     "id": "user_scripts",
+     "name": "User scripts (on-demand and scheduled)",
+     "beside": "yes",
+     "linux": "yes",
+     "os": "yes",
+     "note": "Runs shell or Python scripts on demand or on a schedule; on Kiboto OS scripts execute in a confined non-root systemd transient unit through the host door."
     }
    ]
   },

@@ -191,6 +191,8 @@ def test_zfs_aux_host_door_and_api_routes(client, auth_headers, monkeypatch):
     # Error mappings (404, 400, 409)
     monkeypatch.setattr(zfs_aux, "plan", lambda pid: (_ for _ in ()).throw(LookupError("missing")))
     assert client.get("/api/storage/pools/tank/aux-vdevs", headers=auth_headers).status_code == 404
+    monkeypatch.setattr(zfs_aux, "plan", lambda pid: (_ for _ in ()).throw(RuntimeError("boom")))
+    assert client.get("/api/storage/pools/tank/aux-vdevs", headers=auth_headers).status_code == 500
     monkeypatch.setattr(zfs_aux, "add", lambda *a: (_ for _ in ()).throw(ValueError("bad")))
     assert (
         client.post(

@@ -68,6 +68,7 @@ What the words mean:
 | Battery backup (UPS)<br><sub>On Kiboto OS a UPS on a USB cable or behind a NUT server is found by itself. Tried on a virtual machine with a pretend UPS: on battery it warns, at low battery it stops the apps and shuts the machine down, and the apps start again at the next start. Not yet tried with a real UPS on Kiboto OS.</sub> | Yes | Yes | Being checked |
 | Server name, time zone and the SSH switch | Your NAS system does this | Your NAS system does this | Yes |
 | Dynamic DNS, HTTPS certificates, access from away<br><sub>Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name.</sub> | Yes | Yes | Being checked |
+| User scripts (on-demand and scheduled)<br><sub>Runs shell or Python scripts on demand or on a schedule; on Kiboto OS scripts execute in a confined non-root systemd transient unit through the host door.</sub> | Yes | Yes | Yes |
 
 ## Front panel hardware (Zettlab D4, D6 and D8 Ultra)
 

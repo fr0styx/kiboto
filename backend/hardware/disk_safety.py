@@ -27,9 +27,14 @@ def _kernel_name(path: str) -> str:
 
 
 def _sys_block(name: str) -> str:
+    from backend.fsutil import resolve_within
+
+    if not name or "/" in name or chr(92) in name or name in (".", ".."):
+        return ""
     for base in (HOST_SYS, "/sys"):
-        p = os.path.join(base, "block", name)
-        if os.path.isdir(p):
+        root = os.path.realpath(os.path.join(base, "block"))
+        p = resolve_within(os.path.join(root, name), root)
+        if p and p.startswith(root.rstrip(os.sep) + os.sep) and os.path.isdir(p):
             return p
     return ""
 
