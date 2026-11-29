@@ -1589,3 +1589,94 @@ def trim_zfs_pool(
         details={"pool": pool_id, "action": req.action},
     )
     return res
+
+
+class BtrfsBalanceStartRequest(BaseModel):
+    dusage: int = Field(default=50, ge=0, le=100)
+    musage: int = Field(default=50, ge=0, le=100)
+    full: bool = False
+
+
+@router.get("/pools/{pool_id}/btrfs-maintenance", dependencies=[Depends(require_scope("storage:read"))])
+def get_btrfs_maintenance(pool_id: PoolId) -> dict[str, Any]:
+    """Returns Btrfs space allocation breakdown, per-device I/O error counters, and balance progress."""
+    from backend.hardware.pal import btrfs_maintenance
+
+    adapter = get_storage_platform()
+    caps = adapter.get_capabilities()
+    try:
+        data = btrfs_maintenance.status(pool_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+    data["editable"] = bool(not caps.is_observer_mode and caps.can_create_pools and not data.get("read_only"))
+    return data
+
+
+@router.post(
+    "/pools/{pool_id}/btrfs-balance",
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.pool.btrfs_balance"))],
+)
+def start_btrfs_balance(
+    pool_id: PoolId,
+    req: BtrfsBalanceStartRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Starts a background Btrfs balance (filtered by chunk usage % or full) on a managed pool."""
+    from backend.hardware.pal import btrfs_maintenance
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = btrfs_maintenance.start_balance(pool_id, dusage=req.dusage, musage=req.musage, full=req.full)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    res["editable"] = True
+    log_security_event(
+        "storage.btrfs_balance",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pool": pool_id, "dusage": req.dusage, "musage": req.musage, "full": req.full},
+    )
+    return res
+
+
+@router.post("/pools/{pool_id}/btrfs-balance/cancel", dependencies=[Depends(require_scope("storage:admin"))])
+def cancel_btrfs_balance(
+    pool_id: PoolId,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Cancels an active background Btrfs balance on a managed pool."""
+    from backend.hardware.pal import btrfs_maintenance
+    from backend.users_db import log_security_event
+
+    _require_manageable_pool_adapter()
+    try:
+        res = btrfs_maintenance.cancel_balance(pool_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    res["editable"] = True
+    log_security_event(
+        "storage.btrfs_balance_cancel",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"pool": pool_id},
+    )
+    return res

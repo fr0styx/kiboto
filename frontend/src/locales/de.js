@@ -8500,6 +8500,8 @@ export default {
   "confirm.storage_pool_aux_add.msg": "Die ausgewählten leeren Laufwerke als Cache, Schreiblog oder Hot-Spare zum ZFS-Pool {target} hinzufügen?",
   "confirm.storage_pool_aux_remove.title": "Zusatzlaufwerk entfernen",
   "confirm.storage_pool_aux_remove.msg": "Dieses Cache-, Schreiblog- oder Hot-Spare-Laufwerk aus dem ZFS-Pool {target} entfernen?",
+  "confirm.storage_pool_btrfs_balance.title": "Btrfs-Pool ausgleichen",
+  "confirm.storage_pool_btrfs_balance.msg": "Einen Btrfs-Ausgleich auf dem Speicherpool {target} starten? Die Datenblöcke werden im Hintergrund neu verteilt, während der Pool nutzbar bleibt.",
   "za.btn_label": "Cache & Spares",
   "za.title": "Cache, Schreiblog & Hot-Spares für {pool}",
   "za.intro": "Fügen Sie schnelle SSDs als Lesecache (L2ARC) oder synchrones Schreiblog (SLOG) hinzu oder weisen Sie ein leeres Laufwerk als Hot-Spare zu. Zusatzlaufwerke lassen sich ohne Einfluss auf die Pooldaten entfernen.",

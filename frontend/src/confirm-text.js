@@ -51,6 +51,11 @@ const ACTIONS = {
     'Remove this cache, write log, or hot spare drive from ZFS pool {target}?',
     true,
   ],
+  'storage.pool.btrfs_balance': [
+    'Balance Btrfs pool',
+    'Run a Btrfs balance on storage pool {target}? Chunks will be reorganized in the background while the pool stays in use.',
+    false,
+  ],
   'storage.snapshot.delete': ['Delete the snapshot', 'Delete the snapshot {target}?', true],
   'share.delete': ['Delete the share', 'Delete the share {target}?', true],
   'users.delete': ['Delete the account', 'Delete the account {target}?', true],

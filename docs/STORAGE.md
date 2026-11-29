@@ -133,3 +133,12 @@ and on-demand SSD TRIM (`POST /api/storage/pools/{id}/trim`) through the host do
 - **`autotrim`** (`on` / `off`) and on-demand `zpool trim` / `zpool trim -c` with live progress from `zpool status -t`.
 - **`autoexpand`** (`on` / `off`) for automatic expansion after replacing drives with larger ones.
 - **`compression`** (`zstd`, `lz4`, `off`), **`atime`** (`off` / `on`), and **`recordsize`** (`16K`–`1M`).
+
+## Btrfs maintenance and balance
+
+For Btrfs pools, Kiboto reports live chunk allocation (`btrfs filesystem usage -b`), per-device
+I/O and corruption error counters (`btrfs device stats`), and balance progress via
+`GET /api/storage/pools/{id}/btrfs-maintenance`. On Kiboto OS and plain Linux, administrators can
+start a safe filtered background balance (`POST /api/storage/pools/{id}/btrfs-balance`, default
+`dusage=50`, `musage=50`, or `full=true`) to reclaim unallocated space and cancel an active balance
+via `POST /api/storage/pools/{id}/btrfs-balance/cancel`.

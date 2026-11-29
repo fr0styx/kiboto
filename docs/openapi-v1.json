@@ -2001,6 +2001,31 @@
     "title": "BrowseResponseDirsItem",
     "type": "object"
    },
+   "BtrfsBalanceStartRequest": {
+    "properties": {
+     "dusage": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Dusage",
+      "type": "integer"
+     },
+     "full": {
+      "default": false,
+      "title": "Full",
+      "type": "boolean"
+     },
+     "musage": {
+      "default": 50,
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Musage",
+      "type": "integer"
+     }
+    },
+    "title": "BtrfsBalanceStartRequest",
+    "type": "object"
+   },
    "BuddyIn": {
     "properties": {
      "paths": {
@@ -70054,6 +70079,169 @@
     ],
     "x-required-scopes": [
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/btrfs-balance": {
+   "post": {
+    "description": "Starts a background Btrfs balance (filtered by chunk usage % or full) on a managed pool.",
+    "operationId": "start_btrfs_balance_api_v1_storage_pools__pool_id__btrfs_balance_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BtrfsBalanceStartRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Btrfs Balance Api V1 Storage Pools  Pool Id  Btrfs Balance Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Start Btrfs Balance",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/btrfs-balance/cancel": {
+   "post": {
+    "description": "Cancels an active background Btrfs balance on a managed pool.",
+    "operationId": "cancel_btrfs_balance_api_v1_storage_pools__pool_id__btrfs_balance_cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Cancel Btrfs Balance Api V1 Storage Pools  Pool Id  Btrfs Balance Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Cancel Btrfs Balance",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/btrfs-maintenance": {
+   "get": {
+    "description": "Returns Btrfs space allocation breakdown, per-device I/O error counters, and balance progress.",
+    "operationId": "get_btrfs_maintenance_api_v1_storage_pools__pool_id__btrfs_maintenance_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Btrfs Maintenance Api V1 Storage Pools  Pool Id  Btrfs Maintenance Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Btrfs Maintenance",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
     ]
    }
   },

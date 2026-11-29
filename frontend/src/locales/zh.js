@@ -8500,6 +8500,8 @@ export default {
   "confirm.storage_pool_aux_add.msg": "要将所选空硬盘作为缓存、写入日志或热备盘添加到 ZFS 存储池 {target} 吗？",
   "confirm.storage_pool_aux_remove.title": "移除辅助硬盘",
   "confirm.storage_pool_aux_remove.msg": "要从 ZFS 存储池 {target} 移除此缓存、写入日志或热备盘吗？",
+  "confirm.storage_pool_btrfs_balance.title": "平衡 Btrfs 存储池",
+  "confirm.storage_pool_btrfs_balance.msg": "要在存储池 {target} 上运行 Btrfs 平衡吗？数据块将在后台重新整理，存储池期间保持可用。",
   "za.btn_label": "缓存与热备",
   "za.title": "{pool} 的缓存、写入日志与热备盘",
   "za.intro": "添加高速 SSD 作为读缓存（L2ARC）或同步写入日志（SLOG），或将空硬盘分配为热备盘。辅助硬盘可随时移除，不影响存储池数据。",

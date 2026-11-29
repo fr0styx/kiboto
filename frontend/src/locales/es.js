@@ -8500,6 +8500,8 @@ export default {
   "confirm.storage_pool_aux_add.msg": "¿Añadir las unidades vacías seleccionadas como caché, registro de escritura o repuesto en caliente al pool ZFS {target}?",
   "confirm.storage_pool_aux_remove.title": "Quitar unidad auxiliar",
   "confirm.storage_pool_aux_remove.msg": "¿Quitar esta unidad de caché, registro de escritura o repuesto en caliente del pool ZFS {target}?",
+  "confirm.storage_pool_btrfs_balance.title": "Equilibrar pool Btrfs",
+  "confirm.storage_pool_btrfs_balance.msg": "¿Ejecutar un equilibrado Btrfs en el pool {target}? Los bloques se reorganizarán en segundo plano mientras el pool sigue disponible.",
   "za.btn_label": "Caché y repuestos",
   "za.title": "Caché, registro de escritura y repuestos para {pool}",
   "za.intro": "Añada SSD rápidos como caché de lectura (L2ARC) o registro de escritura síncrona (SLOG), o asigne una unidad vacía como repuesto en caliente. Las unidades auxiliares pueden retirarse sin afectar a los datos del pool.",

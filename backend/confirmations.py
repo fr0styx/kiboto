@@ -41,6 +41,7 @@ ACTIONS: dict[str, str] = {
     "storage.pool.rotate_key": "Rotate the recovery key for encrypted storage pool {target}",
     "storage.pool.aux_add": "Add a cache, write log, or hot spare drive to ZFS pool {target}",
     "storage.pool.aux_remove": "Remove an auxiliary drive from ZFS pool {target}",
+    "storage.pool.btrfs_balance": "Run a Btrfs balance on storage pool {target} to reclaim fragmented space",
     "storage.snapshot.delete": "Delete snapshot {target}",
     "share.delete": "Delete share {target}",
     "users.delete": "Delete user {target}",

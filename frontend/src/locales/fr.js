@@ -8500,6 +8500,8 @@ export default {
   "confirm.storage_pool_aux_add.msg": "Ajouter le ou les disques vides choisis comme cache, journal d’écriture ou disque de secours au pool ZFS {target} ?",
   "confirm.storage_pool_aux_remove.title": "Retirer le disque auxiliaire",
   "confirm.storage_pool_aux_remove.msg": "Retirer ce disque de cache, de journal d’écriture ou de secours du pool ZFS {target} ?",
+  "confirm.storage_pool_btrfs_balance.title": "Équilibrer le pool Btrfs",
+  "confirm.storage_pool_btrfs_balance.msg": "Lancer un équilibrage Btrfs sur le pool {target} ? Les blocs seront réorganisés en arrière-plan pendant que le pool reste utilisable.",
   "za.btn_label": "Cache et secours",
   "za.title": "Cache, journal d’écriture et secours pour {pool}",
   "za.intro": "Ajoutez des SSD rapides comme cache de lecture (L2ARC) ou journal d’écriture synchrone (SLOG), ou affectez un disque vide en secours à chaud. Les disques auxiliaires peuvent être retirés sans toucher aux données du pool.",

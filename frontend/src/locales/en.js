@@ -8500,6 +8500,8 @@ export default {
   "confirm.storage_pool_aux_add.msg": "Add the chosen empty drive(s) as cache, write log, or hot spare on ZFS pool {target}?",
   "confirm.storage_pool_aux_remove.title": "Remove auxiliary drive",
   "confirm.storage_pool_aux_remove.msg": "Remove this cache, write log, or hot spare drive from ZFS pool {target}?",
+  "confirm.storage_pool_btrfs_balance.title": "Balance Btrfs pool",
+  "confirm.storage_pool_btrfs_balance.msg": "Run a Btrfs balance on storage pool {target}? Chunks will be reorganized in the background while the pool stays in use.",
   "za.btn_label": "Cache & spares",
   "za.title": "Cache, write log & spares for {pool}",
   "za.intro": "Add fast SSDs as a read cache (L2ARC) or sync write log (SLOG), or assign an empty drive as a hot spare. Auxiliary drives can be removed without affecting pool data.",
