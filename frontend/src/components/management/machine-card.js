@@ -125,6 +125,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hfu.card_hint', 'Check failed systemd units and error-level boot journal messages.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-failed-units-btn">${escapeHtml(t('hfu.btn_label', 'Failed units'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hcm.card_hint', 'Audit CPU microcode revision, SMT state, and Spectre/Meltdown mitigations.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-cpu-mitigations-btn">${escapeHtml(t('hcm.btn_label', 'CPU mitigations'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hpci.card_hint', 'Audit PCIe link speed and lane width for NVMe, HBA, NIC, and GPU bottlenecks.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-pcie-links-btn">${escapeHtml(t('hpci.btn_label', 'PCIe links'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('htz.card_hint', 'Inspect ACPI thermal zones, trip points, and CPU cooling throttling states.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-thermal-zones-btn">${escapeHtml(t('htz.btn_label', 'Thermal zones'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -214,6 +215,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-pcie-links-btn')?.addEventListener('click', async () => {
     const { openPcieLinksDialog } = await import('./pcie-links-dialog.js');
     openPcieLinksDialog();
+  });
+  $('machine-thermal-zones-btn')?.addEventListener('click', async () => {
+    const { openThermalZonesDialog } = await import('./thermal-zones-dialog.js');
+    openThermalZonesDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
