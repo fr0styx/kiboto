@@ -406,7 +406,7 @@ def _apply_share_freeze(frozen: bool) -> None:
 
         eng = get_samba_engine()
         eng.generate_and_save_conf()
-        eng.reload_service()
+        eng.reload_service(close_sessions=frozen)
     except Exception:
         logger.debug("ransomware_guard: Samba not managed here", exc_info=True)
     try:

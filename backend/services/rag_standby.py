@@ -82,13 +82,17 @@ def resolve_path_backing_dev(path: str) -> str:
     """
     if not path:
         return ""
-    try:
-        path = os.path.realpath(path)
-    except Exception:
-        ignored("backend.services.rag_engine.resolve_path_backing_dev")
+    # Normalize lexically first so array/HDD paths never trigger lstat() disk wakeups.
+    # Only dereference symlinks on SSD/NVMe/cache prefixes so a cache symlink targeting
+    # an array HDD still resolves to that HDD without waking sleeping array platters.
     norm = os.path.normpath(path).replace("\\", "/")
     if norm.startswith(("/app/data", "/mnt/cache", "/mnt/nvme", "/mnt/ssd", "/tmp")):
-        return "nvme0n1"
+        try:
+            norm = os.path.normpath(os.path.realpath(norm)).replace("\\", "/")
+        except Exception:
+            ignored("backend.services.rag_engine.resolve_path_backing_dev")
+        if norm.startswith(("/app/data", "/mnt/cache", "/mnt/nvme", "/mnt/ssd", "/tmp")):
+            return "nvme0n1"
 
     m = re.match(r"^/mnt/disk(\d+)(?:/|$)", norm)
     if m:

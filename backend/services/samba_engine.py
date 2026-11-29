@@ -769,19 +769,33 @@ class SambaEngine:
 
         return {"detected": False, "status": "not_found"}
 
-    def reload_service(self) -> bool:
-        """Attempts to signal smbd or restart the Samba sidecar (kiboto-samba, or its name from before the rebrand)."""
+    def reload_service(self, *, close_sessions: bool = False) -> bool:
+        """Attempts to signal smbd or restart the Samba sidecar (kiboto-samba, or its name from before the rebrand).
+
+        When `close_sessions=True` (e.g. ransomware freeze), open SMB tree connections are
+        explicitly terminated so active writable clients cannot keep mutating frozen shares.
+        """
         if samba_host.active():  # the machine's own file server, driven directly
             changed, self._changed, self._pending = getattr(self, "_changed", None), None, False
-            if accounts_file_replaced() or samba_host.point_samba_here(SAMBA_CONF_FILE):
+            if close_sessions or accounts_file_replaced() or samba_host.point_samba_here(SAMBA_CONF_FILE):
                 changed = None
             return samba_host.reload(changed, _host_numbers())
+
         # 1. Try smbcontrol if available in container/host
-        with contextlib.suppress(FileNotFoundError, subprocess.SubprocessError):
-            res = subprocess.run(["smbcontrol", "all", "reload-config"], capture_output=True, timeout=2)
-            if res.returncode == 0:
+        def _smbcontrol(*args: str) -> subprocess.CompletedProcess[bytes] | None:
+            with contextlib.suppress(FileNotFoundError, subprocess.SubprocessError):
+                return subprocess.run(["smbcontrol", "all", *args], capture_output=True, timeout=2)
+            return None
+
+        res = _smbcontrol("reload-config")
+        if res is not None and res.returncode == 0:
+            if close_sessions:
+                for target in ("*", *(s.name for s in self.list_shares())):
+                    _smbcontrol("close-share", target)
+                logger.info("[SambaEngine] smbcontrol reload-config + close-share succeeded")
+            else:
                 logger.info("[SambaEngine] smbcontrol reload-config succeeded")
-                return True
+            return True
 
         # 2. The sidecar container: its settings reloaded in place where that is enough, else a restart
         changed, self._changed, self._pending = getattr(self, "_changed", None), None, False
@@ -797,7 +811,12 @@ class SambaEngine:
                 with httpx.Client(transport=transport, timeout=20.0) as client:
                     cid = sidecar_info.get("id") or "kiboto-samba"
                     env = _accounts_env()
-                    if changed is not None and not changed["homes"] and _reload_in_place(client, cid, changed, env):
+                    if (
+                        not close_sessions
+                        and changed is not None
+                        and not changed["homes"]
+                        and _reload_in_place(client, cid, changed, env)
+                    ):
                         logger.info(
                             "[SambaEngine] settings reloaded without a restart; closed: %s",
                             ", ".join(changed["shares"]) or "nothing",

@@ -912,16 +912,24 @@ class RagSearchEngine(RagSearchMixin, RagManifestMixin, RagLearningMixin, RagInd
         Returns {"found": False} when the path is not an indexed file (a folder, say)."""
         conn = self._get_conn(readonly=True)
         try:
+            norm_path = os.path.normpath(path)
             row = (
                 conn.execute(
                     "SELECT file_id, file_name, doc_title, doc_type FROM indexed_files WHERE canonical_path = ?",
-                    (os.path.realpath(path),),
+                    (path,),
                 ).fetchone()
                 or conn.execute(
                     "SELECT file_id, file_name, doc_title, doc_type FROM indexed_files WHERE canonical_path = ?",
-                    (path,),
+                    (norm_path,),
                 ).fetchone()
             )
+            if not row and not is_backing_disk_in_standby(resolve_path_backing_dev(norm_path)):
+                real_p = os.path.realpath(path)
+                if real_p not in (path, norm_path):
+                    row = conn.execute(
+                        "SELECT file_id, file_name, doc_title, doc_type FROM indexed_files WHERE canonical_path = ?",
+                        (real_p,),
+                    ).fetchone()
             if not row:
                 return {"found": False}
             fid, name, title, doc_type = row
