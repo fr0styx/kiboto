@@ -593,23 +593,36 @@ def app_key_off_its_address(sess: dict[str, Any] | None, path: str) -> bool:
 _APP_KEY_ONLY = "This key is for apps: it works on the address for apps only."
 
 
+_WRITE_FREEZE_CHECK: Any = None
+
+
+def register_write_freeze_check(fn: Any) -> None:
+    """Register a zero-arg callable returning True when file writes are frozen."""
+    global _WRITE_FREEZE_CHECK
+    _WRITE_FREEZE_CHECK = fn
+
+
+def _writes_frozen() -> bool:
+    check = _WRITE_FREEZE_CHECK
+    if check is None:
+        return False
+    return bool(check())
+
+
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
 
     # Blocked addresses (M5) and the ransomware write freeze (M4) come first
     ip = client_ip(request)
     CLIENT_IP_CTX.set(ip)
-    from backend.services import ip_block
+    from backend import ip_block
 
     if ip_block.is_blocked(ip):
         return error_response(403, "This address is blocked. An admin can unblock it under Security.")
-    if _is_file_write(path, request.method):
-        from backend.services.ransomware_guard import get_guard
-
-        if get_guard().frozen:
-            return error_response(
-                423, "Writes are frozen by the ransomware guard. An admin can lift the freeze under Security."
-            )
+    if _is_file_write(path, request.method) and _writes_frozen():
+        return error_response(
+            423, "Writes are frozen by the ransomware guard. An admin can lift the freeze under Security."
+        )
 
     # Reject oversized bodies early (before the route reads them into memory). Bodies sent
     # without a Content-Length are counted as they arrive by BodySizeLimit.
@@ -703,7 +716,7 @@ async def auth_middleware(request: Request, call_next):
         ):
             return error_response(403, "Change your password before continuing.", error="password_change_required")
 
-        from backend.services import mfa_policy
+        from backend import mfa_policy
 
         if (
             is_api

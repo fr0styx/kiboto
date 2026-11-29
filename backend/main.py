@@ -899,6 +899,27 @@ register_error_handlers(app)
 from backend.asgi_middleware import CorrelationId, SecurityHeaders, http_function  # noqa: E402
 
 app.add_middleware(SecurityHeaders)
+
+
+def _sync_samba_ip_blocks() -> None:
+    from backend.services.samba_engine import get_samba_engine
+
+    eng = get_samba_engine()
+    eng.generate_and_save_conf()
+    eng.reload_service()
+
+
+def _check_ransomware_write_freeze() -> bool:
+    from backend.services import ransomware_guard
+
+    return bool(ransomware_guard.get_guard().frozen)
+
+
+from backend import auth as _auth_mod  # noqa: E402
+from backend import ip_block as _ip_block_mod  # noqa: E402
+
+_auth_mod.register_write_freeze_check(_check_ransomware_write_freeze)
+_ip_block_mod.on_block_change(_sync_samba_ip_blocks)
 app.add_middleware(http_function(auth_middleware))
 
 

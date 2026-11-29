@@ -145,7 +145,7 @@ def _run_tailscale_cmd(args: list[str], timeout: float = 10.0) -> tuple[int, str
 
     if use_container:
         try:
-            from backend.services.compose_synthesizer import execute_in_container
+            from backend.docker_client import execute_in_container
 
             # If command can block for approval (like serve or funnel activation),
             # wrap with timeout so Docker exec returns output cleanly before timing out

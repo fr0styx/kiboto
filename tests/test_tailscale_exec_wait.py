@@ -15,7 +15,7 @@ def test_a_waiting_funnel_command_is_cut_off_inside_the_exec_time(monkeypatch):
             "output": "Funnel is not enabled on your tailnet.\nTo enable, visit:\n https://login.tailscale.com/f/funnel?node=abc",
         }
 
-    import backend.services.compose_synthesizer as cs
+    import backend.docker_client as cs
 
     monkeypatch.setattr(tailscale, "_get_tailscale_container_info", lambda: {"exists": True, "running": True})
     monkeypatch.setattr(cs, "execute_in_container", fake_exec)

@@ -6,7 +6,6 @@
   "backend.hardware.pal.generic_linux",
   "backend.hardware.pal_storage",
   "backend.secret_box",
-  "backend.services.ip_block",
   "backend.services.nfs_engine",
   "backend.services.notifications",
   "backend.services.path_access",

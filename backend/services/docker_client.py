@@ -11,6 +11,7 @@ from backend.docker_client import (
     UnixHTTPConnection,
     call,
     docker_request,
+    execute_in_container,
     raw_request,
     request,
 )
@@ -24,6 +25,7 @@ __all__ = [
     "call",
     "raw_request",
     "docker_request",
+    "execute_in_container",
     "request",
 ]
 _sys.modules[__name__] = _core
