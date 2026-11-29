@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- Security & tests: fixed SEC-19 fallback fields on GET /api/auth/users-list and added unit tests for heat_shutdown, portal_admin, family_filter, and lost_device.
+
 - Code health: decomposed WebDAV portal renderers, PAL platform detector, and chassis feature helpers (long_functions 48 -> 44).
 - **NIC bonds, bridges & VLANs UI:** Added a lazy-loaded NIC bonding, Linux bridge, and 802.1Q VLAN health inspector dialog under Network settings.
 - **NIC bonding, bridge & VLAN health API:** Added read-only `GET /api/network/diagnostics/bonds` inspecting bond slave health, link failures, STP bridges, and 802.1Q VLANs.

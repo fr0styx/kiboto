@@ -1169,9 +1169,7 @@ def list_public_users():
             {
                 "username": "admin",
                 "display_name": "Administrator",
-                "role_id": "superadmin",
                 "avatar_url": "",
-                "has_mfa": False,
             }
         ]
 
