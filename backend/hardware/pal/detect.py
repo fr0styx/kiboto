@@ -51,144 +51,159 @@ def _warn_unknown(value: str) -> None:
         )
 
 
+def _detect_from_env() -> PlatformType | None:
+    """Checks explicit platform / observer settings before host probing."""
+    obs_adapter = _settings.current("observer_adapter").lower()
+    if obs_adapter == "auto":
+        obs_adapter = ""
+    pal_mode = _settings.current("pal_mode").lower()
+    if pal_mode == "auto":
+        pal_mode = ""
+    env_platform = _settings.current("platform").lower() or obs_adapter or pal_mode
+    if env_platform:
+        if env_platform in _NAMED:
+            return _NAMED[env_platform]
+        _warn_unknown(env_platform)
+    return None
+
+
+def _is_zettos_host() -> bool:
+    """Checks release markers, mount tables, and kernel cmdline for ZettOS."""
+    zettos_candidates = (
+        "/etc/zettos-release",
+        "/host/etc/zettos-release",
+        "/etc/zettos/version",
+        "/host/etc/zettos/version",
+        "/etc/zettos",
+        "/host/etc/zettos",
+        "/zettos",
+        "/host/zettos",
+        "/zettlab",
+        "/host/zettlab",
+    )
+    if any(os.path.isfile(p) or os.path.exists(p) for p in zettos_candidates):
+        return True
+
+    for m_file in (
+        os.path.join(pal_base.HOST_PROC, "1/mounts") if pal_base.HOST_PROC else None,
+        os.path.join(pal_base.HOST_PROC, "mounts") if pal_base.HOST_PROC else None,
+        "/proc/mounts",
+    ):
+        if m_file and os.path.isfile(m_file):
+            try:
+                with open(m_file, encoding="utf-8", errors="replace") as f:
+                    m_content = f.read()
+                    if "upperdir=/zettlab" in m_content or ("/rom" in m_content and "/zettlab" in m_content):
+                        return True
+                    if "/zettos" in m_content:
+                        return True
+            except Exception:
+                ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
+
+    for cmd_file in (
+        os.path.join(pal_base.HOST_PROC, "cmdline") if pal_base.HOST_PROC else None,
+        "/proc/cmdline",
+    ):
+        if cmd_file and os.path.isfile(cmd_file):
+            try:
+                with open(cmd_file, encoding="utf-8", errors="replace") as f:
+                    cmd_text = f.read().lower()
+                    if "zettos" in cmd_text or "zettlab" in cmd_text:
+                        return True
+            except Exception:
+                ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
+    return False
+
+
+def _match_release_text(text: str, *, proxmox_token: str) -> PlatformType | None:
+    """Maps lowercased /proc/version or /etc/os-release content to a platform."""
+    if "unraid" in text:
+        return PlatformType.UNRAID
+    if "zettos" in text:
+        return PlatformType.ZETTOS
+    if "fygoos" in text or "fydeos" in text:
+        return PlatformType.FYGOOS
+    if "ugos" in text or "ugreen" in text:
+        return PlatformType.UGOS
+    if proxmox_token in text:
+        return PlatformType.PROXMOX
+    if "truenas" in text:
+        return PlatformType.TRUENAS
+    return None
+
+
+def _detect_from_release_files() -> PlatformType | None:
+    """Probes /proc/version and /etc/os-release for known NAS distributions."""
+    proc_ver_path = os.path.join(pal_base.HOST_PROC, "version")
+    if os.path.isfile(proc_ver_path):
+        try:
+            with open(proc_ver_path, encoding="utf-8", errors="replace") as f:
+                hit = _match_release_text(f.read().lower(), proxmox_token="pve")
+                if hit is not None:
+                    return hit
+        except Exception:
+            ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
+
+    for p in ("/etc/os-release", "/host/etc/os-release"):
+        if os.path.isfile(p):
+            try:
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    hit = _match_release_text(f.read().lower(), proxmox_token="proxmox")
+                    if hit is not None:
+                        return hit
+            except Exception:
+                ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
+    return None
+
+
 class StoragePlatformDetector:
     """Detects the underlying NAS host OS and runtime environment."""
 
     @staticmethod
     def detect() -> PlatformType:
-        obs_adapter = _settings.current("observer_adapter").lower()
-        if obs_adapter == "auto":
-            obs_adapter = ""
-        pal_mode = _settings.current("pal_mode").lower()
-        if pal_mode == "auto":
-            pal_mode = ""
-        env_platform = _settings.current("platform").lower() or obs_adapter or pal_mode
-        if env_platform:
-            if env_platform in _NAMED:
-                return _NAMED[env_platform]
-            _warn_unknown(env_platform)
+        env_hit = _detect_from_env()
+        if env_hit is not None:
+            return env_hit
 
         # 1. Unraid Detection
         if pal_base._find_emhttp_dir() is not None:
             return PlatformType.UNRAID
-        ident_candidates = ["/boot/config/ident.cfg", "/host/boot/config/ident.cfg"]
-        if any(os.path.isfile(p) for p in ident_candidates):
+        if any(os.path.isfile(p) for p in ("/boot/config/ident.cfg", "/host/boot/config/ident.cfg")):
             return PlatformType.UNRAID
 
         # 2. ZettOS Detection
-        zettos_candidates = [
-            "/etc/zettos-release",
-            "/host/etc/zettos-release",
-            "/etc/zettos/version",
-            "/host/etc/zettos/version",
-            "/etc/zettos",
-            "/host/etc/zettos",
-            "/zettos",
-            "/host/zettos",
-            "/zettlab",
-            "/host/zettlab",
-        ]
-        if any(os.path.isfile(p) or os.path.exists(p) for p in zettos_candidates):
+        if _is_zettos_host():
             return PlatformType.ZETTOS
 
-        # Check mount files for ZettOS / Zettlab rootfs signatures
-        for m_file in [
-            os.path.join(pal_base.HOST_PROC, "1/mounts") if pal_base.HOST_PROC else None,
-            os.path.join(pal_base.HOST_PROC, "mounts") if pal_base.HOST_PROC else None,
-            "/proc/mounts",
-        ]:
-            if m_file and os.path.isfile(m_file):
-                try:
-                    with open(m_file, encoding="utf-8", errors="replace") as f:
-                        m_content = f.read()
-                        if "upperdir=/zettlab" in m_content or ("/rom" in m_content and "/zettlab" in m_content):
-                            return PlatformType.ZETTOS
-                        if "/zettos" in m_content:
-                            return PlatformType.ZETTOS
-                except Exception:
-                    ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
-
-        # Check kernel cmdline for ZettOS signatures
-        for cmd_file in [
-            os.path.join(pal_base.HOST_PROC, "cmdline") if pal_base.HOST_PROC else None,
-            "/proc/cmdline",
-        ]:
-            if cmd_file and os.path.isfile(cmd_file):
-                try:
-                    with open(cmd_file, encoding="utf-8", errors="replace") as f:
-                        cmd_text = f.read().lower()
-                        if "zettos" in cmd_text or "zettlab" in cmd_text:
-                            return PlatformType.ZETTOS
-                except Exception:
-                    ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
-
         # 3. FygoOS Detection
-        fygoos_candidates = [
+        fygoos_candidates = (
             "/etc/fygoos-release",
             "/host/etc/fygoos-release",
             "/etc/fyde-release",
             "/host/etc/fyde-release",
             "/var/run/fygoos",
             "/host/var/run/fygoos",
-        ]
+        )
         if any(os.path.exists(p) for p in fygoos_candidates):
             return PlatformType.FYGOOS
 
         # 4. UGOS (UGREEN NAS OS) Detection
-        ugos_candidates = [
+        ugos_candidates = (
             "/etc/ugos-release",
             "/host/etc/ugos-release",
             "/etc/ugreen",
             "/host/etc/ugreen",
-        ]
+        )
         if any(os.path.exists(p) for p in ugos_candidates):
             return PlatformType.UGOS
 
-        # 5. Kernel /proc/version checks
-        proc_ver_path = os.path.join(pal_base.HOST_PROC, "version")
-        if os.path.isfile(proc_ver_path):
-            try:
-                with open(proc_ver_path, encoding="utf-8", errors="replace") as f:
-                    ver_text = f.read().lower()
-                    if "unraid" in ver_text:
-                        return PlatformType.UNRAID
-                    if "zettos" in ver_text:
-                        return PlatformType.ZETTOS
-                    if "fygoos" in ver_text or "fydeos" in ver_text:
-                        return PlatformType.FYGOOS
-                    if "ugos" in ver_text or "ugreen" in ver_text:
-                        return PlatformType.UGOS
-                    if "pve" in ver_text:
-                        return PlatformType.PROXMOX
-                    if "truenas" in ver_text:
-                        return PlatformType.TRUENAS
-            except Exception:
-                ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
-
-        # 6. /etc/os-release checks
-        os_release_paths = ["/etc/os-release", "/host/etc/os-release"]
-        for p in os_release_paths:
-            if os.path.isfile(p):
-                try:
-                    with open(p, encoding="utf-8", errors="replace") as f:
-                        text = f.read().lower()
-                        if "unraid" in text:
-                            return PlatformType.UNRAID
-                        if "zettos" in text:
-                            return PlatformType.ZETTOS
-                        if "fygoos" in text or "fydeos" in text:
-                            return PlatformType.FYGOOS
-                        if "ugos" in text or "ugreen" in text:
-                            return PlatformType.UGOS
-                        if "truenas" in text:
-                            return PlatformType.TRUENAS
-                        if "proxmox" in text:
-                            return PlatformType.PROXMOX
-                except Exception:
-                    ignored("backend.hardware.pal_storage.StoragePlatformDetector.detect")
+        # 5-6. Kernel /proc/version & /etc/os-release checks
+        release_hit = _detect_from_release_files()
+        if release_hit is not None:
+            return release_hit
 
         # 7. Other Appliance NAS (Synology, QNAP, Asustor, CasaOS) or Observer Mode env
-        other_nas_candidates = [
+        other_nas_candidates = (
             "/etc/synoinfo.conf",
             "/host/etc/synoinfo.conf",
             "/etc/config/uLinux.conf",
@@ -197,7 +212,7 @@ class StoragePlatformDetector:
             "/host/etc/nas.conf",
             "/etc/casaos",
             "/host/etc/casaos",
-        ]
+        )
         if any(os.path.exists(p) for p in other_nas_candidates):
             return PlatformType.GENERIC_OBSERVER
 

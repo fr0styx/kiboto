@@ -136,7 +136,45 @@ class ChassisEngine:
 
         has_lcd = is_auxiliary_lcd_present()
 
-        # LCD display resolution & geometry discovery
+        lcd_resolution = cls._read_lcd_resolution(has_lcd)
+
+        # MCU / ARGB serial controller
+        from backend.hardware.led import find_led_port
+
+        led_port = find_led_port()
+        has_mcu = bool(led_port is not None)
+
+        # Physical COPY button
+        # On Zettlab appliances it's mapped to MMIO /dev/mem
+        has_copy_button = bool(
+            is_custom_appliance
+            or (
+                (os.path.exists("/dev/mem") or os.path.exists(os.path.join(HOST_DEV, "mem")) or _hw_helper_up())
+                and ("zettlab" in vendor or any(k in product for k in ("d4", "d6", "d6u", "d8u")))
+            )
+        )
+
+        has_sd_slot = cls._detect_sd_slot(is_custom_appliance)
+
+        # Unified custom hardware flag
+        has_custom_hardware = bool(has_lcd or has_mcu or has_copy_button or has_sd_slot or is_custom_appliance)
+
+        return {
+            "sys_vendor": cls._read_dmi_sys_vendor(),
+            "product_name": cls._read_dmi_product_name(),
+            "is_zettlabs": is_zettlabs,
+            "is_custom_appliance": is_custom_appliance,
+            "has_lcd": has_lcd,
+            "has_mcu": has_mcu,
+            "has_copy_button": has_copy_button,
+            "has_sd_slot": has_sd_slot,
+            "has_custom_hardware": has_custom_hardware,
+            "lcd_resolution": lcd_resolution,
+        }
+
+    @staticmethod
+    def _read_lcd_resolution(has_lcd: bool) -> dict[str, Any]:
+        """Discovers framebuffer resolution and stride when an auxiliary LCD is attached."""
         display_w, display_h, stride = 640, 172, 704
         if has_lcd:
             for base in (
@@ -164,62 +202,31 @@ class ChassisEngine:
                                 stride = s_val
                     except Exception:
                         ignored("backend.hardware.chassis.ChassisEngine.detect_hardware_features")
-
-        lcd_resolution = {
+        return {
             "width": display_w,
             "height": display_h,
             "stride": stride,
             "spec": f"{display_w} × {display_h} IPS" if has_lcd else "N/A",
         }
 
-        # MCU / ARGB serial controller
-        from backend.hardware.led import find_led_port
+    @staticmethod
+    def _detect_sd_slot(is_custom_appliance: bool) -> bool:
+        """Detects whether the chassis exposes an SD or TF card slot."""
+        if is_custom_appliance:
+            return True
+        try:
+            from backend.hardware.media_slots import read_media_slots
 
-        led_port = find_led_port()
-        has_mcu = bool(led_port is not None)
-
-        # Physical COPY button
-        # On Zettlab appliances it's mapped to MMIO /dev/mem
-        has_copy_button = bool(
-            is_custom_appliance
-            or (
-                (os.path.exists("/dev/mem") or os.path.exists(os.path.join(HOST_DEV, "mem")) or _hw_helper_up())
-                and ("zettlab" in vendor or any(k in product for k in ("d4", "d6", "d6u", "d8u")))
+            slots = read_media_slots()
+            return bool(
+                slots.get("sd", {}).get("dev")
+                or slots.get("sd", {}).get("size", 0) > 0
+                or slots.get("tf", {}).get("dev")
+                or slots.get("tf", {}).get("size", 0) > 0
             )
-        )
-
-        # SD / TF card slot detection
-        has_sd_slot = is_custom_appliance
-        if not has_sd_slot:
-            try:
-                from backend.hardware.media_slots import read_media_slots
-
-                slots = read_media_slots()
-                if (
-                    slots.get("sd", {}).get("dev")
-                    or slots.get("sd", {}).get("size", 0) > 0
-                    or slots.get("tf", {}).get("dev")
-                    or slots.get("tf", {}).get("size", 0) > 0
-                ):
-                    has_sd_slot = True
-            except Exception:
-                ignored("backend.hardware.chassis.ChassisEngine.detect_hardware_features")
-
-        # Unified custom hardware flag
-        has_custom_hardware = bool(has_lcd or has_mcu or has_copy_button or has_sd_slot or is_custom_appliance)
-
-        return {
-            "sys_vendor": cls._read_dmi_sys_vendor(),
-            "product_name": cls._read_dmi_product_name(),
-            "is_zettlabs": is_zettlabs,
-            "is_custom_appliance": is_custom_appliance,
-            "has_lcd": has_lcd,
-            "has_mcu": has_mcu,
-            "has_copy_button": has_copy_button,
-            "has_sd_slot": has_sd_slot,
-            "has_custom_hardware": has_custom_hardware,
-            "lcd_resolution": lcd_resolution,
-        }
+        except Exception:
+            ignored("backend.hardware.chassis.ChassisEngine.detect_hardware_features")
+            return False
 
     @staticmethod
     def _bay_disk(d: PhysicalDiskRecord) -> dict[str, Any]:
