@@ -69840,6 +69840,39 @@
     ]
    }
   },
+  "/api/v1/storage/disks/io": {
+   "get": {
+    "description": "Samples `/proc/diskstats` for live per-drive throughput, IOPS, queue depth, and % busy without waking sleeping drives.",
+    "operationId": "get_live_disk_io_api_v1_storage_disks_io_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Live Disk Io Api V1 Storage Disks Io Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Live Disk Io",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
   "/api/v1/storage/nfs/sessions": {
    "get": {
     "description": "Returns live kernel NFS exports (`exportfs -v`) and connected NFSv4/v3 clients.",

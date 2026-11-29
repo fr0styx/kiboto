@@ -43,6 +43,7 @@ What the words mean:
 | USB drives: open and eject | Your NAS system does this | No | Yes |
 | Drive sleep | Your NAS system does this | No | Yes |
 | Drive Health: checks, warnings, history | Yes | Yes | Yes |
+| Live per-drive disk I/O throughput, IOPS, and queue depth<br><sub>Samples /proc/diskstats for real-time per-drive read/write MB/s, IOPS, % busy, and in-flight queue depth without ever waking sleeping hard drives.</sub> | Yes | Yes | Yes |
 | Settings copy on the pools, to rebuild after a new system disk | No | No | Yes |
 | iSCSI targets | Yes | Yes | Yes |
 | Merged folders across fast and large drives<br><sub>On Kiboto OS a shared folder on a ZFS, btrfs or ext4 pool can be merged. Merging, the nightly move, the watch on opened files and turning it off were tried on a virtual machine, not yet over weeks on a real one. Not for folders shared over NFS.</sub> | Your NAS system does this | Yes | Being checked |

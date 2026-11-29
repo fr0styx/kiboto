@@ -11,6 +11,11 @@
    "linux": "view",
    "os": "check"
   },
+  "disk_io_live": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "drive_replace": {
    "beside": "host",
    "linux": "yes",

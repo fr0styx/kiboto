@@ -1908,3 +1908,18 @@ def delete_zfs_pool_snapshot(
         details={"pool": pool_id, "snapshot": req.snapshot},
     )
     return _zfs_snaps_payload(res, True)
+
+
+@router.get("/disks/io", dependencies=[Depends(require_scope("storage:read"))])
+def get_live_disk_io() -> dict[str, Any]:
+    """Samples `/proc/diskstats` for live per-drive throughput, IOPS, queue depth, and % busy without waking sleeping drives."""
+    from backend.hardware import disk_io
+
+    res = disk_io.sample_disk_io(interval_s=0.4)
+    return {
+        "disk_count": int(res.get("disk_count", 0)),
+        "sample_ms": int(res.get("sample_ms", 0)),
+        "total_read_mb_s": float(res.get("total_read_mb_s", 0.0)),
+        "total_write_mb_s": float(res.get("total_write_mb_s", 0.0)),
+        "disks": list(res.get("disks") or []),
+    }

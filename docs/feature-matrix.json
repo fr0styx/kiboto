@@ -169,6 +169,14 @@
      "os": "yes"
     },
     {
+     "id": "disk_io_live",
+     "name": "Live per-drive disk I/O throughput, IOPS, and queue depth",
+     "beside": "yes",
+     "linux": "yes",
+     "os": "yes",
+     "note": "Samples /proc/diskstats for real-time per-drive read/write MB/s, IOPS, % busy, and in-flight queue depth without ever waking sleeping hard drives."
+    },
+    {
      "id": "pool_copy",
      "name": "Settings copy on the pools, to rebuild after a new system disk",
      "beside": "no",
