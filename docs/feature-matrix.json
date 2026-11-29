@@ -457,6 +457,14 @@
      "note": "Inspects local mounted filesystems (/proc/mounts + statvfs) for disk space, inode exhaustion warnings, and unexpected read-only remounts without blocking on remote shares. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_processes",
+     "name": "Top CPU & memory process inspector (/proc)",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /proc directly without spawning subprocesses or waking disks to list top processes by resident memory (RSS) or CPU time, thread counts, and zombie detection. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",

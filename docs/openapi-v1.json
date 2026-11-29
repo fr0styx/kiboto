@@ -75015,6 +75015,68 @@
     ]
    }
   },
+  "/api/v1/system/machine/processes": {
+   "get": {
+    "description": "Returns top Linux processes sorted by resident memory (RSS) or cumulative CPU time.",
+    "operationId": "get_machine_processes_api_v1_system_machine_processes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "sort_by",
+      "required": false,
+      "schema": {
+       "default": "memory",
+       "pattern": "^(memory|cpu)$",
+       "title": "Sort By",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 30,
+       "maximum": 100,
+       "minimum": 5,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Processes Api V1 System Machine Processes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Processes",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/services": {
    "get": {
     "description": "Returns live systemd status of core NAS services on Kiboto OS.",

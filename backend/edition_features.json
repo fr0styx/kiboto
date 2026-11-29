@@ -61,6 +61,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_processes": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_services": {
    "beside": "host",
    "linux": "host",

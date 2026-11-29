@@ -542,6 +542,36 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/processes", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_processes(
+    sort_by: str = Query(default="memory", pattern="^(memory|cpu)$"),
+    limit: int = Query(default=30, ge=5, le=100),
+) -> dict[str, Any]:
+    """Returns top Linux processes sorted by resident memory (RSS) or cumulative CPU time."""
+    from backend.services import host_processes
+
+    res = await asyncio.to_thread(host_processes.collect, "/proc", sort_by, limit)
+    return {
+        "available": bool(res.get("available")),
+        "total_processes": int(res.get("total_processes", 0)),
+        "running_count": int(res.get("running_count", 0)),
+        "zombie_count": int(res.get("zombie_count", 0)),
+        "sort_by": str(res.get("sort_by") or "memory"),
+        "processes": [
+            {
+                "pid": int(p["pid"]),
+                "name": str(p["name"]),
+                "command": str(p["command"]),
+                "state": str(p["state"]),
+                "threads": int(p["threads"]),
+                "rss_bytes": int(p["rss_bytes"]),
+                "cpu_seconds": float(p["cpu_seconds"]),
+            }
+            for p in list(res.get("processes") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/mounts", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_mounts() -> dict[str, Any]:
     """Returns mounted local filesystems with byte usage, inode utilization, and read-only mount alerts."""

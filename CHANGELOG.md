@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Top CPU & memory process inspector API**: Added `GET /api/system/machine/processes` reading `/proc` directly to inspect top processes by resident memory (RSS) or cumulative CPU time.
 - **Mounted filesystems & inodes UI**: Added an on-demand **Mounts & inodes** dialog on the This machine card displaying local disk space, inode usage, and read-only mount alerts.
 - **First-load & sign-in performance**: Deferred `lcd-direct.css`, `vm-console-direct.css`, `fan-control.js`, `led-control.js`, and four window-only stylesheets into lazy chunks, cutting sign-in wire size by over 15 kB.
 - **Mounted filesystems & inode capacity API**: Added `GET /api/system/machine/mounts` reporting local filesystem space, inode exhaustion warnings, and unexpected read-only mount alerts.
