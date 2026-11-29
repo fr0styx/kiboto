@@ -6,8 +6,6 @@ import { installHiddenPause, pageHidden } from './hidden-pause.js';
 import { ensureManagementDom, onManagementDom } from './management-dom.js';
 import { ensureDrawerDom, whenDrawerDom } from './drawer-dom.js';
 import './style.css';
-import './lcd-direct.css';
-import './vm-console-direct.css';
 
 import { initClientLogger } from './client-logger.js';
 import { startIconizer } from './icons.js';
@@ -62,8 +60,7 @@ const initDashboardClicks = () =>
   dashboard()
     .then((m) => m.initDashboardClicks())
     .catch(() => {});
-import { initFanControl } from './components/fan-control.js';
-import { initLedControl } from './components/led-control.js';
+import { initFanControl, initLcdDirectStyles, initLedControl, initVmConsoleDirectStyles } from './direct-loaders.js';
 import { applyDashboardLayout, fetchDashboardLayout, fitMiniPreviewScale } from './components/mini-preview.js';
 import { initWallpapers, loadWallpapers } from './components/wallpapers.js';
 import { initSetupWizardLauncher } from './components/setup-wizard-gate.js';
@@ -304,6 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Optimized Direct Modes: Avoid booting desktop window manager & apps
   if (state.isVmConsoleDirect) {
+    initVmConsoleDirectStyles();
     setWindowRestorationComplete(true);
     initI18n();
     initAuth();
@@ -329,6 +327,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   if (state.isLcdDirect) {
+    initLcdDirectStyles();
     setWindowRestorationComplete(true);
     initI18n();
     initDashboardClicks();

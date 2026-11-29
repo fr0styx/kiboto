@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **First-load & sign-in performance**: Deferred `lcd-direct.css`, `vm-console-direct.css`, `fan-control.js`, `led-control.js`, and four window-only stylesheets into lazy chunks, cutting sign-in wire size by over 15 kB.
 - **Mounted filesystems & inode capacity API**: Added `GET /api/system/machine/mounts` reporting local filesystem space, inode exhaustion warnings, and unexpected read-only mount alerts.
 - **Network routes & LAN neighbors UI**: Added an on-demand **Routes & neighbors** dialog in Network settings to inspect IPv4/IPv6 kernel routes and live ARP/NDP LAN devices.
 - **Network routing table & ARP/NDP neighbor cache API**: Added `GET /api/network/diagnostics/neighbors` to inspect kernel IPv4/IPv6 routes and live ARP/NDP MAC-to-IP LAN neighbors.

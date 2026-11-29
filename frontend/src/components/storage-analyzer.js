@@ -1,3 +1,4 @@
+import '../styles/78-storage-analyzer.css';
 /**
  * Where a share's space goes (storage analyzer): a treemap of its folders you can click into, the
  * kinds of files, and the biggest files. The analysis runs on request, as a job (it reads the

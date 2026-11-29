@@ -1,3 +1,4 @@
+import '../styles/55-snapshots.css';
 /**
  * Bring back a whole Kiboto from its off-site backup's recovery kit (RES-7): connect the backup,
  * bring back the settings (Kiboto restarts to apply them), then put the files back where they were.
