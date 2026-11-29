@@ -369,9 +369,14 @@ export function openGlassTimePicker(inputEl, triggerEl) {
  */
 function updateTriggerText(triggerEl, timeStr) {
   if (!triggerEl) return;
+  const formatted = formatDisplayTime(timeStr);
   const valSpan = triggerEl.querySelector('.gt-val');
   if (valSpan) {
-    valSpan.textContent = formatDisplayTime(timeStr);
+    valSpan.textContent = formatted;
+  }
+  const baseLabel = triggerEl.dataset.baseLabel;
+  if (baseLabel) {
+    triggerEl.setAttribute('aria-label', `${baseLabel}: ${formatted}`);
   }
 }
 
@@ -391,16 +396,19 @@ export function attachGlassTimePicker(inputEl) {
   trigger.className = 'glass-time-trigger';
   trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.setAttribute('aria-expanded', 'false');
-  trigger.setAttribute('aria-label', inputEl.getAttribute('aria-label') || t('tp.label', 'Choose a time'));
+  const initialVal = inputEl.value || '12:00';
+  const initialFormatted = formatDisplayTime(initialVal);
+  const baseLabel = inputEl.getAttribute('aria-label') || t('tp.label', 'Choose a time');
+  trigger.dataset.baseLabel = baseLabel;
+  trigger.setAttribute('aria-label', `${baseLabel}: ${initialFormatted}`);
 
   if (inputEl.id) {
     trigger.id = `${inputEl.id}-glass-trigger`;
     trigger.dataset.targetId = inputEl.id;
   }
 
-  const initialVal = inputEl.value || '12:00';
   trigger.innerHTML = `
-    <span class="gt-val">${formatDisplayTime(initialVal)}</span>
+    <span class="gt-val">${initialFormatted}</span>
     <span class="gt-icon" aria-hidden="true">🕒</span>
   `;
 

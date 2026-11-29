@@ -355,4 +355,21 @@ describe('Glassmorphic Time Picker Component', () => {
       expect(trigger.textContent).toContain('23:00');
     });
   });
+
+  it('keeps trigger aria-label aligned with visible time text (WCAG 2.5.3)', () => {
+    const input = document.createElement('input');
+    input.type = 'time';
+    input.id = 'a11y-time';
+    input.value = '08:30';
+    input.setAttribute('aria-label', 'Reminder time');
+    document.body.appendChild(input);
+
+    attachGlassTimePicker(input);
+    const trigger = document.getElementById('a11y-time-glass-trigger');
+    expect(trigger.getAttribute('aria-label')).toContain(trigger.querySelector('.gt-val').textContent);
+    input.value = '14:15';
+    expect(trigger.getAttribute('aria-label')).toContain(trigger.querySelector('.gt-val').textContent);
+    input.remove();
+    trigger.remove();
+  });
 });

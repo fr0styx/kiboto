@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Accessibility (WCAG 2.5.3):** Included the displayed time value inside glass time-picker trigger `aria-label` attributes so visible text matches the accessible name.
 - **Sign-in & first-load performance:** Deferred Drive Health, Glass Time Pickers, Screensaver, and 6 window-only stylesheets off the sign-in bundle (`-16.6 kB` Brotli first-load).
 - **Failed units & boot errors UI:** Added a lazy-loaded failed systemd units and boot error journal dialog on the This machine card.
 - **Systemd failed units & boot error journal API:** Added read-only `GET /api/system/machine/failed-units` (via `kiboto-door` on Kiboto OS) listing failed systemd units and recent error-level boot journal lines.
