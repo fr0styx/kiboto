@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-890 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+891 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -958,6 +958,7 @@ request and response schemas.
 | `POST` | `/api/v1/system/machine/key/unlock` | `system:config` | Opens the data key with the recovery key after a new board or a restored system, seals it to the machine as it is now, and starts Kiboto… |
 | `POST` | `/api/v1/system/machine/key/written-down` | `system:config` | The person has the recovery key: Kiboto forgets it |
 | `GET` | `/api/v1/system/machine/logins` | any of `system:view`, `system:config` | Returns active host login sessions (`who`) and recent accepted/failed SSH auth events |
+| `GET` | `/api/v1/system/machine/modules` | any of `system:view`, `system:config` | Returns loaded Linux kernel modules and hardware drivers from `/proc/modules` |
 | `GET` | `/api/v1/system/machine/mounts` | any of `system:view`, `system:config` | Returns mounted local filesystems with byte usage, inode utilization, and read-only mount alerts |
 | `GET` | `/api/v1/system/machine/ntp` | `system:config` | Returns live NTP synchronization telemetry and configured custom NTP servers on Kiboto OS |
 | `PUT` | `/api/v1/system/machine/ntp` | `system:config` | Configures custom NTP time servers (or clears to system defaults) on Kiboto OS |

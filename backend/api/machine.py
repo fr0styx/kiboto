@@ -542,6 +542,30 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/modules", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_kernel_modules() -> dict[str, Any]:
+    """Returns loaded Linux kernel modules and hardware drivers from `/proc/modules`."""
+    from backend.services import host_modules
+
+    res = await asyncio.to_thread(host_modules.collect)
+    return {
+        "available": bool(res.get("available")),
+        "total_count": int(res.get("total_count", 0)),
+        "total_bytes": int(res.get("total_bytes", 0)),
+        "modules": [
+            {
+                "name": str(m["name"]),
+                "size_bytes": int(m["size_bytes"]),
+                "ref_count": int(m["ref_count"]),
+                "used_by": [str(u) for u in list(m.get("used_by") or [])],
+                "state": str(m["state"]),
+                "category": str(m["category"]),
+            }
+            for m in list(res.get("modules") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/cron", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_cron_jobs() -> dict[str, Any]:
     """Returns system crontab entries (`/etc/crontab`, `/etc/cron.d/*`) and periodic cron scripts."""

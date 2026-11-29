@@ -74859,6 +74859,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/modules": {
+   "get": {
+    "description": "Returns loaded Linux kernel modules and hardware drivers from `/proc/modules`.",
+    "operationId": "get_machine_kernel_modules_api_v1_system_machine_modules_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Kernel Modules Api V1 System Machine Modules Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Kernel Modules",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/mounts": {
    "get": {
     "description": "Returns mounted local filesystems with byte usage, inode utilization, and read-only mount alerts.",

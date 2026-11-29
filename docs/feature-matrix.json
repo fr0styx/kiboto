@@ -449,6 +449,14 @@
      "note": "Lists attached PCIe cards (GPUs, NVMe controllers, HBAs, NICs with kernel driver and IOMMU group) and USB peripherals (UPS, dongles, hubs) using lspci/lsusb with sysfs fallback."
     },
     {
+     "id": "host_modules",
+     "name": "Loaded kernel modules & drivers inspector (/proc/modules)",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /proc/modules directly without subprocesses to list loaded storage, filesystem (ZFS/Btrfs), network, GPU, and virtualization kernel modules with memory footprint and dependency counts. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "resource_pressure",
      "name": "Memory breakdown, swap/ZRAM, and Linux PSI stall pressure",
      "beside": "yes",

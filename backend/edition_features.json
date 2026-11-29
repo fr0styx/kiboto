@@ -61,6 +61,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_modules": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_mounts": {
    "beside": "view",
    "linux": "view",
