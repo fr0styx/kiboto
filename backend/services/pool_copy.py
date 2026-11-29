@@ -91,10 +91,20 @@ def _about(folder: str) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _refuse_links(top: str, path: str) -> None:
+    """`path` below the pool's root `top` is reached through no link: the copy sits at the pool's top,
+    where anyone who may write there (Kiboto's own user, the people of a share of the whole pool)
+    could leave one, and the copy would be written wherever it led."""
+    rest = os.path.relpath(path, top)
+    if rest.startswith("..") or os.path.realpath(path) != os.path.join(os.path.realpath(top), rest):
+        raise ValueError(f"{path} is a link; the settings copy is not written through it")
+
+
 def _set_aside(folder: str, theirs: dict[str, Any]) -> str:
     """A copy another install left here goes into earlier/<its id>/, in place of an older one of that id."""
     their_id = "".join(ch for ch in str(theirs.get("install") or "unknown") if ch.isalnum())[:16] or "unknown"
     aside = os.path.join(folder, EARLIER, their_id)
+    _refuse_links(folder, aside)
     shutil.rmtree(aside, ignore_errors=True)
     os.makedirs(aside, mode=0o700)
     for name in (ARCHIVE, BEFORE, WRAPPED, ABOUT):
@@ -105,7 +115,9 @@ def _set_aside(folder: str, theirs: dict[str, Any]) -> str:
 
 def _put(path: str, data: bytes) -> None:
     tmp = path + ".part"
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    if os.path.lexists(tmp):
+        os.unlink(tmp)  # a part left by a copy that stopped, or a link put there: never written through
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "wb") as f:
         f.write(data)
         f.flush()
@@ -115,7 +127,9 @@ def _put(path: str, data: bytes) -> None:
 
 def write_one(row: dict[str, Any], archive: bytes, wrapped: bytes, about: dict[str, Any]) -> None:
     folder = os.path.join(row["mountpoint"], FOLDER)
+    _refuse_links(row["mountpoint"], folder)
     os.makedirs(folder, mode=0o700, exist_ok=True)
+    _refuse_links(row["mountpoint"], folder)  # once more, now that it is there
     theirs = _about(folder)
     if theirs and theirs.get("install") != about["install"]:
         logger.info(
@@ -224,7 +238,10 @@ def _sets_in(root: str) -> list[tuple[str, dict[str, Any]]]:
     out = []
     for folder in folders:
         about = _about(folder)
-        whole = all(os.path.isfile(os.path.join(folder, name)) for name in (ARCHIVE, WRAPPED))
+        whole = all(
+            os.path.isfile(os.path.join(folder, name)) and not os.path.islink(os.path.join(folder, name))
+            for name in (ARCHIVE, WRAPPED)
+        ) and not os.path.islink(folder)
         if about and whole and os.path.getsize(os.path.join(folder, ARCHIVE)) <= MAX_ARCHIVE:
             out.append((folder, about))
     return out

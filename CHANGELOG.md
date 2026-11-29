@@ -180,6 +180,8 @@ Kiboto OS: when Kiboto hands files and folders in a shared folder to their peopl
 
 HA folder sync, card/USB photo import, and local settings backups refuse symlinks planted inside shared folders.
 
+Kiboto OS: a link left in a pool in place of the Recycle Bin or the settings copy is never followed by the system when it lets Kiboto's own user in, nor when it writes the settings copy.
+
 #### Fixes
 
 A btrfs mirror that started without one of its drives can now have that drive replaced from the app: the missing drive is named as missing, the pool is opened for writing for the rebuild, and Storage shows it as degraded until then. Afterwards everything on it is mirrored again.

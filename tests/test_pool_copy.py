@@ -209,3 +209,44 @@ def test_the_page_reads_the_state_and_asks_for_a_copy_now(box, client, auth_head
 def test_a_guest_has_no_copy_to_ask_for(client, auth_headers):
     assert client.get("/api/system/settings-copy", headers=auth_headers).json() == {"managed": False}
     assert client.post("/api/system/settings-copy/now", headers=auth_headers).status_code == 404
+
+
+def test_a_link_left_as_the_copy_folder_is_never_written_through(box, tmp_path):
+    away = tmp_path / "etc"
+    away.mkdir()
+    os.symlink(away, box.root / "docs" / ".kiboto")
+    said = pool_copy.copy_if_due(now=1000.0)
+    assert "link" in said["docs"] and said["tank"] == "copied"
+    assert os.listdir(away) == []
+
+
+def test_a_link_left_as_a_part_file_is_never_written_through(box, tmp_path):
+    victim = tmp_path / "shadow"
+    victim.write_text("keep")
+    folder = box.root / "tank" / ".kiboto"
+    folder.mkdir()
+    os.symlink(victim, folder / "settings.kbak.part")
+    assert pool_copy.copy_if_due(now=1000.0)["tank"] == "copied"
+    assert victim.read_text() == "keep" and not os.path.islink(folder / "settings.kbak")
+
+
+def test_a_link_left_where_a_strangers_copy_is_set_aside_is_refused(box, tmp_path):
+    away = tmp_path / "elsewhere"
+    away.mkdir()
+    theirs = box.root / "media" / ".kiboto"
+    theirs.mkdir()
+    (theirs / "about.json").write_text(json.dumps({"install": "feedfacefeedface"}))
+    os.symlink(away, theirs / "earlier")
+    assert "link" in pool_copy.copy_if_due(now=1000.0)["media"]
+    assert os.listdir(away) == []
+
+
+def test_linked_files_are_not_found_as_copies(box, tmp_path):
+    secret = tmp_path / "secret"
+    secret.write_text("root only")
+    theirs = box.root / "tank" / ".kiboto"
+    theirs.mkdir()
+    (theirs / "about.json").write_text(json.dumps({"install": "feedfacefeedface"}))
+    os.symlink(secret, theirs / "settings.kbak")
+    (theirs / "data-key.recovery").write_text("k")
+    assert pool_copy._sets_in(str(box.root / "tank")) == []

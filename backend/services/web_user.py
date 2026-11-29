@@ -94,13 +94,25 @@ def _pool_roots() -> list[str]:
         return []
 
 
+def _plain_below(top: str, folder: str) -> bool:
+    """`folder` is a folder below `top` reached through no link. The Recycle Bins and the settings
+    copy sit where Kiboto's own user and the shares' people may write: any of them could leave a
+    link there, and root giving the web user rights on it would give them on wherever it led."""
+    rest = os.path.relpath(folder, top)
+    return (
+        not rest.startswith("..")
+        and os.path.isdir(folder)
+        and os.path.realpath(folder) == os.path.join(os.path.realpath(top), rest)
+    )
+
+
 def _bins(root: str) -> list[str]:
-    found = [os.path.join(root, BIN)] if os.path.isdir(os.path.join(root, BIN)) else []
+    found = [os.path.join(root, BIN)] if _plain_below(root, os.path.join(root, BIN)) else []
     try:
         names = sorted(os.listdir(root))
     except OSError:
         return found
-    return found + [os.path.join(root, n, BIN) for n in names if os.path.isdir(os.path.join(root, n, BIN))]
+    return found + [os.path.join(root, n, BIN) for n in names if _plain_below(root, os.path.join(root, n, BIN))]
 
 
 def _apps_root() -> str:
@@ -139,8 +151,13 @@ def _let_into_apps(do: Run, root: str) -> None:
 
 
 def _let_in(do: Run, folder: str, recursive: bool = False) -> bool:
-    """An access list for the web user on `folder`: what is there, and what is made in it later."""
-    deep = ["-R"] if recursive else []
+    """An access list for the web user on `folder`: what is there, and what is made in it later.
+    Never on a link: setfacl changes what a link given to it leads to, and with -P a walk follows
+    no link either."""
+    if os.path.islink(folder):
+        logger.warning("[WebUser] %s is a link; Kiboto's user is not let in through it", folder)
+        return False
+    deep = ["-R", "-P"] if recursive else []
     return all(do(["setfacl", *deep, *acl, folder])[0] == 0 for acl in (["-m", ACL], ["-d", "-m", ACL]))
 
 
@@ -165,7 +182,7 @@ def let_into_pools(roots: list[str] | None = None, do: Run | None = None, drop_i
             os.path.join(bin_dir, "info"),
             os.path.join(root, POOL_COPY),
         ):
-            if os.path.isdir(folder):
+            if _plain_below(root, folder):
                 _let_in(do, folder)
     return done
 
@@ -206,7 +223,7 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
             problems.append(f"{USER} could not be let into {root} (setfacl)")
         for recycle in _bins(root):
             _let_in(do, recycle, recursive=True)
-        if os.path.isdir(os.path.join(root, POOL_COPY)):  # made by root before: Kiboto writes its copy there
+        if _plain_below(root, os.path.join(root, POOL_COPY)):  # made by root before: Kiboto writes its copy there
             _let_in(do, os.path.join(root, POOL_COPY), recursive=True)
     _let_into_apps(do, _apps_root())
     for folder in _vm_folders(data_dir):  # a few large disk images: all of it

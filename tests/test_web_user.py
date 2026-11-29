@@ -47,17 +47,24 @@ def test_turning_it_on_makes_the_user_and_the_drop_in(tmp_path, monkeypatch):
     assert ["usermod", "--home", str(data), "kiboto"] in ran  # also when the user was made before
     assert ["chown", "root:kiboto", str(data / "door-audit.log")] in ran  # what root wrote stays root's
     assert ["chmod", "640", str(data / "door-audit.log")] in ran  # and nobody else reads it
-    assert ["setfacl", "-R", "-m", "u:kiboto:rwX", str(homes)] in ran
-    assert ["setfacl", "-R", "-d", "-m", "u:kiboto:rwX", str(homes)] in ran
+    assert ["setfacl", "-R", "-P", "-m", "u:kiboto:rwX", str(homes)] in ran
+    assert ["setfacl", "-R", "-P", "-d", "-m", "u:kiboto:rwX", str(homes)] in ran
     assert ["setfacl", "-d", "-m", "u:kiboto:rwX", str(pool)] in ran  # the pool's own folder, not all of it
-    assert ["setfacl", "-R", "-m", "u:kiboto:rwX", str(pool / ".RecycleBin")] in ran
-    assert ["setfacl", "-R", "-m", "u:kiboto:rwX", str(pool / "photos" / ".RecycleBin")] in ran
-    assert ["setfacl", "-R", "-m", "u:kiboto:rwX", str(pool / ".kiboto")] in ran  # the settings copy root made before
+    assert ["setfacl", "-R", "-P", "-m", "u:kiboto:rwX", str(pool / ".RecycleBin")] in ran
+    assert ["setfacl", "-R", "-P", "-m", "u:kiboto:rwX", str(pool / "photos" / ".RecycleBin")] in ran
+    assert [
+        "setfacl",
+        "-R",
+        "-P",
+        "-m",
+        "u:kiboto:rwX",
+        str(pool / ".kiboto"),
+    ] in ran  # the settings copy root made before
     assert not [c for c in ran if c[0] == "setfacl" and c[-1] == str(tmp_path / "away")]
     assert ["setfacl", "-d", "-m", "u:kiboto:rwX", str(apps / "it-tools")] in ran
     assert ["setfacl", "-m", "u:kiboto:rwX", str(apps / "it-tools" / "docker-compose.yml")] in ran
     assert not [c for c in ran if c[-1] == str(apps / "it-tools" / "data")]  # the app's own data: left alone
-    assert ["setfacl", "-R", "-d", "-m", "u:kiboto:rwX", str(vms)] in ran
+    assert ["setfacl", "-R", "-P", "-d", "-m", "u:kiboto:rwX", str(vms)] in ran
     assert "SupplementaryGroups=users dialout kvm" in text
     assert ran[-1] == ["systemctl", "daemon-reload"]
     off = tmp_path / "web-user.off"
@@ -227,3 +234,32 @@ def test_the_door_lets_kiboto_into_a_pool_it_made(monkeypatch):
     monkeypatch.setattr(web_user, "let_into_pools", lambda *a, **k: called.append(True) or 1)
     op = host_door._let_in_after(lambda **kw: {"status": "provisioned", **kw})
     assert op(name="fresh") == {"status": "provisioned", "name": "fresh"} and called == [True]
+
+
+def test_links_left_in_a_pool_are_never_let_into(tmp_path, monkeypatch):
+    """Kiboto's user may write a pool's top folder and the shares' people their folders: a link left
+    as .kiboto or .RecycleBin would have had root give the web user rights wherever it led."""
+    etc = tmp_path / "etc"
+    (etc / "files").mkdir(parents=True)
+    pool = tmp_path / "tank"
+    (pool / "photos").mkdir(parents=True)
+    os.symlink(etc, pool / ".kiboto")
+    os.symlink(etc, pool / "photos" / ".RecycleBin")
+    (pool / ".RecycleBin").mkdir()
+    os.symlink(etc / "files", pool / ".RecycleBin" / "files")
+    drop_in = tmp_path / "web-user.conf"
+    drop_in.write_text("[Service]\nUser=kiboto\n")
+    ran, do = _runner()
+    assert web_user.let_into_pools([str(pool)], do, str(drop_in)) == 1
+    touched = [c[-1] for c in ran if c[0] == "setfacl"]
+    assert str(pool / ".RecycleBin") in touched
+    assert not [p for p in touched if ".kiboto" in p or p.endswith("files") or "photos" in p]
+    assert web_user._bins(str(pool)) == [str(pool / ".RecycleBin")]
+
+
+def test_a_link_given_to_setfacl_is_refused_and_walks_follow_none(tmp_path):
+    os.symlink(tmp_path, tmp_path / "away")
+    ran, do = _runner()
+    assert web_user._let_in(do, str(tmp_path / "away"), recursive=True) is False and ran == []
+    assert web_user._let_in(do, str(tmp_path), recursive=True)
+    assert ran[0][:3] == ["setfacl", "-R", "-P"]
