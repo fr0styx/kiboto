@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **CPU microcode & mitigations UI:** Added a lazy-loaded CPU microcode, SMT, and vulnerability mitigations inspector dialog on the This machine card.
 - **CPU microcode & vulnerability mitigations API:** Added read-only `GET /api/system/machine/cpu-mitigations` auditing Spectre/Meltdown/MDS/Downfall mitigations, SMT state, and CPU microcode revision via sysfs/procfs.
 - **Accessibility (WCAG 2.5.3):** Included the displayed time value inside glass time-picker trigger `aria-label` attributes so visible text matches the accessible name.
 - **Sign-in & first-load performance:** Deferred Drive Health, Glass Time Pickers, Screensaver, and 6 window-only stylesheets off the sign-in bundle (`-16.6 kB` Brotli first-load).

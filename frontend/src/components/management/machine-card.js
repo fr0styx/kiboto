@@ -123,6 +123,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hfd.card_hint', 'Monitor kernel open file descriptors against fs.file-max and top FD holders.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-fd-limits-btn">${escapeHtml(t('hfd.btn_label', 'Open FDs'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsec.card_hint', 'Verify TPM 2.0, EFI Secure Boot, CPU AES-NI crypto offload, and hardware RNG.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hw-security-btn">${escapeHtml(t('hsec.btn_label', 'Hardware security'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hfu.card_hint', 'Check failed systemd units and error-level boot journal messages.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-failed-units-btn">${escapeHtml(t('hfu.btn_label', 'Failed units'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hcm.card_hint', 'Audit CPU microcode revision, SMT state, and Spectre/Meltdown mitigations.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-cpu-mitigations-btn">${escapeHtml(t('hcm.btn_label', 'CPU mitigations'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -204,6 +205,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-failed-units-btn')?.addEventListener('click', async () => {
     const { openFailedUnitsDialog } = await import('./failed-units-dialog.js');
     openFailedUnitsDialog();
+  });
+  $('machine-cpu-mitigations-btn')?.addEventListener('click', async () => {
+    const { openCpuMitigationsDialog } = await import('./cpu-mitigations-dialog.js');
+    openCpuMitigationsDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
