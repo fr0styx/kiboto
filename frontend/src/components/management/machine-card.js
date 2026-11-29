@@ -151,12 +151,15 @@ export async function renderMachineCard(mount = document.getElementById('machine
   } catch {
     st = null; // an older server, or no right to see it: no card
   }
+  const machineTab = document.getElementById('mgmt-tab-machine');
   if (!st || !st.managed) {
     mount.hidden = true;
     mount.innerHTML = '';
+    if (machineTab) machineTab.hidden = true;
     return st;
   }
   mount.hidden = false;
+  if (machineTab) machineTab.hidden = false;
   mount.innerHTML = html(st);
   const $ = (id) => /** @type {any} */ (mount.querySelector(`#${id}`));
   const send = async (body) => {

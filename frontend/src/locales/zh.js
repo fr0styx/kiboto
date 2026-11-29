@@ -10405,4 +10405,5 @@ export default {
   "machine.diag_boot": "存储、启动与定时任务",
   "machine.diag_sec": "内核与安全",
   'a11y.skip_to_workspace': '跳转到工作区',
+  'sp.machine_sub': '系统服务、电源模式、时钟同步与主机诊断',
 };

@@ -10405,4 +10405,5 @@ export default {
   "machine.diag_boot": "Storage, boot & schedules",
   "machine.diag_sec": "Kernel & security",
   'a11y.skip_to_workspace': 'Skip to workspace',
+  'sp.machine_sub': 'System services, power profile, clock sync and host diagnostics',
 };

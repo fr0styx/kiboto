@@ -232,6 +232,20 @@ function _buildDefaultSpotlightItems() {
       },
     },
 
+    {
+      id: 'app-machine',
+      title: t('machine.title', 'This machine'),
+      subtitle: t('sp.machine_sub', 'System services, power profile, clock sync and host diagnostics'),
+      icon: '🖥️',
+      category: 'settings',
+      keywords: ['machine', 'diagnostics', 'services', 'systemd', 'ntp', 'clock', 'kernel', 'sysctl', 'power', 'host'],
+      run: () => {
+        if (typeof window.openManagementWindow === 'function') {
+          window.openManagementWindow('mgmt-sec-system-group', 'mgmt-pane-machine');
+        }
+      },
+    },
+
     // Direct Hardware & System Actions
     {
       id: 'act-refresh',

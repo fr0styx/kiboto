@@ -223,6 +223,9 @@ export const SUBPANE_MAP = {
   'mgmt-sec-events': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' },
   'mgmt-pane-events': { section: 'mgmt-sec-activity', pane: 'mgmt-pane-events' },
   'mgmt-sec-about': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-about' },
+  'mgmt-pane-machine': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-machine' },
+  'machine': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-machine' },
+  'diagnostics': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-machine' },
   'mgmt-pane-about': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-about' },
   'mgmt-pane-connections': { section: 'mgmt-sec-system-group', pane: 'mgmt-pane-connections' }, // SET-23, decision 8
 
@@ -1071,7 +1074,7 @@ export function initManagement() {
           if (empty) empty.style.display = 'block';
         } else {
           if (empty) empty.style.display = 'none';
-          // VMs decision 2 (owner, 16 Nov): Settings shows status, one line per machine; starting, stopping
+          // Settings shows VM status one line per machine; starting, stopping
           // and changing machines happen in the VM window only (two lists with different buttons and words)
           const stateWord = (vm) =>
             isShuttingDown(vm)
@@ -1275,6 +1278,7 @@ export function initManagement() {
         import('./heat-shutdown-card.js').then((m) => m.renderHeatShutdownCard()).catch(() => {}); // hardware extra
       } else if (targetId === 'mgmt-sec-system-group') {
         sectionName = t('mgmt.system_title', 'System & Identity');
+        import('./management/machine-card.js').then((m) => m.renderMachineCard()).catch(() => {});
       } else if (targetId === 'mgmt-sec-ai') {
         sectionName = t('mgmt.sidebar_kib', 'Kib'); // the page's name (AI decision 8), as in the sidebar
         fetchAndRenderAiStatus();

@@ -1323,8 +1323,7 @@
                     <a class="nsv-xs-muted-2" id="nas-name-link" href="#" target="_blank" rel="noopener" hidden></a>
                     <div class="nsv-xs-muted-2" id="nas-name-old" hidden></div>
                   </div>
-                  <!-- This machine: only on a machine set up for Kiboto -->
-                  <div class="nsv-col-box" id="machine-card" data-admin-only hidden></div>
+
 
                 </div>
                 </section>
@@ -2359,6 +2358,10 @@
                   <svg class="ic" style="width: 14px; height: 14px;"><use href="#i-key"/></svg>
                   <span data-i18n="mgmt.sidebar_connections">Connections</span>
                 </button>
+                <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-machine" id="mgmt-tab-machine" data-route="machine" data-admin-only hidden>
+                  <svg class="ic"><use href="#i-chip"/></svg>
+                  <span data-i18n="machine.title">This machine</span>
+                </button>
                 <button class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-about" id="mgmt-tab-about">
                   <svg class="ic" style="width: 14px; height: 14px;"><use href="#i-globe"/></svg>
                   <span data-i18n="mgmt.subtab_about">About & Updates</span>
@@ -3043,6 +3046,12 @@
         </div>
 
         <!-- 5d. About & Updates Pane -->
+        <div id="mgmt-pane-machine" class="mgmt-tab-pane">
+              <div class="mgmt-detail-body">
+                <!-- This machine: host controls & diagnostics (visible on Kiboto OS) -->
+                <div class="nsv-col-box" id="machine-card" data-admin-only hidden></div>
+              </div>
+            </div>
         <div id="mgmt-pane-about" class="mgmt-tab-pane" style="display: none;">
           <div class="mgmt-card-intro">
             <div class="mgmt-card-intro-title">

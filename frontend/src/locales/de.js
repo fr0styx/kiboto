@@ -10405,4 +10405,5 @@ export default {
   "machine.diag_boot": "Speicher, Start & Zeitpläne",
   "machine.diag_sec": "Kernel & Sicherheit",
   'a11y.skip_to_workspace': 'Zum Arbeitsbereich springen',
+  'sp.machine_sub': 'Systemdienste, Leistungsprofil, Uhrzeitsynchronisation und Host-Diagnose',
 };

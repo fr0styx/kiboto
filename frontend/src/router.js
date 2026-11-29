@@ -20,6 +20,7 @@ export const ROUTES = {
   ask: () => /** @type {any} */ (window).openKibWindow?.('mgmt-pane-ai-chat'), // Kib's own window (AI decision 1)
   vms: () => window.openManagementSection?.('mgmt-sec-vms'),
   settings: () => window.openManagementSection?.('mgmt-sec-system-group'),
+  machine: () => window.openManagementSection?.('mgmt-pane-machine'),
   time: () => import('./components/widgets.js').then((m) => m.openTimezoneModal()),
   alerts: () => window.openManagementSection?.('mgmt-pane-notifications'),
   // the copy button and the card slots: where an entry about a card copy leads (SET-13)
