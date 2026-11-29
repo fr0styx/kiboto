@@ -99,6 +99,11 @@ function html(st) {
         : ''
     }
     ${row('machine-clock', '🕒', t('machine.clock', 'Set the clock from the internet'), clockStatus(clock), Boolean(clock.automatic), Boolean(clock.can))}
+    ${
+      clock.can
+        ? `<div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('ntp.card_hint', 'See live NTP offset or choose custom time servers.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-ntp-btn">${escapeHtml(t('ntp.btn_label', 'Time servers'))}</button></div>`
+        : ''
+    }
     ${row('machine-ssh', '⌨️', t('machine.ssh', 'Command line over the network (SSH)'), sshStatus(ssh), Boolean(ssh.on), Boolean(ssh.installed))}
     ${typeof st.ssh_passwords === 'boolean' ? row('machine-ssh-passwords', '🔑', t('machine.ssh_passwords', 'Sign in over SSH with a password'), sshPasswordsStatus(st.ssh_passwords), st.ssh_passwords, Boolean(ssh.installed)) : ''}
     ${row('machine-bridge', '🖧', t('machine.bridge', 'Virtual machines on the home network'), bridgeStatus(st.bridge), Boolean(st.bridge?.on), Boolean(st.bridge?.can))}
@@ -136,6 +141,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
     await renderMachineCard(mount);
   };
   $('machine-clock-toggle').addEventListener('click', () => send({ clock_automatic: !st.clock.automatic }));
+  $('machine-ntp-btn')?.addEventListener('click', async () => {
+    const { openNtpDialog } = await import('./ntp-dialog.js');
+    openNtpDialog(() => renderMachineCard(mount));
+  });
   $('machine-ssh-toggle').addEventListener('click', () => send({ ssh: !st.ssh.on }));
   $('machine-ssh-passwords-toggle')?.addEventListener('click', () => send({ ssh_passwords: !st.ssh_passwords }));
   // a bridge changes where the machine's address lives: a trial, kept or undone like an address change
