@@ -108,6 +108,7 @@ function html(st) {
     ${typeof st.ssh_passwords === 'boolean' ? row('machine-ssh-passwords', '🔑', t('machine.ssh_passwords', 'Sign in over SSH with a password'), sshPasswordsStatus(st.ssh_passwords), st.ssh_passwords, Boolean(ssh.installed)) : ''}
     ${row('machine-bridge', '🖧', t('machine.bridge', 'Virtual machines on the home network'), bridgeStatus(st.bridge), Boolean(st.bridge?.on), Boolean(st.bridge?.can))}
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsvc.card_hint', 'Check background NAS services, view journal logs, or restart a service.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-services-btn">${escapeHtml(t('hsvc.btn_label', 'System services'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('pp.card_hint', 'Tune CPU frequency scaling between quiet power saving and peak performance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-power-btn">${escapeHtml(t('pp.btn_label', 'Power mode'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -142,6 +143,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
     await renderMachineCard(mount);
   };
   $('machine-clock-toggle').addEventListener('click', () => send({ clock_automatic: !st.clock.automatic }));
+  $('machine-power-btn')?.addEventListener('click', async () => {
+    const { openPowerProfileDialog } = await import('./power-profile-dialog.js');
+    openPowerProfileDialog();
+  });
   $('machine-services-btn')?.addEventListener('click', async () => {
     const { openServicesDialog } = await import('./services-dialog.js');
     openServicesDialog();

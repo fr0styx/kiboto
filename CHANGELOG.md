@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **CPU power mode UI**: Added an on-demand **Power mode** dialog in **This machine** displaying live CPU clock/governor/EPP stats with Quiet/Balanced/Performance switching on Kiboto OS.
 - **CPU power mode & governor API**: Added `GET/PUT /api/system/machine/power-profile` to inspect CPU scaling driver/governor/EPP/frequency and switch between `powersave`, `balanced`, and `performance` on Kiboto OS (persisted via `systemd-tmpfiles`).
 - **Active NFS clients & exports UI**: Added an on-demand **NFS clients** dialog in Shared Folders on Kiboto OS showing connected NFSv4/v3 clients and applied kernel exports.
 - **Active NFS clients & exports API**: Added `GET /api/storage/nfs/sessions` on Kiboto OS to report applied kernel exports (`exportfs -v`) and connected NFSv4/v3 clients (`/proc/fs/nfsd/clients`, `rmtab`) through the host door.
