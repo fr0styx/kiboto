@@ -1243,3 +1243,41 @@ dialog.drive-guide::backdrop {
   font-size: 0.75rem;
   color: var(--text-muted);
 }
+
+/* Zero-VPN Family Remote Access Wizard (zero-vpn-dialog.js) */
+.kb-zvpn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.kb-zvpn-steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kb-zvpn-url {
+  margin: 0;
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+.kb-zvpn-apps {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kb-line-8);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kb-zvpn-apps-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}

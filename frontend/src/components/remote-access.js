@@ -401,11 +401,25 @@ export async function renderRemoteAccess(card, s = null) {
   }
   card.hidden = false;
   const nb = status.state === 'Running' ? null : await api.get('/api/network/remote-access/netbird').catch(() => null);
+  const zeroVpnBtn = el('button', {
+    type: 'button',
+    id: 'btn-zero-vpn-wizard',
+    class: 'btn-pill-toggle is-small',
+    text: t('zvpn.open_btn', 'Family access (no VPN)'),
+  });
+  zeroVpnBtn.addEventListener('click', () => {
+    import('./zero-vpn-dialog.js').then((m) => m.openZeroVpnDialog()).catch(() => {});
+  });
   card.replaceChildren(
     el(
       'div',
       { class: 'kb-card kb-card--boxed' },
-      el('div', { class: 'kb-title', text: t('remote.title', 'Use from anywhere') }),
+      el(
+        'div',
+        { class: 'kb-zvpn-head' },
+        el('div', { class: 'kb-title', text: t('remote.title', 'Use from anywhere') }),
+        zeroVpnBtn
+      ),
       await remoteBody(status, nb)
     )
   );
