@@ -836,6 +836,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${(!isObserver || pool.fs_type === 'zfs') && pool.id !== 'unraid_array' && pool.id !== 'default_pool' ? `<button class="btn-pool-export btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" style="background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.3); color: var(--kb-text-warn);" title="${t('ui.safely_flush_dirty_cache_and', 'Safely flush dirty cache and detach pool')}" data-i18n-title="ui.safely_flush_dirty_cache_and">${ico('⏏️')} ${t('chassis.eject', 'Safely eject')}</button>` : ''}
       ${encryptionButtonHtml(pool, isObserver)}
       ${auxVdevsButtonHtml(pool, isObserver)}
+      ${zfsArcButtonHtml(pool)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
       ${eraseButtonHtml(pool)}
@@ -934,6 +935,14 @@ function bindTopologyTreeEvents(tree, container) {
         },
         () => fetchAndRenderStorageTopology(container)
       );
+      return;
+    }
+
+    const arcBtn = e.target.closest('.btn-pool-arc');
+    if (arcBtn) {
+      e.stopPropagation();
+      const { openZfsArcDialog } = await import('./pool-zfs-arc.js');
+      openZfsArcDialog();
       return;
     }
 
@@ -3885,6 +3894,12 @@ export function encryptionButtonHtml(pool, isObserver = false) {
 }
 
 /** "Cache & spares": ZFS L2ARC, SLOG, and hot spare management on writable unlocked ZFS pools. */
+/** "ARC cache": live ZFS ARC/L2ARC telemetry (and RAM cap tuning on managed hosts). */
+export function zfsArcButtonHtml(pool) {
+  if (!pool || pool.fs_type !== 'zfs') return '';
+  return `<button class="btn-pool-arc btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}">${escapeHtml(t('zarc.btn_label', 'ARC cache'))}</button>`;
+}
+
 export function auxVdevsButtonHtml(pool, isObserver = false) {
   if (!pool || pool.fs_type !== 'zfs' || isObserver || pool.read_only || pool.locked) return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);

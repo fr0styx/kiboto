@@ -6,7 +6,7 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 #### Changes
 
-Storage: live OpenZFS ARC and L2ARC cache telemetry (size, hit rate, and effective cap) is exposed via the Storage API, and Kiboto OS and plain Linux hosts can cap ZFS ARC memory live (512 MiB to 75% of RAM, or automatic) and persist the limit across reboots.
+Storage: live OpenZFS ARC and L2ARC cache telemetry (size, hit rate, and effective cap) is shown in the Storage UI and API, and Kiboto OS and plain Linux hosts can cap ZFS ARC memory live (512 MiB to 75% of RAM, or automatic) and persist the limit across reboots.
 
 Kiboto OS: managed ZFS pools support adding and removing read cache (L2ARC), sync write log (SLOG, single or mirrored), and hot spare drives from the Storage UI and API; re-importing an ejected encrypted ZFS pool automatically unlocks it when a saved machine key is present.
 
