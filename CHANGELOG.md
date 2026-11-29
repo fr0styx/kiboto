@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- Reliability & privacy: released VisionQueue SQLite locks during HTTP inference, added graceful shutdown WAL checkpoints and DATA_DIR low-space monitoring, and sanitized all diagnostics bundle sections.
+
 - Security & spindown: terminated open SMB sessions on Companion ransomware freeze and eliminated HDD-waking realpath() calls in RAG standby/lookup paths.
 
 - Security: blocked unsolicited Docker bridge input in host firewall, added iSCSI (3260/tcp), and read WebDAV port dynamically from settings.

@@ -391,10 +391,24 @@ class VisionQueue:
             return "outside-schedule"
         if not self.idle():
             return "busy"
+        import contextlib
+
+        write_lock = getattr(self.engine, "_write_lock", None) or contextlib.nullcontext()
+        from backend.services import rag_lang
+
+        # Phase 1: Reapply cached vision rows & pick next photo candidate, then close SQLite before HTTP I/O.
+        caption_lang = "en"
+        row_data: dict[str, Any] | None = None
+        with write_lock:
+            conn = self._conn()
+            try:
+                self._reapply(conn)
+                conn.commit()
+            finally:
+                conn.close()
+
         conn = self._conn()
         try:
-            self._reapply(conn)
-            conn.commit()
             row = conn.execute(
                 """SELECT pa.file_id, f.canonical_path, f.sha256_hash, pa.caption_text, pa.ocr_text
                    FROM photo_assets pa JOIN indexed_files f ON f.file_id = pa.file_id
@@ -403,59 +417,78 @@ class VisionQueue:
                    ORDER BY pa.file_id DESC LIMIT 1""",
                 (time.time() - 3600,),
             ).fetchone()
-            if not row:
-                return self._process_scanned_pdf(conn, cfg)
-            host = self._host()
-            model = self.model_picker(cfg, host)
-            if not model:
-                return "no-model"
-            path = row["canonical_path"]
-            if _asleep(path):  # captions never wake a drive, whatever the reading setting says (SET-04)
-                return "standby"
-            key = row["sha256_hash"]
-            try:
-                from backend.services import rag_lang
-
-                lang_token = _CAPTION_LANG.set(
-                    rag_lang.caption_language(cfg, conn, getattr(self.engine, "db_path", ""))
-                )
-                try:
-                    caption, text = self.describe(path, model, host)
-                finally:
-                    _CAPTION_LANG.reset(lang_token)
-                status, err = ("done", "") if caption or text else ("error", "empty reply")
-            except Exception as e:
-                caption, text, status, err = "", "", "error", f"{type(e).__name__}: {e}"[:300]
-                logger.debug("vision_queue: captioning %s failed", path, exc_info=True)
-            conn.execute(
-                """INSERT INTO photo_vision (content_key, model, caption, ocr_text, status, error, attempts, updated_at)
-                   VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-                   ON CONFLICT(content_key) DO UPDATE SET model = excluded.model, caption = excluded.caption,
-                     ocr_text = excluded.ocr_text, status = excluded.status, error = excluded.error,
-                     attempts = photo_vision.attempts + 1, updated_at = excluded.updated_at""",
-                (key, model, caption, text, status, err, time.time()),
-            )
-            if status == "done":
-                self._apply(conn, row["file_id"], row["caption_text"], row["ocr_text"], caption, text)
-            conn.commit()
-            self.last_error = err
-            return status
+            if row:
+                row_data = dict(row)
+                caption_lang = rag_lang.caption_language(cfg, conn, getattr(self.engine, "db_path", ""))
         finally:
             conn.close()
 
-    def _process_scanned_pdf(self, conn, cfg: dict[str, Any]) -> str:
+        if not row_data:
+            return self._process_scanned_pdf(cfg)
+
+        host = self._host()
+        model = self.model_picker(cfg, host)
+        if not model:
+            return "no-model"
+        path = row_data["canonical_path"]
+        if _asleep(path):  # captions never wake a drive, whatever the reading setting says (SET-04)
+            return "standby"
+        key = row_data["sha256_hash"]
+
+        # Phase 2: Blocking HTTP inference with ZERO open SQLite connections.
+        try:
+            lang_token = _CAPTION_LANG.set(caption_lang)
+            try:
+                caption, text = self.describe(path, model, host)
+            finally:
+                _CAPTION_LANG.reset(lang_token)
+            status, err = ("done", "") if caption or text else ("error", "empty reply")
+        except Exception as e:
+            caption, text, status, err = "", "", "error", f"{type(e).__name__}: {e}"[:300]
+            logger.debug("vision_queue: captioning %s failed", path, exc_info=True)
+
+        # Phase 3: Persist vision result under engine._write_lock.
+        with write_lock:
+            wconn = self._conn()
+            try:
+                wconn.execute(
+                    """INSERT INTO photo_vision (content_key, model, caption, ocr_text, status, error, attempts, updated_at)
+                       VALUES (?, ?, ?, ?, ?, ?, 1, ?)
+                       ON CONFLICT(content_key) DO UPDATE SET model = excluded.model, caption = excluded.caption,
+                         ocr_text = excluded.ocr_text, status = excluded.status, error = excluded.error,
+                         attempts = photo_vision.attempts + 1, updated_at = excluded.updated_at""",
+                    (key, model, caption, text, status, err, time.time()),
+                )
+                if status == "done":
+                    self._apply(
+                        wconn, row_data["file_id"], row_data["caption_text"], row_data["ocr_text"], caption, text
+                    )
+                wconn.commit()
+            finally:
+                wconn.close()
+        self.last_error = err
+        return status
+
+    def _process_scanned_pdf(self, cfg: dict[str, Any]) -> str:
         """Reads one scanned PDF (no text layer) through the vision model and re-indexes it (D3)."""
-        row = conn.execute(
-            """SELECT f.file_id, f.canonical_path, f.mtime_ns, f.size_bytes FROM indexed_files f
-               WHERE f.file_ext = '.pdf'
-                 AND NOT EXISTS (SELECT 1 FROM pdf_ocr o WHERE o.path = f.canonical_path
-                                 AND o.mtime_ns = f.mtime_ns AND o.status <> 'no-images')
-                 AND (SELECT COALESCE(SUM(LENGTH(c.chunk_text)), 0) FROM document_chunks c WHERE c.file_id = f.file_id) < 400
-               ORDER BY f.file_id DESC LIMIT 1"""
-        ).fetchone()
-        if not row:
+        import contextlib
+
+        conn = self._conn()
+        try:
+            row = conn.execute(
+                """SELECT f.file_id, f.canonical_path, f.mtime_ns, f.size_bytes FROM indexed_files f
+                   WHERE f.file_ext = '.pdf'
+                     AND NOT EXISTS (SELECT 1 FROM pdf_ocr o WHERE o.path = f.canonical_path
+                                     AND o.mtime_ns = f.mtime_ns AND o.status <> 'no-images')
+                     AND (SELECT COALESCE(SUM(LENGTH(c.chunk_text)), 0) FROM document_chunks c WHERE c.file_id = f.file_id) < 400
+                   ORDER BY f.file_id DESC LIMIT 1"""
+            ).fetchone()
+            row_data = dict(row) if row else None
+        finally:
+            conn.close()
+        if not row_data:
             return "empty"
-        path, mtime_ns = row["canonical_path"], int(row["mtime_ns"])
+        path, mtime_ns = row_data["canonical_path"], int(row_data["mtime_ns"])
         if _asleep(path):
             return "standby"
         pages = pdf_page_images(path)  # 'no-images' rows, from before pages were drawn, are tried again
@@ -471,17 +504,25 @@ class VisionQueue:
             except Exception as e:
                 status, self.last_error = "error", f"{type(e).__name__}: {e}"[:300]
                 logger.debug("vision_queue: PDF OCR failed for %s", path, exc_info=True)
-        conn.execute(
-            "INSERT OR REPLACE INTO pdf_ocr (path, mtime_ns, pages, text, status, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (path, mtime_ns, len(pages), text, status, time.time()),
-        )
-        conn.commit()
+
+        write_lock = getattr(self.engine, "_write_lock", None) or contextlib.nullcontext()
+        with write_lock:
+            wconn = self._conn()
+            try:
+                wconn.execute(
+                    "INSERT OR REPLACE INTO pdf_ocr (path, mtime_ns, pages, text, status, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (path, mtime_ns, len(pages), text, status, time.time()),
+                )
+                wconn.commit()
+            finally:
+                wconn.close()
+
         if text:
             self.engine._index_single_file(
                 path,
                 os.path.basename(path),
                 ".pdf",
-                int(row["size_bytes"]),
+                int(row_data["size_bytes"]),
                 mtime_ns,
                 None,
                 respect_standby=True,

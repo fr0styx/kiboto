@@ -82,15 +82,17 @@ def test_serve_runs_bounded_round_on_unix_socket(tmp_path: Path, monkeypatch) ->
 
     t = threading.Thread(target=host_door.serve, args=(str(sock_path), 1), daemon=True)
     t.start()
-    for _ in range(50):
-        if sock_path.exists():
-            break
-        import time
+    import time
 
-        time.sleep(0.02)
-    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
-        c.connect(str(sock_path))
-        c.sendall(b'{"op": "no.such.op", "args": {}}\n')
-        reply = c.recv(4096)
+    reply = b""
+    for _ in range(100):
+        try:
+            with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as c:
+                c.connect(str(sock_path))
+                c.sendall(b'{"op": "no.such.op", "args": {}}\n')
+                reply = c.recv(4096)
+                break
+        except (FileNotFoundError, ConnectionRefusedError):
+            time.sleep(0.02)
     t.join(timeout=3)
     assert b'"ok": false' in reply

@@ -299,6 +299,11 @@ def _build_bundle_sync(payload_dict: dict[str, Any] | None = None) -> bytes:
     log_lines = get_recent_logs(max_lines=1000)
     recent_logs_text = "\n".join(log_lines)
 
+    kernel_telemetry = sanitize_dict(kernel_telemetry)
+    docker_diagnostics = sanitize_dict(docker_diagnostics)
+    vm_hypervisor = sanitize_dict(vm_hypervisor)
+    events = sanitize_dict(events)
+
     executive_summary = _bundle_executive_summary(
         detailed_ups, docker_diagnostics, kernel_telemetry, ram_stats, storage_and_smart, uptime_sec, vm_hypervisor
     )

@@ -348,3 +348,84 @@ def data_guard_daemon(data_dir: str | None = None, sleep=time.sleep) -> None:
             logger.warning("[DataHealth] daily snapshot failed", exc_info=True)
         _copy_to_pools()
         sleep(CHECK_EVERY_SECS)
+
+
+DATA_DIR_WARN_BYTES = 500 * 1024 * 1024
+DATA_DIR_CRITICAL_BYTES = 100 * 1024 * 1024
+_WORKER_THREAD_NAMES = ("StatsCollector", "SmartPoller", "TaskScheduler", "VisionQueue", "PhotoVectorQueue")
+
+
+def check_data_dir_space(
+    data_dir: str,
+    *,
+    warn_bytes: int = DATA_DIR_WARN_BYTES,
+    critical_bytes: int = DATA_DIR_CRITICAL_BYTES,
+) -> dict[str, Any]:
+    """Monitors free space on the DATA_DIR filesystem to surface ENOSPC risk early."""
+    try:
+        usage = shutil.disk_usage(data_dir)
+    except OSError as e:
+        logger.warning("[DataHealth] Could not read DATA_DIR disk usage for %s: %s", data_dir, e)
+        return {"status": "unknown", "free_bytes": 0, "total_bytes": 0}
+    free_b = int(usage.free)
+    total_b = int(usage.total)
+    if free_b < critical_bytes:
+        status = "critical"
+        logger.error("[DataHealth] DATA_DIR critically low on space (%d MiB free)", free_b // (1024 * 1024))
+    elif free_b < warn_bytes:
+        status = "low"
+        logger.warning("[DataHealth] DATA_DIR low on space (%d MiB free)", free_b // (1024 * 1024))
+    else:
+        status = "ok"
+    return {"status": status, "free_bytes": free_b, "total_bytes": total_b}
+
+
+def checkpoint_all_dbs(data_dir: str) -> list[str]:
+    """Runs non-truncating PRAGMA wal_checkpoint(PASSIVE) on SQLite/SQLCipher DBs with active WAL files."""
+    import sqlite3
+
+    from backend import db_crypto
+
+    checkpointed: list[str] = []
+    if not data_dir or not os.path.isdir(data_dir):
+        return checkpointed
+    for name in sorted(os.listdir(data_dir)):
+        if not name.endswith(".db"):
+            continue
+        db_path = os.path.join(data_dir, name)
+        if not os.path.exists(db_path + "-wal"):
+            continue
+        use_crypto = bool(db_crypto.applies_to(db_path))
+        if use_crypto and db_crypto.is_encrypted(db_path) and not db_crypto.enabled():
+            continue
+        try:
+            conn = (
+                db_crypto.connect(db_path, readonly=False, timeout=1.0)
+                if use_crypto
+                else sqlite3.connect(db_path, timeout=1.0)
+            )
+            try:
+                conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+                checkpointed.append(name)
+            finally:
+                conn.close()
+        except (OSError, ValueError, RuntimeError, sqlite3.Error, db_crypto.sqlite3.Error) as e:
+            logger.debug("[DataHealth] WAL checkpoint skipped for %s: %s", name, e)
+    return checkpointed
+
+
+def shutdown_drain_and_checkpoint(data_dir: str, *, join_budget_secs: float = 2.0) -> list[str]:
+    """Joins core background daemon threads briefly and checkpoints open WAL files on shutdown."""
+    import threading
+
+    deadline = time.monotonic() + max(0.1, join_budget_secs)
+    current = threading.current_thread()
+    for th in threading.enumerate():
+        if th is current or not th.is_alive():
+            continue
+        if th.name in _WORKER_THREAD_NAMES:
+            remaining = max(0.05, deadline - time.monotonic())
+            if remaining <= 0:
+                break
+            th.join(timeout=min(0.5, remaining))
+    return checkpoint_all_dbs(data_dir)

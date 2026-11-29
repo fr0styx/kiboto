@@ -874,6 +874,9 @@ async def lifespan(app: FastAPI):
             from backend.state import flush_events
 
             flush_events()  # events wait up to a few seconds to be written (PERF-27)
+            from backend.services.data_health import shutdown_drain_and_checkpoint
+
+            shutdown_drain_and_checkpoint(DATA_DIR)
         except Exception:
             ignored("backend.main.lifespan")
 
