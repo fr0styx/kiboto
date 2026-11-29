@@ -105,6 +105,14 @@
      "note": "Inspects OpenZFS pool feature flags (active, enabled, disabled/upgradable), ashift, compatibility profile, block cloning stats, fragmentation, and failmode via zpool get. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "zfs_iostat",
+     "name": "ZFS per-vdev and per-drive live I/O statistics (zpool iostat)",
+     "beside": "view",
+     "linux": "yes",
+     "os": "check",
+     "note": "Samples 1-second live read/write IOPS and throughput per vdev, mirror/raidz group, SLOG/L2ARC device, and member disk via zpool iostat -vHp alongside cumulative averages. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "zfs_snapshots_explorer",
      "name": "ZFS pool-wide snapshot explorer, hold protection, and space reclaim",
      "beside": "view",

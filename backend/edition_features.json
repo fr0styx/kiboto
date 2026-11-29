@@ -206,6 +206,11 @@
    "linux": "yes",
    "os": "check"
   },
+  "zfs_iostat": {
+   "beside": "view",
+   "linux": "yes",
+   "os": "check"
+  },
   "zfs_pool_properties": {
    "beside": "view",
    "linux": "yes",

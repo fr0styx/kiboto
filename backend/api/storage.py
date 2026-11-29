@@ -1814,6 +1814,42 @@ def get_zfs_pool_history(
     }
 
 
+@router.get("/pools/{pool_id}/zfs-iostat", dependencies=[Depends(require_scope("storage:read"))])
+def get_zfs_pool_iostat(pool_id: PoolId) -> dict[str, Any]:
+    """Returns 1-second live per-vdev and per-drive ZFS IOPS & throughput (`zpool iostat -vHp`)."""
+    from backend.hardware.pal import zfs_iostat
+
+    try:
+        data = zfs_iostat.get_iostat(pool_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] Read ZFS iostat failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read ZFS pool I/O statistics.") from e
+    return {
+        "pool_id": str(data["pool_id"]),
+        "sample_seconds": int(data["sample_seconds"]),
+        "vdev_count": int(data["vdev_count"]),
+        "vdevs": [
+            {
+                "name": str(item["name"]),
+                "kind": str(item["kind"]),
+                "alloc_bytes": int(item["alloc_bytes"]),
+                "free_bytes": int(item["free_bytes"]),
+                "read_iops": int(item["read_iops"]),
+                "write_iops": int(item["write_iops"]),
+                "read_bytes_per_sec": int(item["read_bytes_per_sec"]),
+                "write_bytes_per_sec": int(item["write_bytes_per_sec"]),
+                "avg_read_bytes_per_sec": int(item["avg_read_bytes_per_sec"]),
+                "avg_write_bytes_per_sec": int(item["avg_write_bytes_per_sec"]),
+            }
+            for item in list(data["vdevs"])
+        ],
+    }
+
+
 @router.get("/pools/{pool_id}/zfs-features", dependencies=[Depends(require_scope("storage:read"))])
 def get_zfs_pool_features(pool_id: PoolId) -> dict[str, Any]:
     """Returns OpenZFS pool feature flags, compatibility profile, and core pool properties."""

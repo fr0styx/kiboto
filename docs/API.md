@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-881 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+882 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -907,6 +907,7 @@ request and response schemas.
 | `POST` | `/api/v1/storage/pools/{pool_id}/unlock` | `storage:admin` | Unlocks an encrypted ZFS storage pool using its recovery key or saved TPM credential |
 | `GET` | `/api/v1/storage/pools/{pool_id}/zfs-features` | `storage:read` | Returns OpenZFS pool feature flags, compatibility profile, and core pool properties |
 | `GET` | `/api/v1/storage/pools/{pool_id}/zfs-history` | `storage:read` | Returns recent OpenZFS command history (`zpool history`) and kernel events (`zpool events`) |
+| `GET` | `/api/v1/storage/pools/{pool_id}/zfs-iostat` | `storage:read` | Returns 1-second live per-vdev and per-drive ZFS IOPS & throughput (`zpool iostat -vHp`) |
 | `GET` | `/api/v1/storage/pools/{pool_id}/zfs-properties` | `storage:read` | Reads ZFS pool/root-dataset properties (autotrim, autoexpand, compression, atime, recordsize) and TRIM status |
 | `PUT` | `/api/v1/storage/pools/{pool_id}/zfs-properties` | `storage:admin` | Updates validated ZFS pool and root-dataset properties on a managed host |
 | `GET` | `/api/v1/storage/pools/{pool_id}/zfs-snapshots` | `storage:read` | Lists ZFS snapshots across all datasets in a pool with reclaimable bytes and hold state |

@@ -71862,6 +71862,57 @@
     ]
    }
   },
+  "/api/v1/storage/pools/{pool_id}/zfs-iostat": {
+   "get": {
+    "description": "Returns 1-second live per-vdev and per-drive ZFS IOPS & throughput (`zpool iostat -vHp`).",
+    "operationId": "get_zfs_pool_iostat_api_v1_storage_pools__pool_id__zfs_iostat_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zfs Pool Iostat Api V1 Storage Pools  Pool Id  Zfs Iostat Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Zfs Pool Iostat",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
   "/api/v1/storage/pools/{pool_id}/zfs-properties": {
    "get": {
     "description": "Reads ZFS pool/root-dataset properties (autotrim, autoexpand, compression, atime, recordsize) and TRIM status.",
