@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Live disk I/O UI**: Added an on-demand **Live disk I/O** dialog in Storage displaying auto-refreshing per-drive read/write MB/s, IOPS, queue depth, and % busy without waking sleeping drives.
 - **Live per-drive disk I/O API**: Added `GET /api/storage/disks/io` sampling `/proc/diskstats` for real-time read/write MB/s, IOPS, queue depth, and % busy without waking sleeping drives.
 - **Memory, swap & PSI pressure UI**: Added an on-demand **Memory & PSI** dialog in **This machine** displaying kernel RAM cache/slab breakdown, Linux PSI CPU/memory/I/O stall metrics, and swap/ZRAM usage.
 - **Memory, swap/ZRAM & PSI stall pressure API**: Added `GET /api/system/machine/pressure` returning Linux PSI CPU/memory/I/O stall metrics, kernel cache/slab/dirty breakdown, and active swap/ZRAM devices.

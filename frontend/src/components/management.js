@@ -1780,6 +1780,13 @@ export function initManagement() {
       showToast(t('toast.disks_inventory_refreshed', 'Disks inventory refreshed.'), 'info');
     });
   }
+  const diskIoBtn = document.getElementById('btn-disk-io-live');
+  if (diskIoBtn) {
+    diskIoBtn.addEventListener('click', async () => {
+      const { openDiskIoDialog } = await import('./disk-io-dialog.js');
+      openDiskIoDialog();
+    });
+  }
 
   // Replication refresh and create pipeline buttons
   const refreshReplBtn = document.getElementById('btn-refresh-replication');
