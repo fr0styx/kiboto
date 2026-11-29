@@ -127,6 +127,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hpci.card_hint', 'Audit PCIe link speed and lane width for NVMe, HBA, NIC, and GPU bottlenecks.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-pcie-links-btn">${escapeHtml(t('hpci.btn_label', 'PCIe links'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('htz.card_hint', 'Inspect ACPI thermal zones, trip points, and CPU cooling throttling states.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-thermal-zones-btn">${escapeHtml(t('htz.btn_label', 'Thermal zones'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hvms.card_hint', 'Audit kernel OOM kills, memory reclaim stalls, swap activity, and vm.* tunables.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-vmstat-btn">${escapeHtml(t('hvms.btn_label', 'VM & OOM'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hino.card_hint', 'Monitor inotify file watches and kernel AIO limits across running services.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-inotify-btn">${escapeHtml(t('hino.btn_label', 'File watchers'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -224,6 +225,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-vmstat-btn')?.addEventListener('click', async () => {
     const { openVmstatDialog } = await import('./vmstat-dialog.js');
     openVmstatDialog();
+  });
+  $('machine-inotify-btn')?.addEventListener('click', async () => {
+    const { openInotifyDialog } = await import('./inotify-dialog.js');
+    openInotifyDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');

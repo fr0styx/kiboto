@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **File watchers (inotify) UI:** Added a lazy-loaded inotify file watcher and kernel AIO limits auditor dialog on the This machine card.
 - **File watchers (inotify) & AIO API:** Added read-only `GET /api/system/machine/inotify` auditing inotify watch limits, kernel AIO slots, and top per-process watch consumers.
 - **Conntrack & SoftIRQ UI:** Added a lazy-loaded Netfilter conntrack and per-CPU SoftIRQ packet drop monitor dialog under Network settings.
 - **Netfilter conntrack & SoftIRQ API:** Added read-only `GET /api/network/diagnostics/softnet` monitoring per-CPU SoftIRQ packet drops, time squeezes, and conntrack utilization.
