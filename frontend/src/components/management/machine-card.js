@@ -110,6 +110,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsvc.card_hint', 'Check background NAS services, view journal logs, or restart a service.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-services-btn">${escapeHtml(t('hsvc.btn_label', 'System services'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('pp.card_hint', 'Tune CPU frequency scaling between quiet power saving and peak performance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-power-btn">${escapeHtml(t('pp.btn_label', 'Power mode'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('kd.card_hint', 'Check BIOS/UEFI firmware info and kernel hardware errors since boot.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-kernel-btn">${escapeHtml(t('kd.btn_label', 'Kernel log'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hwi.card_hint', 'Inspect attached PCIe cards, kernel drivers, IOMMU groups, and USB devices.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hwi-btn">${escapeHtml(t('hwi.btn_label', 'Hardware'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -144,6 +145,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
     await renderMachineCard(mount);
   };
   $('machine-clock-toggle').addEventListener('click', () => send({ clock_automatic: !st.clock.automatic }));
+  $('machine-hwi-btn')?.addEventListener('click', async () => {
+    const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
+    openHardwareInventoryDialog();
+  });
   $('machine-kernel-btn')?.addEventListener('click', async () => {
     const { openKernelDiagDialog } = await import('./kernel-diag-dialog.js');
     openKernelDiagDialog();
