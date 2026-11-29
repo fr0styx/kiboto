@@ -835,6 +835,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${pool.read_only ? `<button class="btn-pool-writable btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}">${escapeHtml(t('chassis.allow_changes', 'Allow changes'))}</button>` : ''}
       ${(!isObserver || pool.fs_type === 'zfs') && pool.id !== 'unraid_array' && pool.id !== 'default_pool' ? `<button class="btn-pool-export btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" style="background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.3); color: var(--kb-text-warn);" title="${t('ui.safely_flush_dirty_cache_and', 'Safely flush dirty cache and detach pool')}" data-i18n-title="ui.safely_flush_dirty_cache_and">${ico('⏏️')} ${t('chassis.eject', 'Safely eject')}</button>` : ''}
       ${encryptionButtonHtml(pool, isObserver)}
+      ${auxVdevsButtonHtml(pool, isObserver)}
       ${growButtonHtml(pool)}
       ${replaceButtonHtml(pool)}
       ${eraseButtonHtml(pool)}
@@ -932,6 +933,16 @@ function bindTopologyTreeEvents(tree, container) {
           auto_unlock: encBtn.dataset.autoUnlock === '1',
         },
         () => fetchAndRenderStorageTopology(container)
+      );
+      return;
+    }
+
+    const auxBtn = e.target.closest('.btn-pool-aux');
+    if (auxBtn) {
+      e.stopPropagation();
+      const { openPoolAuxVdevsDialog } = await import('./pool-aux-vdevs.js');
+      openPoolAuxVdevsDialog(auxBtn.dataset.poolId, auxBtn.dataset.poolName, () =>
+        fetchAndRenderStorageTopology(container)
       );
       return;
     }
@@ -3871,6 +3882,13 @@ export function encryptionButtonHtml(pool, isObserver = false) {
     return `<button class="btn-pool-unlock btn-pill-toggle is-primary" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}">${escapeHtml(t('pe.unlock', 'Unlock'))}</button>`;
   }
   return `<button class="btn-pool-encryption btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}">${escapeHtml(t('pe.encryption_btn', 'Encryption'))}</button>`;
+}
+
+/** "Cache & spares": ZFS L2ARC, SLOG, and hot spare management on writable unlocked ZFS pools. */
+export function auxVdevsButtonHtml(pool, isObserver = false) {
+  if (!pool || pool.fs_type !== 'zfs' || isObserver || pool.read_only || pool.locked) return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  return `<button class="btn-pool-aux btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('za.btn_label', 'Cache & spares'))}</button>`;
 }
 
 /** "Add a drive": a ZFS or btrfs pool Kiboto manages (the dialog says when it cannot take one). */

@@ -6,7 +6,7 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 #### Changes
 
-Kiboto OS: managed ZFS pools support adding and removing read cache (L2ARC), sync write log (SLOG, single or mirrored), and hot spare drives via the host door and Storage API; re-importing an ejected encrypted ZFS pool automatically unlocks it when a saved machine key is present.
+Kiboto OS: managed ZFS pools support adding and removing read cache (L2ARC), sync write log (SLOG, single or mirrored), and hot spare drives from the Storage UI and API; re-importing an ejected encrypted ZFS pool automatically unlocks it when a saved machine key is present.
 
 Kiboto OS: new ZFS storage pools can be created with native AES-256-GCM encryption, a one-time 120-bit recovery key, optional TPM 2.0 auto-unlock at boot, and Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key.
 
