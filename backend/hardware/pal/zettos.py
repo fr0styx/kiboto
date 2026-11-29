@@ -33,6 +33,255 @@ from backend.hardware.unraid import _find_emhttp_dir, read_unraid_status
 from backend.ignored_errors import ignored
 
 
+def _discover_zettos_md_pools(
+    adapter: "ZettOSStorageAdapter",
+    hal_disks: dict[str, PoolMember],
+    mounts: list[dict[str, Any]],
+    claimed_mount_paths: set[str],
+) -> list[StoragePool]:
+    """Discover mdadm software RAID data pools."""
+    pools: list[StoragePool] = []
+    # 1. Discover mdadm Linux Software RAID arrays (e.g. md3 RAID5/6 on Zettlab D4/D6/D8U)
+    mdstats = adapter._parse_mdstat()
+
+    # Count multi-array data pools to determine whether disambiguation is required
+    data_md_arrays = [m for m, i in mdstats.items() if i.get("size_bytes", 0) >= 20 * 1024 * 1024 * 1024]
+    has_multiple_md = len(data_md_arrays) > 1
+
+    for md_dev, info in sorted(mdstats.items()):
+        size_b = info.get("size_bytes", 0)
+        # Skip small OS mirror / swap arrays (e.g. md0 94MB, md1 10GB)
+        if size_b < 20 * 1024 * 1024 * 1024:
+            continue
+
+        level = info.get("level", "raid5").lower()
+        degraded = info.get("degraded", False)
+        status = "DEGRADED" if degraded else "HEALTHY"
+        parity = level in ("raid1", "raid5", "raid6", "raid10")
+
+        # Map members to physical HAL disks
+        members: list[PoolMember] = []
+        for m_token in info.get("members", []):
+            clean_disk = _whole_disk(m_token)
+            if clean_disk in hal_disks:
+                members.append(hal_disks[clean_disk])
+            else:
+                members.append(
+                    PoolMember(
+                        name=m_token,
+                        device=clean_disk,
+                        id=m_token,
+                        type="Data" if "nvme" not in clean_disk else "Cache",
+                        role="data" if "nvme" not in clean_disk else "cache",
+                        status="OK" if not degraded else "DEGRADED",
+                    )
+                )
+
+        # Check if this md array (or a filesystem on it) is mounted
+        mount_path = None
+        md_devices = {md_dev, f"/dev/{md_dev}"}
+        for s_base in (pal_base.HOST_SYS, "/sys", "/host/sys"):
+            if not s_base:
+                continue
+            holders_dir = os.path.join(s_base, "block", md_dev, "holders")
+            if os.path.isdir(holders_dir):
+                try:
+                    for h in os.listdir(holders_dir):
+                        md_devices.add(h)
+                        md_devices.add(f"/dev/{h}")
+                        md_devices.add(f"/dev/mapper/{h}")
+                except Exception:
+                    ignored("backend.hardware.pal_storage.ZettOSStorageAdapter.list_pools")
+
+        # Check container mounts for matching block device or subvolume
+        for m in mounts:
+            dev = m.get("device", "")
+            mp = m.get("mountpoint", "")
+            if any(target in dev for target in md_devices):
+                mount_path = mp
+                claimed_mount_paths.add(mp)
+                break
+
+        # Check known ZettOS pool directories without collision
+        if not mount_path:
+            for cand_dir in [
+                f"/zettos/pool/{md_dev}",
+                "/zettos/pool/1",
+                "/zettos/pool/2",
+                "/zettos/pool/3",
+                "/zettos/pool/4",
+                "/zettos/pool/data",
+                "/zettos/pool/fast",
+                "/zettos/pool/apps",
+                "/mnt/storage",
+                "/mnt/user",
+            ]:
+                if (
+                    cand_dir not in claimed_mount_paths
+                    and os.path.exists(cand_dir)
+                    and not adapter._is_os_overlay_or_emmc(cand_dir)
+                ):
+                    mount_path = cand_dir
+                    claimed_mount_paths.add(cand_dir)
+                    break
+
+        size_b, used_b, free_b, pct, resolved_fstype = adapter._get_mount_or_device_usage(
+            mount_path=mount_path,
+            dev_name=md_dev,
+            fallback_total=size_b,
+        )
+
+        is_nvme_array = "nvme" in str(members[0].device if members else "")
+        if not has_multiple_md:
+            friendly_name = (
+                f"Primary Storage Array ({level.upper()})"
+                if not is_nvme_array
+                else f"NVMe Storage Array ({level.upper()})"
+            )
+        else:
+            friendly_name = (
+                f"Storage Array {md_dev.upper()} ({level.upper()})"
+                if not is_nvme_array
+                else f"NVMe Storage Array {md_dev.upper()} ({level.upper()})"
+            )
+
+        pools.append(
+            StoragePool(
+                id=md_dev,
+                name=friendly_name,
+                pool_type=f"md_{level}",
+                fs_type=resolved_fstype or ("btrfs" if mount_path and "btrfs" in str(mounts) else "ext4"),
+                fs_profile=level,
+                status=status,
+                mountpoint=mount_path or f"/{md_dev}",
+                total_bytes=size_b,
+                used_bytes=used_b,
+                free_bytes=free_b,
+                used_pct=pct,
+                members=members,
+                parity_protected=parity,
+                autotrim="nvme" in str(members),
+                compression=md_compression(str(resolved_fstype or mounts), mount_path),
+            )
+        )
+
+    return pools
+
+
+def _discover_zettos_block_mount_pools(
+    adapter: "ZettOSStorageAdapter",
+    hal_disks: dict[str, PoolMember],
+    mounts: list[dict[str, Any]],
+    claimed_mount_paths: set[str],
+    existing_pools: list[StoragePool],
+) -> list[StoragePool]:
+    """Discover bcache and direct block-device filesystem pools."""
+    pools: list[StoragePool] = list(existing_pools)
+    added: list[StoragePool] = []
+    before = len(pools)
+    # 2. Discover bcache and block device mounts (e.g. /app/data on /dev/bcache2, btrfs)
+    for m in mounts:
+        dev = m.get("device", "")
+        mp = m.get("mountpoint", "")
+        fstype = m.get("fstype", "")
+        if dev.startswith("/dev/bcache") or (
+            dev.startswith(("/dev/sd", "/dev/nvme", "/dev/mapper")) and not dev.startswith("/dev/mmcblk")
+        ):
+            if adapter._is_os_overlay_or_emmc(mp) or mp in claimed_mount_paths:
+                continue
+            # Don't duplicate if already added
+            if any(p.id == os.path.basename(dev) or p.mountpoint == mp for p in pools):
+                continue
+
+            tot, usd, fre, pct, resolved_fs = adapter._get_mount_or_device_usage(
+                mount_path=mp,
+                dev_name=os.path.basename(dev),
+                fallback_total=0,
+            )
+            if tot < 20 * 1024 * 1024 * 1024:
+                continue
+
+            claimed_mount_paths.add(mp)
+            if resolved_fs:
+                fstype = resolved_fs
+
+            pool_members = []
+            for d_name, d_rec in hal_disks.items():
+                if d_rec.role == "cache" or "nvme" in d_name:
+                    pool_members.append(d_rec)
+            if not pool_members:
+                pool_members = list(hal_disks.values())
+
+            dev_base = os.path.basename(dev)
+            p_name = (
+                f"Fast Storage ({dev_base.upper()})"
+                if "bcache" in dev or "nvme" in dev
+                else f"{dev_base} ({fstype.upper()})"
+            )
+            pools.append(
+                StoragePool(
+                    id=dev_base,
+                    name=p_name,
+                    pool_type="btrfs" if fstype == "btrfs" else "single",
+                    fs_type=fstype,
+                    fs_profile="single",
+                    status="HEALTHY",
+                    mountpoint=mp,
+                    total_bytes=tot,
+                    used_bytes=usd,
+                    free_bytes=fre,
+                    used_pct=pct,
+                    members=pool_members,
+                    parity_protected=True,
+                )
+            )
+
+    added.extend(pools[before:])
+    return added
+
+
+def _discover_zettos_zfs_pools(adapter: "ZettOSStorageAdapter") -> list[StoragePool]:
+    """Discover OpenZFS pools via zpool list."""
+    pools: list[StoragePool] = []
+    # 3. Discover OpenZFS pools
+    code, zout, _ = adapter._run_cmd(["zpool", "list", "-Hp", "-o", "name,size,alloc,free,health"])
+    if code == 0 and zout.strip():
+        hal_disks_list = adapter._discover_hal_disks()
+        for line in zout.strip().splitlines():
+            parts = line.split("	")
+            if len(parts) >= 5:
+                zp_name, zp_size, zp_alloc, zp_free, zp_health = (
+                    parts[0].strip(),
+                    parts[1].strip(),
+                    parts[2].strip(),
+                    parts[3].strip(),
+                    parts[4].strip(),
+                )
+                tot = int(zp_size) if zp_size.isdigit() else 0
+                usd = int(zp_alloc) if zp_alloc.isdigit() else 0
+                fre = int(zp_free) if zp_free.isdigit() else 0
+                pct = round(usd / tot * 100, 1) if tot > 0 else 0.0
+                z_members = adapter._parse_zpool_members(zp_name) or hal_disks_list
+                pools.append(
+                    StoragePool(
+                        id=zp_name,
+                        name=f"{zp_name} (ZettOS ZFS Pool)",
+                        pool_type="zfs_pool",
+                        fs_type="zfs",
+                        status="HEALTHY" if zp_health == "ONLINE" else zp_health,
+                        mountpoint=f"/{zp_name}",
+                        total_bytes=tot,
+                        used_bytes=usd,
+                        free_bytes=fre,
+                        used_pct=pct,
+                        members=z_members,
+                        parity_protected=True,
+                    )
+                )
+
+    return pools
+
+
 class ZettOSStorageAdapter(ObserverStorageAdapter):
     """
     ZettOS Appliance Storage Platform Adapter.
@@ -220,224 +469,11 @@ class ZettOSStorageAdapter(ObserverStorageAdapter):
 
         claimed_mount_paths: set = set()
 
-        # 1. Discover mdadm Linux Software RAID arrays (e.g. md3 RAID5/6 on Zettlab D4/D6/D8U)
-        mdstats = self._parse_mdstat()
         hal_disks = {d.name: d for d in self._discover_hal_disks()}
         mounts = self._parse_mounts()
-
-        # Count multi-array data pools to determine whether disambiguation is required
-        data_md_arrays = [m for m, i in mdstats.items() if i.get("size_bytes", 0) >= 20 * 1024 * 1024 * 1024]
-        has_multiple_md = len(data_md_arrays) > 1
-
-        for md_dev, info in sorted(mdstats.items()):
-            size_b = info.get("size_bytes", 0)
-            # Skip small OS mirror / swap arrays (e.g. md0 94MB, md1 10GB)
-            if size_b < 20 * 1024 * 1024 * 1024:
-                continue
-
-            level = info.get("level", "raid5").lower()
-            degraded = info.get("degraded", False)
-            status = "DEGRADED" if degraded else "HEALTHY"
-            parity = level in ("raid1", "raid5", "raid6", "raid10")
-
-            # Map members to physical HAL disks
-            members: list[PoolMember] = []
-            for m_token in info.get("members", []):
-                clean_disk = _whole_disk(m_token)
-                if clean_disk in hal_disks:
-                    members.append(hal_disks[clean_disk])
-                else:
-                    members.append(
-                        PoolMember(
-                            name=m_token,
-                            device=clean_disk,
-                            id=m_token,
-                            type="Data" if "nvme" not in clean_disk else "Cache",
-                            role="data" if "nvme" not in clean_disk else "cache",
-                            status="OK" if not degraded else "DEGRADED",
-                        )
-                    )
-
-            # Check if this md array (or a filesystem on it) is mounted
-            mount_path = None
-            md_devices = {md_dev, f"/dev/{md_dev}"}
-            for s_base in (pal_base.HOST_SYS, "/sys", "/host/sys"):
-                if not s_base:
-                    continue
-                holders_dir = os.path.join(s_base, "block", md_dev, "holders")
-                if os.path.isdir(holders_dir):
-                    try:
-                        for h in os.listdir(holders_dir):
-                            md_devices.add(h)
-                            md_devices.add(f"/dev/{h}")
-                            md_devices.add(f"/dev/mapper/{h}")
-                    except Exception:
-                        ignored("backend.hardware.pal_storage.ZettOSStorageAdapter.list_pools")
-
-            # Check container mounts for matching block device or subvolume
-            for m in mounts:
-                dev = m.get("device", "")
-                mp = m.get("mountpoint", "")
-                if any(target in dev for target in md_devices):
-                    mount_path = mp
-                    claimed_mount_paths.add(mp)
-                    break
-
-            # Check known ZettOS pool directories without collision
-            if not mount_path:
-                for cand_dir in [
-                    f"/zettos/pool/{md_dev}",
-                    "/zettos/pool/1",
-                    "/zettos/pool/2",
-                    "/zettos/pool/3",
-                    "/zettos/pool/4",
-                    "/zettos/pool/data",
-                    "/zettos/pool/fast",
-                    "/zettos/pool/apps",
-                    "/mnt/storage",
-                    "/mnt/user",
-                ]:
-                    if (
-                        cand_dir not in claimed_mount_paths
-                        and os.path.exists(cand_dir)
-                        and not self._is_os_overlay_or_emmc(cand_dir)
-                    ):
-                        mount_path = cand_dir
-                        claimed_mount_paths.add(cand_dir)
-                        break
-
-            size_b, used_b, free_b, pct, resolved_fstype = self._get_mount_or_device_usage(
-                mount_path=mount_path,
-                dev_name=md_dev,
-                fallback_total=size_b,
-            )
-
-            is_nvme_array = "nvme" in str(members[0].device if members else "")
-            if not has_multiple_md:
-                friendly_name = (
-                    f"Primary Storage Array ({level.upper()})"
-                    if not is_nvme_array
-                    else f"NVMe Storage Array ({level.upper()})"
-                )
-            else:
-                friendly_name = (
-                    f"Storage Array {md_dev.upper()} ({level.upper()})"
-                    if not is_nvme_array
-                    else f"NVMe Storage Array {md_dev.upper()} ({level.upper()})"
-                )
-
-            pools.append(
-                StoragePool(
-                    id=md_dev,
-                    name=friendly_name,
-                    pool_type=f"md_{level}",
-                    fs_type=resolved_fstype or ("btrfs" if mount_path and "btrfs" in str(mounts) else "ext4"),
-                    fs_profile=level,
-                    status=status,
-                    mountpoint=mount_path or f"/{md_dev}",
-                    total_bytes=size_b,
-                    used_bytes=used_b,
-                    free_bytes=free_b,
-                    used_pct=pct,
-                    members=members,
-                    parity_protected=parity,
-                    autotrim="nvme" in str(members),
-                    compression=md_compression(str(resolved_fstype or mounts), mount_path),
-                )
-            )
-
-        # 2. Discover bcache and block device mounts (e.g. /app/data on /dev/bcache2, btrfs)
-        for m in mounts:
-            dev = m.get("device", "")
-            mp = m.get("mountpoint", "")
-            fstype = m.get("fstype", "")
-            if dev.startswith("/dev/bcache") or (
-                dev.startswith(("/dev/sd", "/dev/nvme", "/dev/mapper")) and not dev.startswith("/dev/mmcblk")
-            ):
-                if self._is_os_overlay_or_emmc(mp) or mp in claimed_mount_paths:
-                    continue
-                # Don't duplicate if already added
-                if any(p.id == os.path.basename(dev) or p.mountpoint == mp for p in pools):
-                    continue
-
-                tot, usd, fre, pct, resolved_fs = self._get_mount_or_device_usage(
-                    mount_path=mp,
-                    dev_name=os.path.basename(dev),
-                    fallback_total=0,
-                )
-                if tot < 20 * 1024 * 1024 * 1024:
-                    continue
-
-                claimed_mount_paths.add(mp)
-                if resolved_fs:
-                    fstype = resolved_fs
-
-                pool_members = []
-                for d_name, d_rec in hal_disks.items():
-                    if d_rec.role == "cache" or "nvme" in d_name:
-                        pool_members.append(d_rec)
-                if not pool_members:
-                    pool_members = list(hal_disks.values())
-
-                dev_base = os.path.basename(dev)
-                p_name = (
-                    f"Fast Storage ({dev_base.upper()})"
-                    if "bcache" in dev or "nvme" in dev
-                    else f"{dev_base} ({fstype.upper()})"
-                )
-                pools.append(
-                    StoragePool(
-                        id=dev_base,
-                        name=p_name,
-                        pool_type="btrfs" if fstype == "btrfs" else "single",
-                        fs_type=fstype,
-                        fs_profile="single",
-                        status="HEALTHY",
-                        mountpoint=mp,
-                        total_bytes=tot,
-                        used_bytes=usd,
-                        free_bytes=fre,
-                        used_pct=pct,
-                        members=pool_members,
-                        parity_protected=True,
-                    )
-                )
-
-        # 3. Discover OpenZFS pools
-        code, zout, _ = self._run_cmd(["zpool", "list", "-Hp", "-o", "name,size,alloc,free,health"])
-        if code == 0 and zout.strip():
-            hal_disks_list = self._discover_hal_disks()
-            for line in zout.strip().splitlines():
-                parts = line.split("	")
-                if len(parts) >= 5:
-                    zp_name, zp_size, zp_alloc, zp_free, zp_health = (
-                        parts[0].strip(),
-                        parts[1].strip(),
-                        parts[2].strip(),
-                        parts[3].strip(),
-                        parts[4].strip(),
-                    )
-                    tot = int(zp_size) if zp_size.isdigit() else 0
-                    usd = int(zp_alloc) if zp_alloc.isdigit() else 0
-                    fre = int(zp_free) if zp_free.isdigit() else 0
-                    pct = round(usd / tot * 100, 1) if tot > 0 else 0.0
-                    z_members = self._parse_zpool_members(zp_name) or hal_disks_list
-                    pools.append(
-                        StoragePool(
-                            id=zp_name,
-                            name=f"{zp_name} (ZettOS ZFS Pool)",
-                            pool_type="zfs_pool",
-                            fs_type="zfs",
-                            status="HEALTHY" if zp_health == "ONLINE" else zp_health,
-                            mountpoint=f"/{zp_name}",
-                            total_bytes=tot,
-                            used_bytes=usd,
-                            free_bytes=fre,
-                            used_pct=pct,
-                            members=z_members,
-                            parity_protected=True,
-                        )
-                    )
+        pools.extend(_discover_zettos_md_pools(self, hal_disks, mounts, claimed_mount_paths))
+        pools.extend(_discover_zettos_block_mount_pools(self, hal_disks, mounts, claimed_mount_paths, pools))
+        pools.extend(_discover_zettos_zfs_pools(self))
 
         # 4. Fallback: only if no pools found at all
         if not pools:

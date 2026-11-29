@@ -1506,6 +1506,119 @@ def _turn_call_model(
     return eval_tokens, llm_reply, measured_tok_sec, runtime_accel, runtime_name
 
 
+def _format_tool_fallback_section(
+    *,
+    tname: str,
+    tr: dict[str, Any],
+    clean_msg: str,
+    active_model: str,
+    msg_lower: str,
+    combined_prev: str,
+    is_conversational_affirmation: bool,
+) -> str | None:
+    """Format a single tool result into a fallback Markdown section when the LLM returns no text."""
+    if tr.get("status") == "confirmation_required":
+        return (
+            f"### ⏸️ Confirmation Needed\n- **{tr.get('summary')}** has not been run. Click **Confirm** below to run it."
+        )
+    if tr.get("status") == "blocked" and tname in ("control_docker_container", "set_fan_profile", "trigger_ai_sync"):
+        return f"### ⚠️ Action Not Run\n- {tr.get('error')}"
+    if tname == "set_fan_profile":
+        if tr.get("status") == "ok":
+            return (
+                f"### 🌀 Fan Profile Updated\n"
+                f"- **New Profile:** `{tr['new_profile']}` (was `{tr['previous_profile']}`)\n"
+                f"- **Safety Guard:** {tr['note']}"
+            )
+        return f"### ⚠️ Fan Control\n- {tr.get('error')}"
+    if tname == "get_fan_and_thermal_status":
+        pwms = ", ".join(f"`{k}={v}`" for k, v in (tr.get("pwm_channels") or {}).items())
+        return (
+            f"### 🌡️ Thermal & Fan Controller Status\n"
+            f"- **Active Profile:** `{tr.get('profile')}` (Temp Range: `{tr.get('temp_min_c')}°C – {tr.get('temp_max_c')}°C`)\n"
+            f"- **Zero-RPM Standby:** `{'Enabled' if tr.get('zero_rpm_enabled') else 'Disabled'}` • **CPU Fan (`pwm3`):** `Protected`\n"
+            f"- **Live PWM Channels:** {pwms or 'Default curve active'}"
+        )
+    if tname == "control_docker_container":
+        if tr.get("status") == "ok":
+            return f"### 🐳 Docker Container Action\n- ✅ **{tr.get('message')}**"
+        return f"### ⚠️ Docker Container Action\n- {tr.get('error')}"
+    if tname == "list_docker_containers":
+        clist = tr.get("containers") or []
+        longest = tr.get("longest_running")
+        is_longest_q = any(
+            w in msg_lower or (is_conversational_affirmation and w in combined_prev)
+            for w in ("longest", "oldest", "uptime", "first", "running longest")
+        )
+        header_parts = []
+        if is_longest_q and longest:
+            header_parts.append(
+                f"### ⏱️ Longest-Running Docker Container\n"
+                f"Your container **`{longest['name']}`** has been running the longest, active for **{longest.get('status')}** (Image: `{longest.get('image', 'N/A')}`)."
+            )
+        preview_lines = [f"  - **`{c['name']}`** (`{c['state']}`) — `{c['image']}` ({c['status']})" for c in clist[:12]]
+        header_parts.append(
+            f"### 🐳 Docker Containers ({tr.get('running', 0)} Running / {tr.get('total', 0)} Total)\n"
+            + ("\n".join(preview_lines) if preview_lines else "- No containers returned.")
+        )
+        return "\n\n".join(header_parts)
+    if tname == "get_disks_and_standby_status":
+        run_list = ", ".join(f"`{d}`" for d in tr.get("running_disks", [])) or "None"
+        sleep_list = ", ".join(f"`{d}`" for d in tr.get("sleeping_disks", [])) or "None"
+        return (
+            f"### 💽 Physical Disks & Standby Guard (0 Wakeups)\n"
+            f"- **🟢 Active / Running Drives ({tr.get('running_disks_count', 0)}):** {run_list}\n"
+            f"- **💤 Sleeping / Standby Drives ({tr.get('sleeping_disks_count', 0)}):** {sleep_list}\n"
+            f"- **⏳ Deferred Spin-Up Queue:** `{tr.get('deferred_ai_queue_count', 0)}` folder(s)"
+        )
+    if tname == "get_system_telemetry":
+        hw_info = tr.get("hardware_accelerator") or {}
+        return (
+            f"### 📊 Live NAS System & AI Accelerator Telemetry\n"
+            f"- **CPU Load & Temp:** {cpu_marked(tr)}\n"
+            f"- **System Memory:** `{tr.get('ram_used_gb')} GB / {tr.get('ram_total_gb')} GB` (`{tr.get('ram_used_pct')}%` used, `{tr.get('ram_available_gb')} GB` available)\n"
+            f"- **Active AI Accelerator:** **Tier {hw_info.get('active_tier', 1)} — {hw_info.get('device_label')}**"
+            + (f" + Secondary `{hw_info.get('secondary_gpu')}`" if hw_info.get("secondary_gpu") else "")
+            + f"\n- **Active Selected Model:** `{tr.get('active_ai_model')}`"
+            + electricity_marked(tr)
+        )
+    if tname == "trigger_ai_sync":
+        return (
+            f"### 🔄 Standby-Safe AI Sync\n"
+            f"- Executed action **`{tr.get('action')}`** on watched folders (sleeping HDDs remain protected)."
+        )
+    if tname == "calculate":
+        expr = tr.get("expression")
+        res_val = tr.get("formatted", tr.get("result"))
+        return f"### 🧮 Calculation Result\n- **Expression:** `{expr}`\n- **Result:** **`{res_val}`**"
+    if tname == "get_storage_status":
+        return storage_marked(tr)
+    if tname == "get_network_status":
+        ifaces = tr.get("interfaces") or []
+        iface_lines = [
+            f"  - **{iface.get('name')}**: IP `{iface.get('ip') or 'N/A'}`, Speed `{iface.get('speed') or 'N/A'}` (Status: `{iface.get('state', 'up')}`)"
+            for iface in ifaces
+        ]
+        return (
+            f"### 🌐 Network Interfaces & Topology\n"
+            f"- **Default Gateway:** `{tr.get('default_gateway') or 'N/A'}`\n"
+            f"- **DNS Servers:** `{', '.join(tr.get('dns_servers') or []) or 'N/A'}`\n"
+            + ("\n".join(iface_lines) if iface_lines else "- No network interfaces found.")
+        )
+    if tname == "search_nas_knowledge":
+        synthesized_rag = _synthesize_rag_grounded_answer(clean_msg, tr, active_model)
+        if synthesized_rag:
+            return synthesized_rag
+        if tr.get("answer_summary"):
+            return f"### 📁 Local NAS Knowledge Base Match\n{tr['answer_summary']}"
+        return None
+    if tname == "get_weather":
+        return _synthesize_weather_grounded_answer(clean_msg, tr) or None
+    if tname == "browse_internet":
+        return _synthesize_web_grounded_answer(clean_msg, tr, active_model) or None
+    return None
+
+
 def _turn_fallback_reply(
     *,
     accel,
@@ -1541,136 +1654,17 @@ def _turn_fallback_reply(
 
             for idx, tr in enumerate(tool_results):
                 tname = tr.get("tool") or (tools_called[idx] if idx < len(tools_called) else "")
-                if tr.get("status") == "confirmation_required":
-                    sections.append(
-                        f"### ⏸️ Confirmation Needed\n"
-                        f"- **{tr.get('summary')}** has not been run. Click **Confirm** below to run it."
-                    )
-                    continue
-                if tr.get("status") == "blocked" and tname in (
-                    "control_docker_container",
-                    "set_fan_profile",
-                    "trigger_ai_sync",
-                ):
-                    sections.append(f"### ⚠️ Action Not Run\n- {tr.get('error')}")
-                    continue
-                if tname == "set_fan_profile":
-                    if tr.get("status") == "ok":
-                        sections.append(
-                            f"### 🌀 Fan Profile Updated\n"
-                            f"- **New Profile:** `{tr['new_profile']}` (was `{tr['previous_profile']}`)\n"
-                            f"- **Safety Guard:** {tr['note']}"
-                        )
-                    else:
-                        sections.append(f"### ⚠️ Fan Control\n- {tr.get('error')}")
-
-                elif tname == "get_fan_and_thermal_status":
-                    pwms = ", ".join(f"`{k}={v}`" for k, v in (tr.get("pwm_channels") or {}).items())
-                    sections.append(
-                        f"### 🌡️ Thermal & Fan Controller Status\n"
-                        f"- **Active Profile:** `{tr.get('profile')}` (Temp Range: `{tr.get('temp_min_c')}°C – {tr.get('temp_max_c')}°C`)\n"
-                        f"- **Zero-RPM Standby:** `{'Enabled' if tr.get('zero_rpm_enabled') else 'Disabled'}` • **CPU Fan (`pwm3`):** `Protected`\n"
-                        f"- **Live PWM Channels:** {pwms or 'Default curve active'}"
-                    )
-
-                elif tname == "control_docker_container":
-                    if tr.get("status") == "ok":
-                        sections.append(f"### 🐳 Docker Container Action\n- ✅ **{tr.get('message')}**")
-                    else:
-                        sections.append(f"### ⚠️ Docker Container Action\n- {tr.get('error')}")
-
-                elif tname == "list_docker_containers":
-                    clist = tr.get("containers") or []
-                    longest = tr.get("longest_running")
-                    is_longest_q = any(
-                        w in msg_lower or (is_conversational_affirmation and w in combined_prev)
-                        for w in ("longest", "oldest", "uptime", "first", "running longest")
-                    )
-
-                    header_parts = []
-                    if is_longest_q and longest:
-                        header_parts.append(
-                            f"### ⏱️ Longest-Running Docker Container\n"
-                            f"Your container **`{longest['name']}`** has been running the longest, active for **{longest.get('status')}** (Image: `{longest.get('image', 'N/A')}`)."
-                        )
-
-                    preview_lines = [
-                        f"  - **`{c['name']}`** (`{c['state']}`) — `{c['image']}` ({c['status']})" for c in clist[:12]
-                    ]
-                    container_block = (
-                        f"### 🐳 Docker Containers ({tr.get('running', 0)} Running / {tr.get('total', 0)} Total)\n"
-                        + ("\n".join(preview_lines) if preview_lines else "- No containers returned.")
-                    )
-                    header_parts.append(container_block)
-                    sections.append("\n\n".join(header_parts))
-
-                elif tname == "get_disks_and_standby_status":
-                    run_list = ", ".join(f"`{d}`" for d in tr.get("running_disks", [])) or "None"
-                    sleep_list = ", ".join(f"`{d}`" for d in tr.get("sleeping_disks", [])) or "None"
-                    sections.append(
-                        f"### 💽 Physical Disks & Standby Guard (0 Wakeups)\n"
-                        f"- **🟢 Active / Running Drives ({tr.get('running_disks_count', 0)}):** {run_list}\n"
-                        f"- **💤 Sleeping / Standby Drives ({tr.get('sleeping_disks_count', 0)}):** {sleep_list}\n"
-                        f"- **⏳ Deferred Spin-Up Queue:** `{tr.get('deferred_ai_queue_count', 0)}` folder(s)"
-                    )
-
-                elif tname == "get_system_telemetry":
-                    hw_info = tr.get("hardware_accelerator") or {}
-                    sections.append(
-                        f"### 📊 Live NAS System & AI Accelerator Telemetry\n"
-                        f"- **CPU Load & Temp:** {cpu_marked(tr)}\n"
-                        f"- **System Memory:** `{tr.get('ram_used_gb')} GB / {tr.get('ram_total_gb')} GB` (`{tr.get('ram_used_pct')}%` used, `{tr.get('ram_available_gb')} GB` available)\n"
-                        f"- **Active AI Accelerator:** **Tier {hw_info.get('active_tier', 1)} — {hw_info.get('device_label')}**"
-                        + (f" + Secondary `{hw_info.get('secondary_gpu')}`" if hw_info.get("secondary_gpu") else "")
-                        + f"\n- **Active Selected Model:** `{tr.get('active_ai_model')}`"
-                        + electricity_marked(tr)
-                    )
-
-                elif tname == "trigger_ai_sync":
-                    sections.append(
-                        f"### 🔄 Standby-Safe AI Sync\n"
-                        f"- Executed action **`{tr.get('action')}`** on watched folders (sleeping HDDs remain protected)."
-                    )
-
-                elif tname == "calculate":
-                    expr = tr.get("expression")
-                    res_val = tr.get("formatted", tr.get("result"))
-                    sections.append(
-                        f"### 🧮 Calculation Result\n- **Expression:** `{expr}`\n- **Result:** **`{res_val}`**"
-                    )
-
-                elif tname == "get_storage_status":
-                    sections.append(storage_marked(tr))
-
-                elif tname == "get_network_status":
-                    ifaces = tr.get("interfaces") or []
-                    iface_lines = [
-                        f"  - **{iface.get('name')}**: IP `{iface.get('ip') or 'N/A'}`, Speed `{iface.get('speed') or 'N/A'}` (Status: `{iface.get('state', 'up')}`)"
-                        for iface in ifaces
-                    ]
-                    sections.append(
-                        f"### 🌐 Network Interfaces & Topology\n"
-                        f"- **Default Gateway:** `{tr.get('default_gateway') or 'N/A'}`\n"
-                        f"- **DNS Servers:** `{', '.join(tr.get('dns_servers') or []) or 'N/A'}`\n"
-                        + ("\n".join(iface_lines) if iface_lines else "- No network interfaces found.")
-                    )
-
-                elif tname == "search_nas_knowledge":
-                    synthesized_rag = _synthesize_rag_grounded_answer(clean_msg, tr, active_model)
-                    if synthesized_rag:
-                        sections.append(synthesized_rag)
-                    elif tr.get("answer_summary"):
-                        sections.append(f"### 📁 Local NAS Knowledge Base Match\n{tr['answer_summary']}")
-
-                elif tname == "get_weather":
-                    synthesized_weather = _synthesize_weather_grounded_answer(clean_msg, tr)
-                    if synthesized_weather:
-                        sections.append(synthesized_weather)
-
-                elif tname == "browse_internet":
-                    synthesized_web = _synthesize_web_grounded_answer(clean_msg, tr, active_model)
-                    if synthesized_web:
-                        sections.append(synthesized_web)
+                rendered = _format_tool_fallback_section(
+                    tname=tname,
+                    tr=tr,
+                    clean_msg=clean_msg,
+                    active_model=active_model,
+                    msg_lower=msg_lower,
+                    combined_prev=combined_prev,
+                    is_conversational_affirmation=is_conversational_affirmation,
+                )
+                if rendered:
+                    sections.append(rendered)
 
             has_web_or_docs = is_meta_diagnostic or any(
                 tr.get("tool") in ("browse_internet", "search_nas_knowledge", "get_weather") for tr in tool_results
@@ -1908,6 +1902,126 @@ def immich_photos_for(question: str, msg_lower: str, principal: Any, limit: int 
         return []
 
 
+_AFFIRMATION_RE = re.compile(
+    r"^(?:do\s+(?:that|it|this)|yes(?: please)?|sure(?: thing)?|run\s+it|go\s+ahead|proceed|ok|okay|yep|yeah|restart\s+it|start\s+it|stop\s+it|check\s+(?:that|it|again)|rescan|why(?:\s+(?:is\s+that|so))?)$"
+)
+
+
+def _is_conversational_affirmation(clean_norm: str) -> bool:
+    return bool(_AFFIRMATION_RE.match(clean_norm))
+
+
+def _resolve_stream_target_accel(active_model: str) -> str:
+    act_lower = active_model.lower()
+    if any(k in act_lower for k in ("npu", "openvino", "ovms", "1.5b", "deepseek-r1", "r1-distill")):
+        return "npu"
+    if any(k in act_lower for k in ("gpu", "arc", "cuda", "rocm", "underdog", "saluki", "woof", "qwen", "llama")):
+        return "gpu"
+    return "gpu"
+
+
+def _recover_empty_stream_reply(clean_msg: str, active_model: str, tool_results: list[dict[str, Any]]) -> str:
+    for tr in tool_results:
+        if tr.get("tool") == "search_nas_knowledge":
+            rag_synth = _synthesize_rag_grounded_answer(clean_msg, tr, active_model)
+            if rag_synth:
+                return rag_synth
+            if tr.get("answer_summary"):
+                return str(tr["answer_summary"])
+    return "I processed your request, but no additional output text was generated."
+
+
+def _extract_prev_turn_context(history: list[dict[str, Any]] | None) -> str:
+    """Return lowercased concatenation of the most recent assistant and user messages."""
+    if not history:
+        return ""
+    last_assistant_msg = ""
+    last_user_msg = ""
+    for h in reversed(history):
+        if isinstance(h, dict):
+            role = h.get("role")
+            if role == "assistant" and not last_assistant_msg:
+                last_assistant_msg = str(h.get("content") or "")
+            elif role == "user" and not last_user_msg:
+                last_user_msg = str(h.get("content") or "")
+            if last_assistant_msg and last_user_msg:
+                break
+    return (last_assistant_msg + " " + last_user_msg).lower()
+
+
+def _build_chat_turn_response(
+    *,
+    clean_msg: str,
+    llm_reply: str,
+    immich_results: list[dict[str, Any]],
+    active_model: str,
+    elapsed_ms: float,
+    telemetry: dict[str, Any],
+    tools_called_trace: list[dict[str, Any]],
+    tool_results: list[dict[str, Any]],
+    allow_web_search: bool,
+    tools_called: list[str],
+    web_sources: list[dict[str, Any]],
+    citations: list[dict[str, Any]],
+    photos: list[dict[str, Any]],
+    folder_path: str | None,
+    folder_manifest: Any,
+    grounding_score: Any,
+    grounding_detail: Any,
+    crag_grade: str,
+) -> dict[str, Any]:
+    """Assemble the final JSON response dictionary for a completed chat turn."""
+    return {
+        "status": "ok",
+        "message": clean_msg,
+        "reply": llm_reply,
+        "reply_markdown": llm_reply,
+        "immich_results": immich_results,
+        "active_model": active_model,
+        "elapsed_ms": round(elapsed_ms, 1),
+        "llm_telemetry": telemetry,
+        "tools_called": tools_called_trace,
+        "external_services": _external_services(tool_results),
+        "web_allowed": bool(allow_web_search),
+        "tool_names": tools_called,
+        "tool_results": tool_results,
+        "web_sources": web_sources,
+        "citations": citations,
+        "photos": photos,
+        "available_tools": AVAILABLE_NAS_TOOLS,
+        "folder_path": folder_path,
+        "folder_manifest": folder_manifest,
+        "grounding_confidence_score": grounding_score,
+        "grounding_detail": grounding_detail,
+        "crag_grade": crag_grade,
+    }
+
+
+def _prepare_turn_context(
+    message: str, history: list[dict[str, Any]] | None, model_override: str | None
+) -> tuple[dict[str, Any], str, str, dict[str, Any], str, str, str, bool, str]:
+    clean_msg = str(message or "").strip()
+    if not clean_msg:
+        raise ValueError("Chat message cannot be empty.")
+    cfg = get_rag_engine().get_config()
+    active_model = str(model_override or cfg.get("active_model") or cfg.get("llm_model") or DEFAULT_CHAT_MODEL).strip()
+    llm_endpoint = str(cfg.get("llm_endpoint") or "").strip()
+    accel = detect_hardware_accelerator()
+    msg_lower = clean_msg.lower()
+    clean_norm = clean_msg.strip().lower().rstrip("!.?,")
+    return (
+        cfg,
+        active_model,
+        llm_endpoint,
+        accel,
+        clean_msg,
+        msg_lower,
+        clean_norm,
+        _is_conversational_affirmation(clean_norm),
+        _extract_prev_turn_context(history),
+    )
+
+
 def _run_agentic_chat_turn(
     message: str,
     history: list[dict[str, Any]] | None = None,
@@ -1927,38 +2041,17 @@ def _run_agentic_chat_turn(
     """
     _WEB_ALLOWED.set(bool(allow_web_search))
     t0 = time.perf_counter()
-    clean_msg = str(message or "").strip()
-    if not clean_msg:
-        raise ValueError("Chat message cannot be empty.")
-
-    rag = get_rag_engine()
-    cfg = rag.get_config()
-    active_model = str(model_override or cfg.get("active_model") or cfg.get("llm_model") or DEFAULT_CHAT_MODEL).strip()
-    llm_endpoint = str(cfg.get("llm_endpoint") or "").strip()
-    accel = detect_hardware_accelerator()
-    msg_lower = clean_msg.lower()
-    clean_norm = clean_msg.strip().lower().rstrip("!.?,")
-    is_conversational_affirmation = bool(
-        re.match(
-            r"^(?:do\s+(?:that|it|this)|yes(?: please)?|sure(?: thing)?|run\s+it|go\s+ahead|proceed|ok|okay|yep|yeah|restart\s+it|start\s+it|stop\s+it|check\s+(?:that|it|again)|rescan|why(?:\s+(?:is\s+that|so))?)$",
-            clean_norm,
-        )
-    )
-
-    combined_prev = ""
-    last_assistant_msg = ""
-    last_user_msg = ""
-    if history:
-        for h in reversed(history):
-            if isinstance(h, dict):
-                role = h.get("role")
-                if role == "assistant" and not last_assistant_msg:
-                    last_assistant_msg = str(h.get("content") or "")
-                elif role == "user" and not last_user_msg:
-                    last_user_msg = str(h.get("content") or "")
-                if last_assistant_msg and last_user_msg:
-                    break
-        combined_prev = (last_assistant_msg + " " + last_user_msg).lower()
+    (
+        cfg,
+        active_model,
+        llm_endpoint,
+        accel,
+        clean_msg,
+        msg_lower,
+        clean_norm,
+        is_conversational_affirmation,
+        combined_prev,
+    ) = _prepare_turn_context(message, history, model_override)
 
     tool_results: list[dict[str, Any]] = []
     tools_called: list[str] = []
@@ -2064,31 +2157,26 @@ def _run_agentic_chat_turn(
     )
 
     immich_results = immich_photos_for(clean_msg, msg_lower, principal) if allow_nas_tools else []
-
-    return {
-        "status": "ok",
-        "message": clean_msg,
-        "reply": llm_reply,
-        "reply_markdown": llm_reply,
-        "immich_results": immich_results,
-        "active_model": active_model,
-        "elapsed_ms": round(elapsed_ms, 1),
-        "llm_telemetry": telemetry,
-        "tools_called": tools_called_trace,
-        "external_services": _external_services(tool_results),
-        "web_allowed": bool(allow_web_search),
-        "tool_names": tools_called,
-        "tool_results": tool_results,
-        "web_sources": web_sources,
-        "citations": citations,
-        "photos": photos,
-        "available_tools": AVAILABLE_NAS_TOOLS,
-        "folder_path": folder_path,
-        "folder_manifest": folder_manifest,
-        "grounding_confidence_score": grounding_score,
-        "grounding_detail": grounding_detail,
-        "crag_grade": crag_grade,
-    }
+    return _build_chat_turn_response(
+        clean_msg=clean_msg,
+        llm_reply=llm_reply,
+        immich_results=immich_results,
+        active_model=active_model,
+        elapsed_ms=elapsed_ms,
+        telemetry=telemetry,
+        tools_called_trace=tools_called_trace,
+        tool_results=tool_results,
+        allow_web_search=allow_web_search,
+        tools_called=tools_called,
+        web_sources=web_sources,
+        citations=citations,
+        photos=photos,
+        folder_path=folder_path,
+        folder_manifest=folder_manifest,
+        grounding_score=grounding_score,
+        grounding_detail=grounding_detail,
+        crag_grade=crag_grade,
+    )
 
 
 def _grounding_embedder(cfg: dict[str, Any]) -> Any:
@@ -2113,6 +2201,58 @@ def _grounding_embedder(cfg: dict[str, Any]) -> Any:
 
     embed.many = many  # type: ignore[attr-defined]  # one batched call for all of them (AI-27)
     return embed
+
+
+def _stream_principal_uid(principal: Any) -> str:
+    uid = "admin"
+    if principal:
+        uid = getattr(principal, "user_id", None) or getattr(principal, "username", None) or "admin"
+    return str(uid).strip().lower()
+
+
+def _persist_stream_assistant_reply(
+    conversation_id: str, principal: Any, message: str, res: dict[str, Any]
+) -> str | None:
+    """Persist streamed assistant reply and auto-title when conversation_id is supplied."""
+    res["conversation_id"] = conversation_id
+    try:
+        from backend.services.ai_conversations_db import append_message, update_auto_title_if_not_customized
+
+        uid = _stream_principal_uid(principal)
+        append_message(
+            conv_id=conversation_id,
+            user_id=uid,
+            role="assistant",
+            content=res.get("reply", ""),
+            telemetry=res.get("llm_telemetry"),
+            tools_called=res.get("tools_called"),
+            web_sources=res.get("web_sources"),
+            citations=res.get("citations"),
+            photos=res.get("photos"),
+        )
+        new_t = update_auto_title_if_not_customized(conversation_id, uid, message)
+        if new_t:
+            res["conversation_title"] = new_t
+            return new_t
+    except Exception as _pers_ex:
+        logger.warning(f"[Kib] Assistant message auto-persistence error: {_pers_ex}")
+    return None
+
+
+def _persist_stream_cancellation(conversation_id: str, principal: Any) -> None:
+    """Record a cancelled generation marker in conversation history."""
+    try:
+        from backend.services.ai_conversations_db import append_message
+
+        append_message(
+            conv_id=conversation_id,
+            user_id=_stream_principal_uid(principal),
+            role="assistant",
+            content="[Generation cancelled by user]",
+            telemetry={"cancelled": True},
+        )
+    except Exception:
+        ignored("backend.services.ai_chat_agent.stream_agentic_chat")
 
 
 async def stream_agentic_chat(
@@ -2146,12 +2286,7 @@ async def stream_agentic_chat(
     rag = get_rag_engine()
     cfg = rag.get_config()
     active_model = str(model_override or cfg.get("active_model") or cfg.get("llm_model") or DEFAULT_CHAT_MODEL).strip()
-    target_accel = "gpu"
-    act_lower = active_model.lower()
-    if any(k in act_lower for k in ("npu", "openvino", "ovms", "1.5b", "deepseek-r1", "r1-distill")):
-        target_accel = "npu"
-    elif any(k in act_lower for k in ("gpu", "arc", "cuda", "rocm", "underdog", "saluki", "woof", "qwen", "llama")):
-        target_accel = "gpu"
+    target_accel = _resolve_stream_target_accel(active_model)
 
     with Z_STATE.lock:
         Z_STATE.ai_active = True
@@ -2227,19 +2362,7 @@ async def stream_agentic_chat(
             yield f"event: think\ndata: {json.dumps({'token': think_text})}\n\n"
 
         if not reply:
-            # Fallback recovery: extract grounded summary from tool results if available
-            tool_results = res.get("tool_results", [])
-            for tr in tool_results:
-                if tr.get("tool") == "search_nas_knowledge":
-                    rag_synth = _synthesize_rag_grounded_answer(clean_msg, tr, active_model)
-                    if rag_synth:
-                        reply = rag_synth
-                        break
-                    if tr.get("answer_summary"):
-                        reply = tr.get("answer_summary")
-                        break
-            if not reply:
-                reply = "I processed your request, but no additional output text was generated."
+            reply = _recover_empty_stream_reply(clean_msg, active_model, res.get("tool_results", []))
 
         # Answers that didn't come from a streaming model (tools only, no model) are sent in one piece;
         # the done event carries the final formatted reply either way.
@@ -2247,32 +2370,9 @@ async def stream_agentic_chat(
             yield f"event: token\ndata: {json.dumps({'token': reply})}\n\n"
 
         if conversation_id:
-            res["conversation_id"] = conversation_id
-            try:
-                from backend.services.ai_conversations_db import append_message, update_auto_title_if_not_customized
-
-                uid = "admin"
-                if principal:
-                    uid = getattr(principal, "user_id", None) or getattr(principal, "username", None) or "admin"
-                uid = str(uid).strip().lower()
-
-                append_message(
-                    conv_id=conversation_id,
-                    user_id=uid,
-                    role="assistant",
-                    content=res.get("reply", ""),
-                    telemetry=res.get("llm_telemetry"),
-                    tools_called=res.get("tools_called"),
-                    web_sources=res.get("web_sources"),
-                    citations=res.get("citations"),
-                    photos=res.get("photos"),
-                )
-                new_t = update_auto_title_if_not_customized(conversation_id, uid, message)
-                if new_t:
-                    res["conversation_title"] = new_t
-                    yield f"event: conversation_title\ndata: {json.dumps({'conversation_id': conversation_id, 'title': new_t})}\n\n"
-            except Exception as _pers_ex:
-                logger.warning(f"[Kib] Assistant message auto-persistence error: {_pers_ex}")
+            new_t = _persist_stream_assistant_reply(conversation_id, principal, message, res)
+            if new_t:
+                yield f"event: conversation_title\ndata: {json.dumps({'conversation_id': conversation_id, 'title': new_t})}\n\n"
 
         yield f"event: done\ndata: {json.dumps(res)}\n\n"
 
@@ -2280,22 +2380,7 @@ async def stream_agentic_chat(
         cancel_event.set()  # stops the model at its next chunk (AI-12)
         logger.info("[Kib] Client cancelled or disconnected mid-stream; generation stopped")
         if conversation_id:
-            try:
-                from backend.services.ai_conversations_db import append_message
-
-                uid = "admin"
-                if principal:
-                    uid = getattr(principal, "user_id", None) or getattr(principal, "username", None) or "admin"
-                uid = str(uid).strip().lower()
-                append_message(
-                    conv_id=conversation_id,
-                    user_id=uid,
-                    role="assistant",
-                    content="[Generation cancelled by user]",
-                    telemetry={"cancelled": True},
-                )
-            except Exception:
-                ignored("backend.services.ai_chat_agent.stream_agentic_chat")
+            _persist_stream_cancellation(conversation_id, principal)
         raise
     except Exception as ex:
         logger.error("[Kib] Streaming exception: %s", ex, exc_info=True)

@@ -587,6 +587,116 @@ def _long_file_answer(
     return context, cites, "high"
 
 
+_STRICT_VISUAL_WORDS = frozenset(
+    {
+        "photo",
+        "photos",
+        "picture",
+        "pictures",
+        "image",
+        "images",
+        "pool",
+        "beach",
+        "car",
+        "sunset",
+        "snow",
+        "dog",
+        "cat",
+        "red",
+        "blue",
+        "green",
+        "yellow",
+        "black",
+        "white",
+        "silver",
+    }
+)
+
+
+def _format_agg_citations(chunks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Convert aggregated folder chunks into normalized citation entries."""
+    return [
+        {
+            "file_id": c.get("file_id"),
+            "name": c.get("name")
+            or c.get("file_name")
+            or os.path.basename(c.get("file_path", "") or c.get("path", "")),
+            "path": c.get("path") or c.get("file_path"),
+            "doc_title": c.get("doc_title") or c.get("title") or c.get("name") or c.get("file_name") or "",
+            "breadcrumb": c.get("breadcrumb") or c.get("heading") or "",
+            "excerpt": (c.get("chunk_text") or c.get("parent_text") or c.get("excerpt") or "")[:450],
+            "full_parent_context": c.get("full_parent_context")
+            or c.get("parent_text")
+            or c.get("chunk_text")
+            or c.get("excerpt")
+            or "",
+            "score": float(c.get("score") or c.get("mmr_score") or 0.9),
+            "parent_chunk_id": c.get("parent_chunk_id"),
+            "line_start": int(c.get("line_start", 1)),
+            "line_end": int(c.get("line_end", 1)),
+            "page": int(c.get("page") or 0),
+            "doc_type": c.get("doc_type", "document"),
+            "source_modality": c.get("source_modality", "document"),
+        }
+        for c in chunks
+    ]
+
+
+def _format_one_file_citations(one_file: dict[str, Any], target_folder: str | None) -> list[dict[str, Any]]:
+    """Convert single-file chunks into normalized citation entries."""
+    return [
+        {
+            "file_id": one_file["file_id"],
+            "name": one_file["name"],
+            "path": target_folder,
+            "doc_title": one_file.get("title") or one_file["name"],
+            "breadcrumb": c.get("heading") or "",
+            "excerpt": c["text"][:450],
+            "full_parent_context": c["text"],
+            "score": 1.0,
+            "parent_chunk_id": c["chunk_id"],
+            "line_start": int(c.get("line_start") or 1),
+            "line_end": int(c.get("line_end") or 1),
+            "page": int(c.get("page") or 0),
+            "doc_type": one_file.get("doc_type", "document"),
+            "source_modality": "document",
+        }
+        for c in one_file["chunks"]
+    ]
+
+
+def _apply_strict_relevance_filter(
+    *,
+    query: str,
+    target_folder: str | None,
+    neural_scores: bool,
+    raw_citations: list[dict[str, Any]],
+    raw_photos: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Filter citations and photos when strict_relevance is enabled."""
+    if neural_scores and not target_folder:
+        return (
+            [c for c in raw_citations if float(c.get("score") or 0.0) >= _core().STRICT_NEURAL_SCORE],
+            raw_photos,
+        )
+    q_norm = re.sub(r"(\w)['’]s\b", r"\1s", str(query or "").lower())
+    q_tokens = [t for t in re.findall(r"\w+", q_norm) if t not in _core()._CHAT_STOPWORDS and len(t) >= 3]
+    if q_tokens and not target_folder:
+        primary_tok = max(q_tokens, key=len)
+        filtered: list[dict[str, Any]] = []
+        for c in raw_citations:
+            hay = f"{c.get('name', '')} {c.get('breadcrumb', '')} {c.get('excerpt', '')}".lower()
+            matched = sum(1 for t in q_tokens if re.search(rf"\b{re.escape(t)}", hay))
+            has_primary = bool(re.search(rf"\b{re.escape(primary_tok)}", hay))
+            min_req = len(q_tokens) if len(q_tokens) <= 2 else max(2, int(len(q_tokens) * 0.65))
+            if matched >= min_req and has_primary and float(c.get("score") or 0.0) >= 0.25:
+                filtered.append(c)
+        raw_citations = filtered
+    if not any(w in q_norm.split() for w in _STRICT_VISUAL_WORDS):
+        raw_photos = []
+    return raw_citations, raw_photos
+
+
 def tool_search_nas_knowledge(
     query: str,
     principal: Any = None,
@@ -645,25 +755,7 @@ def tool_search_nas_knowledge(
     ):
         context_text = "\n\n".join(c["text"] for c in one_file["chunks"])
         crag_grade = "high"
-        raw_citations = [
-            {
-                "file_id": one_file["file_id"],
-                "name": one_file["name"],
-                "path": target_folder,
-                "doc_title": one_file.get("title") or one_file["name"],
-                "breadcrumb": c.get("heading") or "",
-                "excerpt": c["text"][:450],
-                "full_parent_context": c["text"],
-                "score": 1.0,
-                "parent_chunk_id": c["chunk_id"],
-                "line_start": int(c.get("line_start") or 1),
-                "line_end": int(c.get("line_end") or 1),
-                "page": int(c.get("page") or 0),
-                "doc_type": one_file.get("doc_type", "document"),
-                "source_modality": "document",
-            }
-            for c in one_file["chunks"]
-        ]
+        raw_citations = _format_one_file_citations(one_file, target_folder)
     elif target_folder and effective_mode == "comprehensive":
         agg_res = rag.aggregate_folder_context(
             folder_path=target_folder,
@@ -677,32 +769,7 @@ def tool_search_nas_knowledge(
         answer_summary = agg_res.get("summary", "")
         grounding_score = _grounding_or_none(agg_res.get("grounding_confidence_score"))
         crag_grade = str(agg_res.get("crag_grade") or "high")
-        chunks = agg_res.get("chunks", [])
-        raw_citations = [
-            {
-                "file_id": c.get("file_id"),
-                "name": c.get("name")
-                or c.get("file_name")
-                or os.path.basename(c.get("file_path", "") or c.get("path", "")),
-                "path": c.get("path") or c.get("file_path"),
-                "doc_title": c.get("doc_title") or c.get("title") or c.get("name") or c.get("file_name") or "",
-                "breadcrumb": c.get("breadcrumb") or c.get("heading") or "",
-                "excerpt": (c.get("chunk_text") or c.get("parent_text") or c.get("excerpt") or "")[:450],
-                "full_parent_context": c.get("full_parent_context")
-                or c.get("parent_text")
-                or c.get("chunk_text")
-                or c.get("excerpt")
-                or "",
-                "score": float(c.get("score") or c.get("mmr_score") or 0.9),
-                "parent_chunk_id": c.get("parent_chunk_id"),
-                "line_start": int(c.get("line_start", 1)),
-                "line_end": int(c.get("line_end", 1)),
-                "page": int(c.get("page") or 0),
-                "doc_type": c.get("doc_type", "document"),
-                "source_modality": c.get("source_modality", "document"),
-            }
-            for c in chunks
-        ]
+        raw_citations = _format_agg_citations(agg_res.get("chunks", []))
     else:
         from backend.services import rag_tags
 
@@ -733,49 +800,14 @@ def tool_search_nas_knowledge(
             folder_manifest = rag.get_folder_manifest(target_folder, principal)
 
     neural_scores = not similarity_profile(rag.get_config().get("embedding_model"))["strict_terms"]
-    if strict_relevance and neural_scores and not target_folder:
-        # Neural vectors match across languages and wording, so shared words prove nothing;
-        # the engine's similarity does (relevant files score ~0.65-0.8 on the eval set).
-        raw_citations = [c for c in raw_citations if float(c.get("score") or 0.0) >= _core().STRICT_NEURAL_SCORE]
-    elif strict_relevance:
-        q_norm = re.sub(r"(\w)['’]s\b", r"\1s", str(query or "").lower())
-        q_tokens = [t for t in re.findall(r"\w+", q_norm) if t not in _core()._CHAT_STOPWORDS and len(t) >= 3]
-        if q_tokens and not target_folder:
-            primary_tok = max(q_tokens, key=len)
-            filtered_citations = []
-            for c in raw_citations:
-                hay = f"{c.get('name', '')} {c.get('breadcrumb', '')} {c.get('excerpt', '')}".lower()
-                matched = sum(1 for t in q_tokens if re.search(rf"\b{re.escape(t)}", hay))
-                has_primary = bool(re.search(rf"\b{re.escape(primary_tok)}", hay))
-                min_req = len(q_tokens) if len(q_tokens) <= 2 else max(2, int(len(q_tokens) * 0.65))
-                if matched >= min_req and has_primary and float(c.get("score") or 0.0) >= 0.25:
-                    filtered_citations.append(c)
-            raw_citations = filtered_citations
-
-        visual_words = {
-            "photo",
-            "photos",
-            "picture",
-            "pictures",
-            "image",
-            "images",
-            "pool",
-            "beach",
-            "car",
-            "sunset",
-            "snow",
-            "dog",
-            "cat",
-            "red",
-            "blue",
-            "green",
-            "yellow",
-            "black",
-            "white",
-            "silver",
-        }
-        if not any(w in q_norm.split() for w in visual_words):
-            raw_photos = []
+    if strict_relevance:
+        raw_citations, raw_photos = _apply_strict_relevance_filter(
+            query=query,
+            target_folder=target_folder,
+            neural_scores=neural_scores,
+            raw_citations=raw_citations,
+            raw_photos=raw_photos,
+        )
 
     if strict_relevance and not raw_citations and not raw_photos and not target_folder:
         answer_summary = ""
