@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import { iconsAtBuildTime } from './frontend/scripts/icons-build.mjs';
+import { mgmtSectionsPlugin } from './frontend/scripts/mgmt-sections-build.mjs';
 
 // HTML comments are notes for us, not bytes for the browser (FE-01 first-load budget); stripped
 // until none is left, since one pass over "<!<!-- -->-- -->" would leave a "<!--" behind
@@ -27,7 +28,7 @@ export const stripHtmlComments = () => ({
 export default defineConfig({
   root: 'frontend',
   // emoji in index.html and the window templates become icons at build time (PERF-8)
-  plugins: [iconsAtBuildTime(), stripHtmlComments()],
+  plugins: [mgmtSectionsPlugin(), iconsAtBuildTime(), stripHtmlComments()],
   build: {
     outDir: '../static',
     emptyOutDir: false,

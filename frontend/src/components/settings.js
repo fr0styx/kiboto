@@ -1810,7 +1810,7 @@ export function syncThemeSettingsUI() {
 
 export function initThemeControls() {
   initLcdThemeControls();
-  onManagementDom(initDesktopThemeControls); // its controls are in Mission Control (FE-04)
+  onManagementDom(initDesktopThemeControls, 'mgmt-sec-wallpaper'); // its controls are in Mission Control (FE-04)
 }
 
 export function gatherClientPreferences() {

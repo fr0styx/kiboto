@@ -1,46 +1,127 @@
-// FE-04: Mission Control's markup is about half of the page, so it isn't in index.html.
-// It's inserted the first time it's needed: when Mission Control opens, when other code
-// asks for it, or when the browser is idle a few seconds after start.
+// FE-04 + Batch 2.1b: Mission Control's shell loads on first open (~200 KiB instead of 403 KiB),
+// and seven large self-contained sections hydrate lazily on demand.
 import { applyTranslations } from './i18n.js';
 import { KibotoEventBus } from './event-bus.js';
 import { ensureDrawerDom } from './drawer-dom.js';
+import { applyAdvancedEverywhere } from './advanced.js';
+
+const SECTION_LOADERS = {
+  'mgmt-sec-ai': () => import('virtual:mgmt-section/mgmt-sec-ai'),
+  'mgmt-sec-wallpaper': () => import('virtual:mgmt-section/mgmt-sec-wallpaper'),
+  'mgmt-sec-ups': () => import('virtual:mgmt-section/mgmt-sec-ups'),
+  'mgmt-sec-network': () => import('virtual:mgmt-section/mgmt-sec-network'),
+  'mgmt-sec-calendar': () => import('virtual:mgmt-section/mgmt-sec-calendar'),
+  'mgmt-sec-away': () => import('virtual:mgmt-section/mgmt-sec-away'),
+  'mgmt-sec-activity': () => import('virtual:mgmt-section/mgmt-sec-activity'),
+};
 
 const waiters = [];
+/** @type {Record<string, Array<() => void>>} */
+const sectionWaiters = {};
+/** @type {Record<string, Promise<void>>} */
+const sectionPending = {};
 let pending = null;
 
 export function isManagementDomReady() {
   return !!document.getElementById('management-modal-overlay');
 }
 
-/** Runs fn once Mission Control's markup is in the page (now, if it already is). */
-export function onManagementDom(fn) {
+export function isLazyManagementSection(sectionId) {
+  return Boolean(sectionId && Object.prototype.hasOwnProperty.call(SECTION_LOADERS, sectionId));
+}
+
+export function isManagementSectionReady(sectionId) {
+  if (!sectionId) return isManagementDomReady();
+  const el = document.getElementById(sectionId);
+  if (el) return !el.hasAttribute('data-lazy-section');
+  return isManagementDomReady();
+}
+
+function drainSectionWaiters(sectionId) {
+  const list = sectionWaiters[sectionId];
+  if (!list || !list.length) return;
+  for (const fn of list.splice(0)) {
+    try {
+      fn();
+    } catch (err) {
+      console.error(`Mission Control section setup failed (${sectionId}):`, err);
+    }
+  }
+}
+
+/**
+ * Runs fn once Mission Control's markup (and optional lazy section) is in the page.
+ * Keeps single-arg compatibility for tests mocking onManagementDom: (fn) => fn().
+ * @param {() => void} fn
+ * @param {string} [sectionId]
+ */
+export function onManagementDom(fn, sectionId = '') {
+  if (sectionId && isLazyManagementSection(sectionId)) {
+    if (isManagementSectionReady(sectionId)) {
+      fn();
+      return;
+    }
+    (sectionWaiters[sectionId] ||= []).push(fn);
+    return;
+  }
   if (isManagementDomReady()) fn();
   else waiters.push(fn);
 }
 
-export function ensureManagementDom() {
+/** Hydrates a lazy Management section chunk once and runs its deferred initializers. */
+export function ensureManagementSection(sectionId) {
+  if (!sectionId || !isLazyManagementSection(sectionId)) return ensureManagementDom();
+  if (isManagementSectionReady(sectionId)) {
+    drainSectionWaiters(sectionId);
+    return Promise.resolve();
+  }
+  if (!sectionPending[sectionId]) {
+    sectionPending[sectionId] = ensureManagementDom()
+      .then(() => (isManagementSectionReady(sectionId) ? null : SECTION_LOADERS[sectionId]()))
+      .then((mod) => {
+        const markup = mod?.default;
+        const placeholder = document.getElementById(sectionId);
+        if (markup && placeholder && placeholder.hasAttribute('data-lazy-section')) {
+          placeholder.outerHTML = markup;
+        }
+        const el = document.getElementById(sectionId);
+        applyTranslations();
+        if (el) applyAdvancedEverywhere();
+        drainSectionWaiters(sectionId);
+        KibotoEventBus.emit('dom:management-section-ready', { id: sectionId, el });
+      })
+      .catch((err) => {
+        delete sectionPending[sectionId];
+        throw err;
+      });
+  }
+  return sectionPending[sectionId];
+}
+
+export function ensureManagementDom(sectionId = '') {
+  if (sectionId && isLazyManagementSection(sectionId)) return ensureManagementSection(sectionId);
   if (isManagementDomReady()) return Promise.resolve();
   if (!pending) {
-    // the drawer first: Mission Control's Hardware section borrows its tabs
-    pending = Promise.all([import('./windows/management-window.html?raw'), ensureDrawerDom()]).then(
-      ([{ default: markup }]) => {
-        if (!isManagementDomReady()) {
-          const slot = document.getElementById('management-window-slot');
-          if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-          else document.body.insertAdjacentHTML('beforeend', markup);
-          slot?.remove();
-        }
-        applyTranslations();
-        for (const fn of waiters.splice(0)) {
-          try {
-            fn();
-          } catch (err) {
-            console.error('Mission Control setup failed:', err);
-          }
-        }
-        KibotoEventBus.emit('dom:management-ready');
+    pending = Promise.all([import('virtual:mgmt-shell'), ensureDrawerDom()]).then(([{ default: markup }]) => {
+      if (!isManagementDomReady()) {
+        const slot = document.getElementById('management-window-slot');
+        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
+        else document.body.insertAdjacentHTML('beforeend', markup);
+        slot?.remove();
       }
-    );
+      applyTranslations();
+      for (const fn of waiters.splice(0)) {
+        try {
+          fn();
+        } catch (err) {
+          console.error('Mission Control setup failed:', err);
+        }
+      }
+      for (const secId of Object.keys(sectionWaiters)) {
+        if (isManagementSectionReady(secId)) drainSectionWaiters(secId);
+      }
+      KibotoEventBus.emit('dom:management-ready');
+    });
   }
   return pending;
 }

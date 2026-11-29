@@ -1,3 +1,9 @@
+import {
+  ensureManagementSection,
+  isLazyManagementSection,
+  isManagementSectionReady,
+  onManagementDom,
+} from '../management-dom.js';
 import { syncWidgetSettingsUI } from './widgets.js';
 import { isNvmeDrive } from './temp-rule.js';
 import { refreshAndSay } from './refresh-say.js';
@@ -1175,6 +1181,10 @@ export function initManagement() {
     } else if (SUBPANE_MAP[targetId]) {
       targetId = SUBPANE_MAP[targetId].section;
     }
+    if (isLazyManagementSection(targetId) && !isManagementSectionReady(targetId)) {
+      ensureManagementSection(targetId).then(() => showSection(targetId, desiredSubPane, subTabId));
+      return true;
+    }
     const named = desiredSubPane ? document.getElementById(desiredSubPane) : null;
     const scrollTo = named && !named.classList.contains('mgmt-tab-pane') ? named : null; // a section of a one-page pane (SET-24)
     if (scrollTo) desiredSubPane = scrollTo.closest('.mgmt-tab-pane')?.id || desiredSubPane;
@@ -1343,7 +1353,9 @@ export function initManagement() {
 
   // Left sidebar items click listener
 
-  document.querySelectorAll('.mgmt-inner-tab').forEach((tab) => {
+  const wireInnerTab = (tab) => {
+    if (tab.dataset.kbTabBound === '1') return;
+    tab.dataset.kbTabBound = '1';
     tab.addEventListener('click', () => {
       const parentCard = tab.closest('.mgmt-detail-card');
       if (!parentCard) return;
@@ -1379,9 +1391,14 @@ export function initManagement() {
       highlightEntry(parentCard.id, targetPaneId); // "Users" and "Backup" are entries of their own (SET-12)
       saveOpenWindowsState();
     });
-  });
-
+  };
+  document.querySelectorAll('.mgmt-inner-tab').forEach(wireInnerTab);
   wireTablists(document.getElementById('management-window') || document);
+  KibotoEventBus.on('dom:management-section-ready', (p) => {
+    const scope = p?.el || document;
+    scope.querySelectorAll('.mgmt-inner-tab').forEach(wireInnerTab);
+    wireTablists(scope);
+  });
 
   document.querySelectorAll('.mgmt-sidebar-item').forEach((item) => {
     item.addEventListener('click', () => {
@@ -1598,7 +1615,7 @@ export function initManagement() {
 
   // UPS telemetry refresh button & drawer controls
   // Refresh is wired once, by initUpsDrawerControls (two handlers gave two messages, SET-15)
-  initUpsDrawerControls();
+  onManagementDom(() => initUpsDrawerControls(), 'mgmt-sec-ups');
 
   // Virtual Machines refresh, launch window & create wizard buttons
   const refreshVmBtn = document.getElementById('btn-mgmt-vm-refresh');
@@ -2292,6 +2309,6 @@ export function initManagement() {
   });
 
   // Kib Multi-Modal RAG & Visual Search Engine
-  initAiKnowledgeEngine();
+  onManagementDom(() => initAiKnowledgeEngine(), 'mgmt-sec-ai');
   if (typeof restoreHardwareTabsToManagement === 'function') restoreHardwareTabsToManagement();
 }

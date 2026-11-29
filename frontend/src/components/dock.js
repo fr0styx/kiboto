@@ -120,7 +120,7 @@ export function initDockSystem() {
     return;
   initSnapAssistFlyout();
   initTopbarUserPill();
-  onManagementDom(initDockSettingsControls); // dock settings are in Mission Control (FE-04)
+  onManagementDom(initDockSettingsControls, 'mgmt-sec-wallpaper'); // dock settings are in Mission Control (FE-04)
   initWindowKeyboardShortcuts();
   const consoleModal = document.getElementById('console-window');
   const consoleHeader = document.querySelector('#console-window .chassis-panel-header');

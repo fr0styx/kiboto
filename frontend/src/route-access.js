@@ -118,3 +118,4 @@ KibotoEventBus.on?.('session:user', (user) => {
   leavePage(NO_ACCESS); // the page that was open may be one this account cannot use
 });
 onManagementDom(() => hideUnusable(document, _user)); // Mission Control arrives later
+KibotoEventBus.on('dom:management-section-ready', () => hideUnusable(document, _user));

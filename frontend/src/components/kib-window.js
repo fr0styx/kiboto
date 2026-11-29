@@ -145,7 +145,7 @@ export function showKibPane(pane) {
  * @param {string} [pane]
  */
 export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
-  await ensureManagementDom();
+  await ensureManagementDom('mgmt-sec-ai');
   const win = ensureKibWindow();
   adoptPanes(win);
   const dm = /** @type {any} */ (window).DockManager;

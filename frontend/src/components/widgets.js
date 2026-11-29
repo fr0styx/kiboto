@@ -2135,11 +2135,13 @@ export function initWidgets() {
   applyWidgetConfig();
   // Widget settings and the clock/calendar pop-ups are in Mission Control (FE-04)
   onManagementDom(() => {
-    setupWidgetSettingsEvents();
-    syncWidgetSettingsUI();
     setupTimezoneModalEvents();
     setupCalendarModalEvents();
   });
+  onManagementDom(() => {
+    setupWidgetSettingsEvents();
+    syncWidgetSettingsUI();
+  }, 'mgmt-sec-wallpaper');
 
   // Pre-fetch calendar events for desktop widget dots
   try {

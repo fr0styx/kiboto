@@ -116,7 +116,7 @@ export function loadWallpapers() {
 
 export function initWallpapers() {
   loadWallpapers(); // applies the active wallpaper right away
-  onManagementDom(() => import('./wallpaper-pane.js').then((pane) => pane.initWallpaperPane()));
+  onManagementDom(() => import('./wallpaper-pane.js').then((pane) => pane.initWallpaperPane()), 'mgmt-sec-wallpaper');
 }
 
 if (typeof window !== 'undefined') {
