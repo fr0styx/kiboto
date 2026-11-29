@@ -1538,6 +1538,13 @@ export function initNetworkControls() {
       import('./listening-ports-dialog.js').then((m) => m.openListeningPortsDialog()).catch(() => {});
     });
   }
+  const nnbBtn = document.getElementById('btn-net-neighbors');
+  if (nnbBtn && !nnbBtn.dataset.bound) {
+    nnbBtn.dataset.bound = '1';
+    nnbBtn.addEventListener('click', () => {
+      import('./net-neighbors-dialog.js').then((m) => m.openNetNeighborsDialog()).catch(() => {});
+    });
+  }
   initNetworkPortsInspector();
   const btnOpenHostIp = document.getElementById('btn-open-host-ip-modal');
   if (btnOpenHostIp && !btnOpenHostIp.dataset.bound) {
