@@ -24,10 +24,33 @@ const LOADERS = {
   es: () => import('./locales/es.js'),
 };
 
+const loadEnBoot = () => import('./locales/en-boot.js');
+
 // Languages loaded so far.
 export const TRANSLATIONS = {};
 
+let _enBoot = null;
+let _enBootLoading = null;
+let _hadNonEnglish = false;
+
 const _loading = {};
+
+function _ensureEnBoot() {
+  if (_enBoot) return Promise.resolve(true);
+  if (!_enBootLoading) {
+    _enBootLoading = loadEnBoot()
+      .then((mod) => {
+        _enBoot = mod.default;
+        return true;
+      })
+      .catch((err) => {
+        _enBootLoading = null;
+        console.warn('[i18n] Could not load English boot overrides:', err);
+        return false;
+      });
+  }
+  return _enBootLoading;
+}
 
 /** Loads a language's strings (once). Resolves to false for unknown languages. */
 export function loadLanguage(lang) {
@@ -66,12 +89,18 @@ function _browserLanguage() {
   return LOADERS[lang] ? lang : null;
 }
 
-// Start fetching the language in use while the rest of the app loads. English only when it is
-// that language: every t() call carries its English text and the other languages have every
-// key (the translation lint), so for them English is fetched only if a key is missing (PERF-9).
+// Start fetching the language in use while the rest of the app loads.
+// For English, only the tiny boot overrides (~13 kB br) load up front; the full en.js
+// (~150 kB br) loads on demand only if a fallback-less key misses or when switching back
+// from another language (PERF-9).
 (() => {
   const saved = _savedLanguage();
-  loadLanguage(saved && LOADERS[saved] ? saved : _browserLanguage() || 'en');
+  const lang = saved && LOADERS[saved] ? saved : _browserLanguage() || 'en';
+  if (lang === 'en') {
+    _ensureEnBoot();
+  } else {
+    loadLanguage(lang);
+  }
 })();
 
 let _englishForMisses = null;
@@ -142,16 +171,18 @@ export function formatPlurals(str, params, lang = 'en') {
 
 export function t(key, fallback = '', params = null) {
   let str;
-  const dict = TRANSLATIONS[_currentLang] || TRANSLATIONS.en;
+  const dict = TRANSLATIONS[_currentLang];
   if (dict && dict[key] != null) {
     str = dict[key];
+  } else if (_currentLang === 'en' && _enBoot && _enBoot[key] != null) {
+    str = _enBoot[key];
   } else {
     const enDict = TRANSLATIONS.en;
     if (enDict && enDict[key] != null) {
       str = enDict[key];
     } else {
       str = fallback || key;
-      if (!enDict && _currentLang !== 'en') _fetchEnglishForMisses();
+      if (!enDict && (_currentLang !== 'en' || !fallback)) _fetchEnglishForMisses();
     }
   }
 
@@ -168,8 +199,14 @@ export async function setLanguage(lang) {
   if (!isSupportedLanguage(lang)) {
     lang = 'en';
   }
-  if (!(await loadLanguage(lang))) {
-    lang = 'en';
+  if (lang === 'en' && !_hadNonEnglish && !TRANSLATIONS.en) {
+    await _ensureEnBoot();
+  } else {
+    if (lang !== 'en') _hadNonEnglish = true;
+    if (!(await loadLanguage(lang))) {
+      lang = 'en';
+      await _ensureEnBoot();
+    }
   }
   _currentLang = lang;
   try {

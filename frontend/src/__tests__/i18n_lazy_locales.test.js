@@ -3,12 +3,15 @@ import { TRANSLATIONS, getLanguage, loadLanguage, setLanguage, t } from '../i18n
 import de from '../locales/de.js';
 
 describe('per-language files (FE-03)', () => {
-  it('ships English only until another language is used', async () => {
-    expect(Object.keys(TRANSLATIONS)).toContain('en');
+  it('loads languages on demand and restores English when switching back', async () => {
     expect(await loadLanguage('xx')).toBe(false);
     await setLanguage('de');
     expect(getLanguage()).toBe('de');
     expect(TRANSLATIONS.de).toBe(de);
+    await setLanguage('en');
+    expect(getLanguage()).toBe('en');
+    expect(TRANSLATIONS.en).toBeDefined();
+    await setLanguage('de');
     const key = Object.keys(de).find((k) => de[k] !== TRANSLATIONS.en[k]);
     expect(t(key)).toBe(de[key]);
     await setLanguage('en');

@@ -20,10 +20,26 @@ describe('English only for missing keys (PERF-9)', () => {
     await vi.waitFor(() => expect(m.TRANSLATIONS.en).toBeDefined());
   });
 
-  it('an English user gets English at start', async () => {
+  it('an English user boots without fetching the full en.js dictionary', async () => {
     vi.resetModules();
     localStorage.setItem('kiboto_language', 'en');
     const m = await import('../i18n.js');
+    await m.setLanguage('en');
+    expect(m.TRANSLATIONS.en).toBeUndefined();
+    expect(m.t('dock.containers', 'Containers')).toBe('Apps');
+    expect(m.t('fm.search_results', 'Found {count} item(s)', { count: 2 })).toBe('Found 2 items');
+    // A fallback-less unknown key triggers full en.js on demand
+    expect(m.t('no.such.key')).toBe('no.such.key');
     await vi.waitFor(() => expect(m.TRANSLATIONS.en).toBeDefined());
+  });
+
+  it('switching from a non-English language back to English loads full en.js to restore DOM text', async () => {
+    vi.resetModules();
+    localStorage.setItem('kiboto_language', 'de');
+    const m = await import('../i18n.js');
+    await m.setLanguage('de');
+    expect(m.TRANSLATIONS.en).toBeUndefined();
+    await m.setLanguage('en');
+    expect(m.TRANSLATIONS.en).toBeDefined();
   });
 });
