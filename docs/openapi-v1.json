@@ -70108,6 +70108,39 @@
     ]
    }
   },
+  "/api/v1/storage/disks/raid-dm": {
+   "get": {
+    "description": "Returns read-only Linux MDADM software RAID arrays and Device-Mapper/LUKS/LVM volumes.",
+    "operationId": "get_block_raid_and_dm_api_v1_storage_disks_raid_dm_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Block Raid And Dm Api V1 Storage Disks Raid Dm Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Block Raid And Dm",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
   "/api/v1/storage/disks/topology": {
    "get": {
     "description": "Returns read-only Linux block device, partition table, filesystem, and mountpoint tree (`lsblk -J`).",

@@ -2014,6 +2014,37 @@ def delete_zfs_pool_snapshot(
     return _zfs_snaps_payload(res, True)
 
 
+@router.get("/disks/raid-dm", dependencies=[Depends(require_scope("storage:read"))])
+def get_block_raid_and_dm() -> dict[str, Any]:
+    """Returns read-only Linux MDADM software RAID arrays and Device-Mapper/LUKS/LVM volumes."""
+    from backend.hardware import block_raid_dm
+
+    res = block_raid_dm.collect()
+    return {
+        "available": bool(res.get("available")),
+        "degraded_count": int(res.get("degraded_count", 0)),
+        "md_arrays": [
+            {
+                "array": str(a["array"]),
+                "state": str(a["state"]),
+                "level": str(a["level"]),
+                "members": [str(m) for m in list(a.get("members") or [])],
+                "active_devices": int(a["active_devices"]),
+                "raid_devices": int(a["raid_devices"]),
+                "health_map": str(a["health_map"]),
+                "degraded": bool(a["degraded"]),
+                "sync_action": str(a["sync_action"]),
+                "sync_pct": str(a["sync_pct"]),
+            }
+            for a in list(res.get("md_arrays") or [])
+        ],
+        "dm_volumes": [
+            {"device": str(v["device"]), "name": str(v["name"]), "kind": str(v["kind"])}
+            for v in list(res.get("dm_volumes") or [])
+        ],
+    }
+
+
 @router.get("/disks/queues", dependencies=[Depends(require_scope("storage:read"))])
 def get_block_device_queues() -> dict[str, Any]:
     """Returns read-only block device I/O scheduler, read-ahead, sector size, write cache, and TRIM support."""

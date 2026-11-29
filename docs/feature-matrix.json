@@ -225,6 +225,14 @@
      "note": "Reads /sys/block/*/queue directly without waking sleeping drives to audit active I/O scheduler, read-ahead KB, queue depth, 512e/4Kn sector sizes, write cache, and hardware TRIM support. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "block_raid_dm",
+     "name": "MDADM software RAID & Device-Mapper/LUKS volume inspector",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /proc/mdstat and /sys/block/dm-* without waking drives to surface Linux software RAID rebuild/degraded states alongside LUKS, LVM, and multipath mapper devices. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "pool_copy",
      "name": "Settings copy on the pools, to rebuild after a new system disk",
      "beside": "no",

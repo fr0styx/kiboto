@@ -6,6 +6,11 @@
    "linux": "view",
    "os": "check"
   },
+  "block_raid_dm": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "block_topology": {
    "beside": "view",
    "linux": "view",
