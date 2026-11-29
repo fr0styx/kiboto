@@ -841,6 +841,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       ${zfsDatasetsButtonHtml(pool)}
       ${zfsHistoryButtonHtml(pool)}
       ${zfsFeaturesButtonHtml(pool)}
+      ${zfsIostatButtonHtml(pool)}
       ${zfsSnapshotsButtonHtml(pool)}
       ${btrfsMaintButtonHtml(pool)}
       ${btrfsSubvolumesButtonHtml(pool)}
@@ -996,6 +997,14 @@ function bindTopologyTreeEvents(tree, container) {
       e.stopPropagation();
       const { openZfsFeaturesDialog } = await import('./pool-zfs-features.js');
       openZfsFeaturesDialog(zfsFeatBtn.dataset.poolId, zfsFeatBtn.dataset.poolName);
+      return;
+    }
+
+    const zfsIoBtn = e.target.closest('.btn-pool-zfs-iostat');
+    if (zfsIoBtn) {
+      e.stopPropagation();
+      const { openZfsIostatDialog } = await import('./pool-zfs-iostat.js');
+      openZfsIostatDialog(zfsIoBtn.dataset.poolId, zfsIoBtn.dataset.poolName);
       return;
     }
 
@@ -4022,6 +4031,13 @@ export function zfsFeaturesButtonHtml(pool) {
   if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);
   return `<button class="btn-pool-zfs-features btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zf.btn_label', 'Features'))}</button>`;
+}
+
+/** "ZFS I/O": per-vdev and per-drive live OpenZFS IOPS and throughput dialog. */
+export function zfsIostatButtonHtml(pool) {
+  if (!pool || pool.fs_type !== 'zfs' || pool.locked) return '';
+  const name = escapeHtml(poolName(pool.name) || pool.id);
+  return `<button class="btn-pool-zfs-iostat btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}">${escapeHtml(t('zio.btn_label', 'ZFS I/O'))}</button>`;
 }
 
 /** "Snapshots": OpenZFS pool-wide snapshot explorer, hold protection, and space reclaim. */
