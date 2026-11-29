@@ -680,6 +680,13 @@ def _machine_boot_profile(**kw: Any) -> Any:
     return host_boot.get_boot_profile_here(limit=int(kw.get("limit", 30)))
 
 
+def _machine_failed_units(**kw: Any) -> Any:
+    """Read-only systemd failed units and current-boot error journal via host door."""
+    from backend.services import host_failed_units
+
+    return host_failed_units.get_failed_units_here(limit=int(kw.get("limit", 40)))
+
+
 def _machine_logins(**kw: Any) -> Any:
     """Read-only active host sessions and recent SSH authentication audit via host door."""
     from backend.services import host_logins
@@ -911,6 +918,7 @@ OPERATIONS: dict[str, Operation] = {
     "machine.timers": Operation(_machine_timers, {}, max_len=64),
     "machine.logins": Operation(_machine_logins, {"limit": NUMBER}, max_len=64),
     "machine.boot_profile": Operation(_machine_boot_profile, {"limit": NUMBER}, max_len=64),
+    "machine.failed_units": Operation(_machine_failed_units, {"limit": NUMBER}, max_len=64),
     "storage.block_topology": Operation(_block_topology, {"include_virtual": ON}, max_len=64),
     "storage.btrfs_balance_start": Operation(
         _btrfs_maint("start_balance_here"),

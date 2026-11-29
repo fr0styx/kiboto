@@ -74655,6 +74655,57 @@
     ]
    }
   },
+  "/api/v1/system/machine/failed-units": {
+   "get": {
+    "description": "Returns failed systemd units and recent current-boot error journal lines.",
+    "operationId": "get_machine_failed_units_api_v1_system_machine_failed_units_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 40,
+       "maximum": 100,
+       "minimum": 5,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Failed Units Api V1 System Machine Failed Units Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Failed Units",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/fd-limits": {
    "get": {
     "description": "Returns kernel open file descriptor totals (`fs/file-nr`) and top per-process FD holders.",

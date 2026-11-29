@@ -542,6 +542,29 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/failed-units", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_failed_units(limit: int = Query(default=40, ge=5, le=100)) -> dict[str, Any]:
+    """Returns failed systemd units and recent current-boot error journal lines."""
+    from backend.services import host_failed_units
+
+    res = await asyncio.to_thread(host_failed_units.collect, limit)
+    return {
+        "available": bool(res.get("available")),
+        "failed_count": int(res.get("failed_count", 0)),
+        "units": [
+            {
+                "unit": str(u["unit"]),
+                "load": str(u["load"]),
+                "active": str(u["active"]),
+                "sub": str(u["sub"]),
+                "description": str(u["description"]),
+            }
+            for u in list(res.get("units") or [])
+        ],
+        "boot_errors": [str(line) for line in list(res.get("boot_errors") or [])],
+    }
+
+
 @router.get("/system/machine/hardware-security", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_hardware_security() -> dict[str, Any]:
     """Returns TPM 2.0 presence, EFI Secure Boot state, kernel entropy, and CPU crypto offload flags."""
