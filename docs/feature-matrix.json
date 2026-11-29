@@ -97,6 +97,14 @@
      "note": "Shows the recent OpenZFS pool command audit trail (zpool history) and kernel event log (zpool events), flagging checksum, I/O, or vdev fault ereports. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "zfs_features",
+     "name": "ZFS pool feature flags, compatibility profile, and core properties",
+     "beside": "view",
+     "linux": "yes",
+     "os": "check",
+     "note": "Inspects OpenZFS pool feature flags (active, enabled, disabled/upgradable), ashift, compatibility profile, block cloning stats, fragmentation, and failmode via zpool get. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "zfs_snapshots_explorer",
      "name": "ZFS pool-wide snapshot explorer, hold protection, and space reclaim",
      "beside": "view",
@@ -390,7 +398,7 @@
      "beside": "yes",
      "linux": "yes",
      "os": "check",
-     "note": "Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name."
+     "note": "Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let\u2019s Encrypt and a real Dynamic DNS name."
     },
     {
      "id": "user_scripts",
@@ -464,7 +472,7 @@
      "beside": "host",
      "linux": "host",
      "os": "check",
-     "note": "May stay on: ZFS is signed with the machine’s own key, which the firmware learns once at the screen after the install. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image."
+     "note": "May stay on: ZFS is signed with the machine\u2019s own key, which the firmware learns once at the screen after the install. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image."
     },
     {
      "id": "move_to_os",

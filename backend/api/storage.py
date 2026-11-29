@@ -1772,6 +1772,32 @@ def get_zfs_pool_history(
     }
 
 
+@router.get("/pools/{pool_id}/zfs-features", dependencies=[Depends(require_scope("storage:read"))])
+def get_zfs_pool_features(pool_id: PoolId) -> dict[str, Any]:
+    """Returns OpenZFS pool feature flags, compatibility profile, and core pool properties."""
+    from backend.hardware.pal import zfs_features
+
+    try:
+        data = zfs_features.get_features(pool_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] Read ZFS features failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read ZFS pool features.") from e
+    return {
+        "pool_id": str(data["pool_id"]),
+        "properties": {str(k): str(v) for k, v in dict(data["properties"]).items()},
+        "active_count": int(data["active_count"]),
+        "enabled_count": int(data["enabled_count"]),
+        "disabled_count": int(data["disabled_count"]),
+        "total_features": int(data["total_features"]),
+        "upgradable": bool(data["upgradable"]),
+        "features": [{"name": str(item["name"]), "state": str(item["state"])} for item in list(data["features"])],
+    }
+
+
 @router.get("/nfs/sessions", dependencies=[Depends(require_scope("shares:manage", "storage:read"))])
 def get_nfs_sessions() -> dict[str, Any]:
     """Returns live kernel NFS exports (`exportfs -v`) and connected NFSv4/v3 clients."""

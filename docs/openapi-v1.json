@@ -71697,6 +71697,57 @@
     ]
    }
   },
+  "/api/v1/storage/pools/{pool_id}/zfs-features": {
+   "get": {
+    "description": "Returns OpenZFS pool feature flags, compatibility profile, and core pool properties.",
+    "operationId": "get_zfs_pool_features_api_v1_storage_pools__pool_id__zfs_features_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zfs Pool Features Api V1 Storage Pools  Pool Id  Zfs Features Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Zfs Pool Features",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
   "/api/v1/storage/pools/{pool_id}/zfs-history": {
    "get": {
     "description": "Returns recent OpenZFS command history (`zpool history`) and kernel events (`zpool events`).",

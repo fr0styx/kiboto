@@ -186,6 +186,11 @@
    "linux": "yes",
    "os": "check"
   },
+  "zfs_features": {
+   "beside": "view",
+   "linux": "yes",
+   "os": "check"
+  },
   "zfs_history": {
    "beside": "view",
    "linux": "yes",
