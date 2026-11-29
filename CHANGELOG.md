@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Scheduled host timers UI**: Added an on-demand **Host timers** dialog in **This machine** displaying systemd maintenance timers with category filters and live search.
 - **Scheduled host timers API**: Added `GET /api/system/machine/timers` returning systemd maintenance timers (fstrim, e2scrub, zfs-scrub, apt-daily, logrotate) with next and last run times via the host door.
 - **Btrfs subvolumes & snapshot explorer UI**: Added an on-demand **Subvolumes** dialog on Btrfs pool cards to browse subvolumes, snapshots, read-only status, and qgroup space with live filtering.
 - **Btrfs subvolumes & snapshot explorer API**: Added `GET /api/storage/pools/{pool_id}/btrfs-subvolumes` listing subvolumes, snapshots, read-only status, and optional qgroup space usage via the host door.
