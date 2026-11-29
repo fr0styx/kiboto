@@ -209,7 +209,7 @@ export function openUnlockPoolDialog(poolId, poolName = '', opts = {}, done = ()
 /**
  * Opens encryption management actions for an unlocked encrypted ZFS pool:
  * toggle machine/TPM auto-unlock, rotate the recovery key, or lock the pool.
- * @param {{ id: string, name?: string, auto_unlock?: boolean }} pool
+ * @param {{ id: string, name?: string, auto_unlock?: boolean, strict_pcr7?: boolean }} pool
  * @param {() => void} [done]
  */
 export function openPoolEncryptionDialog(pool, done = () => {}) {
@@ -221,6 +221,7 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
   const label = pool.name || pool.id;
   const base = `/api/storage/pools/${encodeURIComponent(pool.id)}`;
   let autoUnlock = Boolean(pool.auto_unlock);
+  let strictPcr7 = Boolean(pool.strict_pcr7);
 
   const render = (error = '') => {
     dlg.innerHTML = html`<h2 id="pe-manage-title" class="drive-guide-title">
@@ -229,15 +230,26 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
       <p class="dr-intro">
         ${
           autoUnlock
-            ? t(
-                'pe.status_auto_on',
-                'This pool is encrypted with AES-256-GCM and unlocks automatically at boot using this machine’s sealed key.'
-              )
+            ? strictPcr7
+              ? t(
+                  'pe.status_auto_pcr7_on',
+                  'This pool is encrypted with AES-256-GCM and auto-unlocks with Strict Secure Boot lock (TPM PCR 7).'
+                )
+              : t(
+                  'pe.status_auto_on',
+                  'This pool is encrypted with AES-256-GCM and unlocks automatically at boot using this machine’s sealed key.'
+                )
             : t(
                 'pe.status_auto_off',
                 'This pool is encrypted with AES-256-GCM. Auto-unlock is off, so the recovery key is required after each restart.'
               )
         }
+      </p>
+      <p class="kb-muted">
+        ${t(
+          'pe.threat_model_note',
+          'Standard TPM auto-unlock protects stolen drives while surviving BIOS updates, but an unencrypted OS disk allows local boot tampering. Enable Strict Secure Boot lock (PCR 7) only after saving your recovery key.'
+        )}
       </p>
       <div class="cpool-box">
         <label class="cpool-xs-bold-muted" for="pe-admin-pwd">
@@ -264,6 +276,17 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
                 spellcheck="false"
                 placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
               />
+              <label class="pg-choice">
+                <input type="checkbox" id="pe-strict-pcr7" ${strictPcr7 ? 'checked' : ''} />
+                <span>${t('pe.strict_pcr7_label', 'Strict Secure Boot lock (bind TPM to PCR 7)')}</span>
+              </label>
+              <label class="pg-choice" id="pe-rk-confirm-wrap" ${strictPcr7 ? '' : 'hidden'}>
+                <input type="checkbox" id="pe-rk-confirmed" />
+                <span>${t(
+                  'pe.rk_confirmed_label',
+                  'I have saved my recovery key safely (needed if Secure Boot or firmware keys change)'
+                )}</span>
+              </label>
             </div>`
           : ''
       }
@@ -288,6 +311,12 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
     const close = () => closeDialog(dlg);
     const pwdInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#pe-admin-pwd'));
     const rkInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#pe-enable-rk'));
+    const pcr7Input = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#pe-strict-pcr7'));
+    const rkConfirmWrap = /** @type {HTMLElement | null} */ (dlg.querySelector('#pe-rk-confirm-wrap'));
+    const rkConfirmInput = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#pe-rk-confirmed'));
+    pcr7Input?.addEventListener('change', () => {
+      if (rkConfirmWrap) rkConfirmWrap.hidden = !pcr7Input.checked;
+    });
     const errBox = /** @type {HTMLElement | null} */ (dlg.querySelector('#pe-manage-error'));
     const setErr = (msg) => {
       if (!errBox) return;
@@ -309,14 +338,22 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
         setErr(t('pe.enter_key', 'Enter the pool recovery key.'));
         return;
       }
+      const wantPcr7 = next ? Boolean(pcr7Input?.checked) : false;
+      const rkConfirmed = next ? Boolean(rkConfirmInput?.checked) : false;
+      if (wantPcr7 && !rkConfirmed) {
+        setErr(t('pe.confirm_rk_required', 'Confirm you have saved your recovery key before enabling PCR 7 lock.'));
+        return;
+      }
       setErr('');
       try {
         const res = await api.put(`${base}/auto-unlock`, {
           enabled: next,
           recovery_key: recoveryKey,
           current_password: password,
+          ...(wantPcr7 ? { strict_pcr7: true, recovery_key_confirmed: rkConfirmed } : {}),
         });
         autoUnlock = Boolean(res?.auto_unlock);
+        strictPcr7 = Boolean(res?.strict_pcr7 ?? (autoUnlock && wantPcr7));
         showToast(
           autoUnlock
             ? t('pe.auto_enabled_toast', 'Auto-unlock turned on for “{pool}”.', { pool: label })

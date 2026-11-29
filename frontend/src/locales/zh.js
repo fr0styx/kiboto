@@ -9829,4 +9829,9 @@ export default {
   "zvpn.no_domain": "无需域名",
   "zvpn.family_targets": "可分享给家人的服务",
   "zvpn.load_failed": "无法加载远程访问选项：{error}",
+  "pe.status_auto_pcr7_on": "此存储池已使用 AES-256-GCM 加密，并通过严格安全启动锁定（TPM PCR 7）自动解锁。",
+  "pe.threat_model_note": "标准 TPM 自动解锁可在防止硬盘失窃的同时兼容 BIOS 更新，但未加密的系统盘仍可能被本地篡改启动。请先妥善保存恢复密钥，再启用严格安全启动锁定（PCR 7）。",
+  "pe.strict_pcr7_label": "严格安全启动锁定（将 TPM 绑定到 PCR 7）",
+  "pe.rk_confirmed_label": "我已妥善保存恢复密钥（若安全启动或固件密钥变化时需要它）",
+  "pe.confirm_rk_required": "启用 PCR 7 锁定前，请先确认你已保存恢复密钥。",
 };
