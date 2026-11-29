@@ -159,7 +159,7 @@ WELL_KNOWN_WEB_PORTS = [
 
 
 from backend import legacy_names
-from backend.services.docker_client import UnixHTTPConnection  # noqa: E402,F401  (one client, ARCH-3)
+from backend.docker_client import UnixHTTPConnection  # noqa: E402,F401  (one client, ARCH-3)
 
 # the name responder Kiboto starts (backend/services/nas_name.CONTAINER, which a test keeps equal)
 NAME_RESPONDER = "kiboto-name"

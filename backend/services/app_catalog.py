@@ -480,6 +480,28 @@ def _assess(text: str, extra_flags: list[str] | None = None) -> tuple[list[str],
     return security_flags, security_rating
 
 
+def _fetch_manifest_raw_text(url: str | None, manifest_content: str | None) -> str:
+    """Load non-empty raw manifest text from an HTTP(S) URL or inline content."""
+    raw_text = ""
+    if url:
+        u = url.strip()
+        if not u.startswith(("http://", "https://")):
+            raise ValueError("URL must start with http:// or https://")
+        from backend.services.safe_fetch import safe_fetch
+
+        status, _hdrs, body = safe_fetch(u, context="lan", headers={"User-Agent": "Kiboto/1.0"}, timeout=15)
+        if status != 200:
+            raise ValueError(f"Could not download the manifest (HTTP {status})")
+        raw_text = body.decode("utf-8", errors="replace")
+    elif manifest_content:
+        raw_text = manifest_content.strip()
+    else:
+        raise ValueError("Either 'url' or 'manifest_content' must be provided.")
+    if not raw_text:
+        raise ValueError("Manifest content is empty.")
+    return raw_text
+
+
 def sideload_app_manifest(
     url: str | None = None,
     manifest_content: str | None = None,
@@ -497,24 +519,7 @@ def sideload_app_manifest(
 
     if url and not origin and template_import.is_store_folder(url):
         return import_template(*template_import.fetch(url))
-    raw_text = ""
-    if url:
-        u = url.strip()
-        if not u.startswith(("http://", "https://")):
-            raise ValueError("URL must start with http:// or https://")
-        from backend.services.safe_fetch import safe_fetch
-
-        status, _hdrs, body = safe_fetch(u, context="lan", headers={"User-Agent": "Kiboto/1.0"}, timeout=15)
-        if status != 200:
-            raise ValueError(f"Could not download the manifest (HTTP {status})")
-        raw_text = body.decode("utf-8", errors="replace")
-    elif manifest_content:
-        raw_text = manifest_content.strip()
-    else:
-        raise ValueError("Either 'url' or 'manifest_content' must be provided.")
-
-    if not raw_text:
-        raise ValueError("Manifest content is empty.")
+    raw_text = _fetch_manifest_raw_text(url, manifest_content)
     if not origin and template_import.is_foreign(raw_text):
         return import_template(raw_text)
 

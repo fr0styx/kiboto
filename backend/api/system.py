@@ -1495,6 +1495,68 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     return result
 
 
+async def _check_edge_channel_update(headers: dict[str, str], current_commit: str, now: float) -> dict[str, Any]:
+    """Check GitHub main branch tip for edge channel updates with graceful fallback."""
+    import httpx
+
+    url = "https://api.github.com/repos/fr0styx/kiboto/commits/main"
+    try:
+        async with httpx.AsyncClient(timeout=8.0) as client:
+            resp = await client.get(url, headers=headers)
+            if resp.status_code == 200:
+                data = resp.json()
+                latest_sha = data.get("sha", "")[:7]
+                full_sha = data.get("sha", "")
+                commit_obj = data.get("commit", {})
+                msg = (commit_obj.get("message") or "").split("\n")[0]
+                author = commit_obj.get("author", {}).get("name", "fr0styx")
+                published_at = commit_obj.get("author", {}).get("date")
+                # If current commit is known, compare hashes (support both 7-char prefix and full SHA)
+                update_available = bool(
+                    current_commit
+                    and latest_sha
+                    and not (
+                        current_commit.lower().startswith(latest_sha[:7].lower())
+                        or latest_sha.lower().startswith(current_commit[:7].lower())
+                    )
+                )
+                result = {
+                    "channel": "edge",
+                    "current_version": __version__,
+                    "current_commit": current_commit,
+                    "latest_version": latest_sha,
+                    "latest_tag": f"main@{latest_sha}",
+                    "update_available": update_available,
+                    "release_name": f"main @ {latest_sha}: {msg}",
+                    "release_url": f"https://github.com/fr0styx/kiboto/commit/{full_sha}",
+                    "published_at": published_at,
+                    "release_notes": f"Author: {author}\nCommit: {latest_sha}\nMessage: {msg}",
+                    "checked_at": now,
+                    "error": None,
+                }
+                _last_update_check["edge"] = {"ts": now, "data": result}
+                return result
+            error_msg = f"GitHub API HTTP {resp.status_code}"
+    except Exception as e:
+        error_msg = str(e)
+
+    fallback = {
+        "channel": "edge",
+        "current_version": __version__,
+        "current_commit": current_commit,
+        "latest_version": current_commit or "unknown",
+        "latest_tag": f"main@{current_commit}" if current_commit else "main",
+        "update_available": False,
+        "release_name": "Edge Channel (Latest Commits)",
+        "release_url": "https://github.com/fr0styx/kiboto/commits/main",
+        "published_at": None,
+        "release_notes": "",
+        "checked_at": now,
+        "error": error_msg,
+    }
+    return fallback
+
+
 async def _check_system_updates_by_version(force: bool = False, channel: str = "stable"):
     """Check GitHub Releases (stable: the latest promoted release; beta: the newest release,
     soaking or not) or the commits on main (edge), with in-memory caching."""
@@ -1515,62 +1577,7 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
     }
 
     if channel_key == "edge":
-        url = "https://api.github.com/repos/fr0styx/kiboto/commits/main"
-        try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                resp = await client.get(url, headers=headers)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    latest_sha = data.get("sha", "")[:7]
-                    full_sha = data.get("sha", "")
-                    commit_obj = data.get("commit", {})
-                    msg = (commit_obj.get("message") or "").split("\n")[0]
-                    author = commit_obj.get("author", {}).get("name", "fr0styx")
-                    published_at = commit_obj.get("author", {}).get("date")
-                    # If current commit is known, compare hashes (support both 7-char prefix and full SHA)
-                    update_available = bool(
-                        current_commit
-                        and latest_sha
-                        and not (
-                            current_commit.lower().startswith(latest_sha[:7].lower())
-                            or latest_sha.lower().startswith(current_commit[:7].lower())
-                        )
-                    )
-                    result = {
-                        "channel": "edge",
-                        "current_version": __version__,
-                        "current_commit": current_commit,
-                        "latest_version": latest_sha,
-                        "latest_tag": f"main@{latest_sha}",
-                        "update_available": update_available,
-                        "release_name": f"main @ {latest_sha}: {msg}",
-                        "release_url": f"https://github.com/fr0styx/kiboto/commit/{full_sha}",
-                        "published_at": published_at,
-                        "release_notes": f"Author: {author}\nCommit: {latest_sha}\nMessage: {msg}",
-                        "checked_at": now,
-                        "error": None,
-                    }
-                    _last_update_check["edge"] = {"ts": now, "data": result}
-                    return result
-                error_msg = f"GitHub API HTTP {resp.status_code}"
-        except Exception as e:
-            error_msg = str(e)
-
-        fallback = {
-            "channel": "edge",
-            "current_version": __version__,
-            "current_commit": current_commit,
-            "latest_version": current_commit or "unknown",
-            "latest_tag": f"main@{current_commit}" if current_commit else "main",
-            "update_available": False,
-            "release_name": "Edge Channel (Latest Commits)",
-            "release_url": "https://github.com/fr0styx/kiboto/commits/main",
-            "published_at": None,
-            "release_notes": "",
-            "checked_at": now,
-            "error": error_msg,
-        }
-        return fallback
+        return await _check_edge_channel_update(headers, current_commit, now)
 
     # Stable: GitHub's "latest release" skips pre-releases, so a release only shows up here
     # once it has been promoted after its 3-day soak (OPS-07). Beta: the newest release.

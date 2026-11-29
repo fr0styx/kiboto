@@ -1784,6 +1784,36 @@ def _unknown_result(dev_name: str) -> dict:
     }
 
 
+def _probe_active_smart_output(dev: str, dtype: str, is_nvme: bool) -> tuple[bool, dict | None, str]:
+    """Query JSON and text smartctl -x output for an active self-test; returns (standby, doc, raw_text)."""
+    doc = None
+    try:
+        cmd_j = ["smartctl", "-x", "-j", "-d", dtype]
+        if not is_nvme:
+            cmd_j.extend(["-n", "standby"])
+        cmd_j.append(dev)
+        rj = smart_read.run(cmd_j[1:], timeout=20)
+        if not is_nvme and is_standby_out(rj.returncode, (rj.stdout or "") + (rj.stderr or "")):
+            return True, None, ""
+        if rj.stdout and rj.stdout.strip().startswith("{"):
+            doc = json.loads(rj.stdout)
+    except (OSError, ValueError, RuntimeError):
+        doc = None
+
+    try:
+        cmd_raw = ["smartctl", "-x", "-d", dtype]
+        if not is_nvme:
+            cmd_raw.extend(["-n", "standby"])
+        cmd_raw.append(dev)
+        r = smart_read.run(cmd_raw[1:], timeout=20)
+        if not is_nvme and is_standby_out(r.returncode, (r.stdout or "") + (r.stderr or "")):
+            return True, None, ""
+        raw_text = (r.stdout or "") + ("\n" + r.stderr if r.stderr else "")
+    except (OSError, ValueError, RuntimeError) as e:
+        raw_text = f"Error: {e}"
+    return False, doc, raw_text
+
+
 def check_active_smart_tests():
     """
     Background watcher invoked by stats_collector smart_poller_daemon.
@@ -1802,31 +1832,9 @@ def check_active_smart_tests():
             is_nvme = clean_name.startswith("nvme")
             dtype = _get_smart_device_type(dev_name, is_nvme)
 
-            doc = None
-            try:
-                cmd_j = ["smartctl", "-x", "-j", "-d", dtype]
-                if not is_nvme:
-                    cmd_j.extend(["-n", "standby"])
-                cmd_j.append(dev)
-                rj = smart_read.run(cmd_j[1:], timeout=20)
-                if not is_nvme and is_standby_out(rj.returncode, (rj.stdout or "") + (rj.stderr or "")):
-                    continue
-                if rj.stdout and rj.stdout.strip().startswith("{"):
-                    doc = json.loads(rj.stdout)
-            except Exception:
-                doc = None
-
-            try:
-                cmd_raw = ["smartctl", "-x", "-d", dtype]
-                if not is_nvme:
-                    cmd_raw.extend(["-n", "standby"])
-                cmd_raw.append(dev)
-                r = smart_read.run(cmd_raw[1:], timeout=20)
-                if not is_nvme and is_standby_out(r.returncode, (r.stdout or "") + (r.stderr or "")):
-                    continue
-                raw_text = (r.stdout or "") + ("\n" + r.stderr if r.stderr else "")
-            except Exception as e:
-                raw_text = f"Error: {e}"
+            standby, doc, raw_text = _probe_active_smart_output(dev, dtype, is_nvme)
+            if standby:
+                continue
 
             progress, log_entries = _parse_self_test_info(doc, raw_text)
 
