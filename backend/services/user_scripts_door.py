@@ -130,9 +130,21 @@ def unit_command(
         "-p",
         f"RuntimeMaxSec={timeout_secs + 60}",
     ]
+    real_data = os.path.realpath(data_dir)
+    door_dir = os.path.dirname(door_sock) or "/run/kiboto-door"
+    # Always isolate Kiboto's data folder, host-door socket dir, and Docker sockets —
+    # even unscoped admin scripts must not inherit kiboto's privileged door/secret access.
+    cmd += [
+        "-p",
+        f"InaccessiblePaths={_systemd_quote(real_data)}",
+        "-p",
+        f"InaccessiblePaths=-{_systemd_quote(door_dir)}",
+        "-p",
+        "InaccessiblePaths=-/var/run/docker.sock",
+        "-p",
+        "InaccessiblePaths=-/run/docker.sock",
+    ]
     if folder:
-        real_data = os.path.realpath(data_dir)
-        door_dir = os.path.dirname(door_sock) or "/run/kiboto-door"
         cmd += [
             "-p",
             "ProtectSystem=strict",
@@ -142,14 +154,6 @@ def unit_command(
             "PrivateDevices=yes",
             "-p",
             f"ReadWritePaths={_systemd_quote(folder)}",
-            "-p",
-            f"InaccessiblePaths={_systemd_quote(real_data)}",
-            "-p",
-            f"InaccessiblePaths=-{_systemd_quote(door_dir)}",
-            "-p",
-            "InaccessiblePaths=-/var/run/docker.sock",
-            "-p",
-            "InaccessiblePaths=-/run/docker.sock",
         ]
     cmd += [
         "--working-directory",

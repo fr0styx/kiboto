@@ -86,6 +86,9 @@ def test_unit_command_unrestricted_and_limited(box):
     assert "User=kiboto" in cmd and "Group=users" in cmd and "SupplementaryGroups=kiboto" in cmd
     assert "UMask=0002" in cmd and "NoNewPrivileges=yes" in cmd and "RuntimeMaxSec=660" in cmd
     assert "ProtectSystem=strict" not in cmd and "PrivateDevices=yes" not in cmd
+    assert f'InaccessiblePaths="{os.path.realpath(box.data)}"' in cmd
+    assert 'InaccessiblePaths=-"/run/kiboto-door"' in cmd
+    assert "InaccessiblePaths=-/var/run/docker.sock" in cmd and "InaccessiblePaths=-/run/docker.sock" in cmd
     assert "--working-directory" in cmd and cmd[cmd.index("--working-directory") + 1] == "/"
     assert "--setenv=KIBOTO_SCRIPT=Night tidy" in cmd
     assert os.path.basename(cmd[-2]) in ("bash", "sh") and cmd[-1] == "/var/lib/kiboto-door/scripts/x/script"

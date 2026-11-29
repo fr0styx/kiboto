@@ -32,7 +32,10 @@ from backend.config import DATA_DIR, logger
 from backend.hardware.pal.base import PlatformCapabilityError, PoolUsedElsewhere
 
 AUDIT = os.path.join(DATA_DIR, "door-audit.log")
+AUDIT_MAX_BYTES = 5 * 1024 * 1024
+AUDIT_BACKUPS = 2
 MAX_REQUEST = 64 * 1024
+MAX_CONCURRENT_REQUESTS = 32
 USER = "kiboto"  # the user the web process will run as
 
 
@@ -1099,9 +1102,29 @@ def _kind(e: Exception) -> str:
     return "capability" if isinstance(e, PlatformCapabilityError) else "other"
 
 
+def _rotate_audit(path: str, max_bytes: int = AUDIT_MAX_BYTES, backups: int = AUDIT_BACKUPS) -> bool:
+    """Rotates door-audit.log when it reaches max_bytes (symlink-safe via lstat)."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if not stat.S_ISREG(st.st_mode) or st.st_size < max_bytes:
+        return False
+    for idx in range(backups, 0, -1):
+        src = path if idx == 1 else f"{path}.{idx - 1}"
+        dst = f"{path}.{idx}"
+        try:
+            if os.path.lexists(src):
+                os.replace(src, dst)
+        except OSError:
+            return False
+    return True
+
+
 def _audit(uid: int, op: str, outcome: str, why: str) -> None:
     line = json.dumps({"at": round(time.time()), "uid": uid, "op": op, "outcome": outcome, "why": why[:200]})
     try:
+        _rotate_audit(AUDIT)
         with os.fdopen(_audit_file(AUDIT), "a", encoding="utf-8") as f:
             f.write(line + "\n")
     except OSError as e:
@@ -1189,15 +1212,29 @@ def listen(path: str = door.SOCK) -> socket.socket:
     return server
 
 
+def _serve_bounded(conn: socket.socket, uids: set[int], sem: threading.BoundedSemaphore) -> None:
+    try:
+        _serve_one(conn, uids)
+    finally:
+        sem.release()
+
+
 def serve(path: str = door.SOCK, rounds: int | None = None) -> None:
     """Answers requests until stopped; `rounds` ends it after that many connections (tests)."""
     server = listen(path)
     uids = allowed_uids()
+    sem = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
     logger.info("[Door] open on %s for uids %s", path, sorted(uids))
     with server:
         while rounds is None or rounds > 0:
             conn, _ = server.accept()
-            threading.Thread(target=_serve_one, args=(conn, uids), daemon=True).start()
+            sem.acquire()
+            try:
+                threading.Thread(target=_serve_bounded, args=(conn, uids, sem), daemon=True).start()
+            except (RuntimeError, OSError):
+                sem.release()
+                conn.close()
+                raise
             rounds = None if rounds is None else rounds - 1
 
 
