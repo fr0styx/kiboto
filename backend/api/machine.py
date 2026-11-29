@@ -542,6 +542,29 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/sysctl", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_sysctl() -> dict[str, Any]:
+    """Returns curated Linux kernel sysctl parameters (memory, network, inotify, kernel) with NAS advisories."""
+    from backend.services import host_sysctl
+
+    res = await asyncio.to_thread(host_sysctl.collect)
+    return {
+        "total_count": int(res.get("total_count", 0)),
+        "attention_count": int(res.get("attention_count", 0)),
+        "parameters": [
+            {
+                "key": str(p["key"]),
+                "category": str(p["category"]),
+                "label": str(p["label"]),
+                "value": str(p["value"]),
+                "status": str(p["status"]),
+                "hint": str(p.get("hint") or ""),
+            }
+            for p in list(res.get("parameters") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/pressure", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_resource_pressure() -> dict[str, Any]:
     """Returns Linux PSI (CPU/memory/I/O contention), detailed RAM breakdown, and swap/ZRAM usage."""

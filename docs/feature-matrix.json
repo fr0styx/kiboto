@@ -433,6 +433,14 @@
      "note": "Reads Linux Pressure Stall Information (/proc/pressure for CPU, memory, and I/O contention), detailed RAM cache/slab/dirty breakdown, and active swap/ZRAM devices without waking drives."
     },
     {
+     "id": "host_sysctl",
+     "name": "Kernel sysctl tuning inspector (VM, network buffers, inotify)",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads curated Linux /proc/sys tuning parameters (swappiness, dirty ratios, TCP congestion control, socket buffers, inotify watch limits) and highlights common NAS bottlenecks. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",

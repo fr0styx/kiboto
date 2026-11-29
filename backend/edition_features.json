@@ -61,6 +61,11 @@
    "linux": "host",
    "os": "check"
   },
+  "host_sysctl": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_timers": {
    "beside": "no",
    "linux": "view",

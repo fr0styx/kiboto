@@ -75092,6 +75092,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/sysctl": {
+   "get": {
+    "description": "Returns curated Linux kernel sysctl parameters (memory, network, inotify, kernel) with NAS advisories.",
+    "operationId": "get_machine_sysctl_api_v1_system_machine_sysctl_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Sysctl Api V1 System Machine Sysctl Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Sysctl",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/timers": {
    "get": {
     "description": "Returns scheduled systemd maintenance timers (next/last run times and activated units).",
