@@ -64886,6 +64886,39 @@
     ]
    }
   },
+  "/api/v1/network/zero-vpn/plan": {
+   "get": {
+    "description": "Guided preflight plan for zero-VPN family remote access (Tailscale Funnel & Cloudflare Tunnel).",
+    "operationId": "get_zero_vpn_access_plan_api_v1_network_zero_vpn_plan_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Zero Vpn Access Plan Api V1 Network Zero Vpn Plan Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Zero Vpn Access Plan",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/notifications/config": {
    "get": {
     "description": "Retrieve current notification settings with sensitive credentials masked.",

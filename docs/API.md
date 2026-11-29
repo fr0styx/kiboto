@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-911 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+912 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -543,6 +543,7 @@ request and response schemas.
 | `POST` | `/api/v1/network/vlan/create` | `system:config` | Add a VLAN: only on a host Kiboto manages (409 not_on_this_host elsewhere) |
 | `DELETE` | `/api/v1/network/vlan/{vlan_iface}` | `system:config` | Remove a VLAN: only on a host Kiboto manages (409 not_on_this_host elsewhere) |
 | `GET` | `/api/v1/network/vlans` | any of `system:view`, `system:config` | list all active and configured 802.1Q VLAN sub-interfaces |
+| `GET` | `/api/v1/network/zero-vpn/plan` | `system:view` | Guided preflight plan for zero-VPN family remote access (Tailscale Funnel & Cloudflare Tunnel) |
 
 ### Notifications & Alerts
 

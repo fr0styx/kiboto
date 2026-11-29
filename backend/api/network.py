@@ -755,3 +755,11 @@ def _gone_route(method: str, path: str, why: str) -> None:
 
 for (_method, _path), _why in _GONE.items():
     _gone_route(_method, _path, _why)
+
+
+@router.get("/network/zero-vpn/plan", dependencies=[Depends(require_scope("system:view"))])
+def get_zero_vpn_access_plan() -> dict:
+    """Guided preflight plan for zero-VPN family remote access (Tailscale Funnel & Cloudflare Tunnel)."""
+    from backend.services.zero_vpn_access import build_zero_vpn_plan
+
+    return {"status": "ok", **build_zero_vpn_plan()}
