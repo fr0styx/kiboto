@@ -21,10 +21,12 @@ Then it, in order:
 An admin lifts the freeze under Security once the source is cleaned up.
 """
 
+import ctypes
 import io
 import json
 import os
 import re
+import select
 import stat
 import threading
 import time
@@ -126,7 +128,7 @@ WINDOW_S = 60
 def _default_state() -> dict[str, Any]:
     return {
         "enabled": True,
-        "canaries": False,
+        "canaries": True,
         "rename_delete_limit": 150,
         "suspicious_limit": 10,
         "frozen": False,
@@ -138,6 +140,82 @@ def _default_state() -> dict[str, Any]:
     }
 
 
+# Linux inotify constants for sub-second canary tamper detection (Batch 2.3c).
+_IN_NONBLOCK = 0o4000
+_IN_CLOEXEC = 0o2000000
+_IN_CANARY_MASK = 0x00000002 | 0x00000004 | 0x00000400 | 0x00000800  # MODIFY|ATTRIB|DELETE_SELF|MOVE_SELF
+
+
+class _CanaryInotify:
+    """Zero-dependency Linux inotify watcher for placed canary files (graceful no-op elsewhere)."""
+
+    def __init__(self) -> None:
+        self._libc: Any = None
+        self.fd: int = -1
+        self._watches: dict[str, int] = {}
+        try:
+            libc = ctypes.CDLL("libc.so.6", use_errno=True)
+            libc.inotify_init1.argtypes = [ctypes.c_int]
+            libc.inotify_init1.restype = ctypes.c_int
+            libc.inotify_add_watch.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_uint32]
+            libc.inotify_add_watch.restype = ctypes.c_int
+            libc.inotify_rm_watch.argtypes = [ctypes.c_int, ctypes.c_int]
+            libc.inotify_rm_watch.restype = ctypes.c_int
+            fd = int(libc.inotify_init1(_IN_NONBLOCK | _IN_CLOEXEC))
+            if fd >= 0:
+                self._libc = libc
+                self.fd = fd
+        except (OSError, AttributeError):
+            self.fd = -1
+
+    def sync_paths(self, paths: list[str], *, skip_path: Any = None) -> int:
+        if self.fd < 0 or self._libc is None:
+            return 0
+        wanted = set(paths)
+        for old in list(self._watches):
+            if old not in wanted:
+                wd = self._watches.pop(old)
+                try:
+                    self._libc.inotify_rm_watch(self.fd, wd)
+                except OSError:
+                    logger.debug("ransomware_guard: inotify_rm_watch failed", exc_info=True)
+        for p in paths:
+            if p in self._watches:
+                continue
+            if skip_path is not None and skip_path(p):
+                continue
+            wd = int(self._libc.inotify_add_watch(self.fd, os.fsencode(p), _IN_CANARY_MASK))
+            if wd >= 0:
+                self._watches[p] = wd
+        return len(self._watches)
+
+    def wait_for_event(self, timeout: float) -> bool:
+        if self.fd < 0 or not self._watches:
+            return False
+        try:
+            ready, _, _ = select.select([self.fd], [], [], max(0.0, timeout))
+        except (OSError, ValueError):
+            return False
+        if not ready:
+            return False
+        try:
+            data = os.read(self.fd, 4096)
+            return bool(data)
+        except BlockingIOError:
+            return False
+        except OSError:
+            return False
+
+    def close(self) -> None:
+        if self.fd >= 0:
+            try:
+                os.close(self.fd)
+            except OSError:
+                logger.debug("ransomware_guard: inotify close failed", exc_info=True)
+            self.fd = -1
+            self._watches.clear()
+
+
 class RansomwareGuard:
     def __init__(self, state_file: str = STATE_FILE, react=None):
         self.state_file = state_file
@@ -145,6 +223,7 @@ class RansomwareGuard:
         self._events: dict[str, deque] = {}
         self._suspicious: dict[str, deque] = {}
         self._react = react or self._lockdown
+        self._watch_mode = "poll"
         self.state = self._load()
 
     # --- state ---------------------------------------------------------
@@ -190,7 +269,10 @@ class RansomwareGuard:
             "source",
             "snapshots",
         )
-        return {k: self.state.get(k) for k in keys} | {"canary_count": len(self.state.get("canary_files") or {})}
+        return {k: self.state.get(k) for k in keys} | {
+            "canary_count": len(self.state.get("canary_files") or {}),
+            "watch_mode": self._watch_mode,
+        }
 
     @property
     def frozen(self) -> bool:
@@ -391,13 +473,26 @@ class RansomwareGuard:
     def run_forever(self, sleep=time.sleep) -> None:
         from backend.services.supervisor import beat
 
-        while True:
-            beat("RansomwareGuard")
-            try:
-                self.check_canaries()
-            except Exception:
-                logger.debug("ransomware_guard: canary check failed", exc_info=True)
-            sleep(30)
+        watcher = _CanaryInotify() if sleep is time.sleep else None
+        try:
+            while True:
+                beat("RansomwareGuard")
+                try:
+                    self.check_canaries()
+                except Exception:
+                    logger.debug("ransomware_guard: canary check failed", exc_info=True)
+                if watcher is not None and watcher.fd >= 0 and self.state.get("canaries") and not self.frozen:
+                    paths = list((self.state.get("canary_files") or {}).keys())
+                    watched = watcher.sync_paths(paths, skip_path=self._on_sleeping_disk)
+                    self._watch_mode = "inotify" if watched > 0 else "poll"
+                    if watched > 0:
+                        watcher.wait_for_event(30.0)
+                        continue
+                self._watch_mode = "poll"
+                sleep(30)
+        finally:
+            if watcher is not None:
+                watcher.close()
 
 
 def _apply_share_freeze(frozen: bool) -> None:
