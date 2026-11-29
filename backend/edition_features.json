@@ -4,32 +4,32 @@
   "block_queues": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "block_raid_dm": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "block_topology": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "btrfs_maintenance": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "btrfs_subvolumes": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "cpu_power_profile": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "disk_io_live": {
    "beside": "yes",
@@ -64,107 +64,107 @@
   "host_acpi_wakeup": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_boot_profile": {
    "beside": "no",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_clocksource": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_cpu_mitigations": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_cron": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_failed_units": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_fd_limits": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_hugepages": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_inotify": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_irqs": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_logins": {
    "beside": "no",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_modules": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_mounts": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_pcie_links": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_processes": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_security_hw": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_services": {
    "beside": "host",
    "linux": "host",
-   "os": "check"
+   "os": "yes"
   },
   "host_sysctl": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_thermal_zones": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_timers": {
    "beside": "no",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "host_vmstat": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "iscsi": {
    "beside": "yes",
@@ -174,7 +174,7 @@
   "kernel_diagnostics": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "light_bar": {
    "beside": "yes",
@@ -199,7 +199,7 @@
   "net_bonds": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "net_diagnostics": {
    "beside": "yes",
@@ -209,22 +209,22 @@
   "net_ethtool": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "net_neighbors": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "net_sockets": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "net_softnet": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "network": {
    "beside": "view",
@@ -239,17 +239,17 @@
   "nfs_sessions": {
    "beside": "host",
    "linux": "no",
-   "os": "check"
+   "os": "yes"
   },
   "ntp_sync": {
    "beside": "host",
    "linux": "host",
-   "os": "check"
+   "os": "yes"
   },
   "nvme_health": {
    "beside": "view",
    "linux": "view",
-   "os": "check"
+   "os": "yes"
   },
   "pool_copy": {
    "beside": "no",
@@ -299,7 +299,7 @@
   "smb_sessions": {
    "beside": "host",
    "linux": "partly",
-   "os": "check"
+   "os": "yes"
   },
   "system_updates": {
    "beside": "host",
@@ -324,42 +324,42 @@
   "zfs_arc_tuning": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "zfs_aux_vdevs": {
    "beside": "host",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "zfs_datasets": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "zfs_features": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "zfs_history": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "zfs_iostat": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "zfs_pool_properties": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   },
   "zfs_snapshots_explorer": {
    "beside": "view",
    "linux": "yes",
-   "os": "check"
+   "os": "yes"
   }
  }
 }
