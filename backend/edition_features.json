@@ -1,6 +1,11 @@
 {
  "_about": "Written by scripts/feature_matrix.py from docs/feature-matrix.json. Do not edit by hand.",
  "features": {
+  "block_topology": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "btrfs_maintenance": {
    "beside": "view",
    "linux": "yes",

@@ -69906,6 +69906,54 @@
     ]
    }
   },
+  "/api/v1/storage/disks/topology": {
+   "get": {
+    "description": "Returns read-only Linux block device, partition table, filesystem, and mountpoint tree (`lsblk -J`).",
+    "operationId": "get_disk_block_topology_api_v1_storage_disks_topology_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "include_virtual",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Include Virtual",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Disk Block Topology Api V1 Storage Disks Topology Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Disk Block Topology",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read"
+    ]
+   }
+  },
   "/api/v1/storage/nfs/sessions": {
    "get": {
     "description": "Returns live kernel NFS exports (`exportfs -v`) and connected NFSv4/v3 clients.",

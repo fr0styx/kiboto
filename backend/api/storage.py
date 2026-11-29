@@ -2014,6 +2014,24 @@ def delete_zfs_pool_snapshot(
     return _zfs_snaps_payload(res, True)
 
 
+@router.get("/disks/topology", dependencies=[Depends(require_scope("storage:read"))])
+def get_disk_block_topology(include_virtual: bool = Query(default=False)) -> dict[str, Any]:
+    """Returns read-only Linux block device, partition table, filesystem, and mountpoint tree (`lsblk -J`)."""
+    from backend.hardware import block_topology
+
+    try:
+        data = block_topology.get_topology(include_virtual=include_virtual)
+    except RuntimeError as e:
+        logger.error("[StorageAPI] Read block topology failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read disk partition topology.") from e
+    return {
+        "available": bool(data.get("available")),
+        "disk_count": int(data.get("disk_count", 0)),
+        "partition_count": int(data.get("partition_count", 0)),
+        "devices": list(data.get("devices") or []),
+    }
+
+
 @router.get("/disks/io", dependencies=[Depends(require_scope("storage:read"))])
 def get_live_disk_io() -> dict[str, Any]:
     """Samples `/proc/diskstats` for live per-drive throughput, IOPS, queue depth, and % busy without waking sleeping drives."""

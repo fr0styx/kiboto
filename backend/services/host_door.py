@@ -666,6 +666,13 @@ def _btrfs_maint(name: str) -> Callable[..., Any]:
     return run
 
 
+def _block_topology(**kw: Any) -> Any:
+    """Read-only lsblk partition & block topology tree via host door."""
+    from backend.hardware import block_topology
+
+    return block_topology.get_topology_here(include_virtual=bool(kw.get("include_virtual", False)))
+
+
 def _machine_timers() -> Any:
     """Read-only systemd timer schedule listing on Kiboto OS."""
     from backend.services import host_timers
@@ -888,6 +895,7 @@ OPERATIONS: dict[str, Operation] = {
     "storage.btrfs_status": Operation(_btrfs_maint("status_here"), {"pool_id": TEXT}, max_len=128),
     "storage.btrfs_subvolumes": Operation(_btrfs_subvols, {"pool_id": TEXT}, max_len=128),
     "machine.timers": Operation(_machine_timers, {}, max_len=64),
+    "storage.block_topology": Operation(_block_topology, {"include_virtual": ON}, max_len=64),
     "storage.btrfs_balance_start": Operation(
         _btrfs_maint("start_balance_here"),
         {"pool_id": TEXT, "dusage": NUMBER, "musage": NUMBER, "full": ON},

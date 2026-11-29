@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-882 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+883 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -870,6 +870,7 @@ request and response schemas.
 | `GET` | `/api/v1/storage/damaged-files` | any of `storage:read`, `system:view` | The files the last check (scrub) found damaged, per pool, as ZFS names them |
 | `GET` | `/api/v1/storage/disks` | any of `storage:read`, `system:view` | Returns detected physical disks discovered via DiskDiscoveryHAL |
 | `GET` | `/api/v1/storage/disks/io` | `storage:read` | Samples `/proc/diskstats` for live per-drive throughput, IOPS, queue depth, and % busy without waking sleeping drives |
+| `GET` | `/api/v1/storage/disks/topology` | `storage:read` | Returns read-only Linux block device, partition table, filesystem, and mountpoint tree (`lsblk -J`) |
 | `GET` | `/api/v1/storage/nfs/sessions` | any of `shares:manage`, `storage:read` | Returns live kernel NFS exports (`exportfs -v`) and connected NFSv4/v3 clients |
 | `GET` | `/api/v1/storage/overview` | any of `storage:read`, `system:view` | Returns unified storage overview: pools, shares, platform info, and physical disk inventories |
 | `GET` | `/api/v1/storage/platform` | any of `storage:read`, `shares:read`, `system:view` | Returns platform classification (Unraid, TrueNAS, Generic Linux), capabilities (observer mode vs active provisioner), and storage busy state |

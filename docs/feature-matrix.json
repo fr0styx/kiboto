@@ -201,6 +201,14 @@
      "note": "Samples /proc/diskstats for real-time per-drive read/write MB/s, IOPS, % busy, and in-flight queue depth without ever waking sleeping hard drives."
     },
     {
+     "id": "block_topology",
+     "name": "Disk partition table & block filesystem map (lsblk)",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Displays the full Linux block device, partition, filesystem, UUID, transport, and mountpoint tree via lsblk without spinning up sleeping drives. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "pool_copy",
      "name": "Settings copy on the pools, to rebuild after a new system disk",
      "beside": "no",
