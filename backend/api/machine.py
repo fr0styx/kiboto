@@ -542,6 +542,31 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/interrupts", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_interrupts(limit: int = Query(default=25, ge=5, le=60)) -> dict[str, Any]:
+    """Returns top hardware IRQ interrupt sources and CPU affinity balance from `/proc/interrupts`."""
+    from backend.services import host_irqs
+
+    res = await asyncio.to_thread(host_irqs.collect, "/proc", limit)
+    return {
+        "available": bool(res.get("available")),
+        "cpu_count": int(res.get("cpu_count", 0)),
+        "total_irqs": int(res.get("total_irqs", 0)),
+        "imbalanced_count": int(res.get("imbalanced_count", 0)),
+        "irqs": [
+            {
+                "irq": str(r["irq"]),
+                "description": str(r["description"]),
+                "total": int(r["total"]),
+                "top_cpu": int(r["top_cpu"]),
+                "top_cpu_pct": float(r["top_cpu_pct"]),
+                "imbalanced": bool(r["imbalanced"]),
+            }
+            for r in list(res.get("irqs") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/clocksource", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_clocksource() -> dict[str, Any]:
     """Returns active kernel clocksource and core kernel hardening sysctl posture."""

@@ -75078,6 +75078,57 @@
     ]
    }
   },
+  "/api/v1/system/machine/interrupts": {
+   "get": {
+    "description": "Returns top hardware IRQ interrupt sources and CPU affinity balance from `/proc/interrupts`.",
+    "operationId": "get_machine_interrupts_api_v1_system_machine_interrupts_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 25,
+       "maximum": 60,
+       "minimum": 5,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Interrupts Api V1 System Machine Interrupts Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Interrupts",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/kernel-diagnostics": {
    "get": {
     "description": "Returns kernel/BIOS/UEFI metadata and recent dmesg hardware/kernel error entries.",
