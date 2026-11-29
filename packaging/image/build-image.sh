@@ -18,6 +18,7 @@ trap 'rm -rf "$work"' EXIT
 sh "$here/../../scripts/stamp_installer.sh" "$image" > "$work/install.sh"
 cp "$here/preseed.cfg" "$work/preseed.cfg"
 [ -n "$extra" ] && cat "$extra" >> "$work/preseed.cfg"
+cp "$here/preseed-mirror-luks.cfg" "$work/preseed-mirror-luks.cfg"
 cp "$here/late.sh" "$work/late.sh"
 debian=$(basename "$iso")
 version=$(echo "$debian" | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -1)
@@ -30,11 +31,15 @@ xorriso -osirrox on -indev "$iso" \
   -extract /isolinux/spkgtk.cfg "$work/spkgtk.cfg" >/dev/null 2>&1
 chmod u+w "$work"/*.cfg
 args="auto=true priority=high preseed/file=/cdrom/kiboto/preseed.cfg${KIBOTO_EXTRA_ARGS:+ $KIBOTO_EXTRA_ARGS}"
+mirror_args="auto=true priority=high preseed/file=/cdrom/kiboto/preseed-mirror-luks.cfg${KIBOTO_EXTRA_ARGS:+ $KIBOTO_EXTRA_ARGS}"
 # UEFI: Kiboto first, chosen after 10 seconds
 {
   printf 'set default=0\nset timeout=10\n'
   printf "menuentry --hotkey=k 'Install Kiboto' {\n    set background_color=black\n"
   printf '    linux    /install.amd/vmlinuz vga=788 %s --- quiet\n' "$args"
+  printf '    initrd   /install.amd/gtk/initrd.gz\n}\n'
+  printf "menuentry --hotkey=m 'Install Kiboto (Encrypted / Mirrored OS)' {\n    set background_color=black\n"
+  printf '    linux    /install.amd/vmlinuz vga=788 %s --- quiet\n' "$mirror_args"
   printf '    initrd   /install.amd/gtk/initrd.gz\n}\n'
   cat "$work/grub.cfg"
 } > "$work/grub.new"
@@ -51,10 +56,13 @@ sed -e '/^default /d' -e '/menu default/d' "$work/gtk.cfg" > "$work/gtk.new"
 sed -e '/^timeout /d' -e '/^ontimeout /d' -e '/^menu autoboot/d' -e '/^# timeout to speech/d' "$work/spkgtk.cfg" > "$work/spkgtk.new"
 keys=""
 [ -n "${KIBOTO_ROOT_KEYS:-}" ] && keys="-map $KIBOTO_ROOT_KEYS /kiboto/authorized_keys"
+offline=""
+[ -n "${KIBOTO_OFFLINE_DIR:-}" ] && [ -d "${KIBOTO_OFFLINE_DIR:-}" ] && offline="-map $KIBOTO_OFFLINE_DIR /kiboto/offline"
 rm -f "$out"
 # shellcheck disable=SC2086
-xorriso -indev "$iso" -outdev "$out" $keys \
+xorriso -indev "$iso" -outdev "$out" $keys $offline \
   -map "$work/preseed.cfg" /kiboto/preseed.cfg \
+  -map "$work/preseed-mirror-luks.cfg" /kiboto/preseed-mirror-luks.cfg \
   -map "$work/late.sh" /kiboto/late.sh \
   -map "$work/install.sh" /kiboto/install.sh \
   -map "$work/NOTICE.txt" /kiboto/NOTICE.txt \

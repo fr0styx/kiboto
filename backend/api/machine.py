@@ -846,6 +846,14 @@ async def get_machine_fd_limits(limit: int = Query(default=15, ge=5, le=50)) -> 
     }
 
 
+@router.get("/system/machine/boot-environments", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_boot_environments():
+    """Return OS root resilience status (mirror/LUKS/filesystem) and pre-upgrade boot snapshots."""
+    from backend.services import boot_environments
+
+    return await asyncio.to_thread(boot_environments.boot_environment_status)
+
+
 @router.get("/system/machine/boot-profile", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_boot_profile(limit: int = Query(default=30, ge=5, le=100)) -> dict[str, Any]:
     """Returns systemd boot timing stages and slowest startup units (`systemd-analyze`)."""

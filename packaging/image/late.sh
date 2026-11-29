@@ -25,6 +25,12 @@ if [ -f /cdrom/kiboto/authorized_keys ]; then
   chmod 600 /target/root/.ssh/authorized_keys
 fi
 
+# Offline ISO bundle support (Batch 5.1): preserve pre-packaged artifacts for air-gapped first boot
+if [ -d /cdrom/kiboto/offline ]; then
+  mkdir -p /target/var/cache/kiboto/offline
+  cp -a /cdrom/kiboto/offline/. /target/var/cache/kiboto/offline/
+fi
+
 # The first start runs the install script through this, so the screen says what is happening: that
 # Kiboto is installing itself, and when it stopped, why, and that a restart tries again (the service is
 # turned off only after it succeeded). The log holds the first-time code, so only root reads it.
@@ -40,7 +46,11 @@ main=$(sed -n 's/^KIBOTO_ACCEPT_MAIN_BUILDS=//p' /etc/kiboto/kiboto.env 2>/dev/n
 # ifupdown marks the network online before DHCP has answered, so the install could ask Debian's
 # servers for packages before the machine has an address: wait up to two minutes for a name to resolve
 i=0
-until getent ahosts deb.debian.org >/dev/null 2>&1 || [ "$i" -ge 60 ]; do i=$((i + 1)); sleep 2; done
+if [ -d /var/cache/kiboto/offline ]; then
+  export KIBOTO_OFFLINE_CACHE=/var/cache/kiboto/offline
+else
+  until getent ahosts deb.debian.org >/dev/null 2>&1 || [ "$i" -ge 60 ]; do i=$((i + 1)); sleep 2; done
+fi
 rm -f /run/kiboto-install.rc
 install -m 600 /dev/null "$LOG"
 { sh /root/kiboto-install.sh 2>&1; echo $? > /run/kiboto-install.rc; } | tee -a "$LOG"

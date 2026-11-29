@@ -74861,6 +74861,36 @@
     ]
    }
   },
+  "/api/v1/system/machine/boot-environments": {
+   "get": {
+    "description": "Return OS root resilience status (mirror/LUKS/filesystem) and pre-upgrade boot snapshots.",
+    "operationId": "get_machine_boot_environments_api_v1_system_machine_boot_environments_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Boot Environments",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/boot-profile": {
    "get": {
     "description": "Returns systemd boot timing stages and slowest startup units (`systemd-analyze`).",
