@@ -920,6 +920,259 @@ def get_smart_history_samples(dev: str, days: int = 45, bucket_secs: int = 21600
         return []
 
 
+def _empty_smart_velocity(dev: str, status: str, recommendation: str, *, include_predictive: bool = True) -> dict:
+    """Return a default SMART velocity payload when history is absent or unreadable."""
+    out: dict[str, Any] = {
+        "dev": dev,
+        "status": status,
+        "shedding_sectors": False,
+        "stuck_pending": False,
+        "realloc_current": 0,
+        "realloc_7d_delta": 0,
+        "realloc_30d_delta": 0,
+        "failure_probability": 0.0,
+        "failure_risk": "low",
+        "key_attributes": {
+            "reallocated_sectors": 0,
+            "pending_sectors": 0,
+            "uncorrectable_sectors": 0,
+            "crc_errors": 0,
+        },
+        "recommendation": recommendation,
+    }
+    if include_predictive:
+        out["predictive_velocity"] = {
+            "sample_points": 0,
+            "realloc_slope_per_1000h": 0.0,
+            "realloc_r2": 0.0,
+            "wear_slope_per_1000h": 0.0,
+            "wear_r2": 0.0,
+            "is_accelerating": False,
+        }
+    else:
+        out["sparkline_points"] = []
+    return out
+
+
+def _classify_smart_velocity_status(
+    *,
+    shedding: bool,
+    delta_7d: int,
+    delta_30d: int,
+    curr_realloc: int,
+    curr_nvme_err: Any,
+    curr_nvme_wear: Any,
+    is_accelerating: bool,
+    realloc_slope_per_1000h: float,
+    realloc_r2: float,
+    stuck_pending: bool,
+) -> tuple[str, str]:
+    """Derive SMART velocity health status and human-readable recommendation."""
+    if shedding:
+        return (
+            "critical",
+            f"Active sector shedding detected: {delta_7d} reallocated sectors in the last 7 days. Plan disk replacement soon.",
+        )
+    if curr_nvme_err is not None and curr_nvme_err > 0:
+        return "critical", f"NVMe media and data integrity errors detected ({curr_nvme_err}). Plan SSD replacement."
+    if is_accelerating:
+        return (
+            "warning",
+            f"Degradation velocity model detected accelerating sector decay (+{realloc_slope_per_1000h} sectors/1000h, R²={realloc_r2}). Plan drive replacement.",
+        )
+    if stuck_pending:
+        return (
+            "warning",
+            "Pending sectors detected for over 48 hours without sector reallocation. Run an extended SMART test to force relocation.",
+        )
+    if curr_nvme_wear is not None and curr_nvme_wear >= 90:
+        return "warning", f"NVMe endurance exhausted ({curr_nvme_wear}% used). Prepare replacement drive."
+    if delta_30d > 0:
+        return (
+            "monitor",
+            f"Minor degradation velocity: {delta_30d} reallocated sectors over 30 days. Monitor SMART trends closely.",
+        )
+    if curr_realloc > 0:
+        return (
+            "monitor",
+            f"Drive has {curr_realloc} historical reallocated sectors, but velocity is zero over the last 30 days.",
+        )
+    return "healthy", "Drive health metrics are stable within expected thresholds."
+
+
+def _compute_smart_failure_probability(
+    *,
+    status: str,
+    shedding: bool,
+    delta_7d: int,
+    delta_30d: int,
+    curr_realloc: int,
+    curr_nvme_wear: Any,
+    is_accelerating: bool,
+    stuck_pending: bool,
+) -> tuple[float, str]:
+    """Compute Scrutiny-style (failure_probability, failure_risk) estimate."""
+    if status == "critical" or shedding:
+        return min(0.98, round(0.85 + (delta_7d * 0.02), 2)), "critical"
+    if is_accelerating:
+        return 0.72, "high"
+    if stuck_pending:
+        return 0.65, "high"
+    if curr_nvme_wear is not None and curr_nvme_wear >= 90:
+        return min(0.95, round(0.60 + ((curr_nvme_wear - 90) * 0.035), 2)), (
+            "high" if curr_nvme_wear >= 95 else "moderate"
+        )
+    if delta_30d > 0:
+        return min(0.48, round(0.25 + (delta_30d * 0.05), 2)), "moderate"
+    if curr_realloc > 0:
+        return 0.15, "moderate"
+    return 0.01, "low"
+
+
+def _eval_smart_velocity(c: sqlite3.Connection, dev: str, ts_7d: int, ts_30d: int, ts_48h: int) -> dict:
+    """Compute full 30-day SMART degradation velocity, regression slopes, and sparkline points."""
+    c.row_factory = sqlite3.Row
+    latest = c.execute("SELECT * FROM smart_history WHERE dev = ? ORDER BY ts DESC LIMIT 1", (dev,)).fetchone()
+    if not latest:
+        return _empty_smart_velocity(dev, "insufficient_data", "Collecting baseline telemetry", include_predictive=True)
+
+    rec_7d = c.execute(
+        "SELECT * FROM smart_history WHERE dev = ? AND ts <= ? ORDER BY ts DESC LIMIT 1", (dev, ts_7d)
+    ).fetchone()
+    rec_30d = c.execute(
+        "SELECT * FROM smart_history WHERE dev = ? AND ts <= ? ORDER BY ts DESC LIMIT 1", (dev, ts_30d)
+    ).fetchone()
+    p48 = c.execute(
+        "SELECT COUNT(*) AS n, MIN(ts) AS t0, MAX(ts) AS t1, MIN(COALESCE(pending_sectors, 0)) AS low "
+        "FROM smart_history WHERE dev = ? AND ts >= ?",
+        (dev, ts_48h),
+    ).fetchone()
+    stuck_pending = bool(p48["n"] >= 2 and (p48["t1"] - p48["t0"]) >= 44 * 3600 and p48["low"] > 0)
+
+    curr_realloc = latest["reallocated_sectors"] or 0
+    delta_7d = max(0, curr_realloc - (rec_7d["reallocated_sectors"] if rec_7d else curr_realloc))
+    delta_30d = max(0, curr_realloc - (rec_30d["reallocated_sectors"] if rec_30d else curr_realloc))
+    shedding = delta_7d >= 2
+    curr_nvme_wear = latest["nvme_pct_used"] if "nvme_pct_used" in latest.keys() else None
+    curr_nvme_err = latest["nvme_media_errors"] if "nvme_media_errors" in latest.keys() else None
+
+    reg_rows = list(
+        reversed(
+            c.execute(
+                """
+                SELECT ts, reallocated_sectors, nvme_pct_used, pending_sectors,
+                       COALESCE(power_on_hours, 0) AS poh
+                FROM smart_history WHERE dev = ? ORDER BY ts DESC LIMIT 48
+                """,
+                (dev,),
+            ).fetchall()
+        )
+    )
+    poh_vals = [r["poh"] for r in reg_rows]
+    if len(set(poh_vals)) > 1 and max(poh_vals) > 0:
+        x_vals = [float(p) for p in poh_vals]
+    elif reg_rows:
+        t0 = reg_rows[0]["ts"]
+        x_vals = [float(r["ts"] - t0) / 3600.0 for r in reg_rows]
+    else:
+        x_vals = []
+
+    realloc_slope, realloc_r2 = compute_linear_regression_slope(
+        x_vals, [float(r["reallocated_sectors"] or 0) for r in reg_rows]
+    )
+    wear_slope, wear_r2 = compute_linear_regression_slope(x_vals, [float(r["nvme_pct_used"] or 0) for r in reg_rows])
+    realloc_slope_per_1000h = round(realloc_slope * 1000.0, 4)
+    wear_slope_per_1000h = round(wear_slope * 1000.0, 4)
+    is_accelerating = realloc_slope > 0.005 and realloc_r2 >= 0.5
+
+    status, rec_text = _classify_smart_velocity_status(
+        shedding=shedding,
+        delta_7d=delta_7d,
+        delta_30d=delta_30d,
+        curr_realloc=curr_realloc,
+        curr_nvme_err=curr_nvme_err,
+        curr_nvme_wear=curr_nvme_wear,
+        is_accelerating=is_accelerating,
+        realloc_slope_per_1000h=realloc_slope_per_1000h,
+        realloc_r2=realloc_r2,
+        stuck_pending=stuck_pending,
+    )
+
+    try:
+        latest_test_row = c.execute(
+            "SELECT test_type, status, passed, lba_first_error FROM smart_test_history WHERE dev = ? ORDER BY ts DESC LIMIT 1",
+            (dev,),
+        ).fetchone()
+        if latest_test_row and not latest_test_row["passed"] and str(latest_test_row["status"]).upper() == "FAILED":
+            status = "critical"
+            lba_err = latest_test_row["lba_first_error"] or "Unknown"
+            rec_text = (
+                f"Critical hardware test failure detected: {str(latest_test_row['test_type']).title()} test "
+                f"failed with surface defect at LBA {lba_err}. Plan disk replacement immediately."
+            )
+    except Exception:
+        ignored("backend.db.query_smart_velocity._eval_velocity")
+
+    failure_prob, failure_risk = _compute_smart_failure_probability(
+        status=status,
+        shedding=shedding,
+        delta_7d=delta_7d,
+        delta_30d=delta_30d,
+        curr_realloc=curr_realloc,
+        curr_nvme_wear=curr_nvme_wear,
+        is_accelerating=is_accelerating,
+        stuck_pending=stuck_pending,
+    )
+    history_rows = c.execute(
+        """SELECT MIN(ts) AS ts, ROUND(AVG(temp), 1) AS temp, MAX(reallocated_sectors) AS realloc,
+                  MAX(pending_sectors) AS pending, MAX(nvme_pct_used) AS wear
+           FROM smart_history WHERE dev = ? AND ts >= ?
+           GROUP BY ts / ? ORDER BY ts ASC""",
+        (dev, ts_30d, SPARKLINE_BUCKET_SECS),
+    ).fetchall()
+    sparkline_points = [
+        {
+            "ts": r["ts"],
+            "temp": r["temp"],
+            "realloc": r["realloc"] or 0,
+            "pending": r["pending"] or 0,
+            "wear": r["wear"] or 0,
+        }
+        for r in history_rows
+    ]
+    return {
+        "dev": dev,
+        "status": status,
+        "failure_probability": failure_prob,
+        "failure_risk": failure_risk,
+        "shedding_sectors": shedding,
+        "stuck_pending": stuck_pending,
+        "realloc_current": curr_realloc,
+        "realloc_7d_delta": delta_7d,
+        "realloc_30d_delta": delta_30d,
+        "nvme_pct_used": curr_nvme_wear,
+        "nvme_media_errors": curr_nvme_err,
+        "key_attributes": {
+            "05_reallocated_sectors": curr_realloc,
+            "c5_pending_sectors": latest["pending_sectors"] or 0,
+            "c6_offline_uncorrectable": latest["offline_uncorrectable"] or 0,
+            "c7_crc_errors": latest["crc_errors"] or 0,
+            "nvme_pct_used": curr_nvme_wear,
+            "power_on_hours": latest["power_on_hours"] or 0,
+        },
+        "predictive_velocity": {
+            "sample_points": len(x_vals),
+            "realloc_slope_per_1000h": realloc_slope_per_1000h,
+            "realloc_r2": realloc_r2,
+            "wear_slope_per_1000h": wear_slope_per_1000h,
+            "wear_r2": wear_r2,
+            "is_accelerating": is_accelerating,
+        },
+        "recommendation": rec_text,
+        "sparkline_points": sparkline_points,
+    }
+
+
 def query_smart_velocity(dev: str, conn: sqlite3.Connection | None = None) -> dict:
     """
     Predictive SMART degradation engine:
@@ -932,226 +1185,7 @@ def query_smart_velocity(dev: str, conn: sqlite3.Connection | None = None) -> di
     ts_30d = now_ts - (30 * 86400)
     ts_48h = now_ts - (2 * 86400)
 
-    def _eval_velocity(c: sqlite3.Connection) -> dict:
-        c.row_factory = sqlite3.Row
-        # Latest reading
-        latest = c.execute(
-            "SELECT * FROM smart_history WHERE dev = ? ORDER BY ts DESC LIMIT 1",
-            (dev,),
-        ).fetchone()
-
-        if not latest:
-            return {
-                "dev": dev,
-                "status": "insufficient_data",
-                "shedding_sectors": False,
-                "stuck_pending": False,
-                "realloc_current": 0,
-                "realloc_7d_delta": 0,
-                "realloc_30d_delta": 0,
-                "failure_probability": 0.0,
-                "failure_risk": "low",
-                "key_attributes": {
-                    "reallocated_sectors": 0,
-                    "pending_sectors": 0,
-                    "uncorrectable_sectors": 0,
-                    "crc_errors": 0,
-                },
-                "predictive_velocity": {
-                    "sample_points": 0,
-                    "realloc_slope_per_1000h": 0.0,
-                    "realloc_r2": 0.0,
-                    "wear_slope_per_1000h": 0.0,
-                    "wear_r2": 0.0,
-                    "is_accelerating": False,
-                },
-                "recommendation": "Collecting baseline telemetry",
-            }
-
-        # Baseline 7 days ago
-        rec_7d = c.execute(
-            "SELECT * FROM smart_history WHERE dev = ? AND ts <= ? ORDER BY ts DESC LIMIT 1",
-            (dev, ts_7d),
-        ).fetchone()
-
-        # Baseline 30 days ago
-        rec_30d = c.execute(
-            "SELECT * FROM smart_history WHERE dev = ? AND ts <= ? ORDER BY ts DESC LIMIT 1",
-            (dev, ts_30d),
-        ).fetchone()
-
-        # Stuck pending sectors: every sample of the past 48 h has some, over at least 44 h (one aggregate row)
-        p48 = c.execute(
-            "SELECT COUNT(*) AS n, MIN(ts) AS t0, MAX(ts) AS t1, MIN(COALESCE(pending_sectors, 0)) AS low "
-            "FROM smart_history WHERE dev = ? AND ts >= ?",
-            (dev, ts_48h),
-        ).fetchone()
-        stuck_pending = bool(p48["n"] >= 2 and (p48["t1"] - p48["t0"]) >= 44 * 3600 and p48["low"] > 0)
-
-        curr_realloc = latest["reallocated_sectors"] or 0
-        base_realloc_7d = rec_7d["reallocated_sectors"] if rec_7d else curr_realloc
-        base_realloc_30d = rec_30d["reallocated_sectors"] if rec_30d else curr_realloc
-
-        delta_7d = max(0, curr_realloc - base_realloc_7d)
-        delta_30d = max(0, curr_realloc - base_realloc_30d)
-
-        shedding = delta_7d >= 2
-        curr_nvme_wear = latest["nvme_pct_used"] if "nvme_pct_used" in latest.keys() else None
-        curr_nvme_err = latest["nvme_media_errors"] if "nvme_media_errors" in latest.keys() else None
-
-        # 48-checkpoint sliding regression window for predictive degradation forecasting
-        reg_rows = c.execute(
-            """
-            SELECT ts, reallocated_sectors, nvme_pct_used, pending_sectors,
-                   COALESCE(power_on_hours, 0) AS poh
-            FROM smart_history
-            WHERE dev = ?
-            ORDER BY ts DESC
-            LIMIT 48
-            """,
-            (dev,),
-        ).fetchall()
-        reg_rows = list(reversed(reg_rows))
-
-        poh_vals = [r["poh"] for r in reg_rows]
-        has_varying_poh = len(set(poh_vals)) > 1 and max(poh_vals) > 0
-        if has_varying_poh:
-            x_vals = [float(p) for p in poh_vals]
-        elif reg_rows:
-            t0 = reg_rows[0]["ts"]
-            x_vals = [float(r["ts"] - t0) / 3600.0 for r in reg_rows]
-        else:
-            x_vals = []
-
-        realloc_y = [float(r["reallocated_sectors"] or 0) for r in reg_rows]
-        wear_y = [float(r["nvme_pct_used"] or 0) for r in reg_rows]
-
-        realloc_slope, realloc_r2 = compute_linear_regression_slope(x_vals, realloc_y)
-        wear_slope, wear_r2 = compute_linear_regression_slope(x_vals, wear_y)
-
-        realloc_slope_per_1000h = round(realloc_slope * 1000.0, 4)
-        wear_slope_per_1000h = round(wear_slope * 1000.0, 4)
-        is_accelerating = realloc_slope > 0.005 and realloc_r2 >= 0.5
-
-        status = "healthy"
-        rec_text = "Drive health metrics are stable within expected thresholds."
-
-        if shedding:
-            status = "critical"
-            rec_text = f"Active sector shedding detected: {delta_7d} reallocated sectors in the last 7 days. Plan disk replacement soon."
-        elif curr_nvme_err is not None and curr_nvme_err > 0:
-            status = "critical"
-            rec_text = f"NVMe media and data integrity errors detected ({curr_nvme_err}). Plan SSD replacement."
-        elif is_accelerating:
-            status = "warning"
-            rec_text = f"Degradation velocity model detected accelerating sector decay (+{realloc_slope_per_1000h} sectors/1000h, R²={realloc_r2}). Plan drive replacement."
-        elif stuck_pending:
-            status = "warning"
-            rec_text = "Pending sectors detected for over 48 hours without sector reallocation. Run an extended SMART test to force relocation."
-        elif curr_nvme_wear is not None and curr_nvme_wear >= 90:
-            status = "warning"
-            rec_text = f"NVMe endurance exhausted ({curr_nvme_wear}% used). Prepare replacement drive."
-        elif delta_30d > 0:
-            status = "monitor"
-            rec_text = f"Minor degradation velocity: {delta_30d} reallocated sectors over 30 days. Monitor SMART trends closely."
-        elif (latest["reallocated_sectors"] or 0) > 0:
-            status = "monitor"
-            rec_text = f"Drive has {latest['reallocated_sectors']} historical reallocated sectors, but velocity is zero over the last 30 days."
-
-        # Check if the latest self-test for this drive failed
-        try:
-            latest_test_row = c.execute(
-                "SELECT test_type, status, passed, lba_first_error FROM smart_test_history WHERE dev = ? ORDER BY ts DESC LIMIT 1",
-                (dev,),
-            ).fetchone()
-            if latest_test_row and not latest_test_row["passed"] and str(latest_test_row["status"]).upper() == "FAILED":
-                status = "critical"
-                lba_err = latest_test_row["lba_first_error"] or "Unknown"
-                rec_text = (
-                    f"Critical hardware test failure detected: {str(latest_test_row['test_type']).title()} test "
-                    f"failed with surface defect at LBA {lba_err}. Plan disk replacement immediately."
-                )
-        except Exception:
-            ignored("backend.db.query_smart_velocity._eval_velocity")
-
-        # Compute Failure Probability Telemetry (Scrutiny-style degradation assessment)
-        if status == "critical" or shedding:
-            failure_prob = min(0.98, round(0.85 + (delta_7d * 0.02), 2))
-            failure_risk = "critical"
-        elif is_accelerating:
-            failure_prob = 0.72
-            failure_risk = "high"
-        elif stuck_pending:
-            failure_prob = 0.65
-            failure_risk = "high"
-        elif curr_nvme_wear is not None and curr_nvme_wear >= 90:
-            failure_prob = min(0.95, round(0.60 + ((curr_nvme_wear - 90) * 0.035), 2))
-            failure_risk = "high" if curr_nvme_wear >= 95 else "moderate"
-        elif delta_30d > 0:
-            failure_prob = min(0.48, round(0.25 + (delta_30d * 0.05), 2))
-            failure_risk = "moderate"
-        elif (latest["reallocated_sectors"] or 0) > 0:
-            failure_prob = 0.15
-            failure_risk = "moderate"
-        else:
-            failure_prob = 0.01
-            failure_risk = "low"
-
-        # 30-day sparkline, one point per SPARKLINE_BUCKET_SECS: the chart is ~320 px wide, and older
-        # history has a row every 15 s (tens of thousands per disk)
-        history_rows = c.execute(
-            """SELECT MIN(ts) AS ts, ROUND(AVG(temp), 1) AS temp, MAX(reallocated_sectors) AS realloc,
-                      MAX(pending_sectors) AS pending, MAX(nvme_pct_used) AS wear
-               FROM smart_history WHERE dev = ? AND ts >= ?
-               GROUP BY ts / ? ORDER BY ts ASC""",
-            (dev, ts_30d, SPARKLINE_BUCKET_SECS),
-        ).fetchall()
-        sparkline_points = [
-            {
-                "ts": r["ts"],
-                "temp": r["temp"],
-                "realloc": r["realloc"] or 0,
-                "pending": r["pending"] or 0,
-                "wear": r["wear"] or 0,
-            }
-            for r in history_rows
-        ]
-
-        return {
-            "dev": dev,
-            "status": status,
-            "failure_probability": failure_prob,
-            "failure_risk": failure_risk,
-            "shedding_sectors": shedding,
-            "stuck_pending": stuck_pending,
-            "realloc_current": curr_realloc,
-            "realloc_7d_delta": delta_7d,
-            "realloc_30d_delta": delta_30d,
-            "nvme_pct_used": curr_nvme_wear,
-            "nvme_media_errors": curr_nvme_err,
-            "key_attributes": {
-                "05_reallocated_sectors": curr_realloc,
-                "c5_pending_sectors": latest["pending_sectors"] or 0,
-                "c6_offline_uncorrectable": latest["offline_uncorrectable"] or 0,
-                "c7_crc_errors": latest["crc_errors"] or 0,
-                "nvme_pct_used": curr_nvme_wear,
-                "power_on_hours": latest["power_on_hours"] or 0,
-            },
-            "predictive_velocity": {
-                "sample_points": len(x_vals),
-                "realloc_slope_per_1000h": realloc_slope_per_1000h,
-                "realloc_r2": realloc_r2,
-                "wear_slope_per_1000h": wear_slope_per_1000h,
-                "wear_r2": wear_r2,
-                "is_accelerating": is_accelerating,
-            },
-            "recommendation": rec_text,
-            "sparkline_points": sparkline_points,
-        }
-
     def _cached(c: sqlite3.Connection) -> dict:
-        # The full evaluation reads up to 30 days of rows; it only changes when a disk's
-        # counters or self-test result change, so it is reused until then (PERF-1).
         c.row_factory = sqlite3.Row
         head = c.execute(
             "SELECT ts, reallocated_sectors, pending_sectors, offline_uncorrectable, crc_errors, "
@@ -1159,7 +1193,7 @@ def query_smart_velocity(dev: str, conn: sqlite3.Connection | None = None) -> di
             (dev,),
         ).fetchone()
         if head is None:
-            return _eval_velocity(c)
+            return _eval_smart_velocity(c, dev, ts_7d, ts_30d, ts_48h)
         try:
             test = c.execute("SELECT MAX(ts) FROM smart_test_history WHERE dev = ?", (dev,)).fetchone()[0]
         except sqlite3.Error:
@@ -1173,8 +1207,8 @@ def query_smart_velocity(dev: str, conn: sqlite3.Connection | None = None) -> di
             and hit["counters"] == counters
             and (hit["ts"] == head["ts"] or now_ts - hit["at"] < VELOCITY_RECHECK_SECS)
         ):
-            return dict(hit["result"])  # shallow: callers only read the nested parts
-        result = _eval_velocity(c)
+            return dict(hit["result"])
+        result = _eval_smart_velocity(c, dev, ts_7d, ts_30d, ts_48h)
         _VELOCITY_CACHE[key] = {"counters": counters, "ts": head["ts"], "at": now_ts, "result": result}
         return dict(result)
 
@@ -1185,25 +1219,7 @@ def query_smart_velocity(dev: str, conn: sqlite3.Connection | None = None) -> di
             return _cached(new_conn)
     except Exception as db_e:
         logger.info("[Kiboto] DB Query SMART Velocity Error: %s", db_e)
-        return {
-            "dev": dev,
-            "status": "unknown",
-            "shedding_sectors": False,
-            "stuck_pending": False,
-            "realloc_current": 0,
-            "realloc_7d_delta": 0,
-            "realloc_30d_delta": 0,
-            "failure_probability": 0.0,
-            "failure_risk": "low",
-            "key_attributes": {
-                "reallocated_sectors": 0,
-                "pending_sectors": 0,
-                "uncorrectable_sectors": 0,
-                "crc_errors": 0,
-            },
-            "recommendation": "Unable to calculate velocity",
-            "sparkline_points": [],
-        }
+        return _empty_smart_velocity(dev, "unknown", "Unable to calculate velocity", include_predictive=False)
 
 
 def log_ups_event(

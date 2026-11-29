@@ -828,6 +828,132 @@ def _routed(name: str, principal: Any, args: dict[str, Any] | None = None) -> di
     return execute_nas_tool(name, args or {}, principal=principal, source="router")
 
 
+_LOCAL_RAG_KEYWORDS = (
+    "recipe",
+    "recipes",
+    "pasta",
+    "document",
+    "documents",
+    "manual",
+    "pdf",
+    "file",
+    "files",
+    "photo",
+    "photos",
+    "picture",
+    "pictures",
+    "my nas",
+    "on my nas",
+    "in my shares",
+    "watched folder",
+    "indexed",
+    "audit folder",
+    "folder context",
+    "folder summary",
+    "summarize folder",
+    "folder manifest",
+)
+
+
+def _run_affirmation_followup_tool(
+    *,
+    clean_msg: str,
+    clean_norm: str,
+    combined_prev: str,
+    history: Any,
+    principal: Any,
+    tool_results: list[dict[str, Any]],
+    tools_called: list[str],
+) -> None:
+    """Resolve short conversational affirmations ('yes', 'run it') against prior turn context."""
+    _, inferred_tool, inferred_args = ContextualQueryRewriter.resolve_followup(clean_msg, history)
+    if inferred_tool:
+        tool_results.append(execute_nas_tool(inferred_tool, inferred_args or {}, principal=principal))
+        tools_called.append(inferred_tool)
+        return
+
+    ctrl_match = re.search(
+        r"\b(restart|start|stop)\s+(?:the\s+)?(?:docker\s+)?(?:container\s+)?([a-z0-9_.-]+)\b",
+        combined_prev,
+    )
+    if ctrl_match and ctrl_match.group(2) not in ("container", "docker", "it", "that", "this", "them"):
+        tool_results.append(
+            execute_nas_tool(
+                "control_docker_container",
+                {"container": ctrl_match.group(2), "action": ctrl_match.group(1)},
+                principal=principal,
+            )
+        )
+        tools_called.append("control_docker_container")
+    elif any(w in combined_prev for w in ("docker", "dockers", "container", "containers")):
+        tool_results.append(_routed("list_docker_containers", principal))
+        tools_called.append("list_docker_containers")
+    elif any(w in combined_prev for w in ("fan", "fans", "cooling", "thermal", "quiet", "performance")):
+        fan_match = re.search(r"\b(auto|quiet|silent|eco|balanced|normal|performance|turbo|full)\b", combined_prev)
+        if fan_match and any(w in clean_norm for w in ("do that", "yes", "sure", "run it", "proceed", "go ahead")):
+            tool_results.append(
+                execute_nas_tool("set_fan_profile", {"profile": fan_match.group(1)}, principal=principal)
+            )
+            tools_called.append("set_fan_profile")
+        else:
+            tool_results.append(_routed("get_fan_and_thermal_status", principal))
+            tools_called.append("get_fan_and_thermal_status")
+    elif any(w in combined_prev for w in ("disk", "disks", "drive", "drives", "standby", "sleeping")):
+        tool_results.append(_routed("get_disks_and_standby_status", principal))
+        tools_called.append("get_disks_and_standby_status")
+    elif any(w in combined_prev for w in ("ai sync", "indexing", "sync shares", "learning")):
+        tool_results.append(execute_nas_tool("trigger_ai_sync", {"action": "start"}, principal=principal))
+        tools_called.append("trigger_ai_sync")
+
+
+def _maybe_run_local_rag_tool(
+    *,
+    clean_msg: str,
+    clean_norm: str,
+    msg_lower: str,
+    history: Any,
+    principal: Any,
+    tool_results: list[dict[str, Any]],
+    tools_called: list[str],
+    citations: list[dict[str, Any]],
+    photos: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Run local NAS RAG search when explicitly requested or for open unclaimed questions."""
+    folder_detected, _, detected_mode = _extract_folder_and_intent(clean_msg)
+    from backend.services.chat_nas_tools import FOCUS_PATH
+
+    focus = FOCUS_PATH.get()
+    if focus:
+        folder_detected = focus
+    open_question = (
+        not tools_called
+        and clean_norm not in _SMALLTALK
+        and len(clean_norm) >= 6
+        and not _is_self_identity_question(msg_lower)
+        and _extract_weather_location(clean_msg) is None
+    )
+    keyword_rag = folder_detected is not None or _mentions(msg_lower, _LOCAL_RAG_KEYWORDS)
+    if keyword_rag or open_question or bool(focus):
+        res_know = tool_search_nas_knowledge(
+            rewrite_followup_for_search(clean_msg, history),
+            principal=principal,
+            strict_relevance=False,
+            folder_path=folder_detected,
+            mode=detected_mode,
+        )
+        if (
+            res_know.get("citations_count", 0) > 0
+            or res_know.get("photos_count", 0) > 0
+            or res_know.get("folder_manifest")
+            or (keyword_rag and res_know.get("answer_summary"))
+        ):
+            tool_results.append(res_know)
+            tools_called.append("search_nas_knowledge")
+            citations = res_know.get("citations", [])
+            photos = res_know.get("photos", [])
+    return citations, photos
+
+
 def _turn_run_requested_tools(
     *,
     allow_nas_tools,
@@ -847,54 +973,16 @@ def _turn_run_requested_tools(
     network, maths, documents) before the model is asked."""
     # --- Step 1: Intelligent Tool Routing & Execution ---
     if allow_nas_tools:
-        # Context-aware follow-up resolution for affirmations (e.g. "Do that", "Yes", "Run it", "Restart it")
         if is_conversational_affirmation:
-            rewritten_q, inferred_tool, inferred_args = ContextualQueryRewriter.resolve_followup(clean_msg, history)
-            if inferred_tool:
-                res_inferred = execute_nas_tool(inferred_tool, inferred_args or {}, principal=principal)
-                tool_results.append(res_inferred)
-                tools_called.append(inferred_tool)
-            else:
-                ctrl_match = re.search(
-                    r"\b(restart|start|stop)\s+(?:the\s+)?(?:docker\s+)?(?:container\s+)?([a-z0-9_.-]+)\b",
-                    combined_prev,
-                )
-                if ctrl_match and ctrl_match.group(2) not in ("container", "docker", "it", "that", "this", "them"):
-                    act_verb = ctrl_match.group(1)
-                    c_name = ctrl_match.group(2)
-                    res_dctrl = execute_nas_tool(
-                        "control_docker_container", {"container": c_name, "action": act_verb}, principal=principal
-                    )
-                    tool_results.append(res_dctrl)
-                    tools_called.append("control_docker_container")
-                elif any(w in combined_prev for w in ("docker", "dockers", "container", "containers")):
-                    res_dlist = _routed("list_docker_containers", principal)
-                    tool_results.append(res_dlist)
-                    tools_called.append("list_docker_containers")
-                elif any(w in combined_prev for w in ("fan", "fans", "cooling", "thermal", "quiet", "performance")):
-                    fan_match = re.search(
-                        r"\b(auto|quiet|silent|eco|balanced|normal|performance|turbo|full)\b", combined_prev
-                    )
-                    if fan_match and any(
-                        w in clean_norm for w in ("do that", "yes", "sure", "run it", "proceed", "go ahead")
-                    ):
-                        res_fan_set = execute_nas_tool(
-                            "set_fan_profile", {"profile": fan_match.group(1)}, principal=principal
-                        )
-                        tool_results.append(res_fan_set)
-                        tools_called.append("set_fan_profile")
-                    else:
-                        res_fan = _routed("get_fan_and_thermal_status", principal)
-                        tool_results.append(res_fan)
-                        tools_called.append("get_fan_and_thermal_status")
-                elif any(w in combined_prev for w in ("disk", "disks", "drive", "drives", "standby", "sleeping")):
-                    res_disks = _routed("get_disks_and_standby_status", principal)
-                    tool_results.append(res_disks)
-                    tools_called.append("get_disks_and_standby_status")
-                elif any(w in combined_prev for w in ("ai sync", "indexing", "sync shares", "learning")):
-                    res_sync = execute_nas_tool("trigger_ai_sync", {"action": "start"}, principal=principal)
-                    tool_results.append(res_sync)
-                    tools_called.append("trigger_ai_sync")
+            _run_affirmation_followup_tool(
+                clean_msg=clean_msg,
+                clean_norm=clean_norm,
+                combined_prev=combined_prev,
+                history=history,
+                principal=principal,
+                tool_results=tool_results,
+                tools_called=tools_called,
+            )
 
         # 1a. Fan profile mutation check (e.g., "set fan profile to quiet", "switch fans to performance")
         fan_set_match = re.search(
@@ -985,70 +1073,17 @@ def _turn_run_requested_tools(
             tool_results.append(res_sync)
             tools_called.append("trigger_ai_sync")
 
-        # 1f. Explicit Local NAS RAG Knowledge / Files / Recipes / Photos / Folders search
-        folder_detected, remaining_q, detected_mode = _extract_folder_and_intent(clean_msg)
-        from backend.services.chat_nas_tools import FOCUS_PATH
-
-        focus = FOCUS_PATH.get()
-        if focus:
-            folder_detected = focus  # "Ask Kib about this": answer from that file
-        # A question no tool above claimed is a question about the files, whatever its language
-        open_question = (
-            not tools_called
-            and clean_norm not in _SMALLTALK
-            and len(clean_norm) >= 6
-            and not _is_self_identity_question(msg_lower)
-            and _extract_weather_location(clean_msg) is None
+        citations, photos = _maybe_run_local_rag_tool(
+            clean_msg=clean_msg,
+            clean_norm=clean_norm,
+            msg_lower=msg_lower,
+            history=history,
+            principal=principal,
+            tool_results=tool_results,
+            tools_called=tools_called,
+            citations=citations,
+            photos=photos,
         )
-        keyword_rag = folder_detected is not None or _mentions(
-            msg_lower,
-            (
-                "recipe",
-                "recipes",
-                "pasta",
-                "document",
-                "documents",
-                "manual",
-                "pdf",
-                "file",
-                "files",
-                "photo",
-                "photos",
-                "picture",
-                "pictures",
-                "my nas",
-                "on my nas",
-                "in my shares",
-                "watched folder",
-                "indexed",
-                "audit folder",
-                "folder context",
-                "folder summary",
-                "summarize folder",
-                "folder manifest",
-            ),
-        )
-        explicit_local_rag = keyword_rag or open_question or bool(focus)
-        if explicit_local_rag:
-            res_know = tool_search_nas_knowledge(
-                rewrite_followup_for_search(clean_msg, history),
-                principal=principal,
-                strict_relevance=False,
-                folder_path=folder_detected,
-                mode=detected_mode,
-            )
-            # An open question only counts as answered locally when files actually matched;
-            # otherwise the web (when allowed) or the model answers it
-            if (
-                res_know.get("citations_count", 0) > 0
-                or res_know.get("photos_count", 0) > 0
-                or res_know.get("folder_manifest")
-                or (keyword_rag and res_know.get("answer_summary"))
-            ):
-                tool_results.append(res_know)
-                tools_called.append("search_nas_knowledge")
-                citations = res_know.get("citations", [])
-                photos = res_know.get("photos", [])
     return citations, photos
 
 
@@ -2041,17 +2076,9 @@ def _run_agentic_chat_turn(
     """
     _WEB_ALLOWED.set(bool(allow_web_search))
     t0 = time.perf_counter()
-    (
-        cfg,
-        active_model,
-        llm_endpoint,
-        accel,
-        clean_msg,
-        msg_lower,
-        clean_norm,
-        is_conversational_affirmation,
-        combined_prev,
-    ) = _prepare_turn_context(message, history, model_override)
+    ctx = _prepare_turn_context(message, history, model_override)
+    cfg, active_model, llm_endpoint, accel = ctx[0], ctx[1], ctx[2], ctx[3]
+    clean_msg, msg_lower, clean_norm, is_conversational_affirmation, combined_prev = ctx[4:]
 
     tool_results: list[dict[str, Any]] = []
     tools_called: list[str] = []

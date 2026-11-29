@@ -299,11 +299,7 @@
   "backend.users_db": 6
  },
  "long_functions": {
-  "backend.db.query_smart_velocity": 284,
-  "backend.db.query_smart_velocity._eval_velocity": 216,
   "backend.hardware.chassis.ChassisEngine.get_chassis_status": 302,
-  "backend.services.ai_chat_agent._run_agentic_chat_turn": 155,
-  "backend.services.ai_chat_agent._turn_run_requested_tools": 222,
   "backend.services.app_catalog._deploy_steps": 380,
   "backend.services.chat_llm_runtime._try_local_llm_completion": 337,
   "backend.services.chat_synthesis._generate_local_code_response": 331,
@@ -313,13 +309,10 @@
   "backend.services.rag_engine_indexing.RagIndexingMixin._index_single_file": 606,
   "backend.services.rag_engine_indexing.RagIndexingMixin.index_directory": 450,
   "backend.services.rag_engine_indexing.RagIndexingMixin.index_directory._walk_dir": 162,
-  "backend.services.rag_engine_learning.RagLearningMixin.in_place_reembed_collection": 226,
   "backend.services.rag_engine_manifests.RagManifestMixin.aggregate_folder_context": 291,
   "backend.services.rag_engine_search.RagSearchMixin._search_documents_ro": 367,
   "backend.services.rag_engine_search.RagSearchMixin._search_photos_ro": 252,
-  "backend.services.rag_engine_search.RagSearchMixin.search": 312,
-  "backend.services.vm_qemu._start_qemu": 358,
-  "backend.services.vm_qemu._start_qemu._build_cmd": 208
+  "backend.services.rag_engine_search.RagSearchMixin.search": 312
  },
  "private_imports": {
   "backend.api.catalog": 1,

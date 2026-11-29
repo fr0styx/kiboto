@@ -165,6 +165,104 @@ def reclaim_space(conn: Any, db_path: str, disk_free=None) -> dict:
     return out
 
 
+def _reembed_init_staging(engine: Any, target_model: str, target_dim: int) -> int:
+    with engine._write_lock:
+        conn = engine._get_conn(readonly=False)
+        try:
+            conn.execute(rag_schema.REEMBED_STAGING)
+            conn.execute("DELETE FROM reembed_staging WHERE model != ? OR dim != ?", (target_model, target_dim))
+            conn.commit()
+            return int(conn.execute("SELECT COUNT(*) FROM document_chunks WHERE chunk_level != 'parent'").fetchone()[0])
+        finally:
+            conn.close()
+
+
+def _reembed_pending_ids(engine: Any, same_target: bool, target_model: str, target_dim: int) -> list[int]:
+    """Return ordered child chunk IDs not yet staged for the target embedding model."""
+    done_clause = "" if not same_target else "AND NOT (c.embedding_model = ? AND c.embedding_dim = ?)"
+    params: tuple = () if not same_target else (target_model, target_dim)
+    c = engine._get_conn(readonly=True)
+    try:
+        rows = c.execute(
+            f"""SELECT c.chunk_id FROM document_chunks c
+                LEFT JOIN reembed_staging s ON s.chunk_id = c.chunk_id
+                WHERE s.chunk_id IS NULL AND c.chunk_level != 'parent' {done_clause} ORDER BY c.chunk_id""",
+            params,
+        ).fetchall()
+        return [int(r[0]) for r in rows]
+    finally:
+        c.close()
+
+
+def _reembed_texts_for(engine: Any, ids: list[int]) -> list[tuple[int, str]]:
+    """Build (chunk_id, embedding_text) tuples for a batch of chunk IDs."""
+    c = engine._get_conn(readonly=True)
+    try:
+        marks = ",".join("?" * len(ids))
+        rows = c.execute(
+            f"""SELECT c.chunk_id, COALESCE(NULLIF(c.file_name, ''), f.file_name) AS file_name,
+                       c.heading_context, c.chunk_text, c.raw_chunk_text, f.doc_title, f.file_ext
+                FROM document_chunks c LEFT JOIN indexed_files f ON f.file_id = c.file_id
+                WHERE c.chunk_id IN ({marks})""",
+            ids,
+        ).fetchall()
+    finally:
+        c.close()
+    mk = chunk_embedding_text
+    return [(int(r["chunk_id"]), mk(r["doc_title"], r["file_name"] or "", dict(r), r["file_ext"] or "")) for r in rows]
+
+
+def _reembed_staged_count(engine: Any) -> int:
+    """Count child chunks already staged in reembed_staging."""
+    c = engine._get_conn(readonly=True)
+    try:
+        return int(
+            c.execute(
+                """SELECT COUNT(*) FROM reembed_staging s JOIN document_chunks c ON c.chunk_id = s.chunk_id
+                   WHERE c.chunk_level != 'parent'"""
+            ).fetchone()[0]
+        )
+    finally:
+        c.close()
+
+
+def _reembed_commit_staging(
+    engine: Any, target_model: str, target_dim: int, host: str | None, same_target: bool
+) -> None:
+    """Atomically promote staged embeddings into document_chunks, rebuild vec table, and update config."""
+    w = engine._get_conn(readonly=False)
+    try:
+        w.execute(
+            """UPDATE document_chunks SET embedding_f32 = s.embedding, embedding_model = s.model, embedding_dim = s.dim
+               FROM reembed_staging s WHERE document_chunks.chunk_id = s.chunk_id"""
+        )
+        w.execute(
+            "UPDATE document_chunks SET embedding_f32 = X'', embedding_model = ?, embedding_dim = 0 WHERE chunk_level = 'parent'",
+            (target_model,),
+        )
+        w.execute("UPDATE indexed_files SET embedding_model = ?", (target_model,))
+        if engine._has_sqlite_vec and engine._init_vec_table(w, target_dim, background=False):
+            table = _core().vec_table(target_dim)
+            w.execute(f"DROP TABLE IF EXISTS vec_chunks_{int(target_dim)}")
+            engine._vec_legacy = None
+            w.execute(f"DELETE FROM {table}")
+            w.execute(
+                f"""INSERT INTO {table}(chunk_id, embedding, file_id, visibility_tier)
+                    SELECT chunk_id, vec_quantize_int8(embedding_f32, 'unit'), file_id, visibility_tier
+                    FROM document_chunks WHERE embedding_model = ? AND embedding_dim = ?""",
+                (target_model, target_dim),
+            )
+        w.execute("DELETE FROM reembed_staging")
+        if not same_target:
+            _core().set_embed_text_version(w, _core().EMBED_TEXT_VERSION)
+        w.commit()
+    finally:
+        w.close()
+    engine.update_config({"embedding_model": target_model, "embedding_dim": target_dim, "embedding_host": host or ""})
+    engine._vec_table_dim = target_dim
+    engine._vec_table_active = bool(engine._has_sqlite_vec)
+
+
 class RagLearningMixin:
     """Standby-safe learning, the deferred queue, sync control and re-embedding for RagSearchEngine (split out of rag_engine.py, ARCH-1)."""
 
@@ -206,65 +304,18 @@ class RagLearningMixin:
         current = (cfg.get("embedding_model"), int(cfg.get("embedding_dim") or 0), (cfg.get("embedding_host") or None))
         same_target = current == (target_model, int(target_dim), host) and not all_chunks
 
-        with self._write_lock:
-            conn = self._get_conn(readonly=False)
-            try:
-                conn.execute(rag_schema.REEMBED_STAGING)
-                # staged vectors for another target are useless now
-                conn.execute("DELETE FROM reembed_staging WHERE model != ? OR dim != ?", (target_model, target_dim))
-                conn.commit()
-                total = conn.execute("SELECT COUNT(*) FROM document_chunks WHERE chunk_level != 'parent'").fetchone()[0]
-            finally:
-                conn.close()
+        total = _reembed_init_staging(self, target_model, target_dim)
         if total == 0:
             return {"status": "ok", "total": 0, "completed": 0, "message": "No chunks to re-embed"}
 
         def pending_ids() -> list[int]:
-            # same model as now: only chunks that lack it; a new model: every chunk
-            done_clause = "" if not same_target else "AND NOT (c.embedding_model = ? AND c.embedding_dim = ?)"
-            params: tuple = () if not same_target else (target_model, target_dim)
-            c = self._get_conn(readonly=True)
-            try:
-                rows = c.execute(
-                    f"""SELECT c.chunk_id FROM document_chunks c
-                        LEFT JOIN reembed_staging s ON s.chunk_id = c.chunk_id
-                        WHERE s.chunk_id IS NULL AND c.chunk_level != 'parent' {done_clause} ORDER BY c.chunk_id""",
-                    params,
-                ).fetchall()
-                return [int(r[0]) for r in rows]
-            finally:
-                c.close()
+            return _reembed_pending_ids(self, same_target, target_model, target_dim)
 
         def texts_for(ids: list[int]) -> list[tuple[int, str]]:
-            c = self._get_conn(readonly=True)
-            try:
-                marks = ",".join("?" * len(ids))
-                rows = c.execute(
-                    f"""SELECT c.chunk_id, COALESCE(NULLIF(c.file_name, ''), f.file_name) AS file_name,
-                               c.heading_context, c.chunk_text, c.raw_chunk_text, f.doc_title, f.file_ext
-                        FROM document_chunks c LEFT JOIN indexed_files f ON f.file_id = c.file_id
-                        WHERE c.chunk_id IN ({marks})""",
-                    ids,
-                ).fetchall()
-            finally:
-                c.close()
-            mk = chunk_embedding_text
-            return [
-                (int(r["chunk_id"]), mk(r["doc_title"], r["file_name"] or "", dict(r), r["file_ext"] or ""))
-                for r in rows
-            ]
+            return _reembed_texts_for(self, ids)
 
         def staged_count() -> int:
-            c = self._get_conn(readonly=True)
-            try:
-                return int(
-                    c.execute(
-                        """SELECT COUNT(*) FROM reembed_staging s JOIN document_chunks c ON c.chunk_id = s.chunk_id
-                           WHERE c.chunk_level != 'parent'"""
-                    ).fetchone()[0]
-                )
-            finally:
-                c.close()
+            return _reembed_staged_count(self)
 
         start_time = time.time()
         session_done = 0
@@ -352,39 +403,7 @@ class RagLearningMixin:
                 msg = self._reembed_why or f"Paused: '{target_model}' stopped answering. Start it again to continue."
                 report("paused", message=msg)
                 return {"status": "paused", "total": total, "completed": staged_count(), "message": msg}
-            w = self._get_conn(readonly=False)
-            try:
-                w.execute(
-                    """UPDATE document_chunks SET embedding_f32 = s.embedding, embedding_model = s.model, embedding_dim = s.dim
-                       FROM reembed_staging s WHERE document_chunks.chunk_id = s.chunk_id"""
-                )
-                w.execute(
-                    "UPDATE document_chunks SET embedding_f32 = X'', embedding_model = ?, embedding_dim = 0 WHERE chunk_level = 'parent'",
-                    (target_model,),
-                )
-                w.execute("UPDATE indexed_files SET embedding_model = ?", (target_model,))
-                if self._has_sqlite_vec and self._init_vec_table(w, target_dim, background=False):
-                    table = _core().vec_table(target_dim)
-                    w.execute(f"DROP TABLE IF EXISTS vec_chunks_{int(target_dim)}")  # filled anew below
-                    self._vec_legacy = None
-                    w.execute(f"DELETE FROM {table}")
-                    w.execute(
-                        f"""INSERT INTO {table}(chunk_id, embedding, file_id, visibility_tier)
-                            SELECT chunk_id, vec_quantize_int8(embedding_f32, 'unit'), file_id, visibility_tier
-                            FROM document_chunks WHERE embedding_model = ? AND embedding_dim = ?""",
-                        (target_model, target_dim),
-                    )
-                w.execute("DELETE FROM reembed_staging")
-                if not same_target:  # every chunk was embedded now, as chunks are embedded today
-                    _core().set_embed_text_version(w, _core().EMBED_TEXT_VERSION)
-                w.commit()
-            finally:
-                w.close()
-            self.update_config(
-                {"embedding_model": target_model, "embedding_dim": target_dim, "embedding_host": host or ""}
-            )
-            self._vec_table_dim = target_dim
-            self._vec_table_active = bool(self._has_sqlite_vec)
+            _reembed_commit_staging(self, target_model, target_dim, host, same_target)
 
         res_complete = {
             "status": "ok",

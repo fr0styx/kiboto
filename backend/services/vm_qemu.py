@@ -423,6 +423,245 @@ def extra_disk_path(vm_dir: str, sdisk: dict[str, Any], idx: int) -> str:
     return os.path.join(vm_dir, f"{name}.qcow2")
 
 
+def _append_qemu_uefi_and_boot_disks(
+    c: list[str], vm_id: str, vm_dir: str, target_vm: dict[str, Any], disk_path: str
+) -> None:
+    """Append UEFI OVMF firmware, primary disk, and ISO boot arguments."""
+    if target_vm.get("firmware", "seabios") == "uefi":
+        code_path, vars_path = vm_host._find_ovmf_firmware()
+        if code_path:
+            if vars_path:
+                vm_vars = os.path.join(vm_dir, "OVMF_VARS.fd")
+                if not os.path.exists(vm_vars):
+                    try:
+                        shutil.copyfile(vars_path, vm_vars)
+                    except Exception as e:
+                        logger.warning(f"[VM-{vm_id}] Could not copy OVMF_VARS template: {e}")
+                if os.path.exists(vm_vars):
+                    c.extend(
+                        [
+                            "-drive",
+                            f"if=pflash,format=raw,readonly=on,file={code_path}",
+                            "-drive",
+                            f"if=pflash,format=raw,file={vm_vars}",
+                        ]
+                    )
+                else:
+                    c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
+            else:
+                c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
+
+    disk_bus = target_vm.get("disk_bus", "virtio")
+    disk_fmt = target_vm.get("disk_format") or ("raw" if disk_path.endswith((".raw", ".img")) else "qcow2")
+    if os.path.exists(disk_path):
+        c.extend(["-drive", f"file={disk_path},if={disk_bus},format={disk_fmt},id=drive0"])
+
+    iso_path = (
+        vm_store._confined(target_vm.get("iso_path"), vm_store._vm_iso_roots(), "file")
+        if target_vm.get("iso_path")
+        else None
+    )
+    if target_vm.get("iso_path") and not iso_path:
+        logger.warning(f"[VM-{vm_id}] ISO path is outside the ISO/storage folders; not attaching it.")
+    boot_order = target_vm.get("boot_order", "iso" if iso_path else "disk")
+    if iso_path and os.path.exists(iso_path):
+        c.extend(["-cdrom", iso_path, "-boot", "order=cd,menu=on" if boot_order == "disk" else "order=dc,menu=on"])
+    else:
+        c.extend(["-boot", "order=c"])
+
+
+def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: str, target_vm: dict[str, Any]) -> None:
+    """Append 9p host shares, vTPM, secondary disks, USB, and PCI passthrough arguments."""
+    for idx_s, share in enumerate(target_vm.get("host_shares", [])):
+        hp = share.get("host_path")
+        raw_tag = str(share.get("mount_tag") or f"share{idx_s}")
+        tag = re.sub(r"[^a-zA-Z0-9_-]", "_", raw_tag)
+        ro_flag = "readonly=on" if share_is_read_only(share) else "readonly=off"
+        if hp and os.path.exists(hp):
+            if "," in hp or "\n" in hp or "\r" in hp:
+                logger.warning(f"[VMs] Host share path contains prohibited characters: {hp}")
+                continue
+            safe_hp = vm_store._confined(hp, vm_store._vm_share_roots(), "dir")
+            if not safe_hp:
+                logger.warning(f"[VMs] Host share path '{hp}' is outside permitted storage roots; omitting.")
+                continue
+            c.extend(
+                [
+                    "-fsdev",
+                    f"local,id=fsdev{idx_s},path={safe_hp},security_model=none,{ro_flag}",
+                    "-device",
+                    f"virtio-9p-pci,fsdev=fsdev{idx_s},mount_tag={tag}",
+                ]
+            )
+
+    if target_vm.get("tpm_enabled"):
+        c.extend(_prepare_vtpm(vm_id, vm_dir))
+
+    for idx_d, sdisk in enumerate(target_vm.get("secondary_disks", [])):
+        sd_path = sdisk.get("path")
+        if not sd_path:
+            sd_path = extra_disk_path(vm_dir, sdisk, idx_d)
+            sdisk["path"] = sd_path
+        if not vm_store._confined(sd_path, vm_store._vm_disk_roots(), "file"):
+            logger.warning(f"[VM-{vm_id}] Secondary disk {idx_d + 1} is outside the VM/storage folders; skipping.")
+            continue
+        if not os.path.exists(sd_path):
+            try:
+                qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
+                subprocess.run(
+                    [qemu_img, "create", "-f", "qcow2", sd_path, f"{sdisk.get('size_gb', 20)}G"],
+                    check=True,
+                    timeout=120,
+                )
+            except Exception:
+                ignored("backend.api.vms._start_qemu._build_cmd")
+        safe_sd = vm_store._confined(sd_path, vm_store._vm_disk_roots(), "file")
+        sbus = str(sdisk.get("bus", "virtio"))
+        sfmt = str(sdisk.get("format") or ("raw" if str(sd_path).endswith((".raw", ".img")) else "qcow2"))
+        if not safe_sd or sbus not in vm_store._DISK_BUSES or sfmt not in vm_store._DISK_FORMATS:
+            logger.warning(f"[VM-{vm_id}] Secondary disk {idx_d + 1} has unsafe settings; not attaching it.")
+            continue
+        if os.path.exists(safe_sd):
+            c.extend(["-drive", f"file={safe_sd},if={sbus},format={sfmt},id=sdisk{idx_d}"])
+
+    usb_devices = target_vm.get("usb_passthrough", [])
+    if usb_devices:
+        if not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
+            with contextlib.suppress(OSError):
+                os.makedirs("/dev/bus", exist_ok=True)
+                os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
+        c.extend(["-device", "qemu-xhci,id=xhci"])
+        for idx_u, udev in enumerate(usb_devices):
+            raw_vid = str(udev.get("vendor_id", "")).strip().lower().replace("0x", "")
+            raw_pid = str(udev.get("product_id", "")).strip().lower().replace("0x", "")
+            if (
+                raw_vid
+                and raw_pid
+                and re.match(r"^[0-9a-fA-F]{1,4}$", raw_vid)
+                and re.match(r"^[0-9a-fA-F]{1,4}$", raw_pid)
+            ):
+                c.extend(["-device", f"usb-host,vendorid=0x{raw_vid},productid=0x{raw_pid},id=usb_pass_{idx_u}"])
+
+    for idx_p, pdev in enumerate(vm_host._sanitize_pci_list(target_vm.get("pci_passthrough"))):
+        c.extend(["-device", f"vfio-pci,host={pdev['slot']},id=vfio_pass_{idx_p}"])
+
+
+def _build_qemu_cmd(
+    *,
+    qemu_bin: str,
+    vm_id: str,
+    vm_dir: str,
+    target_vm: dict[str, Any],
+    ram_mb: int,
+    has_kvm: bool,
+    disk_path: str,
+    vnc_display: int,
+    sock_path: str,
+    qmp_path: str,
+    qga_path: str,
+    use_bridge: bool,
+    bridge_name: str,
+    bridge_helper: str,
+    tap: str,
+    mac: str,
+    force_slirp: bool = False,
+) -> list[str]:
+    """Assemble the full QEMU argv list for a VM launch."""
+    vcpus_val = target_vm.get("vcpus", 2)
+    sockets, cores, threads = target_vm.get("sockets"), target_vm.get("cores"), target_vm.get("threads")
+    if sockets and cores:
+        smp_parts = [f"{vcpus_val}", f"sockets={sockets}", f"cores={cores}"]
+        if threads:
+            smp_parts.append(f"threads={threads}")
+        smp_str = ",".join(smp_parts)
+    else:
+        smp_str = str(vcpus_val)
+
+    c = [qemu_bin, "-name", target_vm["name"], "-m", str(ram_mb), "-smp", smp_str]
+    c.extend(_machine_args(target_vm) + _driver_disc_args(vm_id, target_vm))
+    c.extend(["-enable-kvm", "-cpu", "host"] if has_kvm else ["-accel", "tcg", "-cpu", "qemu64"])
+    _append_qemu_uefi_and_boot_disks(c, vm_id, vm_dir, target_vm, disk_path)
+
+    video_adapter = target_vm.get("video_adapter") or target_vm.get("display_adapter") or "virtio-gpu"
+    vga_map = {"none": "none", "qxl": "qxl", "vga": "std"}
+    c.extend(["-vga", vga_map.get(video_adapter, "virtio")])
+
+    c.extend(["-vnc", f"127.0.0.1:{vnc_display}", "-display", "none"])
+    c.extend(["-chardev", f"socket,id=serial0,path={sock_path},server=on,wait=off", "-serial", "chardev:serial0"])
+    c.extend(["-chardev", f"socket,id=qmp0,path={qmp_path},server=on,wait=off", "-mon", "chardev=qmp0,mode=control"])
+    c.extend(
+        [
+            "-chardev",
+            f"socket,id=qga0,path={qga_path},server=on,wait=off",
+            "-device",
+            "virtio-serial-pci,id=qga-serial",
+            "-device",
+            "virtserialport,bus=qga-serial.0,chardev=qga0,name=org.qemu.guest_agent.0",
+        ]
+    )
+
+    if use_bridge and not force_slirp:
+        target_vm["network_mode"] = "bridge"
+        target_vm["network_note"] = f"Bridged to {bridge_name}"
+        netdev = (
+            f"tap,id=net0,ifname={tap},script=no,downscript=no"
+            if tap
+            else f"bridge,id=net0,br={bridge_name},helper={bridge_helper}"
+        )
+        c.extend(["-netdev", netdev, "-device", f"virtio-net-pci,netdev=net0,mac={mac}"])
+    else:
+        target_vm["network_mode"] = "slirp"
+        target_vm["network_note"] = "Private network: the machine reaches out, nothing reaches it"
+        c.extend(["-netdev", "user,id=net0", "-device", f"virtio-net-pci,netdev=net0,mac={mac}"])
+
+    _append_qemu_shares_disks_and_passthrough(c, vm_id, vm_dir, target_vm)
+
+    affinity = target_vm.get("cpu_affinity")
+    if affinity and isinstance(affinity, list):
+        aff_str = ",".join(str(int(x)) for x in affinity)
+        taskset_bin = shutil.which("taskset") or "/usr/bin/taskset"
+        if os.path.exists(taskset_bin):
+            c = [taskset_bin, "-c", aff_str] + c
+    return c
+
+
+def _record_qemu_start_error(
+    vm_id: str, target_vm: dict[str, Any], err_log_path: str, err_msg: str, prefix: str = ""
+) -> tuple[bool, str]:
+    logger.error("[VM-%s] %s", vm_id, err_msg)
+    with open(err_log_path, "w", encoding="utf-8") as f:
+        f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {prefix}{err_msg}\n")
+    target_vm["last_error"] = err_msg
+    vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
+    return False, err_msg
+
+
+def _prepare_qemu_primary_disk(
+    vm_id: str, vm_dir: str, target_vm: dict[str, Any], err_log_path: str
+) -> tuple[str, str | None]:
+    """Validate and lazily create the primary VM disk, returning (disk_path, error_or_None)."""
+    disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
+    target_vm["disk_path"] = disk_path
+    disk_problem = vm_store._primary_disk_problem(target_vm, disk_path)
+    if disk_problem:
+        logger.error("[VM-%s] %s", vm_id, disk_problem)
+        target_vm["last_error"] = disk_problem
+        vm_store._LAST_QEMU_ERRORS[vm_id] = disk_problem
+        return disk_path, disk_problem
+    if not os.path.exists(disk_path):
+        try:
+            vm_store.make_primary_disk(target_vm, disk_path, shutil.which("qemu-img") or "/usr/bin/qemu-img")
+        except Exception as e:
+            err_msg = f"Failed to initialize primary disk: {e}"
+            logger.error("[VM-%s] %s", vm_id, err_msg)
+            with open(err_log_path, "w", encoding="utf-8") as f:
+                f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {err_msg}\n")
+            target_vm["last_error"] = err_msg
+            vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
+            return disk_path, err_msg
+    return disk_path, None
+
+
 def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
     vm_id = target_vm["id"]
     if _is_qemu_process_alive(vm_id):
@@ -458,33 +697,11 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
             if vm_host._image_variant() == "core"
             else "qemu-system-x86_64 binary not found on host. Ensure qemu-system-x86 is installed."
         )
-        logger.error("[VM-%s] %s", vm_id, err_msg)
-        with open(err_log_path, "w", encoding="utf-8") as f:
-            f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {err_msg}\n")
-        target_vm["last_error"] = err_msg
-        vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
-        return False, err_msg
+        return _record_qemu_start_error(vm_id, target_vm, err_log_path, err_msg)
 
-    disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
-    target_vm["disk_path"] = disk_path
-    disk_problem = vm_store._primary_disk_problem(target_vm, disk_path)
-    if disk_problem:
-        logger.error("[VM-%s] %s", vm_id, disk_problem)
-        target_vm["last_error"] = disk_problem
-        vm_store._LAST_QEMU_ERRORS[vm_id] = disk_problem
-        return False, disk_problem
-
-    if not os.path.exists(disk_path):
-        try:  # empty, or a copy of the machine's ready-made disk (VMs decision 5)
-            vm_store.make_primary_disk(target_vm, disk_path, shutil.which("qemu-img") or "/usr/bin/qemu-img")
-        except Exception as e:
-            err_msg = f"Failed to initialize primary disk: {e}"
-            logger.error("[VM-%s] %s", vm_id, err_msg)
-            with open(err_log_path, "w", encoding="utf-8") as f:
-                f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {err_msg}\n")
-            target_vm["last_error"] = err_msg
-            vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
-            return False, err_msg
+    disk_path, disk_err = _prepare_qemu_primary_disk(vm_id, vm_dir, target_vm, err_log_path)
+    if disk_err:
+        return False, disk_err
 
     has_kvm = vm_host._can_use_kvm()
     target_vm["kvm_accelerated"] = has_kvm
@@ -517,213 +734,25 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
     mac = target_vm.get("mac") or "52:54:00:12:34:56"
 
     def _build_cmd(force_slirp: bool = False) -> list[str]:
-        vcpus_val = target_vm.get("vcpus", 2)
-        sockets = target_vm.get("sockets")
-        cores = target_vm.get("cores")
-        threads = target_vm.get("threads")
-        if sockets and cores:
-            smp_parts = [f"{vcpus_val}", f"sockets={sockets}", f"cores={cores}"]
-            if threads:
-                smp_parts.append(f"threads={threads}")
-            smp_str = ",".join(smp_parts)
-        else:
-            smp_str = str(vcpus_val)
-
-        c = [qemu_bin, "-name", target_vm["name"], "-m", str(ram_mb), "-smp", smp_str]
-        c.extend(_machine_args(target_vm) + _driver_disc_args(vm_id, target_vm))
-        if has_kvm:
-            c.extend(["-enable-kvm", "-cpu", "host"])
-        else:
-            c.extend(["-accel", "tcg", "-cpu", "qemu64"])
-
-        firmware = target_vm.get("firmware", "seabios")
-        if firmware == "uefi":
-            code_path, vars_path = vm_host._find_ovmf_firmware()
-            if code_path:
-                if vars_path:
-                    vm_vars = os.path.join(vm_dir, "OVMF_VARS.fd")
-                    if not os.path.exists(vm_vars):
-                        try:
-                            shutil.copyfile(vars_path, vm_vars)
-                        except Exception as e:
-                            logger.warning(f"[VM-{vm_id}] Could not copy OVMF_VARS template: {e}")
-                    if os.path.exists(vm_vars):
-                        c.extend(
-                            [
-                                "-drive",
-                                f"if=pflash,format=raw,readonly=on,file={code_path}",
-                                "-drive",
-                                f"if=pflash,format=raw,file={vm_vars}",
-                            ]
-                        )
-                    else:
-                        c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
-                else:
-                    c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
-
-        disk_bus = target_vm.get("disk_bus", "virtio")
-        disk_fmt = target_vm.get("disk_format") or ("raw" if disk_path.endswith((".raw", ".img")) else "qcow2")
-        if os.path.exists(disk_path):
-            c.extend(["-drive", f"file={disk_path},if={disk_bus},format={disk_fmt},id=drive0"])
-
-        iso_path = (
-            vm_store._confined(target_vm.get("iso_path"), vm_store._vm_iso_roots(), "file")
-            if target_vm.get("iso_path")
-            else None
+        return _build_qemu_cmd(
+            qemu_bin=qemu_bin,
+            vm_id=vm_id,
+            vm_dir=vm_dir,
+            target_vm=target_vm,
+            ram_mb=ram_mb,
+            has_kvm=has_kvm,
+            disk_path=disk_path,
+            vnc_display=vnc_display,
+            sock_path=sock_path,
+            qmp_path=qmp_path,
+            qga_path=qga_path,
+            use_bridge=use_bridge,
+            bridge_name=bridge_name,
+            bridge_helper=bridge_helper,
+            tap=tap,
+            mac=mac,
+            force_slirp=force_slirp,
         )
-        if target_vm.get("iso_path") and not iso_path:
-            logger.warning(f"[VM-{vm_id}] ISO path is outside the ISO/storage folders; not attaching it.")
-        boot_order = target_vm.get("boot_order", "iso" if iso_path else "disk")
-        if iso_path and os.path.exists(iso_path):
-            if boot_order == "disk":
-                c.extend(["-cdrom", iso_path, "-boot", "order=cd,menu=on"])
-            else:
-                c.extend(["-cdrom", iso_path, "-boot", "order=dc,menu=on"])
-        else:
-            c.extend(["-boot", "order=c"])
-
-        # Video adapter & graphical display
-        video_adapter = target_vm.get("video_adapter") or target_vm.get("display_adapter") or "virtio-gpu"
-        if video_adapter == "none":
-            c.extend(["-vga", "none"])
-        elif video_adapter == "qxl":
-            c.extend(["-vga", "qxl"])
-        elif video_adapter == "vga":
-            c.extend(["-vga", "std"])
-        else:
-            c.extend(["-vga", "virtio"])
-
-        # Display and Console sockets
-        c.extend(["-vnc", f"127.0.0.1:{vnc_display}", "-display", "none"])
-        c.extend(["-chardev", f"socket,id=serial0,path={sock_path},server=on,wait=off", "-serial", "chardev:serial0"])
-        c.extend(
-            ["-chardev", f"socket,id=qmp0,path={qmp_path},server=on,wait=off", "-mon", "chardev=qmp0,mode=control"]
-        )
-        # QEMU Guest Agent channel: lets qemu-guest-agent in the VM report its IPs.
-        c.extend(
-            [
-                "-chardev",
-                f"socket,id=qga0,path={qga_path},server=on,wait=off",
-                "-device",
-                "virtio-serial-pci,id=qga-serial",
-                "-device",
-                "virtserialport,bus=qga-serial.0,chardev=qga0,name=org.qemu.guest_agent.0",
-            ]
-        )
-
-        # Network interface configuration
-        if use_bridge and not force_slirp:
-            target_vm["network_mode"] = "bridge"
-            target_vm["network_note"] = f"Bridged to {bridge_name}"
-            netdev = (
-                f"tap,id=net0,ifname={tap},script=no,downscript=no"
-                if tap
-                else f"bridge,id=net0,br={bridge_name},helper={bridge_helper}"
-            )
-            c.extend(["-netdev", netdev, "-device", f"virtio-net-pci,netdev=net0,mac={mac}"])
-        else:
-            target_vm["network_mode"] = "slirp"
-            target_vm["network_note"] = "Private network: the machine reaches out, nothing reaches it"
-            c.extend(
-                [
-                    "-netdev",
-                    "user,id=net0",
-                    "-device",
-                    f"virtio-net-pci,netdev=net0,mac={mac}",
-                ]
-            )
-
-        for idx_s, share in enumerate(target_vm.get("host_shares", [])):
-            hp = share.get("host_path")
-            raw_tag = str(share.get("mount_tag") or f"share{idx_s}")
-            tag = re.sub(r"[^a-zA-Z0-9_-]", "_", raw_tag)
-            ro_flag = "readonly=on" if share_is_read_only(share) else "readonly=off"
-            if hp and os.path.exists(hp):
-                if "," in hp or "\n" in hp or "\r" in hp:
-                    logger.warning(f"[VMs] Host share path contains prohibited characters: {hp}")
-                    continue
-                # Confinement: storage folders only, never the app's data folder (SEC-07)
-                safe_hp = vm_store._confined(hp, vm_store._vm_share_roots(), "dir")
-                if not safe_hp:
-                    logger.warning(f"[VMs] Host share path '{hp}' is outside permitted storage roots; omitting.")
-                    continue
-                c.extend(
-                    [
-                        "-fsdev",
-                        f"local,id=fsdev{idx_s},path={safe_hp},security_model=none,{ro_flag}",
-                        "-device",
-                        f"virtio-9p-pci,fsdev=fsdev{idx_s},mount_tag={tag}",
-                    ]
-                )
-
-        # Virtual TPM 2.0 (swtpm daemon socket) for Windows 11 and BitLocker readiness
-        if target_vm.get("tpm_enabled"):
-            c.extend(_prepare_vtpm(vm_id, vm_dir))
-
-        for idx_d, sdisk in enumerate(target_vm.get("secondary_disks", [])):
-            sd_path = sdisk.get("path")
-            if not sd_path:
-                sd_path = extra_disk_path(vm_dir, sdisk, idx_d)
-                sdisk["path"] = sd_path
-            if not vm_store._confined(sd_path, vm_store._vm_disk_roots(), "file"):
-                logger.warning(f"[VM-{vm_id}] Secondary disk {idx_d + 1} is outside the VM/storage folders; skipping.")
-                continue
-            if not os.path.exists(sd_path):
-                try:
-                    qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
-                    subprocess.run(
-                        [qemu_img, "create", "-f", "qcow2", sd_path, f"{sdisk.get('size_gb', 20)}G"],
-                        check=True,
-                        timeout=120,
-                    )
-                except Exception:
-                    ignored("backend.api.vms._start_qemu._build_cmd")
-            safe_sd = vm_store._confined(sd_path, vm_store._vm_disk_roots(), "file")
-            sbus = str(sdisk.get("bus", "virtio"))
-            sfmt = str(sdisk.get("format") or ("raw" if str(sd_path).endswith((".raw", ".img")) else "qcow2"))
-            if not safe_sd or sbus not in vm_store._DISK_BUSES or sfmt not in vm_store._DISK_FORMATS:
-                logger.warning(f"[VM-{vm_id}] Secondary disk {idx_d + 1} has unsafe settings; not attaching it.")
-                continue
-            sd_path = safe_sd
-            if os.path.exists(sd_path):
-                c.extend(["-drive", f"file={sd_path},if={sbus},format={sfmt},id=sdisk{idx_d}"])
-
-        # Host USB Passthrough Devices
-        usb_devices = target_vm.get("usb_passthrough", [])
-        if usb_devices:
-            if not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
-                with contextlib.suppress(OSError):
-                    os.makedirs("/dev/bus", exist_ok=True)
-                    os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
-            c.extend(["-device", "qemu-xhci,id=xhci"])
-            for idx_u, udev in enumerate(usb_devices):
-                raw_vid = str(udev.get("vendor_id", "")).strip().lower().replace("0x", "")
-                raw_pid = str(udev.get("product_id", "")).strip().lower().replace("0x", "")
-                if (
-                    raw_vid
-                    and raw_pid
-                    and re.match(r"^[0-9a-fA-F]{1,4}$", raw_vid)
-                    and re.match(r"^[0-9a-fA-F]{1,4}$", raw_pid)
-                ):
-                    c.extend(
-                        [
-                            "-device",
-                            f"usb-host,vendorid=0x{raw_vid},productid=0x{raw_pid},id=usb_pass_{idx_u}",
-                        ]
-                    )
-
-        # Host PCI / GPU Passthrough (VFIO-PCI); readiness is checked before launch.
-        for idx_p, pdev in enumerate(vm_host._sanitize_pci_list(target_vm.get("pci_passthrough"))):
-            c.extend(["-device", f"vfio-pci,host={pdev['slot']},id=vfio_pass_{idx_p}"])
-
-        affinity = target_vm.get("cpu_affinity")
-        if affinity and isinstance(affinity, list) and len(affinity) > 0:
-            aff_str = ",".join(str(int(x)) for x in affinity)
-            taskset_bin = shutil.which("taskset") or "/usr/bin/taskset"
-            if os.path.exists(taskset_bin):
-                c = [taskset_bin, "-c", aff_str] + c
-
-        return c
 
     cmd = _build_cmd(force_slirp=False)
     try:
@@ -746,12 +775,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
                     err_msg = err2.decode("utf-8", errors="replace").strip() if err2 else err_msg
 
             if proc.poll() is not None:
-                logger.error("QEMU failed to start for VM '%s': %s", target_vm["name"], err_msg)
-                with open(err_log_path, "w", encoding="utf-8") as f:
-                    f.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] QEMU start failure:\n{err_msg}\n")
-                target_vm["last_error"] = err_msg
-                vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
-                return False, err_msg
+                return _record_qemu_start_error(vm_id, target_vm, err_log_path, err_msg, prefix="QEMU start failure:\n")
 
         vm_store._RUNNING_QEMU_PROCS[vm_id] = {
             "proc": proc,
