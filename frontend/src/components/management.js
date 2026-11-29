@@ -1787,6 +1787,13 @@ export function initManagement() {
       openDiskIoDialog();
     });
   }
+  const blockTopoBtn = document.getElementById('btn-block-topology');
+  if (blockTopoBtn) {
+    blockTopoBtn.addEventListener('click', async () => {
+      const { openBlockTopologyDialog } = await import('./block-topology-dialog.js');
+      openBlockTopologyDialog();
+    });
+  }
 
   // Replication refresh and create pipeline buttons
   const refreshReplBtn = document.getElementById('btn-refresh-replication');

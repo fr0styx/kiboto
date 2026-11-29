@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Disk partition & block topology UI**: Added an on-demand **Partitions** dialog in Storage displaying disks, partitions, filesystems, UUIDs, and mountpoints without waking sleeping drives.
 - **Disk partition & block topology API**: Added `GET /api/storage/disks/topology` returning the full block device, partition, filesystem, UUID, and mountpoint tree via `lsblk` without waking sleeping drives.
 - **OpenZFS per-vdev live I/O UI**: Added an on-demand **ZFS I/O** dialog on unlocked OpenZFS pool cards showing live per-vdev and per-drive IOPS/bandwidth with optional 3-second auto-refresh.
 - **OpenZFS per-vdev live I/O API**: Added `GET /api/storage/pools/{pool_id}/zfs-iostat` sampling 1-second per-vdev and per-drive read/write IOPS and bandwidth alongside cumulative boot averages.
