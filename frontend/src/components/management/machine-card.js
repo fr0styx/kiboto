@@ -111,6 +111,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('pp.card_hint', 'Tune CPU frequency scaling between quiet power saving and peak performance.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-power-btn">${escapeHtml(t('pp.btn_label', 'Power mode'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('kd.card_hint', 'Check BIOS/UEFI firmware info and kernel hardware errors since boot.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-kernel-btn">${escapeHtml(t('kd.btn_label', 'Kernel log'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hwi.card_hint', 'Inspect attached PCIe cards, kernel drivers, IOMMU groups, and USB devices.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hwi-btn">${escapeHtml(t('hwi.btn_label', 'Hardware'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('rp.card_hint', 'Inspect kernel RAM cache, swap/ZRAM, and CPU/memory/I/O stall pressure.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-pressure-btn">${escapeHtml(t('rp.btn_label', 'Memory & PSI'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -145,6 +146,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
     await renderMachineCard(mount);
   };
   $('machine-clock-toggle').addEventListener('click', () => send({ clock_automatic: !st.clock.automatic }));
+  $('machine-pressure-btn')?.addEventListener('click', async () => {
+    const { openPressureDialog } = await import('./pressure-dialog.js');
+    openPressureDialog();
+  });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
     openHardwareInventoryDialog();
