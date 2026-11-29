@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **ACPI wakeup & sleep modes UI:** Added a lazy-loaded ACPI wakeup sources and suspend mode auditor dialog on the This machine card.
 - **ACPI wakeup & sleep states API:** Added read-only `GET /api/system/machine/acpi-wakeup` inspecting supported suspend modes and armed PCIe/USB wakeup devices.
 - **File watchers (inotify) UI:** Added a lazy-loaded inotify file watcher and kernel AIO limits auditor dialog on the This machine card.
 - **File watchers (inotify) & AIO API:** Added read-only `GET /api/system/machine/inotify` auditing inotify watch limits, kernel AIO slots, and top per-process watch consumers.
