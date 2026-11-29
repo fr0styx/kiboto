@@ -305,6 +305,14 @@
      "note": "Shows live systemd-timesyncd server, stratum, offset, and jitter, and configures custom NTP time servers (or system defaults) via /etc/systemd/timesyncd.conf.d/kiboto.conf through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_services",
+     "name": "System services health, safe restart, and journal logs",
+     "beside": "host",
+     "linux": "host",
+     "os": "check",
+     "note": "Shows live systemd health for core NAS services (Samba, NFS, Docker, ZFS, SMART, NTP, Kiboto), streams recent journalctl logs, and restarts safe allowlisted services through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",

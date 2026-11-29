@@ -3,7 +3,7 @@
 import asyncio
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from backend import machine_key
@@ -275,3 +275,94 @@ async def put_machine_ntp(
         details={"servers": res.get("servers", [])},
     )
     return _ntp_payload(res)
+
+
+def _services_payload(raw: dict[str, Any]) -> dict[str, Any]:
+    if not raw.get("managed"):
+        return {"managed": False, "total_count": 0, "active_count": 0, "failed_count": 0, "services": []}
+    return {
+        "managed": True,
+        "total_count": int(raw.get("total_count", 0)),
+        "active_count": int(raw.get("active_count", 0)),
+        "failed_count": int(raw.get("failed_count", 0)),
+        "services": list(raw.get("services") or []),
+    }
+
+
+@router.get("/system/machine/services", dependencies=[Depends(require_scope("system:config"))])
+async def get_machine_services() -> dict[str, Any]:
+    """Returns live systemd status of core NAS services on Kiboto OS."""
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_services
+
+    try:
+        data = await asyncio.to_thread(host_services.list_services)
+    except RuntimeError as e:
+        logger.error("[MachineAPI] List host services failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read system services.") from e
+    return _services_payload(data)
+
+
+@router.get("/system/machine/services/{service_id}/logs", dependencies=[Depends(require_scope("system:config"))])
+async def get_machine_service_logs(
+    service_id: str,
+    lines: int = Query(default=80, ge=1, le=200),
+) -> dict[str, Any]:
+    """Returns recent journalctl log lines for an allowlisted core NAS service on Kiboto OS."""
+    from backend import runtime
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_services
+
+    if not runtime.managed_host():
+        raise HTTPException(status_code=409, detail="These logs belong to the system Kiboto runs on.")
+    try:
+        data = await asyncio.to_thread(host_services.service_logs, service_id, lines)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[MachineAPI] Read service logs failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read service journal logs.") from e
+    return {
+        "id": str(data.get("id") or ""),
+        "unit": str(data.get("unit") or ""),
+        "label": str(data.get("label") or ""),
+        "line_count": int(data.get("line_count", 0)),
+        "lines": [str(ln) for ln in (data.get("lines") or [])],
+    }
+
+
+@router.post("/system/machine/services/{service_id}/restart", dependencies=[Depends(require_scope("system:config"))])
+async def restart_machine_service(
+    service_id: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Restarts a safe allowlisted core NAS service on Kiboto OS through the host door."""
+    from backend import runtime
+    from backend.config import logger
+    from backend.logging_config import one_line
+    from backend.services import host_services
+    from backend.users_db import log_security_event
+
+    if not runtime.managed_host():
+        raise HTTPException(status_code=409, detail="These services belong to the system Kiboto runs on.")
+    try:
+        res = await asyncio.to_thread(host_services.restart_service, service_id)
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[MachineAPI] Restart host service failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=502, detail="Could not restart system service.") from e
+    log_security_event(
+        "system.service_restart",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"service": service_id},
+    )
+    return {"status": "restarted", "service_id": str(res.get("service_id") or service_id), **_services_payload(res)}

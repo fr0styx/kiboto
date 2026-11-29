@@ -26,6 +26,11 @@
    "linux": "yes",
    "os": "partly"
   },
+  "host_services": {
+   "beside": "host",
+   "linux": "host",
+   "os": "check"
+  },
   "iscsi": {
    "beside": "yes",
    "linux": "yes",

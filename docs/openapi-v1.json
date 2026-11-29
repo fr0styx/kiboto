@@ -74006,6 +74006,151 @@
     ]
    }
   },
+  "/api/v1/system/machine/services": {
+   "get": {
+    "description": "Returns live systemd status of core NAS services on Kiboto OS.",
+    "operationId": "get_machine_services_api_v1_system_machine_services_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Services Api V1 System Machine Services Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Services",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/services/{service_id}/logs": {
+   "get": {
+    "description": "Returns recent journalctl log lines for an allowlisted core NAS service on Kiboto OS.",
+    "operationId": "get_machine_service_logs_api_v1_system_machine_services__service_id__logs_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "service_id",
+      "required": true,
+      "schema": {
+       "title": "Service Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "lines",
+      "required": false,
+      "schema": {
+       "default": 80,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Lines",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Service Logs Api V1 System Machine Services  Service Id  Logs Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Service Logs",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/services/{service_id}/restart": {
+   "post": {
+    "description": "Restarts a safe allowlisted core NAS service on Kiboto OS through the host door.",
+    "operationId": "restart_machine_service_api_v1_system_machine_services__service_id__restart_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "service_id",
+      "required": true,
+      "schema": {
+       "title": "Service Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Restart Machine Service Api V1 System Machine Services  Service Id  Restart Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restart Machine Service",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/network-topology": {
    "get": {
     "description": "Expose complete host networking topology, physical NIC carrier states,\nlink negotiation speeds (10GbE / 2.5GbE / 1GbE / 100M), duplex, MTU,\nbonding, bridges, and Docker bridge IP mappings.",

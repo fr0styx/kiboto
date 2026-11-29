@@ -43,6 +43,18 @@ class Operation:
     max_len: int = 256  # for text arguments
 
 
+def _host_service_logs(service_id: str, lines: int) -> dict[str, Any]:
+    from backend.services import host_services
+
+    return host_services.service_logs_here(service_id, int(lines))
+
+
+def _host_service_restart(service_id: str) -> dict[str, Any]:
+    from backend.services import host_services
+
+    return host_services.restart_service_here(service_id)
+
+
 def _host_ntp_set(servers: list[str]) -> dict[str, Any]:
     from backend.services import host_ntp
 
@@ -706,6 +718,8 @@ OPERATIONS: dict[str, Operation] = {
     "host.set_time_zone": Operation(_host("set_time_zone"), {"zone": TEXT}, max_len=64),
     "host.set_clock_automatic": Operation(_host("set_clock_automatic"), {"on": ON}),
     "host.set_ntp_servers": Operation(_host_ntp_set, {"servers": LIST}, max_len=256),
+    "host.service_logs": Operation(_host_service_logs, {"service_id": TEXT, "lines": NUMBER}, max_len=64),
+    "host.restart_service": Operation(_host_service_restart, {"service_id": TEXT}, max_len=64),
     "host.set_ssh": Operation(_host("set_ssh"), {"on": ON}),
     "host.ssh_passwords": Operation(_host("set_ssh_passwords"), {"on": ON}),
     # the network's settings, each tried with the machine's own way back (hardware/net/managed.py,
