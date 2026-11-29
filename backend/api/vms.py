@@ -194,6 +194,15 @@ def _snapshot_name(raw: str) -> str:
 class VmSnapshotCreateRequest(BaseModel):
     name: str = Field(..., pattern=SNAPSHOT_NAME_PATTERN, description="Snapshot tag/name")
     description: str | None = Field(None, max_length=256)
+    live: bool = Field(False, description="Allow live QGA-quiesced snapshot while VM is running")
+    quiesce: bool = Field(True, description="Freeze guest filesystems via QEMU Guest Agent before live snapshot")
+
+
+class VmSnapshotScheduleRequest(BaseModel):
+    enabled: bool = Field(..., description="Enable scheduled VM snapshots")
+    cadence: str = Field("daily", pattern="^(hourly|daily|weekly)$", description="Snapshot frequency")
+    keep: int = Field(7, ge=1, le=90, description="Number of automatic snapshots to retain")
+    quiesce: bool = Field(True, description="Use QEMU Guest Agent fsfreeze for running VMs")
 
 
 class VmActionRequest(BaseModel):
@@ -1711,12 +1720,34 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
 
     name = _snapshot_name(req.name)
-    _must_be_off(target_vm, vm_id)
     vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
     disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
-    if not os.path.exists(disk_path):
-        raise HTTPException(status_code=400, detail="This machine has no disk yet. Start it once, then shut it down.")
-    await _qemu_img_snapshot("-c", name, disk_path, "made")
+    is_running = bool(vm_qemu._is_qemu_process_alive(vm_id))
+    snap_mode = "offline"
+    quiesced = False
+    if is_running and req.live:
+        from backend.services import vm_snapshots
+
+        try:
+            snap_res = await asyncio.to_thread(
+                vm_snapshots.live_create_snapshot,
+                vm_id,
+                name,
+                disk_path=disk_path,
+                is_running=True,
+                quiesce=req.quiesce,
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise HTTPException(status_code=502, detail=f"The live snapshot was not made: {exc}") from exc
+        snap_mode = str(snap_res.get("mode", "live"))
+        quiesced = bool(snap_res.get("quiesced", False))
+    else:
+        _must_be_off(target_vm, vm_id)
+        if not os.path.exists(disk_path):
+            raise HTTPException(
+                status_code=400, detail="This machine has no disk yet. Start it once, then shut it down."
+            )
+        await _qemu_img_snapshot("-c", name, disk_path, "made")
 
     meta = await asyncio.to_thread(_get_vm_snapshots_metadata, vm_id)
     meta[name] = {
@@ -1724,7 +1755,9 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
         "name": name,
         "description": req.description or "",
         "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "state": "stopped",
+        "state": "running" if snap_mode == "live" else "stopped",
+        "mode": snap_mode,
+        "quiesced": quiesced,
     }
     await asyncio.to_thread(_save_vm_snapshots_metadata, vm_id, meta)
     add_event(
@@ -1733,7 +1766,45 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
         f"Snapshot '{name}' created for VM '{target_vm['name']}'.",
         event_text("vm_snap_made", snap=name, name=target_vm["name"]),
     )
-    return {"success": True, "name": name, "vm_id": vm_id}
+    return {"success": True, "name": name, "vm_id": vm_id, "mode": snap_mode, "quiesced": quiesced}
+
+
+@router.get("/{vm_id}/snapshot-schedule", dependencies=[Depends(require_scope("vms:read", "system:config"))])
+async def get_vm_snapshot_schedule(vm_id: VmId):
+    """Return the scheduled snapshot retention policy for a VM."""
+    from backend.services import vm_snapshots
+
+    vms = vm_qemu._load_vms()
+    if not any(v["id"] == vm_id for v in vms):
+        raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    return await asyncio.to_thread(vm_snapshots.get_schedule, vm_id)
+
+
+@router.put("/{vm_id}/snapshot-schedule", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
+async def put_vm_snapshot_schedule(vm_id: VmId, req: VmSnapshotScheduleRequest):
+    """Create or update a scheduled snapshot retention policy for a VM."""
+    from backend.services import vm_snapshots
+
+    vms = vm_qemu._load_vms()
+    if not any(v["id"] == vm_id for v in vms):
+        raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    return await asyncio.to_thread(
+        vm_snapshots.save_schedule,
+        vm_id,
+        enabled=req.enabled,
+        cadence=req.cadence,
+        keep=req.keep,
+        quiesce=req.quiesce,
+    )
+
+
+@router.delete("/{vm_id}/snapshot-schedule", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
+async def delete_vm_snapshot_schedule(vm_id: VmId):
+    """Remove the scheduled snapshot policy for a VM."""
+    from backend.services import vm_snapshots
+
+    removed = await asyncio.to_thread(vm_snapshots.delete_schedule, vm_id)
+    return {"success": True, "removed": removed, "vm_id": vm_id}
 
 
 @router.post(

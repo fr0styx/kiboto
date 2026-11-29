@@ -178,3 +178,6 @@ def _cached_vm_ip(vm: dict[str, Any]) -> str | None:
 def _forget_vm_ip(vm_id: str) -> None:
     with _VM_IP_LOCK:
         _VM_IP_CACHE.pop(vm_id, None)
+
+
+qga_command = _qga_command

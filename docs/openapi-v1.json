@@ -41982,17 +41982,64 @@
       ],
       "title": "Description"
      },
+     "live": {
+      "default": false,
+      "description": "Allow live QGA-quiesced snapshot while VM is running",
+      "title": "Live",
+      "type": "boolean"
+     },
      "name": {
       "description": "Snapshot tag/name",
       "pattern": "^[a-zA-Z0-9_-]{1,64}$",
       "title": "Name",
       "type": "string"
+     },
+     "quiesce": {
+      "default": true,
+      "description": "Freeze guest filesystems via QEMU Guest Agent before live snapshot",
+      "title": "Quiesce",
+      "type": "boolean"
      }
     },
     "required": [
      "name"
     ],
     "title": "VmSnapshotCreateRequest",
+    "type": "object"
+   },
+   "VmSnapshotScheduleRequest": {
+    "properties": {
+     "cadence": {
+      "default": "daily",
+      "description": "Snapshot frequency",
+      "pattern": "^(hourly|daily|weekly)$",
+      "title": "Cadence",
+      "type": "string"
+     },
+     "enabled": {
+      "description": "Enable scheduled VM snapshots",
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "keep": {
+      "default": 7,
+      "description": "Number of automatic snapshots to retain",
+      "maximum": 90.0,
+      "minimum": 1.0,
+      "title": "Keep",
+      "type": "integer"
+     },
+     "quiesce": {
+      "default": true,
+      "description": "Use QEMU Guest Agent fsfreeze for running VMs",
+      "title": "Quiesce",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "VmSnapshotScheduleRequest",
     "type": "object"
    },
    "VmUpdateRequest": {
@@ -80598,6 +80645,156 @@
     ],
     "x-required-scopes": [
      "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/snapshot-schedule": {
+   "delete": {
+    "description": "Remove the scheduled snapshot policy for a VM.",
+    "operationId": "delete_vm_snapshot_schedule_api_v1_vms__vm_id__snapshot_schedule_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Vm Snapshot Schedule",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   },
+   "get": {
+    "description": "Return the scheduled snapshot retention policy for a VM.",
+    "operationId": "get_vm_snapshot_schedule_api_v1_vms__vm_id__snapshot_schedule_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Vm Snapshot Schedule",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Create or update a scheduled snapshot retention policy for a VM.",
+    "operationId": "put_vm_snapshot_schedule_api_v1_vms__vm_id__snapshot_schedule_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmSnapshotScheduleRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Vm Snapshot Schedule",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
      "system:config"
     ]
    }

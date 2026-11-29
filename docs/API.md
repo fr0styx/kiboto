@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-912 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+915 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1183,6 +1183,9 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/resize-disk` | any of `vms:manage`, `system:config` | Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize |
 | `POST` | `/api/v1/vms/{vm_id}/restart` | any of `vms:manage`, `system:config` | Restarts the target virtual machine |
 | `GET` | `/api/v1/vms/{vm_id}/screenshot` | any of `vms:read`, `system:config` | Captures and returns a live graphical screendump of the VM via QMP screendump |
+| `DELETE` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:manage`, `system:config` | Remove the scheduled snapshot policy for a VM |
+| `GET` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:read`, `system:config` | Return the scheduled snapshot retention policy for a VM |
+| `PUT` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:manage`, `system:config` | Create or update a scheduled snapshot retention policy for a VM |
 | `GET` | `/api/v1/vms/{vm_id}/snapshots` | any of `vms:read`, `system:config` | Lists snapshots for target virtual machine with QCOW2 internal and saved metadata |
 | `POST` | `/api/v1/vms/{vm_id}/snapshots` | any of `vms:manage`, `system:config` | Creates a live snapshot (savevm via QMP if running, qemu-img if stopped) |
 | `DELETE` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}` | any of `vms:manage`, `system:config` | Deletes a named snapshot |

@@ -925,3 +925,8 @@ def machines_first(come_back: bool = True) -> None:
         shut_down_all(come_back=come_back)
     except (OSError, RuntimeError, ValueError) as e:
         logger.warning("[VMs] could not shut the virtual machines down first: %s", e)
+
+
+load_vms = _load_vms
+is_qemu_process_alive = _is_qemu_process_alive
+qmp_engine = _QMP_ENGINE

@@ -458,8 +458,8 @@ def _run_scheduled_tasks():
 
         # 3. Storage Scrub evaluation
         scrub_interval = cfg.get("scrub_interval", "disabled")
-        scrub_day = int(cfg.get("scrub_day", 1))
-        scrub_hour = int(cfg.get("scrub_hour", 4))
+        _maybe_run_vm_snapshots(now)
+        scrub_day, scrub_hour = int(cfg.get("scrub_day", 1)), int(cfg.get("scrub_hour", 4))
         last_scrub = float(cfg.get("last_scrub_run", 0))
 
         should_run_scrub = False
@@ -493,6 +493,16 @@ def _run_scheduled_tasks():
                     f"Scheduled storage scrub initiated on {adapter.get_platform_type().value}: {res.get('message', 'Started')}",
                     event_text("sched_scrub", result=res.get("message", "Started")),
                 )
+
+
+def _maybe_run_vm_snapshots(now: float) -> None:
+    try:
+        from backend.services import vm_snapshots as _vm_snaps
+
+        if _vm_snaps.has_due_schedules(now):
+            _vm_snaps.run_due_schedules(now=now)
+    except (OSError, RuntimeError, ValueError):
+        logger.debug("[Scheduler] VM snapshot schedule tick skipped", exc_info=True)
 
 
 def scheduler_daemon():
