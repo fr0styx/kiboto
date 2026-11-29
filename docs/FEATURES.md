@@ -37,6 +37,7 @@ What the words mean:
 | Windows and Mac shares (SMB) | View only | Yes | Yes |
 | Active SMB sessions, open files, and client disconnect<br><sub>Shows connected SMB clients, protocol & encryption status, open shares, and open file locks via smbstatus --json, with verified per-session disconnect through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | Partly | Being checked |
 | NFS shares | Your NAS system does this | No | Yes |
+| Active NFS clients and applied kernel exports<br><sub>Shows active NFSv4/v3 clients (/proc/fs/nfsd/clients, rmtab) with open state counts alongside live kernel exports (exportfs -v) through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | No | Being checked |
 | A private folder for each person<br><sub>On Kiboto OS each person's folder belongs to their own account: shut to everyone else, open to them in the page and over the network, and its storage limit holds over the network too (ZFS and btrfs).</sub> | Yes | Yes | Yes |
 | USB drives: open and eject | Your NAS system does this | No | Yes |
 | Drive sleep | Your NAS system does this | No | Yes |

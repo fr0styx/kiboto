@@ -114,6 +114,12 @@ def _samba_point_here() -> bool:
     return samba_host.point_samba_here(SAMBA_CONF_FILE)  # the door's own path, not one it was sent
 
 
+def _nfs_sessions() -> dict[str, Any]:
+    from backend.services import nfs_sessions
+
+    return nfs_sessions.list_sessions_here()
+
+
 def _nfs_apply() -> bool:
     from backend.services import nfs_engine
 
@@ -753,6 +759,7 @@ OPERATIONS: dict[str, Operation] = {
     "samba.disconnect_session": Operation(_samba_sessions_disconnect, {"pid": NUMBER}, max_len=64),
     "samba.set_enabled": Operation(_samba("set_enabled"), {"name": TEXT, "enabled": ON}, max_len=64),
     "nfs.apply": Operation(_nfs_apply, {}),
+    "nfs.sessions": Operation(_nfs_sessions, {}, max_len=64),
     # storage (ADR 0006 step 4)
     "storage.create_snapshot": Operation(
         _storage("create_snapshot"),

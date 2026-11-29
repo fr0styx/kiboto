@@ -1770,3 +1770,33 @@ def get_zfs_pool_history(
         "error_event_count": int(data["error_event_count"]),
         "events": list(data["events"]),
     }
+
+
+@router.get("/nfs/sessions", dependencies=[Depends(require_scope("shares:manage", "storage:read"))])
+def get_nfs_sessions() -> dict[str, Any]:
+    """Returns live kernel NFS exports (`exportfs -v`) and connected NFSv4/v3 clients."""
+    from backend.services import nfs_sessions
+
+    pal = get_storage_platform()
+    if pal.get_capabilities().is_observer_mode:
+        return {
+            "supported": False,
+            "export_count": 0,
+            "exports": [],
+            "client_count": 0,
+            "clients": [],
+            "v3_mounts": [],
+        }
+    try:
+        data = nfs_sessions.list_sessions()
+    except RuntimeError as e:
+        logger.error("[StorageAPI] List NFS sessions failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not read active NFS clients.") from e
+    return {
+        "supported": bool(data.get("supported")),
+        "export_count": int(data.get("export_count", 0)),
+        "exports": list(data.get("exports") or []),
+        "client_count": int(data.get("client_count", 0)),
+        "clients": list(data.get("clients") or []),
+        "v3_mounts": list(data.get("v3_mounts") or []),
+    }

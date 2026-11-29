@@ -126,6 +126,14 @@
      "os": "yes"
     },
     {
+     "id": "nfs_sessions",
+     "name": "Active NFS clients and applied kernel exports",
+     "beside": "host",
+     "linux": "no",
+     "os": "check",
+     "note": "Shows active NFSv4/v3 clients (/proc/fs/nfsd/clients, rmtab) with open state counts alongside live kernel exports (exportfs -v) through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "name": "A private folder for each person",
      "beside": "yes",
      "linux": "yes",

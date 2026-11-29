@@ -69642,6 +69642,40 @@
     ]
    }
   },
+  "/api/v1/storage/nfs/sessions": {
+   "get": {
+    "description": "Returns live kernel NFS exports (`exportfs -v`) and connected NFSv4/v3 clients.",
+    "operationId": "get_nfs_sessions_api_v1_storage_nfs_sessions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Nfs Sessions Api V1 Storage Nfs Sessions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Nfs Sessions",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "storage:read"
+    ]
+   }
+  },
   "/api/v1/storage/overview": {
    "get": {
     "description": "Returns unified storage overview: pools, shares, platform info, and physical disk inventories.",

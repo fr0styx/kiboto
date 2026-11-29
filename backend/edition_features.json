@@ -61,6 +61,11 @@
    "linux": "no",
    "os": "yes"
   },
+  "nfs_sessions": {
+   "beside": "host",
+   "linux": "no",
+   "os": "check"
+  },
   "ntp_sync": {
    "beside": "host",
    "linux": "host",

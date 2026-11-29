@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Active NFS clients & exports API**: Added `GET /api/storage/nfs/sessions` on Kiboto OS to report applied kernel exports (`exportfs -v`) and connected NFSv4/v3 clients (`/proc/fs/nfsd/clients`, `rmtab`) through the host door.
 - **System services & journal logs UI**: Added a **System services** dialog in **This machine** on Kiboto OS to inspect core NAS services, view recent `journalctl` logs, and safely restart allowlisted services.
 - **System services health & journal logs API**: Added `GET /api/system/machine/services`, `GET /api/system/machine/services/{id}/logs`, and `POST /api/system/machine/services/{id}/restart` on Kiboto OS for allowlisted core NAS services through the host door.
 - **OpenZFS pool history & kernel events UI**: Added an on-demand **History** dialog on unlocked ZFS pool cards showing recent `zpool history` commands and `zpool events` with live search and error-event highlighting.

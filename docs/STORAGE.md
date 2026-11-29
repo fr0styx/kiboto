@@ -167,3 +167,10 @@ which verifies the PID belongs to an active `smbd` session before running
 For any OpenZFS pool, `GET /api/storage/pools/{id}/zfs-history` reads `zpool history <pool>`
 and `zpool events` on demand, returning recent pool operations newest-first alongside kernel
 events with checksum/I/O/vdev error highlighting.
+
+## Active NFS clients and applied exports
+
+On Kiboto OS, `GET /api/storage/nfs/sessions` queries `exportfs -v`, `/proc/fs/nfsd/clients`,
+and `/var/lib/nfs/rmtab` through the host door (`nfs.sessions`) to report applied kernel
+exports (path, allowed subnet, read/write, sync, squash mode) and currently connected NFSv4/v3
+clients with open file/lock state counts.
