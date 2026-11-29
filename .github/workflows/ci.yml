@@ -353,7 +353,7 @@ jobs:
   # 12 Nov 2026). Nothing is published until every test job has passed (publish, below).
   e2e-integration:
     name: Headless Playwright E2E Integration (${{ matrix.shard }})
-    needs: [frontend-build]
+    needs: [frontend-checks]
     strategy:
       fail-fast: false
       matrix:
