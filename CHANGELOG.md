@@ -300,6 +300,10 @@ Recycle Bin: a link left in place of a share's Recycle Bin is never moved into, 
 
 Kiboto OS: restoring a settings backup clears stale local share accounts holding a restored person's UID instead of failing to create their share account.
 
+Night switch-off: a time or nights changed after the machine already switched off that day run that same night; they were skipped while the page showed them as on.
+
+Power: with no UPS set up, opening "Advanced: connection and details" shows the connection settings instead of an empty box.
+
 ## v2.0.8 (2026-11-26)
 ### 🛡️ Kiboto OS without root and on signed releases, with drive replacement and a move from the container
 

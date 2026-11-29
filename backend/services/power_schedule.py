@@ -82,6 +82,11 @@ def save(enabled: bool, off_at: str, wake_at: str, days: list[int]) -> dict[str,
             "sched_no_clock",
         )
     st = state()
+    if (off_at, days) != (st.get("off_at"), sorted(st.get("days") or [])):
+        # a different time or other nights is a new schedule: a switch-off earlier tonight was the
+        # old one's, and must not keep the new one from running (it is only kept so an unchanged
+        # schedule switches off once a night)
+        st["last_off"] = ""
     st.update({"enabled": bool(enabled), "off_at": off_at, "wake_at": wake_at, "days": days, "postponed_min": 0})
     atomic_write_json(STATE_FILE, st)
     return public_state()

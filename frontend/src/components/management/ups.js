@@ -299,9 +299,27 @@ async function renderPowerSummary(ups) {
       document.getElementById('ups-cockpit-config-section')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     });
   }
+  showSetupWhenAdvancedOpens(pane);
   renderPracticeLine(summary.tests?.practice || null);
   _pathBy = summary.switch_off?.by || '';
   applyCutPowerAvailability();
+}
+
+/**
+ * With no UPS, what Advanced holds (the gauges and the connection settings) waits for "Set up a UPS".
+ * Opening Advanced by hand is asking for the same: it shows the connection settings, not an empty box.
+ * @param {HTMLElement | null} pane
+ */
+function showSetupWhenAdvancedOpens(pane) {
+  const advanced = /** @type {HTMLDetailsElement | null} */ (document.getElementById('pw-advanced'));
+  if (!advanced || advanced.dataset.setupWired) return;
+  advanced.dataset.setupWired = '1';
+  advanced.addEventListener('toggle', () => {
+    if (!advanced.open || pane?.dataset.upsState !== 'none') return;
+    pane.classList.add('ups-show-all');
+    const setup = document.getElementById('ups-show-setup');
+    if (setup) setup.hidden = true;
+  });
 }
 
 let _upsMode = '';

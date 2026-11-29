@@ -183,3 +183,37 @@ def test_the_door_has_the_operation_and_takes_only_a_number(_state, monkeypatch)
         assert host_door.handle({"op": "power.wake", "args": {"epoch": bad}}, 0)["ok"] is False
     assert host_door.handle({"op": "power.wake", "args": {"epoch": 1_003_600, "path": "/etc/x"}}, 0)["ok"] is False
     assert _state.read_text() == "1003600"
+
+
+EVENING = dt.datetime(2026, 11, 29, 17, 0, 30)  # a Sunday 17:00
+
+
+def _off(when, offs):
+    return ps.tick(when, busy=lambda: "", power_off=lambda: offs.append(when) or True)
+
+
+def test_a_changed_schedule_runs_after_an_earlier_switch_off_that_night():
+    ps.save(True, "17:00", "17:30", list(range(7)))
+    offs = []
+    assert _off(EVENING, offs) == "off" and ps.state()["last_off"] == "2026-11-29"
+    ps.save(True, "17:58", "18:15", list(range(7)))  # back on, and a later time chosen
+    assert ps.state()["last_off"] == ""
+    later = EVENING.replace(minute=58)
+    assert _off(later, offs) == "off" and offs == [EVENING, later]
+
+
+def test_other_nights_are_a_new_schedule_too():
+    ps.save(True, "17:00", "17:30", [6])
+    offs = []
+    assert _off(EVENING, offs) == "off"
+    ps.save(True, "17:00", "17:30", [5, 6])
+    assert ps.state()["last_off"] == ""
+
+
+def test_saving_the_same_schedule_again_does_not_switch_off_twice():
+    ps.save(True, "17:00", "17:30", list(range(7)))
+    offs = []
+    assert _off(EVENING, offs) == "off"
+    ps.save(True, "17:00", "17:45", list(range(6, -1, -1)))  # same time and nights, another wake-up
+    assert ps.state()["last_off"] == "2026-11-29"
+    assert _off(EVENING + dt.timedelta(minutes=2), offs) == "" and offs == [EVENING]
