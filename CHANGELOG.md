@@ -3,6 +3,7 @@
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
 ## Unreleased
+- **Hardware security posture UI**: Added an on-demand **Hardware security** dialog on the This machine card showing TPM 2.0, EFI Secure Boot, AES-NI offload, and kernel entropy.
 - **Hardware security posture API**: Added `GET /api/system/machine/hardware-security` reporting TPM 2.0 readiness, EFI Secure Boot state, CPU AES-NI/SHA offload flags, hardware RNG, and kernel entropy.
 - **Open file descriptors & limits UI**: Added an on-demand **Open FDs** dialog on the This machine card showing kernel FD utilization and top per-process FD holders.
 - **Open file descriptors & kernel limits API**: Added `GET /api/system/machine/fd-limits` reading `/proc/sys/fs/file-nr` and top per-process open FD holders.

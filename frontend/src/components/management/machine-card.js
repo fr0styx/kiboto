@@ -121,6 +121,7 @@ function html(st) {
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hmod.card_hint', 'Inspect loaded Linux storage, filesystem, network, and GPU kernel modules.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-modules-btn">${escapeHtml(t('hmod.btn_label', 'Kernel drivers'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hbt.card_hint', 'Inspect systemd boot stages and the slowest startup units.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-boot-btn">${escapeHtml(t('hbt.btn_label', 'Boot profile'))}</button></div>
     <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hfd.card_hint', 'Monitor kernel open file descriptors against fs.file-max and top FD holders.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-fd-limits-btn">${escapeHtml(t('hfd.btn_label', 'Open FDs'))}</button></div>
+    <div class="nsv-row-3"><span class="nsv-xs-muted">${escapeHtml(t('hsec.card_hint', 'Verify TPM 2.0, EFI Secure Boot, CPU AES-NI crypto offload, and hardware RNG.'))}</span><button type="button" class="btn-pill-toggle is-small" id="machine-hw-security-btn">${escapeHtml(t('hsec.btn_label', 'Hardware security'))}</button></div>
     <div class="ddns-error" id="machine-error" role="alert" hidden></div>`;
 }
 
@@ -194,6 +195,10 @@ export async function renderMachineCard(mount = document.getElementById('machine
   $('machine-fd-limits-btn')?.addEventListener('click', async () => {
     const { openFdLimitsDialog } = await import('./fd-limits-dialog.js');
     openFdLimitsDialog();
+  });
+  $('machine-hw-security-btn')?.addEventListener('click', async () => {
+    const { openHardwareSecurityDialog } = await import('./security-hw-dialog.js');
+    openHardwareSecurityDialog();
   });
   $('machine-hwi-btn')?.addEventListener('click', async () => {
     const { openHardwareInventoryDialog } = await import('./hardware-inventory-dialog.js');
