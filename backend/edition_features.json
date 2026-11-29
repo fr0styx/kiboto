@@ -56,6 +56,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_cpu_mitigations": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_cron": {
    "beside": "view",
    "linux": "view",

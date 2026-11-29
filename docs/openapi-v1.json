@@ -74621,6 +74621,40 @@
     ]
    }
   },
+  "/api/v1/system/machine/cpu-mitigations": {
+   "get": {
+    "description": "Returns CPU microcode revision, SMT status, and Linux kernel vulnerability mitigations.",
+    "operationId": "get_machine_cpu_mitigations_api_v1_system_machine_cpu_mitigations_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Cpu Mitigations Api V1 System Machine Cpu Mitigations Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Machine Cpu Mitigations",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/cron": {
    "get": {
     "description": "Returns system crontab entries (`/etc/crontab`, `/etc/cron.d/*`) and periodic cron scripts.",

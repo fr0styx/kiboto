@@ -542,6 +542,28 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/cpu-mitigations", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_cpu_mitigations() -> dict[str, Any]:
+    """Returns CPU microcode revision, SMT status, and Linux kernel vulnerability mitigations."""
+    from backend.services import host_cpu_mitigations
+
+    res = await asyncio.to_thread(host_cpu_mitigations.collect)
+    return {
+        "available": bool(res.get("available")),
+        "model": str(res.get("model") or ""),
+        "microcode": str(res.get("microcode") or ""),
+        "cache_size": str(res.get("cache_size") or ""),
+        "smt": str(res.get("smt") or ""),
+        "vulnerable_count": int(res.get("vulnerable_count", 0)),
+        "mitigated_count": int(res.get("mitigated_count", 0)),
+        "not_affected_count": int(res.get("not_affected_count", 0)),
+        "vulnerabilities": [
+            {"name": str(v["name"]), "state": str(v["state"]), "detail": str(v["detail"])}
+            for v in list(res.get("vulnerabilities") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/failed-units", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_failed_units(limit: int = Query(default=40, ge=5, le=100)) -> dict[str, Any]:
     """Returns failed systemd units and recent current-boot error journal lines."""

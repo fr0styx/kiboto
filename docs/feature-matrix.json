@@ -537,6 +537,14 @@
      "note": "Reads sysfs and /proc directly without subprocesses to verify TPM 2.0 readiness, EFI Secure Boot state, hardware RNG, kernel entropy pool, and CPU AES-NI/SHA hardware crypto offload. Tried on a virtual machine, not yet on real hardware."
     },
     {
+     "id": "host_cpu_mitigations",
+     "name": "CPU microcode, SMT & hardware vulnerability mitigations",
+     "beside": "view",
+     "linux": "view",
+     "os": "check",
+     "note": "Reads /sys/devices/system/cpu/vulnerabilities, SMT control, and /proc/cpuinfo microcode revision without subprocesses to audit Spectre/Meltdown/MDS/Downfall mitigations. Tried on a virtual machine, not yet on real hardware."
+    },
+    {
      "id": "remote_access",
      "name": "Dynamic DNS, HTTPS certificates, access from away",
      "beside": "yes",
