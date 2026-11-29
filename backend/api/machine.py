@@ -542,6 +542,36 @@ async def get_machine_timers() -> dict[str, Any]:
     }
 
 
+@router.get("/system/machine/inotify", dependencies=[Depends(require_scope("system:view", "system:config"))])
+async def get_machine_inotify(limit: int = Query(default=15, ge=5, le=50)) -> dict[str, Any]:
+    """Returns kernel inotify/AIO limits and top processes holding inotify watches."""
+    from backend.services import host_inotify
+
+    res = await asyncio.to_thread(host_inotify.collect, "/proc", limit)
+    return {
+        "available": bool(res.get("available")),
+        "max_user_watches": int(res.get("max_user_watches", 0)),
+        "max_user_instances": int(res.get("max_user_instances", 0)),
+        "max_queued_events": int(res.get("max_queued_events", 0)),
+        "aio_nr": int(res.get("aio_nr", 0)),
+        "aio_max_nr": int(res.get("aio_max_nr", 0)),
+        "active_instances": int(res.get("active_instances", 0)),
+        "active_watches": int(res.get("active_watches", 0)),
+        "watch_usage_pct": float(res.get("watch_usage_pct", 0.0)),
+        "status": str(res.get("status") or "ok"),
+        "hint": str(res.get("hint") or ""),
+        "consumers": [
+            {
+                "pid": int(c["pid"]),
+                "name": str(c["name"]),
+                "instances": int(c["instances"]),
+                "watches": int(c["watches"]),
+            }
+            for c in list(res.get("consumers") or [])
+        ],
+    }
+
+
 @router.get("/system/machine/vmstat", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_vmstat() -> dict[str, Any]:
     """Returns kernel VM OOM kill counters, reclaim stalls, swap activity, and `/proc/sys/vm` settings."""

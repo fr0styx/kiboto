@@ -74926,6 +74926,57 @@
     ]
    }
   },
+  "/api/v1/system/machine/inotify": {
+   "get": {
+    "description": "Returns kernel inotify/AIO limits and top processes holding inotify watches.",
+    "operationId": "get_machine_inotify_api_v1_system_machine_inotify_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 15,
+       "maximum": 50,
+       "minimum": 5,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Inotify Api V1 System Machine Inotify Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Inotify",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:view",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/kernel-diagnostics": {
    "get": {
     "description": "Returns kernel/BIOS/UEFI metadata and recent dmesg hardware/kernel error entries.",

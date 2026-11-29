@@ -81,6 +81,11 @@
    "linux": "view",
    "os": "check"
   },
+  "host_inotify": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
   "host_logins": {
    "beside": "no",
    "linux": "view",
