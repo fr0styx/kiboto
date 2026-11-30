@@ -14,7 +14,7 @@ describe('Diagnostics UX & Observability Frontend Suite', () => {
     document.body.innerHTML = `
       <div id="btn-download-diagnostics">
         <span id="btn-download-diagnostics-icon">📦</span>
-        <span id="btn-download-diagnostics-text">Download Diagnostics Bundle</span>
+        <span id="btn-download-diagnostics-text">Download the file</span>
       </div>
       <div id="diagnostics-preview-modal-overlay" style="display: none;">
         <div id="diagnostics-preview-grid"></div>

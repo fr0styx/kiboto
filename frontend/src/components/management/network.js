@@ -554,12 +554,12 @@ async function loadNetworkTopology() {
             <div class="network-bridge-header">
               <div class="nw-row-2">
                 <span class="network-bridge-name">${escapeHtml(t('net.bridge', 'Bridge: {name}', { name: br.name }))}</span>
-                <span class="switch-speed-pill ${br.stp ? 'speed-10g' : 'speed-down'} nw-xs-3">STP: ${br.stp ? 'ON' : 'OFF'}</span>
+                <span class="switch-speed-pill ${br.stp ? 'speed-10g' : 'speed-down'} nw-xs-3">STP ${br.stp ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off')}</span>
                 <span class="nw-xs-muted-mono-2">${t('net.fd', 'Forward delay: {secs} s', { secs: br.forward_delay || 0 })}</span>
               </div>
               <div class="nw-row-3">
                 <span class="network-bridge-ip">${escapeHtml(br.ip_address || 'Unassigned IP')}</span>
-                <button class="btn-pill-toggle btn-config-bridge is-small" data-bridge="${escapeHtml(br.name)}" style="color: var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4)); border-color: rgba(79,216,196,0.3);">${t('net.configure_bridge', 'Configure')}</button>
+                <button class="btn-pill-toggle btn-config-bridge is-small" data-bridge="${escapeHtml(br.name)}">${t('net.configure_bridge', 'Configure')}</button>
               </div>
             </div>
             <div class="nw-xs-muted-2">${t('net.members', 'Member ports:')}</div>
@@ -581,11 +581,11 @@ async function loadNetworkTopology() {
                 <span class="nw-xs-muted-mono-2">${b.miimon || 100}ms</span>
               </div>
               <div class="network-card-actions">
-                <button class="btn-pill-toggle btn-config-bond is-small" data-bond="${escapeHtml(b.name)}" style="color: var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4)); border-color: rgba(79,216,196,0.3);">${t('net.configure_bond', 'Configure')}</button>
+                <button class="btn-pill-toggle btn-config-bond is-small" data-bond="${escapeHtml(b.name)}">${t('net.configure_bond', 'Configure')}</button>
                 ${canChange('bond') ? `<button class="btn-pill-toggle btn-remove-bond is-small" data-bond="${escapeHtml(b.name)}">${escapeHtml(t('net.take_apart_bond', 'Take apart'))}</button>` : ''}
               </div>
             </div>
-            <div class="nw-xs-muted-2">${t('net.active_port', 'Active port:')} <strong style="color:var(--ok2, #3bf58b);">${escapeHtml(b.active_slave || t('ci.none', 'None'))}</strong></div>
+            <div class="nw-xs-muted-2">${t('net.active_port', 'Active port:')} <strong class="net-active-port">${escapeHtml(b.active_slave || t('ci.none', 'None'))}</strong></div>
             <div class="network-bridge-members">
               ${(b.slaves || []).map((s) => `<span class="network-member-pill ${s === b.active_slave ? 'active' : ''}">${escapeHtml(s)}</span>`).join('')}
             </div>

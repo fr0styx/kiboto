@@ -1459,3 +1459,29 @@ dialog.drive-guide::backdrop {
 .people-group-h { margin-top: 24px; }
 /* How often: the weekly report's checkbox at the size of the others (the field rule made it 36px) */
 .digest-row input[type="checkbox"] { min-height: 0; width: 16px; height: 16px; padding: 0; }
+/* the Front panel card on top of the Hardware page; its On/Off rows inside the Lights and Front
+   screen sections stay for the Hardware panel (the sections move into it), not twice on the page */
+#mgmt-sec-hardware > .front-panel { margin: 0 0 16px; }
+#mgmt-sec-hardware .mgmt-tab-pane .hw-power-row { display: none; }
+/* About: the daily check's description on its own line under its switch */
+#mgmt-pane-about [data-i18n="updates.subtitle"] { display: block; flex-basis: 100%; margin-top: 4px; }
+/* Network: the speed test first, the tools for a closer look in a row of their own */
+#net-sec-speed .net-speed-btn { align-self: flex-start; }
+.net-tools { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.net-tools-h { margin: 0; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); }
+.net-tools-row { display: flex; flex-wrap: wrap; gap: 8px; }
+/* the bridge and bond cards in the page's own type, not a terminal's */
+.network-bridge-name { font-family: inherit; font-size: 14px; font-weight: 700; color: var(--kb-text-strong); }
+.net-active-port { color: var(--kb-text-strong); }
+/* What answers on this NAS: quiet tags, plain words */
+#table-net-listening-ports td { vertical-align: middle; }
+.nport-port { font-family: var(--font-mono, monospace); font-weight: 700; color: var(--kb-text-strong); }
+.nport-addr { font-family: var(--font-mono, monospace); color: var(--muted); }
+.nport-service { font-weight: 600; color: var(--kb-text); }
+.nport-tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: var(--kb-fs-xs); font-weight: 700; background: var(--kb-glaze-8); color: var(--kb-text-soft, var(--muted)); }
+.nport-app { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--kb-text-strong); }
+.nport-app .ic { width: 14px; height: 14px; }
+.nport-host { color: var(--muted); }
+.nport-state-cell { text-align: right; }
+.nport-state { color: var(--muted); }
+.nport-none { text-align: center; color: var(--muted); padding: 24px; }

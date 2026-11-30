@@ -50,9 +50,9 @@ describe('small panels (NUX-20)', () => {
   it('lists listening ports, or says why there are none', async () => {
     document.body.innerHTML = '<table><tbody id="net-listening-ports-tbody"></tbody></table>';
     renderListeningPortsTable([{ port: 22, proto: 'tcp', bind: '0.0.0.0', process: 'sshd' }]);
-    expect(byId('net-listening-ports-tbody').textContent).toContain('Host System / Kernel');
+    expect(byId('net-listening-ports-tbody').textContent).toContain('This NAS');
     renderListeningPortsTable([{ port: 22, proto: 'tcp', process: 'sshd' }], 'nothing-like-this');
-    expect(byId('net-listening-ports-tbody').textContent).toBe('No listening ports found matching filter.');
+    expect(byId('net-listening-ports-tbody').textContent).toBe('No port matches the filter.');
     vi.spyOn(api, 'get').mockRejectedValue(new Error('no route'));
     await fetchListeningPorts();
     expect(byId('net-listening-ports-tbody').textContent).toBe('Failed to load listening ports: no route');

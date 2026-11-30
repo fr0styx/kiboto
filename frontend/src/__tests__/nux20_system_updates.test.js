@@ -114,6 +114,9 @@ describe('updates panel words (NUX-20)', () => {
     get.mockResolvedValue({ previous: [{ id: 's2', image_available: true }] });
     await refreshPreviousVersions();
     expect(text('btn-revert-update-text')).toBe('Revert to previous version');
+    get.mockResolvedValue({ previous: [{ id: 's3', version: 'edge', image_available: true }] });
+    await refreshPreviousVersions();
+    expect(text('btn-revert-update-text')).toBe('Revert to previous version'); // an edge build, not "vedge"
 
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false }));

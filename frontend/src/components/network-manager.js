@@ -42,36 +42,28 @@ export function renderListeningPortsTable(ports, filter = '') {
   });
 
   if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--muted); padding: 24px;">${t('nmx.none', 'No listening ports found matching filter.')}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="nport-none">${t('nmx.none', 'No port matches the filter.')}</td></tr>`;
     return;
   }
 
   tbody.innerHTML = filtered
     .map((p) => {
       const isUdp = (p.protocol || '').toLowerCase() === 'udp';
-      const protoBadge = isUdp
-        ? `<span class="ci-badge" style="background: rgba(245,158,11,0.15); color: var(--lt-t-f59e0bff, #f59e0b); border: 1px solid rgba(245,158,11,0.3); font-size: var(--kb-fs-xs); font-weight: 700;">UDP</span>`
-        : `<span class="ci-badge" style="background: rgba(51,205,184,0.15); color: var(--ok2); border: 1px solid rgba(51,205,184,0.3); font-size: var(--kb-fs-xs); font-weight: 700;">TCP</span>`;
-
-      const stateBadge = isUdp
-        ? `<span class="ci-badge" style="background: rgba(59,130,246,0.15); color: var(--lt-t-3b82f6ff, #3b82f6); border: 1px solid rgba(59,130,246,0.3); font-size: var(--kb-fs-xs);">ACTIVE</span>`
-        : `<span class="ci-badge" style="background: rgba(51,205,184,0.15); color: var(--ok2); border: 1px solid rgba(51,205,184,0.3); font-size: var(--kb-fs-xs);">LISTEN</span>`;
-
+      const protoBadge = `<span class="nport-tag${isUdp ? ' is-udp' : ''}">${isUdp ? 'UDP' : 'TCP'}</span>`;
+      // a UDP socket has no "listening" state: it is open (bound) or not
+      const stateBadge = `<span class="nport-state">${escapeHtml(isUdp ? t('nmx.open', 'Open') : t('nmx.listening', 'Listening'))}</span>`;
       const containerCol = p.container
-        ? `<div style="display:flex; align-items:center; gap:6px;">
-           <span style="font-size: var(--kb-fs-xs);">🐳</span>
-           <span style="color: var(--lt-t-60a5faff, #60a5fa); font-weight: 600;">${escapeHtml(p.container)}</span>
-         </div>`
-        : `<span style="color: var(--muted); font-size: var(--kb-fs-xs);">${t('nmx.host', 'Host System / Kernel')}</span>`;
+        ? `<span class="nport-app"><svg class="ic" aria-hidden="true"><use href="#i-docker"/></svg>${escapeHtml(p.container)}</span>`
+        : `<span class="nport-host">${t('nmx.host', 'This NAS')}</span>`;
 
       return `
       <tr data-port="${escapeHtml(String(p.port))}" data-proto="${escapeHtml(String(p.protocol))}">
-        <td><strong style="font-family: monospace; font-size: 13px; color: var(--kb-text-strong);">:${escapeHtml(String(p.port))}</strong></td>
+        <td class="nport-port">:${escapeHtml(String(p.port))}</td>
         <td>${protoBadge}</td>
-        <td><code style="font-size: var(--kb-fs-xs); color: var(--muted);">${escapeHtml(String(p.bind_address))}</code></td>
-        <td><span style="font-weight: 600; color: var(--kb-text);">${escapeHtml(String(p.service || 'Unknown'))}</span></td>
+        <td class="nport-addr">${escapeHtml(String(p.bind_address))}</td>
+        <td class="nport-service">${escapeHtml(String(p.service || t('nmx.unknown', 'Unknown')))}</td>
         <td>${containerCol}</td>
-        <td style="text-align: right;">${stateBadge}</td>
+        <td class="nport-state-cell">${stateBadge}</td>
       </tr>
     `;
     })

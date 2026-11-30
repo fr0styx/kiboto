@@ -368,7 +368,8 @@ export async function refreshPreviousVersions() {
   keepRevertReachable(btn, document.getElementById('update-details-box'));
   btn.style.display = _previousVersion ? 'flex' : 'none';
   if (_previousVersion && label) {
-    label.textContent = _previousVersion.version
+    // an edge build's version is its channel ("edge"): "Revert to vedge" said nothing
+    label.textContent = /^\d+\.\d+/.test(String(_previousVersion.version || ''))
       ? t('sysu.revert_to', 'Revert to v{version}', { version: _previousVersion.version })
       : t('sysu.revert_prev', 'Revert to previous version');
   }
@@ -384,7 +385,9 @@ export async function revertSystemUpdate() {
     );
     return;
   }
-  const name = prev.version ? `v${prev.version}` : t('sys.revert_prev', 'the previous version');
+  const name = /^\d+\.\d+/.test(String(prev.version || ''))
+    ? `v${prev.version}`
+    : t('sys.revert_prev', 'the previous version');
   showPromptToast(
     t('sys.revert_title', 'Revert to previous version'),
     t(

@@ -54,7 +54,9 @@ describe('Network Manager - Listening Ports Inspector', () => {
     expect(rows[1].textContent).toContain(':5353');
     expect(rows[1].textContent).toContain('UDP');
     expect(rows[1].textContent).toContain('mDNS / Bonjour');
-    expect(rows[1].textContent).toContain('Host System / Kernel');
+    expect(rows[1].textContent).toContain('This NAS');
+    expect(rows[0].textContent).toContain('Listening');
+    expect(rows[1].textContent).toContain('Open'); // a UDP socket is open, not listening
   });
 
   it('filters listening ports by search query', () => {

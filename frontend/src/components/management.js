@@ -601,7 +601,12 @@ export function updateManagementTelemetry(stats) {
 export function prepareHardwarePage() {
   restoreHardwareTabsToManagement();
   import('./quiet-night-card.js').then((m) => m.renderQuietNightCard()).catch(() => {}); // hardware extra
-  import('./front-panel.js').then((m) => m.renderHardwarePower()).catch(() => {}); // On/Off first (Hardware 2)
+  import('./front-panel.js')
+    .then((m) => {
+      m.renderHardwarePower(); // On/Off in the Lights and Front screen sections, for the Hardware panel
+      m.renderFrontPanel(); // and on top of the page (owner, 30 Nov)
+    })
+    .catch(() => {});
   if (state.lastStats || state.latestStats) updateManagementTelemetry(state.lastStats || state.latestStats);
 }
 
@@ -940,7 +945,6 @@ export function initManagement() {
       import('./users.js').then((m) => m.loadUsersPane(subTabId || 'users-pane-list'));
     } else if (paneId === 'mgmt-pane-about') {
       fetchAndRenderSystemAbout();
-      import('./front-panel.js').then((m) => m.renderFrontPanel()).catch(() => {}); // SET-30, decision 2 a
       import('./update-mark.js').then((m) => m.refreshUpdateMark()).catch(() => {}); // the daily check's switch
     } else if (paneId === 'mgmt-pane-vms-list' || paneId === 'mgmt-pane-vms-create' || paneId === 'mgmt-pane-vms-kvm') {
       fetchAndRenderMgmtVms();

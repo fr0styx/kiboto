@@ -1336,14 +1336,19 @@
                 <section id="net-sec-speed" class="net-page-section" aria-labelledby="net-speed-title">
                   <h3 class="account-h" id="net-speed-title" data-i18n="net.speed_title">Speed between this device and the NAS</h3>
                   <p class="mgmt-card-intro-desc" data-i18n="net.speed_intro">Measures the link from the device you are using to this NAS, at home or away. It takes about ten seconds and nothing is sent anywhere else.</p>
-                  <button type="button" class="btn-pill-toggle" id="btn-speed-test" data-i18n="net.speed_start">Test the speed</button>
-                  <button type="button" class="btn-pill-toggle" id="btn-net-diagnostics" data-i18n="nd.btn_label">Network diagnostics</button>
-                  <button type="button" class="btn-pill-toggle" id="btn-listening-ports" data-admin-only data-i18n="lp.btn_label">Listening ports</button>
-                  <button type="button" class="btn-pill-toggle" id="btn-net-neighbors" data-i18n="nnb.btn_label">Routes &amp; ARP</button>
-                  <button type="button" class="btn-pill-toggle" id="btn-net-sockets" data-i18n="nsock.btn_label">Socket states</button>
-                  <button type="button" class="btn-pill-toggle" id="btn-net-ethtool" data-i18n="neth.btn_label">NIC offload &amp; rings</button>
-                  <button type="button" class="btn-pill-toggle" id="btn-net-softnet" data-i18n="nsfn.btn_label">Conntrack &amp; SoftIRQ</button>
-                  <button type="button" class="btn-pill-toggle" id="btn-net-bonds" data-i18n="nbnd.btn_label">Bonds &amp; VLANs</button>
+                  <button type="button" class="btn-pill-toggle is-primary net-speed-btn" id="btn-speed-test" data-i18n="net.speed_start">Test the speed</button>
+                  <div class="net-tools" role="group" aria-labelledby="net-tools-title">
+                    <h4 class="net-tools-h" id="net-tools-title" data-i18n="net.tools_title">Tools for a closer look</h4>
+                    <div class="net-tools-row">
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-diagnostics" data-i18n="nd.btn_label">Network diagnostics</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-listening-ports" data-admin-only data-i18n="lp.btn_label">Listening ports</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-neighbors" data-i18n="nnb.btn_label">Routes and neighbours</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-sockets" data-i18n="nsock.btn_label">Connections</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-ethtool" data-i18n="neth.btn_label">Network card settings</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-softnet" data-i18n="nsfn.btn_label">Connection tracking</button>
+                      <button type="button" class="btn-pill-toggle is-small" id="btn-net-bonds" data-i18n="nbnd.btn_label">Bonds and VLANs</button>
+                    </div>
+                  </div>
                   <div id="net-speed-result" class="net-home" role="status"></div>
                   <div id="net-internet-speed" hidden></div>
                 </section>
@@ -1412,11 +1417,11 @@
                   <table class="copy-history-table">
                     <thead>
                       <tr>
-                        <th data-i18n="mw.vlan_interface">VLAN Interface</th>
-                        <th data-i18n="mw.parent_interface">Parent Interface</th>
-                        <th data-i18n="mw.vlan_tag_id">VLAN Tag ID</th>
-                        <th data-i18n="mw.alias_role">Alias / Role</th>
-                        <th data-i18n="mw.status">Status</th>
+                        <th data-i18n="mw.vlan_interface">VLAN port</th>
+                        <th data-i18n="mw.parent_interface">On port</th>
+                        <th data-i18n="mw.vlan_tag_id">VLAN number</th>
+                        <th data-i18n="mw.alias_role">Name</th>
+                        <th data-i18n="mw.status">State</th>
                         <th data-i18n="mw.ip_address">IP Address</th>
                         <th data-i18n="mw.cumulative_rx_tx">Cumulative Rx / Tx</th>
                         <th class="net-x-2" data-i18n="mw.action">Action</th>
@@ -1438,7 +1443,7 @@
                 </div>
                 <div class="nport-row-2">
                   <input type="text" id="net-ports-search" class="ci-input nport-xs" placeholder="Filter port, service, container..." data-i18n-placeholder="ui.filter_port_service_container" aria-label="Filter port, service, container..." data-i18n-aria-label="ui.filter_port_service_container">
-                  <button class="btn-pill-toggle" id="btn-refresh-net-ports"><span aria-hidden="true">🔄</span> <span data-i18n="mw.refresh_ports">Refresh Ports</span></button>
+                  <button type="button" class="btn-pill-toggle" id="btn-refresh-net-ports"><svg class="ic" aria-hidden="true"><use href="#i-refresh"/></svg> <span data-i18n="mw.refresh_ports">Refresh</span></button>
                 </div>
               </div>
               <div class="mgmt-detail-body">
@@ -1447,11 +1452,11 @@
                     <thead>
                       <tr>
                         <th class="nport-size" data-i18n="mw.port">Port</th>
-                        <th class="nport-size-2" data-i18n="mw.proto">Proto</th>
-                        <th class="nport-size-3" data-i18n="mw.bind_ip">Bind IP</th>
-                        <th data-i18n="mw.service_protocol">Service / Protocol</th>
-                        <th data-i18n="mw.container_process">Container / Process</th>
-                        <th class="nport-size-4" data-i18n="mw.status">Status</th>
+                        <th class="nport-size-2" data-i18n="mw.proto">Kind</th>
+                        <th class="nport-size-3" data-i18n="mw.bind_ip">Address</th>
+                        <th data-i18n="mw.service_protocol">Service</th>
+                        <th data-i18n="mw.container_process">App or process</th>
+                        <th class="nport-size-4" data-i18n="mw.status">State</th>
                       </tr>
                     </thead>
                     <tbody id="net-listening-ports-tbody">
@@ -1559,7 +1564,7 @@
                           <th class="wgd-x-5" data-i18n="mw.os_platform">OS Platform</th>
                           <th class="wgd-x-5" data-i18n="mw.tailscale_ip">Tailscale IP</th>
                           <th class="wgd-x-5" data-i18n="mw.connection_route">Connection Route</th>
-                          <th class="wgd-x-5" data-i18n="mw.status">Status</th>
+                          <th class="wgd-x-5" data-i18n="mw.status">State</th>
                         </tr>
                       </thead>
                       <tbody id="ts-peers-table-body">
@@ -1660,6 +1665,9 @@
                 <button class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-unraid" data-tab-panes="mgmt-pane-unraid mgmt-pane-hardware-fans mgmt-pane-hardware-led mgmt-pane-hardware-lcd mgmt-pane-hardware-copy mgmt-pane-copy" data-i18n="mgmt.sidebar_hardware">Hardware</button>
               </div>
             </div>
+
+            <!-- Front panel: the light and the screen On/Off, on top of the Hardware page (owner, 30 Nov) -->
+            <section id="general-front-panel" class="kb-card kb-card--boxed front-panel" hidden data-admin-only></section>
 
             <div id="mgmt-pane-unraid" class="mgmt-tab-pane" style="display: block;">
               <div class="mgmt-card-intro">
@@ -3029,7 +3037,7 @@
                         <th data-i18n="mw.schedule">Schedule</th>
                         <th data-i18n="mw.rate_limit">Rate Limit</th>
                         <th data-i18n="mw.retention">Retention</th>
-                        <th data-i18n="mw.status">Status</th>
+                        <th data-i18n="mw.status">State</th>
                         <th class="srep-x-2" data-i18n="mw.actions">Actions</th>
                       </tr>
                     </thead>
@@ -3089,9 +3097,9 @@
             <div class="drawer-card ab-box-2">
               <div class="ab-row-4">
                 <div>
-                  <span class="card-head-title ab-fs14-bold-strong" data-i18n="updates.title">Software Updates</span>
+                  <span class="card-head-title ab-fs14-bold-strong" data-i18n="updates.title">Updates</span>
                   <label class="update-daily" for="update-daily-toggle"><input type="checkbox" id="update-daily-toggle" checked> <span data-i18n="updates.daily">Check for updates every day</span></label>
-                  <span class="ab-xs-muted" data-i18n="updates.subtitle">Check for the latest stable releases, security patches, or opt in to bleeding-edge commit features.</span>
+                  <span class="ab-xs-muted" data-i18n="updates.subtitle">Once a day Kiboto looks for a newer version on the channel you choose: Stable, Beta (new releases in their test week) or Edge (every change, for testers).</span>
                 </div>
                 <div class="ab-row-5">
                   <!-- Release Channel Chooser -->
@@ -3103,11 +3111,11 @@
                       <span aria-hidden="true">🧪</span> <span data-i18n="updates.channel_beta">Beta</span>
                     </button>
                     <button id="btn-channel-edge" type="button" class="btn-channel-toggle ab-semi-muted-box" title="Rolling release channel tracking the latest commits on main" data-i18n-title="ui.rolling_release_channel_tracking_the">
-                      <span aria-hidden="true">⚡</span> <span data-i18n="updates.channel_edge">Edge (Latest Commits)</span>
+                      <span aria-hidden="true">⚡</span> <span data-i18n="updates.channel_edge">Edge</span>
                     </button>
                   </div>
                   <button id="btn-check-updates" class="btn-pill-toggle ab-size">
-                    <span id="btn-check-updates-icon">🔄</span> <span id="btn-check-updates-text" data-i18n="updates.check_btn">Check for Updates</span>
+                    <span id="btn-check-updates-icon" aria-hidden="true">🔄</span> <span id="btn-check-updates-text" data-i18n="updates.check_btn">Check now</span>
                   </button>
                 </div>
               </div>
@@ -3167,8 +3175,6 @@
               </div>
             </div>
 
-            <!-- Front panel: the light and the screen On/Off (SET-30, Hardware decision 2 a) -->
-            <section id="general-front-panel" class="kb-card kb-card--boxed front-panel" hidden data-admin-only></section>
             <!-- This server (SET-23: after Software update; technical details folded) -->
             <div class="drawer-card ab-box">
               <div class="ab-row">
@@ -3252,43 +3258,41 @@
                 <div>
                   <div class="ab-row-fs14-bold-strong">
                     <svg class="ic" style="width:16px; height:16px; color:var(--ok2, #33cdb8);"><use href="#i-chip"/></svg>
-                    <span data-i18n="diagnostics.title">Observability & Diagnostics Bundle</span>
+                    <span data-i18n="diagnostics.title">Diagnostics for support</span>
                   </div>
-                  <div class="ab-xs-muted-2" data-i18n="diagnostics.subtitle">
-                    Generate and download a sanitized, redacted diagnostic archive (&lt; 3s) for troubleshooting and system support.
-                  </div>
+                  <div class="ab-xs-muted-2" data-i18n="diagnostics.subtitle">A file to send when you ask for help: what the system, drives, apps and this browser report. Passwords, keys and tokens are removed first.</div>
                 </div>
                 <div class="ab-row-9">
                   <button id="btn-preview-diagnostics" type="button" class="btn-pill-toggle ab-strong-box-2" title="See what the report contains before you download it" data-i18n-title="ui.preview_collected_system_telemetry_before">
                     <span aria-hidden="true">👁️</span>
-                    <span data-i18n="diagnostics.preview_btn">Preview Summary</span>
+                    <span data-i18n="diagnostics.preview_btn">Preview</span>
                   </button>
                   <button id="btn-copy-support-md" type="button" class="btn-pill-toggle ab-strong-box-2" title="Copy sanitized system support markdown to clipboard for GitHub, Reddit, or Discord" data-i18n-title="ui.copy_sanitized_system_support_markdown">
                     <span aria-hidden="true">📋</span>
-                    <span data-i18n="diagnostics.copy_md_btn">Copy Support Markdown</span>
+                    <span data-i18n="diagnostics.copy_md_btn">Copy a summary</span>
                   </button>
                   <button id="btn-download-diagnostics" type="button" class="btn-pill-toggle is-primary">
                     <span id="btn-download-diagnostics-icon">📦</span>
-                    <span id="btn-download-diagnostics-text" data-i18n="diagnostics.download_btn">Download Diagnostics Bundle</span>
+                    <span id="btn-download-diagnostics-text" data-i18n="diagnostics.download_btn">Download the file</span>
                   </button>
                 </div>
               </div>
 
               <div class="ab-grid-xs-box">
                 <div class="ab-soft">
-                  <span style="color:var(--ok2, #33cdb8); font-weight:600;">✓</span> <strong data-i18n="mw.system_and_kernel">System & Kernel:</strong> <span data-i18n="mw.cpu_governers_dmesg_ups">CPU, Governers, dmesg, UPS</span>
+                  <span style="color:var(--ok2, #33cdb8); font-weight:600;">✓</span> <strong data-i18n="mw.system_and_kernel">System:</strong> <span data-i18n="mw.cpu_governers_dmesg_ups">processor, kernel messages, UPS</span>
                 </div>
                 <div class="ab-soft">
-                  <span style="color:var(--ok2, #33cdb8); font-weight:600;">✓</span> <strong data-i18n="mw.disks_and_smart">Disks & SMART:</strong> <span data-i18n="mw.health_thermals_standby_safe">Health, Thermals, Standby Safe</span>
+                  <span style="color:var(--ok2, #33cdb8); font-weight:600;">✓</span> <strong data-i18n="mw.disks_and_smart">Drives:</strong> <span data-i18n="mw.health_thermals_standby_safe">health and temperatures, without waking them</span>
                 </div>
                 <div class="ab-soft">
-                  <span style="color:var(--ok2, #33cdb8); font-weight:600;">✓</span> <strong data-i18n="mw.docker_and_vms">Docker & VMs:</strong> <span data-i18n="mw.stacks_conflicts_qemu_kvm">Stacks, Conflicts, QEMU KVM</span>
+                  <span style="color:var(--ok2, #33cdb8); font-weight:600;">✓</span> <strong data-i18n="mw.docker_and_vms">Apps and VMs:</strong> <span data-i18n="mw.stacks_conflicts_qemu_kvm">stacks, port clashes, virtual machines</span>
                 </div>
                 <div class="ab-soft">
-                  <span style="color:var(--ok2, #33cdb8); font-weight:600;">✓</span> <strong data-i18n="mw.client_observability">Client Observability:</strong> <span data-i18n="mw.browser_gpu_logs">Browser, GPU, Logs</span>
+                  <span style="color:var(--ok2, #33cdb8); font-weight:600;">✓</span> <strong data-i18n="mw.client_observability">This browser:</strong> <span data-i18n="mw.browser_gpu_logs">its graphics and its log</span>
                 </div>
                 <div class="ab-soft">
-                  <span style="color:var(--lt-ink-brand, var(--accent-cyan, #33cdb8)); font-weight:600;">🔒</span> <strong data-i18n="mw.privacy_scrubbed">Privacy Scrubbed:</strong> <span data-i18n="mw.pws_a_p_i_tkns_and_ks_redacted">Passwords, API tokens &amp; keys redacted</span>
+                  <span style="color:var(--lt-ink-brand, var(--accent-cyan, #33cdb8)); font-weight:600;">🔒</span> <strong data-i18n="mw.privacy_scrubbed">Removed:</strong> <span data-i18n="mw.pws_a_p_i_tkns_and_ks_redacted">passwords, keys and tokens</span>
                 </div>
               </div>
             </div>

@@ -7,7 +7,6 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { state } from '../state.js';
-import { ROUTES } from '../router.js';
 
 /** Which of the two the machine has, from the live stats' hardware facts. */
 export function frontPanelParts(stats = state.latestStats) {
@@ -118,13 +117,7 @@ export async function renderFrontPanel(
   const kids = [title];
   if (parts.light) kids.push(await lightRow('front-light-on'));
   if (parts.screen) kids.push(await screenRow('front-screen-on'));
-  const more = Object.assign(document.createElement('button'), {
-    type: 'button',
-    className: 'btn-pill-toggle front-panel-more',
-  });
-  more.textContent = t('front.more', 'Colours, brightness and night times');
-  more.addEventListener('click', () => ROUTES.hardware?.());
-  kids.push(more);
+  // on top of the Hardware page now: the colours, brightness and night times are the sections below it
   mount.replaceChildren(...kids);
   mount.hidden = false;
   return true;

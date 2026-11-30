@@ -115,7 +115,7 @@ describe('System About & Software Updates Frontend Component', () => {
     expect(document.getElementById('update-status-icon').textContent).toBe('✅');
     expect(document.getElementById('update-status-title').textContent).toBe('Kiboto is up to date');
     expect(document.getElementById('update-details-box').style.display).toBe('none');
-    expect(document.getElementById('btn-check-updates-text').textContent).toBe('Check for Updates');
+    expect(document.getElementById('btn-check-updates-text').textContent).toBe('Check now');
   });
 
   it('renders update available state with release notes and apply button on stable channel', async () => {
@@ -212,7 +212,7 @@ describe('System About & Software Updates Frontend Component', () => {
 
     expect(localStorage.getItem('kiboto_update_channel')).toBe('edge');
     expect(apiGetSpy).toHaveBeenCalledWith(expect.stringContaining('channel=edge'));
-    expect(document.getElementById('about-version-badge').textContent).toContain('Edge (Latest Commits)');
+    expect(document.getElementById('about-version-badge').textContent).toContain('Edge');
     expect(document.getElementById('update-status-title').textContent).toContain('Update Available (Edge): 5c0639d');
     expect(document.getElementById('update-release-notes').textContent).toContain(
       'fix(ci): restore ruff target-version'
@@ -254,7 +254,7 @@ describe('System About & Software Updates Frontend Component', () => {
     expect(document.getElementById('update-status-icon').textContent).toBe('⚠️');
     expect(document.getElementById('update-status-title').textContent).toBe('Unable to check for updates');
     expect(document.getElementById('update-status-desc').textContent).toBe('Network disconnected');
-    expect(document.getElementById('btn-check-updates-text').textContent).toBe('Check for Updates');
+    expect(document.getElementById('btn-check-updates-text').textContent).toBe('Check now');
   });
 
   it('locks check updates button minWidth and prevents layout shift during checking', async () => {

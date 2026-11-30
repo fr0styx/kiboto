@@ -12,7 +12,7 @@ describe('Batch 6: Observability, Structured Logging & Diagnostics Export', () =
       <div id="mgmt-pane-about">
         <button id="btn-download-diagnostics" class="btn-pill-toggle">
           <span id="btn-download-diagnostics-icon">📦</span>
-          <span id="btn-download-diagnostics-text">Download Diagnostics Bundle</span>
+          <span id="btn-download-diagnostics-text">Download the file</span>
         </button>
       </div>
     `;
@@ -33,7 +33,7 @@ describe('Batch 6: Observability, Structured Logging & Diagnostics Export', () =
     expect(btn).not.toBeNull();
     expect(btn.disabled).toBe(false);
     expect(icon.textContent).toBe('📦');
-    expect(text.textContent).toBe('Download Diagnostics Bundle');
+    expect(text.textContent).toBe('Download the file');
   });
 
   it('successfully triggers downloadBlob and notifies user with toast', async () => {
@@ -68,7 +68,7 @@ describe('Batch 6: Observability, Structured Logging & Diagnostics Export', () =
     const text = document.getElementById('btn-download-diagnostics-text');
     expect(btn.disabled).toBe(false);
     expect(icon.textContent).toBe('📦');
-    expect(text.textContent).toBe('Download Diagnostics Bundle');
+    expect(text.textContent).toBe('Download the file');
   });
 
   it('handles download failure gracefully and re-enables button', async () => {
@@ -83,7 +83,7 @@ describe('Batch 6: Observability, Structured Logging & Diagnostics Export', () =
     const text = document.getElementById('btn-download-diagnostics-text');
     expect(btn.disabled).toBe(false);
     expect(icon.textContent).toBe('📦');
-    expect(text.textContent).toBe('Download Diagnostics Bundle');
+    expect(text.textContent).toBe('Download the file');
   });
 
   it('api.downloadBlob creates anchor element and triggers download', async () => {

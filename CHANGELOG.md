@@ -62,6 +62,8 @@ Backups & Recovery: the forms for a new copy and a two-way sync line their field
 
 Settings: fields, checkboxes, boxes and links that act as buttons look the same on every page; the invite and My alerts forms line up their fields; Security's checks read in plain words, the roles for two-step sign-in sit in columns and the first setup is an ordinary button.
 
+The Front panel switches (light and screen) are on top of the Hardware page instead of under About; About & Updates speaks plainly (Updates, Check now, Diagnostics for support) and no longer offers to "Revert to vedge"; Network puts the speed test first and the tools for a closer look in a row of their own, and its port list reads in plain words.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

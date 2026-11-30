@@ -1,11 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../api.js';
-import { ROUTES } from '../router.js';
 import { frontPanelParts, renderFrontPanel, renderHardwarePower } from '../components/front-panel.js';
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('General -> Front panel (SET-30, Hardware decision 2 a)', () => {
+describe('Hardware -> Front panel (SET-30, on top of the Hardware page)', () => {
   it('knows which parts the machine has', () => {
     expect(frontPanelParts({ hardware: { has_mcu: true, has_lcd: true } })).toEqual({ light: true, screen: true });
     expect(frontPanelParts({ hardware: { is_zettlabs: true } })).toEqual({ light: true, screen: false });
@@ -39,9 +38,8 @@ describe('General -> Front panel (SET-30, Hardware decision 2 a)', () => {
     light.dispatchEvent(new Event('change'));
     await vi.waitFor(() => expect(light.disabled).toBe(false));
     expect(light.checked).toBe(false);
-    const hw = vi.spyOn(ROUTES, 'hardware').mockImplementation(() => {});
-    /** @type {HTMLElement} */ (mount.querySelector('.front-panel-more')).click();
-    expect(hw).toHaveBeenCalled();
+    // on top of the Hardware page: no link to the page it is on
+    expect(mount.querySelector('.front-panel-more')).toBeNull();
   });
 
   it('reads as on when the state cannot be read', async () => {
@@ -111,5 +109,17 @@ describe('The On/Off rows say what they control', () => {
     expect(box.checked).toBe(true);
     expect(row.querySelector('.front-panel-state').textContent).toBe('On');
     vi.restoreAllMocks();
+  });
+});
+
+describe('the Front panel card lives on the Hardware page', () => {
+  it('is on top of the Hardware page and no longer under About', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const html = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
+    const card = html.indexOf('id="general-front-panel"');
+    expect(card).toBeGreaterThan(html.indexOf('id="mgmt-sec-hardware"'));
+    expect(card).toBeLessThan(html.indexOf('id="mgmt-pane-unraid"'));
+    expect(card).toBeLessThan(html.indexOf('id="mgmt-pane-about"'));
   });
 });
