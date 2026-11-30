@@ -912,6 +912,7 @@ export function initManagement() {
       if (state.lastStats) updateManagementTelemetry(state.lastStats);
     } else if (paneId === 'mgmt-pane-hardware-lcd') {
       if (typeof restoreHardwareTabsToManagement === 'function') restoreHardwareTabsToManagement();
+      import('./lcd-splash-card.js').then((m) => m.renderLcdSplashCard()).catch(() => {}); // start-up animation
       setTimeout(() => {
         fitMiniPreviewScale();
         syncMiniPreviewTelemetry();

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-917 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+923 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1032,6 +1032,12 @@ request and response schemas.
 | `GET` | `/api/v1/lcd/page` | any of `hardware:read`, `system:view` | Get Lcd Page |
 | `POST` | `/api/v1/lcd/page` | any of `system:config`, `hardware:fans` | Post Lcd Page |
 | `GET` | `/api/v1/lcd/preview.png` | any of `hardware:read`, `system:view` | The LCD as the built-in (no-browser) renderer draws it, as a 640x172 PNG |
+| `GET` | `/api/v1/lcd/splash` | any of `hardware:read`, `system:view` | The front screen's start-up and shutdown animation: each choice and any own animation |
+| `PUT` | `/api/v1/lcd/splash` | `system:config` | Put Lcd Splash |
+| `DELETE` | `/api/v1/lcd/splash/{which}/own` | `system:config` | Delete Lcd Splash Own |
+| `POST` | `/api/v1/lcd/splash/{which}/own` | `system:config` | Stores an own animation from the uploaded GIF, animated PNG or WebP (the request body) |
+| `POST` | `/api/v1/lcd/splash/{which}/play` | `system:config` | Plays a choice on the front screen now, to see it there; the dashboard comes back after |
+| `GET` | `/api/v1/lcd/splash/{which}/preview.gif` | any of `hardware:read`, `system:view` | What would play, as a GIF for the page (made from the frames that play) |
 | `GET` | `/api/v1/screen` | any of `hardware:read`, `system:view` | Screen State |
 | `POST` | `/api/v1/screen` | `system:config` | Post Screen State |
 | `POST` | `/api/v1/state` | any of `system:config`, `shares:user_write` | Post State |

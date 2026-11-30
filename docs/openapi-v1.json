@@ -24021,6 +24021,26 @@
     "title": "LcdPageRequest",
     "type": "object"
    },
+   "LcdSplashChoice": {
+    "properties": {
+     "choice": {
+      "pattern": "^(off|logo|own)$",
+      "title": "Choice",
+      "type": "string"
+     },
+     "which": {
+      "pattern": "^(startup|shutdown)$",
+      "title": "Which",
+      "type": "string"
+     }
+    },
+    "required": [
+     "which",
+     "choice"
+    ],
+    "title": "LcdSplashChoice",
+    "type": "object"
+   },
    "LdapSettings": {
     "properties": {
      "admin_groups": {
@@ -59124,6 +59144,297 @@
      }
     },
     "summary": "Get Lcd Preview",
+    "tags": [
+     "System & Storage"
+    ],
+    "x-required-scopes": [
+     "hardware:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/lcd/splash": {
+   "get": {
+    "description": "The front screen's start-up and shutdown animation: each choice and any own animation.",
+    "operationId": "get_lcd_splash_api_v1_lcd_splash_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Lcd Splash Api V1 Lcd Splash Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Lcd Splash",
+    "tags": [
+     "System & Storage"
+    ],
+    "x-required-scopes": [
+     "hardware:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "operationId": "put_lcd_splash_api_v1_lcd_splash_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LcdSplashChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Lcd Splash Api V1 Lcd Splash Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Lcd Splash",
+    "tags": [
+     "System & Storage"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/lcd/splash/{which}/own": {
+   "delete": {
+    "operationId": "delete_lcd_splash_own_api_v1_lcd_splash__which__own_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "which",
+      "required": true,
+      "schema": {
+       "title": "Which",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Lcd Splash Own Api V1 Lcd Splash  Which  Own Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Lcd Splash Own",
+    "tags": [
+     "System & Storage"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Stores an own animation from the uploaded GIF, animated PNG or WebP (the request body).",
+    "operationId": "post_lcd_splash_own_api_v1_lcd_splash__which__own_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "which",
+      "required": true,
+      "schema": {
+       "title": "Which",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Lcd Splash Own Api V1 Lcd Splash  Which  Own Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Lcd Splash Own",
+    "tags": [
+     "System & Storage"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/lcd/splash/{which}/play": {
+   "post": {
+    "description": "Plays a choice on the front screen now, to see it there; the dashboard comes back after.",
+    "operationId": "post_lcd_splash_play_api_v1_lcd_splash__which__play_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "which",
+      "required": true,
+      "schema": {
+       "title": "Which",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LcdSplashChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Lcd Splash Play Api V1 Lcd Splash  Which  Play Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Lcd Splash Play",
+    "tags": [
+     "System & Storage"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/lcd/splash/{which}/preview.gif": {
+   "get": {
+    "description": "What would play, as a GIF for the page (made from the frames that play).",
+    "operationId": "get_lcd_splash_preview_api_v1_lcd_splash__which__preview_gif_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "which",
+      "required": true,
+      "schema": {
+       "title": "Which",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "choice",
+      "required": true,
+      "schema": {
+       "pattern": "^(logo|own)$",
+       "title": "Choice",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Lcd Splash Preview",
     "tags": [
      "System & Storage"
     ],

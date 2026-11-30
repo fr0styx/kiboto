@@ -663,6 +663,92 @@ def post_lcd_cycle():
     return {"status": "ok", "page": new_page}
 
 
+class LcdSplashChoice(BaseModel):
+    which: str = Field(..., pattern="^(startup|shutdown)$")
+    choice: str = Field(..., pattern="^(off|logo|own)$")
+
+
+def _splash_said(e: Exception) -> HTTPException:
+    return HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/lcd/splash", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
+def get_lcd_splash() -> dict[str, Any]:
+    """The front screen's start-up and shutdown animation: each choice and any own animation."""
+    from backend.services import lcd_splash
+
+    return lcd_splash.status()
+
+
+@router.put("/lcd/splash", dependencies=[Depends(require_scope("system:config"))])
+def put_lcd_splash(req: LcdSplashChoice) -> dict[str, Any]:
+    from backend.services import lcd_splash
+
+    try:
+        lcd_splash.set_choice(req.which, req.choice)
+    except lcd_splash.SplashError as e:
+        raise _splash_said(e) from e
+    return lcd_splash.status()
+
+
+@router.post("/lcd/splash/{which}/own", dependencies=[Depends(require_scope("system:config"))])
+async def post_lcd_splash_own(which: str, request: Request) -> dict[str, Any]:
+    """Stores an own animation from the uploaded GIF, animated PNG or WebP (the request body)."""
+    from backend.services import lcd_splash
+
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > lcd_splash.MAX_UPLOAD:
+            raise HTTPException(status_code=413, detail="Choose a GIF or animated PNG of at most 12 MB.")
+    try:
+        await asyncio.to_thread(lcd_splash.save_upload, which, data)
+    except lcd_splash.SplashError as e:
+        raise _splash_said(e) from e
+    return lcd_splash.status()
+
+
+@router.delete("/lcd/splash/{which}/own", dependencies=[Depends(require_scope("system:config"))])
+def delete_lcd_splash_own(which: str) -> dict[str, Any]:
+    from backend.services import lcd_splash
+
+    try:
+        lcd_splash.remove_own(which)
+    except lcd_splash.SplashError as e:
+        raise _splash_said(e) from e
+    return lcd_splash.status()
+
+
+@router.get("/lcd/splash/{which}/preview.gif", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
+def get_lcd_splash_preview(which: str, choice: str = Query(..., pattern="^(logo|own)$")):
+    """What would play, as a GIF for the page (made from the frames that play)."""
+    from backend.services import lcd_splash
+
+    if which not in lcd_splash.WHICH:
+        raise HTTPException(status_code=404, detail="No such animation.")
+    try:
+        gif = lcd_splash.preview_gif(which, choice)
+    except (lcd_splash.SplashError, OSError, ValueError) as e:
+        raise HTTPException(status_code=404, detail="Nothing to show for that choice.") from e
+    return Response(content=gif, media_type="image/gif", headers={"Cache-Control": "no-store"})
+
+
+@router.post("/lcd/splash/{which}/play", dependencies=[Depends(require_scope("system:config"))])
+def post_lcd_splash_play(which: str, req: LcdSplashChoice) -> dict[str, Any]:
+    """Plays a choice on the front screen now, to see it there; the dashboard comes back after."""
+    from backend.hardware.screen import is_auxiliary_lcd_present
+    from backend.services import lcd_renderer, lcd_splash
+
+    if which != req.which or req.choice == "off":
+        raise HTTPException(status_code=400, detail="Choose the logo or your own animation to play.")
+    if not is_auxiliary_lcd_present():
+        raise HTTPException(status_code=409, detail="This NAS has no front screen Kiboto can draw on.")
+    if lcd_splash.PLAYING.is_set():
+        raise HTTPException(status_code=409, detail="An animation is playing already.")
+    threading.Thread(target=lcd_renderer.splash_on_panel, args=(which, req.choice), daemon=True).start()
+    return {"playing": True}
+
+
 @router.get("/copy/history", dependencies=[Depends(require_scope("system:view", "storage:read"))])
 def get_copy_history(page: PageParams = Depends()):
     # a plain list, as before; limit and offset are validated and applied

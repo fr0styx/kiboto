@@ -1074,6 +1074,12 @@ class ZettServer(uvicorn.Server):
         if not Z_STATE.fans_locked:
             _shutdown_fans(f"signal {sig}")
         machines_on_exit()
+        try:  # the front screen's shutdown animation, when one is chosen (at most a few seconds)
+            from backend.services import lcd_renderer
+
+            lcd_renderer.splash_at_stop()
+        except (ImportError, OSError, RuntimeError, ValueError):  # never let the screen hold up a stop
+            logger.debug("[LCD] shutdown animation skipped", exc_info=True)
         super().handle_exit(sig, frame)
 
 

@@ -1,0 +1,159 @@
+/**
+ * Start-up and shutdown animation on the front screen (Hardware, Front screen): off by default;
+ * Kiboto's logo, or an own animation from a GIF, animated PNG or WebP. The preview is made from the
+ * frames that play, and "Play on the screen" shows it on the front screen itself.
+ */
+import { api } from '../api.js';
+import { html } from '../html.js';
+import { t } from '../i18n.js';
+
+const WHICH = [
+  ['startup', 'lcs.startup', 'When Kiboto starts'],
+  ['shutdown', 'lcs.shutdown', 'When Kiboto stops'],
+];
+
+/** The words for one slot's choice. */
+export function choiceLabel(choice) {
+  if (choice === 'logo') return t('lcs.logo', "Kiboto's logo");
+  if (choice === 'own') return t('lcs.own', 'Your own animation');
+  return t('lcs.off', 'Off');
+}
+
+/** One slot (start-up or shutdown): its choice, its own animation, preview and play. */
+export function slotHtml(which, label, st) {
+  const choice = (st.choices || {})[which] || 'off';
+  const own = (st.own || {})[which];
+  const options = ['off', 'logo', 'own'].map(
+    (c) =>
+      html`<option value="${c}" ${c === choice ? 'selected' : ''} ${c === 'own' && !own ? 'disabled' : ''}>${choiceLabel(c)}</option>`
+  );
+  const ownLine = own
+    ? t('lcs.own_is', 'Your animation: {seconds} s.', { seconds: own.seconds })
+    : t('lcs.own_none', 'No own animation yet.');
+  return html`<div class="lcs-slot" data-lcs="${which}">
+    <label class="lcs-choose"
+      ><span>${label}</span>
+      <select data-lcs-choice="${which}">${options}</select></label
+    >
+    <div class="lcs-preview" data-lcs-preview="${which}" ${choice === 'off' ? 'hidden' : ''}>
+      <img alt="${t('lcs.preview_alt', 'What the front screen shows')}" width="320" height="86" />
+    </div>
+    <p class="fw-status">${ownLine}</p>
+    <div class="lcs-actions">
+      <label class="btn-pill-toggle lcs-upload"
+        >${t('lcs.upload', 'Upload a GIF or animated PNG')}
+        <input type="file" accept="image/gif,image/png,image/webp" data-lcs-file="${which}" hidden
+      /></label>
+      ${own ? html`<button type="button" class="btn-pill-toggle" data-lcs-remove="${which}">${t('lcs.remove', 'Remove it')}</button>` : ''}
+      <button type="button" class="btn-pill-toggle" data-lcs-play="${which}" ${choice === 'off' ? html`disabled data-i18n-title="lcs.play_off" title="${t('lcs.play_off', 'Choose the logo or your own animation first')}"` : ''}>
+        ${t('lcs.play', 'Play on the screen')}
+      </button>
+    </div>
+  </div>`;
+}
+
+/** The card. */
+export function cardHtml(st) {
+  const slots = WHICH.map(([w, k, en]) => slotHtml(w, t(k, en), st));
+  return html`<div class="fw-head">
+      <div>
+        <h3 class="account-h">${t('lcs.title', 'Start-up and shutdown animation')}</h3>
+        <p class="fw-status">
+          ${t('lcs.desc', 'What the front screen shows while Kiboto starts and stops. 640 × 172, at most 10 seconds.')}
+        </p>
+      </div>
+    </div>
+    ${slots}
+    <p class="fw-error" data-lcs-error role="alert" hidden></p>`;
+}
+
+async function showPreview(card, which, choice) {
+  const box = /** @type {HTMLElement | null} */ (card.querySelector(`[data-lcs-preview="${which}"]`));
+  if (!box) return;
+  box.hidden = choice === 'off';
+  if (choice === 'off') return;
+  const img = /** @type {HTMLImageElement | null} */ (box.querySelector('img'));
+  try {
+    const res = await api.request(`/api/lcd/splash/${which}/preview.gif?choice=${choice}`);
+    if (!res.ok || !img) return;
+    const url = URL.createObjectURL(await res.blob());
+    if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+    img.dataset.url = url;
+    img.src = url;
+  } catch {
+    box.hidden = true;
+  }
+}
+
+function say(card, e) {
+  const box = /** @type {HTMLElement | null} */ (card.querySelector('[data-lcs-error]'));
+  if (!box) return;
+  box.textContent = e instanceof Error ? e.message : String(e || '');
+  box.hidden = !box.textContent;
+}
+
+/** Wires one drawing of the card; `redraw` draws it again from a new status. */
+export function wire(card, st, redraw) {
+  for (const [which] of WHICH) showPreview(card, which, (st.choices || {})[which] || 'off');
+  card.querySelectorAll('[data-lcs-choice]').forEach((sel) =>
+    sel.addEventListener('change', async () => {
+      const which = sel.getAttribute('data-lcs-choice');
+      try {
+        redraw(await api.put('/api/lcd/splash', { which, choice: /** @type {HTMLSelectElement} */ (sel).value }));
+      } catch (e) {
+        say(card, e);
+      }
+    })
+  );
+  card.querySelectorAll('[data-lcs-file]').forEach((input) =>
+    input.addEventListener('change', async () => {
+      const which = input.getAttribute('data-lcs-file');
+      const file = /** @type {HTMLInputElement} */ (input).files?.[0];
+      if (!file) return;
+      try {
+        const res = await api.postRaw(`/api/lcd/splash/${which}/own`, file, {
+          headers: { 'Content-Type': file.type || 'application/octet-stream' },
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(String(body.detail || t('lcs.upload_failed', 'That file could not be used.')));
+        redraw(await api.put('/api/lcd/splash', { which, choice: 'own' }));
+      } catch (e) {
+        say(card, e);
+      }
+    })
+  );
+  card.querySelectorAll('[data-lcs-remove]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      try {
+        redraw(await api.delete(`/api/lcd/splash/${b.getAttribute('data-lcs-remove')}/own`));
+      } catch (e) {
+        say(card, e);
+      }
+    })
+  );
+  card.querySelectorAll('[data-lcs-play]').forEach((b) =>
+    b.addEventListener('click', async () => {
+      const which = b.getAttribute('data-lcs-play');
+      try {
+        await api.post(`/api/lcd/splash/${which}/play`, { which, choice: (st.choices || {})[which] });
+      } catch (e) {
+        say(card, e);
+      }
+    })
+  );
+}
+
+/** Draws the card into its place on the Front screen page. */
+export async function renderLcdSplashCard(mount = document.getElementById('lcd-splash-card')) {
+  if (!mount) return;
+  const draw = (st) => {
+    mount.innerHTML = cardHtml(st);
+    mount.hidden = false;
+    wire(mount, st, draw);
+  };
+  try {
+    draw(await api.get('/api/lcd/splash'));
+  } catch {
+    mount.hidden = true;
+  }
+}

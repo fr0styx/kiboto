@@ -131,6 +131,7 @@ What the words mean:
 | Fans: curves, quiet at night, fan stop while drives sleep<br><sub>On the D4 the kernel keeps the fans, and Kiboto shows them.</sub> | Yes | Yes | Yes |
 | Light bar<br><sub>The Zettlab D4's too, without the rainbow effect. Breathe, Flow, Chase and Flashing can blend into a second colour.</sub> | Yes | Yes | Being checked |
 | Front screen<br><sub>Kiboto OS draws the screen with the plain renderer. The D4's screen is not drawn yet.</sub> | Yes | Yes | Partly |
+| Start-up and shutdown animation on the front screen<br><sub>Off by default: Kiboto's logo or your own animation from a GIF, animated PNG or WebP (640 x 172, at most 10 seconds), with a preview and a button to play it on the screen. Plays when Kiboto starts and stops. Needs a front screen Kiboto can draw on.</sub> | Yes | Yes | Yes |
 | Card copies from the SD and microSD slots | Yes | Yes | Yes |
 | Fan watchdog beside the app<br><sub>On Kiboto OS it runs in the machine's root service, which outlives a web process that hangs.</sub> | Yes | Yes | Yes |
 

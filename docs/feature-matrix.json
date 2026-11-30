@@ -749,6 +749,14 @@
           "note": "Kiboto OS draws the screen with the plain renderer. The D4's screen is not drawn yet."
         },
         {
+          "id": "lcd_splash",
+          "name": "Start-up and shutdown animation on the front screen",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Off by default: Kiboto's logo or your own animation from a GIF, animated PNG or WebP (640 x 172, at most 10 seconds), with a preview and a button to play it on the screen. Plays when Kiboto starts and stops. Needs a front screen Kiboto can draw on."
+        },
+        {
           "name": "Card copies from the SD and microSD slots",
           "beside": "yes",
           "linux": "yes",

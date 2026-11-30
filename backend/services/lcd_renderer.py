@@ -6,6 +6,7 @@ import mmap
 import os
 import re
 import struct
+import threading
 import time
 from dataclasses import dataclass
 
@@ -195,6 +196,8 @@ def render_lcd_loop():
         )
         return
 
+    splash_on_panel("startup", fb_path=fb_path)  # off unless chosen (Hardware, Front screen)
+
     if renderer == "pil":
         _run_pil(fb_path)
         return
@@ -314,6 +317,52 @@ def render_lcd_loop():
     logger.info("[LCD] Active render loop terminated cleanly.")
 
 
+def splash_on_panel(
+    which: str, choice: str | None = None, fb_path: str | None = None, limit: float | None = None
+) -> int:
+    """Plays the start-up or shutdown animation on the front screen (lcd_splash). Frames shown; 0
+    when it is off or there is no screen. A landscape frame is turned for a portrait panel."""
+    from backend.services import lcd_pil, lcd_splash
+
+    if (choice or lcd_splash.settings()[which]) == "off":
+        return 0
+    fb_path = fb_path or find_fb_device(writable_only=True)
+    layout = fb_layout(fb_path) if fb_path else None
+    if not fb_path or layout is None:
+        return 0
+    turn = layout.width < layout.height
+    try:
+        with open(fb_path, "r+b") as fb_file:
+            fb_mem = map_framebuffer(fb_file.fileno(), layout.map_bytes)
+            try:
+                fb = _Framebuffer(fb_mem, layout.map_bytes, layout.stride, layout.bpp)
+                fb.splash = True
+                return lcd_splash.play(
+                    lambda img: fb.write_image(lcd_pil.to_framebuffer(img) if turn else img), which, choice, limit
+                )
+            finally:
+                fb_mem.close()
+    except (OSError, ValueError) as e:
+        logger.info("[LCD] The %s animation did not play: %s", which, e)
+        return 0
+
+
+def splash_at_stop() -> None:
+    """The shutdown animation, when chosen, for at most lcd_splash.SHUTDOWN_LIMIT seconds."""
+    from backend.services import lcd_splash
+
+    try:
+        if lcd_splash.settings()["shutdown"] == "off":
+            return
+    except OSError:
+        return
+    t = threading.Thread(
+        target=splash_on_panel, args=("shutdown",), kwargs={"limit": lcd_splash.SHUTDOWN_LIMIT}, daemon=True
+    )
+    t.start()
+    t.join(lcd_splash.SHUTDOWN_LIMIT + 0.5)
+
+
 def choose_renderer(setting: str, chromium_present: bool) -> str | None:
     """ "chromium" or "pil" for the LCD_RENDERER setting; None when Chromium is asked for but missing."""
     setting = (setting or "auto").strip().lower()
@@ -419,8 +468,15 @@ class _Framebuffer:
         with Image.open(io.BytesIO(raw_bytes)) as img:
             self.write_image(img)
 
+    splash = False  # the start-up or shutdown animation's own writer (lcd_splash)
+
     def write_image(self, img: Image.Image) -> None:
-        """Writes a framebuffer-sized image (already in the framebuffer's orientation)."""
+        """Writes a framebuffer-sized image (already in the framebuffer's orientation). While the
+        start-up or shutdown animation plays, only its own writer writes."""
+        from backend.services import lcd_splash
+
+        if lcd_splash.PLAYING.is_set() and not self.splash:
+            return
         if self.bpp == 16:
             self.mem[: self.total] = rgb565_bytes(img, self.stride)[: self.total]
         else:

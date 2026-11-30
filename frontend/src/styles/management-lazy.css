@@ -1527,3 +1527,12 @@ dialog.drive-guide::backdrop {
 .hwo-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
 .hwo-none { font-size: var(--kb-fs-xs); color: var(--muted); }
 .hwo .front-panel { margin: 0; }
+/* Front screen: the start-up and shutdown animation */
+.lcs-slot { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-top: 1px solid var(--track); }
+.lcs-choose { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-weight: 700; }
+.lcs-choose select { min-height: 36px; }
+.lcs-preview img { display: block; width: 100%; max-width: 640px; height: auto; aspect-ratio: 640 / 172; background: var(--lt-b-000000ff, #000); border-radius: 6px; image-rendering: auto; }
+.lcs-preview[hidden] { display: none; }
+.lcs-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.lcs-upload { cursor: pointer; }
+.lcs-upload:focus-within { outline: 2px solid var(--ok2); outline-offset: 2px; }

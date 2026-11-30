@@ -56,6 +56,8 @@ An alert when the disk with Kiboto's data (the system disk on Kiboto OS) is almo
 
 Replace a drive: each drive shows its model and serial number, a used drive can be erased first (after its serial number is typed), mdadm arrays can be repaired too, and a notification says when the new drive is filled.
 
+Front screen: a start-up and shutdown animation, off by default: Kiboto's logo or your own from a GIF or animated PNG, with a preview and a button to play it on the screen.
+
 #### Changes
 
 Activity → Right now: the processor, memory, drives and load as figures at the top, running jobs and the busiest apps side by side with bars, and the chart under Over time with plain names and sentence case.
