@@ -10,6 +10,7 @@ import { t, getLanguage } from '../i18n.js';
 import { formatDate, formatTime } from '../format.js';
 import { emptyStateHtml } from './empty-state.js';
 import { state } from '../state.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 let _lastEventHash = '';
 const _expandedEvents = new Set();
@@ -245,11 +246,55 @@ export function renderEventLog(events) {
   }
 }
 
-export function initEvents() {
-  // The stats stream sends the events only when they change, usually before this list existed:
-  // draw the ones the page already has
+/** The list's box reaches down to the bottom of the window it is in, at least MIN_LIST high. */
+export const MIN_LIST = 240;
+const LIST_GAP = 16;
+
+function scrollerOf(el) {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const y = getComputedStyle(p).overflowY;
+    if ((y === 'auto' || y === 'scroll') && p.clientHeight > 0) return p;
+  }
+  return null;
+}
+
+/** As many entries as the window has room for: the list ends where the window does. */
+export function fitList(list = document.getElementById('events-list')) {
+  if (!list || !list.isConnected || list.offsetParent === null) return; // hidden: sized when shown
+  const box = scrollerOf(list);
+  const top = list.getBoundingClientRect().top - (box ? box.getBoundingClientRect().top - box.scrollTop : 0);
+  const room = (box ? box.clientHeight : window.innerHeight) - top - LIST_GAP;
+  list.style.maxHeight = `${Math.max(MIN_LIST, Math.floor(room))}px`;
+}
+
+let _sizer = null;
+function keepFitted(list) {
+  if (_sizer || typeof ResizeObserver === 'undefined') return;
+  const box = scrollerOf(list);
+  _sizer = new ResizeObserver(() => fitList(list));
+  _sizer.observe(box || document.documentElement); // the window resized
+  _sizer.observe(list); // shown again after another section (hidden, it has no size)
+}
+
+/** The Activity section arrives after the event list was first drawn (it loads on first open): draw
+ * the entries the page already has at once, not when the stream next sends a change. */
+function drawNow() {
+  const list = document.getElementById('events-list');
+  if (!list) return;
   _lastEventHash = '';
   if (state.latestStats?.events) renderEventLog(state.latestStats.events);
+  keepFitted(list);
+  requestAnimationFrame(() => fitList(list));
+}
+
+export function initEvents() {
+  // The stats stream sends the events only when they change, usually before this list existed:
+  // draw the ones the page already has, now and when the Activity section arrives
+  drawNow();
+  KibotoEventBus.on('dom:management-section-ready', (d) => {
+    if (d?.id === 'mgmt-sec-activity') drawNow();
+  });
+
   // "Clear Event Log" is gone (SET-13): it deleted for everyone, with no undo and no record of
   // who did it. Entries leave by themselves after 90 days.
   window.addEventListener('kiboto:lang-changed', () => {
