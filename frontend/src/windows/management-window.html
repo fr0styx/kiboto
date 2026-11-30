@@ -423,9 +423,9 @@
 
                 <!-- Hidden elements for test and script compatibility -->
                 <select id="wallpaper-select" style="display:none;"><option value="" data-i18n="mw.default_gradient">Default Gradient</option></select>
-                <button id="wallpaper-clear-btn" style="display:none;" data-i18n="mw.set_active_wallpaper">Set Active Wallpaper</button>
-                <button id="wallpaper-rename-btn" style="display:none;" data-i18n="mw.rename">Rename</button>
-                <button id="wallpaper-delete-btn" style="display:none;" data-i18n="mw.delete">Delete</button>
+                <button type="button" class="btn-pill-toggle" id="wallpaper-clear-btn" style="display:none;" data-i18n="mw.set_active_wallpaper">Set Active Wallpaper</button>
+                <button type="button" class="btn-pill-toggle" id="wallpaper-rename-btn" style="display:none;" data-i18n="mw.rename">Rename</button>
+                <button type="button" class="btn-pill-toggle" id="wallpaper-delete-btn" style="display:none;" data-i18n="mw.delete">Delete</button>
               </div>
             </div>
           </div>
@@ -1815,7 +1815,7 @@
                 <button class="btn-pill-toggle" id="btn-run-ups-selftest" hidden title="Trigger 10s diagnostic battery self-test" data-i18n-title="ui.trigger_10s_diagnostic_battery_self"><span aria-hidden="true">🔋</span> <span data-i18n="mgmt.ups_btn_selftest">Self-Test</span></button>
                 <button class="btn-pill-toggle" id="btn-ups-simulate" hidden title="Simulate 15s power outage drill" data-i18n-title="ui.simulate_15s_power_outage_drill"><span aria-hidden="true">▶</span> <span data-i18n="mgmt.ups_btn_simulate">Simulate Drill</span></button>
                 <button class="btn-pill-toggle" id="btn-refresh-ups" title="Refresh UPS readings" data-i18n-title="ui.refresh_ups_telemetry"><span aria-hidden="true">🔄</span> <span data-i18n="mgmt.refresh">Refresh</span></button>
-                <button id="btn-open-ups-config" style="display:none;" aria-hidden="true"></button>
+                <button type="button" class="btn-pill-toggle" id="btn-open-ups-config" style="display:none;" aria-hidden="true"></button>
               </div>
             </div>
 
@@ -3535,7 +3535,7 @@
                   <button type="button" id="btn-ai-rag-ask" class="btn-pill-toggle" style="height:38px; padding:0 16px; font-size:var(--kb-fs-xs); font-weight:700; background:linear-gradient(135deg, rgba(51,205,184,0.28), rgba(51,205,184,0.28)); border:1px solid rgba(51,205,184,0.55); color:var(--kb-text-strong); border-radius:8px; cursor:pointer;">
                     <span aria-hidden="true">✨</span> <span data-i18n="ai.ask_btn">Search &amp; Ask</span>
                   </button>
-                  <button type="button" id="btn-ai-visual-search" style="display:none;" aria-hidden="true"></button>
+                  <button type="button" class="btn-pill-toggle" id="btn-ai-visual-search" style="display:none;" aria-hidden="true"></button>
                   <button type="button" id="btn-ai-visual-clear" class="btn-pill-toggle rag-xs" title="Reset search query &amp; mode filters" data-i18n-title="ui.reset_search_query_mode_filters">
                     <span data-i18n="ai.clear_filters">Reset</span>
                   </button>
@@ -3743,7 +3743,7 @@
 
                   <div class="aix-row-13" hidden>
                     <div class="aix-grow" id="ai-watched-folders-dropdown-container">
-                      <button type="button" id="btn-ai-watched-folders-dropdown" aria-expanded="false" style="width:100%; min-height:38px; padding:6px 12px; border-radius:8px; background:var(--lt-b-0e1c1ed9, rgba(14,28,30,0.85)); border:1px solid rgba(79,216,196,0.42); color:var(--lt-t-f5f9f9ff, #f5f9f9); font-size:var(--kb-fs-xs); display:flex; justify-content:space-between; align-items:center; gap:10px; cursor:pointer; text-align:left;">
+                      <button type="button" class="ai-watched-dropdown-btn" id="btn-ai-watched-folders-dropdown" aria-expanded="false" style="width:100%; min-height:38px; padding:6px 12px; border-radius:8px; background:var(--lt-b-0e1c1ed9, rgba(14,28,30,0.85)); border:1px solid rgba(79,216,196,0.42); color:var(--lt-t-f5f9f9ff, #f5f9f9); font-size:var(--kb-fs-xs); display:flex; justify-content:space-between; align-items:center; gap:10px; cursor:pointer; text-align:left;">
                         <div class="aix-row-14">
                           <span aria-hidden="true">📁</span>
                           <span class="aix-bold" id="ai-watched-dropdown-summary" data-sample>Select Watched Folders for RAG...</span>

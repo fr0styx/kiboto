@@ -1421,7 +1421,7 @@
 <!-- Legacy Slide-Drawer Fallback / Testing Stubs (Hidden) -->
 <div id="ups-drawer-overlay" class="drawer-backdrop" style="display:none;"></div>
 <aside id="ups-config-drawer" class="slide-drawer" style="display:none;">
-  <button id="btn-close-ups-drawer" style="display:none;"></button>
+  <button type="button" class="btn-pill-toggle" id="btn-close-ups-drawer" style="display:none;"></button>
 </aside>
 
 <div id="folder-browser-modal" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="folder-browser-title">
@@ -1872,7 +1872,7 @@
     </div>
     <div class="ncp-row-2">
       <button class="ncp-xs-muted-box" id="notif-settings-btn" style="display: inline-flex;" title="Configure Alert Channels" data-i18n-title="notif.configure_channels" aria-label="Configure Alert Channels" data-i18n-aria-label="notif.configure_channels">⚙️</button>
-      <button id="notif-mark-read" data-i18n="notif.mark_all_read">Mark all read</button>
+      <button type="button" class="notif-mark-read-btn" id="notif-mark-read" data-i18n="notif.mark_all_read">Mark all read</button>
       <div class="os-window-controls ncp-row-3">
         <button class="win-btn close-btn" id="notif-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
       </div>
@@ -2045,7 +2045,7 @@
 
       <div class="mor-row-3">
         <button type="button" id="modal-media-org-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
-        <button type="button" id="btn-media-org-apply" disabled data-i18n="media.apply_btn">Execute Reorganization</button>
+        <button type="button" class="media-org-apply-btn" id="btn-media-org-apply" disabled data-i18n="media.apply_btn">Execute Reorganization</button>
       </div>
     </div>
   </div>

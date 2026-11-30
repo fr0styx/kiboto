@@ -62,9 +62,9 @@ export function kibFoldersHtml(res = {}) {
           const menu = r.chosen
             ? `<details class="kibf-menu"><summary class="btn-pill-toggle is-small" aria-label="${escapeHtml(t('kibf.menu_for', 'What Kib does with {name}', { name: folderName(r.path) }))}">⋯</summary>
             <div class="kibf-menu-list">
-              <button type="button" data-kibf-act="read" data-path="${escapeHtml(r.path)}">${escapeHtml(t('kibf.read_now', 'Read now'))}</button>
-              <button type="button" data-kibf-act="stop" data-path="${escapeHtml(r.path)}">${escapeHtml(t('kibf.stop', 'Stop reading (Kib keeps what it knows)'))}</button>
-              <button type="button" data-kibf-act="forget" data-path="${escapeHtml(r.path)}">${escapeHtml(t('kibf.forget', 'Stop reading and forget this folder (your files stay)'))}</button>
+              <button type="button" class="kibf-menu-item" data-kibf-act="read" data-path="${escapeHtml(r.path)}">${escapeHtml(t('kibf.read_now', 'Read now'))}</button>
+              <button type="button" class="kibf-menu-item" data-kibf-act="stop" data-path="${escapeHtml(r.path)}">${escapeHtml(t('kibf.stop', 'Stop reading (Kib keeps what it knows)'))}</button>
+              <button type="button" class="kibf-menu-item" data-kibf-act="forget" data-path="${escapeHtml(r.path)}">${escapeHtml(t('kibf.forget', 'Stop reading and forget this folder (your files stay)'))}</button>
             </div></details>`
             : '';
           return `<li class="kibf-row${r.chosen ? ' is-chosen' : ''}">

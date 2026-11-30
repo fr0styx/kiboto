@@ -43,8 +43,11 @@ export function uiButton({
   if (VARIANTS.has(variant)) cls.push(`is-${variant}`);
   if (small) cls.push('is-small');
   if (block) cls.push('is-block');
-  const a = attrs({ type, id, class: cls.join(' '), 'data-i18n': i18n, ...extra });
-  return String(html`<button${raw(a)}>${icon(iconName)}${label ? html`<span>${label}</span>` : ''}</button>`);
+  const head = attrs({ type, id });
+  const tail = attrs({ 'data-i18n': i18n, ...extra });
+  return String(
+    html`<button${raw(head)} class="${cls.join(' ')}"${raw(tail)}>${icon(iconName)}${label ? html`<span>${label}</span>` : ''}</button>`
+  );
 }
 
 /** @param {{ label?: any, control?: any, hint?: any, id?: string }} [opts] */

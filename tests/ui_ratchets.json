@@ -1,6 +1,6 @@
 {
  "frontend/index.html": {
-  "buttons": 3,
+  "buttons": 0,
   "globals": 0,
   "styles": 74,
   "templates": 0
@@ -36,7 +36,7 @@
   "templates": 0
  },
  "frontend/src/components/chassis-visualizer.js": {
-  "buttons": 3,
+  "buttons": 0,
   "globals": 1,
   "styles": 36,
   "templates": 19
@@ -274,12 +274,6 @@
   "globals": 0,
   "styles": 0,
   "templates": 2
- },
- "frontend/src/components/management/kib-folders.js": {
-  "buttons": 3,
-  "globals": 0,
-  "styles": 0,
-  "templates": 0
  },
  "frontend/src/components/management/kib-model-choice.js": {
   "buttons": 0,
@@ -599,12 +593,6 @@
   "styles": 2,
   "templates": 10
  },
- "frontend/src/ui/primitives.js": {
-  "buttons": 1,
-  "globals": 0,
-  "styles": 0,
-  "templates": 0
- },
  "frontend/src/windows/drawer.html": {
   "buttons": 0,
   "globals": 0,
@@ -612,7 +600,7 @@
   "templates": 0
  },
  "frontend/src/windows/management-window.html": {
-  "buttons": 6,
+  "buttons": 0,
   "globals": 0,
   "styles": 430,
   "templates": 0
