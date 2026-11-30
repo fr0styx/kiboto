@@ -508,7 +508,7 @@ export async function loadSessionsList() {
             ${isCurrent ? '<span style="font-size: var(--kb-fs-xs); background:rgba(51,205,184,0.2); color:var(--ok2); padding:2px 6px; border-radius:4px; margin-left:6px;">' + escapeHtml(t('users.this_device', 'This device')) + '</span>' : ''}
             <div class="kb-sub is-spaced">${escapeHtml(deviceName(s.user_agent) || t('users.unknown_browser', 'Unknown browser'))}</div>
           </td>
-          <td class="is-soft is-mono">${escapeHtml(s.ip_address || '127.0.0.1')}</td>
+          <td class="is-soft is-mono">${escapeHtml(s.ip_address || t('users.ip_unknown', 'Unknown'))}</td>
           <td class="is-dim">${createdStr}</td>
           <td class="is-dim">${lastStr}</td>
           <td class="is-end">
@@ -528,7 +528,11 @@ export async function loadSessionsList() {
     container.querySelectorAll('.btn-revoke-session').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const sid = btn.dataset.id;
-        await apiFetch(`/api/auth/sessions/${sid}`, { method: 'DELETE', credentials: 'include' });
+        const res = await apiFetch(`/api/auth/sessions/${sid}`, { method: 'DELETE', credentials: 'include' }).catch(
+          () => null
+        );
+        if (!res || !res.ok)
+          showToast(t('users.sign_out_failed', 'That device could not be signed out. Try again.'), 'error');
         loadSessionsList();
       });
     });

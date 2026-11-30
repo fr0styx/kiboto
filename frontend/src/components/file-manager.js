@@ -356,7 +356,7 @@ export class FileManagerWindow {
                 <div class="fm-inspector-pane" style="display: none;">
                   <div class="fm-inspector-header fmx-row-box">
                     <span class="fmx-xs-bold">${t('fmx.inspector', 'Inspector')}</span>
-                    <button type="button" class="fm-inspector-close-btn" style="background: none; border: none; font-size: 14px; color: var(--muted); cursor: pointer;">✕</button>
+                    <button type="button" class="fm-inspector-close-btn" style="background: none; border: none; font-size: 14px; color: var(--muted); cursor: pointer;" aria-label="${t('fmx.close_inspector', 'Close the inspector')}" title="${t('fmx.close_inspector', 'Close the inspector')}" data-i18n-title="fmx.close_inspector" data-i18n-aria-label="fmx.close_inspector"><span aria-hidden="true">✕</span></button>
                   </div>
                   <div class="fm-inspector-content fmx-grow"></div>
                 </div>
@@ -473,7 +473,7 @@ export class FileManagerWindow {
               <div class="fm-inspector-pane" style="display: none;">
                 <div class="fm-inspector-header fmx-row-box">
                   <span class="fmx-xs-bold">${t('fmx.inspector', 'Inspector')}</span>
-                  <button type="button" class="fm-inspector-close-btn" style="background: none; border: none; font-size: 14px; color: var(--muted); cursor: pointer;">✕</button>
+                  <button type="button" class="fm-inspector-close-btn" style="background: none; border: none; font-size: 14px; color: var(--muted); cursor: pointer;" aria-label="${t('fmx.close_inspector', 'Close the inspector')}" title="${t('fmx.close_inspector', 'Close the inspector')}" data-i18n-title="fmx.close_inspector" data-i18n-aria-label="fmx.close_inspector"><span aria-hidden="true">✕</span></button>
                 </div>
                 <div class="fm-inspector-content fmx-grow"></div>
               </div>

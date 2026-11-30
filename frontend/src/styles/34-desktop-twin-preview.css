@@ -373,3 +373,7 @@
   font-weight: 700;
 }
 
+
+/* Rename and Delete show on keyboard focus and on touch screens too, not only on hover */
+.wallpaper-card:focus-within .wallpaper-card-actions { opacity: 1; }
+@media (hover: none) { .wallpaper-card .wallpaper-card-actions { opacity: 1; } }

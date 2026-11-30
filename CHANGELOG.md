@@ -48,6 +48,8 @@ Cloud drives take only the kinds Kiboto offers, without settings that run progra
 
 Recycle Bins that only Windows or a Mac fill over the network now empty too: once a day, on awake disks only, as when a bin is opened.
 
+Sign-in accounts, icon buttons and wallpaper actions work with the keyboard and screen readers; the signed-in devices list no longer shows a made-up address; German says Sie throughout.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.

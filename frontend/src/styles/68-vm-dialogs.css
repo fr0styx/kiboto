@@ -225,3 +225,6 @@
 #modal-iso-manager .vmi-row-7 { display: flex; gap: 6px; }
 /* slow mode: no hardware virtualization (VMs decision 4 a) */
 .vm-slow-note { margin-top: 3px; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-warn); }
+
+/* the remove buttons of VM disks and folders: a touch-sized target */
+@media (pointer: coarse) { :is(.vmc-crit-box, .vme-crit-box) { min-width: 44px; min-height: 44px; } }

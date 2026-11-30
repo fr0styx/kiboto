@@ -473,7 +473,7 @@ export async function fetchAndRenderAppBackups(mountEl, filterApp = '') {
           <thead>
             <tr>
               <th>${escapeHtml(t('backup.col_app', 'App'))}</th>
-              <th>${escapeHtml(t('backup.col_reason', 'Made'))}</th>
+              <th>${escapeHtml(t('backup.col_reason', 'Why'))}</th>
               <th>${escapeHtml(t('backup.col_file', 'File and size'))}</th>
               <th>${escapeHtml(t('backup.col_created', 'Made'))}</th>
               <th class="is-end">${escapeHtml(t('backup.col_actions', 'Actions'))}</th>

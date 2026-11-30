@@ -1275,12 +1275,12 @@ dialog.drive-guide::backdrop {
   margin: 0;
   font-size: 0.98rem;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--kb-text-strong);
 }
 .kb-bundles-sub {
   margin: 2px 0 0;
   font-size: 0.82rem;
-  color: var(--text-muted);
+  color: var(--kb-text-muted);
 }
 .kb-bundles-grid {
   display: grid;
@@ -1306,7 +1306,7 @@ dialog.drive-guide::backdrop {
   margin: 0;
   font-size: 0.9rem;
   font-weight: 600;
-  color: var(--text-primary);
+  color: var(--kb-text-strong);
 }
 .kb-bundle-pills {
   display: flex;
@@ -1321,7 +1321,7 @@ dialog.drive-guide::backdrop {
   font-size: 0.72rem;
   background: var(--kb-glaze-5);
   border: 1px solid var(--kb-line-10);
-  color: var(--text-muted);
+  color: var(--kb-text-muted);
 }
 .kb-bundle-pill--ok {
   color: var(--ok);
@@ -1331,7 +1331,7 @@ dialog.drive-guide::backdrop {
   margin: 0;
   font-size: 0.8rem;
   line-height: 1.4;
-  color: var(--text-muted);
+  color: var(--kb-text-muted);
 }
 .kb-bundle-footer {
   display: flex;
@@ -1343,7 +1343,7 @@ dialog.drive-guide::backdrop {
 }
 .kb-bundle-share {
   font-size: 0.75rem;
-  color: var(--text-muted);
+  color: var(--kb-text-muted);
 }
 
 /* Zero-VPN Family Remote Access Wizard (zero-vpn-dialog.js) */
@@ -1360,7 +1360,7 @@ dialog.drive-guide::backdrop {
   padding-left: 18px;
   font-size: 0.8rem;
   line-height: 1.45;
-  color: var(--text-muted);
+  color: var(--kb-text-muted);
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1381,7 +1381,7 @@ dialog.drive-guide::backdrop {
 .kb-zvpn-apps-label {
   font-size: 0.78rem;
   font-weight: 600;
-  color: var(--text-muted);
+  color: var(--kb-text-muted);
 }
 
 /* VM snapshot schedule card (snapshot-schedule-card.js) */

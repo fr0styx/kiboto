@@ -140,7 +140,13 @@
 /* Login Screen User Cards */
 .login-user-card {
   user-select: none;
+  width: 100%; font: inherit; color: inherit; text-align: left; cursor: pointer;
+  background: var(--kb-glaze-4); border: 1px solid var(--kb-line-10); border-radius: 10px;
+  padding: 12px 14px; display: flex; align-items: center; gap: 12px;
+  transition: 0.2s ease; transition-property: background-color, border-color, color, box-shadow, opacity, transform;
 }
+/* the sign-in screen's accounts are buttons, lit on hover and keyboard focus alike */
+.login-user-card:is(:hover, :focus-visible) { background: var(--kb-glaze-12); border-color: var(--kb-line-18); }
 .login-user-card:hover {
   transform: translateY(-1px);
   box-shadow: 0 4px 12px rgba(var(--c-primary-rgb), 0.15);

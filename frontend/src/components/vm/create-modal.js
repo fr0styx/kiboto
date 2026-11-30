@@ -531,7 +531,7 @@ export function openVmCreateModal() {
           <option value="rw">RW</option>
           <option value="ro">RO</option>
         </select>
-        <button type="button" class="btn-remove-share vmc-crit-box">✕</button>
+        <button type="button" class="btn-remove-share vmc-crit-box" aria-label="${escapeHtml(t('vmp.remove_share', 'Remove this shared folder'))}" title="${escapeHtml(t('vmp.remove_share', 'Remove this shared folder'))}" data-i18n-title="vmp.remove_share" data-i18n-aria-label="vmp.remove_share"><span aria-hidden="true">✕</span></button>
       `;
       row.querySelector('.btn-remove-share').onclick = () => row.remove();
       sharesList.appendChild(row);
@@ -553,7 +553,7 @@ export function openVmCreateModal() {
         <select class="disk-bus" style="width: 80px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
           <option value="virtio">virtio</option>
         </select>
-        <button type="button" class="btn-remove-disk vmc-crit-box">✕</button>
+        <button type="button" class="btn-remove-disk vmc-crit-box" aria-label="${escapeHtml(t('vmp.remove_disk', 'Remove this disk'))}" title="${escapeHtml(t('vmp.remove_disk', 'Remove this disk'))}" data-i18n-title="vmp.remove_disk" data-i18n-aria-label="vmp.remove_disk"><span aria-hidden="true">✕</span></button>
       `;
       row.querySelector('.btn-remove-disk').onclick = () => row.remove();
       disksList.appendChild(row);

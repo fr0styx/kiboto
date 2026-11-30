@@ -328,7 +328,7 @@ export async function renderLoginChooser(options = {}) {
       .map((u) => {
         const letter = (u.display_name?.[0] || u.username?.[0] || 'U').toUpperCase();
         return `
-        <div class="login-user-card" data-username="${escapeHtml(u.username)}" data-display="${escapeHtml(u.display_name || u.username)}" style="cursor:pointer; background:var(--kb-glaze-4); border:1px solid var(--kb-line-10); border-radius:10px; padding:12px 14px; display:flex; align-items:center; gap:12px; transition: 0.2s ease; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
+        <button type="button" class="login-user-card" data-username="${escapeHtml(u.username)}" data-display="${escapeHtml(u.display_name || u.username)}">
           <div style="width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg, #0a7a70, #08695f); display:flex; align-items:center; justify-content:center; font-weight:800; color:#fff; font-size:14px; border:1px solid var(--kb-line-20);">
             ${escapeHtml(letter)}
           </div>
@@ -336,8 +336,8 @@ export async function renderLoginChooser(options = {}) {
             <div style="font-weight:700; color:var(--kb-text-strong); font-size:13.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(u.display_name || u.username)}</div>
             <div style="font-size:var(--kb-fs-xs); color:var(--muted);">@${escapeHtml(u.username)}</div>
           </div>
-          <div style="color:var(--muted); font-size:14px;">➔</div>
-        </div>
+          <div style="color:var(--muted); font-size:14px;" aria-hidden="true">➔</div>
+        </button>
       `;
       })
       .join('');
@@ -346,14 +346,6 @@ export async function renderLoginChooser(options = {}) {
     chooserContainer.querySelectorAll('.login-user-card').forEach((card) => {
       card.addEventListener('click', () => {
         selectUserForLogin(card.dataset.username, card.dataset.display);
-      });
-      card.addEventListener('mouseenter', () => {
-        card.style.background = 'rgba(51,205,184,0.12)';
-        card.style.borderColor = 'rgba(79,216,196,0.4)';
-      });
-      card.addEventListener('mouseleave', () => {
-        card.style.background = 'rgba(255,255,255,0.04)';
-        card.style.borderColor = 'rgba(255,255,255,0.1)';
       });
     });
 

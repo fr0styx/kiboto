@@ -631,7 +631,7 @@ export function openVmEditModal(vmId, vmObj = null) {
         <option value="rw" ${!shareReadOnly(share) ? 'selected' : ''}>RW</option>
         <option value="ro" ${shareReadOnly(share) ? 'selected' : ''}>RO</option>
       </select>
-      <button type="button" class="btn-remove-share vme-crit-box">✕</button>
+      <button type="button" class="btn-remove-share vme-crit-box" aria-label="${escapeHtml(t('vmp.remove_share', 'Remove this shared folder'))}" title="${escapeHtml(t('vmp.remove_share', 'Remove this shared folder'))}" data-i18n-title="vmp.remove_share" data-i18n-aria-label="vmp.remove_share"><span aria-hidden="true">✕</span></button>
     `;
       row.querySelector('.btn-remove-share').onclick = () => row.remove();
       sharesList.appendChild(row);
@@ -658,7 +658,7 @@ export function openVmEditModal(vmId, vmObj = null) {
         <option value="virtio" ${disk.bus === 'virtio' ? 'selected' : ''}>virtio</option>
         ${['sata', 'nvme'].includes(disk.bus) ? `<option value="${disk.bus}" selected>${escapeHtml(t('vmp.bus_broken', '{bus} (does not start: choose virtio)', { bus: disk.bus }))}</option>` : ''}
       </select>
-      <button type="button" class="btn-remove-disk vme-crit-box">✕</button>
+      <button type="button" class="btn-remove-disk vme-crit-box" aria-label="${escapeHtml(t('vmp.remove_disk', 'Remove this disk'))}" title="${escapeHtml(t('vmp.remove_disk', 'Remove this disk'))}" data-i18n-title="vmp.remove_disk" data-i18n-aria-label="vmp.remove_disk"><span aria-hidden="true">✕</span></button>
     `;
       row.querySelector('.btn-remove-disk').onclick = () => row.remove();
       disksList.appendChild(row);

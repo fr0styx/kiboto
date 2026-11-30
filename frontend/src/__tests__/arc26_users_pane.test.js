@@ -227,6 +227,27 @@ describe('People pane (users.js)', () => {
     expect(showToast).toHaveBeenCalledWith('Request failed: gone', 'error');
   });
 
+  it('says so when a device cannot be signed out, and shows an unknown address as Unknown', async () => {
+    apiFetch.mockResolvedValueOnce(reply({ sessions: [{ id: 's9', is_current: false }] }));
+    await users.loadSessionsList();
+    expect(byId('sessions-table-body').textContent).toContain('Unknown');
+    expect(byId('sessions-table-body').textContent).not.toContain('127.0.0.1');
+    apiFetch.mockRejectedValueOnce(new Error('offline'));
+    apiFetch.mockResolvedValue(reply({ sessions: [] }));
+    byId('sessions-table-body').querySelector('.btn-revoke-session').click();
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith('That device could not be signed out. Try again.', 'error')
+    );
+    showToast.mockClear();
+    apiFetch.mockResolvedValueOnce(reply({ sessions: [{ id: 's8', is_current: false }] }));
+    await users.loadSessionsList();
+    apiFetch.mockResolvedValueOnce(reply({}, false, 404));
+    byId('sessions-table-body').querySelector('.btn-revoke-session').click();
+    await vi.waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith('That device could not be signed out. Try again.', 'error')
+    );
+  });
+
   it('lists sign-ins and signs one or all others out', async () => {
     apiFetch.mockResolvedValueOnce(
       reply({

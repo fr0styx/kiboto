@@ -1,9 +1,9 @@
 {
   "important": 3379,
   "buttonClasses": 76,
-  "inlineStyles": 1076,
+  "inlineStyles": 1075,
   "emojiIcons": 2,
-  "colours": 2610,
+  "colours": 2606,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -57,7 +57,7 @@
   },
   "coloursPerFile": {
     "frontend/index.html": 25,
-    "frontend/src/components/auth.js": 11,
+    "frontend/src/components/auth.js": 7,
     "frontend/src/components/chassis-visualizer.js": 98,
     "frontend/src/components/container-modal.js": 7,
     "frontend/src/components/container-network-map.js": 19,

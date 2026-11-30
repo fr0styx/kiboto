@@ -408,14 +408,14 @@ body.lcd-direct.lcd-theme-light.text-clarity-on #screen {
   z-index: 99999;
   padding: 10px 16px;
   border-radius: 10px;
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--brand);
+  color: var(--accent-contrast-fg);
   font-weight: 600;
   text-decoration: none;
 }
 .kb-skip-link:focus {
   left: 12px;
-  outline: 3px solid var(--text-primary);
+  outline: 3px solid var(--kb-text-strong);
   outline-offset: 2px;
 }
 

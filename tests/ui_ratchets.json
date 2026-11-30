@@ -26,7 +26,7 @@
  "frontend/src/components/auth.js": {
   "buttons": 0,
   "globals": 2,
-  "styles": 6,
+  "styles": 5,
   "templates": 0
  },
  "frontend/src/components/catalog-view.js": {
