@@ -307,6 +307,72 @@ def _mount_device(mounts: list[dict[str, str]], path: str) -> str:
     return device
 
 
+_SAMBA_PROVIDER: dict[str, Any] = {}
+_NFS_PROVIDER: dict[str, Any] = {}
+
+
+def register_samba_provider(*, get_engine: Any, validate_share_path: Any, share_config_cls: Any) -> None:
+    """Register Samba service hooks so hardware.pal.generic_linux never imports services.samba_engine."""
+    _SAMBA_PROVIDER.update(
+        get_engine=get_engine,
+        validate_share_path=validate_share_path,
+        share_config_cls=share_config_cls,
+    )
+
+
+def register_nfs_provider(*, get_engine: Any, can_serve: Any, home_network: Any, export_rule_cls: Any) -> None:
+    """Register NFS service hooks so hardware.pal.generic_linux never imports services.nfs_engine."""
+    _NFS_PROVIDER.update(
+        get_engine=get_engine,
+        can_serve=can_serve,
+        home_network=home_network,
+        export_rule_cls=export_rule_cls,
+    )
+
+
+def _nfs_can_serve() -> bool:
+    fn = _NFS_PROVIDER.get("can_serve")
+    return bool(fn()) if fn is not None else False
+
+
+def _nfs_home_network() -> str:
+    fn = _NFS_PROVIDER.get("home_network")
+    return str(fn()) if fn is not None else "192.168.0.0/16"
+
+
+def _nfs_engine() -> Any:
+    fn = _NFS_PROVIDER.get("get_engine")
+    if fn is None:
+        raise RuntimeError("NFS provider is not registered")
+    return fn()
+
+
+def _nfs_export_rule_cls() -> Any:
+    cls = _NFS_PROVIDER.get("export_rule_cls")
+    if cls is None:
+        raise RuntimeError("NFS provider is not registered")
+    return cls
+
+
+def _samba_engine() -> Any:
+    fn = _SAMBA_PROVIDER.get("get_engine")
+    if fn is None:
+        raise RuntimeError("Samba provider is not registered")
+    return fn()
+
+
+def _samba_validate_share_path(path: str) -> str:
+    fn = _SAMBA_PROVIDER.get("validate_share_path")
+    return str(fn(path)) if fn is not None else path
+
+
+def _samba_share_config_cls() -> Any:
+    cls = _SAMBA_PROVIDER.get("share_config_cls")
+    if cls is None:
+        raise RuntimeError("Samba provider is not registered")
+    return cls
+
+
 class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     """
     Generic Linux Storage Platform Adapter.
@@ -476,7 +542,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
     def get_capabilities(self) -> PlatformCapabilities:
         from backend.hardware.pal.base import storage_tools
-        from backend.services.nfs_engine import can_serve
+
+        can_serve = _nfs_can_serve
 
         tools = storage_tools()
         has_cow = tools["btrfs"] or tools["zfs"]
@@ -955,9 +1022,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         shares_map: dict[str, NetworkShare] = {}
         # 1. Inspect Samba Engine shares
         try:
-            from backend.services.samba_engine import get_samba_engine
-
-            engine = get_samba_engine()
+            engine = _samba_engine()
             samba_shares = engine.list_shares()
             for s in samba_shares:
                 mount_p = s.path
@@ -979,9 +1044,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
         # 2. Inspect NFS Engine exports
         try:
-            from backend.services.nfs_engine import get_nfs_engine
-
-            nfs_engine = get_nfs_engine()
+            nfs_engine = _nfs_engine()
             for n in nfs_engine.list_exports():
                 if n.name in shares_map:
                     shares_map[n.name].export_nfs = True
@@ -1692,25 +1755,21 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         nfs_clients: str = "",
     ) -> dict[str, Any]:
         """Provisions a network share and syncs with SambaEngine and NfsEngine."""
-        from backend.services.samba_engine import validate_share_path
-
         if export_nfs:
             from backend.errors import SaidError
-            from backend.services.nfs_engine import can_serve
 
-            if not can_serve():  # no setting that nothing serves
+            if not _nfs_can_serve():  # no setting that nothing serves
                 raise SaidError(
                     "This install has no NFS server, so folders can't be shared over NFS here.", "nfs_no_server"
                 )
-        full_path = self._not_on_the_system_disk(validate_share_path(path or self._default_share_folder(name)))
+        full_path = self._not_on_the_system_disk(_samba_validate_share_path(path or self._default_share_folder(name)))
         if export_nfs:  # refuse bad NFS settings before anything is created
-            from backend.services.nfs_engine import NfsExportRule, home_network
-
+            rule_cls = _nfs_export_rule_cls()
             try:
-                NfsExportRule(
+                rule_cls(
                     name=name,
                     path=full_path,
-                    clients=nfs_clients.strip() or home_network(),
+                    clients=nfs_clients.strip() or _nfs_home_network(),
                     squash=nfs_squash or "all_squash",
                     comment=comment,
                 )
@@ -1723,10 +1782,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
         if export_smb:
             try:
-                from backend.services.samba_engine import SambaShareConfig, get_samba_engine
-
-                engine = get_samba_engine()
-                share_cfg = SambaShareConfig(
+                engine = _samba_engine()
+                share_cfg_cls = _samba_share_config_cls()
+                share_cfg = share_cfg_cls(
                     name=name,
                     path=full_path,
                     comment=comment,
@@ -1742,13 +1800,12 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 logger.warning(f"[PAL] SambaEngine registration failed: {e}")
 
         if export_nfs:
-            from backend.services.nfs_engine import NfsExportRule, home_network
-
+            rule_cls = _nfs_export_rule_cls()
             try:
-                rule = NfsExportRule(
+                rule = rule_cls(
                     name=name,
                     path=full_path,
-                    clients=nfs_clients.strip() or home_network(),
+                    clients=nfs_clients.strip() or _nfs_home_network(),
                     permission="ro" if read_only else "rw",
                     squash=nfs_squash or "all_squash",
                     anonuid=nfs_anonuid,
@@ -1759,9 +1816,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             except Exception as e:  # pydantic ValidationError: a refused setting
                 raise ValueError(f"Invalid NFS export settings: {e}") from e
             try:
-                from backend.services.nfs_engine import get_nfs_engine
-
-                get_nfs_engine().add_or_update_export(rule)
+                _nfs_engine().add_or_update_export(rule)
             except Exception as e:
                 logger.warning(f"[PAL] NfsEngine registration failed: {e}")
 
@@ -1782,18 +1837,12 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     def delete_share(self, name: str) -> dict[str, Any]:
         """Deletes a network share from Samba and NFS configurations."""
         try:
-            from backend.services.samba_engine import get_samba_engine
-
-            engine = get_samba_engine()
-            engine.remove_share(name)
+            _samba_engine().remove_share(name)
         except Exception as e:
             logger.warning(f"[PAL] Failed deleting share from SambaEngine: {e}")
 
         try:
-            from backend.services.nfs_engine import get_nfs_engine
-
-            nfs_engine = get_nfs_engine()
-            nfs_engine.remove_export(name)
+            _nfs_engine().remove_export(name)
         except Exception as e:
             logger.warning(f"[PAL] Failed deleting share from NfsEngine: {e}")
 

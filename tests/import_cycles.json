@@ -1,16 +1,5 @@
 [
  [
-  "backend.hardware.pal.generic_linux",
-  "backend.hardware.pal_storage",
-  "backend.services.nfs_engine",
-  "backend.services.path_access",
-  "backend.services.ransomware_guard",
-  "backend.services.samba_engine",
-  "backend.services.share_access",
-  "backend.services.user_spaces",
-  "backend.services.webdav_engine"
- ],
- [
   "backend.services.ai_actions",
   "backend.services.ai_chat_agent",
   "backend.services.chat_context",
@@ -18,6 +7,14 @@
   "backend.services.chat_nas_tools",
   "backend.services.chat_synthesis",
   "backend.services.chat_tool_registry"
+ ],
+ [
+  "backend.services.nfs_engine",
+  "backend.services.path_access",
+  "backend.services.ransomware_guard",
+  "backend.services.samba_engine",
+  "backend.services.share_access",
+  "backend.services.webdav_engine"
  ],
  [
   "backend.auth",

@@ -380,3 +380,25 @@ def get_nfs_engine() -> NfsEngine:
     if _NFS_ENGINE_INSTANCE is None:
         _NFS_ENGINE_INSTANCE = NfsEngine()
     return _NFS_ENGINE_INSTANCE
+
+
+def _pal_nfs_engine() -> Any:
+    return get_nfs_engine()
+
+
+def _pal_nfs_can_serve() -> bool:
+    return can_serve()
+
+
+def _pal_nfs_home_network() -> str:
+    return home_network()
+
+
+from backend.hardware.pal import generic_linux as _pal_generic_linux_nfs  # noqa: E402
+
+_pal_generic_linux_nfs.register_nfs_provider(
+    get_engine=_pal_nfs_engine,
+    can_serve=_pal_nfs_can_serve,
+    home_network=_pal_nfs_home_network,
+    export_rule_cls=NfsExportRule,
+)

@@ -921,6 +921,7 @@ from backend import ip_block as _ip_block_mod  # noqa: E402
 _auth_mod.register_write_freeze_check(_check_ransomware_write_freeze)
 _ip_block_mod.on_block_change(_sync_samba_ip_blocks)
 from backend.services import drive_alerts as _drive_alerts_wire  # noqa: E402, F401
+from backend.services import nfs_engine as _nfs_engine_wire  # noqa: E402, F401
 from backend.services import notifications as _notifications_wire  # noqa: E402, F401
 from backend.services import samba_engine as _samba_engine_wire  # noqa: E402, F401
 from backend.services import security_alerts as _security_alerts_wire  # noqa: E402, F401

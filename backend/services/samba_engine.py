@@ -1217,3 +1217,16 @@ def _users_db_refresh_access() -> None:
 from backend import users_db as _users_db_for_samba  # noqa: E402
 
 _users_db_for_samba.register_samba_hooks(_users_db_samba_engine, _users_db_refresh_access)
+
+
+def _pal_validate_share_path(path: str) -> str:
+    return validate_share_path(path)
+
+
+from backend.hardware.pal import generic_linux as _pal_generic_linux_smb  # noqa: E402
+
+_pal_generic_linux_smb.register_samba_provider(
+    get_engine=_users_db_samba_engine,
+    validate_share_path=_pal_validate_share_path,
+    share_config_cls=SambaShareConfig,
+)
