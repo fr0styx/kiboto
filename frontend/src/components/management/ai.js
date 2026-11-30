@@ -8,7 +8,6 @@ import { api, auth } from '../../api.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
 import { t } from '../../i18n.js';
-import { serverSaid } from '../../server-text.js';
 import { immichResultsHtml } from '../immich-settings.js';
 import { installDocFilters, selectedTags } from './doc-filters.js';
 import { installPhotoFilters, selectedPhotoFilters, hasPhotoFilters } from './photo-filters.js';
@@ -17,11 +16,33 @@ import { installAiAccess } from './ai-access.js';
 import { bindCheckersForm } from './ai-checkers.js';
 import { formatDateTime, formatFixed, formatNumber, formatTime } from '../../format.js';
 import { setIconLabel } from '../../ui/primitives.js';
-import { currentUser } from '../../route-access.js';
 import { renderKibStatusLine } from './kib-status-line.js';
 import { renderKibFolders } from './kib-folders.js';
 import { renderKibPrivacy } from './kib-privacy.js';
 import { renderModelChoice } from './kib-model-choice.js';
+import {
+  said,
+  unsupportedHtml,
+  aiHistoryKey,
+  fitBadge,
+  activeWord,
+  modelWords,
+  learnReason,
+  renderScheduleZone,
+  citationPage,
+  extractCategoryCount,
+} from './ai-formatters.js';
+
+export {
+  unsupportedHtml,
+  aiHistoryKey,
+  fitBadge,
+  activeWord,
+  modelWords,
+  learnReason,
+  renderScheduleZone,
+  citationPage,
+};
 
 // An icon next to translated words: screen readers skip it (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
@@ -29,14 +50,6 @@ const ico = (e) => `<span aria-hidden="true">${e}</span>`;
 // ============================================================================
 // Kib — Multi-Modal Local RAG & Visual Search Engine Controller
 // ============================================================================
-/** The sentences of an answer that the sources do not back up (AI-1), for a closer look. */
-export function unsupportedHtml(detail) {
-  const rows = (detail && Array.isArray(detail.sentences) ? detail.sentences : []).filter((r) => !r.supported);
-  if (!rows.length) return '';
-  return `<details class="ai-unsupported"><summary>${escapeHtml(t('ai.unsupported_title', 'Not found in the sources'))} (${rows.length})</summary><ul>${rows
-    .map((r) => `<li>${escapeHtml(r.text)}</li>`)
-    .join('')}</ul></details>`;
-}
 
 export let _aiSelectedColor = '';
 export let _aiSelectedScene = '';
@@ -49,15 +62,6 @@ let _aiSyncPollTimer = null;
 let _aiLastResultsList = [];
 let _aiSearchHistory = [];
 let _aiHistoryOwner = null;
-
-/**
- * Where this person's recent searches are kept in this browser (AI 3: each person's own). One key
- * was shared by everyone who signed in here, so the next person saw what the last one looked for.
- */
-export function aiHistoryKey(user = currentUser()) {
-  const who = String(user?.username || user?.id || '').toLowerCase();
-  return who ? `kiboto_ai_search_history:${who}` : '';
-}
 
 function _loadAiSearchHistory() {
   const key = aiHistoryKey();
@@ -187,33 +191,6 @@ let _aiLastActiveModel = ''; // the model the server reported; never a made-up d
 let _aiModelsSortBy = 'date';
 
 /** A text the server sent: in the reader's language when it said how it was made, else its own words. */
-const said = (how, own) => serverSaid({ text: how }, own || '');
-const FIT_MARK = { best_match: '★ ', compatible: '✓ ' };
-
-/** A model's fit badge: the server's words in the reader's language, or ours when it sent none. */
-export function fitBadge(m, hasWarn, isRec) {
-  if (m.fit_badge_text)
-    return `${hasWarn ? '⚠️ ' : FIT_MARK[m.fit_status] || ''}${said(m.fit_badge_text, m.fit_badge)}`;
-  if (m.fit_badge) return m.fit_badge;
-  if (hasWarn) return `⚠️ ${t('ait.badge_no_fit', "Doesn't fit this NAS")}`;
-  return isRec ? `★ ${t('ait.badge_recommended', 'Recommended')}` : `✓ ${t('ait.badge_fits', 'Fits this NAS')}`;
-}
-
-/** The words on the active model's card. */
-export const activeWord = (hasWarn) =>
-  hasWarn ? `⚠️ ${t('ait.active_over', 'Active (too big for this NAS)')}` : `✓ ${t('ait.active', 'Active')}`;
-
-/** Why a model suits (or does not suit) this NAS, and what it is for, in the reader's language. */
-export function modelWords(m) {
-  return {
-    warning:
-      said(m.warning_text || m.fit_reason_text, m.warning_message || m.fit_reason) ||
-      t('ait.warn_default', 'This model needs more memory than this NAS has.'),
-    why: said(m.why_recommended_text, m.why_recommended),
-    useCase: said(m.use_case_text, m.use_case),
-    device: said(m.target_device_text, m.target_device),
-  };
-}
 
 export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
   if (recData && Array.isArray(recData.models)) {
@@ -725,29 +702,6 @@ export async function openAiLearningResults() {
   } catch (err) {
     return null;
   }
-}
-
-/**
- * Why a file could not be read, in words (AI finding 20). The server stores "parse_error" for
- * every file it could not read; anything else it sends is shown as it is.
- * @param {string | undefined} reason
- */
-export function learnReason(reason) {
-  const r = String(reason || '').trim();
-  return !r || r === 'parse_error' || r === 'error' ? t('ait.why_error', 'Kib could not open this file.') : r;
-}
-
-/**
- * Names the time zone of Kib's reading hours (AI finding 28): the household's zone from General.
- * @param {string | undefined} zone
- */
-export function renderScheduleZone(zone) {
-  const el = document.getElementById('ai-schedule-zone');
-  if (!el) return;
-  el.hidden = !zone;
-  el.textContent = zone
-    ? t('ait.schedule_zone', 'Times are in {zone}, the time zone set under General.', { zone })
-    : '';
 }
 
 export function renderAiLearningResultsData(data = {}) {
@@ -2568,12 +2522,6 @@ function _showAiStatusError(err) {
   });
 }
 
-/** "p. 4" for a passage from a PDF page (AI-21); empty otherwise. */
-export function citationPage(c) {
-  const n = Number(c?.page) || 0;
-  return n > 0 ? t('ai.page_n', 'p. {n}', { n }) : '';
-}
-
 function renderStructuredCardHtml(card) {
   if (!card) return '';
   const cType = card.type || card.card_type || '';
@@ -3037,15 +2985,6 @@ function bindAiResultCardClicks(container) {
       }
     });
   });
-}
-
-function extractCategoryCount(groupObj) {
-  if (Array.isArray(groupObj)) return groupObj.length;
-  if (groupObj && typeof groupObj === 'object') {
-    if (typeof groupObj.count === 'number') return groupObj.count;
-    if (Array.isArray(groupObj.items)) return groupObj.items.length;
-  }
-  return Number(groupObj) || 0;
 }
 
 function renderAiCategorySummaryCards(groups = {}) {
