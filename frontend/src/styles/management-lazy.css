@@ -350,6 +350,41 @@
 /* Backup in the report's order (SET-21 stage 4) */
 .bk-more, .bk-all-versions { margin-top: 12px; }
 .bk-more > summary, .bk-all-versions > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+/* Backups & Recovery: one look for its forms, buttons and tables */
+#mgmt-pane-backups input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; flex: 0 0 auto; }
+#mgmt-pane-backups .bk-more > summary { font-size: 14px; color: var(--kb-text-strong); }
+#mgmt-pane-backups .bk-verdict-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+#mgmt-pane-backups .bk-verdict-icon { font-size: 14px; line-height: 1; }
+#mgmt-pane-backups [data-bk-act="protect"] { margin-bottom: 12px; }
+/* the add forms (copies outside, two-way sync): labelled fields in a grid, in a panel of their own */
+#mgmt-pane-backups .offsite-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; align-items: end; margin-top: 12px; padding: 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-25); }
+#mgmt-pane-backups .offsite-form label { gap: 4px; min-width: 0; }
+#mgmt-pane-backups .offsite-form input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; min-height: 34px; }
+#mgmt-pane-backups .offsite-form label:has(> input[name="name"]),
+#mgmt-pane-backups .offsite-form label:has(> input[name="location"]),
+#mgmt-pane-backups .offsite-form label:has(> input[name="remote"]),
+#mgmt-pane-backups .offsite-form .sync2-local { grid-column: span 2; }
+#mgmt-pane-backups .offsite-form fieldset { grid-column: 1 / -1; margin: 0; padding: 8px 12px; gap: 8px 16px; }
+#mgmt-pane-backups .offsite-form .offsite-lock .offsite-note { grid-column: 1 / -1; }
+#mgmt-pane-backups .offsite-form > button[type="submit"] { grid-column: 1 / -1; justify-self: start; }
+#mgmt-pane-backups .sync2-local { display: flex; align-items: flex-end; gap: 8px; min-width: 0; }
+#mgmt-pane-backups .sync2-local > label { flex: 1 1 auto; }
+#mgmt-pane-backups .sync2-local > .btn-pill-toggle { min-height: 34px; }
+#mgmt-pane-backups .offsite-usb { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+#mgmt-pane-backups .offsite-check { display: inline-flex; align-items: center; gap: 8px; }
+/* the settings file: two ordinary buttons side by side, not two bars across the page */
+#mgmt-pane-backups .bk-row { gap: 8px; }
+#mgmt-pane-backups .bk-upload { flex: 0 0 auto; min-width: 0; }
+#mgmt-pane-backups .bk-row .btn-pill-toggle { display: inline-flex; align-items: center; gap: 6px; }
+#mgmt-pane-backups .bk-upload:focus-within .btn-pill-toggle { outline: 2px solid var(--brand); outline-offset: 2px; }
+/* the phone: the confirm button at its own width */
+#mgmt-pane-backups [data-phone-done] { align-self: flex-start; width: auto; }
+/* What protects your data: a table like the app backups' */
+#mgmt-pane-backups .prot-table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--kb-line-8); border-radius: 10px; overflow: hidden; font-size: var(--kb-fs-xs); }
+#mgmt-pane-backups .prot-table th { padding: 10px 12px; font-size: var(--kb-fs-xs); font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); background: var(--kb-shade-25); border-bottom: 1px solid var(--kb-line-8); }
+#mgmt-pane-backups .prot-table td { padding: 10px 12px; border-bottom: 1px solid var(--kb-line-8); vertical-align: top; }
+#mgmt-pane-backups .prot-table tr:last-child td { border-bottom: 0; }
+#mgmt-pane-backups .prot-status { font-weight: 700; color: var(--kb-text-strong); }
 /* Shared folders: who can open it (SET-22) */
 .share-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 0; font-size: var(--kb-fs-sm); color: var(--muted); }
 .who-window { max-width: min(520px, calc(100vw - 32px)); width: 100%; padding: 18px; border: 1px solid var(--kb-line-12); border-radius: 14px; background: var(--kb-glaze-6, var(--bg)); color: var(--fg); }

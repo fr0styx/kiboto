@@ -2963,13 +2963,13 @@
                 Download a complete backup archive of all system configurations, 6-point fan curves, layouts, widgets, and themes. Restoring will apply all configurations across the suite.
               </div>
               <div class="bk-row">
-                <button id="btn-backup-download" class="btn-pill-toggle" style="flex: 1; color: var(--kb-text-accent); border-color: rgba(79,216,196,0.4); background: rgba(79,216,196,0.12);">
-                  <svg class="ic"><use href="#i-disk"/></svg> <span data-i18n="settings.btn_download_backup">Download Backup</span>
+                <button type="button" id="btn-backup-download" class="btn-pill-toggle is-primary">
+                  <svg class="ic" aria-hidden="true"><use href="#i-disk"/></svg> <span data-i18n="settings.btn_download_backup">Download a settings backup</span>
                 </button>
                 <div class="bk-upload">
                   <input class="bk-file-overlay" type="file" id="backup-upload-input" accept=".zip,.kibak,.zettbak" title="Upload backup file" data-i18n-title="ui.upload_backup_file">
-                  <button class="btn-pill-toggle is-block is-danger bk-no-pointer">
-                     🔄 <span data-i18n="settings.btn_restore_backup">Upload & Restore Archive</span>
+                  <button type="button" class="btn-pill-toggle bk-no-pointer" tabindex="-1">
+                    <svg class="ic" aria-hidden="true"><use href="#i-upload"/></svg> <span data-i18n="settings.btn_restore_backup">Restore from a settings backup</span>
                   </button>
                 </div>
               </div>
