@@ -388,10 +388,38 @@ def _maybe_run_weakness_feed(now: float) -> None:
 
 
 def _run_watchers(now: float) -> None:
-    """The looks that only tell: the weakness feed, the data disk's room, apps that need a look."""
+    """The looks that only tell: the weakness feed, the data disk's room, apps that need a look;
+    and the Recycle Bins' daily pass."""
     _maybe_run_weakness_feed(now)
     _maybe_watch_data_space(now)
     _watch_apps()
+    _maybe_sweep_bins(now)
+
+
+BIN_SWEEP_EVERY_SECS = 86400
+_BIN_SWEEP = {"at": 0.0, "running": False}
+
+
+def _maybe_sweep_bins(now: float) -> None:
+    """Once a day, in a thread of its own (removing a large folder takes a while): the Recycle
+    Bins of awake disks lose what they should no longer keep (recycle_bin.sweep)."""
+    if _BIN_SWEEP["running"] or now - _BIN_SWEEP["at"] < BIN_SWEEP_EVERY_SECS:
+        return
+    _BIN_SWEEP["at"], _BIN_SWEEP["running"] = now, True
+
+    def run() -> None:
+        try:
+            from backend.hardware.pal_storage import get_storage_platform
+            from backend.services import recycle_bin
+
+            folders = [str(s.mountpoint) for s in get_storage_platform().list_shares() if s.mountpoint]
+            recycle_bin.sweep(folders)
+        except (OSError, ValueError, RuntimeError):
+            logger.debug("[Scheduler] Recycle Bin sweep failed", exc_info=True)
+        finally:
+            _BIN_SWEEP["running"] = False
+
+    threading.Thread(target=run, daemon=True, name="recycle-bin-sweep").start()
 
 
 def _run_scheduled_tasks():

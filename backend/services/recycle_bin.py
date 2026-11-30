@@ -8,9 +8,9 @@ or a snapshot restore (REL-14): an overwrite never destroys the old version.
 Auto-empty (REL-15, D9): an item goes 30 days after it was deleted, and the oldest go first when a
 bin holds more than 10% of its disk. What was already in a bin when this arrived counts its 30
 days from then (the grace start), and the size cap removes none of it before those 30 days end.
-Bins are emptied only when they are used anyway (a delete into them, the Recycle Bin opened, a
-restore), never by a sweep of their own, and a bin whose disk is asleep is skipped (NREL-16), so
-no sleeping disk is woken for it. A small index in
+Bins are emptied when they are used anyway (a delete into them, the Recycle Bin opened, a
+restore) and once a day by sweep(), so a bin only Windows or a Mac fills over SMB empties too; a
+bin whose disk is asleep is skipped (NREL-16), so no sleeping disk is woken for it. A small index in
 the data folder keeps each bin's size for the Overview.
 """
 
@@ -338,6 +338,24 @@ def auto_empty(recycle_dir: str, now: float | None = None, force: bool = False) 
         _save_index(data)
     if removed:
         logger.info("[Recycle Bin] Emptied %s item(s) from %s", removed, recycle_dir)
+    return removed
+
+
+def sweep(share_folders: list[str] | None = None) -> int:
+    """The daily pass (E5): every bin the index knows and each share's own bin, emptied as when it
+    is used. Whether its disk is asleep is asked before anything on it is read, so a sleeping disk
+    is never woken; it is emptied on a later day. Returns how many items went."""
+    bins = set(_index().get("bins") or {})
+    bins.update(os.path.join(folder, BIN) for folder in share_folders or [] if folder)
+    removed = 0
+    for recycle_dir in sorted(bins):
+        if asleep(recycle_dir):
+            continue
+        try:
+            if os.path.isdir(recycle_dir) and plain_bin(recycle_dir):
+                removed += auto_empty(recycle_dir)
+        except OSError:
+            logger.debug("[Recycle Bin] sweep of %s failed", recycle_dir, exc_info=True)
     return removed
 
 

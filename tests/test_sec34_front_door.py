@@ -189,7 +189,9 @@ def test_the_engine_starts_rclone_on_loopback_and_the_front_on_the_port(tmp_path
     monkeypatch.setattr(engine._front, "start", lambda public, internal, gate: fronts.append((public, internal)))
     monkeypatch.setattr(engine._front, "stop", lambda: fronts.append("stopped"))
     engine.start()
-    cmd = launched[0]
+    # Popen is the module's own, so another test's thread that starts a program meanwhile lands here
+    # too: take rclone's command, not whichever came first
+    cmd = next(c for c in launched if "--addr" in c)
     assert cmd[cmd.index("--addr") + 1] == "127.0.0.1:18084"
     assert cmd[cmd.index("--auth-proxy") + 1].startswith(f"{sys.executable} ")
     assert fronts == [(8084, 18084)] and engine.internal_port() == 18084
