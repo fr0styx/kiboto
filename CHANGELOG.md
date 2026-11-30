@@ -78,6 +78,8 @@ Hardware -> Fans: the hardware helper is a card of its own at the end of the tab
 
 Settings: every page in the current design. Inline colours, glows, capitals and monospace are gone (Kib's Advanced section most of all), states are drawn by the stylesheet, labels are in plain words in five languages, the bay map is readable, and the LED tab never opens onto an empty page.
 
+Dialogs and hardware cards in the current design: the app install dialog, the virtual machine window and dialogs, the container and stack dialogs and the fan, light bar and screen cards draw their states from the stylesheet, and their badges say Ready, Done or Waiting for the drives instead of capitals.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

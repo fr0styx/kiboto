@@ -100,7 +100,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
           <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
           <span>${escapeHtml(t('vmm.connect_to', 'Connect to {name}', { name }))}</span>
         </div>
-        <button id="vm-connect-modal-close" class="modal-close-btn" style="background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; padding: 4px 8px; border-radius: 4px;" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn">✕</button>
+        <button id="vm-connect-modal-close" class="modal-close-btn kb-muted" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" style="cursor: pointer; font-size: 16px; padding: 4px 8px;">✕</button>
       </div>
 
       <div class="smart-modal-body vmk-col-2">
@@ -128,10 +128,10 @@ export function openVmConnectModal(vmId, vmObj = null) {
               </div>
             </div>
             <div class="vmk-row-4">
-              <button class="btn-console-act btn-connect-gui" style="padding: 4px 10px; font-size: var(--kb-fs-xs); background: #0a7a70; color: #fff; border-color: #33cdb8;">
+              <button class="btn-console-act btn-connect-gui is-primary" style="padding: 4px 10px; font-size: var(--kb-fs-xs);">
                 ${t('vmc.launch_gui', 'Open the desktop')}
               </button>
-              <button class="btn-console-act btn-connect-tty" style="padding: 4px 10px; font-size: var(--kb-fs-xs); background: rgba(52,211,153,0.15); color: var(--kb-text-ok); border-color: rgba(52,211,153,0.4);">
+              <button class="btn-console-act btn-connect-tty" style="padding: 4px 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-ok);">
                 ${t('vmc.tty', 'Serial terminal')}
               </button>
             </div>
@@ -334,7 +334,7 @@ export function openKvmDiagnosticsModal(kvm = null) {
           <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           <span>${t('vmc.kvm_title', 'Virtualization checks (KVM)')}</span>
         </div>
-        <button id="kvm-diag-close" class="modal-close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" style="background: none; border: none; color: var(--muted); cursor: pointer; font-size: 16px; padding: 4px 8px;">✕</button>
+        <button id="kvm-diag-close" class="modal-close-btn kb-muted" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn" style="cursor: pointer; font-size: 16px; padding: 4px 8px;">✕</button>
       </div>
 
       <div class="smart-modal-body vmk-col-5">
@@ -374,7 +374,7 @@ export function openKvmDiagnosticsModal(kvm = null) {
             </div>
             
             <div class="vmk-x-2">
-              <pre style="margin: 0; padding: 8px 12px; background: var(--lt-b-0d191bff, #0d191b); border: 1px solid var(--kb-line-10); border-radius: 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-accent); font-family: monospace;">--device /dev/kvm</pre>
+              <pre style="margin: 0; padding: 8px 12px; font-size: var(--kb-fs-xs); color: var(--kb-text-accent);">--device /dev/kvm</pre>
               <button id="btn-copy-kvm-param" class="btn-pill-toggle vmk-xs-3">${t('catalog.copy', 'Copy')}</button>
             </div>
 

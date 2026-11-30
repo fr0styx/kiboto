@@ -169,11 +169,11 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
         <!-- Tab 2: Local Storage ISOs & Drag-and-Drop Upload -->
         <div id="tab-content-local" style="display: none;">
           <!-- Dropzone -->
-          <div id="iso-dropzone" class="iso-dropzone" style="border: 2px dashed rgba(51,205,184,0.4); border-radius: 8px; padding: 24px; text-align: center; background: rgba(51,205,184,0.03); cursor: pointer; transition: 0.2s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
+          <div id="iso-dropzone" class="iso-dropzone kb-box" style="padding: 24px; text-align: center; cursor: pointer; transition: 0.2s; transition-property: background-color, border-color, color, box-shadow, opacity, transform;">
             <div class="vmi-fs28">💿</div>
             <div class="vmi-fs13-bold-strong">${t('viso.drop', 'Drag ISO files here to upload them')}</div>
             <div class="vmi-xs-muted-2">${t('viso.dest', 'Saved to:')} <code class="vmi-accent">/mnt/user/isos</code> • ${t('viso.types', '.iso and .img files up to 50 GB')}</div>
-            <input type="file" id="iso-file-input" accept=".iso,.img" style="display: none;" />
+            <input type="file" id="iso-file-input" accept=".iso,.img"  style="display: none;"/>
             <button id="btn-browse-iso" class="btn-pill-toggle vmi-x-3">${t('viso.browse', 'Choose an ISO file…')}</button>
           </div>
 
@@ -297,17 +297,14 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
     if (dropzone) {
       dropzone.ondragover = (e) => {
         e.preventDefault();
-        dropzone.style.borderColor = '#4fd8c4';
-        dropzone.style.background = 'rgba(51,205,184,0.1)';
+        dropzone.dataset.tone = 'ok';
       };
       dropzone.ondragleave = () => {
-        dropzone.style.borderColor = 'rgba(51,205,184,0.4)';
-        dropzone.style.background = 'rgba(51,205,184,0.03)';
+        dropzone.dataset.tone = 'plain';
       };
       dropzone.ondrop = (e) => {
         e.preventDefault();
-        dropzone.style.borderColor = 'rgba(51,205,184,0.4)';
-        dropzone.style.background = 'rgba(51,205,184,0.03)';
+        dropzone.dataset.tone = 'plain';
         const file = e.dataTransfer.files[0];
         if (file) handleUpload(file);
       };
@@ -410,7 +407,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           </div>
           <div class="vmi-row-4">
             <span class="vmi-xs-semi-muted">${iso.size_formatted}</span>
-            <button class="btn-pill-toggle btn-boot-iso" data-path="${escapeHtml(iso.path)}" style="background: rgba(51,205,184,0.18); color: var(--kb-text-accent); border-color: rgba(51,205,184,0.35);">${ico('▶')} ${t('viso.boot', 'Create VM')}</button>
+            <button class="btn-pill-toggle btn-boot-iso" data-path="${escapeHtml(iso.path)}" style="color: var(--kb-text-accent);">${ico('▶')} ${t('viso.boot', 'Create VM')}</button>
             <button class="btn-pill-toggle btn-delete-iso is-danger" data-path="${escapeHtml(iso.path)}" data-name="${escapeHtml(iso.name)}" title="${t('ui.delete_iso_from_storage', 'Delete ISO from storage')}" data-i18n-title="ui.delete_iso_from_storage">🗑</button>
           </div>
         </div>
@@ -485,7 +482,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
               speed: task.speed_mb_s || 0,
               pct: task.progress_pct || 0,
             });
-            targetStat.style.color = '#4fd8c4';
+            targetStat.dataset.tone = 'ok';
           }
           if (btn) {
             btn.disabled = true;
@@ -498,14 +495,12 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           if (targetPct) targetPct.textContent = t('preview.actual_size', '100%');
           if (targetStat) {
             targetStat.textContent = t('ui.downloaded_to_mnt_user_isos', 'Downloaded to /mnt/user/isos');
-            targetStat.style.color = '#34d399';
+            targetStat.dataset.tone = 'ok';
           }
           if (btn) {
             btn.disabled = false;
             btn.textContent = t('ui.ready', '✓ Ready');
-            btn.style.background = 'rgba(16,185,129,0.2)';
-            btn.style.borderColor = '#34d399';
-            btn.style.color = '#34d399';
+            btn.dataset.tone = 'ok';
           }
           showToast(
             t('toast.downloaded_to_mnt_user_isos', "Downloaded '{name}' to /mnt/user/isos", {
@@ -524,7 +519,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
             targetStat.textContent = t('viso.failed', 'Failed: {error}', {
               error: task.error || t('viso.checksum', 'the checksum did not match'),
             });
-            targetStat.style.color = '#ef4444';
+            targetStat.dataset.tone = 'crit';
           }
           if (btn) {
             btn.disabled = false;
@@ -552,11 +547,11 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
         );
 
         return `
-        <div class="catalog-card glassmorphic-card" style="padding: 14px; border-radius: 8px; border: 1px solid var(--kb-line-8); background: var(--lt-b-13222599, rgba(19,34,37,0.6));">
+        <div class="catalog-card glassmorphic-card kb-box" style="padding: 14px;">
           <div class="vmi-row-5">
             <div>
-              <span style="font-size: var(--kb-fs-xs); font-weight: 800; padding: 2px 6px; border-radius: 4px; background: rgba(51,205,184,0.15); color: var(--kb-text-accent);">${item.badge}</span>
-              ${inStorage ? `<span style="font-size: var(--kb-fs-xs); font-weight: 800; padding: 2px 6px; border-radius: 4px; background: rgba(16,185,129,0.2); color: var(--kb-text-ok); margin-left: 6px;">${ico('✓')} ${t('viso.in_storage', 'On this NAS')}</span>` : ''}
+              <span style="font-size: var(--kb-fs-xs); font-weight: 800; padding: 2px 6px; color: var(--kb-text-accent);">${item.badge}</span>
+              ${inStorage ? `<span style="font-size: var(--kb-fs-xs); font-weight: 800; padding: 2px 6px; margin-left: 6px; color: var(--kb-text-ok);">${ico('✓')} ${t('viso.in_storage', 'On this NAS')}</span>` : ''}
               <div class="vmi-fs13-bold-strong-2">${escapeHtml(item.name)}</div>
             </div>
             <span class="vmi-xs-bold-muted">${item.size_formatted}</span>
@@ -580,10 +575,10 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
               ${
                 inStorage
                   ? `
-                <button class="btn-pill-toggle btn-boot-catalog-iso" data-filename="${escapeHtml(item.filename)}"${item.disk ? ' hidden' : ''} style="background: rgba(51,205,184,0.18); color: var(--kb-text-accent); border-color: rgba(51,205,184,0.35);">
+                <button class="btn-pill-toggle btn-boot-catalog-iso" data-filename="${escapeHtml(item.filename)}"${item.disk ? ' hidden' : ''} style="color: var(--kb-text-accent);">
                   ${ico('▶')} ${t('viso.boot', 'Create VM')}
                 </button>
-                <button class="btn-save-preset btn-dl-catalog" data-id="${item.id}" disabled style="padding: 5px 10px; font-size: var(--kb-fs-xs); font-weight: 700; background: rgba(16,185,129,0.2); color: var(--kb-text-ok); border-color: #34d399;">
+                <button class="btn-save-preset btn-dl-catalog" data-id="${item.id}" disabled style="padding: 5px 10px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-ok);">
                   ${ico('✓')} ${t('viso.ready', 'Ready')}
                 </button>
               `
@@ -612,7 +607,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
         if (targetProg) targetProg.style.display = 'block';
         if (targetStat) {
           targetStat.textContent = t('ui.contacting_download_mirror', 'Contacting download mirror…');
-          targetStat.style.color = '#4fd8c4';
+          targetStat.dataset.tone = 'ok';
         }
 
         try {
@@ -632,7 +627,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           );
           if (targetStat) {
             targetStat.textContent = t('viso.error', 'Error: {error}', { error: err.message });
-            targetStat.style.color = '#ef4444';
+            targetStat.dataset.tone = 'crit';
           }
           btn.disabled = false;
           setIconLabel(btn, '⬇', t('ui.retry', 'Retry'));

@@ -72,7 +72,7 @@ describe('fan presets', () => {
     expect(byId('fan-preset-modal-overlay').classList.contains('open')).toBe(true);
     const input = byId('fan-preset-name-input');
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    expect(input.style.borderColor).toContain('--crit');
+    expect(input.dataset.tone).toBe('crit');
     input.dispatchEvent(new Event('input'));
     input.value = 'Night';
     const post = vi.spyOn(api, 'post').mockResolvedValueOnce({});

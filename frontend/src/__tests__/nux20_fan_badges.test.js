@@ -17,15 +17,15 @@ describe('fan badges (NUX-20)', () => {
     expect(text('zp-z1-pwm')).toBe('PWM: 0 (PASSIVE)');
     expect(text('zp-z2-pwm')).toBe('PWM: 0 (PASSIVE)');
     expect(text('zp-cpu-pwm')).toBe('Set by the mainboard');
-    expect(text('hysteresis-badge')).toBe('HOLD: ACTIVE (30s)');
+    expect(text('hysteresis-badge')).toBe('Waiting for the drives (30s)');
     expect(text('fan-status-badge')).toBe('Direct access');
     updateFanCurveWorkstation({
       fan_control: { ...FC, ctrl_cpu_fan: true, cpu_hold_remaining: 12, driver_mode: 'hwmon' },
     });
     expect(text('zp-cpu-pwm')).toBe('PWM: 100');
-    expect(text('hysteresis-badge')).toBe('CPU HOLD (12s)');
+    expect(text('hysteresis-badge')).toBe('Waiting for the processor (12s)');
     expect(text('fan-status-badge')).toBe('KERNEL HWMON');
     updateFanCurveWorkstation({ fan_control: FC });
-    expect(text('hysteresis-badge')).toBe('HOLD: READY');
+    expect(text('hysteresis-badge')).toBe('Ready');
   });
 });

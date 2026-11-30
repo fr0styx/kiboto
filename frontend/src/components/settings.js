@@ -1668,7 +1668,7 @@ export function syncLcdThemeUI() {
   const badge = $('lcd-theme-active-badge');
   if (badge) {
     const localized = t('settings.theme_' + curTheme, THEME_NAMES[curTheme] || curTheme.toUpperCase());
-    badge.textContent = localized.toUpperCase();
+    badge.textContent = localized;
     badge.style.setProperty('--badge-colour', curAccent || 'var(--brand, #33cdb8)');
     badge.style.borderColor = curAccent || 'var(--brand, #33cdb8)';
   }

@@ -25,7 +25,7 @@ export function initStackModal() {
   if (document.getElementById('stack-inspector-overlay')) return;
 
   const overlayHtml = `
-    <div id="stack-inspector-overlay" class="smart-modal-backdrop" style="display:none; z-index:10015;">
+    <div id="stack-inspector-overlay" class="smart-modal-backdrop" style="display: none; z-index: 10015;">
       <div id="stack-inspector-window" class="smart-modal-window stack-inspector-window stk-size" style="display: flex;">
         
         <!-- Header -->
@@ -33,8 +33,8 @@ export function initStackModal() {
           <div class="stk-row">
             <span class="stk-fs16">📁</span>
             <span class="stk-fs135-bold-strong" id="stack-header-title">${t('stk.title', 'Stack Inspector')}</span>
-            <span id="stack-header-origin" class="ci-badge" style="font-size:var(--kb-fs-xs); padding:2px 7px; border-radius:4px; font-weight:700; background:rgba(51,205,184,0.15); color:var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4)); border:1px solid rgba(79,216,196,0.3);">${t('stk.badge', 'Compose stack')}</span>
-            <span id="stack-header-status" class="ci-state-pill" style="display:none;"></span>
+            <span id="stack-header-origin" class="ci-badge" style="font-size: var(--kb-fs-xs); padding: 2px 7px; font-weight: 700;">${t('stk.badge', 'Compose stack')}</span>
+            <span id="stack-header-status" class="ci-state-pill" style="display: none;"></span>
           </div>
           <div class="os-window-controls stk-row-2">
             <button class="win-btn min-btn" id="stack-min-btn" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
@@ -44,13 +44,13 @@ export function initStackModal() {
         </div>
 
         <!-- Quick Actions Bar & Path Info -->
-        <div style="padding:8px 14px; background:var(--lt-b-00000073, rgba(0,0,0,0.45)); border-bottom:1px solid var(--kb-line-6); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div class="kb-box" style="padding: 8px 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <div class="stk-row-xs-muted">
             <span aria-hidden="true">📂</span>
             <span class="stk-mono" id="stack-path-label"></span>
           </div>
           <div class="stk-row-2">
-            <button class="btn-pill-toggle is-small" id="stack-action-start" style="color: var(--ok2, #10b981);">${ico('▶')} ${t('vm.start', 'Start')}</button>
+            <button class="btn-pill-toggle is-small" id="stack-action-start">${ico('▶')} ${t('vm.start', 'Start')}</button>
             <button class="btn-pill-toggle is-danger is-small" id="stack-action-stop">${ico('⏹')} ${t('stk.stop', 'Stop')}</button>
             <button class="btn-pill-toggle is-small" id="stack-action-restart">${ico('↻')} ${t('vmm.restart', 'Restart')}</button>
           </div>
@@ -75,7 +75,7 @@ export function initStackModal() {
                 <button class="btn-pill-toggle" id="stack-compose-reset-btn">${ico('↺')} ${t('stk.reload', 'Reload')}</button>
               </div>
             </div>
-            <div style="flex:1; min-height:280px; position:relative; background:var(--lt-b-091213ff, #091213); border:1px solid var(--kb-line-12); border-radius:6px; display:flex;">
+            <div class="kb-box" style="flex: 1; min-height: 280px; position: relative; display: flex;">
               <textarea class="stk-xs-mono-box-grow" id="stack-compose-editor" spellcheck="false"></textarea>
             </div>
           </div>
@@ -86,7 +86,7 @@ export function initStackModal() {
               <span class="stk-xs-muted">${t('stk.env_hint', 'Environment variables (.env) the stack’s containers get when they start.')}</span>
               <button class="btn-pill-toggle" id="stack-env-copy-btn">${ico('📋')} ${t('stk.copy_env', 'Copy .env')}</button>
             </div>
-            <div style="flex:1; min-height:280px; position:relative; background:var(--lt-b-091213ff, #091213); border:1px solid var(--kb-line-12); border-radius:6px; display:flex;">
+            <div class="kb-box" style="flex: 1; min-height: 280px; position: relative; display: flex;">
               <textarea class="stk-xs-mono-box-grow-2" id="stack-env-editor" spellcheck="false" placeholder="# KEY=VALUE"></textarea>
             </div>
           </div>
@@ -99,7 +99,7 @@ export function initStackModal() {
         </div>
 
         <!-- Footer Controls -->
-        <div style="padding:10px 14px; background:var(--lt-b-00000080, rgba(0,0,0,0.5)); border-top:1px solid var(--kb-line-8); display:flex; justify-content:space-between; align-items:center;">
+        <div class="kb-box" style="padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;">
           <div class="stk-xs-muted" id="stack-modal-msg"></div>
           <div class="stk-row-5">
             <button class="btn-pill-toggle" id="stack-cancel-btn">${t('common.cancel', 'Cancel')}</button>
@@ -444,10 +444,10 @@ function renderServicesList(containers) {
   containers.forEach((c) => {
     const isRunning = c.state === 'running';
     const stateBadge = isRunning
-      ? '<span style="font-size:var(--kb-fs-xs); color:var(--lt-t-10b981ff, #10b981); font-weight:700;">● ' +
+      ? '<span style="font-size: var(--kb-fs-xs); font-weight: 700;">● ' +
         escapeHtml(t('stk.svc_running', 'Running')) +
         '</span>'
-      : '<span style="font-size:var(--kb-fs-xs); color:var(--lt-t-ef4444ff, #ef4444); font-weight:700;">● ' +
+      : '<span style="font-size: var(--kb-fs-xs); font-weight: 700;">● ' +
         escapeHtml(t('stk.svc_stopped', 'Stopped')) +
         '</span>';
 
@@ -478,7 +478,7 @@ function renderServicesList(containers) {
         </div>
 
         <div class="stk-row-7">
-          ${c.webui_url ? `<a href="${escapeHtml(c.webui_url.replace('[HOST]', window.location.hostname))}" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="font-size:var(--kb-fs-xs); padding:2px 8px; text-decoration:none; color:var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4));">${ico('🌐')} ${t('stk.webui', 'Web UI')}</a>` : ''}
+          ${c.webui_url ? `<a href="${escapeHtml(c.webui_url.replace('[HOST]', window.location.hostname))}" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="font-size: var(--kb-fs-xs); padding: 2px 8px; text-decoration: none;">${ico('🌐')} ${t('stk.webui', 'Web UI')}</a>` : ''}
           <button class="btn-pill-toggle stack-inspect-container-btn is-small" data-cid="${escapeHtml(c.id)}">${ico('🔍')} ${t('stk.inspect', 'Container details')}</button>
         </div>
       </div>
@@ -637,13 +637,13 @@ export async function openStackPickerModal(stacksInput = null) {
     overlay.className = 'smart-modal-backdrop';
     overlay.style.cssText = 'display:none; z-index:10020;';
     overlay.innerHTML = `
-      <div id="stack-picker-window" class="smart-modal-window" style="width:620px; max-width:95vw; max-height:86vh; display:flex; flex-direction:column; overflow:hidden; box-shadow: 0 25px 70px rgba(0,0,0,0.85);">
+      <div id="stack-picker-window" class="smart-modal-window" style="width: 620px; max-width: 95vw; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden;">
         <!-- Header -->
         <div class="smart-modal-header stk-row-8">
           <div class="stk-row-9">
             <span class="stk-fs16">📁</span>
             <span class="stk-fs135-bold-strong-2">${t('stk.picker_title', 'Docker Compose stacks')}</span>
-            <span id="stack-picker-badge" class="ci-badge" style="font-size:var(--kb-fs-xs); padding:2px 7px; border-radius:4px; font-weight:700; background:rgba(51,205,184,0.15); color:var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4)); border:1px solid rgba(79,216,196,0.3);">${t('stk.count', '{count, plural, one {# Stack} other {# Stacks}}', { count: 0 })}</span>
+            <span id="stack-picker-badge" class="ci-badge" style="font-size: var(--kb-fs-xs); padding: 2px 7px; font-weight: 700;">${t('stk.count', '{count, plural, one {# Stack} other {# Stacks}}', { count: 0 })}</span>
           </div>
           <div class="os-window-controls">
             <button class="win-btn close-btn" id="stack-picker-close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -664,7 +664,7 @@ export async function openStackPickerModal(stacksInput = null) {
         </div>
 
         <!-- Footer -->
-        <div style="padding:10px 16px; background:var(--lt-b-00000080, rgba(0,0,0,0.5)); border-top:1px solid var(--kb-line-8); display:flex; justify-content:space-between; align-items:center;">
+        <div class="kb-box" style="padding: 10px 16px; display: flex; justify-content: space-between; align-items: center;">
           <span class="stk-xs-muted-5">${t('stk.picker_foot', 'Click a stack to open it')}</span>
           <button class="btn-pill-toggle" id="stack-picker-cancel-btn">${t('common.cancel', 'Cancel')}</button>
         </div>
@@ -723,11 +723,11 @@ export async function openStackPickerModal(stacksInput = null) {
 
         let statusPill;
         if (isAllRunning) {
-          statusPill = `<span style="display:inline-flex; align-items:center; gap:5px; font-size:var(--kb-fs-xs); color:var(--ok2, #10b981); background:rgba(16,185,129,0.12); padding:2px 8px; border-radius:12px; border:1px solid rgba(16,185,129,0.3); font-weight:600;"><span style="width:6px; height:6px; border-radius:50%; background:var(--ok2, #10b981); box-shadow:0 0 6px var(--ok2, #10b981);"></span> ${t('stk.running', '{running}/{total} Running', { running: s.running_count, total: s.total_count })}</span>`;
+          statusPill = `<span style="display: inline-flex; align-items: center; gap: 5px; font-size: var(--kb-fs-xs); padding: 2px 8px; font-weight: 600;"><span style="width:6px; height:6px; border-radius:50%; background:var(--ok2, #10b981); box-shadow:0 0 6px var(--ok2, #10b981);"></span> ${t('stk.running', '{running}/{total} Running', { running: s.running_count, total: s.total_count })}</span>`;
         } else if (isNoneRunning) {
           statusPill = `<span class="stk-row-xs-muted-box"><span class="stk-box-2"></span> ${t('stk.stopped_n', 'Stopped ({count})', { count: s.total_count })}</span>`;
         } else {
-          statusPill = `<span style="display:inline-flex; align-items:center; gap:5px; font-size:var(--kb-fs-xs); color:var(--warn, #f5a623); background:rgba(245,166,35,0.12); padding:2px 8px; border-radius:12px; border:1px solid rgba(245,166,35,0.3); font-weight:600;"><span style="width:6px; height:6px; border-radius:50%; background:var(--warn, #f5a623); box-shadow:0 0 6px var(--warn, #f5a623);"></span> ${t('stk.running', '{running}/{total} Running', { running: s.running_count, total: s.total_count })}</span>`;
+          statusPill = `<span style="display: inline-flex; align-items: center; gap: 5px; font-size: var(--kb-fs-xs); padding: 2px 8px; font-weight: 600; color: var(--kb-text-warn);"><span style="width:6px; height:6px; border-radius:50%; background:var(--warn, #f5a623); box-shadow:0 0 6px var(--warn, #f5a623);"></span> ${t('stk.running', '{running}/{total} Running', { running: s.running_count, total: s.total_count })}</span>`;
         }
 
         const servicesHtml = (s.services || [])
@@ -747,12 +747,12 @@ export async function openStackPickerModal(stacksInput = null) {
         const pathStr = s.working_dir || s.config_files || t('stk.daemon', 'Managed by Docker');
 
         return `
-        <div class="stack-picker-card" data-stack="${escapeHtml(s.name)}" style="background:var(--kb-glaze-3); border:1px solid var(--lt-r-ffffff17, rgba(255,255,255,0.09)); border-radius:8px; padding:10px 14px; cursor:pointer; transition: 0.16s cubic-bezier(0.16, 1, 0.3, 1); transition-property: background-color, border-color, color, box-shadow, opacity, transform; display:flex; flex-direction:column; gap:6px;">
+        <div class="stack-picker-card kb-box" data-stack="${escapeHtml(s.name)}" style="padding: 10px 14px; cursor: pointer; transition: 0.16s cubic-bezier(0.16, 1, 0.3, 1); transition-property: background-color, border-color, color, box-shadow, opacity, transform; display: flex; flex-direction: column; gap: 6px;">
           <div class="stk-row-11">
             <div class="stk-row">
               <span class="stk-fs14">📁</span>
               <strong class="stk-fs135-strong">${escapeHtml(s.name)}</strong>
-              <span class="ci-badge" style="font-size:var(--kb-fs-xs); padding:1px 5px; border-radius:3px; background:rgba(51,205,184,0.12); color:var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4)); border:1px solid rgba(79,216,196,0.25); text-transform:uppercase;">${escapeHtml(s.origin || 'Compose')}</span>
+              <span class="ci-badge" style="font-size: var(--kb-fs-xs); padding: 1px 5px;">${escapeHtml(s.origin || 'Compose')}</span>
             </div>
             ${statusPill}
           </div>
@@ -778,13 +778,13 @@ export async function openStackPickerModal(stacksInput = null) {
     listContainer.querySelectorAll('.stack-picker-card').forEach((card) => {
       card.addEventListener('mouseenter', () => {
         card.style.background = 'rgba(255,255,255,0.07)';
-        card.style.borderColor = 'rgba(79,216,196,0.45)';
+        card.dataset.tone = 'plain';
         card.style.transform = 'translateY(-1px)';
         card.style.boxShadow = '0 4px 12px rgba(0,0,0,0.3)';
       });
       card.addEventListener('mouseleave', () => {
         card.style.background = 'rgba(255,255,255,0.03)';
-        card.style.borderColor = 'rgba(255,255,255,0.09)';
+        card.dataset.tone = 'plain';
         card.style.transform = 'translateY(0)';
         card.style.boxShadow = 'none';
       });

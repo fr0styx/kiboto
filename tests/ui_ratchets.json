@@ -44,7 +44,7 @@
  "frontend/src/components/container-modal.js": {
   "buttons": 0,
   "globals": 1,
-  "styles": 59,
+  "styles": 55,
   "templates": 13
  },
  "frontend/src/components/container-network-map.js": {
@@ -458,7 +458,7 @@
  "frontend/src/components/stack-modal.js": {
   "buttons": 0,
   "globals": 1,
-  "styles": 27,
+  "styles": 26,
   "templates": 2
  },
  "frontend/src/components/storage-analyzer.js": {
@@ -512,7 +512,7 @@
  "frontend/src/components/vm/create-modal.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 22,
+  "styles": 19,
   "templates": 5
  },
  "frontend/src/components/vm/create-steps.js": {
@@ -524,7 +524,7 @@
  "frontend/src/components/vm/edit-modal.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 28,
+  "styles": 24,
   "templates": 6
  },
  "frontend/src/components/vm/iso-manager.js": {
@@ -542,7 +542,7 @@
  "frontend/src/components/vm/snapshots.js": {
   "buttons": 0,
   "globals": 3,
-  "styles": 11,
+  "styles": 9,
   "templates": 7
  },
  "frontend/src/components/wallpaper-pane.js": {
@@ -596,7 +596,7 @@
  "frontend/src/windows/drawer.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 45,
+  "styles": 40,
   "templates": 0
  },
  "frontend/src/windows/management-window.html": {

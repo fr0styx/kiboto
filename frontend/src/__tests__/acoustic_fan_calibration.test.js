@@ -37,7 +37,7 @@ describe('Acoustic Resonance Fan Calibration Frontend Suite', () => {
     initAcousticCalibration();
     await new Promise((r) => setTimeout(r, 20));
 
-    expect(document.getElementById('acoustic-sweep-badge').textContent).toBe('READY');
+    expect(document.getElementById('acoustic-sweep-badge').textContent).toBe('Ready');
     expect(document.getElementById('btn-start-acoustic-sweep').style.display).not.toBe('none');
     expect(document.getElementById('btn-stop-acoustic-sweep').style.display).toBe('none');
   });
@@ -57,7 +57,7 @@ describe('Acoustic Resonance Fan Calibration Frontend Suite', () => {
       step_duration: 3.0,
       pwm_step: 25,
     });
-    expect(document.getElementById('acoustic-sweep-badge').textContent).toBe('RUNNING');
+    expect(document.getElementById('acoustic-sweep-badge').textContent).toBe('Running');
     expect(document.getElementById('btn-stop-acoustic-sweep').style.display).toBe('inline-flex');
     expect(document.getElementById('btn-start-acoustic-sweep').style.display).toBe('none');
   });
@@ -73,7 +73,7 @@ describe('Acoustic Resonance Fan Calibration Frontend Suite', () => {
     startBtn.click();
     await new Promise((r) => setTimeout(r, 20));
 
-    expect(document.getElementById('acoustic-sweep-badge').textContent).toBe('READY');
+    expect(document.getElementById('acoustic-sweep-badge').textContent).toBe('Ready');
     expect(document.getElementById('btn-start-acoustic-sweep').style.display).not.toBe('none');
     expect(document.getElementById('btn-stop-acoustic-sweep').style.display).toBe('none');
   });
@@ -97,7 +97,7 @@ describe('Acoustic Resonance Fan Calibration Frontend Suite', () => {
     const summary = document.getElementById('acoustic-results-summary');
     const badge = document.getElementById('acoustic-sweep-badge');
 
-    expect(badge.textContent).toBe('COMPLETE');
+    expect(badge.textContent).toBe('Done');
     expect(path.getAttribute('d')).toContain('M');
     expect(path.getAttribute('d')).toContain('L');
     expect(pointsG.innerHTML).toContain('circle');

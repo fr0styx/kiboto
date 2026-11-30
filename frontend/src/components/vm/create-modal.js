@@ -93,7 +93,7 @@ export function openVmCreateModal() {
           <div>
             <label class="vmc-xs-bold-muted">${t('vmd.autostart_label', 'Autostart')}</label>
             <label class="vmc-row-xs-strong">
-              <input type="checkbox" id="vm-create-autostart" style="accent-color: var(--accent-cyan, #33cdb8);" />
+              <input type="checkbox" id="vm-create-autostart" />
               <span>${t('vmd.autostart', 'Start with the NAS')}</span>
             </label>
           </div>
@@ -105,7 +105,7 @@ export function openVmCreateModal() {
             <span class="vmc-xs-bold-strong">${t('vmd.ram_title', 'Memory (leaves room for the NAS)')}</span>
             <span class="vmc-xs-bold-accent" id="vm-ram-display">4.0 GB</span>
           </div>
-          <input type="range" id="vm-create-ram-slider" min="0.5" max="${budget.safe_slider_max_gb}" step="0.5" value="4.0" style="width: 100%; accent-color: var(--accent-cyan, #33cdb8); cursor: pointer;" />
+          <input type="range" id="vm-create-ram-slider" min="0.5" max="${budget.safe_slider_max_gb}" step="0.5" value="4.0"  style="width: 100%; cursor: pointer;"/>
           <div class="vmc-row-xs-muted">
             <span>${t('vmd.ram_min', 'Min: 0.5 GB')}</span>
             <span id="vm-slider-max-label">${known ? t('vmd.ram_safe', 'Safe max: {gb} GB', { gb: budget.safe_slider_max_gb }) : t('vmd.ram_unknown', 'The memory left for machines is not known; it is checked when the machine starts.')}</span>
@@ -114,10 +114,10 @@ export function openVmCreateModal() {
           <!-- Advanced Override Switch -->
           <div class="vmc-row-box">
             <label class="vmc-row-xs-muted-2">
-              <input type="checkbox" id="vm-override-toggle" style="accent-color: #f59e0b;" />
+              <input type="checkbox" id="vm-override-toggle" />
               <span data-i18n="vm.advanced_override">${t('vm.advanced_override', 'Advanced Override (Bypass Headroom)')}</span>
             </label>
-            <span id="vm-override-pill" style="display: none; font-size: var(--kb-fs-xs); padding: 2px 6px; border-radius: 4px; background: rgba(245,158,11,0.2); color: var(--kb-text-warn); border: 1px solid rgba(245,158,11,0.4);">
+            <span class="kb-note--warn" id="vm-override-pill" style="display: none; font-size: var(--kb-fs-xs); padding: 2px 6px; color: var(--kb-text-warn);">
               ${ico('⚡')} ${t('vmd.bypassed', 'NAS reserve ignored')}
             </span>
           </div>
@@ -129,12 +129,12 @@ export function openVmCreateModal() {
             <span class="vmc-xs-bold-strong">${t('vmd.vcpus', 'vCPU cores')}</span>
             <span class="vmc-xs-bold-strong" id="vm-vcpu-display">2 vCPUs</span>
           </div>
-          <input type="range" id="vm-create-vcpu-slider" min="1" max="${hostThreads}" step="1" value="2" style="width: 100%; accent-color: var(--accent-cyan, #33cdb8); cursor: pointer;" />
+          <input type="range" id="vm-create-vcpu-slider" min="1" max="${hostThreads}" step="1" value="2"  style="width: 100%; cursor: pointer;"/>
           <div class="vmc-row-xs-muted">
             <span>1 vCPU</span>
             <span id="vm-vcpu-max-label">${t('vmd.thread_limit', 'Physical limit: {count, plural, one {# thread} other {# threads}}', { count: hostThreads })}</span>
           </div>
-          <div id="vm-overcommit-soft-warning" style="display: none; margin-top: 8px; font-size: var(--kb-fs-xs); padding: 6px 10px; border-radius: 4px; background: rgba(245,158,11,0.15); color: var(--kb-text-warn); border: 1px solid rgba(245,158,11,0.3);">
+          <div class="kb-note--warn kb-box" id="vm-overcommit-soft-warning" style="display: none; margin-top: 8px; font-size: var(--kb-fs-xs); padding: 6px 10px; color: var(--kb-text-warn);">
             ${ico('⚠️')} ${t('vmd.over_threads', 'More cores than the host has threads: busy moments may slow the VM down.')}
           </div>
         </div>
@@ -213,7 +213,7 @@ export function openVmCreateModal() {
           <!-- Virtual TPM 2.0 Toggle -->
           <div class="vmc-row-box">
             <label class="vmc-row-xs-strong-2">
-              <input type="checkbox" id="vm-create-tpm" style="accent-color: var(--accent-cyan, #33cdb8);" />
+              <input type="checkbox" id="vm-create-tpm" />
               <span data-i18n="vm.tpm_title">${t('vm.tpm_title', 'Enable Virtual TPM 2.0 (vTPM)')}</span>
             </label>
             ${vtpmBadgeHtml()}
@@ -304,7 +304,7 @@ export function openVmCreateModal() {
             <input class="vmc-xs-strong-box-2" type="text" id="vm-create-custom-vid" placeholder="VID (10c4)" data-sample maxlength="4" />
             <input class="vmc-xs-strong-box-2" type="text" id="vm-create-custom-pid" placeholder="PID (ea60)" data-sample maxlength="4" />
             <input type="text" id="vm-create-custom-desc" class="usb-custom-desc vmc-xs-strong-box-3" placeholder="${t('ui.device_label_e_g_zigbee', 'Device Label (e.g. Zigbee Dongle)')}" />
-            <button type="button" id="btn-create-add-custom-usb" class="btn-console-act btn-custom-add" style="padding: 4px 10px; font-size: var(--kb-fs-xs); background: rgba(16,185,129,0.2); border-color: #34d399; color: var(--kb-text-ok); cursor: pointer;">
+            <button type="button" id="btn-create-add-custom-usb" class="btn-console-act btn-custom-add" style="padding: 4px 10px; font-size: var(--kb-fs-xs); cursor: pointer; color: var(--kb-text-ok);">
               ${t('vmd.add', 'Add')}
             </button>
           </div>
@@ -523,11 +523,11 @@ export function openVmCreateModal() {
       row.innerHTML = `
         <input type="text" class="share-host-path vmc-xs-strong-box-grow" placeholder="/mnt/user/appdata" value="/mnt/user/appdata" />
         <input type="text" class="share-mount-tag vmc-xs-strong-box-grow-2" placeholder="appdata" value="appdata" />
-        <select class="share-driver" style="flex: 1; padding: 6px 4px; border-radius: 4px; background: var(--lt-b-1a2629ff, #1a2629); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs);">
+        <select class="share-driver" style="flex: 1; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
           <option value="virtiofs">${'VirtIO-FS'}</option>
           <option value="9p">9p</option>
         </select>
-        <select class="share-mode" style="width: 60px; padding: 6px 4px; border-radius: 4px; background: var(--lt-b-1a2629ff, #1a2629); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs);">
+        <select class="share-mode" style="width: 60px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
           <option value="rw">RW</option>
           <option value="ro">RO</option>
         </select>
@@ -550,7 +550,7 @@ export function openVmCreateModal() {
       row.innerHTML = `
         <input type="text" class="disk-name vmc-xs-strong-box-grow" placeholder="${t('ui.disk_name', 'Disk Name')}" value="data-disk-${idx}" />
         <input type="number" class="disk-size vmc-xs-strong-box-4" min="5" max="4000" placeholder="${t('ui.size_gb', 'Size (GB)')}" value="50" />
-        <select class="disk-bus" style="width: 80px; padding: 6px 4px; border-radius: 4px; background: var(--lt-b-1a2629ff, #1a2629); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs);">
+        <select class="disk-bus" style="width: 80px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
           <option value="virtio">virtio</option>
         </select>
         <button type="button" class="btn-remove-disk vmc-crit-box">✕</button>

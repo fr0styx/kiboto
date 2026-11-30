@@ -245,7 +245,7 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
     expect(activeChip.dataset.lcdTheme).toBe('sapphire');
 
     const badge = document.getElementById('lcd-theme-active-badge');
-    expect(badge.textContent).toBe('SAPPHIRE ICE');
+    expect(badge.textContent).toBe('Sapphire Ice');
 
     const picker = document.getElementById('lcd-custom-color-picker');
     expect(picker.value).toBe('#38bdf8');

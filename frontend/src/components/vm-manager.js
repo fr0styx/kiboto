@@ -111,7 +111,7 @@ export function initVmManager() {
         <!-- Telemetry & Headroom Summary Header -->
         <div id="vm-telemetry-header" class="vm-telemetry-header vmm-box" style="display: flex;">
           <div class="vmm-row">
-            <div id="vm-kvm-badge" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; font-size: var(--kb-fs-xs); font-weight: 600; background: rgba(16,185,129,0.15); color: var(--kb-text-ok); border: 1px solid rgba(16,185,129,0.3);">
+            <div class="kb-box" id="vm-kvm-badge" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-ok);">
               <span aria-hidden="true">⚡</span> <span>${t('vmm.loading_kvm', 'Checking virtualization support…')}</span>
             </div>
             <div class="vm-action-btns-wrap vmm-row-2">
@@ -137,7 +137,7 @@ export function initVmManager() {
                 <span class="vmm-semi-muted" data-i18n="vm.host_reserve">${t('vm.host_reserve', 'Host Memory Reserve')} ${t('vmm.reserve_pct', '(10% of memory)')}</span>
                 <span class="vmm-bold-accent" id="vm-headroom-text">--</span>
               </div>
-              <div class="vmm-box-3" style="display: flex;" id="vm-memory-segments">
+              <div class="vmm-box-3" id="vm-memory-segments" style="display: flex;">
                 <div id="vm-seg-running" style="width: 0%; background: #33cdb8; transition: width 0.3s;" title="${t('ui.running_vms', 'Running VMs')}" data-i18n-title="ui.running_vms"></div>
                 <div id="vm-seg-reserve" style="width: 10%; background: #f59e0b; transition: width 0.3s;" title="${t('ui.host_reserve_protected', 'Host Reserve (Protected)')}" data-i18n-title="ui.host_reserve_protected"></div>
                 <div id="vm-seg-headroom" style="width: 0%; background: #10b981; transition: width 0.3s;" title="${t('ui.available_safe_headroom', 'Available Safe Headroom')}" data-i18n-title="ui.available_safe_headroom"></div>
@@ -152,7 +152,7 @@ export function initVmManager() {
             <div class="vmm-box-2">
               <div class="vmm-row-xs">
                 <span class="vmm-semi-muted">${t('vmm.vcpu_alloc', 'vCPU threads in use')}</span>
-                <span id="vm-cpu-ratio-badge" class="vm-ratio-badge" style="font-size: var(--kb-fs-xs); padding: 1px 6px; border-radius: 4px; background: rgba(16,185,129,0.2); color: var(--kb-text-ok);">${t('vmm.ratio_default', '1:1 physical')}</span>
+                <span id="vm-cpu-ratio-badge" class="vm-ratio-badge" style="font-size: var(--kb-fs-xs); padding: 1px 6px; color: var(--kb-text-ok);">${t('vmm.ratio_default', '1:1 physical')}</span>
               </div>
               <div class="vmm-row-3">
                 <span class="vmm-fs18-bold-strong" id="vm-cpu-allocated">0</span>
@@ -314,25 +314,17 @@ function renderTelemetry(tel) {
     );
     kvmBadge.style.cursor = 'default';
     kvmBadge.onclick = null;
-    kvmBadge.style.background = 'rgba(245,158,11,0.15)';
-    kvmBadge.style.color = 'var(--kb-text-warn)';
-    kvmBadge.style.borderColor = 'rgba(245,158,11,0.3)';
+    kvmBadge.dataset.tone = 'warn';
   } else if (kvmBadge && tel.kvm) {
     kvmBadge.innerHTML = `<span aria-hidden="true">⚡</span> <span>${escapeHtml(kvmWords(tel.kvm))}</span> <span class="vmm-xs" title="${t('ui.view_kvm_diagnostics_fix', 'View KVM Diagnostics & Fix')}" data-i18n-title="ui.view_kvm_diagnostics_fix">ℹ️</span>`;
     kvmBadge.style.cursor = 'pointer';
     kvmBadge.onclick = () => openKvmDiagnosticsModal(tel.kvm);
     if (tel.kvm.state === 'active') {
-      kvmBadge.style.background = 'rgba(16,185,129,0.15)';
-      kvmBadge.style.color = 'var(--kb-text-ok)';
-      kvmBadge.style.borderColor = 'rgba(16,185,129,0.3)';
+      kvmBadge.dataset.tone = 'ok';
     } else if (tel.kvm.state === 'restricted') {
-      kvmBadge.style.background = 'rgba(245,158,11,0.15)';
-      kvmBadge.style.color = 'var(--kb-text-warn)';
-      kvmBadge.style.borderColor = 'rgba(245,158,11,0.3)';
+      kvmBadge.dataset.tone = 'warn';
     } else {
-      kvmBadge.style.background = 'rgba(239,68,68,0.15)';
-      kvmBadge.style.color = '#f87171';
-      kvmBadge.style.borderColor = 'rgba(239,68,68,0.3)';
+      kvmBadge.dataset.tone = 'crit';
     }
   }
 
@@ -383,24 +375,21 @@ function renderTelemetry(tel) {
       elRatioBadge.textContent = cpuShareWords(cpu);
       elRatioBadge.hidden = !elRatioBadge.textContent; // an empty pill was drawn without a value
       if (cpu.status === 'nominal') {
-        elRatioBadge.style.background = 'rgba(16,185,129,0.2)';
-        elRatioBadge.style.color = 'var(--kb-text-ok)';
+        elRatioBadge.dataset.tone = 'ok';
         if (elNote)
           elNote.textContent = t(
             'ui.optimal_execution_dedicated_physical_thread',
             'Optimal execution. Dedicated physical thread capacity per vCPU.'
           );
       } else if (cpu.status === 'moderate_overcommit') {
-        elRatioBadge.style.background = 'rgba(245,158,11,0.2)';
-        elRatioBadge.style.color = 'var(--kb-text-warn)';
+        elRatioBadge.dataset.tone = 'warn';
         if (elNote)
           elNote.textContent = t(
             'ui.moderate_overcommit_bursty_workloads_normal',
             'Moderate overcommit. Bursty workloads normal; concurrent spikes may queue.'
           );
       } else {
-        elRatioBadge.style.background = 'rgba(239,68,68,0.2)';
-        elRatioBadge.style.color = '#f87171';
+        elRatioBadge.dataset.tone = 'crit';
         if (elNote)
           elNote.textContent = t(
             'ui.high_thread_contention_risk_advised',
@@ -507,14 +496,9 @@ function buildVmCardHtml(vm, vms) {
   const isRunning = vm.state === 'running';
   const isPaused = vm.state === 'paused';
   const isShutting = isShuttingDown(vm);
-  const statusColor = isRunning ? '#34d399' : isPaused || isShutting ? '#fbbf24' : '#95a8ab';
-  const statusBg = isRunning
-    ? 'rgba(16,185,129,0.15)'
-    : isPaused || isShutting
-      ? 'rgba(245,158,11,0.15)'
-      : 'rgba(255,255,255,0.06)';
+  const stateTag = isRunning ? 'kb-tag--ok' : isPaused || isShutting ? 'kb-tag--warn' : 'kb-tag--plain';
 
-  const stateBadge = `<span style="padding: 2px 7px; border-radius: 4px; font-size: var(--kb-fs-xs); font-weight: 700; background: ${statusBg}; color: ${statusColor}; text-transform: uppercase;">${escapeHtml(vmStateLabel(vm.state))}</span>`;
+  const stateBadge = `<span class="kb-tag ${stateTag}" style="font-weight: 700;">${escapeHtml(vmStateLabel(vm.state))}</span>`;
 
   const sshCmd = vm.ip_address ? `ssh ${vm.ip_address}` : ''; // no assumed user: the system inside decides (VMs report 20)
   const qemuPid = vm.qemu_pid || null;
@@ -531,7 +515,7 @@ function buildVmCardHtml(vm, vms) {
         : `<svg class="vmm-x-2" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#95a8ab" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>`;
 
   return `
-      <div class="glassmorphic-card" data-vm-id="${escapeHtml(vm.id)}" data-state-key="${escapeHtml(stateKey)}" style="border-radius: 10px; padding: 14px; display: flex; flex-direction: column; justify-content: space-between; border: 1px solid var(--kb-line-8); background: var(--lt-b-132225a6, rgba(19, 34, 37, 0.65));">
+      <div class="glassmorphic-card kb-box" data-vm-id="${escapeHtml(vm.id)}" data-state-key="${escapeHtml(stateKey)}" style="padding: 14px; display: flex; flex-direction: column; justify-content: space-between;">
         <div>
           <div class="vmm-row-4">
             <div class="vmm-row-5">
@@ -559,7 +543,7 @@ function buildVmCardHtml(vm, vms) {
             </div>
           </div>
 
-          <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-size: var(--kb-fs-xs); margin: 12px 0 8px; background: var(--kb-shade-30); padding: 8px; border-radius: 6px; border: 1px solid var(--lt-r-ffffff0a, rgba(255,255,255,0.04));">
+          <div class="kb-box" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; font-size: var(--kb-fs-xs); margin: 12px 0 8px; padding: 8px;">
             <div><span class="vmm-muted-2">${t('vm.compute', 'Compute')}:</span> <strong class="vmm-strong">${vm.vcpus} vCPUs</strong></div>
             <div><span class="vmm-muted-2">${t('vm.memory', 'Memory')}:</span> <strong class="vmm-accent">${vm.ram_gb} GB</strong></div>
             <div><span class="vmm-muted-2">${t('vm.disk', 'Disk')}:</span> <strong class="vmm-strong">${vm.disk_size_gb != null ? `${escapeHtml(String(vm.disk_size_gb))} GB${vm.disk_format ? ` (${escapeHtml(vm.disk_format)})` : ''}` : '—'}</strong></div>
@@ -604,7 +588,7 @@ function buildVmCardHtml(vm, vms) {
                   : `<span class="vmm-xs-muted">${escapeHtml(t('vm.why_no_ip', 'Waiting for the VM to get a network address'))}</span>`
               }
             </div>
-            <button class="btn-vm-join-toggle" data-id="${vm.id}" style="background: rgba(51,205,184,0.15); border: 1px solid rgba(51,205,184,0.3); border-radius: 4px; color: var(--kb-text-accent); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer; flex-shrink: 0;" title="${t('ui.join_vm_connection_options', 'Join VM connection options')}" data-i18n-title="ui.join_vm_connection_options">
+            <button class="btn-vm-join-toggle" data-id="${vm.id}" title="${t('ui.join_vm_connection_options', 'Join VM connection options')}" data-i18n-title="ui.join_vm_connection_options" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer; flex-shrink: 0; color: var(--kb-text-accent);">
               ${t('vmm.join', 'Connect')} ${ico('▾')}
             </button>
           </div>
@@ -612,16 +596,16 @@ function buildVmCardHtml(vm, vms) {
           ${
             vm.iso_path
               ? `
-            <div style="display: flex; justify-content: space-between; align-items: center; font-size: var(--kb-fs-xs); padding: 6px 10px; background: rgba(245,158,11,0.12); border: 1px solid rgba(245,158,11,0.3); border-radius: 4px; margin-bottom: 10px;">
+            <div class="kb-note--warn kb-box" style="display: flex; justify-content: space-between; align-items: center; font-size: var(--kb-fs-xs); padding: 6px 10px; margin-bottom: 10px;">
               <span class="vmm-row-semi-warn">
                 <span aria-hidden="true">💿</span>
                 <span>${escapeHtml(t('vmm.iso_attached', 'ISO inserted ({name})', { name: vm.iso_path.split('/').pop() }))}</span>
               </span>
               <div class="vmm-row-7">
-                <button class="btn-join-gui" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" style="background: rgba(245,158,11,0.2); border: 1px solid rgba(245,158,11,0.4); border-radius: 4px; color: var(--kb-text-warn); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer;">
+                <button class="btn-join-gui kb-note--warn" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; color: var(--kb-text-warn);">
                   ${t('vmm.open_console', 'Open console')} ${ico('🖥️')}
                 </button>
-                <button class="btn-join-separate" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui" style="background: rgba(245,158,11,0.2); border: 1px solid rgba(245,158,11,0.4); border-radius: 4px; color: var(--kb-text-warn); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer;" title="${t('vm.open_separate', 'Open in Separate Window')}" data-i18n-title="vm.open_separate">
+                <button class="btn-join-separate kb-note--warn" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui" title="${t('vm.open_separate', 'Open in Separate Window')}" data-i18n-title="vm.open_separate" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer; color: var(--kb-text-warn);">
                   ↗
                 </button>
               </div>
@@ -629,7 +613,7 @@ function buildVmCardHtml(vm, vms) {
           `
               : vm.ip_address
                 ? `
-            <div style="display: flex; justify-content: space-between; align-items: center; font-size: var(--kb-fs-xs); padding: 4px 8px; background: rgba(51,205,184,0.1); border: 1px solid rgba(51,205,184,0.25); border-radius: 4px; margin-bottom: 10px; position: relative;">
+            <div class="kb-box" style="display: flex; justify-content: space-between; align-items: center; font-size: var(--kb-fs-xs); padding: 4px 8px; margin-bottom: 10px; position: relative;">
               <span class="vmm-row-accent-mono">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
                 ${escapeHtml(vm.ip_address)}
@@ -657,7 +641,7 @@ function buildVmCardHtml(vm, vms) {
                 </div>
                 <div class="join-popover-item btn-join-web" data-ip="${escapeHtml(vm.ip_address)}">
                   <span>🌐 ${t('vm.open_web', 'Open Web UI (HTTP)')}</span>
-                  <span style="font-size: var(--kb-fs-xs); color: var(--lt-t-a78bfaff, #a78bfa);">http://${escapeHtml(vm.ip_address)}</span>
+                  <span style="font-size: var(--kb-fs-xs);">http://${escapeHtml(vm.ip_address)}</span>
                 </div>
                 <div class="join-popover-item btn-join-rdp" data-ip="${escapeHtml(vm.ip_address)}">
                   <span>🪟 ${t('vm.rdp', 'Remote Desktop (RDP)')}</span>
@@ -680,16 +664,16 @@ function buildVmCardHtml(vm, vms) {
           `
                 : isRunning
                   ? `
-            <div style="display: flex; justify-content: space-between; align-items: center; font-size: var(--kb-fs-xs); padding: 6px 10px; background: rgba(51,205,184,0.08); border: 1px solid rgba(51,205,184,0.2); border-radius: 4px; margin-bottom: 10px;">
+            <div class="kb-box" style="display: flex; justify-content: space-between; align-items: center; font-size: var(--kb-fs-xs); padding: 6px 10px; margin-bottom: 10px;">
               <span class="vmm-row-accent-2">
                 <span aria-hidden="true">🖥️</span>
                 <span>${t('vmm.console_active', 'Display is on')}</span>
               </span>
               <div class="vmm-row-7">
-                <button class="btn-join-gui" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" style="background: rgba(51,205,184,0.2); border: 1px solid rgba(51,205,184,0.4); border-radius: 4px; color: var(--kb-text-accent); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer;">
+                <button class="btn-join-gui" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; color: var(--kb-text-accent);">
                   ${t('vmm.open_console', 'Open console')} ${ico('🖥️')}
                 </button>
-                <button class="btn-join-separate" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui" style="background: rgba(51,205,184,0.2); border: 1px solid rgba(51,205,184,0.4); border-radius: 4px; color: var(--kb-text-accent); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer;" title="${t('vm.open_separate', 'Open in Separate Window')}" data-i18n-title="vm.open_separate">
+                <button class="btn-join-separate" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui" title="${t('vm.open_separate', 'Open in Separate Window')}" data-i18n-title="vm.open_separate" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer; color: var(--kb-text-accent);">
                   ↗
                 </button>
               </div>
@@ -787,7 +771,7 @@ function buildVmCardHtml(vm, vms) {
           `
               : ''
           }
-          <button type="button" class="btn-vm-more-sheet" data-id="${vm.id}" title="${t('ui.more_actions', 'More Actions')}" data-i18n-title="ui.more_actions" style="display:none;">···</button>
+          <button type="button" class="btn-vm-more-sheet" data-id="${vm.id}" title="${t('ui.more_actions', 'More Actions')}" data-i18n-title="ui.more_actions" style="display: none;">···</button>
         </div>
       </div>
     `;

@@ -4,3 +4,9 @@
 @import './08-theme-picker.css';
 @import './13-lcd-status-badge.css';
 @import './67-drawer.css';
+/* Hardware cards (fans, light bar, screen): badges take their colour from data-tone */
+:is(#hysteresis-badge, #zero-rpm-badge-z1, #zero-rpm-badge-z2, #fan-status-badge, #acoustic-sweep-badge, #zp-z1-pwm, #zp-z2-pwm)[data-tone="ok"] { color: var(--kb-text-ok); border-color: var(--kb-text-ok); }
+:is(#hysteresis-badge, #zero-rpm-badge-z1, #zero-rpm-badge-z2, #fan-status-badge, #acoustic-sweep-badge)[data-tone="warn"] { color: var(--kb-text-warn); border-color: var(--kb-text-warn); }
+:is(#hysteresis-badge, #zero-rpm-badge-z1, #zero-rpm-badge-z2, #fan-status-badge, #acoustic-sweep-badge)[data-tone="crit"] { color: var(--kb-text-crit); border-color: var(--kb-text-crit); }
+:is(#zero-rpm-badge-z1, #zero-rpm-badge-z2, #fan-status-badge, #acoustic-sweep-badge)[data-tone="plain"] { color: var(--kb-text-muted); }
+#fan-preset-modal-overlay input[data-tone="crit"] { border-color: var(--kb-text-crit); }

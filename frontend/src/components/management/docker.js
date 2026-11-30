@@ -81,14 +81,14 @@ export function portTakenHtml(defaultPort, suggestedPort, inUseBy) {
         port: defaultPort,
         free: suggestedPort,
       });
-  return `<span style="color:var(--warn, #f5a623); font-weight:bold;">⚠️</span> ${escapeHtml(msg)}`;
+  return `<span style="font-weight: bold; color: var(--kb-text-warn);">⚠️</span> ${escapeHtml(msg)}`;
 }
 
 export async function openAppDeployModal(appId) {
   let modal = document.getElementById('app-deploy-modal-overlay');
   if (!modal) {
     const modalHtml = `
-      <div id="app-deploy-modal-overlay" class="smart-modal-backdrop" style="display:none;">
+      <div id="app-deploy-modal-overlay" class="smart-modal-backdrop" style="display: none;">
         <div id="app-deploy-modal-window" class="smart-modal-window app-deploy-window dkd-size" style="display: flex;">
           <div class="smart-modal-header dkd-x" id="adm-header" style="display: flex;">
             <div class="dkd-row">
@@ -106,9 +106,9 @@ export async function openAppDeployModal(appId) {
             <div class="dkd-xs-box" id="adm-conflict-banner"></div>
             
             <!-- Pre-existing Container Action Choice Box -->
-            <div id="adm-existing-box" style="display:none; padding:11px 13px; border-radius:6px; background:rgba(245, 166, 35, 0.09); border:1px solid rgba(245, 166, 35, 0.35); flex-direction:column; gap:8px;">
+            <div class="kb-box adm-note-warn" id="adm-existing-box" style="display: none; padding: 11px 13px; flex-direction: column; gap: 8px;">
               <div class="dkd-row-3">
-                <div style="display:flex; align-items:center; gap:6px; color:var(--warn, #f5a623); font-weight:700; font-size:var(--kb-fs-xs);">
+                <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: var(--kb-fs-xs); color: var(--kb-text-warn);">
                   <span aria-hidden="true">⚠️</span> <span id="adm-existing-title">${t('catalog.existing_title', 'This app is already installed')}</span>
                 </div>
                 <span class="dkd-xs-bold-mono-box" id="adm-existing-status-badge">${t('catalog.state_running', 'Running')}</span>
@@ -117,10 +117,10 @@ export async function openAppDeployModal(appId) {
                 ${t('catalog.existing_desc_generic', 'An app with this name or port is already on this server. Choose what to do:')}
               </div>
               <div class="dkd-grid">
-                <button type="button" id="adm-choice-replace-btn" class="btn-pill-toggle is-danger" style="text-align: center; color: var(--lt-t-ff8080ff, #ff8080);">
+                <button type="button" id="adm-choice-replace-btn" class="btn-pill-toggle is-danger" style="text-align: center;">
                   🔄 ${t('catalog.replace', 'Replace the one there')}
                 </button>
-                <button type="button" id="adm-choice-new-btn" class="btn-pill-toggle" style="text-align: center; border: 2px solid var(--ok2, #33cdb8); background: rgba(51, 205, 184, 0.18); color: var(--ok2, #33cdb8);">
+                <button type="button" id="adm-choice-new-btn" class="btn-pill-toggle" style="text-align: center;">
                   ➕ ${t('catalog.alongside', 'Install another copy')}
                 </button>
               </div>
@@ -152,7 +152,7 @@ export async function openAppDeployModal(appId) {
                       <button class="btn-pill-toggle" id="adm-download-btn">${ico('⬇️')} ${t('dk.download', 'Download')}</button>
                     </div>
                   </div>
-                  <pre id="adm-compose-pre" style="margin:0; background:var(--lt-b-091213ff, #091213); border:1px solid var(--kb-line-10); border-radius:6px; padding:10px; max-height:200px; overflow:auto; font-family:var(--font-mono, monospace); font-size:var(--kb-fs-xs); color:var(--kb-text); line-height:1.45;"></pre>
+                  <pre id="adm-compose-pre" style="margin: 0; padding: 10px; max-height: 200px; overflow: auto; font-size: var(--kb-fs-xs); line-height: 1.45;"></pre>
                 </div>
               </div>
             </details>
@@ -168,7 +168,7 @@ export async function openAppDeployModal(appId) {
                   <div class="dkd-xs-muted" id="adm-progress-status-text">${t('catalog.preparing', 'Getting its folders ready…')}</div>
                 </div>
               </div>
-              <div id="adm-progress-pct-badge" style="font-size:13px; font-weight:800; font-family:var(--font-mono, monospace); color:var(--lt-ink-brand, var(--accent-cyan, #33cdb8)); background:var(--lt-b-33cdb814, rgba(51,205,184,0.08)); padding:3px 9px; border-radius:6px; border:1px solid var(--lt-r-33cdb833, rgba(51,205,184,0.2));">0%</div>
+              <div class="kb-box" id="adm-progress-pct-badge" style="font-size: 13px; font-weight: 800; padding: 3px 9px;">0%</div>
             </div>
 
             <!-- Stylized Progress Bar -->
@@ -179,18 +179,18 @@ export async function openAppDeployModal(appId) {
             <!-- Real-time Activity Log Terminal -->
             <div class="dkd-x-3">
               <div class="dkd-xs-bold-muted">${t('catalog.install_log', 'What is happening')}</div>
-              <div id="adm-deploy-logs" style="background:var(--lt-b-060d0eff, #060d0e); border:1px solid var(--kb-line-10); border-radius:6px; height:160px; overflow-y:auto; padding:10px; font-family:var(--font-mono, monospace); font-size:var(--kb-fs-xs); line-height:1.5; color:var(--kb-text-soft);">
+              <div class="kb-box" id="adm-deploy-logs" style="height: 160px; overflow-y: auto; padding: 10px; font-size: var(--kb-fs-xs); line-height: 1.5;">
                 <div class="dkd-muted">${t('catalog.waiting', 'Starting…')}</div>
               </div>
             </div>
 
             <!-- Success Callout -->
-            <div id="adm-success-box" style="display:none; padding:12px 14px; background:rgba(51,205,184,0.12); border:1px solid var(--ok2, #33cdb8); border-radius:6px; align-items:center; justify-content:space-between; gap:12px;">
+            <div class="kb-box adm-note-ok" id="adm-success-box" style="display: none; padding: 12px 14px; align-items: center; justify-content: space-between; gap: 12px;">
               <div>
-                <div style="font-weight:700; color:var(--ok2, #33cdb8); font-size:var(--kb-fs-xs);">🚀 ${t('catalog.live', 'The app is running')}</div>
+                <div style="font-weight: 700; font-size: var(--kb-fs-xs);">🚀 ${t('catalog.live', 'The app is running')}</div>
                 <div class="dkd-xs-soft-2" id="adm-success-msg">${t('catalog.live_desc', 'It is installed and started.')}</div>
               </div>
-              <a id="adm-webui-launch-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="background:var(--ok2, #33cdb8); color:var(--accent-contrast-fg); font-weight:700; font-size:var(--kb-fs-xs); padding:6px 14px; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+              <a id="adm-webui-launch-btn" href="#" target="_blank" rel="noopener noreferrer" class="btn-pill-toggle" style="font-weight: 700; font-size: var(--kb-fs-xs); padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
                 🌐 ${t('catalog.open_app', 'Open the app')} ↗
               </a>
             </div>
@@ -382,25 +382,19 @@ export async function openAppDeployModal(appId) {
 
   if (existingBox) existingBox.style.display = 'none';
   if (choiceReplaceBtn) {
-    choiceReplaceBtn.style.border = '1px solid rgba(235, 87, 87, 0.4)';
-    choiceReplaceBtn.style.background = 'rgba(235, 87, 87, 0.12)';
-    choiceReplaceBtn.style.opacity = '0.75';
-    choiceReplaceBtn.style.boxShadow = 'none';
+    choiceReplaceBtn.classList.toggle('is-chosen', false);
   }
   if (choiceNewBtn) {
-    choiceNewBtn.style.border = '2px solid var(--ok2, #33cdb8)';
-    choiceNewBtn.style.background = 'rgba(51, 205, 184, 0.18)';
-    choiceNewBtn.style.opacity = '1';
-    choiceNewBtn.style.boxShadow = '0 0 8px rgba(51,205,184,0.3)';
+    choiceNewBtn.classList.toggle('is-chosen', true);
   }
 
   if (nameInput) {
     nameInput.value = appId;
-    nameInput.style.borderColor = '';
+    nameInput.dataset.tone = '';
   }
   if (portInput) {
     portInput.value = '8080';
-    portInput.style.borderColor = '';
+    portInput.dataset.tone = '';
   }
 
   if (deployConfirmBtn) {
@@ -420,8 +414,7 @@ export async function openAppDeployModal(appId) {
       textContent: t('catalog.checking', 'Checking the ports and apps already here…'),
     })
   );
-  banner.style.background = 'rgba(255,255,255,0.04)';
-  banner.style.border = '1px solid rgba(255,255,255,0.08)';
+  banner.dataset.tone = 'plain';
 
   try {
     const resolveData = await api.get(`/api/docker/catalog/${appId}/resolve`);
@@ -438,8 +431,7 @@ export async function openAppDeployModal(appId) {
         existingBadge.textContent = isRunning
           ? t('catalog.state_running', 'Running')
           : t('catalog.state_stopped', 'Stopped');
-        existingBadge.style.color = isRunning ? 'var(--ok2, #33cdb8)' : 'var(--muted)';
-        existingBadge.style.background = isRunning ? 'rgba(51,205,184,0.15)' : 'rgba(255,255,255,0.08)';
+        existingBadge.dataset.tone = isRunning ? 'ok' : 'plain';
       }
       if (existingDesc) {
         existingDesc.textContent = t(
@@ -455,27 +447,23 @@ export async function openAppDeployModal(appId) {
       if (portInput) portInput.value = String(suggestedPort);
 
       if (resolveData.conflict_detected) {
-        banner.style.background = 'rgba(245, 166, 35, 0.12)';
-        banner.style.border = '1px solid var(--warn, #f5a623)';
+        banner.dataset.tone = 'warn';
         banner.innerHTML = portTakenHtml(defaultPort, suggestedPort, resolveData.in_use_by);
       } else {
-        banner.style.background = 'rgba(51, 205, 184, 0.12)';
-        banner.style.border = '1px solid var(--ok2, #33cdb8)';
-        banner.innerHTML = `<span style="color:var(--ok2, #33cdb8); font-weight:bold;">${ico('✓')} ${t('dk.alongside_lead', 'Install alongside:')}</span> ${t('dk.alongside', 'Suggested name {name} on free port {port}.', { name: bold(suggestedContainerName), port: bold(suggestedPort) })}`;
+        banner.dataset.tone = 'ok';
+        banner.innerHTML = `<span style="font-weight: bold;">${ico('✓')} ${t('dk.alongside_lead', 'Install alongside:')}</span> ${t('dk.alongside', 'Suggested name {name} on free port {port}.', { name: bold(suggestedContainerName), port: bold(suggestedPort) })}`;
       }
       if (deployConfirmBtn) setIconLabel(deployConfirmBtn, '🚀', t('ui.deploy_new_instance', 'Install a second copy'));
     } else if (resolveData.conflict_detected) {
       if (nameInput) nameInput.value = appId;
       if (portInput) portInput.value = String(suggestedPort);
-      banner.style.background = 'rgba(245, 166, 35, 0.12)';
-      banner.style.border = '1px solid var(--warn, #f5a623)';
+      banner.dataset.tone = 'warn';
       banner.innerHTML = portTakenHtml(defaultPort, suggestedPort, resolveData.in_use_by);
     } else {
       if (nameInput) nameInput.value = appId;
       if (portInput) portInput.value = String(suggestedPort);
-      banner.style.background = 'rgba(51, 205, 184, 0.12)';
-      banner.style.border = '1px solid var(--ok2, #33cdb8)';
-      banner.innerHTML = `<span style="color:var(--ok2, #33cdb8); font-weight:bold;">✓ ${escapeHtml(t('catalog.install_ready', 'Ready to install'))}</span> ${escapeHtml(t('catalog.install_ready_detail', '{name} will open on port {port}.', { name: appId, port: suggestedPort }))}`;
+      banner.dataset.tone = 'ok';
+      banner.innerHTML = `<span style="font-weight: bold;">✓ ${escapeHtml(t('catalog.install_ready', 'Ready to install'))}</span> ${escapeHtml(t('catalog.install_ready_detail', '{name} will open on port {port}.', { name: appId, port: suggestedPort }))}`;
     }
   } catch (e) {
     if (nameInput) nameInput.value = appId;
@@ -492,29 +480,22 @@ export async function openAppDeployModal(appId) {
     replaceExisting = true;
     if (nameInput) {
       nameInput.value = defaultContainerName;
-      nameInput.style.borderColor = '';
+      nameInput.dataset.tone = '';
     }
     if (portInput) {
       portInput.value = String(defaultPort);
-      portInput.style.borderColor = '';
+      portInput.dataset.tone = '';
     }
 
     if (choiceReplaceBtn) {
-      choiceReplaceBtn.style.border = '2px solid var(--err, #eb5757)';
-      choiceReplaceBtn.style.background = 'rgba(235, 87, 87, 0.22)';
-      choiceReplaceBtn.style.opacity = '1';
-      choiceReplaceBtn.style.boxShadow = '0 0 8px rgba(235,87,87,0.4)';
+      choiceReplaceBtn.classList.toggle('is-chosen', true);
     }
     if (choiceNewBtn) {
-      choiceNewBtn.style.border = '1px solid rgba(51, 205, 184, 0.4)';
-      choiceNewBtn.style.background = 'rgba(51, 205, 184, 0.1)';
-      choiceNewBtn.style.opacity = '0.75';
-      choiceNewBtn.style.boxShadow = 'none';
+      choiceNewBtn.classList.toggle('is-chosen', false);
     }
 
-    banner.style.background = 'rgba(235, 87, 87, 0.12)';
-    banner.style.border = '1px solid var(--err, #eb5757)';
-    banner.innerHTML = `<span style="color:var(--lt-t-ff8080ff, #ff8080); font-weight:bold;">${ico('⚠️')} ${t('dk.replace_lead', 'Stop & replace:')}</span> ${t('dk.replace_existing', 'The container {name} is stopped and replaced on port {port}. Saved data stays.', { name: bold(defaultContainerName), port: bold(defaultPort) })}`;
+    banner.dataset.tone = 'crit';
+    banner.innerHTML = `<span style="font-weight: bold;">${ico('⚠️')} ${t('dk.replace_lead', 'Stop & replace:')}</span> ${t('dk.replace_existing', 'The container {name} is stopped and replaced on port {port}. Saved data stays.', { name: bold(defaultContainerName), port: bold(defaultPort) })}`;
 
     if (deployConfirmBtn) {
       setIconLabel(deployConfirmBtn, '🔄', t('ui.stop_replace_launch', 'Replace and start'));
@@ -531,29 +512,22 @@ export async function openAppDeployModal(appId) {
     replaceExisting = false;
     if (nameInput) {
       nameInput.value = suggestedContainerName;
-      nameInput.style.borderColor = '';
+      nameInput.dataset.tone = '';
     }
     if (portInput) {
       portInput.value = String(suggestedPort);
-      portInput.style.borderColor = '';
+      portInput.dataset.tone = '';
     }
 
     if (choiceNewBtn) {
-      choiceNewBtn.style.border = '2px solid var(--ok2, #33cdb8)';
-      choiceNewBtn.style.background = 'rgba(51, 205, 184, 0.18)';
-      choiceNewBtn.style.opacity = '1';
-      choiceNewBtn.style.boxShadow = '0 0 8px rgba(51,205,184,0.3)';
+      choiceNewBtn.classList.toggle('is-chosen', true);
     }
     if (choiceReplaceBtn) {
-      choiceReplaceBtn.style.border = '1px solid rgba(235, 87, 87, 0.4)';
-      choiceReplaceBtn.style.background = 'rgba(235, 87, 87, 0.12)';
-      choiceReplaceBtn.style.opacity = '0.75';
-      choiceReplaceBtn.style.boxShadow = 'none';
+      choiceReplaceBtn.classList.toggle('is-chosen', false);
     }
 
-    banner.style.background = 'rgba(51, 205, 184, 0.12)';
-    banner.style.border = '1px solid var(--ok2, #33cdb8)';
-    banner.innerHTML = `<span style="color:var(--ok2, #33cdb8); font-weight:bold;">${ico('✓')} ${t('dk.new_lead', 'New copy:')}</span> ${t('dk.new_instance', 'Setting up {name} on free port {port}, next to the one already there.', { name: bold(suggestedContainerName), port: bold(suggestedPort) })}`;
+    banner.dataset.tone = 'ok';
+    banner.innerHTML = `<span style="font-weight: bold;">${ico('✓')} ${t('dk.new_lead', 'New copy:')}</span> ${t('dk.new_instance', 'Setting up {name} on free port {port}, next to the one already there.', { name: bold(suggestedContainerName), port: bold(suggestedPort) })}`;
 
     if (deployConfirmBtn) {
       setIconLabel(deployConfirmBtn, '🚀', t('ui.deploy_new_instance', 'Install a second copy'));
@@ -573,10 +547,9 @@ export async function openAppDeployModal(appId) {
   async function validateEnteredName() {
     const rawName = nameInput ? nameInput.value.trim() : '';
     if (!rawName) {
-      banner.style.background = 'rgba(235, 87, 87, 0.12)';
-      banner.style.border = '1px solid var(--err, #eb5757)';
-      if (nameInput) nameInput.style.borderColor = 'var(--err, #eb5757)';
-      banner.innerHTML = `<span style="color:var(--err, var(--lt-t-eb5757ff, #eb5757)); font-weight:bold;">${ico('✕')} ${t('dk.bad_name_lead', 'Invalid name:')}</span> ${t('dk.bad_name', 'The container needs a name.')}`;
+      banner.dataset.tone = 'crit';
+      if (nameInput) nameInput.dataset.tone = 'crit';
+      banner.innerHTML = `<span style="font-weight: bold; color: var(--kb-text-crit);">${ico('✕')} ${t('dk.bad_name_lead', 'Invalid name:')}</span> ${t('dk.bad_name', 'The container needs a name.')}`;
       if (deployConfirmBtn) {
         deployConfirmBtn.disabled = true;
         deployConfirmBtn.style.opacity = '0.5';
@@ -589,20 +562,18 @@ export async function openAppDeployModal(appId) {
       const check = await api.get(`/api/docker/check_container_name?name=${encodeURIComponent(rawName)}`);
       if (check && check.exists) {
         if (replaceExisting && check.name === defaultContainerName) {
-          if (nameInput) nameInput.style.borderColor = '';
-          banner.style.background = 'rgba(235, 87, 87, 0.12)';
-          banner.style.border = '1px solid var(--err, #eb5757)';
-          banner.innerHTML = `<span style="color:var(--lt-t-ff8080ff, #ff8080); font-weight:bold;">${ico('⚠️')} ${t('dk.replace_lead', 'Stop & replace:')}</span> ${t('dk.replace_named', 'The container {name} is stopped and replaced.', { name: bold(check.name) })}`;
+          if (nameInput) nameInput.dataset.tone = '';
+          banner.dataset.tone = 'crit';
+          banner.innerHTML = `<span style="font-weight: bold;">${ico('⚠️')} ${t('dk.replace_lead', 'Stop & replace:')}</span> ${t('dk.replace_named', 'The container {name} is stopped and replaced.', { name: bold(check.name) })}`;
           if (deployConfirmBtn) {
             deployConfirmBtn.disabled = false;
             deployConfirmBtn.style.opacity = '1';
             deployConfirmBtn.style.pointerEvents = 'auto';
           }
         } else {
-          banner.style.background = 'rgba(245, 166, 35, 0.15)';
-          banner.style.border = '1px solid var(--warn, #f5a623)';
-          if (nameInput) nameInput.style.borderColor = 'var(--warn, #f5a623)';
-          banner.innerHTML = `<span style="color:var(--warn, #f5a623); font-weight:bold;">${ico('⚠️')} ${t('dk.name_used_lead', 'Name in use:')}</span> ${t('dk.name_used', 'A container named {name} already exists. Choose another name, or choose “Stop & replace”.', { name: bold(check.name) })}`;
+          banner.dataset.tone = 'warn';
+          if (nameInput) nameInput.dataset.tone = 'warn';
+          banner.innerHTML = `<span style="font-weight: bold; color: var(--kb-text-warn);">${ico('⚠️')} ${t('dk.name_used_lead', 'Name in use:')}</span> ${t('dk.name_used', 'A container named {name} already exists. Choose another name, or choose “Stop & replace”.', { name: bold(check.name) })}`;
           if (deployConfirmBtn) {
             deployConfirmBtn.disabled = true;
             deployConfirmBtn.style.opacity = '0.5';
@@ -610,11 +581,11 @@ export async function openAppDeployModal(appId) {
           }
         }
       } else {
-        if (nameInput) nameInput.style.borderColor = '';
+        if (nameInput) nameInput.dataset.tone = '';
         validateEnteredPort();
       }
     } catch (e) {
-      if (nameInput) nameInput.style.borderColor = '';
+      if (nameInput) nameInput.dataset.tone = '';
     }
   }
 
@@ -622,10 +593,9 @@ export async function openAppDeployModal(appId) {
   async function validateEnteredPort() {
     const val = parseInt(portInput.value, 10);
     if (!val || val < 1 || val > 65535) {
-      banner.style.background = 'rgba(235, 87, 87, 0.12)';
-      banner.style.border = '1px solid var(--err, #eb5757)';
-      portInput.style.borderColor = 'var(--err, #eb5757)';
-      banner.innerHTML = `<span style="color:var(--err, var(--lt-t-eb5757ff, #eb5757)); font-weight:bold;">${ico('✕')} ${t('dk.bad_port_lead', 'Invalid port:')}</span> ${t('dk.bad_port', 'Enter a port from 1 to 65535.')}`;
+      banner.dataset.tone = 'crit';
+      portInput.dataset.tone = 'crit';
+      banner.innerHTML = `<span style="font-weight: bold; color: var(--kb-text-crit);">${ico('✕')} ${t('dk.bad_port_lead', 'Invalid port:')}</span> ${t('dk.bad_port', 'Enter a port from 1 to 65535.')}`;
       if (deployConfirmBtn) {
         deployConfirmBtn.disabled = true;
         deployConfirmBtn.style.opacity = '0.5';
@@ -644,10 +614,9 @@ export async function openAppDeployModal(appId) {
           (check.in_use_by === `container '${cName}'` || check.in_use_by.includes(cName));
 
         if (isOccupiedByTarget) {
-          banner.style.background = 'rgba(235, 87, 87, 0.12)';
-          banner.style.border = '1px solid var(--err, #eb5757)';
-          portInput.style.borderColor = '';
-          banner.innerHTML = `<span style="color:var(--lt-t-ff8080ff, #ff8080); font-weight:bold;">${ico('⚠️')} ${t('dk.replace_lead', 'Stop & replace:')}</span> ${t('dk.replace_port', 'Port {port} is used by {name}, which is stopped and replaced.', { port: escapeHtml(String(val)), name: bold(cName) })}`;
+          banner.dataset.tone = 'crit';
+          portInput.dataset.tone = '';
+          banner.innerHTML = `<span style="font-weight: bold;">${ico('⚠️')} ${t('dk.replace_lead', 'Stop & replace:')}</span> ${t('dk.replace_port', 'Port {port} is used by {name}, which is stopped and replaced.', { port: escapeHtml(String(val)), name: bold(cName) })}`;
           if (deployConfirmBtn) {
             deployConfirmBtn.disabled = false;
             deployConfirmBtn.style.opacity = '1';
@@ -656,21 +625,19 @@ export async function openAppDeployModal(appId) {
           return;
         }
 
-        banner.style.background = 'rgba(245, 166, 35, 0.15)';
-        banner.style.border = '1px solid var(--warn, #f5a623)';
-        portInput.style.borderColor = 'var(--warn, #f5a623)';
-        banner.innerHTML = `<span style="color:var(--warn, #f5a623); font-weight:bold;">${ico('⚠️')} ${t('dk.conflict_lead', 'Port in use:')}</span> ${portBusy(val, check)}`;
+        banner.dataset.tone = 'warn';
+        portInput.dataset.tone = 'warn';
+        banner.innerHTML = `<span style="font-weight: bold; color: var(--kb-text-warn);">${ico('⚠️')} ${t('dk.conflict_lead', 'Port in use:')}</span> ${portBusy(val, check)}`;
         if (deployConfirmBtn) {
           deployConfirmBtn.disabled = true;
           deployConfirmBtn.style.opacity = '0.5';
           deployConfirmBtn.style.pointerEvents = 'none';
         }
       } else {
-        banner.style.background = 'rgba(51, 205, 184, 0.12)';
-        banner.style.border = '1px solid var(--ok2, #33cdb8)';
-        portInput.style.borderColor = '';
+        banner.dataset.tone = 'ok';
+        portInput.dataset.tone = '';
         const cName = nameInput ? nameInput.value.trim() : appId;
-        banner.innerHTML = `<span style="color:var(--ok2, #33cdb8); font-weight:bold;">${ico('✓')} ${t('dk.ready_lead', 'Ready to install:')}</span> ${t('dk.ready', 'Port {port} is free for the container {name}.', { port: escapeHtml(String(val)), name: bold(cName) })}`;
+        banner.innerHTML = `<span style="font-weight: bold;">${ico('✓')} ${t('dk.ready_lead', 'Ready to install:')}</span> ${t('dk.ready', 'Port {port} is free for the container {name}.', { port: escapeHtml(String(val)), name: bold(cName) })}`;
         if (deployConfirmBtn) {
           deployConfirmBtn.disabled = false;
           deployConfirmBtn.style.opacity = '1';
@@ -760,9 +727,8 @@ export async function openAppDeployModal(appId) {
   function logDeployLine(msg, type = 'info') {
     if (!deployLogs) return;
     const now = new Date().toTimeString().split(' ')[0];
-    const color = type === 'error' ? 'var(--crit, #ff6b6b)' : type === 'success' ? 'var(--ok2, #33cdb8)' : '#c9d6d7';
     const line = document.createElement('div');
-    line.style.color = color;
+    line.dataset.tone = type === 'error' ? 'crit' : type === 'success' ? 'ok' : 'plain';
     line.textContent = `[${now}] ${msg}`;
     deployLogs.appendChild(line);
     deployLogs.scrollTop = deployLogs.scrollHeight;
@@ -789,7 +755,7 @@ export async function openAppDeployModal(appId) {
       if (progressFill) progressFill.style.width = '100%';
       if (progressPct) {
         progressPct.textContent = t('preview.actual_size', '100%');
-        progressPct.style.color = 'var(--ok2, #33cdb8)';
+        progressPct.dataset.tone = 'ok';
       }
       if (progressTitle)
         progressTitle.textContent = `✓ ${t('dk.installed', '{app} is installed', { app: appId.toUpperCase() })}`;
@@ -855,8 +821,8 @@ export async function openAppDeployModal(appId) {
         progressSpinner.style.animation = 'none';
       }
       if (progressTitle) progressTitle.textContent = t('ui.deployment_failed', 'Deployment Failed');
-      if (progressStatus) progressStatus.style.color = 'var(--crit, #ff6b6b)';
-      if (progressPct) progressPct.style.color = 'var(--crit, #ff6b6b)';
+      if (progressStatus) progressStatus.dataset.tone = 'crit';
+      if (progressPct) progressPct.dataset.tone = 'crit';
 
       if (closeBtn) {
         closeBtn.disabled = false;
@@ -913,10 +879,9 @@ export async function openAppDeployModal(appId) {
       try {
         const nameCheck = await api.get(`/api/docker/check_container_name?name=${encodeURIComponent(cName)}`);
         if (nameCheck && nameCheck.exists) {
-          banner.style.background = 'rgba(245, 166, 35, 0.15)';
-          banner.style.border = '1px solid var(--warn, #f5a623)';
-          if (nameInput) nameInput.style.borderColor = 'var(--warn, #f5a623)';
-          banner.innerHTML = `<span style="color:var(--warn, #f5a623); font-weight:bold;">${ico('⚠️')} ${t('dk.name_used_lead', 'Name in use:')}</span> ${t('dk.name_used', 'A container named {name} already exists. Choose another name, or choose “Stop & replace”.', { name: bold(cName) })}`;
+          banner.dataset.tone = 'warn';
+          if (nameInput) nameInput.dataset.tone = 'warn';
+          banner.innerHTML = `<span style="font-weight: bold; color: var(--kb-text-warn);">${ico('⚠️')} ${t('dk.name_used_lead', 'Name in use:')}</span> ${t('dk.name_used', 'A container named {name} already exists. Choose another name, or choose “Stop & replace”.', { name: bold(cName) })}`;
           showToast(
             t(
               'toast.container_already_exists_please_rename_or',
@@ -933,10 +898,9 @@ export async function openAppDeployModal(appId) {
       try {
         const check = await api.get(`/api/docker/check_port?port=${p}&proto=tcp`);
         if (check && check.available === false) {
-          banner.style.background = 'rgba(245, 166, 35, 0.15)';
-          banner.style.border = '1px solid var(--warn, #f5a623)';
-          portInput.style.borderColor = 'var(--warn, #f5a623)';
-          banner.innerHTML = `<span style="color:var(--warn, #f5a623); font-weight:bold;">${ico('⚠️')} ${t('dk.conflict_lead', 'Port in use:')}</span> ${portBusy(p, check)}`;
+          banner.dataset.tone = 'warn';
+          portInput.dataset.tone = 'warn';
+          banner.innerHTML = `<span style="font-weight: bold; color: var(--kb-text-warn);">${ico('⚠️')} ${t('dk.conflict_lead', 'Port in use:')}</span> ${portBusy(p, check)}`;
           showToast(
             t('toast.port_is_already_in_use_please', 'Port {p} is already in use{inUse}. Please change the port.', {
               p: p,
@@ -967,12 +931,12 @@ export async function openAppDeployModal(appId) {
     if (progressFill) progressFill.style.width = '0%';
     if (progressPct) {
       progressPct.textContent = '0%';
-      progressPct.style.color = 'var(--accent-cyan, #33cdb8)';
+      progressPct.dataset.tone = 'ok';
     }
     if (progressTitle) progressTitle.textContent = t('catalog.installing_name', 'Installing {name}…', { name: cName });
     if (progressStatus) {
       progressStatus.textContent = t('ui.connecting_to_docker_daemon', 'Connecting to the app service…');
-      progressStatus.style.color = 'var(--muted)';
+      progressStatus.dataset.tone = 'plain';
     }
     if (progressSpinner) {
       progressSpinner.textContent = '⚙️';
@@ -1132,7 +1096,7 @@ export async function openDockerPruneModal() {
   let modal = document.getElementById('docker-prune-modal-overlay');
   if (!modal) {
     const html = `
-      <div id="docker-prune-modal-overlay" class="smart-modal-backdrop" style="display:none; z-index:10020;">
+      <div id="docker-prune-modal-overlay" class="smart-modal-backdrop" style="display: none; z-index: 10020;">
         <div id="docker-prune-modal-window" class="smart-modal-window dkd-size-2" style="display: flex;">
           <div class="smart-modal-header dkd-row-7">
             <div class="dkd-row">
@@ -1160,9 +1124,9 @@ export async function openDockerPruneModal() {
                 <div class="dkd-xs-bold-muted-2">${t('dk.volumes', 'Volumes')}</div>
                 <div class="dkd-xs-bold-strong" id="dpm-df-volumes">${t('common.loading', 'Loading…')}</div>
               </div>
-              <div style="background:var(--lt-b-33cdb80f, rgba(51,205,184,0.06)); border:1px solid var(--lt-r-33cdb833, rgba(51,205,184,0.2)); padding:8px 10px; border-radius:6px; text-align:center;">
-                <div style="font-size:var(--kb-fs-xs); color:var(--lt-ink-brand, var(--accent-cyan, #33cdb8)); text-transform:uppercase; font-weight:700;">${t('dk.reclaimable', 'Can be freed')}</div>
-                <div id="dpm-df-reclaimable" style="font-size:var(--kb-fs-xs); font-weight:800; color:var(--ok2, #33cdb8); margin-top:2px;">--</div>
+              <div class="kb-box" style="padding: 8px 10px; text-align: center;">
+                <div style="font-size: var(--kb-fs-xs); font-weight: 700;">${t('dk.reclaimable', 'Can be freed')}</div>
+                <div id="dpm-df-reclaimable" style="font-size: var(--kb-fs-xs); font-weight: 800; margin-top: 2px;">--</div>
               </div>
             </div>
 
@@ -1197,7 +1161,7 @@ export async function openDockerPruneModal() {
                 <input class="dkd-x-5" type="checkbox" id="dpm-opt-volumes">
                 <div>
                   <strong>${t('dk.p_volumes', 'Remove unused local volumes')}</strong>
-                  <div style="font-size:var(--kb-fs-xs); color:var(--warn, #f5a623);">${t('dk.p_volumes_d', 'Careful: removes anonymous local volumes no container mounts.')}</div>
+                  <div style="font-size: var(--kb-fs-xs); color: var(--kb-text-warn);">${t('dk.p_volumes_d', 'Careful: removes anonymous local volumes no container mounts.')}</div>
                 </div>
               </label>
               <label class="dkd-row-xs">

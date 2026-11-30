@@ -2,3 +2,24 @@
    Only sheets whose rules no later global sheet can override in a different order belong
    here; tests/test_lazy_css.py checks that (lazy CSS lands after every global sheet). */
 @import './66-docker-dialogs.css';
+/* App install dialog: states drawn from data-tone and is-chosen, on the shared surfaces */
+#app-deploy-modal-overlay .kb-box { background: var(--kb-surface); border: 1px solid var(--kb-surface-line); border-radius: var(--kb-radius); }
+#app-deploy-modal-overlay .adm-note-warn { border-color: var(--kb-text-warn); }
+#app-deploy-modal-overlay .adm-note-ok { border-color: var(--kb-text-ok); }
+#adm-conflict-banner { border: 1px solid var(--kb-surface-line); border-radius: var(--kb-radius); background: var(--kb-surface); }
+#adm-conflict-banner[data-tone="crit"] { border-color: var(--kb-text-crit); }
+#adm-conflict-banner[data-tone="warn"] { border-color: var(--kb-text-warn); }
+#adm-conflict-banner[data-tone="ok"] { border-color: var(--kb-text-ok); }
+#adm-conflict-banner[data-tone="crit"] > span:first-child { color: var(--kb-text-crit); }
+#adm-conflict-banner[data-tone="warn"] > span:first-child { color: var(--kb-text-warn); }
+#adm-conflict-banner[data-tone="ok"] > span:first-child { color: var(--kb-text-ok); }
+#app-deploy-modal-overlay input[data-tone="crit"] { border-color: var(--kb-text-crit); }
+#app-deploy-modal-overlay input[data-tone="warn"] { border-color: var(--kb-text-warn); }
+#app-deploy-modal-overlay :is(#adm-choice-replace-btn, #adm-choice-new-btn) { opacity: 0.75; }
+#app-deploy-modal-overlay :is(#adm-choice-replace-btn, #adm-choice-new-btn).is-chosen { opacity: 1; border-width: 2px; }
+#adm-choice-new-btn.is-chosen { border-color: var(--kb-text-ok); color: var(--kb-text-ok); }
+#app-deploy-modal-overlay [data-tone="ok"]:not(#adm-conflict-banner, input) { color: var(--kb-text-ok); }
+#app-deploy-modal-overlay [data-tone="crit"]:not(#adm-conflict-banner, input) { color: var(--kb-text-crit); }
+#app-deploy-modal-overlay [data-tone="warn"]:not(#adm-conflict-banner, input) { color: var(--kb-text-warn); }
+#app-deploy-modal-overlay [data-tone="plain"]:not(#adm-conflict-banner, input) { color: var(--kb-text-soft); }
+#adm-deploy-logs { font-family: var(--kb-font-mono, monospace); }

@@ -36,7 +36,7 @@
       <div class="draggable-card drawer-card" data-layout-card-id="sec-lcd-style" id="sec-lcd-style">
         <div class="card-headline">
           <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-storage"/></svg><span data-i18n="settings.lcd_layout_style_title">Screen style</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-          <span id="lcd-style-active-badge" data-sample class="preset-state-badge" style="color:var(--lt-ink-brand, var(--brand, #33cdb8)); border-color:var(--brand, #33cdb8);">Classic cards</span>
+          <span id="lcd-style-active-badge" data-sample class="preset-state-badge">Classic cards</span>
         </div>
         <div class="card-instruction" data-i18n="settings.lcd_layout_style_desc">Show several cards with live readings, or one large, high-contrast view with the IP address.</div>
         <div class="lcd-style-picker-row" role="radiogroup" aria-label="Screen style" data-i18n-aria-label="settings.lcd_layout_style_title">
@@ -48,7 +48,7 @@
       <div class="draggable-card drawer-card" data-layout-card-id="sec-lcd-theme" id="sec-lcd-theme">
         <div class="card-headline">
           <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-screen"/></svg><span data-i18n="settings.lcd_theme_title">Screen theme</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-          <span id="lcd-theme-active-badge" data-sample class="preset-state-badge" style="color:var(--lt-ink-brand, var(--brand, #33cdb8)); border-color:var(--brand, #33cdb8);">CYBER TEAL</span>
+          <span id="lcd-theme-active-badge" data-sample class="preset-state-badge">Cyber teal</span>
         </div>
         <div class="card-instruction" data-i18n="settings.lcd_theme_desc">Select a color scheme specifically for the physical 640x172 LCD screen and console dashboard.</div>
         <div class="lcd-theme-picker-row">
@@ -505,7 +505,7 @@
               <svg class="ic ic-xs"><use href="#i-bolt"/></svg>
               <span data-i18n="fan.apply_preset">Apply</span>
             </button>
-            <button id="btn-delete-fan-preset" class="btn-fan-action btn-fan-delete" type="button" style="display: none;" title="Delete selected preset" data-i18n-title="ui.delete_selected_preset">
+            <button id="btn-delete-fan-preset" class="btn-fan-action btn-fan-delete" type="button" title="Delete selected preset" data-i18n-title="ui.delete_selected_preset" style="display: none;">
               <svg class="ic ic-xs"><use href="#i-trash"/></svg>
             </button>
           </div>
@@ -519,7 +519,7 @@
       <div class="draggable-card drawer-card" data-fan-card-id="fan-card-curve">
         <div class="card-headline">
           <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.fan_curve_title">Dynamic Fan Curve • Thermal Map</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-          <span class="suite-badge" id="hysteresis-badge" data-sample style="background:rgba(51,209,122,0.15); color:var(--ok); border-color:rgba(51,209,122,0.35);">HOLD: READY</span>
+          <span class="suite-badge" id="hysteresis-badge" data-sample>Ready</span>
         </div>
         <div class="card-instruction" id="curve-filter-instruction" data-sample>Displaying all thermal zones. Click a zone tachometer above or below to isolate.</div>
         
@@ -586,9 +586,9 @@
             <div class="legend-item" id="leg-item-z1"><span class="legend-dot" style="background:#6b8e23;"></span> <span data-i18n="dr.zone_1">Zone 1</span></div>
             <div class="legend-item" id="leg-item-z2"><span class="legend-dot" style="background:#38a2ff;"></span> <span data-i18n="dr.zone_2">Zone 2</span></div>
             <div class="legend-item" id="leg-item-cpu"><span class="legend-dot" style="background:#ffaa00;"></span> CPU</div>
-            <button class="btn-reset-curve-view" id="btn-reset-curve" style="display:none;"><span aria-hidden="true">↺</span> <span data-i18n="fan.show_all_zones">Show All Zones</span></button>
+            <button class="btn-reset-curve-view" id="btn-reset-curve" style="display: none;"><span aria-hidden="true">↺</span> <span data-i18n="fan.show_all_zones">Show All Zones</span></button>
             <div class="drw-row-3">
-              <span id="fan-curve-range-val" class="suite-badge" title="Dynamic Fan Ramp Range" data-i18n-title="ui.dynamic_fan_ramp_range" style="background:rgba(51,205,184,0.15); color:var(--ok2); border-color:rgba(51,205,184,0.35);" data-sample>Ramp: 37°C – 50°C</span>
+              <span id="fan-curve-range-val" class="suite-badge" title="Dynamic Fan Ramp Range" data-i18n-title="ui.dynamic_fan_ramp_range" data-sample>Ramp: 37°C – 50°C</span>
               <div class="drw-xs-bold-ok" id="curve-readout-text" data-sample>Active Mapping</div>
             </div>
           </div>
@@ -632,7 +632,7 @@
       <div class="draggable-card drawer-card" id="fan-card-acoustic" data-fan-card-id="fan-card-acoustic">
         <div class="card-headline">
           <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.acoustic_calibration_title">Acoustic Resonance Calibration</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-          <span id="acoustic-sweep-badge" class="suite-badge" style="background:rgba(79,216,196,0.15); color:var(--accent, var(--kb-text-accent)); border-color:rgba(79,216,196,0.35);">READY</span>
+          <span id="acoustic-sweep-badge" class="suite-badge" data-i18n="fan.ready">Ready</span>
         </div>
         <div class="card-instruction" data-i18n="settings.acoustic_calibration_desc">
           Automated PWM step test from 58 to 183 to detect chassis resonance frequencies and map acoustic RPM stability.
@@ -715,7 +715,7 @@
               <div class="drw-row-11">
                 <span id="media-slot-info-badge" class="suite-badge drw-xs-2" data-sample>Slots empty</span>
                 <button id="btn-media-rescan" type="button" class="btn-pill-toggle is-small drw-x-11" title="Rescan and re-detect inserted cards" data-i18n-title="ui.rescan_and_re_detect_inserted"><span aria-hidden="true">🔄</span> <span data-i18n="ui.scan">Scan</span></button>
-                <button id="btn-media-copy-now" type="button" class="btn-pill-toggle is-small" style="margin: 0; color: var(--ok2, #33cdb8); border-color: rgba(51,205,184,0.4);" title="Copy the inserted card now" data-i18n-title="ui.start_media_ingest_now_from"><span aria-hidden="true">▶</span> <span data-i18n="media.copy_now">Copy Now</span></button>
+                <button id="btn-media-copy-now" type="button" class="btn-pill-toggle is-small" title="Copy the inserted card now" data-i18n-title="ui.start_media_ingest_now_from" style="margin: 0;"><span aria-hidden="true">▶</span> <span data-i18n="media.copy_now">Copy Now</span></button>
                 <button id="btn-media-eject" type="button" class="btn-pill-toggle is-danger is-small drw-x-11" title="Safely unmount and eject card" data-i18n-title="ui.safely_unmount_and_eject_card"><span aria-hidden="true">⏏</span> <span data-i18n="media.eject_btn">Eject</span></button>
               </div>
             </div>

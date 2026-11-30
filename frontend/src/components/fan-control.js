@@ -228,10 +228,10 @@ export function updateFanCurveWorkstation(s) {
     const el = $('zp-z1-pwm');
     if (fc.zone1_zero_rpm || fc.zone1_pwm === 0) {
       el.textContent = t('fan.pwm_passive', 'PWM: 0 (PASSIVE)');
-      el.style.color = '#4fd8c4';
+      el.dataset.tone = 'ok';
     } else {
       el.textContent = `PWM: ${fc.zone1_pwm}`;
-      el.style.color = '';
+      el.dataset.tone = 'plain';
     }
   }
   if ($('zp-z2-temp')) $('zp-z2-temp').textContent = `${fc.zone2_temp}°C`;
@@ -239,10 +239,10 @@ export function updateFanCurveWorkstation(s) {
     const el = $('zp-z2-pwm');
     if (fc.zone2_zero_rpm || fc.zone2_pwm === 0) {
       el.textContent = t('fan.pwm_passive', 'PWM: 0 (PASSIVE)');
-      el.style.color = '#4fd8c4';
+      el.dataset.tone = 'ok';
     } else {
       el.textContent = `PWM: ${fc.zone2_pwm}`;
-      el.style.color = '';
+      el.dataset.tone = 'plain';
     }
   }
   if ($('zp-cpu-temp')) $('zp-cpu-temp').textContent = `${fc.cpu_temp}°C`;
@@ -252,20 +252,14 @@ export function updateFanCurveWorkstation(s) {
   const hBadge = $('hysteresis-badge');
   if (hBadge) {
     if (fc.disk_hold_remaining > 0) {
-      hBadge.textContent = t('fan.hold_active', 'HOLD: ACTIVE ({s}s)', { s: fc.disk_hold_remaining });
-      hBadge.style.background = 'rgba(245,183,49,0.15)';
-      hBadge.style.color = 'var(--warn)';
-      hBadge.style.borderColor = 'rgba(245,183,49,0.4)';
+      hBadge.textContent = t('fan.hold_active', 'Waiting for the drives ({s}s)', { s: fc.disk_hold_remaining });
+      hBadge.dataset.tone = 'warn';
     } else if (fc.ctrl_cpu_fan && fc.cpu_hold_remaining > 0) {
-      hBadge.textContent = t('fan.cpu_hold', 'CPU HOLD ({s}s)', { s: fc.cpu_hold_remaining });
-      hBadge.style.background = 'rgba(245,183,49,0.15)';
-      hBadge.style.color = 'var(--warn)';
-      hBadge.style.borderColor = 'rgba(245,183,49,0.4)';
+      hBadge.textContent = t('fan.cpu_hold', 'Waiting for the processor ({s}s)', { s: fc.cpu_hold_remaining });
+      hBadge.dataset.tone = 'warn';
     } else {
-      hBadge.textContent = t('fan.hold_ready', 'HOLD: READY');
-      hBadge.style.background = 'rgba(51,209,122,0.15)';
-      hBadge.style.color = 'var(--ok)';
-      hBadge.style.borderColor = 'rgba(51,209,122,0.35)';
+      hBadge.textContent = t('fan.hold_ready', 'Ready');
+      hBadge.dataset.tone = 'ok';
     }
   }
 
@@ -274,43 +268,31 @@ export function updateFanCurveWorkstation(s) {
   if (badgeZ1) {
     if (fc.zone1_zero_rpm) {
       badgeZ1.textContent = t('ui.zone_1_passive_0_rpm', 'Left fan: stopped');
-      badgeZ1.style.background = 'rgba(79, 216, 196, 0.18)';
-      badgeZ1.style.color = '#4fd8c4';
-      badgeZ1.style.borderColor = 'rgba(79, 216, 196, 0.4)';
+      badgeZ1.dataset.tone = 'ok';
     } else if (fc.zone1_standby) {
       badgeZ1.textContent = t('fan.standby', 'Fan {zone}: stopped ({why})', {
         zone: 1,
         why: standbyReason(fc, fc.zone1_standby_rem),
       });
-      badgeZ1.style.background = 'rgba(245, 183, 49, 0.15)';
-      badgeZ1.style.color = 'var(--warn)';
-      badgeZ1.style.borderColor = 'rgba(245, 183, 49, 0.4)';
+      badgeZ1.dataset.tone = 'warn';
     } else {
       badgeZ1.textContent = t('ui.zone_1_active_spinning', 'Left fan: spinning');
-      badgeZ1.style.background = 'rgba(51, 209, 122, 0.12)';
-      badgeZ1.style.color = 'var(--ok)';
-      badgeZ1.style.borderColor = 'rgba(51, 209, 122, 0.3)';
+      badgeZ1.dataset.tone = 'ok';
     }
   }
   if (badgeZ2) {
     if (fc.zone2_zero_rpm) {
       badgeZ2.textContent = t('ui.zone_2_passive_0_rpm', 'Right fan: stopped');
-      badgeZ2.style.background = 'rgba(79, 216, 196, 0.18)';
-      badgeZ2.style.color = '#4fd8c4';
-      badgeZ2.style.borderColor = 'rgba(79, 216, 196, 0.4)';
+      badgeZ2.dataset.tone = 'ok';
     } else if (fc.zone2_standby) {
       badgeZ2.textContent = t('fan.standby', 'Fan {zone}: stopped ({why})', {
         zone: 2,
         why: standbyReason(fc, fc.zone2_standby_rem),
       });
-      badgeZ2.style.background = 'rgba(245, 183, 49, 0.15)';
-      badgeZ2.style.color = 'var(--warn)';
-      badgeZ2.style.borderColor = 'rgba(245, 183, 49, 0.4)';
+      badgeZ2.dataset.tone = 'warn';
     } else {
       badgeZ2.textContent = t('ui.zone_2_active_spinning', 'Right fan: spinning');
-      badgeZ2.style.background = 'rgba(51, 209, 122, 0.12)';
-      badgeZ2.style.color = 'var(--ok)';
-      badgeZ2.style.borderColor = 'rgba(51, 209, 122, 0.3)';
+      badgeZ2.dataset.tone = 'ok';
     }
   }
 
@@ -339,27 +321,19 @@ export function updateFanCurveWorkstation(s) {
         'ui.direct_mmio_memory_access_userspace',
         'Direct MMIO Memory Access (Userspace Fallback - No kernel module needed)'
       );
-      fanStatusBadge.style.background = 'rgba(79, 216, 196, 0.15)';
-      fanStatusBadge.style.color = '#4fd8c4';
-      fanStatusBadge.style.borderColor = 'rgba(79, 216, 196, 0.4)';
+      fanStatusBadge.dataset.tone = 'ok';
     } else if (fc.driver_mode === 'host') {
       fanStatusBadge.textContent = t('fan.host', 'RUN BY YOUR SYSTEM');
       fanStatusBadge.title = t('fan.host_title', 'Your system runs the fans; Kiboto only shows their speed.');
-      fanStatusBadge.style.background = '';
-      fanStatusBadge.style.color = 'var(--muted)';
-      fanStatusBadge.style.borderColor = '';
+      fanStatusBadge.dataset.tone = 'plain';
     } else if (fc.driver_mode === 'hwmon') {
       fanStatusBadge.textContent = t('fan.hwmon', 'KERNEL HWMON');
       fanStatusBadge.title = t('ui.kernel_module_hwmon_driver_active', 'Kernel module hwmon driver active');
-      fanStatusBadge.style.background = 'rgba(51, 209, 122, 0.15)';
-      fanStatusBadge.style.color = 'var(--ok)';
-      fanStatusBadge.style.borderColor = 'rgba(51, 209, 122, 0.35)';
+      fanStatusBadge.dataset.tone = 'ok';
     } else {
       fanStatusBadge.textContent = 'ONLINE';
       fanStatusBadge.title = '';
-      fanStatusBadge.style.background = '';
-      fanStatusBadge.style.color = '';
-      fanStatusBadge.style.borderColor = '';
+      fanStatusBadge.dataset.tone = 'plain';
     }
   }
 
@@ -533,12 +507,12 @@ export function initFanControl() {
       if (profile === 'manual') {
         const val = pct !== undefined ? pct : fanPwmSlider ? fanPwmSlider.value : 60;
         fanPwmVal.textContent = t('fan.manual_active', 'Fixed {pct} %', { pct: val });
-        fanPwmVal.style.color = 'var(--ok2)';
+        fanPwmVal.dataset.tone = 'ok';
         fanPwmVal.style.opacity = '1';
         fanPwmVal.style.fontWeight = '700';
       } else {
         fanPwmVal.textContent = t('ui.auto_curve', 'Auto Curve');
-        fanPwmVal.style.color = 'var(--muted)';
+        fanPwmVal.dataset.tone = 'plain';
         fanPwmVal.style.opacity = '0.5';
         fanPwmVal.style.fontWeight = '500';
       }
@@ -803,7 +777,7 @@ export function initFanControl() {
     if (!saveModal) return;
     if (nameInput) {
       nameInput.value = '';
-      nameInput.style.borderColor = 'rgba(255, 255, 255, 0.15)';
+      nameInput.dataset.tone = 'plain';
     }
     saveModal.classList.add('open');
     saveModal.style.display = 'flex';
@@ -824,7 +798,7 @@ export function initFanControl() {
     if (!cleanName) {
       if (inputEl) {
         inputEl.focus();
-        inputEl.style.borderColor = 'var(--crit, #ff5c5c)';
+        inputEl.dataset.tone = 'crit';
       }
       return;
     }
@@ -932,7 +906,7 @@ export function initFanControl() {
       }
     });
     nameInput.addEventListener('input', () => {
-      nameInput.style.borderColor = 'rgba(255, 255, 255, 0.15)';
+      nameInput.dataset.tone = 'plain';
     });
   }
 
@@ -1073,10 +1047,8 @@ export function initAcousticCalibration() {
       if (progressWrap) progressWrap.style.display = 'block';
       if (progressBar) progressBar.style.width = `${data.progress_pct || 0}%`;
       if (badge) {
-        badge.textContent = t('fan.sweep_running', 'RUNNING');
-        badge.style.background = 'rgba(234,179,8,0.15)';
-        badge.style.color = '#eab308';
-        badge.style.borderColor = 'rgba(234,179,8,0.35)';
+        badge.textContent = t('fan.sweep_running', 'Running');
+        badge.dataset.tone = 'plain';
       }
       if (statusEl) statusEl.textContent = t('settings.sweep_running', 'Sweep Running…');
       if (stepEl)
@@ -1092,15 +1064,11 @@ export function initAcousticCalibration() {
       if (progressWrap) progressWrap.style.display = 'none';
       if (badge) {
         if (data.completed_at) {
-          badge.textContent = t('fan.complete', 'COMPLETE');
-          badge.style.background = 'rgba(34,197,94,0.15)';
-          badge.style.color = '#22c55e';
-          badge.style.borderColor = 'rgba(34,197,94,0.35)';
+          badge.textContent = t('fan.complete', 'Done');
+          badge.dataset.tone = 'ok';
         } else {
-          badge.textContent = 'READY';
-          badge.style.background = 'rgba(79,216,196,0.15)';
-          badge.style.color = 'var(--accent, #4fd8c4)';
-          badge.style.borderColor = 'rgba(79,216,196,0.35)';
+          badge.textContent = t('fan.ready', 'Ready');
+          badge.dataset.tone = 'ok';
         }
       }
       if (statusEl) {
