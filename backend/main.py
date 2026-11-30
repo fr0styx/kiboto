@@ -840,6 +840,9 @@ async def lifespan(app: FastAPI):
 
     await asyncio.to_thread(snmp_agent.apply)  # the SNMP v3 agent, only while it is on
     try:
+        from backend.services import lcd_splash
+
+        lcd_splash.READY.set()  # Kiboto has started: the front screen's Kib animation may finish
         yield
     finally:
         Z_STATE.shutting_down = True

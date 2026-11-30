@@ -770,7 +770,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Off by default: Kiboto's logo or your own animation from a GIF, animated PNG or WebP (640 x 172, at most 10 seconds), with a preview and a button to play it on the screen. Plays when Kiboto starts and stops. Needs a front screen Kiboto can draw on."
+          "note": "Off by default: Kiboto's logo, moving (the bar fills or empties, the eyes blink), Kib (its start-up waits until Kiboto is ready, then finishes), or your own animation from a GIF, animated PNG or WebP (640 x 172, at most 10 seconds), with a preview and a button to play it on the screen. Plays when Kiboto starts and stops. Needs a front screen Kiboto can draw on."
         },
         {
           "name": "Card copies from the SD and microSD slots",

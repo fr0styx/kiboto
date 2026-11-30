@@ -81,3 +81,15 @@ describe('Front screen: start-up and shutdown animation', () => {
     await renderLcdSplashCard(null);
   });
 });
+
+describe('Kib on the front screen (PR #74)', () => {
+  it('is a choice for both slots, named Kib, and greyed out when its files are missing', async () => {
+    const { slotHtml, choiceLabel } = await import('../components/lcd-splash-card.js');
+    expect(choiceLabel('kib')).toBe('Kib');
+    const on = String(slotHtml('startup', 'When Kiboto starts', { choices: { startup: 'kib' }, own: {}, kib: true }));
+    expect(on).toMatch(/<option value="kib" selected\s*>Kib<\/option>/);
+    const missing = String(slotHtml('shutdown', 'When Kiboto stops', { choices: {}, own: {}, kib: false }));
+    expect(missing).toMatch(/<option value="kib"\s+disabled>Kib<\/option>/);
+    expect(missing).not.toContain('Choose the logo or your own animation first');
+  });
+});

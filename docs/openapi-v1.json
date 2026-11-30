@@ -24024,7 +24024,7 @@
    "LcdSplashChoice": {
     "properties": {
      "choice": {
-      "pattern": "^(off|logo|own)$",
+      "pattern": "^(off|logo|kib|own)$",
       "title": "Choice",
       "type": "string"
      },
@@ -59406,7 +59406,7 @@
       "name": "choice",
       "required": true,
       "schema": {
-       "pattern": "^(logo|own)$",
+       "pattern": "^(logo|kib|own)$",
        "title": "Choice",
        "type": "string"
       }

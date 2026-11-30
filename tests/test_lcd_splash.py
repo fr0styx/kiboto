@@ -95,7 +95,7 @@ def test_playing_keeps_time_holds_the_screen_and_stops_at_its_limit():
         seen_playing.append(ls.PLAYING.is_set())
         written.append(img.size)
 
-    assert ls.play(write, "startup", "logo", sleep=slept.append) == round(ls.LOGO_SECONDS * ls.FPS)
+    assert ls.play(write, "startup", "logo", sleep=slept.append) == round(ls.LOGO_SECONDS * ls.LOGO_FPS)
     assert set(written) == {(640, 172)} and all(seen_playing) and not ls.PLAYING.is_set()
     assert ls.play(write, "startup", "logo", limit=0.0, sleep=slept.append) == 0
 
@@ -138,7 +138,7 @@ def test_a_portrait_panel_gets_turned_frames(tmp_path, monkeypatch):
     monkeypatch.setattr(lcd_renderer, "map_framebuffer", lambda fileno, size: __import__("mmap").mmap(fileno, size))
     monkeypatch.setattr(ls, "LOGO_SECONDS", 0.2)
     monkeypatch.setattr(ls.time, "sleep", lambda s: None)
-    assert lcd_renderer.splash_on_panel("startup", "logo", fb_path=str(fbfile)) == 3
+    assert lcd_renderer.splash_on_panel("startup", "logo", fb_path=str(fbfile)) == round(0.2 * ls.LOGO_FPS)
     assert fbfile.read_bytes()[:3] != b"\0\0\0"  # teal reached the framebuffer
 
 

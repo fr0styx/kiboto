@@ -56,6 +56,8 @@ Kib: with Web on, a general question is answered from the web first, not from a 
 
 Appearance: Glass and Soft windows are see-through again (the panels inside them were solid), Solid is fully opaque, the background blur no longer applies twice and its slider is finer at the low end, and Fine-tune sits inside the Windows card.
 
+Front screen: the Kiboto logo animation was a still picture; the bar now fills, the eyes blink and the dot hops.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
@@ -95,6 +97,8 @@ Dialogs and hardware cards in the current design: the app install dialog, the vi
 About & Updates: the Kiboto card comes first with its technical details open; the diagnostics file also holds the app's own health, the last update, settings without secrets, backup jobs, the security check and whether update and app servers answer, with a README; the anonymous weekly report can now be turned on (off by default) and goes to kiboto.net.
 
 Appearance -> Desktop: the dock, screen saver and widgets settings in plain words and one layout; each section heading has its room, and the screen saver's first row is laid out properly again.
+
+Front screen: Kib can play when Kiboto starts and stops; at start-up he waits until Kiboto is ready, then finishes.
 
 ## v2.1.0 (2026-11-29)
 

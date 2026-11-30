@@ -1,6 +1,6 @@
 /**
  * Start-up and shutdown animation on the front screen (Hardware, Front screen): off by default;
- * Kiboto's logo, or an own animation from a GIF, animated PNG or WebP. The preview is made from the
+ * Kiboto's logo, Kib (contrib/splash), or an own animation from a GIF, animated PNG or WebP. The preview is made from the
  * frames that play, and "Play on the screen" shows it on the front screen itself.
  */
 import { api } from '../api.js';
@@ -15,6 +15,7 @@ const WHICH = [
 /** The words for one slot's choice. */
 export function choiceLabel(choice) {
   if (choice === 'logo') return t('lcs.logo', "Kiboto's logo");
+  if (choice === 'kib') return t('lcs.kib', 'Kib');
   if (choice === 'own') return t('lcs.own', 'Your own animation');
   return t('lcs.off', 'Off');
 }
@@ -23,9 +24,9 @@ export function choiceLabel(choice) {
 export function slotHtml(which, label, st) {
   const choice = (st.choices || {})[which] || 'off';
   const own = (st.own || {})[which];
-  const options = ['off', 'logo', 'own'].map(
+  const options = ['off', 'logo', 'kib', 'own'].map(
     (c) =>
-      html`<option value="${c}" ${c === choice ? 'selected' : ''} ${c === 'own' && !own ? 'disabled' : ''}>${choiceLabel(c)}</option>`
+      html`<option value="${c}" ${c === choice ? 'selected' : ''} ${(c === 'own' && !own) || (c === 'kib' && st.kib === false) ? 'disabled' : ''}>${choiceLabel(c)}</option>`
   );
   const ownLine = own
     ? t('lcs.own_is', 'Your animation: {seconds} s.', { seconds: own.seconds })
@@ -45,7 +46,7 @@ export function slotHtml(which, label, st) {
         <input type="file" accept="image/gif,image/png,image/webp" data-lcs-file="${which}" hidden
       /></label>
       ${own ? html`<button type="button" class="btn-pill-toggle" data-lcs-remove="${which}">${t('lcs.remove', 'Remove it')}</button>` : ''}
-      <button type="button" class="btn-pill-toggle" data-lcs-play="${which}" ${choice === 'off' ? html`disabled data-i18n-title="lcs.play_off" title="${t('lcs.play_off', 'Choose the logo or your own animation first')}"` : ''}>
+      <button type="button" class="btn-pill-toggle" data-lcs-play="${which}" ${choice === 'off' ? html`disabled data-i18n-title="lcs.play_off" title="${t('lcs.play_off', 'Choose an animation first')}"` : ''}>
         ${t('lcs.play', 'Play on the screen')}
       </button>
     </div>
@@ -59,7 +60,7 @@ export function cardHtml(st) {
       <div>
         <h3 class="account-h">${t('lcs.title', 'Start-up and shutdown animation')}</h3>
         <p class="fw-status">
-          ${t('lcs.desc', 'What the front screen shows while Kiboto starts and stops. 640 × 172, at most 10 seconds.')}
+          ${t('lcs.desc', 'What the front screen shows while Kiboto starts and stops. Your own animation: 640 × 172, at most 10 seconds.')}
         </p>
       </div>
     </div>

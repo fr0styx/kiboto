@@ -665,7 +665,7 @@ def post_lcd_cycle():
 
 class LcdSplashChoice(BaseModel):
     which: str = Field(..., pattern="^(startup|shutdown)$")
-    choice: str = Field(..., pattern="^(off|logo|own)$")
+    choice: str = Field(..., pattern="^(off|logo|kib|own)$")
 
 
 def _splash_said(e: Exception) -> HTTPException:
@@ -720,7 +720,7 @@ def delete_lcd_splash_own(which: str) -> dict[str, Any]:
 
 
 @router.get("/lcd/splash/{which}/preview.gif", dependencies=[Depends(require_scope("hardware:read", "system:view"))])
-def get_lcd_splash_preview(which: str, choice: str = Query(..., pattern="^(logo|own)$")):
+def get_lcd_splash_preview(which: str, choice: str = Query(..., pattern="^(logo|kib|own)$")):
     """What would play, as a GIF for the page (made from the frames that play)."""
     from backend.services import lcd_splash
 
