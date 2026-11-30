@@ -334,6 +334,22 @@ def _opportunistic_short_smart(cfg: dict[str, Any], now: float) -> list[str]:
     return started
 
 
+CONSOLE_EVERY_SECS = 900
+_CONSOLE = {"at": 0.0}
+
+
+def _maybe_refresh_console(now: float) -> None:
+    if now - _CONSOLE["at"] < CONSOLE_EVERY_SECS:
+        return
+    _CONSOLE["at"] = now
+    try:
+        from backend.services import console_screen
+
+        console_screen.refresh()
+    except (OSError, RuntimeError, ValueError):
+        logger.debug("[Scheduler] the console's banner was not refreshed", exc_info=True)
+
+
 def _maybe_run_weakness_feed(now: float) -> None:
     try:
         from backend.services import weakness_feed
@@ -381,6 +397,7 @@ def _run_scheduled_tasks():
         _run_tiering(now)
         _run_ha(now)
         _maybe_run_weakness_feed(now)
+        _maybe_refresh_console(now)
         cfg = get_smart_schedule()
 
         if not cfg.get("enabled", True):

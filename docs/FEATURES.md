@@ -139,7 +139,8 @@ What the words mean:
 | --- | --- | --- | --- |
 | Processors | amd64 and arm64 | amd64 and arm64 | amd64 |
 | Installed as | A container | A container | An install image for a USB stick, or a script on Debian 13 |
-| Mirrored OS boot preseed & air-gapped offline ISO installer<br><sub>Includes a mirrored LUKS preseed template (preseed-mirror-luks.cfg) and offline image bundling (KIBOTO_OFFLINE_DIR) for air-gapped USB installs.</sub> | No | No | Yes |
+| Kiboto's look from the USB stick to the console<br><sub>The USB stick's menu is Kiboto's (Debian's own entries under More options); Debian's installer shows Kiboto's banner, colours and type; the installed machine's start menu says Kiboto OS; a splash with Kib's face shows the first setup's steps; the console shows Kiboto's mark in block characters, the address, pools, updates and SSH, and the first sign-in code while it waits. Tried on a virtual machine, not yet on real hardware.</sub> | No | No | Yes |
+| Encrypted system disk install profile and offline image folder<br><sub>The install image's second entry encrypts the system disk (LUKS under LVM; it builds no mirror). An image built with KIBOTO_OFFLINE_DIR carries that folder onto the machine, but the install still downloads what it needs.</sub> | No | No | Being checked |
 | Secure Boot<br><sub>May stay on: ZFS is signed with the machine’s own key, which the firmware learns once at the screen after the install. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image.</sub> | Your NAS system does this | Your NAS system does this | Being checked |
 | Move to Kiboto OS from the container<br><sub>Import the pools, then restore a settings backup made in the container: people, passwords and shares come along, and each share is pointed at the pool that holds its folder. Drilled on a virtual machine, not yet on a real one.</sub> | No | No | Being checked |
 

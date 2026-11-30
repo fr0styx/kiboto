@@ -90,7 +90,8 @@ def test_a_first_start_that_stopped_late_runs_again_at_the_next_start():
 def test_the_build_puts_kiboto_first_and_stamps_the_release():
     build = _read("build-image.sh")
     assert "stamp_installer.sh" in build and "-boot_image any replay" in build
-    assert "menuentry --hotkey=k 'Install Kiboto'" in build and "menu default" in build
+    assert 'entry k "Install Kiboto" "$args"' in build and "menu default" in build
+    assert "submenu --hotkey=m 'More options" in build  # Debian's own entries, behind Kiboto's
     assert "preseed/file=/cdrom/kiboto/preseed.cfg" in build
 
 
@@ -149,8 +150,8 @@ def test_the_first_start_says_on_the_screen_what_happens():
     late = _read("late.sh")
     run = late[late.index("<<'RUN'") : late.index("\nRUN\n")]
     assert "sh /root/kiboto-install.sh" in run and 'exit "$rc"' in run  # a failure fails the service: it tries again
-    assert "Kiboto is installing itself" in run and "Kiboto could not install itself" in run
-    assert "restart the machine to try again" in run and "agetty --reload" in run
+    assert "Setting up Kiboto" in run and "Kiboto could not finish setting up" in run
+    assert "restart with Ctrl+Alt+Del" in run and "agetty --reload" in run
     assert (
         'install -m 600 /dev/null "$LOG"' in run and "umask" not in run
     )  # the log holds the code; install.sh keeps its own umask

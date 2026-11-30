@@ -186,6 +186,11 @@
    "linux": "view",
    "os": "yes"
   },
+  "install_look": {
+   "beside": "no",
+   "linux": "no",
+   "os": "yes"
+  },
   "iscsi": {
    "beside": "yes",
    "linux": "yes",
@@ -274,7 +279,7 @@
   "offline_mirror_iso": {
    "beside": "no",
    "linux": "no",
-   "os": "yes"
+   "os": "check"
   },
   "pool_copy": {
    "beside": "no",

@@ -20,9 +20,13 @@ Ransomware guard: on a new install its guard files are really placed, in every s
 
 The Hardware button in the top bar shows again with Advanced off.
 
+Install image: on UEFI machines without boot entries or with read-only firmware variables, the installer no longer stops to ask where to put GRUB.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
+
+Kiboto OS install image and start-up in Kiboto's look: the USB stick's menu is Kiboto's (Debian's own entries under More options), Debian's installer shows Kiboto's banner and colours, the installed machine's start menu says Kiboto OS, a splash with Kib's face shows the first setup's steps, and the console shows Kiboto's mark with the address, pools, updates and SSH, and the first sign-in code while it waits.
 
 ## v2.1.0 (2026-11-29)
 

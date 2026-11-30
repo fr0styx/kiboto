@@ -1467,6 +1467,7 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
     """
     result = await _check_system_updates_by_version(force=force, channel=channel)
     if result.get("digest_checked"):
+        _note_for_console(result)
         return result
     from backend.config import variant_tag
 
@@ -1492,7 +1493,14 @@ async def check_system_updates(force: bool = False, channel: str = "stable"):
             result["note"] = "A newer version exists, but its image is not published for this channel yet."
     else:
         result["update_basis"] = "version"
+    _note_for_console(result)
     return result
+
+
+def _note_for_console(result: dict) -> None:
+    from backend.services import console_screen
+
+    console_screen.note_update_check(result)
 
 
 async def _check_edge_channel_update(headers: dict[str, str], current_commit: str, now: float) -> dict[str, Any]:

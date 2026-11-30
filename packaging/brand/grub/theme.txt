@@ -1,0 +1,54 @@
+# Kiboto's start menu on an installed machine (packaging/brand/apply.sh puts it in /boot/grub/themes/kiboto).
+# Text uses the font GRUB has built in: with Secure Boot on, GRUB loads no other font file.
+desktop-color: "#0d2e2b"
+title-text: ""
+message-font: "Unifont Regular 16"
+message-color: "#e6efef"
+message-bg-color: "#0d2e2b"
+terminal-font: "Unifont Regular 16"
+
++ image {
+  left = 7%
+  top = 10%
+  file = "kiboto-lockup.png"
+}
+
++ boot_menu {
+  left = 7%-24
+  top = 10%+96
+  width = 64%
+  height = 60%
+  item_font = "Unifont Regular 16"
+  item_color = "#e6efef"
+  selected_item_color = "#04201c"
+  selected_item_pixmap_style = "kbhl_*.png"
+  item_height = 38
+  item_padding = 40
+  item_spacing = 6
+  icon_width = 0
+  icon_height = 0
+  item_icon_space = 0
+  scrollbar = false
+}
+
++ label {
+  left = 7%
+  top = 100%-56
+  width = 50%
+  height = 20
+  text = "Up/Down choose   Enter start   e edit   c command line"
+  font = "Unifont Regular 16"
+  color = "#9fbdb8"
+}
+
++ label {
+  id = "__timeout__"
+  left = 50%
+  top = 100%-56
+  width = 43%
+  height = 20
+  align = "right"
+  text = "Kiboto OS starts in %d s"
+  font = "Unifont Regular 16"
+  color = "#e6efef"
+}

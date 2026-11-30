@@ -382,10 +382,22 @@ def _firstrun(name: str) -> Callable[[], Any]:
 
     def run() -> Any:
         from backend import first_run
+        from backend.services import console_screen
 
-        return first_run.refresh_here() if name == "notice" else first_run.clear_here()
+        if name == "notice":
+            first_run.refresh_here()
+        else:
+            first_run.clear_here()
+        return console_screen.refresh_here()  # the code box while it waits, else the everyday banner
 
     return run
+
+
+def _console_refresh() -> bool:
+    """The console's banner as it is now (pools, updates, SSH): no argument, root composes it."""
+    from backend.services import console_screen
+
+    return console_screen.refresh_here()
 
 
 def _packages(name: str) -> Callable[[], Any]:
@@ -405,6 +417,12 @@ def _packages(name: str) -> Callable[[], Any]:
                 udev_rules.keep_current(current)
             except OSError as e:
                 logger.warning("[Door] the udev rules could not be written: %s", e)
+            from backend.services import boot_look
+
+            try:
+                boot_look.keep_current(current)
+            except OSError as e:
+                logger.warning("[Door] Kiboto's start-up look could not be put in place: %s", e)
             from backend.services import boot_environments
 
             try:
@@ -1047,6 +1065,7 @@ OPERATIONS: dict[str, Operation] = {
     "vm.tap_remove": Operation(_vm_tap_remove, {"name": TEXT}, max_len=32),
     "firstrun.notice": Operation(_firstrun("notice"), {}),
     "firstrun.clear": Operation(_firstrun("clear"), {}),
+    "console.refresh": Operation(_console_refresh, {}),
     "packages.check": Operation(_packages("check"), {}),
     "packages.host_set": Operation(_packages("host_set"), {}),
     "disks.smartctl": Operation(_smartctl, {"args": LIST, "limit": (int, float)}, max_len=64),

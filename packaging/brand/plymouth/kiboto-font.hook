@@ -1,0 +1,9 @@
+#!/bin/sh
+# initramfs hook (Kiboto): the splash's font, so Plymouth draws Kiboto's titles in Atkinson Hyperlegible
+PREREQ="plymouth"
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+. /usr/share/initramfs-tools/hook-functions
+font=/usr/share/fonts/truetype/kiboto/AtkinsonHyperlegibleNext.ttf
+[ -f "$font" ] && copy_file font "$font"
+exit 0

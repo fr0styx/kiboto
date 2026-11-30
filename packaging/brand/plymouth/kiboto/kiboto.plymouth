@@ -1,0 +1,50 @@
+[Plymouth Theme]
+Name=Kiboto
+Description=Kiboto's start-up screen: Kib's face (blinking now and then) over the wordmark; during the first setup, the wordmark, the step and a bar (two-step shows the bar in place of the face).
+ModuleName=two-step
+
+[two-step]
+Font=Atkinson Hyperlegible Next 14
+TitleFont=Atkinson Hyperlegible Next Bold 24
+ImageDir=/usr/share/plymouth/themes/kiboto
+HorizontalAlignment=.5
+VerticalAlignment=.38
+WatermarkHorizontalAlignment=.5
+WatermarkVerticalAlignment=.56
+TitleHorizontalAlignment=.5
+TitleVerticalAlignment=.70
+DialogHorizontalAlignment=.5
+DialogVerticalAlignment=.70
+MessageBelowAnimation=true
+Transition=none
+TransitionDuration=0.0
+BackgroundStartColor=0x0d2e2b
+BackgroundEndColor=0x0d2e2b
+UseFirmwareBackground=false
+UseEndAnimation=false
+UseProgressBar=false
+ProgressBarBackgroundColor=0x1f4a46
+ProgressBarForegroundColor=0x33cdb8
+ProgressBarWidth=520
+ProgressBarHeight=8
+ProgressBarHorizontalAlignment=.5
+ProgressBarVerticalAlignment=.80
+
+[boot-up]
+SubTitle=Starting
+
+[shutdown]
+SubTitle=Shutting down
+
+[reboot]
+SubTitle=Restarting
+
+[updates]
+Title=Updating
+SubTitle=Do not turn off the machine
+
+[system-upgrade]
+Title=Setting up Kiboto
+SubTitle=About ten minutes. The sign-in address appears on this screen when it is done.
+UseProgressBar=true
+ProgressBarShowPercentComplete=false

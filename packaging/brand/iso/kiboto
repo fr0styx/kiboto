@@ -1,0 +1,54 @@
+# Kiboto's install menu (UEFI). Text uses the font GRUB has built in: with Secure Boot on, GRUB loads no
+# other font file, so Kiboto's type is in the picture kiboto-head.png. Pictures are scripts/brand_images.py's.
+desktop-color: "#0d2e2b"
+title-text: ""
+message-font: "Unifont Regular 16"
+message-color: "#e6efef"
+message-bg-color: "#0d2e2b"
+terminal-font: "Unifont Regular 16"
+
++ image {
+  left = 56
+  top = 44
+  file = "kiboto-head.png"
+}
+
++ boot_menu {
+  left = 24
+  top = 222
+  width = 560
+  height = 200
+  item_font = "Unifont Regular 16"
+  item_color = "#e6efef"
+  selected_item_color = "#04201c"
+  selected_item_pixmap_style = "kbhl_*.png"
+  item_height = 30
+  item_padding = 32
+  item_spacing = 4
+  icon_width = 0
+  icon_height = 0
+  item_icon_space = 0
+  scrollbar = false
+}
+
++ label {
+  left = 56
+  top = 100%-52
+  width = 360
+  height = 20
+  text = "Up/Down choose   Enter start   e edit"
+  font = "Unifont Regular 16"
+  color = "#9fbdb8"
+}
+
++ label {
+  id = "__timeout__"
+  left = 100%-416
+  top = 100%-52
+  width = 360
+  height = 20
+  align = "right"
+  text = "Install Kiboto starts in %d s"
+  font = "Unifont Regular 16"
+  color = "#e6efef"
+}

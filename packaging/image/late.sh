@@ -49,15 +49,36 @@ if [ -d /cdrom/kiboto/offline ]; then
   cp -a /cdrom/kiboto/offline/. /target/var/cache/kiboto/offline/
 fi
 
+# Kiboto's start-up look inside the new system: start menu theme and the "Kiboto OS" entry, the
+# splash (Plymouth, installed by pkgsel/include), the console font (packaging/brand/apply.sh)
+if [ -f /cdrom/kiboto/brand/apply.sh ]; then
+  rm -rf /target/tmp/kiboto-brand && cp -r /cdrom/kiboto/brand /target/tmp/kiboto-brand
+  in-target sh /tmp/kiboto-brand/apply.sh /tmp/kiboto-brand || true
+  rm -rf /target/tmp/kiboto-brand
+fi
+
 # The first start runs the install script through this, so the screen says what is happening: that
 # Kiboto is installing itself, and when it stopped, why, and that a restart tries again (the service is
 # turned off only after it succeeded). The log holds the first-time code, so only root reads it.
 cat > /target/root/kiboto-firstboot.sh <<'RUN'
 #!/bin/sh
+# Kiboto's setup at the first start. With a screen, the splash says what is happening ("Setting up
+# Kiboto", the step, a bar); without one (or on a serial line) the console's banner does. When it
+# stops, the banner says why, and that a restart tries again (the service is turned off only after
+# it succeeded). The log holds the first-time code, so only root reads it.
 ISSUE=/etc/issue.d/kiboto.issue
 LOG=/var/log/kiboto-install.log
+E=$(printf '\033')
 show() { mkdir -p /etc/issue.d; printf '\n%s\n\n' "$1" > "$ISSUE"; agetty --reload 2>/dev/null || true; }
-show "Kiboto is installing itself. This takes about ten minutes; the address and the code for the first sign-in appear here when it is done."
+ply() { plymouth "$@" >/dev/null 2>&1 || true; }
+splash=0
+if plymouth --ping 2>/dev/null; then
+  splash=1
+  ply change-mode --system-upgrade
+  ply system-update --progress=2
+  ply display-message --text="Getting ready (step 1 of 6)"
+fi
+show "${E}[36mkiboto${E}[0m  ${E}[90mSetting up Kiboto. This takes about ten minutes; the address and the code for the first sign-in appear here when it is done.${E}[0m"
 # a test image may take builds of the main branch (KIBOTO_ACCEPT_MAIN_BUILDS in kiboto.env)
 main=$(sed -n 's/^KIBOTO_ACCEPT_MAIN_BUILDS=//p' /etc/kiboto/kiboto.env 2>/dev/null | tail -1)
 [ -n "$main" ] && export KIBOTO_ACCEPT_MAIN_BUILDS="$main"
@@ -68,15 +89,41 @@ i=0
 until getent ahosts deb.debian.org >/dev/null 2>&1 || [ "$i" -ge 60 ]; do i=$((i + 1)); sleep 2; done
 rm -f /run/kiboto-install.rc
 install -m 600 /dev/null "$LOG"
-{ sh /root/kiboto-install.sh 2>&1; echo $? > /run/kiboto-install.rc; } | tee -a "$LOG"
+# the install script's own lines name its steps; the splash shows them in order (never backwards)
+{ sh /root/kiboto-install.sh 2>&1; echo $? > /run/kiboto-install.rc; } | tee -a "$LOG" | {
+  at=0
+  while IFS= read -r line; do
+    printf '%s\n' "$line"
+    [ "$splash" = 1 ] || continue
+    case "$line" in
+      "Installing the tools Kiboto drives"*) n=1 pct=5 what="Installing the tools Kiboto uses" ;;
+      "Fetching Kiboto"*) n=2 pct=45 what="Downloading Kiboto" ;;
+      "Checking that Kiboto's own build service signed"*) n=3 pct=60 what="Checking Kiboto's signature" ;;
+      "Putting Kiboto"*) n=4 pct=70 what="Putting Kiboto in place" ;;
+      "Kiboto is running."*) n=5 pct=85 what="Starting Kiboto" ;;
+      "Moving this machine's network"*) n=6 pct=92 what="Setting up the network" ;;
+      *) continue ;;
+    esac
+    [ "$pct" -gt "$at" ] || continue
+    at=$pct
+    ply system-update --progress="$pct"
+    ply display-message --text="$what (step $n of 6)"
+  done
+}
 rc=$(cat /run/kiboto-install.rc 2>/dev/null || echo 1)
+[ "$splash" = 1 ] && { ply system-update --progress=100; ply quit; }
 if [ "$rc" != 0 ]; then
-  why=$(grep -v '^[[:space:]]*$' "$LOG" | tail -1 | cut -c1-300)
-  show "Kiboto could not install itself.
-$why
-Put that right, then restart the machine to try again (if something could not be downloaded, check the network cable). The whole log is in $LOG."
+  why=$(grep -v '^[[:space:]]*$' "$LOG" | tail -1 | cut -c1-200 | sed 's/\\/\\\\/g')  # agetty reads backslashes
+  show "${E}[91mKiboto could not finish setting up.${E}[0m
+
+It stopped here:
+  ${E}[90m$why${E}[0m
+
+Put that right, then restart with Ctrl+Alt+Del: setup starts again by itself and keeps what is done.
+If something could not be downloaded, check the network cable.
+${E}[90mDetails: sign in as root and read $LOG${E}[0m"
 else
-  # the install's last lines were printed over the login prompt: draw the prompt and the code again below them
+  # the banner (address, sign-in code) is Kiboto's now: draw the prompt and the banner again
   agetty --reload 2>/dev/null || true
 fi
 exit "$rc"
@@ -97,6 +144,8 @@ cat > /target/etc/systemd/system/kiboto-firstboot.service <<'UNIT'
 Description=Install Kiboto (first start)
 Wants=network-online.target
 After=network-online.target
+# the splash stays up (with the setup's progress) until the setup has finished
+Before=plymouth-quit.service plymouth-quit-wait.service
 ConditionPathExists=|!/etc/kiboto/managed
 ConditionPathExists=|/etc/kiboto/install-started
 

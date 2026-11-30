@@ -1,0 +1,142 @@
+# Kiboto: Debian's installer in Kiboto's colours (Lagoon). Debian's Clearlooks theme recoloured; the
+# layout and the words stay Debian's. Chosen by /etc/gtk-2.0/gtkrc in Kiboto's extra initrd; the
+# "dark" high-contrast theme (boot menu, More options) stays Debian's own.
+
+style "kiboto-default"
+{
+	GtkButton	::default_border	= { 0, 0, 0, 0 }
+	GtkRange	::trough_border		= 0
+	GtkPaned	::handle_size		= 6
+	GtkRange	::slider_width		= 15
+	GtkRange	::stepper_size		= 15
+	GtkScrollbar	::min_slider_length	= 30
+	GtkCheckButton	::indicator_size	= 15
+	GtkTreeView	::expander_size		= 14
+	GtkExpander	::expander_size		= 16
+	GtkButton	::child-displacement-x	= 0
+	GtkButton	::child-displacement-y	= 0
+	GtkWidget	::focus-line-width	= 2
+	GtkWidget	::focus-padding		= 1
+	GtkWidget	::focus-line-pattern	= ""
+
+	font_name = "Atkinson Hyperlegible Next 10"
+
+	xthickness = 1
+	ythickness = 1
+
+	fg[NORMAL]		= "#0e1c1e"
+	fg[PRELIGHT]		= "#0e1c1e"
+	fg[SELECTED]		= "#ffffff"
+	fg[ACTIVE]		= "#0e1c1e"
+	fg[INSENSITIVE]		= "#778b8e"
+
+	bg[NORMAL]		= "#f3f6f6"
+	bg[PRELIGHT]		= "#e8eeee"
+	bg[SELECTED]		= "#0a7a70"
+	bg[INSENSITIVE]		= "#f3f6f6"
+	bg[ACTIVE]		= "#d6dfe0"
+
+	base[NORMAL]		= "#ffffff"
+	base[PRELIGHT]		= "#e0f4f1"
+	base[ACTIVE]		= "#08695f"
+	base[SELECTED]		= "#0a7a70"
+	base[INSENSITIVE]	= "#e8eeee"
+
+	text[NORMAL]		= "#0e1c1e"
+	text[PRELIGHT]		= "#0e1c1e"
+	text[ACTIVE]		= "#ffffff"
+	text[SELECTED]		= "#ffffff"
+	text[INSENSITIVE]	= "#778b8e"
+
+	engine "clearlooks"
+	{
+		style		= CLASSIC
+		radius		= 3.0
+		contrast	= 1.2
+		reliefstyle	= 0
+		menubarstyle	= 0
+		focus_color	= "#0a7a70"
+		animation	= FALSE
+	}
+}
+
+style "kiboto-wide" = "kiboto-default"
+{
+	xthickness = 2
+	ythickness = 2
+}
+
+style "kiboto-wider" = "kiboto-default"
+{
+	xthickness = 3
+	ythickness = 3
+}
+
+style "kiboto-button" = "kiboto-wider"
+{
+	bg[NORMAL]	= "#ffffff"
+	bg[PRELIGHT]	= "#e8eeee"
+	bg[ACTIVE]	= "#d6dfe0"
+	bg[INSENSITIVE]	= "#f3f6f6"
+}
+
+style "kiboto-notebook" = "kiboto-wide"
+{
+	bg[NORMAL]	= "#ffffff"
+	bg[INSENSITIVE]	= "#ffffff"
+}
+
+style "kiboto-menu" = "kiboto-default"
+{
+	xthickness = 2
+	ythickness = 1
+	bg[NORMAL] = "#ffffff"
+}
+
+style "kiboto-menu-item" = "kiboto-default"
+{
+	xthickness	= 2
+	ythickness	= 3
+	fg[PRELIGHT]	= "#ffffff"
+	text[PRELIGHT]	= "#ffffff"
+}
+
+style "kiboto-tree" = "kiboto-default"
+{
+	xthickness = 2
+	ythickness = 2
+}
+
+style "kiboto-frame-title" = "kiboto-default"
+{
+	fg[NORMAL] = "#4a5c60"
+}
+
+style "kiboto-progressbar" = "kiboto-wide"
+{
+	xthickness	= 1
+	ythickness	= 1
+	fg[PRELIGHT]	= "#ffffff"
+	bg[SELECTED]	= "#0a7a70"
+}
+
+class "GtkWidget"	style "kiboto-default"
+class "GtkButton"	style "kiboto-button"
+class "GtkScale"	style "kiboto-button"
+class "GtkCombo"	style "kiboto-button"
+class "GtkRange"	style "kiboto-wide"
+class "GtkFrame"	style "kiboto-wide"
+class "GtkMenu"		style "kiboto-menu"
+class "GtkEntry"	style "kiboto-wider"
+class "GtkMenuItem"	style "kiboto-menu-item"
+class "GtkNotebook"	style "kiboto-notebook"
+class "GtkProgressBar"	style "kiboto-progressbar"
+
+widget_class "*MenuItem.*"			style "kiboto-menu-item"
+widget_class "*.GtkComboBox.GtkButton"		style "kiboto-button"
+widget_class "*.GtkCombo.GtkButton"		style "kiboto-button"
+widget_class "*.GtkTreeView.GtkButton"		style "kiboto-tree"
+widget_class "*.GtkCList.GtkButton"		style "kiboto-tree"
+widget_class "*.GtkFrame.GtkLabel"		style "kiboto-frame-title"
+widget_class "*.GtkNotebook.*.GtkEventBox"	style "kiboto-notebook"
+widget_class "*.GtkNotebook.*.GtkViewport"	style "kiboto-notebook"

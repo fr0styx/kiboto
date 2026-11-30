@@ -1,0 +1,52 @@
+# "More options" on Kiboto's install menu: Debian's own installer entries (rescue, expert, automated,
+# the high-contrast menu), shown in Kiboto's colours. Debian's deeper menus keep Debian's themes.
+desktop-color: "#0d2e2b"
+title-text: ""
+message-font: "Unifont Regular 16"
+message-color: "#e6efef"
+message-bg-color: "#0d2e2b"
+terminal-font: "Unifont Regular 16"
+
++ image {
+  left = 56
+  top = 44
+  file = "kiboto-lockup.png"
+}
+
++ label {
+  left = 56
+  top = 130
+  width = 600
+  height = 20
+  text = "More options: Debian's own installer entries"
+  font = "Unifont Regular 16"
+  color = "#9fbdb8"
+}
+
++ boot_menu {
+  left = 24
+  top = 170
+  width = 560
+  height = 320
+  item_font = "Unifont Regular 16"
+  item_color = "#e6efef"
+  selected_item_color = "#04201c"
+  selected_item_pixmap_style = "kbhl_*.png"
+  item_height = 30
+  item_padding = 32
+  item_spacing = 4
+  icon_width = 0
+  icon_height = 0
+  item_icon_space = 0
+  scrollbar = false
+}
+
++ label {
+  left = 56
+  top = 100%-52
+  width = 600
+  height = 20
+  text = "Up/Down choose   Enter start   Esc back"
+  font = "Unifont Regular 16"
+  color = "#9fbdb8"
+}
