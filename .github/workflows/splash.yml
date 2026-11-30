@@ -1,0 +1,51 @@
+# The splash animation proposal (contrib/splash) stands apart from the app: these checks run
+# only when it or its dependencies change. They lint it, test the codec and the committed assets, and build the
+# offline C decoder with sanitizers. Nothing is rendered, published or installed.
+name: Splash assets
+
+on:
+  push:
+    branches: [main]
+    paths: ["contrib/splash/**", ".github/workflows/splash.yml", "requirements*.lock", "pyproject.toml"]
+  pull_request:
+    branches: [main]
+    paths: ["contrib/splash/**", ".github/workflows/splash.yml", "requirements*.lock", "pyproject.toml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'pr' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  splash:
+    name: Codec, assets and offline decoder
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          pip install --require-hashes -r requirements.lock
+          pip install --require-hashes -r requirements-dev.lock
+
+      - name: Lint
+        run: |
+          ruff check contrib/splash
+          ruff format --check contrib/splash
+
+      - name: Test
+        env:
+          SPLASH_REQUIRE_CC: "1"
+        run: python -m pytest -p no:cacheprovider -rs contrib/splash/tests

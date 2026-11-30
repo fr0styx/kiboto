@@ -1,0 +1,86 @@
+{
+  "format": "KBSA v1 (see FORMAT.md)",
+  "width": 640,
+  "height": 172,
+  "fps": 30,
+  "orientation": "landscape; rotation for any panel is not defined by these assets",
+  "rendered_with": {
+    "browser": "Google Chrome for Testing 151.0.7922.34",
+    "platform": "Darwin arm64"
+  },
+  "segments": {
+    "startup-intro": {
+      "frames": 156,
+      "seconds": 5.2,
+      "loop": false,
+      "asset": "assets/startup-intro.kbsa",
+      "bytes": 1649882,
+      "sha256": "8f7de13fd392b6b5ba409802078533e0ae6035de310c08c7d90a3b54f33f6738",
+      "source_svg_sha256": "94f93d5a40a7cd828debb27984a3272ef149e3124ebb261f10027b199213dfc0"
+    },
+    "startup-waiting": {
+      "frames": 90,
+      "seconds": 3.0,
+      "loop": true,
+      "asset": "assets/startup-waiting.kbsa",
+      "bytes": 164724,
+      "sha256": "d62e82f23e103d8a8e2007f1f11f13fe0fabbdfc6c75b09baa7e79e3b437036a",
+      "source_svg_sha256": "fff6dc39d32d16d8a24887da9165d7a6869db210b79aef228b8bd26682b05458",
+      "finale_can_start_after_frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        20,
+        21,
+        22,
+        23,
+        24,
+        33,
+        42,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87,
+        88,
+        89
+      ]
+    },
+    "startup-finale": {
+      "frames": 186,
+      "seconds": 6.2,
+      "loop": false,
+      "asset": "assets/startup-finale.kbsa",
+      "bytes": 740456,
+      "sha256": "33f53eb53c93e79363f992c82f42e7554f36da773f9fe3e39d8a2b6b108f97a8",
+      "source_svg_sha256": "5502aa1ba6dcc0c9e6818aabb9ac2cd8932ca60e87d0e9d7dbf6ab8f6238d070"
+    },
+    "shutdown": {
+      "frames": 210,
+      "seconds": 7.0,
+      "loop": false,
+      "asset": "assets/shutdown.kbsa",
+      "bytes": 2241864,
+      "sha256": "93c0d1d2abb2c682f9f1bf741789050e7b2bc8f155f41c2e70b166c0cdbb57e6",
+      "source_svg_sha256": "97b98955f6e0a401ec87de856622501572488bdc025aada432c300c10330a31f"
+    }
+  },
+  "startup_order": [
+    "startup-intro (once)",
+    "startup-waiting (repeat until the dashboard is ready)",
+    "startup-finale (once, then hand over to the dashboard)"
+  ]
+}
