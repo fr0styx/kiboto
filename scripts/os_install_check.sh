@@ -277,7 +277,7 @@ look() {
   check "btrfs, ext4 and the drive tools are there" "for t in mkfs.btrfs mkfs.ext4 smartctl hdparm nft; do command -v \$t >/dev/null || { echo \"missing: \$t\"; exit 1; }; done"
   check "Docker runs" "docker info >/dev/null"
   check "Samba and NFS are installed" "command -v smbd >/dev/null && command -v exportfs >/dev/null"
-  check "ZFS and Docker are held at the tested versions" "apt-mark showhold | grep -q zfs && apt-mark showhold | grep -q docker"
+  check "ZFS is held at the tested version; Docker takes Debian's security fixes" "apt-mark showhold | grep -q zfs && ! apt-mark showhold | grep -q docker"
   check "the kernel takes Debian's security fixes (it is not held)" "! apt-mark showhold | grep -q linux-image"
   check "Debian's security fixes are set to install by themselves" "grep -q Debian-Security /etc/apt/apt.conf.d/52kiboto-security"
   # in an update run the administrator has signed in, and the install log is the earlier release's
