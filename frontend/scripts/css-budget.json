@@ -1,5 +1,5 @@
 {
-  "important": 3381,
+  "important": 3382,
   "buttonClasses": 76,
   "inlineStyles": 1214,
   "emojiIcons": 5,
@@ -51,7 +51,7 @@
     "frontend/src/styles/containers-lazy.css": 47,
     "frontend/src/styles/files-lazy.css": 1,
     "frontend/src/styles/kib-window.css": 4,
-    "frontend/src/styles/management-lazy.css": 8,
+    "frontend/src/styles/management-lazy.css": 9,
     "frontend/src/styles/vm-lazy.css": 1,
     "frontend/src/vm-console-direct.css": 47
   },

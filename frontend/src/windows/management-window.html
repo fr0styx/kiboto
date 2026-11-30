@@ -1819,26 +1819,6 @@
               </div>
             </div>
 
-            <!-- One sentence for the state, and who switches the NAS off (SET-15, Power 2) -->
-            <div id="ups-status-line" class="ups-status-line" data-state="none" role="status">
-              <div class="ups-status-main"><span id="ups-status-icon" class="ups-status-icon" aria-hidden="true">○</span> <strong id="ups-status-sentence">—</strong></div>
-              <div id="ups-shutdown-line" class="ups-shutdown-line" hidden></div>
-              <div id="ups-practice-line" class="ups-shutdown-line" hidden></div>
-              <div id="ups-restart-line" class="ups-shutdown-line" hidden data-i18n="upx.restart_unproven">Starts again by itself after a power cut: not proven yet.</div>
-              <button type="button" id="ups-show-setup" class="btn-pill-toggle ups-show-setup" hidden data-i18n="upx.setup_ups">Set up a UPS</button>
-            </div>
-            <!-- Check that it works: the battery test and the practice run with their last results (SET-31): drawn by management/power-check.js -->
-            <section id="power-check" class="pwc" hidden></section>
-            <!-- Power history in sentences (SET-31, Power stage 3): drawn by management/power-history.js -->
-            <section class="ups-events-section ups-x-4" aria-labelledby="ups-history-title">
-              <h3 class="ups-fs13-semi pwh-title" id="ups-history-title" data-i18n="pwh.title">Power history</h3>
-              <div id="ups-history" class="pwh" aria-live="polite"></div>
-            </section>
-            <!-- Electricity used, from the UPS's readings (re-audit R9): drawn by management/power-energy.js -->
-            <section id="power-energy" class="ups-events-section ups-x-4" aria-labelledby="power-energy-title" hidden></section>
-            <!-- Restart or shut down (SET-31, Power stage 4): drawn by management/power-switch.js -->
-            <section id="power-switch" class="pwc" hidden></section>
-
             <!-- Emergency Warning Banner (Shown when on battery or simulating) -->
             <div id="ups-emergency-banner" class="ups-emergency-banner" style="display:none;">
               <div class="ups-eb-icon">⚠️</div>
@@ -1860,16 +1840,9 @@
               </div>
             </div>
 
-            <!-- Tier 1: 2.5D Power Flow Digital Twin -->
-            <!-- Switch off at night, off by default (audit A10): drawn by power-schedule-card.js -->
-            <section id="power-schedule-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-            <!-- Let hard drives sleep, off by default, managed host only: drawn by drive-sleep-card.js -->
-            <section id="drive-sleep-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-            <!-- Switch off when too hot, off by default (hardware extra): drawn by heat-shutdown-card.js -->
-            <section id="heat-shutdown-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
-            <!-- Advanced (SET-31, Power report section 4, item 7): the gauges and the connection, closed -->
-            <details id="pw-advanced" class="pw-advanced">
-              <summary class="pw-advanced-sum" data-i18n="pwa.title">Advanced: connection and details</summary>
+            <!-- The live picture and the state on top (the Power page plan): what the UPS reads now -->
+            <section class="pw-live" aria-labelledby="pw-live-title">
+              <h3 class="pw-sec-title" id="pw-live-title" data-i18n="pwa.live">Power now</h3>
             <div class="ups-power-flow-container" id="ups-power-flow-container">
               <div class="ups-flow-card" id="ups-card-grid">
                 <div class="ups-card-status-dot active" id="ups-grid-dot"></div>
@@ -1920,6 +1893,15 @@
               </div>
             </div>
 
+            <!-- One sentence for the state, and who switches the NAS off (SET-15, Power 2) -->
+            <div id="ups-status-line" class="ups-status-line" data-state="none" role="status">
+              <div class="ups-status-main"><span id="ups-status-icon" class="ups-status-icon" aria-hidden="true">○</span> <strong id="ups-status-sentence">—</strong></div>
+              <div id="ups-shutdown-line" class="ups-shutdown-line" hidden></div>
+              <div id="ups-practice-line" class="ups-shutdown-line" hidden></div>
+              <div id="ups-restart-line" class="ups-shutdown-line" hidden data-i18n="upx.restart_unproven">Starts again by itself after a power cut: not proven yet.</div>
+              <button type="button" id="ups-show-setup" class="btn-pill-toggle ups-show-setup" hidden data-i18n="upx.setup_ups">Set up a UPS</button>
+            </div>
+            </section>
             <!-- Tier 2: Split Workstation Grid (Side-by-Side) -->
             <div id="ups-cockpit-config-section" class="ups-cockpit-grid ups-grid">
               
@@ -1928,7 +1910,7 @@
                 <div class="ups-row-3">
                   <div class="ups-row-fs13-bold-strong">
                     <svg class="ic" style="width:14px; height:14px; color:var(--ok2, #33cdb8);"><use href="#i-bolt"/></svg>
-                    <span data-i18n="mw.inverter_and_line_telemetry">Inverter & Line Telemetry</span>
+                    <span data-i18n="pwa.your_ups">Your UPS</span>
                   </div>
                   <span class="ci-badge" id="ups-driver-badge" style="background:rgba(51,205,184,0.15); color:var(--ok2); border:1px solid rgba(51,205,184,0.3); font-size:var(--kb-fs-xs); font-weight:700;" data-i18n="mw.hal_sync">HAL SYNC</span>
                 </div>
@@ -1961,6 +1943,8 @@
                   </div>
                 </div>
 
+                <details id="pw-advanced" class="pw-advanced pw-connection">
+                <summary class="pw-advanced-sum" data-i18n="pwa.change_conn">Change the connection</summary>
                 <!-- Operating Mode Selection -->
                 <div class="ups-box">
                   <label class="ups-xs-semi" data-i18n="mgmt.ups_mode_title">Operating Mode</label>
@@ -2044,6 +2028,7 @@
 
                 <!-- Discovered Hardware Candidates Container -->
                 <div class="ups-col-2" id="ups-discover-candidates"></div>
+                </details>
               </div>
 
               <!-- Column 2: Automated Safe Shutdown Cockpit -->
@@ -2051,7 +2036,7 @@
                 <div class="ups-row-3">
                   <div class="ups-row-fs13-bold-strong">
                     <svg class="ic" style="width:14px; height:14px; color:var(--warn, #f5a623);"><use href="#i-shield"/></svg>
-                    <span data-i18n="mgmt.ups_policy_title">Safe Shutdown Policy</span>
+                    <span data-i18n="pwa.when_out">When the power goes out</span>
                   </div>
                   <div class="ups-row-6">
                     <span id="ups-save-status" class="ups-save-badge" style="display:none;" data-i18n="mgmt.ups_auto_saved">✓ Saved</span>
@@ -2126,7 +2111,31 @@
                 </div>
               </div>
             </div>
-            </details>
+            <!-- Check that it works: the battery test and the practice run with their last results (SET-31): drawn by management/power-check.js -->
+            <section id="power-check" class="pwc" hidden></section>
+            <div class="pw-row2">
+            <!-- Power history in sentences (SET-31, Power stage 3): drawn by management/power-history.js -->
+            <section class="ups-events-section ups-x-4" aria-labelledby="ups-history-title">
+              <h3 class="ups-fs13-semi pwh-title" id="ups-history-title" data-i18n="pwh.title">Power history</h3>
+              <div id="ups-history" class="pwh" aria-live="polite"></div>
+            </section>
+            <!-- Electricity used, from the UPS's readings (re-audit R9): drawn by management/power-energy.js -->
+            <section id="power-energy" class="ups-events-section ups-x-4" aria-labelledby="power-energy-title" hidden></section>
+            </div>
+            <section class="pw-auto" aria-labelledby="pw-auto-title">
+              <h3 class="pw-sec-title" id="pw-auto-title" data-i18n="pwa.auto">Switch off by itself</h3>
+              <div class="pw-row2">
+            <!-- Switch off at night, off by default (audit A10): drawn by power-schedule-card.js -->
+            <section id="power-schedule-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+            <!-- Switch off when too hot, off by default (hardware extra): drawn by heat-shutdown-card.js -->
+            <section id="heat-shutdown-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+              </div>
+            </section>
+            <!-- Let hard drives sleep, off by default, managed host only: drawn by drive-sleep-card.js -->
+            <section id="drive-sleep-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+            <!-- Restart or shut down (SET-31, Power stage 4): drawn by management/power-switch.js -->
+            <section id="power-switch" class="pwc" hidden></section>
+
 
 
           </div>

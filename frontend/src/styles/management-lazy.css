@@ -1305,3 +1305,20 @@ dialog.drive-guide::backdrop {
 .dr-erase[hidden] { display: none; }
 .dr-erase label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px; font-size: 13px; }
 .dr-erase input { height: 32px; border-radius: 6px; border: 1px solid var(--track); background: var(--card); color: inherit; padding: 0 8px; font-family: var(--font-mono, monospace); }
+/* Power page (the approved plan): the live picture first, then the UPS beside what happens in a cut */
+.pw-live { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+.pw-sec-title { margin: 0; font-size: var(--kb-fs-sm); font-weight: 700; color: var(--kb-text-strong); }
+.pw-live .ups-power-flow-container { margin: 0; }
+.pw-row2 { display: flex; flex-wrap: wrap; gap: 16px; margin: 0 0 16px; }
+.pw-row2 > * { flex: 1 1 340px; min-width: 0; margin: 0; }
+.pw-auto { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; }
+.pw-auto .pw-row2 { margin: 0; }
+.pw-connection { margin: 12px 0 0; }
+/* the Settings window can be narrow on a wide screen: the flow stacks by the page's own width */
+#mgmt-sec-ups { container-type: inline-size; }
+@container (max-width: 720px) {
+  .pw-live .ups-power-flow-container { flex-direction: column; padding: 14px; }
+  .pw-live .ups-flow-channel { transform: rotate(90deg); margin: 8px 0; }
+  .pw-live .ups-flow-card { width: 100%; box-sizing: border-box; }
+  #ups-cockpit-config-section { grid-template-columns: minmax(0, 1fr) !important; }
+}
