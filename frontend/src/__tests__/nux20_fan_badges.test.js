@@ -16,9 +16,9 @@ describe('fan badges (NUX-20)', () => {
     updateFanCurveWorkstation({ fan_control: { ...FC, zone2_pwm: 0, disk_hold_remaining: 30, driver_mode: 'mmio' } });
     expect(text('zp-z1-pwm')).toBe('PWM: 0 (PASSIVE)');
     expect(text('zp-z2-pwm')).toBe('PWM: 0 (PASSIVE)');
-    expect(text('zp-cpu-pwm')).toBe('BIOS Auto');
+    expect(text('zp-cpu-pwm')).toBe('Set by the mainboard');
     expect(text('hysteresis-badge')).toBe('HOLD: ACTIVE (30s)');
-    expect(text('fan-status-badge')).toBe('MMIO FALLBACK');
+    expect(text('fan-status-badge')).toBe('Direct access');
     updateFanCurveWorkstation({
       fan_control: { ...FC, ctrl_cpu_fan: true, cpu_hold_remaining: 12, driver_mode: 'hwmon' },
     });

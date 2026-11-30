@@ -194,9 +194,9 @@ export const SUBPANE_MAP = {
   'ports': { section: 'mgmt-sec-network', pane: 'mgmt-pane-network' },
 
   // --- Pillar 6: Hardware & Profiles ---
-  'hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' },
-  'mgmt-sec-hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' },
-  'mgmt-pane-hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' },
+  'hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' },
+  'mgmt-sec-hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' },
+  'mgmt-pane-hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' },
   'mgmt-sec-services': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' }, // Backward compat
   'mgmt-sec-unraid': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' },
   'mgmt-pane-unraid': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' },
@@ -591,6 +591,18 @@ export function updateManagementTelemetry(stats) {
   // a section is hidden on a machine without that hardware (Hardware 2: one page, no tabs)
   document.getElementById('mgmt-pane-hardware-led')?.classList.toggle('hw-absent', !hasLed);
   document.getElementById('mgmt-pane-hardware-lcd')?.classList.toggle('hw-absent', !hasLcd);
+  // Overview first, then a tab for each kind of hardware found (owner, 30 Nov)
+  import('./hw-overview.js')
+    .then((m) => {
+      const has = m.hardwarePresent(stats);
+      showHardwareTabs(has);
+      m.renderHardwareOverview(
+        stats,
+        { processor: processorWords(stats.cpu), graphics: stats.gpu ? graphicsWords(stats.gpu) : '' },
+        has
+      );
+    })
+    .catch(() => {});
   showSystemFans(stats);
 }
 
@@ -608,6 +620,18 @@ export function prepareHardwarePage() {
     })
     .catch(() => {});
   if (state.lastStats || state.latestStats) updateManagementTelemetry(state.lastStats || state.latestStats);
+}
+
+/** The Hardware page's tabs for the hardware this machine has; an open tab that goes away gives way
+ *  to the Overview. */
+export function showHardwareTabs(has, doc = document) {
+  for (const [id, on] of Object.entries(has)) {
+    const tab = /** @type {HTMLElement | null} */ (doc.getElementById(`mgmt-tab-hw-${id}`));
+    if (!tab) continue;
+    tab.hidden = !on;
+    if (!on && tab.classList.contains('active'))
+      /** @type {HTMLElement | null} */ (doc.getElementById('mgmt-tab-hw-overview'))?.click();
+  }
 }
 
 /** Fans the system drives (a kernel thermal governor, as on the Zettlab D4): readings only. */

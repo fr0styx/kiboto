@@ -403,10 +403,10 @@
     <div id="fan-cards-container" class="drawer-cards-flow locked">
       <div class="draggable-card drawer-card" data-fan-card-id="fan-card-tach">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic drw-x-5"><use href="#i-fan"/></svg><span data-i18n="settings.fan_tachometers">Active Fan Tachometers</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic drw-x-5"><use href="#i-fan"/></svg><span data-i18n="settings.fan_tachometers">Fans now</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <span class="suite-badge" id="fan-status-badge">ONLINE</span>
         </div>
-        <div class="card-instruction" data-i18n="settings.fan_tach_desc">Click any zone column below to isolate and track that zone on the Dynamic Fan Curve above.</div>
+        <div class="card-instruction" data-i18n="settings.fan_tach_desc">Pick a fan to follow its line on the curve above.</div>
         
         <div class="drawer-fans-unified-grid">
           <div class="drawer-fan-unified-col" id="fan-col-zone1" data-zone-filter="zone1" title="Click to isolate Zone 1 on Fan Curve" data-i18n-title="ui.click_to_isolate_zone_1">
@@ -416,7 +416,7 @@
               <span class="df-label">D1</span>
             </div>
             <div class="df-zone-box">
-              <span class="zp-lbl" data-i18n="dr.zone_1_left">ZONE 1 (LEFT)</span>
+              <span class="zp-lbl" data-i18n="dr.zone_1_left">Left drive fan</span>
               <span class="zp-val" id="zp-z1-temp">--°C</span>
               <span class="zp-pwm" id="zp-z1-pwm">PWM: --</span>
             </div>
@@ -429,7 +429,7 @@
               <span class="df-label">D2</span>
             </div>
             <div class="df-zone-box">
-              <span class="zp-lbl" data-i18n="dr.zone_2_right">ZONE 2 (RIGHT)</span>
+              <span class="zp-lbl" data-i18n="dr.zone_2_right">Right drive fan</span>
               <span class="zp-val" id="zp-z2-temp">--°C</span>
               <span class="zp-pwm" id="zp-z2-pwm">PWM: --</span>
             </div>
@@ -442,9 +442,9 @@
               <span class="df-label">CPU</span>
             </div>
             <div class="df-zone-box">
-              <span class="zp-lbl" data-i18n="dr.cpu_package">CPU PACKAGE</span>
+              <span class="zp-lbl" data-i18n="dr.cpu_package">Processor</span>
               <span class="zp-val" id="zp-cpu-temp">--°C</span>
-              <span class="zp-pwm" id="zp-cpu-pwm" data-sample>BIOS Auto</span>
+              <span class="zp-pwm" id="zp-cpu-pwm" data-sample>Set by the mainboard</span>
             </div>
           </div>
         </div>

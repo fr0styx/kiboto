@@ -1658,18 +1658,47 @@
 
           <!-- Pillar 6: Hardware & Power (Formerly Services / Unraid) -->
           <div id="mgmt-sec-hardware" class="mgmt-detail-card" style="display: none;">
-            <!-- Hardware 2 (SET-30): one page, no tabs. A single hidden tab shows every section, so a link to
-                 any of them opens the page there (management.js: tabForPane). -->
-            <div class="mgmt-sticky-subnav" hidden>
+            <!-- Hardware: Overview first, then a tab for each kind of hardware this NAS has (owner, 30 Nov):
+                 Fans, Front screen, LED bar and Copy button show once they are found (management.js). -->
+            <div class="mgmt-sticky-subnav">
               <div class="mgmt-inner-tabs" role="tablist">
-                <button class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-unraid" data-tab-panes="mgmt-pane-unraid mgmt-pane-hardware-fans mgmt-pane-hardware-led mgmt-pane-hardware-lcd mgmt-pane-hardware-copy mgmt-pane-copy" data-i18n="mgmt.sidebar_hardware">Hardware</button>
+                <button type="button" class="mgmt-inner-tab active" role="tab" aria-selected="true" data-tab-target="mgmt-pane-hardware-overview" id="mgmt-tab-hw-overview">
+                  <svg class="ic mgmt-tab-ic" aria-hidden="true"><use href="#i-chip"/></svg> <span data-i18n="hwo.tab">Overview</span>
+                </button>
+                <button type="button" class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-unraid" data-tab-panes="mgmt-pane-unraid mgmt-pane-hardware-fans" id="mgmt-tab-hw-fans" hidden>
+                  <svg class="ic mgmt-tab-ic" aria-hidden="true"><use href="#i-fan"/></svg> <span data-i18n="hw.sec_fans">Fans</span>
+                </button>
+                <button type="button" class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-hardware-lcd" id="mgmt-tab-hw-lcd" hidden>
+                  <svg class="ic mgmt-tab-ic" aria-hidden="true"><use href="#i-screen"/></svg> <span data-i18n="hw.sec_screen">Front screen</span>
+                </button>
+                <button type="button" class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-hardware-led" id="mgmt-tab-hw-led" hidden>
+                  <svg class="ic mgmt-tab-ic" aria-hidden="true"><use href="#i-bolt"/></svg> <span data-i18n="hwo.tab_led">LED bar</span>
+                </button>
+                <button type="button" class="mgmt-inner-tab" role="tab" aria-selected="false" data-tab-target="mgmt-pane-hardware-copy" data-tab-panes="mgmt-pane-hardware-copy mgmt-pane-copy" id="mgmt-tab-hw-copy" hidden>
+                  <svg class="ic mgmt-tab-ic" aria-hidden="true"><use href="#i-storage"/></svg> <span data-i18n="hwo.tab_copy">Copy button</span>
+                </button>
               </div>
             </div>
 
-            <!-- Front panel: the light and the screen On/Off, on top of the Hardware page (owner, 30 Nov) -->
-            <section id="general-front-panel" class="kb-card kb-card--boxed front-panel" hidden data-admin-only></section>
+            <div id="mgmt-pane-hardware-overview" class="mgmt-tab-pane">
+              <div class="mgmt-card-intro">
+                <div>
+                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span data-i18n="hwo.title">This NAS</span></div>
+                  <div class="mgmt-card-intro-desc" data-i18n="hwo.desc">The hardware Kiboto found in this NAS, and the switches for its front panel.</div>
+                </div>
+              </div>
+              <div class="mgmt-detail-body hwo">
+                <ul id="hw-overview-facts" class="hwo-facts" aria-label="This NAS" data-i18n-aria-label="hwo.title"></ul>
+                <section class="hwo-found-sec" aria-labelledby="hwo-found-title">
+                  <h3 class="account-h" id="hwo-found-title" data-i18n="hwo.found_title">Found on this NAS</h3>
+                  <ul id="hw-overview-found" class="hwo-found"></ul>
+                </section>
+                <!-- Front panel: the light and the screen On/Off (owner, 30 Nov) -->
+                <section id="general-front-panel" class="kb-card kb-card--boxed front-panel" hidden data-admin-only></section>
+              </div>
+            </div>
 
-            <div id="mgmt-pane-unraid" class="mgmt-tab-pane" style="display: block;">
+            <div id="mgmt-pane-unraid" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro">
                 <div class="unr-row">
                   <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-fan"/></svg> <span data-i18n="hw.sec_cooling">Cooling</span></div>
@@ -1709,15 +1738,6 @@
 
                   <!-- Quieter at night, off by default (hardware extra): drawn by quiet-night-card.js -->
                   <section id="quiet-night-card" hidden></section>
-                  <div class="hw-facts-moved" id="hw-facts-moved">
-                    <p class="unr-xs-bold-muted" data-i18n="hw.facts_moved">Facts about this NAS are now on the pages they belong to:</p>
-                    <div class="hw-facts-links">
-                      <button type="button" class="btn-pill-toggle is-small" data-goto-section="mgmt-sec-system-group" data-goto-pane="mgmt-pane-about" data-i18n="hw.facts_about">Processor, mainboard, graphics → About</button>
-                      <button type="button" class="btn-pill-toggle is-small" data-goto-section="mgmt-sec-storage" data-goto-pane="mgmt-pane-storage-topo" data-i18n="hw.facts_storage">Drives and parity → Storage</button>
-                      <button type="button" class="btn-pill-toggle is-small" data-goto-section="mgmt-sec-ai" data-i18n="hw.facts_ai">AI chip → Kib</button>
-                      <button type="button" class="btn-pill-toggle is-small" data-goto-section="mgmt-sec-activity" data-i18n="hw.facts_activity">Load → Activity</button>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -2836,18 +2856,16 @@
                 <h3 class="account-h" data-i18n="conn.tokens" data-admin-only>API tokens</h3>
               <div class="sec-box-4" data-admin-only>
                 <div class="sec-row-4">
-                  <span class="sec-sm-bold-strong" data-i18n="settings.api_tokens">API Tokens & Automation Keys</span>
+                  <span class="sec-sm-bold-strong" data-i18n="settings.api_tokens">Tokens for scripts and apps</span>
                 </div>
-                <div class="sec-xs-muted-2" data-i18n="mw.generate_scoped_api_tkns_for_third">
-                  Generate scoped API tokens for third-party integrations (e.g., Home Assistant, Prometheus, or backup automation).
-                </div>
+                <div class="sec-xs-muted-2" data-i18n="mw.generate_scoped_api_tkns_for_third">A token lets a script or another app (Home Assistant, Prometheus, a backup tool) use Kiboto, limited to what you choose here.</div>
                 <div class="sec-col-2" id="api-tokens-list">
                   <div class="sec-xs-muted-3" data-i18n="mw.loading">Loading...</div>
                 </div>
                 <div class="conn-token-form">
                   <div class="conn-token-field">
-                    <label for="new-token-name" class="kb-sub" data-i18n="ui.token_name_e_g_home">Token Name (e.g. Home Assistant)</label>
-                    <input type="text" id="new-token-name" placeholder="Token Name (e.g. Home Assistant)" data-i18n-placeholder="ui.token_name_e_g_home" class="tz-select-input sec-sm-strong-box-grow" autocomplete="off">
+                    <label for="new-token-name" class="kb-sub" data-i18n="tokens.name_label">Name</label>
+                    <input type="text" id="new-token-name" placeholder="Home Assistant" data-i18n-placeholder="tokens.name_placeholder" class="tz-select-input sec-sm-strong-box-grow" autocomplete="off">
                   </div>
                   <div class="conn-token-field">
                     <label for="new-token-kind" class="kb-sub" data-i18n="tokens.kind_label">What it may do</label>

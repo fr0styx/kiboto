@@ -247,7 +247,7 @@ export function updateFanCurveWorkstation(s) {
   }
   if ($('zp-cpu-temp')) $('zp-cpu-temp').textContent = `${fc.cpu_temp}°C`;
   if ($('zp-cpu-pwm'))
-    $('zp-cpu-pwm').textContent = fc.ctrl_cpu_fan ? `PWM: ${fc.cpu_pwm}` : t('fan.bios_auto', 'BIOS Auto');
+    $('zp-cpu-pwm').textContent = fc.ctrl_cpu_fan ? `PWM: ${fc.cpu_pwm}` : t('fan.bios_auto', 'Set by the mainboard');
 
   const hBadge = $('hysteresis-badge');
   if (hBadge) {
@@ -334,7 +334,7 @@ export function updateFanCurveWorkstation(s) {
   const fanStatusBadge = $('fan-status-badge');
   if (fanStatusBadge && fc.driver_mode) {
     if (fc.driver_mode === 'mmio') {
-      fanStatusBadge.textContent = t('fan.mmio', 'MMIO FALLBACK');
+      fanStatusBadge.textContent = t('fan.mmio', 'Direct access');
       fanStatusBadge.title = t(
         'ui.direct_mmio_memory_access_userspace',
         'Direct MMIO Memory Access (Userspace Fallback - No kernel module needed)'

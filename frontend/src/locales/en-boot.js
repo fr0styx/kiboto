@@ -223,6 +223,8 @@ export default {
   "htz.summary_counts": "{zones, plural, one {# zone} other {# zones}} · {cool, plural, one {# cooling device} other {# cooling devices}} · {throt} throttling",
   "hw.threads": "{n, plural, one {# thread} other {# threads}}",
   "hwi.summary_values": "{pci, plural, one {# PCIe device} other {# PCIe devices}} · {usb, plural, one {# USB device} other {# USB devices}}",
+  "hwo.n_drives": "{n, plural, one {# drive} other {# drives}}",
+  "hwo.n_fast": "{n, plural, one {# fast drive (NVMe)} other {# fast drives (NVMe)}}",
   "ic.pw_note": "The password is used for this sign-in only and is not kept. If Advanced Data Protection is on, turn on \"Access iCloud Data on the Web\" in the iPhone's iCloud settings first.",
   "invite.folders_n": "{n, plural, one {# folder} other {# folders}}",
   "jobs.button_running": "{n, plural, one {# job running} other {# jobs running}}",

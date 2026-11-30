@@ -81,11 +81,11 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
     // Hardware & Profiles (including backward compatibility aliases)
     expect(SUBPANE_MAP['mgmt-sec-hardware']).toEqual({
       section: 'mgmt-sec-hardware',
-      pane: 'mgmt-pane-unraid',
+      pane: 'mgmt-pane-hardware-overview',
     });
     expect(SUBPANE_MAP['mgmt-pane-hardware']).toEqual({
       section: 'mgmt-sec-hardware',
-      pane: 'mgmt-pane-unraid',
+      pane: 'mgmt-pane-hardware-overview',
     });
     expect(SUBPANE_MAP['mgmt-sec-services']).toEqual({
       section: 'mgmt-sec-hardware',
@@ -301,7 +301,7 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
     expect(SUBPANE_MAP['mgmt-pane-network-docker']).toBeUndefined(); // Docker networks are in the Apps window (SET-24)
 
     // Pillar 6: Hardware & Profiles
-    expect(SUBPANE_MAP['hardware']).toEqual({ section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' });
+    expect(SUBPANE_MAP['hardware']).toEqual({ section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' }); // the Overview first
     expect(SUBPANE_MAP['mgmt-pane-hardware-fans']).toEqual({
       section: 'mgmt-sec-hardware',
       pane: 'mgmt-pane-hardware-fans',

@@ -1,0 +1,88 @@
+/**
+ * Hardware -> Overview (owner, 30 Nov): the basics of this NAS from the live stats, and which of the
+ * hardware with a tab of its own (fans, front screen, LED bar, Copy button) Kiboto found.
+ */
+import { t } from '../i18n.js';
+import { formatFixed } from '../format.js';
+
+/** Rows of [id, label, value] for what the stats say; words are the processor and graphics in words. */
+export function hardwareFacts(stats, words = {}) {
+  const s = stats || {};
+  const out = [];
+  if (words.processor) out.push(['processor', t('hw.f_processor', 'Processor'), words.processor]);
+  const mem = Number(s.mem?.total_gb) || 0;
+  if (mem) out.push(['memory', t('hwo.memory', 'Memory'), t('hwo.gb', '{n} GB', { n: formatFixed(mem, 0) })]);
+  const mb = s.motherboard || {};
+  const board = `${mb.vendor || ''} ${mb.board || ''}`.trim();
+  if (board) out.push(['board', t('hw.f_board', 'Mainboard'), board]);
+  if (words.graphics) out.push(['graphics', t('hw.f_graphics', 'Graphics'), words.graphics]);
+  if (s.npu?.name) out.push(['npu', t('hwo.ai_chip', 'AI chip'), String(s.npu.name)]);
+  const disks = (Array.isArray(s.disks) ? s.disks : []).filter(Boolean);
+  const hdd = disks.filter((d) => !d.is_nvme).length;
+  const nvme = disks.length - hdd;
+  if (disks.length) {
+    const said = [
+      hdd ? t('hwo.n_drives', '{n, plural, one {# drive} other {# drives}}', { n: hdd }) : '',
+      nvme ? t('hwo.n_fast', '{n, plural, one {# fast drive (NVMe)} other {# fast drives (NVMe)}}', { n: nvme }) : '',
+    ];
+    out.push(['drives', t('hwo.drives', 'Drives'), said.filter(Boolean).join(' · ')]);
+  }
+  return out;
+}
+
+/** Which hardware with its own tab this machine has, from the live stats. */
+export function hardwarePresent(stats) {
+  const s = stats || {};
+  const p = s.peripherals || {};
+  const h = s.hardware || {};
+  const fans = Array.isArray(s.fans) ? s.fans : [];
+  const slots = s.media_slots || {};
+  return {
+    fans: Boolean(fans.length && (s.fan_control?.driver_mode !== 'none' || fans.some((rpm) => rpm > 0))),
+    lcd: Boolean(p.fb_active || h.has_lcd || s.lcd?.page !== undefined),
+    led: Boolean(p.led_ready || h.has_mcu || p.led_port || h.is_zettlabs), // as the Front panel's light
+    copy: Boolean(slots.sd?.dev || slots.tf?.dev || h.has_copy_button),
+  };
+}
+
+const FOUND = () => [
+  ['fans', t('hw.sec_fans', 'Fans')],
+  ['lcd', t('hw.sec_screen', 'Front screen')],
+  ['led', t('hwo.tab_led', 'LED bar')],
+  ['copy', t('hwo.tab_copy', 'Copy button')],
+];
+
+function el(doc, tag, cls, text) {
+  const n = doc.createElement(tag);
+  if (cls) n.className = cls;
+  if (text !== undefined) n.textContent = text;
+  return n;
+}
+
+/** Draws the Overview's facts and the hardware found; false when the page is not there. */
+export function renderHardwareOverview(stats, words = {}, has = hardwarePresent(stats), doc = document) {
+  const facts = doc.getElementById('hw-overview-facts');
+  if (!facts) return false;
+  facts.replaceChildren(
+    ...hardwareFacts(stats, words).map(([id, label, value]) => {
+      const li = el(doc, 'li', 'hwo-fact');
+      li.dataset.fact = id;
+      li.append(el(doc, 'span', 'hwo-label', label), el(doc, 'strong', 'hwo-value', value));
+      return li;
+    })
+  );
+  const found = doc.getElementById('hw-overview-found');
+  if (found) {
+    const items = FOUND().filter(([id]) => has[id]);
+    found.replaceChildren(
+      ...(items.length
+        ? items.map(([id, label]) => {
+            const li = el(doc, 'li', 'hwo-chip', label);
+            li.dataset.found = id;
+            return li;
+          })
+        : [el(doc, 'li', 'hwo-none', t('hwo.none', 'No fans, front screen, LED bar or Copy button were found.'))])
+    );
+  }
+  return true;
+}

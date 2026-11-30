@@ -1485,3 +1485,45 @@ dialog.drive-guide::backdrop {
 .nport-state-cell { text-align: right; }
 .nport-state { color: var(--muted); }
 .nport-none { text-align: center; color: var(--muted); padding: 24px; }
+
+/* Hardware: a tab per kind of hardware; the page's first heading keeps its space under the tabs */
+.mgmt-tab-ic { width: 14px; height: 14px; }
+#mgmt-sec-hardware .mgmt-inner-tab[hidden] { display: none; }
+#mgmt-sec-hardware .mgmt-tab-pane > .mgmt-card-intro { padding-top: 4px; }
+/* Now: each reading a small card, its words beside its value instead of at the far edge */
+#mgmt-sec-hardware .hw-status-rows { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px; }
+#mgmt-sec-hardware .hw-status-rows li { padding: 10px 12px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-25); flex-wrap: wrap; }
+#mgmt-sec-hardware .hw-status-rows li strong { margin-left: 0; flex-basis: 100%; text-align: left; font-size: 14px; }
+/* Fans now: the fans' names in plain words, not in capitals */
+#mgmt-sec-hardware .df-zone-box .zp-lbl { text-transform: none; letter-spacing: 0; }
+#net-sec-speed .net-speed-btn { margin-top: 8px; }
+
+/* Connections: one title size for every card; forms in columns at a readable width, not one field
+   stretched across the window */
+#mgmt-pane-connections .kb-title { font-size: 14px; }
+#mgmt-pane-connections .kb-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 16px; max-width: 900px; }
+#mgmt-pane-connections .kb-form > :not(.kb-field) { grid-column: 1 / -1; }
+#mgmt-pane-connections .kb-form > button { justify-self: start; }
+#mgmt-pane-connections .kb-field { gap: 4px; font-size: var(--kb-fs-xs); min-width: 0; }
+#mgmt-pane-connections .kb-field input, #mgmt-pane-connections .kb-field select { height: auto; min-height: 34px; width: 100%; box-sizing: border-box; }
+#mgmt-pane-connections .ddns-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 16px; max-width: 900px; }
+#mgmt-pane-connections .ddns-form > :not(.ddns-field) { grid-column: 1 / -1; }
+#mgmt-pane-connections .ddns-field :is(input, select) { width: 100%; box-sizing: border-box; }
+/* the token form: the name and what it may do side by side, the button at the start like the others */
+#mgmt-pane-connections .conn-token-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 16px; max-width: 900px; }
+#mgmt-pane-connections .conn-token-field:has(textarea), #mgmt-pane-connections .conn-token-actions { grid-column: 1 / -1; }
+#mgmt-pane-connections .conn-token-actions { justify-content: flex-start; padding-top: 0; }
+
+/* Hardware -> Overview: the basics as small cards, what was found as chips, then the front panel */
+.hwo { display: flex; flex-direction: column; gap: 20px; }
+.hwo-facts { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.hwo-fact { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-25); min-width: 0; }
+.hwo-label { font-size: var(--kb-fs-xs); color: var(--muted); }
+.hwo-value { font-size: 14px; font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.hwo-found-sec { display: flex; flex-direction: column; gap: 8px; }
+.hwo-found-sec > .account-h { margin: 0; }
+.hwo-found { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.hwo-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--kb-line-8); background: var(--kb-glaze-8); font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); }
+.hwo-chip::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); }
+.hwo-none { font-size: var(--kb-fs-xs); color: var(--muted); }
+.hwo .front-panel { margin: 0; }

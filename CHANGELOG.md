@@ -64,6 +64,10 @@ Settings: fields, checkboxes, boxes and links that act as buttons look the same 
 
 The Front panel switches (light and screen) are on top of the Hardware page instead of under About; About & Updates speaks plainly (Updates, Check now, Diagnostics for support) and no longer offers to "Revert to vedge"; Network puts the speed test first and the tools for a closer look in a row of their own, and its port list reads in plain words.
 
+Hardware opens on an Overview of this NAS (processor, memory, mainboard, graphics, AI chip, drives and the front panel switches), with tabs like Activity's for Fans, Front screen, LED bar and Copy button that show only when that hardware is found; the fan readings are small cards with plain names.
+
+Connections: single sign-on, directory sign-in, SNMP and the token form lay their fields out in columns at a readable width, every card has the same title size, and the tokens card says in plain words what a token is for.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS
