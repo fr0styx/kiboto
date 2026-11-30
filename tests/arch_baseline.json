@@ -395,11 +395,7 @@
  "upward_imports": [
   "backend.fan_watchdog -> backend.hardware.cpu",
   "backend.fan_watchdog -> backend.hardware.fans",
-  "backend.hardware.disks -> backend.services",
-  "backend.hardware.disks -> backend.services.notifications",
   "backend.hardware.pal.generic_linux -> backend.services.nfs_engine",
-  "backend.hardware.pal.generic_linux -> backend.services.samba_engine",
-  "backend.users_db -> backend.services.samba_engine",
-  "backend.users_db -> backend.services.security_alerts"
+  "backend.hardware.pal.generic_linux -> backend.services.samba_engine"
  ]
 }

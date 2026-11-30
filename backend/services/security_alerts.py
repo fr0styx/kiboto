@@ -85,3 +85,18 @@ def maybe_alert(
 
     threading.Thread(target=_send, name="security-alert", daemon=True).start()
     return True
+
+
+def _dispatch_security_alert(
+    event_type: str,
+    status: str,
+    actor_username: str | None = None,
+    actor_ip: str | None = None,
+    details: dict[str, Any] | None = None,
+) -> bool:
+    return maybe_alert(event_type, status, actor_username, actor_ip, details)
+
+
+from backend import users_db as _users_db_for_alerts  # noqa: E402
+
+_users_db_for_alerts.on_security_event(_dispatch_security_alert)

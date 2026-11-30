@@ -705,14 +705,12 @@ def create_user(
     if ret is None:  # the row was written a moment ago; nothing to sync or hand back
         raise LookupError(f"user {user_id} is missing right after it was created")
     try:
-        from backend.services.samba_engine import get_samba_engine
-
-        get_samba_engine().sync_samba_user(username=username_clean, password=password)
+        eng = _samba_engine()
+        if eng is not None:
+            eng.sync_samba_user(username=username_clean, password=password)
     except Exception:
         ignored("backend.users_db.create_user")
-    from backend.services.samba_engine import refresh_access
-
-    refresh_access()  # a new person is in, or out of, each share's network list at once (SET-01)
+    _refresh_samba_access()  # a new person is in, or out of, each share's network list at once (SET-01)
     _people_changed()  # the family sign-in for other apps follows (SET-19)
     return ret
 
@@ -755,9 +753,9 @@ def update_user_password(
                 _sign_in_changed(user["username"])
             # a two-factor account's password never opens SMB: it has its own SMB password (SEC-28)
             if user and not user.get("mfa_enabled"):
-                from backend.services.samba_engine import get_samba_engine
-
-                get_samba_engine().sync_samba_user(username=user["username"], password=new_password)
+                eng = _samba_engine()
+                if eng is not None:
+                    eng.sync_samba_user(username=user["username"], password=new_password)
         except Exception:
             ignored("backend.users_db.update_user_password")
     return res.rowcount > 0
@@ -775,10 +773,11 @@ def set_smb_password(user_id: str, db_path: str | None = None) -> str | None:
     user = get_user_by_id(user_id, db_path=db_path)
     if not user:
         return None
-    from backend.services.samba_engine import get_samba_engine
-
+    eng = _samba_engine()
+    if eng is None:
+        return None
     password = _smb_password()
-    return password if get_samba_engine().sync_samba_user(username=user["username"], password=password) else None
+    return password if eng.sync_samba_user(username=user["username"], password=password) else None
 
 
 def seal_smb_for_two_factor(user_id: str, db_path: str | None = None) -> None:
@@ -787,9 +786,9 @@ def seal_smb_for_two_factor(user_id: str, db_path: str | None = None) -> None:
     if not user:
         return
     try:
-        from backend.services.samba_engine import get_samba_engine
-
-        get_samba_engine().sync_samba_user(username=user["username"], password=secrets.token_urlsafe(32))
+        eng = _samba_engine()
+        if eng is not None:
+            eng.sync_samba_user(username=user["username"], password=secrets.token_urlsafe(32))
     except (OSError, RuntimeError, ValueError):
         ignored("backend.users_db.seal_smb_for_two_factor")
 
@@ -882,12 +881,10 @@ def update_user_profile(
         changed = res.rowcount > 0
     if role_id is not None or status is not None:
         _evict_user_caches(user_id)
-        from backend.services.samba_engine import refresh_access
-
         if status is not None:
             _bump_people()
             _network_follows_status(user_id, status == "active")
-        refresh_access()  # their SMB access follows the new role or status (SEC-28)
+        _refresh_samba_access()  # their SMB access follows the new role or status (SEC-28)
     if changed and (display_name is not None or email is not None or role_id is not None):
         _people_changed()  # the family sign-in for other apps follows (SET-19)
     return changed
@@ -904,9 +901,9 @@ def _network_follows_status(user_id: str, active: bool) -> None:
         return
     _sign_in_changed(name)
     try:
-        from backend.services.samba_engine import get_samba_engine
-
-        get_samba_engine().set_account_enabled(name, active)
+        eng = _samba_engine()
+        if eng is not None:
+            eng.set_account_enabled(name, active)
     except (OSError, ValueError, RuntimeError):
         logger.warning("[Users] could not switch the network account of %s", name, exc_info=True)
 
@@ -929,6 +926,33 @@ def on_status_change(hook: Any) -> None:
     above this module (family sign-in for other apps), which it must not import."""
     if hook not in _STATUS_HOOKS:
         _STATUS_HOOKS.append(hook)
+
+
+_SECURITY_EVENT_HOOKS: list[Any] = []
+_SAMBA_ENGINE_GETTER: Any = None
+_SAMBA_REFRESH_HOOK: Any = None
+
+
+def on_security_event(hook: Any) -> None:
+    """Register hook(event_type, status, actor_username, actor_ip, details) for security audit alerts."""
+    if hook not in _SECURITY_EVENT_HOOKS:
+        _SECURITY_EVENT_HOOKS.append(hook)
+
+
+def register_samba_hooks(get_engine_fn: Any, refresh_access_fn: Any) -> None:
+    """Register Samba account sync & share refresh callbacks so users_db stays in core."""
+    global _SAMBA_ENGINE_GETTER, _SAMBA_REFRESH_HOOK
+    _SAMBA_ENGINE_GETTER = get_engine_fn
+    _SAMBA_REFRESH_HOOK = refresh_access_fn
+
+
+def _samba_engine() -> Any:
+    return _SAMBA_ENGINE_GETTER() if _SAMBA_ENGINE_GETTER is not None else None
+
+
+def _refresh_samba_access() -> None:
+    if _SAMBA_REFRESH_HOOK is not None:
+        _SAMBA_REFRESH_HOOK()
 
 
 _SIGN_IN_HOOKS: list[Any] = []
@@ -1014,17 +1038,15 @@ def delete_user(user_id: str, db_path: str | None = None) -> bool:
             _SESSION_CACHE.clear()
         if target_user:
             try:
-                from backend.services.samba_engine import get_samba_engine
-
-                get_samba_engine().sync_samba_user(username=target_user["username"], delete=True)
+                eng = _samba_engine()
+                if eng is not None:
+                    eng.sync_samba_user(username=target_user["username"], delete=True)
             except Exception:
                 ignored("backend.users_db.delete_user")
     _evict_user_caches(user_id)
     if target_user:
         _sign_in_changed(target_user["username"])
-    from backend.services.samba_engine import refresh_access
-
-    refresh_access()  # the network lists no longer name them (SET-01)
+    _refresh_samba_access()  # the network lists no longer name them (SET-01)
     _people_changed()  # the family sign-in for other apps follows (SET-19)
     return True
 
@@ -1596,12 +1618,11 @@ def log_security_event(
                 ),
             )
             _prune_security_log(conn, now)
-        try:
-            from backend.services.security_alerts import maybe_alert
-
-            maybe_alert(event_type, status, actor_username, actor_ip, details)
-        except Exception:
-            ignored("backend.users_db.log_security_event")
+        for hook in list(_SECURITY_EVENT_HOOKS):
+            try:
+                hook(event_type, status, actor_username, actor_ip, details)
+            except Exception:
+                ignored("backend.users_db.log_security_event")
     except Exception as e:
         logger.error(f"Failed to record security audit event: {e}")
 

@@ -165,3 +165,12 @@ def check_temperatures(
         elif not level and prev and temp <= warn - TEMP_REARM_C:
             _hot.pop(dev, None)
     return alerted
+
+
+def _dispatch_drive_verdict(dev_name: str, result: dict, *, key: str = "") -> Any:
+    return on_verdict(dev_name, result, key=key)
+
+
+from backend.hardware import disks as _disks_for_verdict  # noqa: E402
+
+_disks_for_verdict.register_verdict_alert_hook(_dispatch_drive_verdict)

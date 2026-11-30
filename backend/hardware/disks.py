@@ -39,12 +39,36 @@ from backend.hardware import smart_read
 from backend.hardware.smart_power import is_standby as is_standby_out
 from backend.hardware.smart_power import smartctl_power, virtual_disk
 from backend.ignored_errors import ignored
-from backend.services.notifications import send_notification
 from backend.state import Z_STATE, add_event, event_text
 
 logger = logging.getLogger("Kiboto")
 
 TRENDS_FILE = os.path.join(DATA_DIR, "smart_trends.json")
+_VERDICT_ALERT_HOOK: Any = None
+_SEND_NOTIFICATION_HOOK: Any = None
+_ALERT_TEXT_HOOK: Any = None
+
+
+def register_verdict_alert_hook(fn: Any) -> None:
+    """Register callback fn(dev_name, result, key) called when a drive health verdict is stored."""
+    global _VERDICT_ALERT_HOOK
+    _VERDICT_ALERT_HOOK = fn
+
+
+def register_notification_hooks(send_fn: Any, alert_text_fn: Any) -> None:
+    """Register notification dispatchers so hardware.disks never imports services.notifications."""
+    global _SEND_NOTIFICATION_HOOK, _ALERT_TEXT_HOOK
+    _SEND_NOTIFICATION_HOOK = send_fn
+    _ALERT_TEXT_HOOK = alert_text_fn
+
+
+def send_notification(*args: Any, **kwargs: Any) -> Any:
+    """Forward SMART failure notifications through the registered notifications hook."""
+    if _SEND_NOTIFICATION_HOOK is not None:
+        return _SEND_NOTIFICATION_HOOK(*args, **kwargs)
+    return None
+
+
 _smart_trends = None
 
 
@@ -1138,17 +1162,14 @@ def _parse_self_test_info(doc: dict | None, raw_text: str):
 def drive_health_for(dev_name: str, doc: dict | None) -> dict:
     """Drive Health's verdict for a drive: from smartctl's JSON when it was read now, else from its
     stored history (a sleeping drive is never woken for this)."""
-    from backend.services import drive_health
+    from backend import drive_acks, drive_health, drive_notes
 
     try:
         readings = drive_health.read_smartctl(doc) if doc else None
         if readings:
-            from backend.services import drive_notes
-
             readings["temp_limit"] = drive_notes.temp_limit_for(readings.get("serial"), *_drive_serials(dev_name))
             log_smart_attributes(int(time.time()), readings.get("serial") or "", drive_health.attribute_rows(readings))
         result = drive_health.assess(readings, get_smart_history_samples(dev_name), get_smart_test_history(dev_name, 5))
-        from backend.services import drive_acks
 
         result = drive_acks.apply_acks(result, (readings or {}).get("serial"), *_drive_serials(dev_name))
     except Exception:
@@ -1197,7 +1218,7 @@ def _with_acks(dev_name: str, detail: dict) -> dict:
     health = detail.get("drive_health") if isinstance(detail, dict) else None
     if not health or not health.get("findings"):
         return detail
-    from backend.services import drive_acks
+    from backend import drive_acks
 
     serial = str(detail.get("serial") or "")
     try:
@@ -1212,9 +1233,8 @@ def remember_verdict(dev_name: str, result: dict) -> None:
     """Keeps the latest verdict per drive for the Overview and the phone (status_summary), and
     alerts when it changed (REL-7)."""
     try:
-        from backend.services import drive_alerts
-
-        drive_alerts.on_verdict(dev_name, result, key=drive_identity(dev_name))
+        if _VERDICT_ALERT_HOOK is not None:
+            _VERDICT_ALERT_HOOK(dev_name, result, key=drive_identity(dev_name))
     except Exception:
         logger.debug("backend.hardware.disks.remember_verdict: alert not sent", exc_info=True)
     top = next((f for f in result.get("findings") or [] if f.get("severity") == result.get("verdict")), None)
@@ -2007,15 +2027,18 @@ def _record_smart_test_completion(
 def _alert_smart_failed(dev_name: str, model: Any, serial: Any, test_type: str, lba_err: Any) -> None:
     """A drive failed its self-test: the household is told, in its language (NUX-3)."""
     try:
-        from backend.services.notifications import alert_text
-
+        text_payload = (
+            _ALERT_TEXT_HOOK("smart_failed", dev=dev_name, model=model, serial=serial, test=test_type, lba=lba_err)
+            if _ALERT_TEXT_HOOK is not None
+            else None
+        )
         send_notification(
             title=f"S.M.A.R.T. Hardware Failure: /dev/{dev_name}",
             message=f"{model} ({serial}) failed {test_type.title()} test at LBA {lba_err}. Data loss risk: Replace drive immediately.",
             level="critical",
             event_type="smart",
             dedup_key=f"smart_failure_{dev_name}",
-            text=alert_text("smart_failed", dev=dev_name, model=model, serial=serial, test=test_type, lba=lba_err),
+            text=text_payload,
         )
     except Exception as notif_e:
         logger.warning(f"[SMART] Failed to dispatch notification: {notif_e}")

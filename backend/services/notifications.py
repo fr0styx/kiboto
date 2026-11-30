@@ -998,3 +998,16 @@ def _route_to_people(cfg: dict[str, Any], title: str, message: str, level: str, 
         except Exception:
             logger.warning(f"[Notify] personal alert for {username} failed", exc_info=True)
     return sent
+
+
+def _disk_notify_dispatch(*args: Any, **kwargs: Any) -> Any:
+    return globals()["send_notification"](*args, **kwargs)
+
+
+def _disk_alert_text(*args: Any, **kwargs: Any) -> Any:
+    return alert_text(*args, **kwargs)
+
+
+from backend.hardware import disks as _disks_for_notif  # noqa: E402
+
+_disks_for_notif.register_notification_hooks(_disk_notify_dispatch, _disk_alert_text)

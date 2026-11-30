@@ -1,22 +1,14 @@
 [
  [
-  "backend.auth",
-  "backend.confirmations",
-  "backend.errors",
   "backend.hardware.pal.generic_linux",
   "backend.hardware.pal_storage",
-  "backend.secret_box",
   "backend.services.nfs_engine",
-  "backend.services.notifications",
   "backend.services.path_access",
   "backend.services.ransomware_guard",
   "backend.services.samba_engine",
-  "backend.services.security_alerts",
   "backend.services.share_access",
   "backend.services.user_spaces",
-  "backend.services.web_push",
-  "backend.services.webdav_engine",
-  "backend.users_db"
+  "backend.services.webdav_engine"
  ],
  [
   "backend.services.ai_actions",
@@ -26,6 +18,13 @@
   "backend.services.chat_nas_tools",
   "backend.services.chat_synthesis",
   "backend.services.chat_tool_registry"
+ ],
+ [
+  "backend.auth",
+  "backend.confirmations",
+  "backend.errors",
+  "backend.secret_box",
+  "backend.users_db"
  ],
  [
   "backend.hardware.chassis",

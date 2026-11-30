@@ -1204,3 +1204,16 @@ def get_samba_engine() -> SambaEngine:
     if _SAMBA_ENGINE_INSTANCE is None:
         _SAMBA_ENGINE_INSTANCE = SambaEngine()
     return _SAMBA_ENGINE_INSTANCE
+
+
+def _users_db_samba_engine() -> Any:
+    return get_samba_engine()
+
+
+def _users_db_refresh_access() -> None:
+    refresh_access()
+
+
+from backend import users_db as _users_db_for_samba  # noqa: E402
+
+_users_db_for_samba.register_samba_hooks(_users_db_samba_engine, _users_db_refresh_access)
