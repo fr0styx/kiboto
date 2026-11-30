@@ -12,11 +12,19 @@ import { hasScope } from '../../route-access.js';
 
 export const LEVELS = ['checking', 'unknown', 'fine', 'look', 'problem'];
 
-const WORD = {
-  critical: () => t('overview.word_problem', 'Problem'),
-  warning: () => t('overview.word_look', 'Needs a look'),
-};
-const ICON = { critical: '✕', warning: '!' };
+// Whether the list of things to look at is shown: closed until the heading is clicked (a problem
+// opens it), and kept as the person left it while the page reads the status again.
+let shown = /** @type {boolean | null} */ (null);
+
+/** The list's state after a click on the heading: open or closed. */
+export function setListShown(open) {
+  shown = Boolean(open);
+}
+
+/** Whether the list is shown now, for this box. */
+export function listShown(level) {
+  return shown === null ? level === 'problem' : shown;
+}
 
 /** Whether this person can set up a copy outside the NAS: "Protect this NAS" is shown only then. */
 export function canProtect(user) {
@@ -58,8 +66,12 @@ export function statusState({ summary, protection, error, user, rowText, canOpen
   return { level, rows, unchecked, copies: protection && protection.level === 'good' ? protection : null, reason: '' };
 }
 
-function rowHtml(r) {
-  const word = `<span class="ov-word"><span aria-hidden="true">${ICON[r.level]}</span> ${escapeHtml(WORD[r.level]())}</span>`;
+function rowHtml(r, mixed) {
+  // the heading says what kind of box this is: a row names its kind only among rows of the other kind
+  const word =
+    mixed && r.level === 'critical'
+      ? `<span class="ov-word">${escapeHtml(t('overview.word_problem', 'Problem'))}</span>`
+      : '';
   const tell = r.tellAdmin ? ` ${escapeHtml(t('overview.tell_admin', 'Tell the person who manages Kiboto.'))}` : '';
   let button = '';
   if (r.protect) {
@@ -95,13 +107,17 @@ export function statusBoxHtml(state) {
   const n = s.rows.length;
   const problem = s.level === 'problem';
   const lead = problem
-    ? `<span aria-hidden="true">✕</span> ${escapeHtml(t('overview.word_problem', 'Problem'))}`
-    : `<span aria-hidden="true">!</span> ${escapeHtml(t('overview.word_look', 'Needs a look'))}`;
+    ? escapeHtml(t('overview.word_problem', 'Problem'))
+    : escapeHtml(t('overview.word_look', 'Needs a look'));
   const count = n
     ? `: ${escapeHtml(t('overview.attention', '{n, plural, one {# thing needs your attention} other {# things need your attention}}', { n }))}`
     : '';
-  return `<div class="ov-status ${problem ? 'ov-problem' : 'ov-attention'}"><strong>${lead}${count}</strong>${missed}
-    ${n ? `<ul>${s.rows.map(rowHtml).join('')}</ul>` : ''}</div>`;
+  const cls = `ov-status ${problem ? 'ov-problem' : 'ov-attention'}`;
+  if (!n) return `<div class="${cls}"><strong>${lead}</strong>${missed}</div>`;
+  const open = listShown(s.level);
+  const mixed = s.rows.some((r) => r.level === 'critical') && s.rows.some((r) => r.level !== 'critical');
+  return `<div class="${cls}"><button type="button" class="ov-toggle" data-ov-toggle aria-expanded="${open}" aria-controls="ov-list"><strong>${lead}${count}</strong><span class="ov-chevron" aria-hidden="true"></span></button>${missed}
+    <ul id="ov-list"${open ? '' : ' hidden'}>${s.rows.map((r) => rowHtml(r, mixed)).join('')}</ul></div>`;
 }
 
 /** The status in one sentence, for screen readers. */

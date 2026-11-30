@@ -288,13 +288,12 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
   const chatModelBadge = document.getElementById('ai-chat-active-model-badge');
   if (chatModelBadge) {
     const activeObj = allModels.find((m) => m.id === currentActive || m.active);
-    const rawDev = activeObj?.target_device ? String(activeObj.target_device) : 'NPU Tier 1';
-    const devLabel =
-      rawDev
-        .replace(/\s*\([^)]*\)?/g, '')
-        .split('/')[0]
-        .trim() || 'NPU Tier 1';
-    chatModelBadge.textContent = `🤖 ${currentActive} (${devLabel})`;
+    // the device the server reports (ai_device); none reported: the model alone, no device made up
+    const devLabel = String(activeObj?.target_device || '')
+      .replace(/\s*\([^)]*\)?/g, '')
+      .split('/')[0]
+      .trim();
+    chatModelBadge.textContent = devLabel ? `🤖 ${currentActive} (${devLabel})` : `🤖 ${currentActive}`;
   }
 
   // Update filter pill counts if present - hide the warning pill since all shown models fit

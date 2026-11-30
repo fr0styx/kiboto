@@ -215,8 +215,11 @@ def network_file(want: dict[str, Any]) -> str:
             out.append(f"Gateway={want['ipv6_gateway']}")
         out.append("IPv6AcceptRA=no")
     out += [f"DNS={server}" for server in want["dns"]]
-    if want["mode"] == "dhcp" and want["dns"]:
-        out += ["", "[DHCPv4]", "UseDNS=no"]  # the servers chosen here, not the router's
+    if want["mode"] == "dhcp":
+        # asked by the card's address, as ifupdown did: the router keeps giving the same address
+        out += ["", "[DHCPv4]", "ClientIdentifier=mac"]
+        if want["dns"]:
+            out.append("UseDNS=no")  # the servers chosen here, not the router's
     if v6 == "auto" and want["dns"]:
         out += ["", "[IPv6AcceptRA]", "UseDNS=no"]  # nor the ones the router announces over IPv6
     for route in want.get("routes") or []:  # further networks, each through its own router

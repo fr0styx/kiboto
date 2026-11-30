@@ -243,9 +243,9 @@ For installations that need redundant system disks or air-gapped deployment:
 
 - **Mirrored encrypted boot**: `packaging/image/preseed-mirror-luks.cfg` provides a Debian
   preseed profile for installing onto a mirrored LUKS-encrypted root volume.
-- **Offline USB ISO**: Building the install image with `KIBOTO_OFFLINE_DIR` bundles the Kiboto
-  container image and dependencies directly onto the ISO so installations succeed without
-  internet access.
+- **Internet during install**: the install image still needs a network connection: the first
+  start downloads Debian's packages, the signature checker and Kiboto itself. An installer that
+  works without internet is planned; `KIBOTO_OFFLINE_DIR` only adds a package cache today.
 
 ## Strict Secure Boot TPM sealing (PCR 7)
 

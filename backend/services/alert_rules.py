@@ -166,6 +166,11 @@ def evaluate_system_alerts(unraid_data, ups_data):
             )
 
 
+def _kind(alert_id: str) -> str:
+    """The notification type an alert is sent as, so its own switch in Notifications applies."""
+    return "ups" if alert_id.startswith("ups_") else "system"
+
+
 def _trigger_alert(alert_id, title, message, level, now, text=None):
     """Logs and sends an alert at most every 15 minutes (5 when critical); `text` carries its
     translation keys, so the log and the push read in each reader's language (NUX-3)."""
@@ -179,7 +184,7 @@ def _trigger_alert(alert_id, title, message, level, now, text=None):
         add_event(level, title, message, text)
         send_notification(
             {
-                "type": "system",
+                "type": _kind(alert_id),
                 "title": title,
                 "message": message,
                 "level": level,
@@ -198,7 +203,7 @@ def _resolve_alert(alert_id, resolve_msg=None, text=None):
             add_event("info", "Alert Resolved", resolve_msg, text)
             send_notification(
                 {
-                    "type": "system",
+                    "type": _kind(alert_id),
                     "title": "Alert Resolved",
                     "message": resolve_msg,
                     "level": "info",

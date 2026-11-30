@@ -34,7 +34,7 @@ describe('alert settings are saved at once', () => {
     expect(api.post).toHaveBeenCalledTimes(1);
     const [, cfg] = api.post.mock.calls[0];
     expect(cfg).toMatchObject({ enabled: true, notify_on_smart: true, cooldown_seconds: 2700 });
-    expect(cfg.notify_on_container).toBeUndefined(); // the box no code sends
+    expect(typeof cfg.notify_on_container).toBe('boolean'); // the Apps switch, saved with the rest
     expect(showToast).toHaveBeenCalledWith('Saved.', 'success');
   });
 

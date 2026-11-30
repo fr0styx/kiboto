@@ -103,7 +103,13 @@ def test_the_file_for_a_fixed_address():
 
 def test_the_file_for_an_address_from_the_router():
     want = {"iface": "enp1s0", "mode": "dhcp", "address": "", "prefix": 0, "gateway": ""}
-    assert managed.network_file({**want, "dns": []}).splitlines()[5:] == ["[Network]", "DHCP=yes"]
+    assert managed.network_file({**want, "dns": []}).splitlines()[5:] == [
+        "[Network]",
+        "DHCP=yes",
+        "",
+        "[DHCPv4]",
+        "ClientIdentifier=mac",  # the router keeps the address it gave the card, as under ifupdown
+    ]
     own = managed.network_file({**want, "dns": ["9.9.9.9"]}).splitlines()[5:]
     assert own == [
         "[Network]",
@@ -111,6 +117,7 @@ def test_the_file_for_an_address_from_the_router():
         "DNS=9.9.9.9",
         "",
         "[DHCPv4]",
+        "ClientIdentifier=mac",
         "UseDNS=no",
         "",
         "[IPv6AcceptRA]",

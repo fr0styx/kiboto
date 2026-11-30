@@ -23,7 +23,9 @@ KIBOTO_IMAGE=""
 PREFIX=/opt/kiboto
 DATA=/var/lib/kiboto
 ETC=/etc/kiboto
-HELD="zfs-dkms zfsutils-linux docker.io"
+HELD="zfs-dkms zfsutils-linux"
+# Docker follows Debian's security fixes since 2.1.1 (the host door unholds it on older installs)
+FOLLOWS="docker.io"
 # held by versions before 2.0.7, and again with KIBOTO_SECURITY_UPDATES=0: given back on uninstall
 KERNEL="linux-image-amd64 linux-headers-amd64"
 # what Kiboto drives: disks and SMART, the three kinds of pool, sharing, apps, virtual machines
@@ -391,6 +393,14 @@ wait_up() {
   fi
 }
 
+# The address again after the network moved to networkd: should the router have handed out
+# another one, the address wait_up printed would lead nowhere
+say_where() {
+  now=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
+  [ -n "$now" ] && [ "$now" != "${addr:-}" ] && say "This machine's address changed with the network move: open http://$now:8082"
+  return 0
+}
+
 # A Debian set up with Debian's own installer runs its network with ifupdown. Kiboto changes the
 # network only through systemd-networkd, so the same settings move there, as a trial: a timer of the
 # machine puts ifupdown back after a while unless this script still reaches the router afterwards.
@@ -413,7 +423,9 @@ network_to_networkd() {
   {
     printf '# Written by Kiboto at install: the settings ifupdown had for %s.\n[Match]\nName=%s\n\n[Network]\n' "$iface" "$iface"
     if grep -Eqs "^iface[[:space:]]+$iface[[:space:]]+inet[[:space:]]+dhcp" /etc/network/interfaces /etc/network/interfaces.d/*; then
-      printf 'DHCP=yes\n'
+      # ifupdown's dhclient asked by the card's address; networkd would ask by a machine id, and
+      # the router could hand out a new address: asked by the card's address here too
+      printf 'DHCP=yes\n\n[DHCPv4]\nClientIdentifier=mac\n'
     else
       ip -4 -o addr show dev "$iface" scope global | awk '{print "Address=" $4}' | head -1
       [ -n "$gw" ] && printf 'Gateway=%s\n' "$gw"
@@ -489,7 +501,7 @@ uninstall() {
   systemctl daemon-reload
   rm -rf "$PREFIX" "$ETC/managed"
   # shellcheck disable=SC2086
-  apt-mark unhold $HELD $KERNEL >/dev/null 2>&1 || true
+  apt-mark unhold $HELD $KERNEL $FOLLOWS >/dev/null 2>&1 || true
   if [ "${1:-}" = "--purge" ]; then
     rm -rf "$DATA" "$ETC"
     say "Kiboto and its settings are gone."
@@ -503,7 +515,7 @@ case "${1:-}" in
   --from)
     [ -n "${2:-}" ] || die "say where Kiboto's code is: --from <folder>"
     must_be_this_machine; must_be_fresh; mark_started; stay_on_debian13
-    packages; docker_setup; code "$2"; service "$PREFIX/current"; wait_up; network_to_networkd
+    packages; docker_setup; code "$2"; service "$PREFIX/current"; wait_up; network_to_networkd; say_where
     rm -f "$ETC/install-started" ;;
   --image | "")
     image=${2:-$KIBOTO_IMAGE}
@@ -511,7 +523,7 @@ case "${1:-}" in
     must_be_a_digest "$image"; must_be_this_machine; must_be_fresh; mark_started; stay_on_debian13
     packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
     code_from_image "$image"; must_be_signed "$image" "${3:-}"
-    service "$PREFIX/current"; wait_up; network_to_networkd
+    service "$PREFIX/current"; wait_up; network_to_networkd; say_where
     # Kiboto runs from the files copied out of the image: the image itself (about 1.9 GB) can go
     docker rmi "$image" >/dev/null 2>&1 || true
     rm -f "$ETC/install-started" ;;

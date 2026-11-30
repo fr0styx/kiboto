@@ -24,11 +24,23 @@ Install image: on UEFI machines without boot entries or with read-only firmware 
 
 Kiboto OS: settings in Kiboto's own data folder can no longer act with root's rights through the file server, NFS, cloud drives, off-site backups or replication; the remote access guide puts only the family portal and share links on the internet, never Kiboto's own page.
 
+AI Chips shows the GPU's clock and load on newer Intel graphics (xe driver), and Kib names the device its model really runs on.
+
+Overview: the status heading opens the list of things to look at; no marks and no repeated words in each line.
+
+Turning off UPS notifications also silences "UPS on battery" and "critical battery".
+
+Kiboto OS: Docker gets Debian's security fixes like the rest of the system, and the machine keeps its address when the install moves the network to systemd-networkd.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
 
 Kiboto OS install image and start-up in Kiboto's look: the USB stick's menu is Kiboto's (Debian's own entries under More options), Debian's installer shows Kiboto's banner and colours, the installed machine's start menu says Kiboto OS, a splash with Kib's face shows the first setup's steps, and the console shows Kiboto's mark with the address, pools, updates and SSH, and the first sign-in code while it waits.
+
+Alerts when an app crashes, keeps restarting or fails its health check, and when Docker stops answering (Notifications: An app crashes, keeps restarting or Docker stops answering).
+
+An alert when the disk with Kiboto's data (the system disk on Kiboto OS) is almost full, and when there is room again.
 
 ## v2.1.0 (2026-11-29)
 

@@ -9,6 +9,7 @@ when the server doesn't say, the answer is "not reported".
 from __future__ import annotations
 
 import json
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -86,7 +87,49 @@ def _docker_inspect(name: str) -> Any:
         return None  # no Docker, or no container by that name: not reported
 
 
-def ovms_device(endpoint: str, inspect: Callable[[str], Any] | None = None) -> str | None:
+def _arg(args: list[str], name: str) -> str:
+    for i, a in enumerate(args):
+        if a.startswith(name + "="):
+            return a.split("=", 1)[1]
+        if a == name and i + 1 < len(args) and not args[i + 1].startswith("$"):
+            return args[i + 1]
+    return ""
+
+
+def _graph_device(text: str) -> str | None:
+    """The device in an OVMS graph (`device: "GPU"` in its LLM node), or None."""
+    m = re.search(r'\bdevice:\s*"([A-Za-z0-9.:,_-]{1,40})"', text or "")
+    return m.group(1) if m else None
+
+
+def _graph_text(container: str, path: str) -> str | None:
+    """One small file from the model server's container (Docker's archive API), or None."""
+    import io
+    import tarfile
+
+    from backend import docker_client
+
+    try:
+        status, raw = docker_client.raw_request(
+            "GET",
+            f"/containers/{urllib.parse.quote(container)}/archive?path={urllib.parse.quote(path)}",
+            timeout=3.0,
+        )
+        if status != 200:
+            return None
+        with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
+            member = next((m for m in tar.getmembers() if m.isfile() and m.size <= 256 * 1024), None)
+            handle = tar.extractfile(member) if member else None
+            return handle.read().decode("utf-8", errors="replace") if handle else None
+    except (OSError, ValueError, tarfile.TarError):
+        return None
+
+
+def ovms_device(
+    endpoint: str,
+    inspect: Callable[[str], Any] | None = None,
+    fetch: Callable[[str, str], str | None] | None = None,
+) -> str | None:
     """The device OpenVINO Model Server was started with, from its container; None if unknown."""
     host = urllib.parse.urlsplit(endpoint).hostname or ""
     if not host:
@@ -98,6 +141,11 @@ def ovms_device(endpoint: str, inspect: Callable[[str], Any] | None = None) -> s
     cfg = (info or {}).get("Config") or {}
     args = [str(a) for a in (cfg.get("Entrypoint") or []) + (cfg.get("Cmd") or [])]
     device = _device_in(args, [str(e) for e in cfg.get("Env") or []])
+    if not device:  # a model served from its own folder names its device in graph.pbtxt
+        model_path = _arg(args, "--model_path")
+        if model_path:
+            device = (fetch or _graph_text)(host, model_path.rstrip("/") + "/graph.pbtxt")
+            device = _graph_device(device or "")
     return device.upper() if device else None
 
 

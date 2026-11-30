@@ -349,6 +349,10 @@ def _resolve_drm_sysfs_paths() -> dict[str, list[str]]:
             [
                 os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rps_act_freq_mhz"),
                 os.path.join(HOST_SYS, "class/drm/card*/gt_act_freq_mhz"),
+                # the xe driver: each tile's GTs, the same values under other names
+                os.path.join(HOST_SYS, "class/drm/card*/device/tile*/gt*/freq0/act_freq"),
+                "/sys/class/drm/card*/device/tile*/gt*/freq0/act_freq",
+                "/host/sys/class/drm/card*/device/tile*/gt*/freq0/act_freq",
                 "/sys/class/drm/card*/gt/gt*/rps_act_freq_mhz",
                 "/sys/class/drm/card*/gt_act_freq_mhz",
                 "/host/sys/class/drm/card*/gt/gt*/rps_act_freq_mhz",
@@ -359,6 +363,10 @@ def _resolve_drm_sysfs_paths() -> dict[str, list[str]]:
             [
                 os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rps_max_freq_mhz"),
                 os.path.join(HOST_SYS, "class/drm/card*/gt_max_freq_mhz"),
+                # the xe driver: each tile's GTs, the same values under other names
+                os.path.join(HOST_SYS, "class/drm/card*/device/tile*/gt*/freq0/max_freq"),
+                "/sys/class/drm/card*/device/tile*/gt*/freq0/max_freq",
+                "/host/sys/class/drm/card*/device/tile*/gt*/freq0/max_freq",
                 "/sys/class/drm/card*/gt/gt*/rps_max_freq_mhz",
                 "/sys/class/drm/card*/gt_max_freq_mhz",
                 "/host/sys/class/drm/card*/gt/gt*/rps_max_freq_mhz",
@@ -368,6 +376,10 @@ def _resolve_drm_sysfs_paths() -> dict[str, list[str]]:
         "rc6": _collect(
             [
                 os.path.join(HOST_SYS, "class/drm/card*/gt/gt*/rc6_residency_ms"),
+                # the xe driver: each tile's GTs, the same values under other names
+                os.path.join(HOST_SYS, "class/drm/card*/device/tile*/gt*/gtidle/idle_residency_ms"),
+                "/sys/class/drm/card*/device/tile*/gt*/gtidle/idle_residency_ms",
+                "/host/sys/class/drm/card*/device/tile*/gt*/gtidle/idle_residency_ms",
                 "/sys/class/drm/card*/gt/gt*/rc6_residency_ms",
                 "/host/sys/class/drm/card*/gt/gt*/rc6_residency_ms",
                 os.path.join(HOST_SYS, "class/drm/card*/power/rc6_residency_ms"),

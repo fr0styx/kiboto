@@ -4,7 +4,8 @@ Debian's unattended-upgrades takes the fixes from Debian's security archive ever
 included. Kiboto never restarts the machine for them: the Updates page says when a restart finishes
 one. A new kernel may only start once ZFS is built for it, so the kernel hook
 (packaging/kiboto-kernel-zfs.sh) keeps the machine on the kernel it runs until then. ZFS and Docker
-stay held and move with Kiboto releases (host_set). KIBOTO_SECURITY_UPDATES=0 turns it off.
+stays held and moves with Kiboto releases (host_set); Docker takes the fixes too.
+KIBOTO_SECURITY_UPDATES=0 turns it off.
 
 `keep_current` runs as root at every start of the host door, from the running release's files."""
 
@@ -16,6 +17,9 @@ from typing import Any
 from backend.config import logger
 
 KERNEL = ("linux-image-amd64", "linux-headers-amd64")
+# what follows Debian's security fixes while they are on: the kernel and, since 2.1.1, Docker (its
+# daemon restarts for a fix; the apps with a restart rule come back, and app_watch tells otherwise)
+FOLLOWS = (*KERNEL, "docker.io")
 APT_CONF = "/etc/apt/apt.conf.d/52kiboto-security"
 HOOKS = ("/etc/kernel/postinst.d/zzz-kiboto-zfs", "/etc/kernel/header_postinst.d/zzz-kiboto-zfs")
 GRUB_CONF = "/etc/default/grub.d/90-kiboto.cfg"
@@ -57,6 +61,12 @@ def _write(path: str, text: str, mode: int) -> bool:
     return True
 
 
+def _said(packages: list[str], what: str) -> list[str]:
+    """ "kernel follows Debian", "Docker held": one line for each part that moved."""
+    parts = [("kernel", any(p in KERNEL for p in packages)), ("Docker", "docker.io" in packages)]
+    return [f"{name} {what}" for name, moved in parts if moved]
+
+
 def keep_current(rel: str, run: Run | None = None, root: str = "") -> list[str]:
     """Puts this release's apt settings, kernel hook and GRUB setting in place, and lets the kernel
     follow Debian (or holds it again, when turned off). Returns what changed."""
@@ -88,13 +98,13 @@ def keep_current(rel: str, run: Run | None = None, root: str = "") -> list[str]:
     code, said = run(["apt-mark", "showhold"], timeout=60)
     held = set(said.split()) if code == 0 else set()
     if on():
-        moving = [k for k in KERNEL if k in held]
+        moving = [k for k in FOLLOWS if k in held]
         if moving and run(["apt-mark", "unhold", *moving], timeout=60)[0] == 0:
-            changed.append("kernel follows Debian")
+            changed += _said(moving, "follows Debian")
     elif code == 0:
-        moving = [k for k in KERNEL if k not in held]
+        moving = [k for k in FOLLOWS if k not in held]
         if moving and run(["apt-mark", "hold", *moving], timeout=60)[0] == 0:
-            changed.append("kernel held")
+            changed += _said(moving, "held")
     if changed:
         logger.info("[Security] %s", ", ".join(changed))
     return changed

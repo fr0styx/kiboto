@@ -1,0 +1,101 @@
+"""Tells when an app needs a look, and when Docker stops answering.
+
+The Apps page has shown an app that crashed, is caught restarting or whose health check fails
+(docker_condition.NEEDS_LOOK) since SET-14, but only to someone who opened it; the Apps switch in
+Notifications (notify_on_container) sent nothing. Here each app's condition is compared with the
+last one told: an alert when it starts needing a look, one when it is well again. Docker itself not
+answering twice in a row (about two minutes) is told once too, so an engine that did not come back
+after an update or a crash is not found days later. Nothing here wakes a disk: Docker's own list.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from typing import Any
+
+from backend.config import logger
+
+_TOLD: dict[str, str] = {}  # app name -> the condition last told ("" = well)
+_DOCKER = {"misses": 0, "told": False}
+DOCKER_DOWN, DOCKER_BACK = "docker-down", "docker-back"  # one alert each, however long it lasts
+_WORDS = {
+    "crashed": "stopped by itself",
+    "restarting": "keeps restarting",
+    "unhealthy": "fails its health check",
+    "dead": "could not be stopped or started",
+}
+
+
+def _send(send: Callable[..., Any] | None) -> Callable[..., Any]:
+    if send is not None:
+        return send
+    from backend.services.notifications import send_notification
+
+    return send_notification
+
+
+def look(
+    rows: list[dict[str, Any]] | None = None,
+    state: dict[str, Any] | None = None,
+    send: Callable[..., Any] | None = None,
+) -> list[str]:
+    """One look at Docker's list. Returns the apps an alert went out for."""
+    from backend.services.notifications import alert_text
+
+    if rows is None or state is None:
+        from backend.hardware import docker_stats
+
+        rows = docker_stats.read_docker_containers(force=True) if rows is None else rows
+        state = docker_stats.docker_state() if state is None else state
+    told: list[str] = []
+    if state.get("available") and not state.get("answering"):
+        _DOCKER["misses"] += 1
+        if _DOCKER["misses"] >= 2 and not _DOCKER["told"]:
+            _DOCKER["told"] = True
+            _send(send)(
+                "Docker is not answering",
+                "Apps may be down: Docker did not answer for two minutes. Restarting the machine usually brings it back.",
+                level="critical",
+                event_type="container",
+                dedup_key=DOCKER_DOWN,
+                text=alert_text("docker_down"),
+            )
+            told.append("docker")
+        return told  # the list is an old one: nothing to say about the apps
+    if _DOCKER["told"]:
+        _send(send)(
+            "Docker answers again",
+            "Docker answers again.",
+            level="info",
+            event_type="container",
+            dedup_key=DOCKER_BACK,
+            text=alert_text("docker_back"),
+        )
+    _DOCKER.update(misses=0, told=False)
+    present = set()
+    for row in rows or []:
+        name = str(row.get("name") or "")
+        if not name:
+            continue
+        present.add(name)
+        condition = str(row.get("condition") or "") if row.get("needs_look") else ""
+        was = _TOLD.get(name, "")
+        if condition == was:
+            continue
+        _TOLD[name] = condition
+        if condition:
+            what = _WORDS.get(condition, condition)
+            _send(send)(
+                f"{name} needs a look",
+                f"The app {name} {what}. Its log is on the Apps page.",
+                level="warning",
+                event_type="container",
+                dedup_key=f"app_{name}_{condition}",
+                text=alert_text(f"app_{condition}", name=name),
+            )
+            told.append(name)
+        elif was:
+            logger.info("[Apps] %s is well again", name)
+    for gone in set(_TOLD) - present:
+        del _TOLD[gone]  # removed apps are not told about
+    return told

@@ -59,11 +59,13 @@ def test_it_is_put_in_place_and_the_kernel_follows_debian(machine, monkeypatch):
     for hook in sec.HOOKS:  # also where the headers' own hook runs it
         assert os.stat(machine + hook).st_mode & 0o777 == 0o755
     assert ["update-grub"] in calls.seen
-    assert ["apt-mark", "unhold", "linux-image-amd64", "linux-headers-amd64"] in calls.seen
+    # Docker follows the security fixes too (since 2.1.1)
+    assert ["apt-mark", "unhold", "linux-image-amd64", "linux-headers-amd64", "docker.io"] in calls.seen
+    assert "Docker follows Debian" in changed
     with open(machine + sec.APT_CONF, encoding="utf-8") as f:
         assert 'Unattended-Upgrade "1"' in f.read()
     # the next start finds everything as it should be: nothing is written or run again
-    again = Calls(held="docker.io\nzfs-dkms\n")
+    again = Calls(held="zfs-dkms\n")
     assert sec.keep_current(ROOT, again, root=machine) == [] and again.seen == [["apt-mark", "showhold"]]
 
 

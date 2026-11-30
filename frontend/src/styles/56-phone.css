@@ -204,4 +204,10 @@ body.phone-shell .ai-chat-composer-row #ai-chat-input { flex: 1 0 100%; min-widt
 .ov-word { flex-shrink: 0; font-weight: 700; white-space: nowrap; color: var(--warn); }
 .ov-status .ov-crit .ov-word { color: var(--crit); }
 .ov-text { flex: 1; min-width: 0; }
+/* the heading opens the list of things to look at (a button, not a line of text) */
+.ov-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ov-toggle:focus-visible { outline: 2px solid var(--ok2); outline-offset: 2px; border-radius: 4px; }
+.ov-chevron { flex-shrink: 0; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); transition: transform 0.15s; color: var(--muted); }
+.ov-toggle[aria-expanded="true"] .ov-chevron { transform: rotate(-135deg); }
+.ov-status ul[hidden] { display: none; }
 .ov-status .ov-item .ov-text { color: var(--kb-text-strong, inherit); }

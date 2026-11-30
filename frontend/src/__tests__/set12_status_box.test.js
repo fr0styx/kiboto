@@ -35,7 +35,7 @@ describe('the state of the box', () => {
     expect(html).not.toContain('Everything is fine');
   });
 
-  it('says "Problem" for a critical row and "Needs a look" for a warning, in words', () => {
+  it('says "Problem" in words, without marks, and names the kind of a row only among rows of the other kind', () => {
     const state = statusState({
       summary: {
         items: [
@@ -49,15 +49,16 @@ describe('the state of the box', () => {
     expect(state.level).toBe('problem');
     const html = statusBoxHtml(state);
     expect(html).toContain('ov-problem');
-    expect(html.match(/ov-word/g)).toHaveLength(2);
+    expect(html.match(/ov-word/g)).toHaveLength(1); // the critical row among a warning
     expect(html).toContain('Problem');
-    expect(html).toContain('Needs a look');
+    expect(html).not.toMatch(/aria-hidden="true">[!✕]</);
     expect(html).toContain('data-ov-open="drives"');
     expect(html).not.toContain('data-ov-open="nowhere"'); // a button only where it leads somewhere
     expect(statusSaid(state)).toBe('Problem: 2 things need attention');
     const look = statusState({ summary: { items: [{ level: 'warning', kind: 'x' }] }, rowText });
     expect(look.level).toBe('look');
     expect(statusBoxHtml(look)).toContain('ov-attention');
+    expect(statusBoxHtml(look)).not.toContain('ov-word'); // the heading says it already
     expect(statusSaid(look)).toBe('1 thing needs attention');
   });
 
@@ -94,5 +95,21 @@ describe('the state of the box', () => {
     const state = statusState({ summary: { items: [{ level: 'warning', kind: '<img src=x>' }] }, rowText });
     expect(statusBoxHtml(state)).not.toContain('<img');
     expect(statusBoxHtml(statusState({ error: new Error('<b>x</b>') }))).not.toContain('<b>x</b>');
+  });
+
+  it('opens the list with the heading: closed for things to look at, open for a problem', async () => {
+    const { setListShown, listShown } = await import('../components/management/status-box.js');
+    const look = statusState({ summary: { items: [{ level: 'warning', kind: 'x' }] }, rowText });
+    let html = statusBoxHtml(look);
+    expect(html).toContain('data-ov-toggle');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toMatch(/<ul id="ov-list" hidden>/);
+    expect(listShown('problem')).toBe(true);
+    setListShown(true);
+    html = statusBoxHtml(look);
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toMatch(/<ul id="ov-list">/);
+    setListShown(false);
+    expect(listShown('problem')).toBe(false); // the person closed it: it stays closed
   });
 });

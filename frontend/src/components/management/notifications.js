@@ -127,6 +127,7 @@ export function renderNotificationConfigUI() {
   };
   setChk('notif-toggle-smart', cfg.notify_on_smart);
   setChk('notif-toggle-ups', cfg.notify_on_ups);
+  setChk('notif-toggle-container', cfg.notify_on_container);
   setChk('notif-toggle-temp', cfg.notify_on_temp);
   setChk('notif-toggle-fan', cfg.notify_on_fan);
   setChk('notif-toggle-copy', cfg.notify_on_copy);
@@ -182,6 +183,9 @@ export async function saveNotificationsConfig({ quiet = false } = {}) {
   cfg.enabled = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-master-enabled'))?.checked);
   cfg.notify_on_smart = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-smart'))?.checked);
   cfg.notify_on_ups = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-ups'))?.checked);
+  cfg.notify_on_container = !!(
+    /** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-container'))?.checked
+  );
   cfg.notify_on_temp = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-temp'))?.checked);
   cfg.notify_on_fan = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-fan'))?.checked);
   cfg.notify_on_copy = !!(/** @type {HTMLInputElement} */ (document.getElementById('notif-toggle-copy'))?.checked);

@@ -350,6 +350,33 @@ def _maybe_refresh_console(now: float) -> None:
         logger.debug("[Scheduler] the console's banner was not refreshed", exc_info=True)
 
 
+def _watch_apps() -> None:
+    """Apps that crashed, keep restarting or fail their health check, and Docker not answering."""
+    try:
+        from backend.services import app_watch
+
+        app_watch.look()
+    except (OSError, ValueError, RuntimeError, KeyError):
+        logger.debug("[Scheduler] app watch failed", exc_info=True)
+
+
+DATA_SPACE_EVERY_SECS = 600
+_DATA_SPACE = {"at": 0.0}
+
+
+def _maybe_watch_data_space(now: float) -> None:
+    """The disk with Kiboto's data, every ten minutes (data_health.watch_data_dir_space)."""
+    if now - _DATA_SPACE["at"] < DATA_SPACE_EVERY_SECS:
+        return
+    _DATA_SPACE["at"] = now
+    try:
+        from backend.services import data_health
+
+        data_health.watch_data_dir_space()
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] data disk space check failed", exc_info=True)
+
+
 def _maybe_run_weakness_feed(now: float) -> None:
     try:
         from backend.services import weakness_feed
@@ -358,6 +385,13 @@ def _maybe_run_weakness_feed(now: float) -> None:
             on_its_own("weakness feed", _run_weakness_feed, now)
     except (OSError, ValueError, RuntimeError):
         logger.debug("[Scheduler] weakness feed due check failed", exc_info=True)
+
+
+def _run_watchers(now: float) -> None:
+    """The looks that only tell: the weakness feed, the data disk's room, apps that need a look."""
+    _maybe_run_weakness_feed(now)
+    _maybe_watch_data_space(now)
+    _watch_apps()
 
 
 def _run_scheduled_tasks():
@@ -396,7 +430,7 @@ def _run_scheduled_tasks():
         _run_user_scripts(now)
         _run_tiering(now)
         _run_ha(now)
-        _maybe_run_weakness_feed(now)
+        _run_watchers(now)
         _maybe_refresh_console(now)
         cfg = get_smart_schedule()
 

@@ -22,6 +22,8 @@ def test_a_stuck_embedder_costs_one_deadline_then_is_skipped(monkeypatch):
         return None
 
     monkeypatch.setattr(rag_embeddings, "compute_neural_embedding_via_ollama", stuck)
+    # a pack another test left warming up is not stuck, and trips no breaker: not one here
+    monkeypatch.setattr(rag_embeddings, "_pack_warming", lambda: False)
     rag_embeddings._QUERY_VEC_CACHE.clear()
     model, _vec = rag_embeddings.compute_multimodal_query_embedding("where is the lease", model="embeddinggemma")
     assert model == "kiboto_lexical_384d" and 1 <= len(calls) <= 2

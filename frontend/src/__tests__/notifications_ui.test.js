@@ -24,7 +24,7 @@ describe('Notifications & Multi-Channel Alerting UI Integration', () => {
     expect(html).toContain('id="notif-master-status-badge"');
     expect(html).toContain('id="btn-send-test-alert"');
     expect(html).not.toContain('id="btn-save-notifications"'); // the fields save themselves (SET-14)
-    expect(html).not.toContain('id="notif-toggle-container"'); // no code sends that kind of alert
+    expect(html).toContain('id="notif-toggle-container"'); // app alerts (services/app_watch.py)
 
     // All 6 channels
     expect(html).toContain('data-channel="discord"');

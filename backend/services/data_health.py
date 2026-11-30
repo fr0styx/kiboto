@@ -380,6 +380,54 @@ def check_data_dir_space(
     return {"status": status, "free_bytes": free_b, "total_bytes": total_b}
 
 
+_SPACE = {"state": "ok"}  # what the last look said, so each change is told once
+
+
+def watch_data_dir_space(data_dir: str | None = None, send: Any = None) -> str:
+    """Looks at the disk that holds Kiboto's data folder and tells the change: low (under 5% or
+    500 MB free), critical (under 100 MB) and back to ok. Returns the state."""
+    from backend.config import DATA_DIR
+
+    folder = data_dir or DATA_DIR
+    try:
+        total = shutil.disk_usage(folder).total
+    except OSError:
+        return _SPACE["state"]
+    res = check_data_dir_space(folder, warn_bytes=max(DATA_DIR_WARN_BYTES, total // 20))
+    state = res["status"]
+    if state == "unknown" or state == _SPACE["state"]:
+        return state
+    was, _SPACE["state"] = _SPACE["state"], state
+    if send is None:
+        from backend.services.notifications import send_notification as send
+    from backend.services.notifications import alert_text
+
+    free_gb = f"{res['free_bytes'] / 1e9:.1f}"
+    if state == "ok":
+        if was in ("low", "critical"):
+            text = alert_text("data_disk_ok", free=free_gb)
+            send(
+                "Room again on Kiboto's disk",
+                f"{free_gb} GB free again.",
+                level="info",
+                event_type="storage",
+                dedup_key="data_disk_space_ok",
+                text=text,
+            )
+        return state
+    level = "critical" if state == "critical" else "warning"
+    text = alert_text("data_disk_low", free=free_gb)
+    send(
+        "Kiboto's disk is almost full",
+        f"Only {free_gb} GB free on the disk with Kiboto's data. Remove old app images or copies, or move data.",
+        level=level,
+        event_type="storage",
+        dedup_key=f"data_disk_space_{state}",
+        text=text,
+    )
+    return state
+
+
 def checkpoint_all_dbs(data_dir: str) -> list[str]:
     """Runs non-truncating PRAGMA wal_checkpoint(PASSIVE) on SQLite/SQLCipher DBs with active WAL files."""
     import sqlite3

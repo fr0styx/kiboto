@@ -14,7 +14,7 @@ import { announceChange } from '../../a11y.js';
 import { currentUser } from '../../route-access.js';
 import { ADVANCED_OFF, leavePage, mark, tidyHeadings } from '../../hide-marks.js';
 import { showToast } from '../../toast.js';
-import { statusBoxHtml, statusSaid, statusState } from './status-box.js';
+import { setListShown, statusBoxHtml, statusSaid, statusState } from './status-box.js';
 
 export { ADVANCED_SECTIONS, advancedOn };
 
@@ -229,6 +229,15 @@ export async function renderStatusSummary(root = document) {
       }
       if (/** @type {Element} */ (e.target).closest('[data-ov-retry]')) {
         renderStatusSummary(root);
+        return;
+      }
+      const toggle = /** @type {HTMLElement | null} */ (/** @type {Element} */ (e.target).closest('[data-ov-toggle]'));
+      if (toggle) {
+        const open = toggle.getAttribute('aria-expanded') !== 'true';
+        setListShown(open);
+        toggle.setAttribute('aria-expanded', String(open));
+        const list = box.querySelector('#ov-list');
+        if (list) /** @type {HTMLElement} */ (list).hidden = !open;
         return;
       }
       const btn = /** @type {HTMLElement} */ (e.target).closest('[data-ov-open]');

@@ -482,6 +482,14 @@
           "note": "On Kiboto OS a UPS on a USB cable or behind a NUT server is found by itself. Tried on a virtual machine with a pretend UPS: on battery it warns, at low battery it stops the apps and shuts the machine down, and the apps start again at the next start. Not yet tried with a real UPS on Kiboto OS."
         },
         {
+          "id": "app_disk_alerts",
+          "name": "Alerts when an app needs a look or Kiboto's disk fills",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "An alert when an app crashes, keeps restarting or fails its health check, and when Docker stops answering; and when the disk with Kiboto's data is almost full. Each is told once, and again when it is well; the Apps switch in Notifications turns the app alerts off."
+        },
+        {
           "id": "server_ssh",
           "name": "Server name, time zone and the SSH switch",
           "beside": "host",
