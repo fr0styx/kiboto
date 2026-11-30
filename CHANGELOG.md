@@ -42,6 +42,8 @@ Kiboto OS: rolling a share back to a snapshot, making a share snapshot-ready, ch
 
 Network: the port list's column for TCP or UDP is called Type in English.
 
+Hardware: a section opened straight from a link stays open on a machine without that hardware; only its tab is left out.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.

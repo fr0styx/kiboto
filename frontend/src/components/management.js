@@ -197,6 +197,7 @@ export const SUBPANE_MAP = {
   'hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' },
   'mgmt-sec-hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' },
   'mgmt-pane-hardware': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' },
+  'mgmt-pane-hardware-overview': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-hardware-overview' },
   'mgmt-sec-services': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' }, // Backward compat
   'mgmt-sec-unraid': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' },
   'mgmt-pane-unraid': { section: 'mgmt-sec-hardware', pane: 'mgmt-pane-unraid' },
@@ -622,15 +623,12 @@ export function prepareHardwarePage() {
   if (state.lastStats || state.latestStats) updateManagementTelemetry(state.lastStats || state.latestStats);
 }
 
-/** The Hardware page's tabs for the hardware this machine has; an open tab that goes away gives way
- *  to the Overview. */
+/** The Hardware page's tabs for the hardware this machine has. A section opened straight from a link
+ *  stays open: its tab is only not offered in the bar. */
 export function showHardwareTabs(has, doc = document) {
   for (const [id, on] of Object.entries(has)) {
     const tab = /** @type {HTMLElement | null} */ (doc.getElementById(`mgmt-tab-hw-${id}`));
-    if (!tab) continue;
-    tab.hidden = !on;
-    if (!on && tab.classList.contains('active'))
-      /** @type {HTMLElement | null} */ (doc.getElementById('mgmt-tab-hw-overview'))?.click();
+    if (tab) tab.hidden = !on;
   }
 }
 

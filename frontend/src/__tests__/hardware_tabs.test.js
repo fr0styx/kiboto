@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { showHardwareTabs } from '../components/management.js';
+import { showHardwareTabs, SUBPANE_MAP } from '../components/management.js';
 import { hardwareFacts, hardwarePresent, renderHardwareOverview } from '../components/hw-overview.js';
 
 const HTML = fs.readFileSync(path.resolve(__dirname, '../windows/management-window.html'), 'utf8');
@@ -18,7 +18,7 @@ describe('Hardware: Overview first, then a tab for each kind of hardware found',
     expect(part).toContain('id="general-front-panel"'); // the front panel switches are on the Overview
   });
 
-  it('shows the tabs of what was found, and leaves an open tab that goes away for the Overview', () => {
+  it('shows the tabs of what was found; a section opened from a link stays open', () => {
     document.body.innerHTML = `
       <button id="mgmt-tab-hw-overview"></button>
       <button id="mgmt-tab-hw-fans" hidden></button>
@@ -32,8 +32,9 @@ describe('Hardware: Overview first, then a tab for each kind of hardware found',
     expect(document.getElementById('mgmt-tab-hw-led').hidden).toBe(true);
     expect(document.getElementById('mgmt-tab-hw-lcd').hidden).toBe(false);
     expect(document.getElementById('mgmt-tab-hw-copy').hidden).toBe(true);
-    expect(back).toBe(1);
+    expect(back).toBe(0); // the open section is not taken away
     showHardwareTabs({ nothing: true }); // an unknown kind is ignored
+    expect(SUBPANE_MAP['mgmt-pane-hardware-overview'].pane).toBe('mgmt-pane-hardware-overview'); // a link to it opens it
   });
 });
 
