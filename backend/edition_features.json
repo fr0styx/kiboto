@@ -86,6 +86,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "health_signal": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "host_acpi_wakeup": {
    "beside": "view",
    "linux": "view",
@@ -344,6 +349,11 @@
   "smb_sessions": {
    "beside": "host",
    "linux": "partly",
+   "os": "yes"
+  },
+  "support_bundle": {
+   "beside": "yes",
+   "linux": "yes",
    "os": "yes"
   },
   "system_updates": {

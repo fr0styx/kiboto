@@ -90,6 +90,8 @@ Settings: every page in the current design. Inline colours, glows, capitals and 
 
 Dialogs and hardware cards in the current design: the app install dialog, the virtual machine window and dialogs, the container and stack dialogs and the fan, light bar and screen cards draw their states from the stylesheet, and their badges say Ready, Done or Waiting for the drives instead of capitals.
 
+About & Updates: the Kiboto card comes first with its technical details open; the diagnostics file also holds the app's own health, the last update, settings without secrets, backup jobs, the security check and whether update and app servers answer, with a README; the anonymous weekly report can now be turned on (off by default) and goes to kiboto.net.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

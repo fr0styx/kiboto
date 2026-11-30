@@ -23,9 +23,10 @@ from backend import __version__
 
 logger = logging.getLogger("Kiboto")
 
-# The project's receiver (tools/health-signal-worker). Empty until it is deployed; an install
-# can point elsewhere with HEALTH_SIGNAL_URL. With no address the switch stays unavailable.
-DEFAULT_ENDPOINT = ""
+# The project's receiver (tools/health-signal-receiver, behind kiboto.net). An install can point
+# elsewhere with HEALTH_SIGNAL_URL; with no address at all the switch stays unavailable. Nothing
+# is sent until the owner turns the report on.
+DEFAULT_ENDPOINT = "https://kiboto.net/v1/report"
 SCHEMA = 1
 SEND_EVERY_SECS = 7 * 86400
 CHECK_EVERY_SECS = 3600.0

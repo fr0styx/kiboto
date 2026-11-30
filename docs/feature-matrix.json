@@ -569,6 +569,22 @@
           "note": "Shows kernel version, BIOS/UEFI firmware metadata, and filtered dmesg hardware errors (storage/NVMe/ZFS, memory/MCE, network, USB, thermal) through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
         },
         {
+          "id": "support_bundle",
+          "name": "Diagnostics file for support",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "One zip with the system, hardware, drives (read without waking them), apps, VMs, network, logs, the app's own health (memory, databases, last update, settings without secrets), backup jobs, the security check and whether update and app servers answer, plus a README. Passwords, keys and tokens are removed."
+        },
+        {
+          "id": "health_signal",
+          "name": "Anonymous weekly report (opt-in)",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Off by default. When turned on, once a week: version, platform, processor type, a drive range and features in use, under a random id that is forgotten when it is turned off. Kiboto's receiver keeps no addresses; totals are public at kiboto.net/v1/stats."
+        },
+        {
           "id": "hardware_inventory",
           "name": "PCIe and USB hardware inventory (drivers & IOMMU groups)",
           "beside": "yes",

@@ -2,7 +2,7 @@
 
 An opt-in, once-a-week report that tells the project which versions, platforms and features
 are in use, so fixes and testing go where people are. **It is off by default.** Turn it on in
-Mission Control, under Software Updates: **Help improve Kiboto**. The card shows the exact
+Settings, under About & Updates: **Help improve Kiboto**. The card shows the exact
 report before you do.
 
 ## What is sent
@@ -40,25 +40,19 @@ file names or paths, disk models or serial numbers, logs, settings.
 The receiver keeps one row per install per week, refuses any other field, deletes rows after
 26 weeks, and publishes only totals for the last complete week at `/v1/stats`.
 
-## The receiver (for maintainers)
+## Where the reports go
 
-`tools/health-signal-worker/` is a Cloudflare Worker with a D1 database. Cloudflare's free
-plan covers it (100,000 requests and 100,000 database row writes a day; one report per
-install per week). Deploying it needs a Cloudflare account:
+To `https://kiboto.net/v1/report`, the project's own receiver
+([tools/health-signal-receiver](../tools/health-signal-receiver/README.md)): a small program on
+the server that hosts the website, behind its reverse proxy. It stores what is listed above and
+nothing about the sender: no IP address, header or request log.
 
-```bash
-cd tools/health-signal-worker
-npx wrangler login
-npx wrangler d1 create kiboto-health          # copy the database_id into wrangler.toml
-npx wrangler d1 execute kiboto-health --remote --file schema.sql
-npx wrangler deploy                            # prints the https://kiboto-health.<you>.workers.dev address
-```
+- **For everyone:** `https://kiboto.net/v1/stats` gives the totals for the last complete week.
+- **For the maintainers:** a dashboard with installs per week (and how many were new) over 26
+  weeks and what they run. It answers only on the maintainers' home network, never through the
+  website, so it needs no password and cannot be found from the internet.
 
-A receiver whose database was made before the `edition` field needs the column once:
-`npx wrangler d1 execute <your database> --remote --command "ALTER TABLE reports ADD COLUMN edition TEXT NOT NULL DEFAULT 'unknown'"`.
+An install can send its report to its own receiver instead with `HEALTH_SIGNAL_URL`.
 
-Then set `DEFAULT_ENDPOINT` in `backend/services/health_signal.py` to
-`https://kiboto-health.<you>.workers.dev/v1/report` and release. Until then the switch says
-it is not available. An install can also point at its own receiver with `HEALTH_SIGNAL_URL`.
-
-Worker logs are off in `wrangler.toml`, so request metadata is not kept either.
+`tools/health-signal-worker/` is the same receiver as a Cloudflare Worker with a D1 database, for
+anyone who would rather run it there; Kiboto does not use it.

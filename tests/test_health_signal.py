@@ -13,9 +13,20 @@ from backend.services import health_signal as hs
 def _fresh(monkeypatch):
     monkeypatch.setattr(hs, "_next_check", 0.0)
     monkeypatch.setattr(_config, "SETTINGS", dataclasses.replace(_config.SETTINGS, health_signal_url=""))
+    monkeypatch.setattr(hs, "DEFAULT_ENDPOINT", "")  # these tests start from a build with no receiver
 
 
-def test_it_is_off_and_unavailable_by_default():
+def test_the_project_receiver_is_kibotos_own_and_the_report_stays_off_until_asked(monkeypatch):
+    monkeypatch.undo()
+    assert hs.DEFAULT_ENDPOINT == "https://kiboto.net/v1/report"
+    monkeypatch.setattr(hs, "_next_check", 0.0)
+    monkeypatch.setattr(_config, "SETTINGS", dataclasses.replace(_config.SETTINGS, health_signal_url=""))
+    st = hs.status()
+    assert st["available"] is True and st["enabled"] is False
+    assert hs.maybe_send() is False  # off: nothing is sent
+
+
+def test_it_is_off_and_unavailable_without_a_receiver():
     st = hs.status()
     assert st["enabled"] is False and st["available"] is False
     assert hs.maybe_send() is False

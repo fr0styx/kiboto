@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiboto installs</title>
+<style>
+  :root {
+    --bg: #0b1416; --surface: #122023; --line: rgba(160, 200, 196, 0.14); --text: #e6efef;
+    --soft: #a9bcbe; --muted: #7f9496; --brand: #33cdb8; --brand-dim: rgba(51, 205, 184, 0.35);
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f4f7f7; --surface: #ffffff; --line: rgba(20, 60, 60, 0.12); --text: #13262a;
+      --soft: #3e5558; --muted: #5d7275; --brand: #0f8f7f; --brand-dim: rgba(15, 143, 127, 0.3); }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  .sub { color: var(--muted); margin: 0 0 20px; font-size: 13px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .tile .n { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tile .l { color: var(--soft); font-size: 13px; }
+  .chart { display: flex; align-items: flex-end; gap: 4px; height: 160px; padding-top: 8px; }
+  .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; min-width: 0; height: 100%; }
+  .bar { background: var(--brand); border-radius: 3px 3px 0 0; min-height: 1px; position: relative; }
+  .bar .new { position: absolute; left: 0; right: 0; bottom: 0; background: var(--brand-dim); border-radius: 0; }
+  .wk { color: var(--muted); font-size: 11px; text-align: center; margin-top: 4px; white-space: nowrap; overflow: hidden; }
+  .legend { color: var(--muted); font-size: 12px; margin-top: 8px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; margin: 0 4px 0 10px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-top: 16px; }
+  .row { display: grid; grid-template-columns: minmax(80px, 38%) 1fr 48px; gap: 8px; align-items: center; margin: 6px 0; font-size: 13px; }
+  .row .k { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--soft); }
+  .row .track { background: var(--line); border-radius: 4px; height: 8px; overflow: hidden; }
+  .row .fill { background: var(--brand); height: 100%; }
+  .row .v { text-align: right; font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); font-size: 13px; }
+  .err { color: #e07a7a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kiboto installs</h1>
+  <p class="sub" id="sub">Anonymous weekly reports from installs that turned them on. Loading…</p>
+  <section class="tiles" id="tiles"></section>
+  <section class="card">
+    <h2>Installs per week</h2>
+    <div class="chart" id="chart"></div>
+    <div class="legend"><i style="background: var(--brand)"></i>reporting that week<i style="background: var(--brand-dim)"></i>of which new</div>
+  </section>
+  <section class="grid" id="breakdowns"></section>
+</main>
+<script>
+  const NAMES = { version: 'Version', platform: 'Platform', edition: 'Edition', arch: 'Processor', variant: 'Image', drives: 'Drives', features: 'Features in use' };
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+
+  function tile(n, label) {
+    const c = el('div', 'card tile');
+    c.append(el('div', 'n', String(n)), el('div', 'l', label));
+    return c;
+  }
+
+  function breakdown(title, counts, total) {
+    const c = el('div', 'card');
+    c.append(el('h2', '', title));
+    const entries = Object.entries(counts || {});
+    if (!entries.length) { c.append(el('div', 'empty', 'Nothing reported yet.')); return c; }
+    for (const [k, v] of entries.slice(0, 12)) {
+      const r = el('div', 'row');
+      const track = el('div', 'track');
+      const fill = el('div', 'fill');
+      fill.style.width = `${total ? Math.round((v / total) * 100) : 0}%`;
+      track.append(fill);
+      r.append(el('div', 'k', k), track, el('div', 'v', String(v)));
+      r.title = `${k}: ${v} of ${total}`;
+      c.append(r);
+    }
+    return c;
+  }
+
+  fetch('api/summary').then((r) => r.json()).then((s) => {
+    const shown = s.last_complete_week.installs ? s.last_complete_week : s.this_week;
+    document.getElementById('sub').textContent =
+      `Anonymous weekly reports from installs that turned them on. Breakdowns for ${shown.week}` +
+      (shown === s.this_week ? ' (this week so far)' : ' (the last complete week)') + `. Updated ${s.generated}.`;
+    const newThisWeek = s.weeks.at(-1)?.new || 0;
+    document.getElementById('tiles').append(
+      tile(s.this_week.installs, 'reporting this week'),
+      tile(s.last_complete_week.installs, `reported in ${s.last_complete_week.week}`),
+      tile(newThisWeek, 'new this week'),
+      tile(s.installs_ever, 'installs seen in 26 weeks'),
+    );
+    const max = Math.max(1, ...s.weeks.map((w) => w.installs));
+    const chart = document.getElementById('chart');
+    for (const w of s.weeks) {
+      const col = el('div', 'col');
+      const bar = el('div', 'bar');
+      bar.style.height = `${(w.installs / max) * 100}%`;
+      bar.title = `${w.week}: ${w.installs} reporting, ${w.new} new`;
+      const fresh = el('div', 'new');
+      fresh.style.height = w.installs ? `${(w.new / w.installs) * 100}%` : '0';
+      bar.append(fresh);
+      col.append(bar, el('div', 'wk', w.week.slice(5)));
+      chart.append(col);
+    }
+    const grid = document.getElementById('breakdowns');
+    for (const key of ['version', 'platform', 'edition', 'arch', 'variant', 'drives', 'features']) {
+      grid.append(breakdown(NAMES[key], shown[key], shown.installs));
+    }
+  }).catch((e) => {
+    const sub = document.getElementById('sub');
+    sub.textContent = `The summary could not be loaded: ${e.message}`;
+    sub.classList.add('err');
+  });
+</script>
+</body>
+</html>

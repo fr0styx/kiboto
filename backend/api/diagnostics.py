@@ -345,6 +345,9 @@ def _build_bundle_sync(payload_dict: dict[str, Any] | None = None) -> bytes:
         zf.writestr("system_events.json", json.dumps(sanitize_dict(events), indent=2))
         zf.writestr("ignored_errors.json", json.dumps(sanitize_dict(ignored_snapshot(top=100)), indent=2))
         zf.writestr("recent_logs.log", sanitize_string(recent_logs_text))
+        from backend.services import diag_more  # the app itself, jobs and checks, the way out
+
+        diag_more.write_into(zf)
         # the log file and its rotated copies: what happened before the last restart (REL-28)
         from backend.logging_config import log_files
 

@@ -3075,93 +3075,11 @@
           </div>
 
           <div class="mgmt-detail-body">
-            <!-- Software update, first on General (SET-23, Settings 3) -->
-            <div class="drawer-card ab-box-2">
-              <div class="ab-row-4">
-                <div>
-                  <span class="card-head-title ab-fs14-bold-strong" data-i18n="updates.title">Updates</span>
-                  <label class="update-daily" for="update-daily-toggle"><input type="checkbox" id="update-daily-toggle" checked> <span data-i18n="updates.daily">Check for updates every day</span></label>
-                  <span class="ab-xs-muted" data-i18n="updates.subtitle">Once a day Kiboto looks for a newer version on the channel you choose: Stable, Beta (new releases in their test week) or Edge (every change, for testers).</span>
-                </div>
-                <div class="ab-row-5">
-                  <!-- Release Channel Chooser -->
-                  <div class="ab-row-xs-box" id="update-channel-chooser">
-                    <button id="btn-channel-stable" type="button" class="btn-channel-toggle active" title="Official SemVer releases (Recommended for production)" data-i18n-title="ui.official_semver_releases_recommended_for" style="padding: 5px 12px; font-weight: 600; cursor: pointer; white-space: nowrap;">
-                      <span aria-hidden="true">🌟</span> <span data-i18n="updates.channel_stable">Stable</span>
-                    </button>
-                    <button id="btn-channel-beta" type="button" class="btn-channel-toggle ab-semi-muted-box" title="New releases during their 7-day test period, before they reach Stable" data-i18n-title="ui.new_releases_during_their_7">
-                      <span aria-hidden="true">🧪</span> <span data-i18n="updates.channel_beta">Beta</span>
-                    </button>
-                    <button id="btn-channel-edge" type="button" class="btn-channel-toggle ab-semi-muted-box" title="Rolling release channel tracking the latest commits on main" data-i18n-title="ui.rolling_release_channel_tracking_the">
-                      <span aria-hidden="true">⚡</span> <span data-i18n="updates.channel_edge">Edge</span>
-                    </button>
-                  </div>
-                  <button id="btn-check-updates" class="btn-pill-toggle ab-size">
-                    <span id="btn-check-updates-icon" aria-hidden="true">🔄</span> <span id="btn-check-updates-text" data-i18n="updates.check_btn">Check now</span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Kernel, ZFS and Docker of a machine set up for Kiboto: drawn by host-set-card.js -->
-              <div id="host-set-card" class="kb-card kb-card--divided" data-admin-only hidden></div>
-              <div id="update-last-result" class="update-last-result kb-note--crit kb-box" role="status" hidden style="margin-bottom: 10px; padding: 10px 12px; font-size: var(--kb-fs-xs);"></div>
-              <div class="ab-box-3" id="update-status-box">
-                <div class="ab-row-6">
-                  <div class="ab-fs20" id="update-status-icon">⏳</div>
-                  <div class="ab-grow">
-                    <div class="ab-xs-bold-strong" id="update-status-title" data-sample>Update check pending</div>
-                    <div class="ab-xs-muted-2" id="update-status-desc" data-sample>Click "Check for Updates" to verify against the official GitHub releases.</div>
-                  </div>
-                  <div class="ab-xs-muted-3" id="update-last-checked"></div>
-                </div>
-
-                <!-- Available Update Details Box -->
-                <div class="ab-box-4" id="update-details-box" style="display: none;">
-                  <div class="ab-row-7">
-                    <strong id="update-release-title" data-sample style="font-size: var(--kb-fs-xs); color: var(--kb-text-warn);">New Release Available</strong>
-                    <a id="update-release-link" href="https://github.com/fr0styx/kiboto/releases" target="_blank" rel="noopener noreferrer" style="font-size: var(--kb-fs-xs); text-decoration: none;"><span data-i18n="upd.view_github">View on GitHub</span> <span aria-hidden="true">↗</span></a>
-                  </div>
-                  <div class="kb-muted kb-box" id="update-release-notes" style="font-size: var(--kb-fs-xs); max-height: 160px; overflow-y: auto; padding: 10px; line-height: 1.45; white-space: pre-wrap;"></div>
-
-                  <!-- In-App Upgrade Action Bar -->
-                  <div class="kb-box" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:12px; padding:12px 14px;">
-                    <div>
-                      <div class="ab-xs-bold-strong" data-i18n="updates.in_app_title">Direct In-App Upgrade</div>
-                      <div class="ab-xs-muted-4" data-i18n="updates.in_app_desc">Download the latest latest version and restart Kiboto automatically.</div>
-                    </div>
-                    <button id="btn-apply-system-update" type="button" class="btn-pill-toggle is-primary">
-                      <span id="btn-apply-update-icon">⚡</span>
-                      <span id="btn-apply-update-text" data-i18n="updates.btn_install_now">Install Update Now</span>
-                    </button>
-                    <button id="btn-revert-system-update" type="button" class="btn-pill-toggle ab-strong-box" style="display: none;">
-                      <span aria-hidden="true">↩</span>
-                      <span id="btn-revert-update-text" data-sample>Revert to previous version</span>
-                    </button>
-                  </div>
-
-                  <!-- In-App Update Progress Banner -->
-                  <div class="kb-box" id="update-progress-overlay" style="display: none; margin-top: 12px; padding: 14px 16px; text-align: center;">
-                    <div style="font-size: 22px; animation: spin 1.5s linear infinite; display: inline-block;">🔄</div>
-                    <div class="ab-xs-bold-strong-2" id="update-progress-title" data-i18n="updates.installing">Downloading & Applying Update...</div>
-                    <div class="ab-xs-muted-2" id="update-progress-desc" data-sample>Downloading the new version and restarting Kiboto.</div>
-                    <div class="ab-box-5">
-                      <div id="update-progress-bar" style="width:60%; height:100%; background:linear-gradient(90deg, #33cdb8, #33cdb8); animation:pulse 1.2s infinite ease-in-out;"></div>
-                    </div>
-                  </div>
-
-                  <div class="kb-box" style="margin-top: 10px; padding: 8px 12px; font-size: var(--kb-fs-xs);">
-                    💡 <strong data-i18n="mw.alternative_host_update">Alternative Host Update:</strong> <span data-i18n="mw.unraid_force_update_a">In Unraid's Docker tab, click the container →</span> <em data-i18n="mw.force_update">Force Update</em><span data-i18n="mw.or_run">, or run:</span>
-                    <code class="ab-accent-box">docker compose pull && docker compose up -d</code>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <!-- This server (SET-23: after Software update; technical details folded) -->
+            <!-- This server first, its technical details open and foldable (owner, 30 Nov) -->
             <div class="drawer-card ab-box">
               <div class="ab-row">
                 <div class="ab-row-2">
-                  <div class="kb-box" style="width:44px; height:44px; display:flex; align-items:center; justify-content:center; font-size:22px;">
+                  <div class="kb-box ab-logo">
                     ⚡
                   </div>
                   <div>
@@ -3169,13 +3087,13 @@
                   </div>
                 </div>
                 <div class="ab-row-3">
-                  <span id="about-version-badge" class="badge-pill" data-sample style="font-weight: 700; font-size: var(--kb-fs-xs); padding: 4px 10px;">
+                  <span id="about-version-badge" class="badge-pill ab-badge" data-sample>
                     —
                   </span>
                 </div>
               </div>
 
-              <details class="ab-tech">
+              <details class="ab-tech" open>
                 <summary data-i18n="general.tech_details">Technical details</summary>
                 <div class="ab-grid-box">
                   <div>
@@ -3234,6 +3152,88 @@
               </details>
             </div>
 
+            <!-- Software update, after This server -->
+            <div class="drawer-card ab-box-2">
+              <div class="ab-row-4">
+                <div>
+                  <span class="card-head-title ab-fs14-bold-strong" data-i18n="updates.title">Updates</span>
+                  <label class="update-daily" for="update-daily-toggle"><input type="checkbox" id="update-daily-toggle" checked> <span data-i18n="updates.daily">Check for updates every day</span></label>
+                  <span class="ab-xs-muted" data-i18n="updates.subtitle">Once a day Kiboto looks for a newer version on the channel you choose: Stable, Beta (new releases in their test week) or Edge (every change, for testers).</span>
+                </div>
+                <div class="ab-row-5">
+                  <!-- Release Channel Chooser -->
+                  <div class="ab-row-xs-box" id="update-channel-chooser">
+                    <button id="btn-channel-stable" type="button" class="btn-channel-toggle active ab-chan" title="Official SemVer releases (Recommended for production)" data-i18n-title="ui.official_semver_releases_recommended_for">
+                      <span aria-hidden="true">🌟</span> <span data-i18n="updates.channel_stable">Stable</span>
+                    </button>
+                    <button id="btn-channel-beta" type="button" class="btn-channel-toggle ab-semi-muted-box" title="New releases during their 7-day test period, before they reach Stable" data-i18n-title="ui.new_releases_during_their_7">
+                      <span aria-hidden="true">🧪</span> <span data-i18n="updates.channel_beta">Beta</span>
+                    </button>
+                    <button id="btn-channel-edge" type="button" class="btn-channel-toggle ab-semi-muted-box" title="Rolling release channel tracking the latest commits on main" data-i18n-title="ui.rolling_release_channel_tracking_the">
+                      <span aria-hidden="true">⚡</span> <span data-i18n="updates.channel_edge">Edge</span>
+                    </button>
+                  </div>
+                  <button id="btn-check-updates" class="btn-pill-toggle ab-size">
+                    <span id="btn-check-updates-icon" aria-hidden="true">🔄</span> <span id="btn-check-updates-text" data-i18n="updates.check_btn">Check now</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Kernel, ZFS and Docker of a machine set up for Kiboto: drawn by host-set-card.js -->
+              <div id="host-set-card" class="kb-card kb-card--divided" data-admin-only hidden></div>
+              <div id="update-last-result" class="update-last-result kb-note--crit kb-box" role="status" hidden style="margin-bottom: 10px; padding: 10px 12px; font-size: var(--kb-fs-xs);"></div>
+              <div class="ab-box-3" id="update-status-box">
+                <div class="ab-row-6">
+                  <div class="ab-fs20" id="update-status-icon">⏳</div>
+                  <div class="ab-grow">
+                    <div class="ab-xs-bold-strong" id="update-status-title" data-sample>Update check pending</div>
+                    <div class="ab-xs-muted-2" id="update-status-desc" data-sample>Click "Check for Updates" to verify against the official GitHub releases.</div>
+                  </div>
+                  <div class="ab-xs-muted-3" id="update-last-checked"></div>
+                </div>
+
+                <!-- Available Update Details Box -->
+                <div class="ab-box-4" id="update-details-box" style="display: none;">
+                  <div class="ab-row-7">
+                    <strong id="update-release-title" data-sample style="font-size: var(--kb-fs-xs); color: var(--kb-text-warn);">New Release Available</strong>
+                    <a id="update-release-link" href="https://github.com/fr0styx/kiboto/releases" target="_blank" rel="noopener noreferrer" style="font-size: var(--kb-fs-xs); text-decoration: none;"><span data-i18n="upd.view_github">View on GitHub</span> <span aria-hidden="true">↗</span></a>
+                  </div>
+                  <div class="kb-muted kb-box ab-notes" id="update-release-notes"></div>
+
+                  <!-- In-App Upgrade Action Bar -->
+                  <div class="kb-box" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:12px; padding:12px 14px;">
+                    <div>
+                      <div class="ab-xs-bold-strong" data-i18n="updates.in_app_title">Direct In-App Upgrade</div>
+                      <div class="ab-xs-muted-4" data-i18n="updates.in_app_desc">Download the latest latest version and restart Kiboto automatically.</div>
+                    </div>
+                    <button id="btn-apply-system-update" type="button" class="btn-pill-toggle is-primary">
+                      <span id="btn-apply-update-icon">⚡</span>
+                      <span id="btn-apply-update-text" data-i18n="updates.btn_install_now">Install Update Now</span>
+                    </button>
+                    <button id="btn-revert-system-update" type="button" class="btn-pill-toggle ab-strong-box" style="display: none;">
+                      <span aria-hidden="true">↩</span>
+                      <span id="btn-revert-update-text" data-sample>Revert to previous version</span>
+                    </button>
+                  </div>
+
+                  <!-- In-App Update Progress Banner -->
+                  <div class="kb-box" id="update-progress-overlay" style="display: none; margin-top: 12px; padding: 14px 16px; text-align: center;">
+                    <div style="font-size: 22px; animation: spin 1.5s linear infinite; display: inline-block;">🔄</div>
+                    <div class="ab-xs-bold-strong-2" id="update-progress-title" data-i18n="updates.installing">Downloading & Applying Update...</div>
+                    <div class="ab-xs-muted-2" id="update-progress-desc" data-sample>Downloading the new version and restarting Kiboto.</div>
+                    <div class="ab-box-5">
+                      <div id="update-progress-bar" style="width:60%; height:100%; background:linear-gradient(90deg, #33cdb8, #33cdb8); animation:pulse 1.2s infinite ease-in-out;"></div>
+                    </div>
+                  </div>
+
+                  <div class="kb-box" style="margin-top: 10px; padding: 8px 12px; font-size: var(--kb-fs-xs);">
+                    💡 <strong data-i18n="mw.alternative_host_update">Alternative Host Update:</strong> <span data-i18n="mw.unraid_force_update_a">In Unraid's Docker tab, click the container →</span> <em data-i18n="mw.force_update">Force Update</em><span data-i18n="mw.or_run">, or run:</span>
+                    <code class="ab-accent-box">docker compose pull && docker compose up -d</code>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- Observability & Diagnostics Bundle Card -->
             <div class="drawer-card ab-box-6">
               <div class="ab-row-8">
@@ -3262,19 +3262,25 @@
 
               <div class="ab-grid-xs-box">
                 <div class="ab-soft">
-                  <span style="font-weight: 600;">✓</span> <strong data-i18n="mw.system_and_kernel">System:</strong> <span data-i18n="mw.cpu_governers_dmesg_ups">processor, kernel messages, UPS</span>
+                  <span class="ab-mark">✓</span> <strong data-i18n="mw.system_and_kernel">System:</strong> <span data-i18n="mw.cpu_governers_dmesg_ups">processor, kernel messages, UPS</span>
                 </div>
                 <div class="ab-soft">
-                  <span style="font-weight: 600;">✓</span> <strong data-i18n="mw.disks_and_smart">Drives:</strong> <span data-i18n="mw.health_thermals_standby_safe">health and temperatures, without waking them</span>
+                  <span class="ab-mark">✓</span> <strong data-i18n="mw.disks_and_smart">Drives:</strong> <span data-i18n="mw.health_thermals_standby_safe">health and temperatures, without waking them</span>
                 </div>
                 <div class="ab-soft">
-                  <span style="font-weight: 600;">✓</span> <strong data-i18n="mw.docker_and_vms">Apps and VMs:</strong> <span data-i18n="mw.stacks_conflicts_qemu_kvm">stacks, port clashes, virtual machines</span>
+                  <span class="ab-mark">✓</span> <strong data-i18n="mw.docker_and_vms">Apps and VMs:</strong> <span data-i18n="mw.stacks_conflicts_qemu_kvm">stacks, port clashes, virtual machines</span>
                 </div>
                 <div class="ab-soft">
-                  <span style="font-weight: 600;">✓</span> <strong data-i18n="mw.client_observability">This browser:</strong> <span data-i18n="mw.browser_gpu_logs">its graphics and its log</span>
+                  <span class="ab-mark">✓</span> <strong data-i18n="diag.app_title">Kiboto:</strong> <span data-i18n="diag.app_desc">memory, databases, last update, settings, backups, security check</span>
                 </div>
                 <div class="ab-soft">
-                  <span style="font-weight: 600;">🔒</span> <strong data-i18n="mw.privacy_scrubbed">Removed:</strong> <span data-i18n="mw.pws_a_p_i_tkns_and_ks_redacted">passwords, keys and tokens</span>
+                  <span class="ab-mark">✓</span> <strong data-i18n="diag.net_title">The way out:</strong> <span data-i18n="diag.net_desc">can updates and apps reach their servers</span>
+                </div>
+                <div class="ab-soft">
+                  <span class="ab-mark">✓</span> <strong data-i18n="mw.client_observability">This browser:</strong> <span data-i18n="mw.browser_gpu_logs">its graphics and its log</span>
+                </div>
+                <div class="ab-soft">
+                  <span class="ab-mark">🔒</span> <strong data-i18n="mw.privacy_scrubbed">Removed:</strong> <span data-i18n="mw.pws_a_p_i_tkns_and_ks_redacted">passwords, keys and tokens</span>
                 </div>
               </div>
             </div>

@@ -1619,3 +1619,8 @@ dialog.drive-guide::backdrop {
 :is(#hysteresis-badge, #zero-rpm-badge-z1, #zero-rpm-badge-z2, #fan-status-badge, #acoustic-sweep-badge)[data-tone="crit"] { color: var(--kb-text-crit); border-color: var(--kb-text-crit); }
 :is(#zero-rpm-badge-z1, #zero-rpm-badge-z2, #fan-status-badge, #acoustic-sweep-badge)[data-tone="plain"] { color: var(--kb-text-muted); }
 #fan-preset-modal-overlay input[data-tone="crit"] { border-color: var(--kb-text-crit); }
+#management-window .ab-mark { font-weight: 600; }
+#management-window .ab-notes { font-size: var(--kb-fs-xs); max-height: 160px; overflow-y: auto; padding: 10px; line-height: 1.45; white-space: pre-wrap; }
+#management-window .ab-logo { width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+#management-window .ab-chan { padding: 5px 12px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+#management-window .ab-badge { font-weight: 700; font-size: var(--kb-fs-xs); padding: 4px 10px; }

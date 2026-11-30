@@ -704,6 +704,15 @@ KNOWN_NAMES = {
 
 
 @pytest.fixture(autouse=True)
+def _diagnostics_checks_no_internet_names(monkeypatch):
+    """The diagnostics file looks up a few internet names (diag_more.CHECKED_HOSTS); in a test that
+    would pass or fail with the network, so the list is empty unless a test gives its own."""
+    from backend.services import diag_more
+
+    monkeypatch.setattr(diag_more, "CHECKED_HOSTS", ())
+
+
+@pytest.fixture(autouse=True)
 def _no_outside_lookups(request, monkeypatch):
     """No test looks a name up on the network. Addresses and this machine's own names resolve as
     always; the names in KNOWN_NAMES resolve to fixed addresses; a name without a dot (a container
