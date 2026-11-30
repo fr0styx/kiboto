@@ -185,7 +185,9 @@ until you turn it on (Settings, Security, **Firewall**). When it is on:
 - **Your home network reaches everything on the machine**, whatever is ticked: this page, shared
   folders, every app. Nothing at home stops working because a port was missing from a list.
 - **The outside reaches only what you tick**: this page, SSH, shared folders (Windows and Mac, or
-  NFS), WebDAV, SFTP, Tailscale, and **Apps** for the ports apps publish. Nothing is ticked at first.
+  NFS), WebDAV (using your configured port), SFTP, iSCSI, Tailscale, and **Apps** for the ports
+  apps publish. Nothing is ticked at first, and unsolicited traffic arriving from Docker bridge
+  interfaces (`docker0`, `br-*`) is dropped before home-network rules.
 
 The home network is the private address ranges (10.x, 172.16 to 172.31, 192.168.x), Tailscale's
 addresses, and the IPv6 network the machine is on. Kiboto looks at that IPv6 network again every
@@ -230,6 +232,28 @@ and other sources are not affected. A Kiboto release made for Debian 14 will mov
 itself. To let apt move it anyway, set `KIBOTO_KEEP_DEBIAN=0` in `/etc/kiboto/kiboto.env` and
 restart Kiboto: the file is then taken away. If the machine was moved and Kiboto no longer starts,
 running the install script again puts Kiboto back on the new Python.
+
+## OS Boot Environments and mirrored system disks
+
+On Kiboto OS machines with a ZFS or Btrfs root filesystem, **System → This machine → OS Boot
+Environments** lists the active boot environment, pre-upgrade snapshots, and root-disk mirror
+status.
+
+For installations that need redundant system disks or air-gapped deployment:
+
+- **Mirrored encrypted boot**: `packaging/image/preseed-mirror-luks.cfg` provides a Debian
+  preseed profile for installing onto a mirrored LUKS-encrypted root volume.
+- **Offline USB ISO**: Building the install image with `KIBOTO_OFFLINE_DIR` bundles the Kiboto
+  container image and dependencies directly onto the ISO so installations succeed without
+  internet access.
+
+## Strict Secure Boot TPM sealing (PCR 7)
+
+Encrypted ZFS pools can unlock automatically at boot using the machine's TPM 2.0 chip. Under
+**Storage → Pool encryption**, you can optionally enable **Strict Secure Boot lock (PCR 7)**
+once you have confirmed that your 120-bit recovery key is safely backed up. Binding to PCR 7
+refuses automatic unlock if Secure Boot state or firmware trust chains change; firmware updates
+will require entering the recovery key once and re-sealing.
 
 ## A new system disk
 

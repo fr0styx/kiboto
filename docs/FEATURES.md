@@ -27,7 +27,7 @@ What the words mean:
 | --- | --- | --- | --- |
 | Storage pools: create, grow, see their health<br><sub>Add a drive: a ZFS drive becomes a mirror, mirrors take one more mirror, a RAIDZ group is widened by a drive; a btrfs drive becomes a mirror or a pool gets more space. Adding is tried on a virtual machine. On plain Linux Kiboto makes new pools but does not take over pools that already exist.</sub> | View only | Partly | Yes |
 | Replace a failed drive from the app<br><sub>ZFS and btrfs pools that keep a second copy rebuild onto an empty drive from the app. Tried on a virtual machine, not yet with a real drive.</sub> | Your NAS system does this | Yes | Being checked |
-| Encrypted ZFS storage pools (TPM auto-unlock + recovery key)<br><sub>New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot, with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key. Tried on a virtual machine with a virtual TPM, not yet on real hardware.</sub> | Your NAS system does this | Partly | Being checked |
+| Encrypted ZFS storage pools (TPM auto-unlock + recovery key)<br><sub>New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot (including opt-in Strict Secure Boot PCR 7 sealing after recovery-key confirmation), with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key. Tried on a virtual machine with a virtual TPM, not yet on real hardware.</sub> | Your NAS system does this | Partly | Being checked |
 | ZFS cache (L2ARC), write log (SLOG), and hot spare drives<br><sub>Add or remove read cache (L2ARC), sync write log (SLOG, single or mirrored), and hot spare drives on managed ZFS pools without disturbing data drives. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | Yes | Yes |
 | ZFS ARC & L2ARC cache telemetry and memory limit<br><sub>Shows live OpenZFS ARC and L2ARC size and hit rate; on Kiboto OS and plain Linux lets you set a live and persistent ARC memory cap (512 MiB to 75% of RAM, or automatic). Tried on a virtual machine, not yet on real hardware.</sub> | View only | Yes | Yes |
 | ZFS pool tuning (autotrim, autoexpand, recordsize, compression) & SSD TRIM<br><sub>View ZFS pool properties and SSD TRIM status on any host; on Kiboto OS and plain Linux toggle autotrim, autoexpand, atime, default compression, and recordsize, and run or stop on-demand SSD TRIM. Tried on a virtual machine, not yet on real hardware.</sub> | View only | Yes | Yes |
@@ -62,11 +62,16 @@ What the words mean:
 | --- | --- | --- | --- |
 | File Explorer, previews and share links | Yes | Yes | Yes |
 | Apps from the catalog (Docker) | Yes | Yes | Yes |
+| App catalog outcome bundles (Photos, Media, Cloud, Smart Home)<br><sub>Curated one-click starter collections in the App Catalog covering photo libraries, family media, personal cloud, and smart home apps.</sub> | Yes | Yes | Yes |
+| Automatic single sign-in (OIDC) for catalog apps via Pocket ID<br><sub>Automatically registers OIDC clients and injects sign-in configuration for supported catalog apps (Immich, Jellyfin, Nextcloud, OpenCloud) when Pocket ID is installed.</sub> | Yes | Yes | Yes |
 | Virtual machines<br><sub>Not in the smaller -core image.</sub> | Yes | Yes | Yes |
+| Live VM snapshots (QGA fsfreeze) and automatic snapshot schedules<br><sub>Not in the smaller -core image. Opt-in live filesystem freeze/thaw via QEMU Guest Agent around QMP savevm snapshots, plus per-VM hourly, daily, or weekly retention schedules.</sub> | Yes | Yes | Yes |
 | Backups and restore | Yes | Yes | Yes |
 | SFTP | Yes | Yes | Yes |
 | Kib: answers from your own files, on your own hardware | Yes | Yes | Yes |
+| Local AI Pack: Intel OpenVINO, NVIDIA CUDA, AMD ROCm & vision/OCR<br><sub>Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback.</sub> | Yes | Yes | Yes |
 | People, roles and sign-in with a second step | Yes | Yes | Yes |
+| Ransomware guard: default inotify canaries and automatic SMB freeze<br><sub>Enabled by default on new installs using zero-wake Linux inotify canary watches, freezing writable SMB shares automatically on tamper detection.</sub> | Yes | Yes | Yes |
 
 ## The machine
 
@@ -82,7 +87,7 @@ What the words mean:
 | NIC hardware offloads, ring buffers & driver firmware (ethtool)<br><sub>Reads NIC driver/firmware, hardware offload flags (TSO, GSO, GRO, RX/TX checksum), and RX/TX ring buffer sizing via ethtool with sysfs fallback to diagnose multi-gigabit NAS throughput bottlenecks. Tried on a virtual machine, not yet on real hardware.</sub> | View only | View only | Yes |
 | Netfilter conntrack & SoftIRQ packet drop monitor<br><sub>Reads /proc/net/softnet_stat and /proc/sys/net/netfilter/nf_conntrack_* without subprocesses to detect SoftIRQ packet drops and firewall conntrack exhaustion. Tried on a virtual machine, not yet on real hardware.</sub> | View only | View only | Yes |
 | NIC bonding, Linux bridge & 802.1Q VLAN health inspector<br><sub>Reads /proc/net/bonding/*, /sys/class/net/*/bridge, and /proc/net/vlan/config without subprocesses to verify LACP/failover slave status, link failure counts, STP bridges, and VLAN tags. Tried on a virtual machine, not yet on real hardware.</sub> | View only | View only | Yes |
-| Firewall<br><sub>On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything, and the outside only what you tick, apps included.</sub> | Your NAS system does this | Your NAS system does this | Yes |
+| Firewall<br><sub>On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything, unsolicited Docker bridge input is dropped, and the outside reaches only what you tick (including iSCSI, configured WebDAV port, and published app ports).</sub> | Your NAS system does this | Your NAS system does this | Yes |
 | Restart and shut down | Yes | Yes | Yes |
 | Power schedule: wake and sleep at set times<br><sub>On Kiboto OS it is tried on a virtual machine, not yet for a night on a real one.</sub> | Yes | Yes | Being checked |
 | CPU power mode (quiet/powersave, balanced, performance)<br><sub>Shows live CPU frequency driver, scaling governor, energy preference (EPP), and clock speed; on Kiboto OS switches between powersave, balanced, and performance and persists via systemd-tmpfiles. Tried in unit tests and on Linux sysfs, awaiting bare-metal Kiboto OS verification.</sub> | View only | View only | Yes |
@@ -92,6 +97,7 @@ What the words mean:
 | Clock sync (NTP) status and custom time servers<br><sub>Shows live systemd-timesyncd server, stratum, offset, and jitter, and configures custom NTP time servers (or system defaults) via /etc/systemd/timesyncd.conf.d/kiboto.conf through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | Your NAS system does this | Yes |
 | System services health, safe restart, and journal logs<br><sub>Shows live systemd health for core NAS services (Samba, NFS, Docker, ZFS, SMART, NTP, Kiboto), streams recent journalctl logs, and restarts safe allowlisted services through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | Your NAS system does this | Yes |
 | Boot time breakdown & startup unit profiler (systemd-analyze)<br><sub>Shows firmware, bootloader, kernel, initrd, and userspace boot durations plus the slowest systemd startup units through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | No | View only | Yes |
+| OS Boot Environments (ZFS/Btrfs pre-upgrade snapshots) & root resilience<br><sub>Inspects root filesystem boot snapshots, pre-upgrade rollback points, and mirrored system-disk resilience from System -> This machine.</sub> | No | View only | Yes |
 | Systemd failed units & boot error journal quick-view<br><sub>Lists failed systemd units and recent error-level journal entries from the current boot via kiboto-door so admins can diagnose broken services without SSH. Tried on a virtual machine, not yet on real hardware.</sub> | View only | View only | Yes |
 | Scheduled host maintenance timers (systemd timers)<br><sub>Shows all scheduled systemd maintenance timers (fstrim, e2scrub, zfs-scrub, apt-daily, logrotate, and Kiboto timers) with next and last run timestamps through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | No | View only | Yes |
 | System cron & periodic jobs auditor (/etc/cron.*)<br><sub>Reads /etc/crontab, /etc/cron.d/*, and /etc/cron.{hourly,daily,weekly,monthly} directly without subprocesses so administrators can audit legacy scheduled tasks alongside systemd timers. Tried on a virtual machine, not yet on real hardware.</sub> | View only | View only | Yes |
@@ -114,6 +120,7 @@ What the words mean:
 | Kernel clocksource & hardening posture inspector<br><sub>Reads sysfs clocksource0 (TSC vs HPET/ACPI fallback) and kernel hardening sysctls (ASLR, kptr_restrict, dmesg_restrict, BPF, Yama ptrace) without subprocesses. Tried on a virtual machine, not yet on real hardware.</sub> | View only | View only | Yes |
 | Hardware IRQ interrupts & CPU balance inspector<br><sub>Reads /proc/interrupts without subprocesses to surface top NVMe/NIC/HBA interrupt consumers and flag single-CPU IRQ hotspots. Tried on a virtual machine, not yet on real hardware.</sub> | View only | View only | Yes |
 | Dynamic DNS, HTTPS certificates, access from away<br><sub>Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name.</sub> | Yes | Yes | Being checked |
+| Zero-VPN family remote access wizard (Tailscale Funnel & Cloudflare Tunnel)<br><sub>Guided preflight and setup for sharing chosen apps with family over HTTPS without requiring a VPN client on every device.</sub> | Yes | Yes | Yes |
 | User scripts (on-demand and scheduled)<br><sub>Runs shell or Python scripts on demand or on a schedule; on Kiboto OS scripts execute in a confined non-root systemd transient unit through the host door.</sub> | Yes | Yes | Yes |
 
 ## Front panel hardware (Zettlab D4, D6 and D8 Ultra)
@@ -132,6 +139,7 @@ What the words mean:
 | --- | --- | --- | --- |
 | Processors | amd64 and arm64 | amd64 and arm64 | amd64 |
 | Installed as | A container | A container | An install image for a USB stick, or a script on Debian 13 |
+| Mirrored OS boot preseed & air-gapped offline ISO installer<br><sub>Includes a mirrored LUKS preseed template (preseed-mirror-luks.cfg) and offline image bundling (KIBOTO_OFFLINE_DIR) for air-gapped USB installs.</sub> | No | No | Yes |
 | Secure Boot<br><sub>May stay on: ZFS is signed with the machine’s own key, which the firmware learns once at the screen after the install. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image.</sub> | Your NAS system does this | Your NAS system does this | Being checked |
 | Move to Kiboto OS from the container<br><sub>Import the pools, then restore a settings backup made in the container: people, passwords and shares come along, and each share is pointed at the pool that holds its folder. Drilled on a virtual machine, not yet on a real one.</sub> | No | No | Being checked |
 

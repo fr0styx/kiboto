@@ -54,7 +54,7 @@
           "beside": "host",
           "linux": "partly",
           "os": "check",
-          "note": "New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot, with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key. Tried on a virtual machine with a virtual TPM, not yet on real hardware."
+          "note": "New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot (including opt-in Strict Secure Boot PCR 7 sealing after recovery-key confirmation), with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key. Tried on a virtual machine with a virtual TPM, not yet on real hardware."
         },
         {
           "id": "zfs_aux_vdevs",
@@ -280,11 +280,35 @@
           "os": "yes"
         },
         {
+          "id": "consumer_bundles",
+          "name": "App catalog outcome bundles (Photos, Media, Cloud, Smart Home)",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Curated one-click starter collections in the App Catalog covering photo libraries, family media, personal cloud, and smart home apps."
+        },
+        {
+          "id": "app_oidc_sso",
+          "name": "Automatic single sign-in (OIDC) for catalog apps via Pocket ID",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Automatically registers OIDC clients and injects sign-in configuration for supported catalog apps (Immich, Jellyfin, Nextcloud, OpenCloud) when Pocket ID is installed."
+        },
+        {
           "name": "Virtual machines",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
           "note": "Not in the smaller -core image."
+        },
+        {
+          "id": "vm_live_snapshots",
+          "name": "Live VM snapshots (QGA fsfreeze) and automatic snapshot schedules",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Not in the smaller -core image. Opt-in live filesystem freeze/thaw via QEMU Guest Agent around QMP savevm snapshots, plus per-VM hourly, daily, or weekly retention schedules."
         },
         {
           "name": "Backups and restore",
@@ -306,10 +330,26 @@
           "os": "yes"
         },
         {
+          "id": "ai_pack_multivendor",
+          "name": "Local AI Pack: Intel OpenVINO, NVIDIA CUDA, AMD ROCm & vision/OCR",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback."
+        },
+        {
           "name": "People, roles and sign-in with a second step",
           "beside": "yes",
           "linux": "yes",
           "os": "yes"
+        },
+        {
+          "id": "ransomware_canaries",
+          "name": "Ransomware guard: default inotify canaries and automatic SMB freeze",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Enabled by default on new installs using zero-wake Linux inotify canary watches, freezing writable SMB shares automatically on tamper detection."
         }
       ]
     },
@@ -401,7 +441,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything, and the outside only what you tick, apps included."
+          "note": "On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything, unsolicited Docker bridge input is dropped, and the outside reaches only what you tick (including iSCSI, configured WebDAV port, and published app ports)."
         },
         {
           "name": "Restart and shut down",
@@ -471,6 +511,14 @@
           "linux": "view",
           "os": "yes",
           "note": "Shows firmware, bootloader, kernel, initrd, and userspace boot durations plus the slowest systemd startup units through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
+        },
+        {
+          "id": "boot_environments",
+          "name": "OS Boot Environments (ZFS/Btrfs pre-upgrade snapshots) & root resilience",
+          "beside": "no",
+          "linux": "view",
+          "os": "yes",
+          "note": "Inspects root filesystem boot snapshots, pre-upgrade rollback points, and mirrored system-disk resilience from System -> This machine."
         },
         {
           "id": "host_failed_units",
@@ -649,6 +697,14 @@
           "note": "Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name."
         },
         {
+          "id": "zero_vpn_remote",
+          "name": "Zero-VPN family remote access wizard (Tailscale Funnel & Cloudflare Tunnel)",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Guided preflight and setup for sharing chosen apps with family over HTTPS without requiring a VPN client on every device."
+        },
+        {
           "id": "user_scripts",
           "name": "User scripts (on-demand and scheduled)",
           "beside": "yes",
@@ -713,6 +769,14 @@
           "beside": "A container",
           "linux": "A container",
           "os": "An install image for a USB stick, or a script on Debian 13"
+        },
+        {
+          "id": "offline_mirror_iso",
+          "name": "Mirrored OS boot preseed & air-gapped offline ISO installer",
+          "beside": "no",
+          "linux": "no",
+          "os": "yes",
+          "note": "Includes a mirrored LUKS preseed template (preseed-mirror-luks.cfg) and offline image bundling (KIBOTO_OFFLINE_DIR) for air-gapped USB installs."
         },
         {
           "id": "secure_boot",

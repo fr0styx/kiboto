@@ -41,3 +41,17 @@ in AI settings still applies. Revoke a key there to cut an app off.
 Requests from apps take their turn like a chat reply: they go before searches being embedded and
 before indexing. Each request is logged in the AI request log with the key owner's name, never
 with its text.
+## Hardware acceleration
+
+Kiboto's local AI Pack detects supported GPUs automatically and selects the matching runtime
+profile, falling back to CPU when no accelerator is present:
+
+- **Intel integrated and Arc GPUs**: OpenVINO Model Server (OVMS) via `/dev/dri`.
+- **NVIDIA GPUs**: CUDA container runtime via `/dev/nvidia0` and NVIDIA Container Toolkit.
+- **AMD GPUs**: ROCm runtime via `/dev/kfd` and `/dev/dri`.
+
+## Vision and PDF OCR
+
+The background vision queue works with both Ollama vision models and OpenAI/OVMS-compatible
+`/v1` or `/v3` multimodal endpoints, indexing photos and up to 24 pages per PDF document
+without holding database locks during inference.

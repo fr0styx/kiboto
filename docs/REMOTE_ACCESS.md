@@ -97,3 +97,16 @@ Sharing. With your own Headscale server there are no share invites; give each pe
 Behind the scenes: `tailscale up` (with `--login-server` for Headscale), then
 `tailscale serve --bg --https=443 http://127.0.0.1:<Kiboto port>` and
 `--https=8443` for Immich.
+## Zero-VPN family access wizard
+
+If relatives should reach a photo library or media app in a browser without installing a VPN
+app on every phone or TV, open **Network → Remote Access → Family access without a VPN**.
+The wizard checks what is already set up on the NAS and walks through either:
+
+- **Tailscale Funnel** (no domain required; uses your tailnet's HTTPS address on a dedicated
+  port for chosen apps that have their own sign-in page).
+- **Cloudflare Tunnel** (uses your own domain with HTTPS managed at Cloudflare's edge and no
+  open ports on your home router).
+
+Kiboto's own admin surface stays off public Funnel endpoints; only apps you explicitly choose
+are exposed.

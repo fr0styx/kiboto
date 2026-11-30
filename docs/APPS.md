@@ -80,3 +80,16 @@ Kiboto gives them the address in your browser at the moment you install them, so
 from the address the household uses (the NAS's name, or the address you use away from home, not a one-off one). If
 that address changes later, install the app again over its data ("Stop & replace"): its files
 and database stay, and it learns the new address.
+## Outcome bundles
+
+At the top of **Get apps**, four starter bundles group the catalog by what you want the NAS to
+do rather than by container names: **Home Photo Vault**, **Family Media Server**, **Personal
+Cloud**, and **Smart Home Hub**. Picking a bundle highlights the matching apps and opens the
+normal install sheet for each one.
+
+## Automatic single sign-in (OIDC)
+
+When **Pocket ID** is installed from the catalog, Kiboto can wire single sign-in automatically
+for supported apps (**Immich**, **Jellyfin**, **Nextcloud**, and **OpenCloud**). During install
+it registers an OIDC client with Pocket ID and fills in the app's issuer URL, client ID, and
+secret so household members sign in with the same passkey or password they already use.
