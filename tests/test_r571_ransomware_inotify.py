@@ -6,7 +6,16 @@ import os
 import threading
 import time
 
+import pytest
+
 from backend.services import ransomware_guard as rg
+
+
+@pytest.fixture(autouse=True)
+def _new_install(monkeypatch):
+    # these tests are about a guard whose files are on, as on a new install; no shares to add
+    monkeypatch.setattr(rg, "_fresh_install", lambda: True)
+    monkeypatch.setattr(rg.RansomwareGuard, "_share_roots", staticmethod(lambda: []))
 
 
 def test_new_install_defaults_canaries_enabled(tmp_path):

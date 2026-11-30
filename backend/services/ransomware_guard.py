@@ -125,6 +125,20 @@ WRITE_KINDS = {"rename", "delete", "write"}
 WINDOW_S = 60
 
 
+PLACE_EVERY_S = 3600  # how often shares made since get their guard file
+
+
+def _fresh_install() -> bool:
+    """Nobody has signed in on this data folder yet: a new install, whose guard files start on.
+    An install that was in use keeps guard files off until an admin turns them on."""
+    from backend import config
+
+    try:
+        return os.path.exists(config.initial_password_file()) or not os.path.exists(config.USERS_DB_PATH)
+    except (OSError, AttributeError):
+        return False
+
+
 def _default_state() -> dict[str, Any]:
     return {
         "enabled": True,
@@ -224,7 +238,10 @@ class RansomwareGuard:
         self._suspicious: dict[str, deque] = {}
         self._react = react or self._lockdown
         self._watch_mode = "poll"
+        self._first_load = False
         self.state = self._load()
+        if self._first_load:  # the choice for this install is written down once
+            self._save()
 
     # --- state ---------------------------------------------------------
     def _load(self) -> dict[str, Any]:
@@ -234,6 +251,9 @@ class RansomwareGuard:
                 saved = json.load(f)
             if isinstance(saved, dict):
                 st.update(saved)
+        except FileNotFoundError:
+            st["canaries"] = _fresh_install()
+            self._first_load = True
         except (OSError, ValueError):
             logger.debug("ransomware_guard: no saved state yet", exc_info=True)
         return st
@@ -359,25 +379,72 @@ class RansomwareGuard:
         data = self._canary_bytes()
         placed = {}
         for root in roots if roots is not None else self.protected_roots():
-            p = os.path.join(root, CANARY_NAME)
-            try:
-                _rename_old_canary(root, p)
-                if not os.path.lexists(p):
-                    _write_new(p, data)
-                if not stat.S_ISREG(os.lstat(p).st_mode):
-                    logger.warning("[Guard] %s is not a plain file; it is not used as a guard file", p)
-                    continue
-                # the folder's people own it, as they would a file of theirs: on Kiboto OS it was Kiboto's
-                # own user's, nothing written over SMB or NFS could change it, and the guard never fired
-                owned.like_folder(p)
-                st = os.lstat(p)
-                placed[p] = {"size": st.st_size, "mtime": st.st_mtime_ns}
-            except OSError:
-                logger.debug("ransomware_guard: could not place %s", p, exc_info=True)
+            entry = self._place_one(root, data)
+            if entry:
+                placed[os.path.join(root, CANARY_NAME)] = entry
         with self._lock:
             self.state["canary_files"] = placed
             self._save()
         return len(placed)
+
+    def place_missing(self) -> int:
+        """Guard files for shares that have none yet (made since), only where the share's drive is
+        known and awake: nothing is written to, or wakes, a sleeping or unknown drive."""
+        if not self.state.get("canaries") or self.frozen:
+            return 0
+        known = dict(self.state.get("canary_files") or {})
+        todo = [r for r in self._share_roots() if os.path.join(r, CANARY_NAME) not in known]
+        todo = [r for r in todo if self._known_awake(r)]
+        if not todo:
+            return 0
+        data = self._canary_bytes()
+        added = {os.path.join(r, CANARY_NAME): e for r in todo if (e := self._place_one(r, data))}
+        if added:
+            with self._lock:
+                self.state["canary_files"] = {**(self.state.get("canary_files") or {}), **added}
+                self._save()
+        return len(added)
+
+    @staticmethod
+    def _share_roots() -> list[str]:
+        """The shares' folders, from Kiboto's own share list (no folder is listed on a drive)."""
+        try:
+            from backend.services.samba_engine import get_samba_engine
+
+            return sorted({os.path.normpath(s.path) for s in get_samba_engine().list_shares() if s.path})
+        except (ImportError, OSError, RuntimeError, ValueError, AttributeError):
+            logger.debug("ransomware_guard: no Samba shares", exc_info=True)
+            return []
+
+    @staticmethod
+    def _known_awake(path: str) -> bool:
+        try:
+            from backend.services import rag_standby
+
+            dev = rag_standby.resolve_path_backing_dev(path)
+            if not dev or dev == rag_standby.UNKNOWN_BACKING_DEV:
+                return False
+            return not rag_standby.is_backing_disk_in_standby(dev)
+        except (ImportError, OSError, RuntimeError, ValueError):
+            return False
+
+    def _place_one(self, root: str, data: bytes) -> dict[str, int] | None:
+        p = os.path.join(root, CANARY_NAME)
+        try:
+            _rename_old_canary(root, p)
+            if not os.path.lexists(p):
+                _write_new(p, data)
+            if not stat.S_ISREG(os.lstat(p).st_mode):
+                logger.warning("[Guard] %s is not a plain file; it is not used as a guard file", p)
+                return None
+            # the folder's people own it, as they would a file of theirs: on Kiboto OS it was Kiboto's
+            # own user's, nothing written over SMB or NFS could change it, and the guard never fired
+            owned.like_folder(p)
+            st = os.lstat(p)
+            return {"size": st.st_size, "mtime": st.st_mtime_ns}
+        except OSError:
+            logger.debug("ransomware_guard: could not place %s", p, exc_info=True)
+            return None
 
     @staticmethod
     def _on_sleeping_disk(path: str) -> bool:
@@ -474,9 +541,16 @@ class RansomwareGuard:
         from backend.services.supervisor import beat
 
         watcher = _CanaryInotify() if sleep is time.sleep else None
+        next_place = 0.0
         try:
             while True:
                 beat("RansomwareGuard")
+                if time.monotonic() >= next_place:
+                    next_place = time.monotonic() + PLACE_EVERY_S
+                    try:
+                        self.place_missing()
+                    except (OSError, RuntimeError, ValueError):
+                        logger.debug("ransomware_guard: placing guard files failed", exc_info=True)
                 try:
                     self.check_canaries()
                 except Exception:

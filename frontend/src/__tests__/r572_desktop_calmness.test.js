@@ -24,7 +24,6 @@ describe('Batch 2.2b (r572): Default consumer desktop calmness', () => {
       'unraid-parity-pill',
       'unraid-mover-pill',
       'topbar-ai-accel-pill',
-      'hw-drawer-btn',
       'containers-desktop-icon',
       'dh-desktop-icon',
       'chassis-desktop-icon',
@@ -32,6 +31,12 @@ describe('Batch 2.2b (r572): Default consumer desktop calmness', () => {
       const m = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));
       expect(m?.[0] || '').toContain('data-advanced-only');
     }
+  });
+
+  it('keeps the Hardware button out of the Advanced-only set', () => {
+    const html = fs.readFileSync('frontend/index.html', 'utf8');
+    const m = html.match(/<[^>]*id="hw-drawer-btn"[^>]*>/);
+    expect(m?.[0] || '').not.toContain('data-advanced-only');
   });
 
   it('hides non-alert advanced desktop items when Advanced is off and keeps alerts + consumer essentials visible', () => {

@@ -16,6 +16,10 @@ Install image: the second menu entry is named for what it does (an encrypted sys
 
 Remote access guide: uses this Kiboto's own port.
 
+Ransomware guard: on a new install its guard files are really placed, in every share on a drive that is awake, and shares made later get one too; an install that was already in use keeps them off until turned on. Before, the guard showed them on while no share had one.
+
+The Hardware button in the top bar shows again with Advanced off.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS
