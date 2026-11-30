@@ -24,7 +24,10 @@ describe('Right now: the load', () => {
   it('draws the line under the rest', () => {
     document.body.innerHTML = '<div id="right-now" hidden></div>';
     renderRightNow(document.getElementById('right-now'), { cpu: { util: 3, load_avg: [0.1, 0.2, 0.3] } }, []);
-    expect(document.querySelector('.right-now-load').textContent).toBe('Load (1, 5, 15 min): 0.10 · 0.20 · 0.30');
+    const tile = /** @type {HTMLElement} */ (document.querySelector('.right-now-load'));
+    expect(tile.title).toBe('Load (1, 5, 15 min): 0.10 · 0.20 · 0.30'); // the whole line on hover
+    expect(tile.querySelector('.right-now-tile-value').textContent).toBe('0.10');
+    expect(tile.querySelector('.right-now-tile-sub').textContent).toBe('5 and 15 min: 0.20 · 0.30');
     renderRightNow(document.getElementById('right-now'), { cpu: { util: 3 } }, []);
     expect(document.querySelector('.right-now-load')).toBeNull();
   });

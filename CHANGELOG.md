@@ -50,6 +50,10 @@ An alert when the disk with Kiboto's data (the system disk on Kiboto OS) is almo
 
 Replace a drive: each drive shows its model and serial number, a used drive can be erased first (after its serial number is typed), mdadm arrays can be repaired too, and a notification says when the new drive is filled.
 
+#### Changes
+
+Activity → Right now: the processor, memory, drives and load as figures at the top, running jobs and the busiest apps side by side with bars, and the chart under Over time with plain names and sentence case.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

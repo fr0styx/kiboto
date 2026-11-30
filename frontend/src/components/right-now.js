@@ -91,37 +91,122 @@ function el(tag, cls, text) {
   return node;
 }
 
+/** A thin bar for a share from 0 to 100; its width is a custom property, so no inline style text. */
+function bar(pct, look = '') {
+  const track = el('span', `right-now-bar${look ? ` is-${look}` : ''}`);
+  track.setAttribute('aria-hidden', 'true');
+  track.style.setProperty('--pct', `${Math.max(0, Math.min(100, Number(pct) || 0))}%`);
+  return track;
+}
+
+function lookOf(pct) {
+  return pct >= 90 ? 'bad' : pct >= 70 ? 'warn' : '';
+}
+
+/** A labelled figure: what it is, the value, and a line under it. */
+function tile(label, value, sub = '', pct = null, cls = '') {
+  const box = el('div', `right-now-tile${cls ? ` ${cls}` : ''}`);
+  box.append(el('span', 'right-now-tile-label', label), el('span', 'right-now-tile-value', value));
+  if (pct !== null) box.append(bar(pct, lookOf(pct)));
+  if (sub) box.append(el('span', 'right-now-tile-sub', sub));
+  return box;
+}
+
+/** Processor, memory, drives and load at a glance. */
+export function rightNowTiles(stats) {
+  const s = stats || {};
+  const out = [];
+  const cpu = Number(s.cpu && s.cpu.util);
+  if (Number.isFinite(cpu)) out.push(tile(t('now.cpu', 'Processor'), `${Math.round(cpu)}%`, '', cpu));
+  const mem = Number(s.mem && s.mem.pct);
+  if (Number.isFinite(mem)) {
+    const used = Number(s.mem.used_gb) || 0;
+    const total = Number(s.mem.total_gb) || 0;
+    const sub = total
+      ? t('now.mem_of', '{used} of {total} GB', { used: formatFixed(used, 1), total: formatFixed(total, 0) })
+      : '';
+    out.push(tile(t('now.mem', 'Memory'), `${Math.round(mem)}%`, sub, mem));
+  }
+  const disks = (Array.isArray(s.disks) ? s.disks : []).filter((d) => d && !d.is_nvme);
+  if (disks.length) {
+    const awake = disks.filter((d) => !d.standby).length;
+    out.push(tile(t('now.drives', 'Drives'), `${awake} / ${disks.length}`, t('now.drives_sub', 'awake')));
+  }
+  const load = loadLine(stats);
+  if (load) {
+    const l = s.cpu.load_avg.map((v) => formatFixed(Number(v) || 0, 2));
+    const box = tile(
+      t('now.load_label', 'Load'),
+      l[0],
+      t('now.load_sub', '5 and 15 min: {rest}', { rest: l.slice(1).join(' · ') })
+    );
+    box.classList.add('right-now-load');
+    box.title = load;
+    out.push(box);
+  }
+  return out;
+}
+
+function panel(title, extra = null) {
+  const box = el('section', 'right-now-panel');
+  const head = el('div', 'right-now-panel-head');
+  head.append(el('h4', 'right-now-h', title));
+  if (extra) head.append(extra);
+  box.append(head);
+  return box;
+}
+
 function jobsBlock(jobs) {
-  const box = el('div', 'right-now-jobs');
-  box.append(
-    el(
-      'h4',
-      'right-now-h',
-      t('now.jobs_title', '{n, plural, one {# job running} other {# jobs running}}', { n: jobs.length })
-    )
+  const open = /** @type {any} */ (globalThis).openJobsCentre;
+  let btn = null;
+  if (typeof open === 'function') {
+    btn = el('button', 'btn-pill-toggle is-small right-now-open', t('now.jobs_open', 'Open the Jobs list'));
+    btn.setAttribute('type', 'button');
+    btn.addEventListener('click', () => open());
+  }
+  const box = panel(
+    t('now.jobs_title', '{n, plural, one {# job running} other {# jobs running}}', { n: jobs.length }),
+    btn
   );
-  const list = el('ul', 'right-now-apps');
+  box.classList.add('right-now-jobs');
+  const list = el('ul', 'right-now-rows');
   for (const j of jobs) {
     const li = el('li');
-    li.append(el('span', 'right-now-name', jobName(j)));
-    const pct = typeof j.percent === 'number' ? `${formatFixed(Math.max(0, Math.min(100, j.percent)), 0)}%` : '';
+    const pct = typeof j.percent === 'number' ? Math.max(0, Math.min(100, j.percent)) : null;
     const what =
       j.status === 'queued'
         ? t('jobs.status_queued', 'Waiting')
         : j.status === 'paused'
           ? t('jobs.status_paused', 'Paused')
-          : pct;
-    li.append(el('span', 'right-now-use', what));
+          : pct === null
+            ? ''
+            : `${formatFixed(pct, 0)}%`;
+    const name = el('span', 'right-now-name', jobName(j));
+    name.title = jobName(j);
+    li.append(name, el('span', 'right-now-use', what));
+    if (pct !== null && j.status === 'running') li.append(bar(pct));
     list.append(li);
   }
   box.append(list);
-  const open = /** @type {any} */ (globalThis).openJobsCentre;
-  if (typeof open === 'function') {
-    const btn = el('button', 'btn-secondary right-now-open', t('now.jobs_open', 'Open the Jobs list'));
-    btn.setAttribute('type', 'button');
-    btn.addEventListener('click', () => open());
-    box.append(btn);
+  return box;
+}
+
+function appsBlock(apps) {
+  const box = panel(t('now.apps_title', 'Apps by use'));
+  const list = el('ol', 'right-now-rows');
+  for (const c of apps) {
+    const li = el('li');
+    const name = el('span', 'right-now-name', c.name);
+    name.title = c.name;
+    const mem = c.mem_used ? `${formatFixed(c.mem_used / (1024 * 1024), 0)} MB` : '';
+    li.append(
+      name,
+      el('span', 'right-now-use', [`${formatFixed(c.cpu_pct || 0, 1)}%`, mem].filter(Boolean).join(' · '))
+    );
+    li.append(bar(c.cpu_pct || 0));
+    list.append(li);
   }
+  box.append(list);
   return box;
 }
 
@@ -136,24 +221,26 @@ export function loadLine(stats) {
 
 export function renderRightNow(mount = document.getElementById('right-now'), stats = state.latestStats, jobs = _jobs) {
   if (!mount) return false;
-  const head = el('p', 'right-now-line', rightNowSentences(stats).join(' '));
-  const apps = topApps(stats && stats.docker);
+  const busy = (Number(stats && stats.cpu && stats.cpu.util) || 0) >= BUSY_PCT;
+  const head = el('p', `right-now-line${busy ? ' is-busy' : ''}`);
+  head.append(el('span', 'right-now-dot'), el('span', '', rightNowSentences(stats).join(' ')));
+  head.firstElementChild?.setAttribute('aria-hidden', 'true');
   const parts = [head];
-  if (jobs && jobs.length) parts.push(jobsBlock(jobs));
-  if (apps.length) {
-    parts.push(el('h4', 'right-now-h', t('now.apps_title', 'Apps by use')));
-    const list = el('ol', 'right-now-apps');
-    for (const c of apps) {
-      const li = el('li');
-      li.append(el('span', 'right-now-name', c.name));
-      const mem = c.mem_used ? `${formatFixed(c.mem_used / (1024 * 1024), 0)} MB` : '';
-      li.append(el('span', 'right-now-use', [`${formatFixed(c.cpu_pct || 0, 1)}%`, mem].filter(Boolean).join(' · ')));
-      list.append(li);
-    }
-    parts.push(list);
+  const tiles = rightNowTiles(stats);
+  if (tiles.length) {
+    const grid = el('div', 'right-now-tiles');
+    grid.append(...tiles);
+    parts.push(grid);
   }
-  const load = loadLine(stats);
-  if (load) parts.push(el('p', 'right-now-load', load));
+  const apps = topApps(stats && stats.docker);
+  const panels = [];
+  if (jobs && jobs.length) panels.push(jobsBlock(jobs));
+  if (apps.length) panels.push(appsBlock(apps));
+  if (panels.length) {
+    const cols = el('div', 'right-now-cols');
+    cols.append(...panels);
+    parts.push(cols);
+  }
   mount.replaceChildren(...parts);
   mount.hidden = false;
   return true;

@@ -107,3 +107,38 @@ describe('Activity -> Right now (SET-27 Activity 3)', () => {
     });
   });
 });
+
+describe('Right now at a glance', () => {
+  it('shows processor, memory, drives and load as figures, with bars that warn when nearly full', () => {
+    document.body.innerHTML = '<section id="right-now" hidden></section>';
+    const mount = /** @type {HTMLElement} */ (document.getElementById('right-now'));
+    renderRightNow(
+      mount,
+      {
+        cpu: { util: 12.4, load_avg: [1, 2, 3] },
+        mem: { pct: 93, used_gb: 29.8, total_gb: 32 },
+        disks: [{ standby: false }, { standby: true }, { is_nvme: true }],
+      },
+      []
+    );
+    const tiles = [...mount.querySelectorAll('.right-now-tile')].map((t) => t.textContent);
+    expect(tiles[0]).toBe('Processor12%');
+    expect(tiles[1]).toBe('Memory93%29.8 of 32 GB');
+    expect(tiles[2]).toBe('Drives1 / 2awake');
+    expect(mount.querySelector('.right-now-tile .right-now-bar.is-bad')).not.toBeNull();
+    expect(mount.querySelector('.right-now-line .right-now-dot')).not.toBeNull();
+  });
+
+  it('puts jobs and apps side by side, the button styled like the rest of Kiboto', () => {
+    document.body.innerHTML = '<section id="right-now" hidden></section>';
+    const mount = /** @type {HTMLElement} */ (document.getElementById('right-now'));
+    globalThis.openJobsCentre = () => {};
+    renderRightNow(mount, { cpu: { util: 1 }, docker: DOCKER }, [
+      { id: 'j', title: 'Parity check', status: 'running', percent: 8 },
+    ]);
+    expect(mount.querySelectorAll('.right-now-cols > .right-now-panel').length).toBe(2);
+    expect(mount.querySelector('.right-now-open').classList.contains('btn-pill-toggle')).toBe(true);
+    expect(mount.querySelector('.right-now-jobs .right-now-bar')).not.toBeNull();
+    delete globalThis.openJobsCentre;
+  });
+});

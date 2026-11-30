@@ -487,7 +487,7 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
             onChange: (_chart, zoomed) => {
               _zoomed = Boolean(zoomed); // a zoomed chart is not read again under the reader
               const resetBtn = document.getElementById('metrics-reset-zoom-btn');
-              if (resetBtn) resetBtn.style.display = zoomed ? 'inline-flex' : 'none';
+              if (resetBtn) resetBtn.hidden = !zoomed;
             },
           },
         },
@@ -505,7 +505,7 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
 
     _zoomed = false;
     const resetBtn = document.getElementById('metrics-reset-zoom-btn');
-    if (resetBtn) resetBtn.style.display = 'none';
+    if (resetBtn) resetBtn.hidden = true;
   } catch (e) {
     console.error('Failed to draw the history chart:', e);
     say(canvas, 'failed', {
@@ -543,7 +543,7 @@ export function initMetricsChart() {
       if (_metricsChart && typeof _metricsChart.resetZoom === 'function') {
         _metricsChart.resetZoom();
         _zoomed = false;
-        resetBtn.style.display = 'none';
+        resetBtn.hidden = true;
       }
     });
   }

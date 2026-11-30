@@ -1241,41 +1241,46 @@
           </div>
         </div>
             <div id="mgmt-pane-metrics" class="mgmt-tab-pane" style="display: none;">
-              <div class="mgmt-card-intro" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+              <div class="mgmt-card-intro">
                 <div>
-                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-cpu"/></svg> <span data-i18n="mgmt.telemetry_title">Hardware history</span></div>
-                  <div class="mgmt-card-intro-desc" data-i18n="mgmt.telemetry_desc">How busy the processor, memory, drives and network have been over time.</div>
-                </div>
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                  <span class="chart-zoom-hint" style="font-size: var(--kb-fs-xs); color: var(--muted); display: inline-flex; align-items: center; gap: 4px;">
-                    <svg class="ic" style="width: 13px; height: 13px;"><use href="#i-grid"/></svg>
-                    <span data-i18n="mgmt.zoom_hint">Drag to pan • Ctrl + scroll to zoom</span>
-                  </span>
-                  <button id="metrics-reset-zoom-btn" class="btn-pill-toggle" style="display: none; color: var(--lt-ink-brand, var(--accent-cyan)); border-color: var(--accent-cyan);" title="Reset Zoom View" data-i18n-title="ui.reset_zoom_view" data-i18n="mgmt.reset_zoom">↺ Reset Zoom</button>
-                  <select id="metrics-range-select" aria-label="Time range" data-i18n-aria-label="metrics.range_label" class="tz-select-input" style="width: auto; padding: 6px 12px; font-size: var(--kb-fs-xs); cursor: pointer;">
-                    <option value="1h" data-i18n="mgmt.range_1h">Last 1 Hour</option>
-                    <option value="6h" data-i18n="mgmt.range_6h">Last 6 Hours</option>
-                    <option value="24h" selected data-i18n="mgmt.range_24h">Last 24 Hours</option>
-                    <option value="7d" data-i18n="mgmt.range_7d">Last 7 Days</option>
-                    <option value="30d" data-i18n="mgmt.range_30d">Last 30 Days</option>
-                  </select>
+                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-cpu"/></svg> <span data-i18n="mgmt.telemetry_title">Right now</span></div>
+                  <div class="mgmt-card-intro-desc" data-i18n="mgmt.telemetry_desc">What the server is doing now, and how busy it has been over time.</div>
                 </div>
               </div>
-              <div class="mgmt-detail-body">
-                <section id="right-now" class="right-now" aria-live="polite" hidden></section>
-                <div class="metrics-device-filter-row">
-                  <button class="metrics-device-btn active" data-metric-group="all"><span aria-hidden="true">⚡</span> <span data-i18n="mgmt.all_devices">All Devices</span></button>
-                  <button class="metrics-device-btn" data-metric-group="system"><span aria-hidden="true">🧠</span> <span data-i18n="mgmt.cpu_ram">Processor and memory</span></button>
-                  <button class="metrics-device-btn" data-metric-group="disks"><span aria-hidden="true">💾</span> <span data-i18n="mgmt.storage_disks">Storage Disks</span></button>
-                  <button class="metrics-device-btn" data-metric-group="network"><span aria-hidden="true">🌐</span> <span data-i18n="mgmt.network_bandwidth">Network Bandwidth</span></button>
-                  <button class="metrics-device-btn" data-metric-group="fans"><span aria-hidden="true">🌀</span> <span data-i18n="mgmt.cooling_fans">Cooling Fans</span></button>
-                </div>
-                <div id="metrics-device-summary-strip" class="metrics-device-summary-strip" tabindex="0" role="region" aria-label="Devices" data-i18n-aria-label="metrics.devices_label" data-side-scroll>
-                  <!-- Live per-device indicators dynamically populated -->
-                </div>
-                <div style="position: relative; height: 300px; width: 100%;">
-                  <canvas id="metricsChart"></canvas>
-                </div>
+              <div class="mgmt-detail-body act-now">
+                <section class="act-now-sec" aria-labelledby="act-now-title">
+                  <h3 class="account-h" id="act-now-title" data-i18n="act.now_section">Now</h3>
+                  <div id="right-now" class="right-now" aria-live="polite" hidden></div>
+                </section>
+                <section class="act-now-sec" aria-labelledby="act-time-title">
+                  <div class="act-time-head">
+                    <h3 class="account-h" id="act-time-title" data-i18n="act.over_time">Over time</h3>
+                    <div class="act-time-tools">
+                      <button type="button" id="metrics-reset-zoom-btn" class="btn-pill-toggle is-small" hidden title="Reset Zoom View" data-i18n-title="ui.reset_zoom_view" data-i18n="mgmt.reset_zoom">Reset zoom</button>
+                      <select id="metrics-range-select" aria-label="Time range" data-i18n-aria-label="metrics.range_label" class="tz-select-input act-range">
+                        <option value="1h" data-i18n="mgmt.range_1h">Last hour</option>
+                        <option value="6h" data-i18n="mgmt.range_6h">Last 6 hours</option>
+                        <option value="24h" selected data-i18n="mgmt.range_24h">Last 24 hours</option>
+                        <option value="7d" data-i18n="mgmt.range_7d">Last 7 days</option>
+                        <option value="30d" data-i18n="mgmt.range_30d">Last 30 days</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div class="metrics-device-filter-row" role="group" aria-labelledby="act-time-title">
+                    <button type="button" class="metrics-device-btn active" data-metric-group="all"><svg class="ic" aria-hidden="true"><use href="#i-grid"/></svg> <span data-i18n="mgmt.all_devices">All</span></button>
+                    <button type="button" class="metrics-device-btn" data-metric-group="system"><svg class="ic" aria-hidden="true"><use href="#i-cpu"/></svg> <span data-i18n="mgmt.cpu_ram">Processor and memory</span></button>
+                    <button type="button" class="metrics-device-btn" data-metric-group="disks"><svg class="ic" aria-hidden="true"><use href="#i-disk"/></svg> <span data-i18n="mgmt.storage_disks">Drives</span></button>
+                    <button type="button" class="metrics-device-btn" data-metric-group="network"><svg class="ic" aria-hidden="true"><use href="#i-net"/></svg> <span data-i18n="mgmt.network_bandwidth">Network</span></button>
+                    <button type="button" class="metrics-device-btn" data-metric-group="fans"><svg class="ic" aria-hidden="true"><use href="#i-fan"/></svg> <span data-i18n="mgmt.cooling_fans">Fans</span></button>
+                  </div>
+                  <div id="metrics-device-summary-strip" class="metrics-device-summary-strip" tabindex="0" role="region" aria-label="Devices" data-i18n-aria-label="metrics.devices_label" data-side-scroll>
+                    <!-- Live per-device indicators dynamically populated -->
+                  </div>
+                  <div class="act-chart">
+                    <canvas id="metricsChart"></canvas>
+                  </div>
+                  <p class="act-zoom-hint"><span data-i18n="mgmt.zoom_hint">Drag to pan • Ctrl + scroll to zoom</span></p>
+                </section>
               </div>
             </div>
           </div>
