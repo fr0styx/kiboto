@@ -1,25 +1,25 @@
 aiofiles==25.1.0
-apprise>=2.2.0
+apprise>=2.3.0
 argon2-cffi>=25.1.0
 cryptography>=50.0.2
 exifread==3.5.1
 fastapi>=0.165.0
 http-ece>=1.2.1
-httpx>=0.28.1
+httpx>=0.29.0
 ldap3>=2.9.1
 orjson>=3.13.0
 Pillow==13.0.0
-pillow-heif>=1.8.1
+pillow-heif>=1.9.0
 # Video thumbnails: the ffmpeg libraries (HEVC, H.264, VP9, AV1, ProRes), amd64 and arm64 wheels
 av>=19.0.2
 playwright==1.65.2
 # SNMP v3 agent (off by default); AES and SHA-256 come from cryptography
-pysnmp==7.1.33
-PyYAML>=6.0.3
-sigstore==4.5.1
+pysnmp==7.1.34
+PyYAML>=6.0.4
+sigstore==4.6.0
 sqlcipher3==0.6.5
 sqlite-vec>=0.1.9; platform_system == "Linux" and implementation_name == "cpython" and 'musl' not in platform_release
-sse-starlette==3.7.0
+sse-starlette==3.7.1
 tinytag==2.3.2
 uvicorn==0.54.0
 websockets>=17.4
