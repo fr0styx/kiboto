@@ -4,325 +4,114 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
-- Maintenance: cleaned internal remarks from source comments and docstrings.
-
-- Reliability & privacy: released VisionQueue SQLite locks during HTTP inference, added graceful shutdown WAL checkpoints and DATA_DIR low-space monitoring, and sanitized all diagnostics bundle sections.
-
-- Security & spindown: terminated open SMB sessions on Companion ransomware freeze and eliminated HDD-waking realpath() calls in RAG standby/lookup paths.
-
-- Security: blocked unsolicited Docker bridge input in host firewall, added iSCSI (3260/tcp), and read WebDAV port dynamically from settings.
-
-- Security: isolated unscoped user scripts from DATA_DIR, host-door, and Docker sockets; added door-audit.log rotation and bounded host-door concurrency.
-
-- System UI: organized This machine host diagnostics into a grouped collapsible section across all 5 locales.
-
-- UI fixes: repaired Spotlight photo search query handoff and restored mobile/tablet disk inventory responsive CSS selectors.
-
-- Security & tests: fixed SEC-19 fallback fields on GET /api/auth/users-list and added unit tests for heat_shutdown, portal_admin, family_filter, and lost_device.
-
-- Code health: decomposed WebDAV portal renderers, PAL platform detector, and chassis feature helpers (long_functions 48 -> 44).
-- **NIC bonds, bridges & VLANs UI:** Added a lazy-loaded NIC bonding, Linux bridge, and 802.1Q VLAN health inspector dialog under Network settings.
-- **NIC bonding, bridge & VLAN health API:** Added read-only `GET /api/network/diagnostics/bonds` inspecting bond slave health, link failures, STP bridges, and 802.1Q VLANs.
-- **NUMA & HugePages UI:** Added a lazy-loaded NUMA memory topology and HugePages/THP auditor dialog on the This machine card.
-- **NUMA & HugePages auditor API:** Added read-only `GET /api/system/machine/hugepages` inspecting Transparent HugePages policy, static HugePages allocation, and NUMA nodes.
-- **Hardware interrupts & IRQ balance UI:** Added a lazy-loaded hardware IRQ and CPU affinity balance dialog on the This machine card.
-- **Hardware IRQ & CPU balance API:** Added read-only `GET /api/system/machine/interrupts` surfacing top NVMe/NIC/HBA interrupt consumers and single-CPU IRQ hotspots.
-- **Clocksource & kernel hardening UI:** Added a lazy-loaded kernel clocksource and security hardening sysctl inspector dialog on the This machine card.
-- **Kernel clocksource & hardening API:** Added read-only `GET /api/system/machine/clocksource` checking active TSC clocksource health and core kernel hardening sysctls.
-- **Software RAID & Device-Mapper UI:** Added a lazy-loaded MDADM software RAID and Device-Mapper/LUKS volume inspector dialog under Storage Disks Inventory.
-- **Software RAID & Device-Mapper API:** Added read-only `GET /api/storage/disks/raid-dm` inspecting Linux MDADM RAID arrays and LUKS/LVM/multipath Device-Mapper layers without waking drives.
-- **ACPI wakeup & sleep modes UI:** Added a lazy-loaded ACPI wakeup sources and suspend mode auditor dialog on the This machine card.
-- **ACPI wakeup & sleep states API:** Added read-only `GET /api/system/machine/acpi-wakeup` inspecting supported suspend modes and armed PCIe/USB wakeup devices.
-- **File watchers (inotify) UI:** Added a lazy-loaded inotify file watcher and kernel AIO limits auditor dialog on the This machine card.
-- **File watchers (inotify) & AIO API:** Added read-only `GET /api/system/machine/inotify` auditing inotify watch limits, kernel AIO slots, and top per-process watch consumers.
-- **Conntrack & SoftIRQ UI:** Added a lazy-loaded Netfilter conntrack and per-CPU SoftIRQ packet drop monitor dialog under Network settings.
-- **Netfilter conntrack & SoftIRQ API:** Added read-only `GET /api/network/diagnostics/softnet` monitoring per-CPU SoftIRQ packet drops, time squeezes, and conntrack utilization.
-- **Virtual memory & OOM UI:** Added a lazy-loaded virtual memory, OOM killer, and reclaim stall auditor dialog on the This machine card.
-- **Virtual memory & OOM auditor API:** Added read-only `GET /api/system/machine/vmstat` inspecting OOM kills, memory reclaim stalls, swap paging, and `/proc/sys/vm` tunables.
-- **Thermal zones & throttling UI:** Added a lazy-loaded thermal zones, trip points, and cooling throttling inspector dialog on the This machine card.
-- **Thermal zones & throttling API:** Added read-only `GET /api/system/machine/thermal-zones` inspecting ACPI/CPU/NVMe thermal zones, trip points, and cooling device throttle states via sysfs.
-- **Code health refactor:** Decomposed oversized functions in `totp`, `stats_collector`, and `unraid` hardware status parsing (`long_functions` `51 → 48`).
-- **Block I/O queues UI:** Added a lazy-loaded block device I/O scheduler, read-ahead, sector size, and TRIM auditor dialog under Storage Disks Inventory.
-- **Block device I/O queues API:** Added read-only `GET /api/storage/disks/queues` reading active Linux I/O schedulers, read-ahead KB, queue depth, sector sizes, write cache, and TRIM support without waking sleeping drives.
-- **PCIe link negotiation UI:** Added a lazy-loaded PCIe link speed and lane width bottleneck auditor dialog on the This machine card.
-- **PCIe link negotiation auditor API:** Added read-only `GET /api/system/machine/pcie-links` comparing negotiated vs. rated PCIe speed and lane width to flag slot or riser bottlenecks.
-- **CPU microcode & mitigations UI:** Added a lazy-loaded CPU microcode, SMT, and vulnerability mitigations inspector dialog on the This machine card.
-- **CPU microcode & vulnerability mitigations API:** Added read-only `GET /api/system/machine/cpu-mitigations` auditing Spectre/Meltdown/MDS/Downfall mitigations, SMT state, and CPU microcode revision via sysfs/procfs.
-- **Accessibility (WCAG 2.5.3):** Included the displayed time value inside glass time-picker trigger `aria-label` attributes so visible text matches the accessible name.
-- **Sign-in & first-load performance:** Deferred Drive Health, Glass Time Pickers, Screensaver, and 6 window-only stylesheets off the sign-in bundle (`-16.6 kB` Brotli first-load).
-- **Failed units & boot errors UI:** Added a lazy-loaded failed systemd units and boot error journal dialog on the This machine card.
-- **Systemd failed units & boot error journal API:** Added read-only `GET /api/system/machine/failed-units` (via `kiboto-door` on Kiboto OS) listing failed systemd units and recent error-level boot journal lines.
-- **NIC offloads & rings UI:** Added a lazy-loaded NIC offloads, ring buffers, and driver firmware inspector dialog under Network settings.
-- **NIC hardware offloads, ring buffers & firmware API:** Added read-only `GET /api/network/diagnostics/ethtool` inspecting NIC driver firmware, TSO/GSO/GRO/checksum offloads, and RX/TX ring buffer sizes with sysfs fallback and tuning advisories.
-- **Hardware security posture UI**: Added an on-demand **Hardware security** dialog on the This machine card showing TPM 2.0, EFI Secure Boot, AES-NI offload, and kernel entropy.
-- **Hardware security posture API**: Added `GET /api/system/machine/hardware-security` reporting TPM 2.0 readiness, EFI Secure Boot state, CPU AES-NI/SHA offload flags, hardware RNG, and kernel entropy.
-- **Open file descriptors & limits UI**: Added an on-demand **Open FDs** dialog on the This machine card showing kernel FD utilization and top per-process FD holders.
-- **Open file descriptors & kernel limits API**: Added `GET /api/system/machine/fd-limits` reading `/proc/sys/fs/file-nr` and top per-process open FD holders.
-- **TCP/UDP socket states UI**: Added an on-demand **Socket states** dialog in Network settings displaying kernel TCP state counts and connection leak advisories.
-- **TCP/UDP socket state summary API**: Added `GET /api/network/diagnostics/sockets` reading `/proc/net` directly to summarize TCP states and flag elevated `CLOSE_WAIT`/`TIME_WAIT` counts.
-- **Boot time & startup profiler UI**: Added an on-demand **Boot profile** dialog on the This machine card showing boot stages and the slowest systemd startup units.
-- **Boot time & startup unit profiler API**: Added `GET /api/system/machine/boot-profile` and host-door op `machine.boot_profile` parsing `systemd-analyze time` and `blame`.
-- **Loaded kernel modules & drivers UI**: Added an on-demand **Kernel drivers** dialog on the This machine card displaying loaded Linux modules by category with live filtering.
-- **Loaded kernel modules & drivers API**: Added `GET /api/system/machine/modules` reading `/proc/modules` to categorize loaded storage, filesystem, network, GPU, and virtualization drivers.
-- **NVMe health & wear endurance UI**: Added an on-demand **NVMe wear** dialog in Storage Disks Inventory showing NVMe endurance, spare capacity, media errors, lifetime writes, and PCIe link width.
-- **NVMe controller health & wear telemetry API**: Added `GET /api/storage/disks/nvme-health` reporting NVMe wear percentage, spare blocks, media errors, lifetime writes, and PCIe link speed/width without waking HDDs.
-- **System cron & periodic jobs UI**: Added an on-demand **Cron jobs** dialog on the This machine card to audit `/etc/crontab`, `/etc/cron.d`, and periodic cron scripts.
-- **System cron & periodic jobs auditor API**: Added `GET /api/system/machine/cron` auditing `/etc/crontab`, `/etc/cron.d/*`, and periodic `/etc/cron.*` directories without subprocesses.
-- **Top CPU & memory processes UI**: Added an on-demand **Processes** dialog on the This machine card to inspect top memory and CPU processes with live filtering.
-- **Top CPU & memory process inspector API**: Added `GET /api/system/machine/processes` reading `/proc` directly to inspect top processes by resident memory (RSS) or cumulative CPU time.
-- **Mounted filesystems & inodes UI**: Added an on-demand **Mounts & inodes** dialog on the This machine card displaying local disk space, inode usage, and read-only mount alerts.
-- **First-load & sign-in performance**: Deferred `lcd-direct.css`, `vm-console-direct.css`, `fan-control.js`, `led-control.js`, and four window-only stylesheets into lazy chunks, cutting sign-in wire size by over 15 kB.
-- **Mounted filesystems & inode capacity API**: Added `GET /api/system/machine/mounts` reporting local filesystem space, inode exhaustion warnings, and unexpected read-only mount alerts.
-- **Network routes & LAN neighbors UI**: Added an on-demand **Routes & neighbors** dialog in Network settings to inspect IPv4/IPv6 kernel routes and live ARP/NDP LAN devices.
-- **Network routing table & ARP/NDP neighbor cache API**: Added `GET /api/network/diagnostics/neighbors` to inspect kernel IPv4/IPv6 routes and live ARP/NDP MAC-to-IP LAN neighbors.
-- **Kernel sysctl tuning inspector UI**: Added an on-demand **Kernel tuning** dialog on the This machine card displaying curated `/proc/sys` parameters with category filters and NAS bottleneck advisories.
-- **Kernel sysctl tuning inspector API**: Added `GET /api/system/machine/sysctl` to inspect curated Linux `/proc/sys` VM, network, inotify, and kernel tuning parameters with NAS bottleneck advisories.
-- **Active host logins & SSH audit UI**: Added an on-demand **Host logins** dialog on the This machine card showing active sessions and recent accepted or failed SSH authentication attempts.
-- **Active host logins & SSH audit API**: Added `GET /api/system/machine/logins` reporting active TTY/SSH sessions and recent accepted or failed SSH authentication attempts via the host door.
-- **Disk partition & block topology UI**: Added an on-demand **Partitions** dialog in Storage displaying disks, partitions, filesystems, UUIDs, and mountpoints without waking sleeping drives.
-- **Disk partition & block topology API**: Added `GET /api/storage/disks/topology` returning the full block device, partition, filesystem, UUID, and mountpoint tree via `lsblk` without waking sleeping drives.
-- **OpenZFS per-vdev live I/O UI**: Added an on-demand **ZFS I/O** dialog on unlocked OpenZFS pool cards showing live per-vdev and per-drive IOPS/bandwidth with optional 3-second auto-refresh.
-- **OpenZFS per-vdev live I/O API**: Added `GET /api/storage/pools/{pool_id}/zfs-iostat` sampling 1-second per-vdev and per-drive read/write IOPS and bandwidth alongside cumulative boot averages.
-- **Scheduled host timers UI**: Added an on-demand **Host timers** dialog in **This machine** displaying systemd maintenance timers with category filters and live search.
-- **Scheduled host timers API**: Added `GET /api/system/machine/timers` returning systemd maintenance timers (fstrim, e2scrub, zfs-scrub, apt-daily, logrotate) with next and last run times via the host door.
-- **Btrfs subvolumes & snapshot explorer UI**: Added an on-demand **Subvolumes** dialog on Btrfs pool cards to browse subvolumes, snapshots, read-only status, and qgroup space with live filtering.
-- **Btrfs subvolumes & snapshot explorer API**: Added `GET /api/storage/pools/{pool_id}/btrfs-subvolumes` listing subvolumes, snapshots, read-only status, and optional qgroup space usage via the host door.
-- **OpenZFS pool feature flags UI**: Added an on-demand **Features** dialog on unlocked OpenZFS pool cards showing active/enabled/disabled feature flags, compatibility profile, ashift, and block cloning stats with live filtering.
-- **Network Diagnostics & Settings tabs UI/UX overhaul**: Redesigned the Network Diagnostics dialog with Ping/TCP KPI tiles, DNS PTR/A/AAAA record cards, quick-test chips, and filterable interface health cards; upgraded all `.drive-guide` dialogs with card framing, scroll containment, and light-dismiss; fixed missing card/form styling across Connections (Home Assistant TLS checkbox, API Tokens form flow), About/This machine, Dock, and sticky sub-tabs.
-- **Network diagnostics Ping & DNS reliability**: Installed `iputils-ping` and `iproute2` in the container image, added automatic TCP connect latency fallback when ICMP is restricted, added reverse PTR DNS lookup for IP targets plus IPv4/IPv6/CNAME/nameserver details, and normalized interface link/duplex reporting.
-- **OpenZFS pool feature flags API**: Added `GET /api/storage/pools/{pool_id}/zfs-features` returning active/enabled/disabled feature flags, compatibility profile, ashift, fragmentation, dedup, and block cloning stats.
-- **Open listening ports auditor UI**: Added an on-demand **Listening ports** dialog in Network displaying open TCP/UDP sockets, exposure badges, owning process/PID, and live filtering.
-- **Open listening ports auditor API**: Added `GET /api/network/diagnostics/listening-ports` reporting open TCP/UDP listening sockets, exposure scope (all interfaces, specific IP, or loopback), and owning process/PID across Companion and Kiboto OS.
-- **Live disk I/O UI**: Added an on-demand **Live disk I/O** dialog in Storage displaying auto-refreshing per-drive read/write MB/s, IOPS, queue depth, and % busy without waking sleeping drives.
-- **Live per-drive disk I/O API**: Added `GET /api/storage/disks/io` sampling `/proc/diskstats` for real-time read/write MB/s, IOPS, queue depth, and % busy without waking sleeping drives.
-- **Memory, swap & PSI pressure UI**: Added an on-demand **Memory & PSI** dialog in **This machine** displaying kernel RAM cache/slab breakdown, Linux PSI CPU/memory/I/O stall metrics, and swap/ZRAM usage.
-- **Memory, swap/ZRAM & PSI stall pressure API**: Added `GET /api/system/machine/pressure` returning Linux PSI CPU/memory/I/O stall metrics, kernel cache/slab/dirty breakdown, and active swap/ZRAM devices.
-- **PCIe & USB hardware inventory UI**: Added an on-demand **Hardware** dialog in **This machine** listing PCIe cards (with kernel drivers and IOMMU groups) and USB peripherals with live search.
-- **PCIe & USB hardware inventory API**: Added `GET /api/system/machine/hardware-inventory` listing attached PCIe devices (with kernel driver and IOMMU group) and USB peripherals across Companion and Kiboto OS.
-- **Kernel & hardware log UI**: Added an on-demand **Kernel log** dialog in **This machine** displaying BIOS/UEFI firmware info and subsystem-tagged `dmesg` hardware errors since boot.
-- **Kernel hardware error & firmware diagnostics API**: Added `GET /api/system/machine/kernel-diagnostics` returning BIOS/UEFI firmware info and subsystem-tagged `dmesg` hardware errors (storage, memory/MCE, network, USB, thermal).
-- **OpenZFS snapshot explorer & hold manager UI**: Added an on-demand **Snapshots** dialog on unlocked ZFS pool cards showing reclaimable snapshot space, live filtering, hold lock/unlock, and unheld snapshot deletion.
-- **OpenZFS pool-wide snapshot explorer & holds API**: Added `GET /api/storage/pools/{id}/zfs-snapshots`, `POST .../hold` (`zfs hold kiboto-keep` / `release`), and `POST .../delete` to inspect reclaimable snapshot space and lock important snapshots against pruning.
-- **Network diagnostics UI**: Added an on-demand **Network diagnostics** dialog in Network showing per-NIC link speed and error/drop counters plus live Ping and DNS lookup tools.
-- **Network diagnostics API**: Added `GET /api/network/diagnostics/interfaces` (per-NIC link speed, MTU, RX/TX traffic, error/drop counters) plus `POST /api/network/diagnostics/ping` and `/dns` across Companion and Kiboto OS.
-- **CPU power mode UI**: Added an on-demand **Power mode** dialog in **This machine** displaying live CPU clock/governor/EPP stats with Quiet/Balanced/Performance switching on Kiboto OS.
-- **CPU power mode & governor API**: Added `GET/PUT /api/system/machine/power-profile` to inspect CPU scaling driver/governor/EPP/frequency and switch between `powersave`, `balanced`, and `performance` on Kiboto OS (persisted via `systemd-tmpfiles`).
-- **Active NFS clients & exports UI**: Added an on-demand **NFS clients** dialog in Shared Folders on Kiboto OS showing connected NFSv4/v3 clients and applied kernel exports.
-- **Active NFS clients & exports API**: Added `GET /api/storage/nfs/sessions` on Kiboto OS to report applied kernel exports (`exportfs -v`) and connected NFSv4/v3 clients (`/proc/fs/nfsd/clients`, `rmtab`) through the host door.
-- **System services & journal logs UI**: Added a **System services** dialog in **This machine** on Kiboto OS to inspect core NAS services, view recent `journalctl` logs, and safely restart allowlisted services.
-- **System services health & journal logs API**: Added `GET /api/system/machine/services`, `GET /api/system/machine/services/{id}/logs`, and `POST /api/system/machine/services/{id}/restart` on Kiboto OS for allowlisted core NAS services through the host door.
-- **OpenZFS pool history & kernel events UI**: Added an on-demand **History** dialog on unlocked ZFS pool cards showing recent `zpool history` commands and `zpool events` with live search and error-event highlighting.
-- **OpenZFS pool history & kernel events API**: Added `GET /api/storage/pools/{id}/zfs-history` to inspect recent `zpool history` commands and `zpool events` (highlighting checksum/I/O/vdev fault ereports).
-- **NTP clock sync & time servers UI**: Added a **Time servers** dialog in **This machine** on Kiboto OS showing live NTP server, stratum, offset, and jitter, with custom server configuration and reset to system defaults.
-- **NTP clock sync & custom time servers API**: Added `GET/PUT /api/system/machine/ntp` on Kiboto OS to view live `systemd-timesyncd` server/stratum/offset/jitter and configure custom NTP servers via `/etc/systemd/timesyncd.conf.d/kiboto.conf` through the host door.
-- **Active SMB sessions UI**: Added an on-demand **Active sessions** dialog in Shared Folders showing connected SMB clients, encryption status, open files, and per-session disconnect on managed hosts.
-- **Active SMB sessions & open files API**: Added `GET /api/samba/sessions` (connected SMB clients, dialect, encryption/signing, shares, and open files via `smbstatus --json`) and `POST /api/samba/sessions/{pid}/disconnect` (verified per-session disconnect through the host door on Kiboto OS).
-- **OpenZFS dataset space & quota explorer UI**: Added an on-demand **Datasets** dialog on unlocked ZFS pool cards showing live data vs. snapshot usage, compression ratios, and per-dataset quota editing on managed hosts.
-- **OpenZFS dataset space & quota API**: Added `GET /api/storage/pools/{id}/datasets` (per-dataset live data vs. snapshot usage, compression ratio, and current quota) and `PUT /api/storage/pools/{id}/datasets/quota` (set or clear per-dataset quotas through the host door on managed hosts).
-
-#### Changes
-
-Storage: Btrfs pools expose chunk space allocation (Data, Metadata, System, Unallocated), per-device I/O and corruption error counters, and safe background filtered or full balance with live progress and cancel in the Storage UI and API.
-
-Storage: OpenZFS pools expose tuning properties (autotrim, autoexpand, default compression, atime, and recordsize) and on-demand SSD TRIM status and controls in the Storage UI and API.
-
-Storage: live OpenZFS ARC and L2ARC cache telemetry (size, hit rate, and effective cap) is shown in the Storage UI and API, and Kiboto OS and plain Linux hosts can cap ZFS ARC memory live (512 MiB to 75% of RAM, or automatic) and persist the limit across reboots.
-
-Kiboto OS: managed ZFS pools support adding and removing read cache (L2ARC), sync write log (SLOG, single or mirrored), and hot spare drives from the Storage UI and API; re-importing an ejected encrypted ZFS pool automatically unlocks it when a saved machine key is present.
-
-Kiboto OS: new ZFS storage pools can be created with native AES-256-GCM encryption, a one-time 120-bit recovery key, optional TPM 2.0 auto-unlock at boot, and Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key.
-
-Where a feature is still being checked on your edition, or your NAS system does it, its card says so in the same words as the feature list on kiboto.net: on Kiboto OS, drive replacement and merged folders say they are still being checked.
-
-The container image is now built on Debian 13 with Debian's own Python 3.13, the same as Kiboto OS, and is about 30 MB smaller. On Kiboto OS an install or update takes its Python packages from the signed image instead of downloading them.
-
-Apps: with Docker details on, the box next to a stack's name selects every container in that stack.
-
-Apps: how long an app has run or been stopped is shown in your language ("Started 9 minutes ago"), not as Docker's English text.
-
-Kiboto OS: VLANs and a port's packet size (MTU) can be set on the Network page. Each change is tried first and goes back by itself unless you keep it.
-
-Kiboto OS: two or more network ports can be bonded into one on the Network page, so a failed cable or switch port does not cut the machine off. Like other network changes it is tried first and goes back by itself unless you keep it.
-
-Kiboto OS: Wake-on-LAN can be turned on or off for a network port in its settings, and stays set after a restart.
-
-Kiboto OS: Secure Boot can stay on. ZFS is signed with a key of the machine's own, and after the install one step is left at the machine's screen: at the next start choose Enroll MOK and type the code shown. About says while that step is open.
-
-Kiboto OS: the Network page's address dialog sets IPv6 (automatic, off or a fixed address) and further routes through other routers, tried first with a way back like any address change.
-
-Kiboto OS: the address dialog's DNS servers may be IPv6 addresses.
-
-Network: "This NAS at home" lists the NAS's IPv6 addresses under Details.
-
-Storage: "Add a drive" grows a ZFS or btrfs pool with its own tool: a single drive becomes a mirror, mirrors take another mirror, a RAIDZ group is widened, a btrfs pool gets more space. The drives must be empty; the pool stays in use while it copies.
-
-Kiboto OS: a shared folder on a ZFS or btrfs pool can be a merged folder, not only one on an ext4 pool.
-
-Replication: when the other machine of a copy was reinstalled and shows a new identity, the job says so in words and offers to forget its old key. The reason a copy failed is shown under its status, also on phones.
-
-Create Pool is shown without advanced tools while there is no pool yet.
-
-Fans the machine runs itself (KIBOTO_EXTERNAL_FAN_CONTROL=1, or fans on a read-only /sys) are only read; Kiboto shows them as run by your system.
-
-Light bar: Breathe, Flow, Chase and Flashing can blend into a second colour, when chosen in the light bar settings. Off unless chosen.
-
-Alerts sent to a webhook carry the event name kiboto_alert. Automations that matched the old name need the new one.
-
-Metrics, the container list, Kib's status, remote access addresses and AI for apps no longer repeat their values under the product's old name.
-
-Saved app definitions and dock layouts from before the rename take Kiboto's names once, by themselves.
-
-Settings backups are .kibak files. Backups made before (.zettbak) still restore.
-
-Files and folders Kiboto keeps on disk (encrypted folders' files, apps' passwords, copy versions, database dumps) take Kiboto's name the first time Kiboto meets them.
-
-Off-site backups made before the rename take Kiboto's name once, before their next backup; the search index's own entries are renamed when it opens.
-
-Compose files name the service kiboto. The Unraid templates under the product's old name are gone; use the Kiboto template.
-
-Encrypted databases and stored secrets made before the product's rename are encrypted again once, at the next start.
-
-Kiboto OS: your own scripts now run in their own system service with the shared folders' group so created files can be edited over SMB/NFS, and folder-limited scripts are supported.
-
-#### Security
-
-Kiboto OS: when Kiboto hands files and folders in a shared folder to their people, a link put in their place over the network is never followed, so a system file's owner or rights can never be changed that way.
-
-HA folder sync, card/USB photo import, and local settings backups refuse symlinks planted inside shared folders.
-
-Kiboto OS: a link left in a pool in place of the Recycle Bin or the settings copy is never followed by the system when it lets Kiboto's own user in, nor when it writes the settings copy.
-
-#### Fixes
-
-A btrfs mirror that started without one of its drives can now have that drive replaced from the app: the missing drive is named as missing, the pool is opened for writing for the rebuild, and Storage shows it as degraded until then. Afterwards everything on it is mirrored again.
-
-After a drive is replaced from the app, Storage lists the new drive as part of the pool, not the one it replaced.
-
-Storage shows a drive that is missing from a ZFS pool as missing, instead of leaving it out of the pool's drives.
-
-Kiboto OS: errors found by a scrub of a btrfs pool become an alert again; Kiboto could not read the scrub's result there.
-
-Kiboto OS: Storage lists the pools that can be imported (the list was always empty there), and the diagnostics include the kernel's warnings and errors again.
-
-Kiboto OS: after restoring a settings backup (a move from the container, a new system disk), apps whose folders are in Kiboto OS's apps folder start again by themselves, as they do after a restore from the copy on the pools.
-
-Apps: the action bar for selected containers no longer runs off the left edge of the screen on phones, and Resume shows its icon.
-
-Apps: the sentence above the list (how many apps run, which stopped unexpectedly) changes as soon as an app stops or starts, not only when the list is reloaded.
-
-German, Spanish and French: 82 labels that still showed old wording in capitals now match the English (for example "Save", "Sign out", "Wrong password").
-
-Kiboto OS: a shared folder can go on a newly made pool straight away. Before, it was refused as being on the system disk until the machine had restarted.
-
-Kiboto OS: changing a port's address no longer drops its VLANs and packet size.
-
-Network: the address dialog's "fixed address" and "from the router" buttons are no longer cut off on a phone.
-
-Kiboto OS: DNS servers chosen in the address dialog are no longer joined by the ones the router announces over IPv6.
-
-UPS: with the automatic setting, a UPS on a USB cable or behind a NUT server is found again (the default settings only ever asked apcupsd).
-
-Fans: a USB drive no longer holds the disk fans at full speed when its temperature can't be read, nor speeds them up when it is warm.
-
-Kiboto OS: off-site backups include people's private folders; they were left out ("files could not be read").
-
-Off-site backup: a folder that already holds a backup made with another key is said at once, instead of every backup failing later with "wrong password".
-
-Kiboto OS: files restored from an off-site backup keep their owner; a person's restored private files are theirs again.
-
-Kiboto OS: people's private files can be browsed and restored from snapshots, and a restored private folder stays private.
-
-Snapshots: a schedule for a share on ext4 is refused when saved, with the reason.
-
-Kiboto OS install: waits for Debian's own package updates that run right after a machine starts, instead of failing on their lock.
-
-Kiboto OS: people can open their own private folder in Kiboto, and the files they save there over the network; the folder stays shut to everyone else.
-
-Kiboto OS: the file manager no longer offers the system's boot folder as "Flash Boot".
-
-Kiboto OS in a virtual machine: its disks no longer pass for sleeping ones, which hid the Recycle Bin and asked to wake the disk for every folder.
-
-Kiboto OS: Kib's search finds files in the shared folders a person may read; it found none for people other than admins.
-
-Kiboto OS: a person's storage limit also holds for what they save over the network (on ZFS).
-
-Kiboto OS: a shared folder exported over NFS only can be written to; it refused every write until SMB was on too.
-
-Kiboto OS: deleting a file on a pool made after the install puts it in the Recycle Bin; it failed with a server error.
-
-A ZFS pool asked for as RAID 1 is made as a mirror. Layouts a kind of pool does not have, such as RAID 5 on ZFS, are refused. Before, those made a pool with no second copy that the pool list called protected.
-
-After a drive of a btrfs mirror is replaced, files written while the drive was missing get their second copy back, even when the Replace dialog was closed during the rebuild.
-
-Kiboto OS: a merged folder moves its old files to the slower pool once Kiboto has learnt which files are used. Before, every run said Kiboto was not watching the folder.
-
-A file a merged folder moved to the slower pool can be changed over SMB again. A merged folder turned off becomes an ordinary folder again once nothing is left on the slower pool.
-
-Kiboto OS: a file a person puts in their own folder over SFTP can be opened, changed and deleted by them over the network share too.
-
-SFTP and WebDAV take a new password at once and stop taking the old one. Before, they kept an earlier sign-in for up to five minutes, renewed with every use; a removed or turned-off person could keep signing in the same way.
-
-A first copy from the container to a machine Kiboto has not met before no longer fails on its host key.
-
-Kiboto OS: importing photos from a card or a USB disk no longer fails with Permission denied when no folder was chosen; they go to a shared folder, and its people can change them over the network.
-
-Kiboto OS: on the second NAS of a pair, the shared folders it keeps a copy of can be changed by their people over the network.
-
-Kiboto OS: the ransomware guard's files in shared folders now notice ransomware that works through a network share. Before, nothing written over SMB or NFS could reach them.
-
-Kiboto OS: the file manager lists the storage pools, not every folder in /mnt.
-
-Kiboto OS: files a two-way sync brings into a shared folder can be changed by that folder's people over the network.
-
-Card copies: the Browse button opens the folder picker again. How to connect: Copy works on plain http or says it could not copy, and it names the account to sign in with.
-
-Boards with two fan devices (Zettlab D4) show both fans. A screen whose brightness can't be set says so instead of offering a slider that does nothing. ARM GPUs (Mali) show their clock.
-
-Pools: a mounted pool no longer shows as Not found when Kiboto runs in a container that knows its drives under other names.
-
-Front screen: the layout presets and Save as My Preset work, and a saved preset is kept as its own card.
-
-Network shares: when the file server missed a person's password (it was not up yet), signing in to Kiboto once hands it over, instead of every network sign-in failing until the password is changed.
-
-Apps: in a container, the suggested data folder is one the host and Kiboto both see, so an app's folders and starter files land where the app uses them.
-
-Front screen: the drive bays page shows the chassis's own bays (four on a Zettlab D4) and puts M.2 drives after them; USB sticks no longer take a bay.
-
-Front screen without a browser: the overview shows the modules chosen in Settings, in their order and size.
-
-Network sign-in: an account whose password never reached the file server (set by an earlier release, or brought back from a backup) opens network shares again after its next sign-in to Kiboto, without changing the password.
-
-Shares on Kiboto OS: guests can write to a share that allows guests. Its folder had kept the group read-only from the folder it was made in.
-
-Shares on ZFS: Windows Previous Versions list the share's scheduled snapshots. Samba had been looking for them where btrfs keeps them.
-
-HTTPS certificates: getting a certificate no longer fails now and then on a refused request, nor when it is asked for again soon after.
-
-Alerts: a person's own alerts and notes about their account go only to their email, no longer also to the household's ntfy topic, webhook or other addresses.
-
-Cloud drives on Kiboto OS: a mounted drive stays mounted when Kiboto restarts or updates.
-
-Alerts: with email, Discord or Telegram on as well, each alert reached ntfy twice. It now arrives once.
-
-Alerts: an ntfy alert whose title has a letter outside plain English (a degree sign, an umlaut, a name in another script) is sent; before, it was lost.
-
-Rotating the secret key also re-encrypts the passwords kept for SNMP, Dynamic DNS, NUT, iSCSI and Home Assistant; before, they could no longer be read afterwards.
-
-SNMP on Kiboto OS reports each storage pool; before, it reported the system disk as the storage.
-
-Encrypted folders never follow a link put in place of the share's hidden folder for encrypted files.
-
-Merged folders: a link left in place of the hidden folder on either pool is refused before anything moves.
-
-Ransomware guard: a link left in place of a guard file is never written through, and is not used as a guard file.
-
-Recycle Bin: a link left in place of a share's Recycle Bin is never moved into, listed or emptied.
-
-Kiboto OS: restoring a settings backup clears stale local share accounts holding a restored person's UID instead of failing to create their share account.
-
-Night switch-off: a time or nights changed after the machine already switched off that day run that same night; they were skipped while the page showed them as on.
-
-Power: with no UPS set up, opening "Advanced: connection and details" shows the connection settings instead of an empty box.
+## v2.1.0 (2026-11-29)
+
+### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS
+
+Kiboto 2.1 brings one-click consumer app bundles with automatic Pocket ID single sign-in,
+guided VPN-free family sharing, multi-vendor GPU acceleration (Intel OpenVINO, NVIDIA CUDA,
+and AMD ROCm) with multimodal vision and PDF OCR, OpenZFS native encryption with TPM 2.0
+auto-unlock, live QEMU Guest Agent VM snapshots with automatic schedules, OS Boot Environments
+and offline/mirrored ISO support, Kib splash artwork tools for the 640×172 front display, and a
+calmer, significantly lighter desktop and Settings UI.
+
+#### Before you upgrade
+
+- **Ransomware guard canaries default on for new installs:** Fresh installations now enable
+  zero-wake Linux `inotify` canary watches automatically. Existing installs keep their saved
+  setting.
+- **Calmer default desktop:** Technical desktop icons (Containers, Drive Health, Chassis) and
+  host telemetry pills in the top bar are hidden unless **Advanced Mode** is enabled or an active
+  alert fires. Turn on Advanced Mode in Settings at any time to restore them.
+- **Firewall (Kiboto OS):** Unsolicited traffic arriving from Docker bridge interfaces
+  (`docker0`, `br-*`) is now dropped before home-network rules, iSCSI (`3260/tcp`) is selectable
+  for outside access, and WebDAV uses your configured port dynamically.
+- **Kiboto OS minimum update floor:** The root updater floor (`LOWEST_VERSION`) is raised to
+  `2.1.0` so machines cannot be downgraded to pre-hardened host-door releases.
+
+#### New
+
+- **Consumer app bundles & automatic Pocket ID SSO:** Four curated starter bundles (**Replace
+  Google Photos**, **Home Cinema**, **Private Drive**, and **Protect Every Home PC**) appear at
+  the top of **Get apps**, with automatic OIDC single sign-in wiring for Immich, Jellyfin,
+  Nextcloud, and OpenCloud whenever Pocket ID is installed. All 194 built-in catalog images ship
+  with refreshed pinned digests.
+- **Zero-VPN family remote access wizard:** Guided preflight and setup in **Network → Remote
+  Access** for sharing chosen apps with family over HTTPS via Tailscale Funnel or Cloudflare
+  Tunnel without installing a VPN client on every device.
+- **Multi-vendor local AI Pack & vision/OCR:** Automatic hardware detection and runtime profiles
+  for **Intel OpenVINO**, **NVIDIA CUDA**, and **AMD ROCm** alongside CPU fallback, plus
+  OpenAI/OVMS-compatible multimodal photo captioning and up to 24-page PDF OCR, 32K context
+  budgets for `qwen3`/`gemma3`, and singleflight container wake locking.
+- **Live VM snapshots & automatic schedules:** Opt-in live filesystem freeze/thaw via QEMU Guest
+  Agent (`guest-fsfreeze-freeze`/`thaw`) around QMP `savevm` snapshots, plus per-VM hourly,
+  daily, or weekly retention schedules managed directly inside the VM Snapshots modal.
+- **Ransomware guard `inotify` watcher & Companion SMB freeze:** Sub-second Linux `inotify`
+  canary tamper detection without waking sleeping drives, and automatic closing of writable SMB
+  sessions on Companion freeze.
+- **OpenZFS storage suite:** Native AES-256-GCM encrypted ZFS pools with 120-bit recovery keys,
+  optional TPM 2.0 auto-unlock, and opt-in **Strict Secure Boot lock (PCR 7)** gated behind
+  recovery-key confirmation; plus L2ARC cache, mirrored/single SLOG, and hot spare management,
+  live/persistent ARC memory caps, pool/dataset tuning and SSD TRIM, dataset space & quota
+  explorer, pool-wide snapshot explorer with hold protection, command/event history, feature
+  flags, and live per-vdev `zpool iostat`.
+- **Btrfs pool maintenance & subvolumes:** Space chunk breakdown, per-drive device I/O error
+  counters, background filtered or full balance with live progress, and subvolume/snapshot/qgroup
+  explorer.
+- **Active sharing & network diagnostics:** Active SMB sessions and open-file disconnect, active
+  NFS clients and kernel exports, interactive Ping/DNS diagnostics with reverse PTR and TCP
+  fallback, listening TCP/UDP ports, routes & ARP/NDP neighbors, socket states, NIC offloads &
+  rings (`ethtool`), Netfilter conntrack/SoftIRQ counters, and NIC bonding/bridge/VLAN health.
+- **Kiboto OS: OS Boot Environments, mirrored boot & offline ISO:** New **OS Boot Environments**
+  inspector on **System → This machine** for ZFS/Btrfs pre-upgrade snapshots and root resilience,
+  mirrored LUKS preseed profile (`preseed-mirror-luks.cfg`), and `KIBOTO_OFFLINE_DIR` air-gapped
+  ISO image bundling.
+- **Kiboto OS: Host & hardware administration:** Confined user scripts via `kiboto-door`, NTP
+  clock sync and custom time servers, core systemd services health/logs/safe restart, CPU power
+  profiles (`powersave`/`balanced`/`performance`), boot profiler, failed units, host timers, cron
+  auditor, active SSH logins, PCIe/USB/block/NVMe/RAID-DM/queue/IRQ/thermal/pressure/VM/sysctl/FD/
+  `inotify`/ACPI/clocksource/hardware-security diagnostics grouped cleanly under a collapsible
+  section on **System → This machine**.
+- **Kib splash artwork & offline KBSA validation (`contrib/splash`, PR #74):** Community-contributed
+  editable SVG scenes, four lossless 640×172 30 fps startup/shutdown KBSA assets, preview GIFs,
+  bounded Python codec, and offline C11 validator (`kbsa_check.c`) laying the foundation for
+  future front-panel boot/shutdown animations.
+
+#### Performance, UX & Accessibility
+
+- **~143 kB smaller English desktop boot:** Replaced the eager `en.js` locale fetch with compact
+  `en-boot.js`, deferred mobile/tablet CSS into `responsive-lazy.css`, and lazy-loaded secondary
+  window chunks (`184.9 kB` Brotli first-load, well under the `221 kB` budget).
+- **50.8% smaller Settings initial markup:** Split seven heavy Settings panes into on-demand
+  virtual chunks while keeping a single template source of truth.
+- **Cleaner navigation & onboarding:** Relocated **This machine** out of Network into **System →
+  This machine** (`#/machine` + Spotlight), consumerized the Setup Wizard with collapsed hardware
+  details and alert preset chips, and overhauled the Settings dialog and responsive layouts.
+- **Accessibility & i18n polish:** Burned the frontend unstyled `<button>` ratchet to `0`, added
+  global `<dialog>` opener focus restoration, WCAG 2.4.1 skip-to-workspace link, `.kb-skeleton`
+  shimmer primitives, WCAG 2.5.3 time-picker labels, translated 51 leaked English strings across
+  `de`/`fr`/`es`/`zh`, and pruned 613 dead i18n keys.
+- **Lower idle host overhead & leaner images:** Cached DRM sysfs paths and SQLite WAL pragmas,
+  throttled idle telemetry polls, added SHA-256 read-back verification in `tier_mover`, and
+  deduplicated Playwright/Node layers while dropping Playwright from `-core` images.
+
+#### Security, Reliability & Fixes
+
+- **Host-door & script isolation:** Applied `InaccessiblePaths` (`DATA_DIR`, `/run/kiboto-door`,
+  Docker sockets) unconditionally to user scripts, bounded host-door concurrency, and added
+  symlink-safe size rotation for `door-audit.log`.
+- **SQLite, shutdown & redaction hardening:** Released SQLite write locks during blocking HTTP
+  vision inference, added graceful shutdown WAL checkpointing, added `DATA_DIR` low-space
+  warnings, sanitized all support-bundle sections, and closed all open CodeQL alerts (`0` open).
+- **Spindown & data protection:** Eliminated HDD-waking `realpath()` calls in RAG standby/lookup
+  paths, added standby-safe opportunistic short SMART checks, and hardened symlink traversal
+  checks across encrypted folders, merged folders, ransomware canaries, and Recycle Bin.
+- **Sharing, alerts, hardware & Kiboto OS fixes:** Fixed Windows Previous Versions on ZFS shares,
+  guest write permissions on Kiboto OS shares, immediate SFTP/WebDAV password revocation,
+  pre-restore UID collisions, multi-channel ntfy deduplication and non-ASCII titles, secret-key
+  re-encryption for SNMP/DDNS/NUT/iSCSI/Home Assistant, Zettlab D4 dual-fan/bay/front-screen
+  fixes, Spotlight photo search handoff, mobile disk-table CSS selectors, and `GET /api/auth/users-list`
+  fallback field redaction.
 
 ## v2.0.8 (2026-11-26)
 ### 🛡️ Kiboto OS without root and on signed releases, with drive replacement and a move from the container
