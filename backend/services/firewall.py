@@ -162,6 +162,7 @@ def _set(items: tuple[Any, ...]) -> str:
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink)
+    web = services()["web"][0]
     lines = [
         f"table inet {TABLE}",
         f"delete table inet {TABLE}",
@@ -173,6 +174,8 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         '    iif "lo" accept',
         "    ip protocol icmp accept",
         "    meta l4proto ipv6-icmp accept",
+        # apps in containers reach Kiboto's own page (AI for apps, a tunnel app), no other service here
+        f'    iifname {{ "docker0", "br-*" }} tcp dport {_set(web)} accept  # apps reach Kiboto',
         '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
         f"    ip saddr {_set(v4)} accept  # the home network",
         f"    ip6 saddr {_set(v6)} accept  # the home network",

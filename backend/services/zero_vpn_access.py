@@ -39,9 +39,15 @@ def _cloudflared_running() -> bool:
     return False
 
 
+def _web_port() -> int:
+    from backend.config import SETTINGS
+
+    return int(getattr(SETTINGS, "port", 8082) or 8082)
+
+
 def _family_apps() -> list[dict[str, Any]]:
     apps = [
-        {"id": "family_portal", "name": "Family Portal & Files", "port": 8082, "always_available": True},
+        {"id": "family_portal", "name": "Family Portal & Files", "port": _web_port(), "always_available": True},
     ]
     try:
         from backend.services import remote_access
@@ -75,16 +81,17 @@ def build_zero_vpn_plan(
     dns_name = str(ts.get("dns_name") or "").rstrip(".")
     cf_running = _cloudflared_running() if cloudflared_active is None else bool(cloudflared_active)
     target_apps = _family_apps() if apps is None else apps
+    port = _web_port()
 
     funnel_steps = [
         "Enable MagicDNS and HTTPS certificates once in your Tailscale admin console.",
         "Enable Funnel in your Tailscale ACL policy for this NAS node.",
-        f"Run `tailscale funnel --bg 8082` to publish Family Portal over HTTPS{f' at https://{dns_name}' if dns_name else ''}.",
+        f"Run `tailscale funnel --bg {port}` to publish Family Portal over HTTPS{f' at https://{dns_name}' if dns_name else ''}.",
     ]
     cf_steps = [
         "Create a free Tunnel in Cloudflare Zero Trust -> Networks -> Tunnels.",
         "Deploy the cloudflared app from Kiboto App Catalog with your tunnel token.",
-        "Point your chosen hostname (e.g. home.yourdomain.com) to http://kiboto:8082.",
+        f"Point your chosen hostname (e.g. home.yourdomain.com) to this NAS's address on port {port}.",
     ]
 
     return {

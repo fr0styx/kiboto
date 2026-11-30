@@ -38,7 +38,7 @@ mirror_args="auto=true priority=high preseed/file=/cdrom/kiboto/preseed-mirror-l
   printf "menuentry --hotkey=k 'Install Kiboto' {\n    set background_color=black\n"
   printf '    linux    /install.amd/vmlinuz vga=788 %s --- quiet\n' "$args"
   printf '    initrd   /install.amd/gtk/initrd.gz\n}\n'
-  printf "menuentry --hotkey=m 'Install Kiboto (Encrypted / Mirrored OS)' {\n    set background_color=black\n"
+  printf "menuentry --hotkey=m 'Install Kiboto (encrypted system disk)' {\n    set background_color=black\n"
   printf '    linux    /install.amd/vmlinuz vga=788 %s --- quiet\n' "$mirror_args"
   printf '    initrd   /install.amd/gtk/initrd.gz\n}\n'
   cat "$work/grub.cfg"

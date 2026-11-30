@@ -57,7 +57,9 @@ def test_off_by_default_and_nothing_is_open_to_the_outside():
     rules = firewall.ruleset(st)
     assert rules.startswith("table inet kiboto\ndelete table inet kiboto\n")
     assert "policy drop" in rules and "ct state established,related accept" in rules
-    assert "dport" not in rules and "accept  # " not in rules.split("the home network")[-1]
+    # the only port rule is the one that lets apps in containers reach Kiboto itself
+    assert [line for line in rules.splitlines() if "dport" in line and "iifname" not in line] == []
+    assert "accept  # " not in rules.split("the home network")[-1]
 
 
 def test_the_home_network_reaches_everything_whatever_is_ticked():
@@ -97,7 +99,8 @@ def test_an_apps_published_port_is_closed_to_the_outside_unless_apps_is_ticked()
     ]
     ticked = firewall.ruleset(firewall.cleaned({"enabled": True, "outside": {"apps": True}}))
     assert "chain forward" not in ticked and "dnat" not in ticked
-    assert "dport" not in ticked  # apps has no port of its own to open
+    # apps has no port of its own to open (the bridge rule is about Kiboto itself)
+    assert [line for line in ticked.splitlines() if "dport" in line and "iifname" not in line] == []
 
 
 def test_only_a_plain_true_opens_something_and_unknown_names_are_dropped():
@@ -353,6 +356,15 @@ def test_docker_bridges_cannot_reach_host_input_services():
     home_idx = rules.index("# the home network")
     est_idx = rules.index("ct state established,related accept")
     assert est_idx < drop_idx < home_idx
+
+
+def test_apps_in_containers_still_reach_kiboto_itself():
+    # AI for apps hands apps this machine's address and Kiboto's port; a tunnel app points there too
+    rules = firewall.ruleset(firewall.state())
+    web = firewall.services()["web"][0]
+    allow = 'iifname { "docker0", "br-*" } tcp dport ' + firewall._set(web) + " accept"
+    assert rules.index(allow) < rules.index('iifname { "docker0", "br-*" } drop')
+    assert "22" not in firewall._set(web)
 
 
 def test_iscsi_and_dynamic_webdav_port_in_firewall_services(monkeypatch):

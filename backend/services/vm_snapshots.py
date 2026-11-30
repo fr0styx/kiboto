@@ -125,6 +125,50 @@ def live_create_snapshot(
     }
 
 
+def _qemu_img_bin() -> str:
+    return shutil.which("qemu-img") or "/usr/bin/qemu-img"
+
+
+def list_snapshot_names(disk_path: str) -> list[str]:
+    """The snapshot names in a qcow2 disk; -U reads it while its VM runs, without taking its lock."""
+    from backend import machine_key
+
+    rc, out, err = machine_key.run([_qemu_img_bin(), "snapshot", "-l", "-U", disk_path])
+    if rc != 0:
+        raise RuntimeError((err or f"qemu-img exited {rc}").strip())
+    names: list[str] = []
+    table = False
+    for line in (out or "").splitlines():
+        parts = line.split()
+        if "ID" in parts and "TAG" in parts:
+            table = True
+        elif table and len(parts) >= 2:
+            names.append(parts[1])
+    return names
+
+
+def delete_snapshot(vm_id: str, name: str, disk_path: str, *, running: bool, qmp_fn=None, qemu_img_fn=None) -> None:
+    """Removes a snapshot: through the running VM (delvm), since qemu-img must not write to a disk in use."""
+    clean = validate_snapshot_name(name)
+    if not running:
+        (qemu_img_fn or _default_qemu_img)("-d", clean, disk_path)
+        return
+    res = (qmp_fn or _default_qmp)(vm_id, "human-monitor-command", {"command-line": f"delvm {clean}"}, 60.0)
+    said = str(res.get("error") or res.get("return") or "") if isinstance(res, dict) else "no answer"
+    if not isinstance(res, dict) or res.get("error") or "error" in said.lower() or "could not" in said.lower():
+        raise RuntimeError(f"QMP snapshot removal failed: {said.strip()}")
+
+
+def _disk_of(vm: dict[str, Any], vm_id: str) -> str:
+    if vm.get("disk_path"):
+        return str(vm["disk_path"])
+    from backend.config import DATA_DIR as data_dir
+    from backend.fsutil import child_path
+    from backend.services import pool_places
+
+    return os.path.join(child_path(pool_places.vms_root(data_dir), vm_id), "disk.qcow2")
+
+
 def list_schedules() -> dict[str, dict[str, Any]]:
     raw = read_json(_schedules_file(), {})
     if not isinstance(raw, dict):
@@ -263,7 +307,7 @@ def run_due_schedules(
             results.append({"vm_id": vm_id, "ok": False, "status": sched["last_status"]})
             continue
         snap_name = f"{AUTO_PREFIX}{stamp}"
-        disk_path = str(vm.get("disk_path") or "")
+        disk_path = _disk_of(vm, vm_id)
         is_running = bool(running_checker(vm_id))
         try:
             res = snap_call(
@@ -273,13 +317,14 @@ def run_due_schedules(
                 is_running=is_running,
                 quiesce=bool(sched.get("quiesce", True)),
             )
-            pruned: list[str] = []
-            if list_snaps_fn is not None and delete_snap_fn is not None:
-                pruned = prune_auto_snapshots(
-                    list_snaps_fn(disk_path),
-                    keep=int(sched.get("keep", 7)),
-                    delete_fn=lambda n, _dp=disk_path: delete_snap_fn(n, _dp),
-                )
+            remove = delete_snap_fn or (
+                lambda n, dp, _vid=vm_id, _on=is_running: delete_snapshot(_vid, n, dp, running=_on)
+            )
+            pruned = prune_auto_snapshots(
+                (list_snaps_fn or list_snapshot_names)(disk_path),
+                keep=int(sched.get("keep", 7)),
+                delete_fn=lambda n, _dp=disk_path, _rm=remove: _rm(n, _dp),
+            )
             sched["last_run"] = ts
             sched["last_status"] = "ok"
             sched["last_snapshot"] = snap_name

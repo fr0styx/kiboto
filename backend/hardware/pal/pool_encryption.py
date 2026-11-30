@@ -178,7 +178,7 @@ def move_key(old_id: str, new_id: str, do: Run | None = None) -> bool:
     if old_id == new_id or not has_saved_key(old_id):
         return False
     key = unseal_key(old_id, do=do)
-    seal_key(new_id, key, do=do)
+    seal_key(new_id, key, do=do, strict_pcr7=has_pcr7_lock(old_id))
     forget_key(old_id)
     return True
 
@@ -266,7 +266,7 @@ def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
         raise RuntimeError(f"Could not rotate recovery key for pool {pool_id}: {(err or out)[:240]}")
     sealed_to = ""
     if has_saved_key(pool_id):
-        sealed_to = seal_key(pool_id, new_key, do=do)
+        sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
     return {
         "status": "rotated",
         "pool_id": pool_id,

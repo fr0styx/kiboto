@@ -4,6 +4,18 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+#### Fixes
+
+Firewall: apps in containers reach Kiboto again where the firewall is on (AI for apps, a tunnel app); other services of the machine stay closed to them.
+
+VM snapshot schedules keep only as many automatic snapshots as set; older ones were never removed.
+
+Encrypted pools: a new recovery key or a renamed pool stays locked to Secure Boot (PCR 7) when that lock was on.
+
+Install image: the second menu entry is named for what it does (an encrypted system disk; it builds no mirror), and an image with an offline folder waits for the network as the install still needs it.
+
+Remote access guide: uses this Kiboto's own port.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS
