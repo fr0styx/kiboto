@@ -5473,7 +5473,7 @@ export default {
   "gls.dim_mid": "35%（中等）",
   "gls.dim_max": "70%（暗）",
   "gls.wblur_0": "0px（清晰）",
-  "gls.wblur_15": "15px（柔和）",
+  "gls.wblur_15": "7.5px（柔和）",
   "gls.wblur_30": "30px（磨砂）",
   "gls.gblur_0": "0px（通透）",
   "gls.gblur_24": "24px（标准）",

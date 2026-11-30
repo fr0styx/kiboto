@@ -400,12 +400,12 @@
                     <div>
                       <div class="wlp-row-2">
                         <label class="wlp-xs-bold-muted" for="wallpaper-blur-slider" data-i18n="mgmt.wallpaper_blur_label">Background blur</label>
-                        <span id="wallpaper-blur-val" style="font-size: var(--kb-fs-xs); font-weight: 600;">0px</span>
+                        <span id="wallpaper-blur-val" style="font-size: var(--kb-fs-xs); font-weight: 600;">0 px</span>
                       </div>
-                      <input type="range" id="wallpaper-blur-slider" min="0" max="30" value="0" step="1" class="tz-range-slider wlp-size-3" aria-label="Desktop Blur Radius" data-i18n-aria-label="ui.desktop_blur_radius">
+                      <input type="range" id="wallpaper-blur-slider" min="0" max="100" value="0" step="1" class="tz-range-slider wlp-size-3" aria-label="Desktop Blur Radius" data-i18n-aria-label="ui.desktop_blur_radius">
                       <div class="wlp-row-xs-muted">
                         <span data-i18n="gls.wblur_0">0 px (Sharp)</span>
-                        <span data-i18n="gls.wblur_15">15 px (Soft)</span>
+                        <span data-i18n="gls.wblur_15">7.5 px (Soft)</span>
                         <span data-i18n="gls.wblur_30">30 px (Frosted)</span>
                       </div>
                     </div>
@@ -464,6 +464,49 @@
                     </button>
                   </div>
                   <div class="gls-xs-muted effects-custom-note" id="effects-custom-note" hidden data-i18n="effects.custom_note">Your own mix, set under Fine-tune.</div>
+                  <!-- Fine-tune belongs to the windows: at the bottom of their card (owner, 30 Nov) -->
+                  <details class="effects-fine effects-fine--inside">
+                    <summary data-i18n="effects.fine_tune">Fine-tune</summary>
+                    <div class="gls-grid-box">
+                      <!-- Acrylic Blur Radius -->
+                      <div>
+                        <div class="gls-row-2">
+                          <label class="gls-xs-bold-muted" for="glass-blur-slider" data-i18n="mgmt.glass_blur_label">Glass blur</label>
+                          <span id="glass-blur-val" style="font-size: var(--kb-fs-xs); font-weight: 600;">24px</span>
+                        </div>
+                        <input type="range" id="glass-blur-slider" min="0" max="40" value="24" step="2" class="tz-range-slider gls-size" aria-label="Acrylic Blur Radius" data-i18n-aria-label="ui.acrylic_blur_radius">
+                        <div class="gls-row-xs-muted">
+                          <span data-i18n="gls.gblur_0">0 px (Clear)</span>
+                          <span data-i18n="gls.gblur_24">24 px (Standard)</span>
+                          <span data-i18n="gls.gblur_40">40 px (Very soft)</span>
+                        </div>
+                      </div>
+
+                      <!-- Glass Opacity -->
+                      <div>
+                        <div class="gls-row-2">
+                          <label class="gls-xs-bold-muted" for="glass-opacity-slider" data-i18n="mgmt.glass_opacity_label">Glass opacity</label>
+                          <span id="glass-opacity-val" style="font-size: var(--kb-fs-xs); font-weight: 600;">72%</span>
+                        </div>
+                        <input type="range" id="glass-opacity-slider" min="30" max="95" value="72" step="1" class="tz-range-slider gls-size" aria-label="Glass Surface Opacity" data-i18n-aria-label="ui.glass_surface_opacity">
+                        <div class="gls-row-xs-muted">
+                          <span data-i18n="gls.op_30">30% (See-through)</span>
+                          <span data-i18n="gls.op_72">72% (Balanced)</span>
+                          <span data-i18n="gls.op_95">95% (Almost solid)</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div>
+                        <div class="gls-row-2">
+                          <label class="gls-xs-bold-muted" for="window-glow-toggle" data-i18n="mgmt.window_glow_label">Window edge glow</label>
+                          <label class="switch-toggle gls-size-2">
+                            <input class="gls-size-3" type="checkbox" id="window-glow-toggle" aria-label="Toggle Specular Border Highlight" data-i18n-aria-label="ui.toggle_specular_border_highlight">
+                            <span class="slider-round" style="position:absolute; inset:0; background:var(--kb-glaze-15); border-radius:20px; transition:0.3s;"></span>
+                          </label>
+                        </div>
+                        <div class="gls-xs-muted-2" data-i18n="effects.glow_desc">A thin line in your accent colour around the window in front.</div>
+                      </div>
+                  </details>
                 </div>
 
                 <div class="drawer-card gls-box">
@@ -475,48 +518,6 @@
                   </div>
                 </div>
 
-                <details class="drawer-card gls-box effects-fine">
-                  <summary data-i18n="effects.fine_tune">Fine-tune</summary>
-                  <div class="gls-grid-box">
-                    <!-- Acrylic Blur Radius -->
-                    <div>
-                      <div class="gls-row-2">
-                        <label class="gls-xs-bold-muted" for="glass-blur-slider" data-i18n="mgmt.glass_blur_label">Glass blur</label>
-                        <span id="glass-blur-val" style="font-size: var(--kb-fs-xs); font-weight: 600;">24px</span>
-                      </div>
-                      <input type="range" id="glass-blur-slider" min="0" max="40" value="24" step="2" class="tz-range-slider gls-size" aria-label="Acrylic Blur Radius" data-i18n-aria-label="ui.acrylic_blur_radius">
-                      <div class="gls-row-xs-muted">
-                        <span data-i18n="gls.gblur_0">0 px (Clear)</span>
-                        <span data-i18n="gls.gblur_24">24 px (Standard)</span>
-                        <span data-i18n="gls.gblur_40">40 px (Very soft)</span>
-                      </div>
-                    </div>
-
-                    <!-- Glass Opacity -->
-                    <div>
-                      <div class="gls-row-2">
-                        <label class="gls-xs-bold-muted" for="glass-opacity-slider" data-i18n="mgmt.glass_opacity_label">Glass opacity</label>
-                        <span id="glass-opacity-val" style="font-size: var(--kb-fs-xs); font-weight: 600;">72%</span>
-                      </div>
-                      <input type="range" id="glass-opacity-slider" min="30" max="95" value="72" step="1" class="tz-range-slider gls-size" aria-label="Glass Surface Opacity" data-i18n-aria-label="ui.glass_surface_opacity">
-                      <div class="gls-row-xs-muted">
-                        <span data-i18n="gls.op_30">30% (See-through)</span>
-                        <span data-i18n="gls.op_72">72% (Balanced)</span>
-                        <span data-i18n="gls.op_95">95% (Almost solid)</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div>
-                      <div class="gls-row-2">
-                        <label class="gls-xs-bold-muted" for="window-glow-toggle" data-i18n="mgmt.window_glow_label">Window edge glow</label>
-                        <label class="switch-toggle gls-size-2">
-                          <input class="gls-size-3" type="checkbox" id="window-glow-toggle" aria-label="Toggle Specular Border Highlight" data-i18n-aria-label="ui.toggle_specular_border_highlight">
-                          <span class="slider-round" style="position:absolute; inset:0; background:var(--kb-glaze-15); border-radius:20px; transition:0.3s;"></span>
-                        </label>
-                      </div>
-                      <div class="gls-xs-muted-2" data-i18n="effects.glow_desc">A thin line in your accent colour around the window in front.</div>
-                    </div>
-                </details>
 
               </div>
             </div>

@@ -2207,7 +2207,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
 
 .os-window {
   position: fixed;
-  background: rgba(18, 31, 33, var(--glass-opacity, 0.75));
+  background: rgba(var(--win-tint, 18, 31, 33), var(--glass-opacity, 0.75));
   -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   border: 1px solid var(--track);

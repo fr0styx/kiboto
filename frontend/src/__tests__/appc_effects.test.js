@@ -105,7 +105,7 @@ describe('Effects: the markup', () => {
     for (const n of ['glass', 'soft', 'solid']) expect(html).toContain(`data-window-style="${n}"`);
     expect(html).toContain('data-i18n="effects.extra_round"');
     expect(html).toMatch(
-      /<details class="drawer-card gls-box effects-fine">[\s\S]*id="glass-blur-slider"[\s\S]*id="window-glow-toggle"[\s\S]*<\/details>/
+      /<details class="effects-fine effects-fine--inside">[\s\S]*id="glass-blur-slider"[\s\S]*id="window-glow-toggle"[\s\S]*<\/details>/
     );
     expect(html).not.toContain('eco-mode-toggle');
     expect(html).not.toContain('Sharp (6px)');

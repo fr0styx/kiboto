@@ -16,7 +16,7 @@
   max-height: 94vh;
   display: flex;
   flex-direction: column;
-  background: rgba(14, 27, 29, var(--glass-opacity, 0.72));
+  background: rgba(var(--win-tint, 14, 27, 29), var(--glass-opacity, 0.72));
   -webkit-backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   backdrop-filter: blur(var(--glass-blur, 24px)) saturate(140%);
   border: 1px solid var(--kb-line-12);
@@ -94,7 +94,7 @@
   overflow: hidden;
   flex: 1;
   min-height: 0;
-  background: var(--lt-b-0e1b1dff, #0e1b1d);
+  background: transparent; /* the window's own glass shows through (Appearance -> Effects) */
 }
 
 /* LEFT SIDEBAR */
@@ -102,7 +102,7 @@
   width: 236px; /* the longest entry with its badge (Spanish "Almacenamiento", "5 discos") fits */
   min-width: 236px;
   height: 100%;
-  background: var(--lt-b-0b1517f2, rgba(11, 21, 23, 0.95));
+  background: rgba(var(--win-side, 0, 0, 0), 0.22); /* a shade over the glass, not a solid panel */
   border-right: 1px solid var(--kb-line-8);
   display: flex;
   flex-direction: column;
@@ -216,7 +216,7 @@
   padding: 20px;
   overflow-y: auto;
   min-width: 0;
-  background: var(--lt-b-0e1b1dff, #0e1b1d);
+  background: transparent;
   box-sizing: border-box;
 }
 
@@ -448,3 +448,11 @@
 .kb-activity-filters input { flex: 1 1 160px; }
 .kb-activity-filters select { flex: 0 0 auto; }
 #file-activity-mount[hidden] { display: none; }
+
+/* Window glass (Appearance -> Effects): the windows tint their own see-through background with
+   --win-tint and their sidebars add --win-side; the panels inside stay clear, so Glass, Soft and
+   the opacity slider show. Solid (Eco), True black and "reduce transparency" still draw them solid. */
+:root {
+  --win-tint: 14, 27, 29;
+  --win-side: 0, 0, 0;
+}

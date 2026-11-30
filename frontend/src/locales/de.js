@@ -5473,7 +5473,7 @@ export default {
   "gls.dim_mid": "35 % (mittel)",
   "gls.dim_max": "70 % (dunkel)",
   "gls.wblur_0": "0 px (scharf)",
-  "gls.wblur_15": "15 px (weich)",
+  "gls.wblur_15": "7,5 px (weich)",
   "gls.wblur_30": "30 px (milchig)",
   "gls.gblur_0": "0 px (klar)",
   "gls.gblur_24": "24 px (Standard)",

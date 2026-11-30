@@ -127,9 +127,24 @@ if (typeof window !== 'undefined') {
 /**
  * Wallpaper Readability & Contrast Engine (Dimming & Blur)
  */
+export const WALLPAPER_BLUR_MAX = 30;
+
+/** The blur slider moves along a curve: its first half covers 0 to 7.5 px in half pixels, where each
+ * step shows, and the second half the stronger blurs up to 30 px. `pos` is the slider's 0-100. */
+export function blurFromPosition(pos) {
+  const p = Math.max(0, Math.min(100, Number(pos) || 0)) / 100;
+  return Math.round(WALLPAPER_BLUR_MAX * p * p * 2) / 2;
+}
+
+/** Where the slider sits for a blur in px (the inverse of blurFromPosition). */
+export function positionFromBlur(px) {
+  const b = Math.max(0, Math.min(WALLPAPER_BLUR_MAX, Number(px) || 0));
+  return Math.round(Math.sqrt(b / WALLPAPER_BLUR_MAX) * 100);
+}
+
 export function applyWallpaperReadability(dimPercent, blurPx, persist = true) {
   dimPercent = Math.max(0, Math.min(70, parseInt(dimPercent, 10) || 0));
-  blurPx = Math.max(0, Math.min(30, parseInt(blurPx, 10) || 0));
+  blurPx = Math.round(Math.max(0, Math.min(WALLPAPER_BLUR_MAX, parseFloat(blurPx) || 0)) * 2) / 2;
 
   if (typeof document !== 'undefined') {
     if (document.documentElement) {
@@ -144,8 +159,9 @@ export function applyWallpaperReadability(dimPercent, blurPx, persist = true) {
 
     if (dimVal) dimVal.textContent = `${dimPercent}%`;
     if (dimSlider && parseInt(dimSlider.value, 10) !== dimPercent) dimSlider.value = dimPercent;
-    if (blurVal) blurVal.textContent = `${blurPx}px`;
-    if (blurSlider && parseInt(blurSlider.value, 10) !== blurPx) blurSlider.value = blurPx;
+    if (blurVal) blurVal.textContent = `${blurPx} px`;
+    if (blurSlider && blurFromPosition(blurSlider.value) !== blurPx)
+      blurSlider.value = String(positionFromBlur(blurPx));
 
     if (typeof window !== 'undefined' && typeof window.syncDesktopTwinPreview === 'function') {
       window.syncDesktopTwinPreview({ wallpaperDim: dimPercent, wallpaperBlur: blurPx });

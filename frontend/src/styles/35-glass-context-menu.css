@@ -38,11 +38,8 @@ body.theme-light #desktop-wallpaper-dimmer {
   background: rgba(245, 249, 249, calc(var(--wallpaper-dim, 0.15) + 0.35));
 }
 
-html.has-wallpaper-blur #desktop-wallpaper-dimmer {
-  -webkit-backdrop-filter: blur(var(--wallpaper-blur, 0px));
-  backdrop-filter: blur(var(--wallpaper-blur, 0px));
-  transition: background 0.2s ease, backdrop-filter 0.2s ease, -webkit-backdrop-filter 0.2s ease;
-}
+/* The wallpaper layer above is blurred once; the dimmer used to blur it a second time by the same
+   amount, so the slider's blur came on twice as fast (and cost twice the work). */
 
 /* 2. Specular Border Glow & Active Window Highlight */
 #management-modal-overlay #management-window.active-window,

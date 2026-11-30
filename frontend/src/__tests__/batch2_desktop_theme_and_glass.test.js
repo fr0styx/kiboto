@@ -68,8 +68,8 @@ describe('Batch 2: Glassmorphism, Wallpaper Readability, OLED Theme & Specular G
     expect(document.documentElement.style.getPropertyValue('--wallpaper-blur')).toBe('10px');
     expect(document.getElementById('wallpaper-dim-val').textContent).toBe('35%');
     expect(document.getElementById('wallpaper-dim-slider').value).toBe('35');
-    expect(document.getElementById('wallpaper-blur-val').textContent).toBe('10px');
-    expect(document.getElementById('wallpaper-blur-slider').value).toBe('10');
+    expect(document.getElementById('wallpaper-blur-val').textContent).toBe('10 px');
+    expect(document.getElementById('wallpaper-blur-slider').value).toBe('58'); // 10 px sits at 58 on the curved slider
 
     expect(localStorage.getItem('kiboto_wallpaper_dim')).toBe('35');
     expect(localStorage.getItem('kiboto_wallpaper_blur')).toBe('10');
@@ -92,7 +92,7 @@ describe('Batch 2: Glassmorphism, Wallpaper Readability, OLED Theme & Specular G
     expect(document.documentElement.style.getPropertyValue('--wallpaper-dim')).toBe('0.40');
     expect(document.documentElement.style.getPropertyValue('--wallpaper-blur')).toBe('15px');
     expect(document.getElementById('wallpaper-dim-val').textContent).toBe('40%');
-    expect(document.getElementById('wallpaper-blur-val').textContent).toBe('15px');
+    expect(document.getElementById('wallpaper-blur-val').textContent).toBe('15 px');
 
     // Trigger reset button
     const resetBtn = document.getElementById('wallpaper-readability-reset-btn');

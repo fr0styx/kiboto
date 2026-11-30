@@ -18,7 +18,7 @@
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--kb-line-8);
-  background: var(--lt-b-0b1719f2, rgba(11, 23, 25, 0.95));
+  background: rgba(var(--win-side, 0, 0, 0), 0.22); /* a shade over the window glass */
   user-select: none;
   overflow: hidden;
   transition: width 0.2s ease;
@@ -77,7 +77,7 @@
   min-height: 0;
   position: relative;
   overflow: hidden;
-  background: var(--lt-b-0c1719ff, #0c1719);
+  background: transparent; /* the window glass shows through */
 }
 
 .fm-inspector-pane {
@@ -85,7 +85,7 @@
   min-width: 220px;
   max-width: 320px;
   border-left: 1px solid var(--kb-line-8);
-  background: var(--lt-b-0b1719f2, rgba(11, 23, 25, 0.95));
+  background: rgba(var(--win-side, 0, 0, 0), 0.22); /* a shade over the window glass */
   display: flex;
   flex-direction: column;
   overflow-y: auto;

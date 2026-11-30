@@ -8,7 +8,13 @@ import { api } from '../api.js';
 import { showToast, showPromptToast, showConfirmToast } from '../toast.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
-import { applyGlassSettings, applyWallpaperReadability, loadWallpapers, setWallpaper } from './wallpapers.js';
+import {
+  applyGlassSettings,
+  applyWallpaperReadability,
+  blurFromPosition,
+  loadWallpapers,
+  setWallpaper,
+} from './wallpapers.js';
 
 let _wallpapersInitialized = false;
 
@@ -467,18 +473,18 @@ export function initWallpaperReadabilityControls() {
     const d = localStorage.getItem('kiboto_wallpaper_dim');
     if (d !== null) savedDim = parseInt(d, 10);
     const b = localStorage.getItem('kiboto_wallpaper_blur');
-    if (b !== null) savedBlur = parseInt(b, 10);
+    if (b !== null) savedBlur = parseFloat(b);
   } catch (e) {}
 
   applyWallpaperReadability(savedDim, savedBlur, false);
 
   if (dimSlider) {
     dimSlider.addEventListener('input', (e) => {
-      const curBlur = blurSlider ? parseInt(blurSlider.value, 10) : 0;
+      const curBlur = blurSlider ? blurFromPosition(blurSlider.value) : 0;
       applyWallpaperReadability(/** @type {HTMLInputElement} */ (e.target).value, curBlur, false);
     });
     dimSlider.addEventListener('change', (e) => {
-      const curBlur = blurSlider ? parseInt(blurSlider.value, 10) : 0;
+      const curBlur = blurSlider ? blurFromPosition(blurSlider.value) : 0;
       applyWallpaperReadability(/** @type {HTMLInputElement} */ (e.target).value, curBlur, true);
     });
   }
@@ -486,11 +492,11 @@ export function initWallpaperReadabilityControls() {
   if (blurSlider) {
     blurSlider.addEventListener('input', (e) => {
       const curDim = dimSlider ? parseInt(dimSlider.value, 10) : 15;
-      applyWallpaperReadability(curDim, /** @type {HTMLInputElement} */ (e.target).value, false);
+      applyWallpaperReadability(curDim, blurFromPosition(/** @type {HTMLInputElement} */ (e.target).value), false);
     });
     blurSlider.addEventListener('change', (e) => {
       const curDim = dimSlider ? parseInt(dimSlider.value, 10) : 15;
-      applyWallpaperReadability(curDim, /** @type {HTMLInputElement} */ (e.target).value, true);
+      applyWallpaperReadability(curDim, blurFromPosition(/** @type {HTMLInputElement} */ (e.target).value), true);
     });
   }
 

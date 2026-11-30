@@ -29,3 +29,9 @@ body.theme-light {
 /* Labels set on the --ok2 fill, which is dark in the light theme */
 body.theme-light .wallpaper-card-active-indicator,
 body.theme-light .wallpaper-card-active-indicator span { color: #ffffff; }
+
+/* Window glass in the light theme: a light tint, and a faint shade for the sidebars */
+body.theme-light {
+  --win-tint: 246, 248, 249;
+  --win-side: 15, 40, 45;
+}

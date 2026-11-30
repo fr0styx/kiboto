@@ -1483,7 +1483,7 @@ export function restoreAppearanceDefaultsWithUndo() {
 
       applyWallpaperReadability(
         snap.wallpaperDim !== null ? parseInt(snap.wallpaperDim, 10) : 15,
-        snap.wallpaperBlur !== null ? parseInt(snap.wallpaperBlur, 10) : 0,
+        snap.wallpaperBlur !== null ? parseFloat(snap.wallpaperBlur) : 0,
         true
       );
 

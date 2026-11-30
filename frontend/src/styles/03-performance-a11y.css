@@ -8,7 +8,7 @@
   .drawer-card {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-    background: var(--lt-b-121f21f5, rgba(18, 31, 33, 0.96)) !important;
+    background: rgb(var(--win-tint, 18, 31, 33)) !important; /* fully opaque: the panels inside are clear now */
   }
 }
 
@@ -29,7 +29,7 @@
 [data-performance-mode="eco"] .os-dock {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-  background: var(--lt-b-121f21f2, rgba(18, 31, 33, 0.95)) !important;
+  background: rgb(var(--win-tint, 18, 31, 33)) !important; /* Solid means not see-through at all */
 }
 
 /* Transient Dragging & Resizing De-blurring */
