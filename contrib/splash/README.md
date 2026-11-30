@@ -9,7 +9,23 @@ installer, boot or initramfs configuration, display or framebuffer access, and i
 nothing in the application or the container image. It is the foundation that such work
 could later use.
 
-## Look first
+## Watch the animations
+
+**Startup** - Kib wakes, waits, counts down and cheers. This preview repeats the waiting
+section twice; runtime readiness will control it in the future integration.
+
+![Startup animation: Kib wakes up and counts down](previews/startup.gif)
+
+**Shutdown** - Kib leaves the computer, walks to bed and falls asleep.
+
+![Shutdown animation: Kib goes to bed](previews/shutdown.gif)
+
+These browser-friendly GIFs use 15 fps and a reduced colour palette. The 30 fps lossless
+playback assets are unchanged. Generate the GIFs with `python3 -m contrib.splash.preview --gif`;
+the committed previews are copies of `build/preview/startup.gif` and `shutdown.gif`.
+
+<details>
+<summary>Storyboard stills</summary>
 
 Startup: asleep, yawn, hop, waiting, 5, flip, 0.
 
@@ -29,7 +45,9 @@ Shutdown: working, yawn, walk, climb in, asleep.
 ![Climbing in](stills/shutdown-0144.png)
 ![Asleep](stills/shutdown-0209.png)
 
-To see them move, from the repository root (needs only Pillow):
+</details>
+
+To generate local previews from the assets (needs only Pillow):
 
 ```bash
 python3 -m contrib.splash.preview            # add --frames for every frame as a PNG
@@ -73,7 +91,8 @@ All are 640x172 at 30 frames per second. The four files are about 4.8 MB togethe
 | `build.py`, `raster.py` | Build entry point and SVG rasterising |
 | `preview.py` | Previews from the committed assets |
 | `assets/`, `manifest.json` | The four playback files with sizes, hashes and join information |
-| `stills/` | The twelve frames shown above |
+| `stills/` | Twelve storyboard frames for review |
+| `previews/` | Browser-friendly animated GIFs decoded from the playback assets |
 | `FORMAT.md`, `kbsa.py` | KBSA v1 specification, encoder and reference decoder |
 | `kbsa_check.c` | Offline C decoder: verify, or dump frames to a new file |
 | `tests/` | Codec, asset, source and checker tests |

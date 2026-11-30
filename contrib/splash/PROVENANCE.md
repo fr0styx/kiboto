@@ -23,6 +23,7 @@ the storyboard and the animation previews. Review them as you would any contribu
 | `rig.py`, `scenes.py` | New: moving parts and timelines |
 | `kbsa.py`, `kbsa_check.c`, `FORMAT.md` | New: a format made for this; no third-party code |
 | `assets/*.kbsa`, `stills/*.png` | Generated from the sources above by `build.py`, using a headless Chromium to rasterise the SVG |
+| `previews/*.gif` | Generated from those playback assets by `preview.py --gif`, at 15 fps with a reduced colour palette |
 
 No vendor or ZettOS artwork, fonts, code or firmware material is included. The drawings
 use only SVG paths, rectangles, circles, ellipses, groups and clip paths, with no embedded
