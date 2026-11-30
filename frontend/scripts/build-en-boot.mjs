@@ -9,6 +9,8 @@ import { pathToFileURL } from 'node:url';
 const ROOT = process.cwd();
 const OUT_PATH = path.join(ROOT, 'frontend/src/locales/en-boot.js');
 
+const RUNTIME_PREFIXES = ['sec.check.', 'sec.fix.'];
+
 export async function collectEnBootOverrides(rootDir = ROOT) {
   const { default: en } = await import(pathToFileURL(path.join(rootDir, 'frontend/src/locales/en.js')).href);
   const overrides = {};
@@ -68,6 +70,9 @@ export async function collectEnBootOverrides(rootDir = ROOT) {
 
   for (const [k, v] of Object.entries(en)) {
     if (typeof v === 'string' && (v.includes(', plural,') || k.startsWith('srv.'))) overrides[k] = v;
+    // keys built at run time (t(`sec.check.${id}`, the server's own words)) are invisible to the
+    // scan above; the security check's names and fixes read in Kiboto's words, not the server's
+    if (RUNTIME_PREFIXES.some((p) => k.startsWith(p))) overrides[k] = v;
   }
 
   const sorted = {};

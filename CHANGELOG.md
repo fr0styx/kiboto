@@ -60,6 +60,8 @@ Shared folders: everything under the folder cards looks like them, with the smal
 
 Backups & Recovery: the forms for a new copy and a two-way sync line their fields up in a panel, the settings file has two ordinary buttons instead of two bars across the page, and the table of what protects your data looks like the app backups table.
 
+Settings: fields, checkboxes, boxes and links that act as buttons look the same on every page; the invite and My alerts forms line up their fields; Security's checks read in plain words, the roles for two-step sign-in sit in columns and the first setup is an ordinary button.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

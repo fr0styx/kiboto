@@ -2506,8 +2506,8 @@
 
             <div id="mgmt-pane-security" class="mgmt-tab-pane sec-x">
           <div class="mgmt-card-intro">
-            <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span data-i18n="mgmt.sec_title">Account Security & Credentials</span></div>
-            <div class="mgmt-card-intro-desc" data-i18n="mgmt.sec_desc">Manage administrator login credentials, security preferences, and system provisioning.</div>
+            <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-shield"/></svg> <span data-i18n="mgmt.sec_title">Security</span></div>
+            <div class="mgmt-card-intro-desc" data-i18n="mgmt.sec_desc">What keeps this NAS safe: what needs a look, who must use two-step sign-in, the firewall and what is watched.</div>
           </div>
           <div id="sec-default-pwd-warning" style="display:none; margin: 12px 0; padding: 12px 14px; background: rgba(235,87,87,0.18); border: 1px solid rgba(235,87,87,0.5); border-radius: 8px; color: var(--lt-t-ff6b6bff, #ff6b6b); font-size: var(--kb-fs-sm); font-weight: 600; line-height: 1.45;"><span aria-hidden="true">⚠️</span> <span data-i18n="mgmt.sec_default_warning">DEFAULT PASSWORD ACTIVE: Your server still uses its default or first-time password. Please set a custom password below immediately.</span></div>
           <div id="sec-advisor-card" class="sec-advisor-card" data-admin-only>
@@ -2538,7 +2538,7 @@
             <div class="sec-col">
 
               <div class="sec-box-3" data-admin-only>
-                <button id="btn-launch-setup-wizard" class="btn-save-preset" style="width: 100%; justify-content:center; padding: 10px; font-size: var(--kb-fs-sm); background: rgba(224, 122, 56, 0.15); border-color: rgba(224, 122, 56, 0.4); color: var(--lt-t-f5f9f9ff, #f5f9f9);"><span aria-hidden="true">🚀</span> <span data-i18n="mgmt.sec_wizard">Launch Initial Hardware Setup Wizard</span></button>
+                <button type="button" id="btn-launch-setup-wizard" class="btn-pill-toggle"><span data-i18n="mgmt.sec_wizard">Run the first setup again</span></button>
               </div>
 
               <!-- Ransomware guard and blocked addresses (M4, M5) -->

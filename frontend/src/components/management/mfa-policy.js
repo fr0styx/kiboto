@@ -31,7 +31,7 @@ export function mfaPolicyHtml(view) {
   }).join('');
   return `<h4>${escapeHtml(t('sec.mfa_policy_title', 'Require two-step sign-in'))}</h4>
     <p class="immich-note">${escapeHtml(t('sec.mfa_policy_desc', 'People in the roles you tick must turn on two-step sign-in. Until they do, they can sign in only to set it up.'))}</p>
-    <div class="sec-col-xs">${rows}</div>`;
+    <div class="sec-col-xs sec-role-grid">${rows}</div>`;
 }
 
 export function selectedRoles(root) {

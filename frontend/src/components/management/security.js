@@ -356,7 +356,7 @@ export async function fetchAndRenderSecurityPosture() {
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
               <span class="sec-advisor-status-badge" style="font-size: var(--kb-fs-xs); font-weight:700; color:${passColor}; text-transform:uppercase; letter-spacing:0.5px;">${escapeHtml(STATE_WORD[state]())}</span>
-              ${c.fix ? `<button type="button" class="sec-advisor-fix-btn btn btn-sm" data-fix="${escapeHtml(c.fix)}">${escapeHtml(t(`sec.fix.${c.fix}`, c.fix_label || t('sec.fix_btn', 'Fix it')))}</button>` : ''}
+              ${c.fix ? `<button type="button" class="sec-advisor-fix-btn btn-pill-toggle is-small" data-fix="${escapeHtml(c.fix)}">${escapeHtml(t(`sec.fix.${c.fix}`, c.fix_label || t('sec.fix_btn', 'Fix it')))}</button>` : ''}
               <button type="button" class="sec-advisor-action-pill" aria-label="${escapeHtml(`${actionText.replace(/\s*[➔→]\s*$/, '')}: ${checkName(c)}`)}">${escapeHtml(actionText)}</button>
             </div>
           </div>
