@@ -129,8 +129,13 @@ def test_a_renamed_pool_stays_locked_to_secure_boot(monkeypatch, tmp_path: Path)
     assert pool_encryption.has_pcr7_lock("tank") is False
 
 
-def test_the_remote_access_plan_uses_kibotos_own_port(monkeypatch):
+def test_the_remote_access_plan_never_puts_kibotos_page_on_the_internet(monkeypatch):
     monkeypatch.setattr(zero_vpn_access, "_web_port", lambda: 9443)
-    plan = zero_vpn_access.build_zero_vpn_plan(ts_state={}, cloudflared_active=False, apps=[], tailscale_bin="")
-    steps = " ".join(s for p in plan["providers"] for s in p["steps"])
-    assert "funnel --bg 9443" in steps and "port 9443" in steps and "8082" not in steps
+    plan = zero_vpn_access.build_zero_vpn_plan(
+        ts_state={}, cloudflared_active=False, apps=[], tailscale_bin="", funnel={}
+    )
+    steps = {p["id"]: " ".join(p["steps"]) for p in plan["providers"]}
+    assert "funnel --bg" not in steps["tailscale_funnel"] and "port 8443" in steps["tailscale_funnel"]
+    # Cloudflare reaches Kiboto's own port, but only the portal's and share links' paths
+    assert "^/(api/fs/shared|portal)(/|$)" in steps["cloudflare_tunnel"] and ":9443" in steps["cloudflare_tunnel"]
+    assert plan["kiboto_page_public"] is False and "8082" not in " ".join(steps.values())

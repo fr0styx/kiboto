@@ -7,8 +7,10 @@ shows it where only its owner looks: on its own screen (the login banner of the 
 whoever signs in to it over SSH. Both notices go when the person has chosen their own password."""
 
 import os
+import re
 import secrets
 import shutil
+import stat
 import subprocess
 
 from backend import config, runtime
@@ -113,13 +115,30 @@ def refresh() -> None:
     door.via("firstrun.notice", refresh_here)
 
 
+CODE_SHAPE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")  # new_code(), or token_urlsafe in a container
+
+
+def read_code(path: str | None = None) -> str:
+    """The first sign-in code from its file, as root reads it (the door): never through a link,
+    only a small file of its own, only a code's characters. The file is in the web process's data
+    folder; a link there to /etc/shadow put the hashes on the console and the SSH greeting."""
+    path = path or config.initial_password_file()
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+    except OSError:
+        return ""
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return ""
+        code = os.read(fd, 128).decode("utf-8", errors="replace").strip()
+    finally:
+        os.close(fd)
+    return code if CODE_SHAPE.match(code) else ""
+
+
 def refresh_here() -> None:
     """The notice from the code file: written while it is there, removed once it is gone."""
-    try:
-        with open(config.initial_password_file(), encoding="utf-8") as f:
-            code = f.read().strip()
-    except OSError:
-        code = ""
+    code = read_code()
     if code:
         write_notice(code)
     else:

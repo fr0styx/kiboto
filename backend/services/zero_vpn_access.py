@@ -12,6 +12,8 @@ from __future__ import annotations
 import shutil
 from typing import Any
 
+from backend.services import tailnet_ports
+
 
 def _tailscale_state() -> dict[str, Any]:
     try:
@@ -46,8 +48,14 @@ def _web_port() -> int:
 
 
 def _family_apps() -> list[dict[str, Any]]:
+    # the portal and share links have a port of their own on the internet; Kiboto's page is never there
     apps = [
-        {"id": "family_portal", "name": "Family Portal & Files", "port": _web_port(), "always_available": True},
+        {
+            "id": "family_portal",
+            "name": "Family Portal & Files",
+            "port": tailnet_ports.SHARE_LINKS,
+            "always_available": True,
+        },
     ]
     try:
         from backend.services import remote_access
@@ -67,12 +75,28 @@ def _family_apps() -> list[dict[str, Any]]:
     return apps
 
 
+def _step(key: str, text: str, **params: Any) -> dict[str, Any]:
+    """One step as the page translates it (t(key, text, params)), and in English for anything else."""
+    return {"key": key, "text": text.format(**params), "params": params}
+
+
+def _funnel_readiness() -> dict[str, Any]:
+    """What only the tailnet's owner can switch on (HTTPS certificates, Funnel for this NAS)."""
+    try:
+        from backend.services import public_links
+
+        return public_links.funnel_readiness()
+    except (ImportError, OSError, RuntimeError, ValueError):
+        return {}
+
+
 def build_zero_vpn_plan(
     *,
     ts_state: dict[str, Any] | None = None,
     cloudflared_active: bool | None = None,
     apps: list[dict[str, Any]] | None = None,
     tailscale_bin: str | None = None,
+    funnel: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Return guided preflight & setup steps for Tailscale Funnel and Cloudflare Tunnel."""
     ts = _tailscale_state() if ts_state is None else ts_state
@@ -82,20 +106,44 @@ def build_zero_vpn_plan(
     cf_running = _cloudflared_running() if cloudflared_active is None else bool(cloudflared_active)
     target_apps = _family_apps() if apps is None else apps
     port = _web_port()
+    public = tailnet_ports.SHARE_LINKS
 
-    funnel_steps = [
-        "Enable MagicDNS and HTTPS certificates once in your Tailscale admin console.",
-        "Enable Funnel in your Tailscale ACL policy for this NAS node.",
-        f"Run `tailscale funnel --bg {port}` to publish Family Portal over HTTPS{f' at https://{dns_name}' if dns_name else ''}.",
+    # Funnel opens a whole port: Kiboto publishes only its share links and portal port, never the
+    # page it is run from (that stays in the tailnet, Serve), so the guide never names a funnel command
+    paths = "|".join(p.lstrip("/") for p in tailnet_ports.PUBLIC_PATHS)
+    service = f"http://<this NAS's address>:{port}"
+    funnel_keys = [
+        _step(
+            "zvpn.ts_allow", "Allow Funnel and HTTPS certificates for this NAS once in your Tailscale admin console."
+        ),
+        _step(
+            "zvpn.ts_portal",
+            "In Kiboto, turn on the family portal or public share links (Network, Use from anywhere). Kiboto then "
+            "publishes only the portal and share links, on port {port}; its own page stays private.",
+            port=public,
+        ),
+        _step(
+            "zvpn.ts_apps",
+            "To put an app such as Immich or Jellyfin on the internet, choose it under Apps on the internet; "
+            "visitors meet that app's own sign-in.",
+        ),
     ]
-    cf_steps = [
-        "Create a free Tunnel in Cloudflare Zero Trust -> Networks -> Tunnels.",
-        "Deploy the cloudflared app from Kiboto App Catalog with your tunnel token.",
-        f"Point your chosen hostname (e.g. home.yourdomain.com) to this NAS's address on port {port}.",
+    cf_keys = [
+        _step("zvpn.cf_create", "Create a free Tunnel in Cloudflare Zero Trust -> Networks -> Tunnels."),
+        _step("zvpn.cf_deploy", "Deploy the cloudflared app from Kiboto App Catalog with your tunnel token."),
+        _step(
+            "zvpn.cf_hostname",
+            "Add a public hostname (e.g. home.yourdomain.com) with the path {path} and the service {service}. "
+            "Never leave the path empty: that would put Kiboto's own page on the internet.",
+            path=f"^/({paths})(/|$)",
+            service=service,
+        ),
     ]
+    funnel_ready = bool((funnel if funnel is not None else _funnel_readiness()).get("ready"))
 
     return {
         "zero_cloud_relay": True,
+        "kiboto_page_public": False,
         "recommended": "tailscale_funnel" if ts_connected else "cloudflare_tunnel",
         "apps": target_apps,
         "providers": [
@@ -106,9 +154,10 @@ def build_zero_vpn_plan(
                 "requires_client_vpn": False,
                 "installed": ts_installed,
                 "connected": ts_connected,
-                "public_url": f"https://{dns_name}" if dns_name else "",
-                "ready": ts_connected and bool(dns_name),
-                "steps": funnel_steps,
+                "public_url": f"https://{dns_name}:{public}{tailnet_ports.PORTAL_PATH}" if dns_name else "",
+                "ready": ts_connected and bool(dns_name) and funnel_ready,
+                "steps": [k["text"] for k in funnel_keys],
+                "step_keys": funnel_keys,
             },
             {
                 "id": "cloudflare_tunnel",
@@ -119,7 +168,8 @@ def build_zero_vpn_plan(
                 "connected": cf_running,
                 "public_url": "",
                 "ready": cf_running,
-                "steps": cf_steps,
+                "steps": [k["text"] for k in cf_keys],
+                "step_keys": cf_keys,
             },
         ],
     }

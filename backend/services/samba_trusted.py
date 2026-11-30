@@ -1,0 +1,271 @@
+"""The file server's settings as root lets smbd read them, on a machine set up for Kiboto.
+
+The web process writes Kiboto's Samba settings into its data folder, which it owns. smbd runs as
+root, so a line there such as `root preexec`, `path = /` or `force user = root` would hand the web
+process root. The host door therefore never lets smbd read that file: at each reload it reads it,
+keeps only the settings Kiboto itself writes (samba_engine.generate_and_save_conf), checks their
+values (share folders inside the storage folders, forced users and groups that are people or the
+file server, known modules only) and writes what is left to a file of root's that
+/etc/samba/smb.conf includes. Whatever else the file says is left out, and logged.
+"""
+
+from __future__ import annotations
+
+import grp
+import os
+import pwd
+import re
+from collections.abc import Callable
+
+from backend.config import logger
+
+TRUSTED_CONF = "/etc/samba/kiboto.conf"
+MAX_BYTES = 4 * 1024 * 1024
+
+# [global]: the keys of samba_engine._DEFAULT_GLOBAL_CONFIG, plus hosts deny. private dir, passdb
+# backend and log level come from the door itself (samba_host.global_lines), never from the file.
+GLOBAL_KEYS = frozenset(
+    {
+        "workgroup",
+        "server string",
+        "server role",
+        "security",
+        "map to guest",
+        "dns proxy",
+        "usershare allow guests",
+        "min protocol",
+        "server multi channel support",
+        "aio read size",
+        "aio write size",
+        "deadtime",
+        "vfs objects",
+        "fruit:metadata",
+        "fruit:model",
+        "fruit:nfs_aces",
+        "fruit:posix_rename",
+        "fruit:veto_appledouble",
+        "fruit:wipe_intentionally_left_blank_rfork",
+        "fruit:delete_empty_adfiles",
+        "hosts deny",
+    }
+)
+SHARE_KEYS = frozenset(
+    {
+        "path",
+        "comment",
+        "browseable",
+        "read only",
+        "guest ok",
+        "create mask",
+        "directory mask",
+        "force user",
+        "force group",
+        "veto files",
+        "delete veto files",
+        "valid users",
+        "read list",
+        "write list",
+        "available",
+        "vfs objects",
+        "shadow:snapdir",
+        "shadow:basedir",
+        "shadow:format",
+        "shadow:sort",
+        "shadow:localtime",
+        "recycle:repository",
+        "recycle:keeptree",
+        "recycle:versions",
+        "recycle:touch_mtime",
+        "recycle:directory_mode",
+        "recycle:exclude",
+        "recycle:exclude_dir",
+        "fruit:time machine",
+        "fruit:time machine max size",
+    }
+)
+MODULES = frozenset({"catia", "fruit", "streams_xattr", "shadow_copy2", "recycle"})
+_SECTION = re.compile(r"^\[([A-Za-z0-9 _.$'-]{1,80})\]$")
+_LINE = re.compile(r"^([A-Za-z][A-Za-z0-9 :_]*?)\s*=\s*(.*)$")
+_NAME = re.compile(r"^[A-Za-z0-9_.@-]{1,64}$")
+_MASK = re.compile(r"^0?[0-7]{3}$")
+_HOSTS = re.compile(r"^[0-9A-Fa-f:./ ]*$")
+_PEOPLE = re.compile(r"^[A-Za-z0-9_.@+% -]*$")  # account names, %S in [homes]; no @group lists of system groups
+_SYSTEM_GROUPS = frozenset(
+    {"root", "wheel", "sudo", "adm", "shadow", "disk", "docker", "kiboto", "staff", "systemd-journal"}
+)
+
+
+def _uid(name: str) -> int | None:
+    try:
+        return pwd.getpwnam(name).pw_uid
+    except KeyError:
+        return None
+
+
+def _gid(name: str) -> int | None:
+    try:
+        return grp.getgrnam(name).gr_gid
+    except KeyError:
+        return None
+
+
+def _person_or_file_server(name: str) -> bool:
+    """A forced user smbd may act as: a person's account (from 1000) or nobody, never root or a
+    system account."""
+    uid = _uid(name) if _NAME.match(name) else None
+    return uid is not None and (1000 <= uid < 60000 or name == "nobody")
+
+
+def _people_group(name: str) -> bool:
+    gid = _gid(name) if _NAME.match(name) else None
+    return gid is not None and name not in _SYSTEM_GROUPS and (gid == 100 or 1000 <= gid < 60000 or name == "nogroup")
+
+
+def _relative(value: str) -> bool:
+    return bool(value) and not value.startswith("/") and ".." not in value.split("/")
+
+
+def _value_ok(section: str, key: str, value: str, inside: Callable[[str], str], homes: str) -> bool:
+    if "%" in value and not (section == "homes" and key in ("path", "valid users")):
+        return False  # Samba's substitutions only where Kiboto writes them
+    if key == "path":
+        if section == "homes":
+            return value == f"{homes.rstrip('/')}/%S"
+        try:
+            inside(value)
+        except ValueError:
+            return False
+        return True
+    if key == "force user":
+        return _person_or_file_server(value)
+    if key == "force group":
+        return _people_group(value)
+    if key in ("create mask", "directory mask", "recycle:directory_mode"):
+        return bool(_MASK.match(value))
+    if key == "vfs objects":
+        return set(value.split()) <= MODULES
+    if key in ("valid users", "read list", "write list"):
+        return bool(_PEOPLE.match(value)) and "@" not in value  # people by name; no group lists
+    if key == "hosts deny":
+        return bool(_HOSTS.match(value))
+    if key == "shadow:basedir":
+        try:
+            inside(value)
+        except ValueError:
+            return False
+        return True
+    if key in ("shadow:snapdir", "recycle:repository"):
+        if value.startswith("/"):
+            try:
+                inside(value)
+            except ValueError:
+                return False
+            return True
+        return _relative(value)
+    return True
+
+
+def build(text: str, inside: Callable[[str], str], homes: str, global_lines: list[str]) -> tuple[str, list[str]]:
+    """The settings smbd may read, and what was left out. `inside` raises ValueError for a folder
+    outside the storage folders (samba_engine.validate_share_path); `homes` is the private folders'
+    root; `global_lines` are the door's own [global] lines."""
+    out: list[str] = []
+    dropped: list[str] = []
+    section = ""
+    block: list[str] = []  # the section being read; a share is kept only with a folder that passed
+
+    def close() -> None:
+        if not block:
+            return
+        if section == "global" or any(line.startswith("   path = ") for line in block):
+            out.extend(["", *block])
+        else:
+            dropped.append(f"{block[0]} (no folder inside the storage folders)")
+
+    keep_section = False
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith(("#", ";")):
+            continue
+        m = _SECTION.match(line)
+        if m:
+            close()
+            block = []
+            section = m.group(1).strip().lower()
+            keep_section = section not in ("printers", "print$")
+            if not keep_section:
+                dropped.append(line)
+                continue
+            block.append(f"[{m.group(1).strip()}]")
+            if section == "global":
+                block.extend(global_lines)
+                block.append("   invalid users = root")
+            continue
+        if line.startswith("[") or not keep_section or not section:
+            dropped.append(line)
+            continue
+        m = _LINE.match(line)
+        if not m:
+            dropped.append(line)
+            continue
+        key = " ".join(m.group(1).lower().split())
+        value = m.group(2).strip()
+        allowed = GLOBAL_KEYS if section == "global" else SHARE_KEYS
+        if key not in allowed or value.endswith("\\") or not _value_ok(section, key, value, inside, homes):
+            dropped.append(line)
+            continue
+        block.append(f"   {key} = {value}")
+    close()
+    return "\n".join(out).lstrip("\n") + "\n", dropped
+
+
+def _read(path: str) -> str:
+    """Kiboto's settings file, never through a link; empty when there is none yet."""
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return ""
+    with os.fdopen(fd, "rb") as f:
+        data = f.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError("Kiboto's Samba settings are larger than any it writes")
+    return data.decode("utf-8", errors="replace")
+
+
+def _inside_storage(path: str) -> str:
+    from backend.fsutil import in_storage
+
+    inside = in_storage(path)
+    if inside is None:
+        raise ValueError(f"{path} is not inside the storage folders")
+    return inside
+
+
+def _current(dest: str) -> str | None:
+    """The copy smbd reads now; None when there is none yet."""
+    try:
+        with open(dest, encoding="utf-8") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+
+
+def write(src: str, dest: str = TRUSTED_CONF, global_lines: list[str] | None = None) -> bool:
+    """Writes the checked settings for smbd (root's, 644). True when they changed. `global_lines`
+    are samba_host's own [global] lines (where the accounts are kept)."""
+    from backend import places
+
+    text, dropped = build(_read(src), _inside_storage, places.homes_root(), list(global_lines or []))
+    for line in dropped[:20]:
+        logger.warning("[Samba] left out of the file server's settings: %s", line[:200])
+    if _current(dest) == text:
+        return False
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    part = f"{dest}.part"
+    if os.path.lexists(part):
+        os.unlink(part)  # a copy an earlier write left half done
+    fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC, 0o644)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(part, dest)
+    return True

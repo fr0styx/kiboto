@@ -114,6 +114,11 @@ def validate(job: dict[str, Any]) -> None:
         val = str(job.get(key) or "")
         if val and (not _NAME.match(val) or ".." in val.split("/")):
             raise ValueError(f"{key} may only hold letters, digits and _ - . /")
+        # a dataset (and a local pool) is named inside its pool: os.path.join would drop the pool
+        # for an absolute one, and root would snapshot, receive into and prune any folder
+        remote_target = key == "target_pool" and job.get("target_type", "local") != "local"
+        if val.startswith("/") and not remote_target:
+            raise ValueError(f"{key} is a name inside the pool, not a path")
     if not job.get("source_pool") or not job.get("target_pool"):
         raise ValueError("Pick a source pool and a target.")
     if job.get("target_type", "local") != "local":
@@ -302,6 +307,13 @@ class _Zfs:
         return n
 
 
+def _within(path: str, root: str) -> None:
+    """`path` stays inside `root` once links are followed (the door runs this as root)."""
+    real, top = os.path.realpath(path), os.path.realpath(root)
+    if not top or top == "/" or (real != top and not real.startswith(top.rstrip("/") + "/")):
+        raise ValueError(f"{path} is outside its pool")
+
+
 class _Btrfs:
     def __init__(self, job: dict[str, Any], side: _Side, adapter: Any):
         self.job, self.side = job, side
@@ -313,6 +325,9 @@ class _Btrfs:
         if not side.remote:
             target = adapter.get_pool_path(target)
         self.tgt = os.path.join(target, job.get("target_dataset") or "")
+        _within(self.src, pool)
+        if not side.remote:
+            _within(self.tgt, target)
 
     def _local(self) -> list[str]:
         try:

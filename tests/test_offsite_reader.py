@@ -46,7 +46,7 @@ def test_the_root_service_builds_the_command_with_one_extra_right(box):
     cmd = seen["cmd"]
     assert cmd[:2] == ["systemd-run", "--wait"] and "AmbientCapabilities=CAP_DAC_READ_SEARCH" in cmd
     assert "CapabilityBoundingSet=CAP_DAC_READ_SEARCH" in cmd and "NoNewPrivileges=yes" in cmd and "User=kiboto" in cmd
-    assert cmd[-3:] == ["--exclude", ".RecycleBin", str(box.storage / "tank" / "family")]
+    assert cmd[-4:] == ["--exclude", ".RecycleBin", "--", str(box.storage / "tank" / "family")]
     assert (
         "RESTIC_PASSWORD=the-key" in seen["env"] and "RESTIC_REPOSITORY=/mnt/disks/HOLIDAY/kiboto-backup" in seen["env"]
     )
@@ -227,16 +227,14 @@ def test_a_restore_keeps_owners_on_a_machine_read_only_but_for_its_folder(box):
     cmd = seen["cmd"]
     assert "ProtectSystem=strict" in cmd and f"ReadWritePaths={target} {rd.RUN_DIR}" in cmd
     assert f"CapabilityBoundingSet={rd.RESTORE_CAPS}" in cmd and "User=kiboto" not in " ".join(cmd)
-    assert cmd[-9:] == [
+    assert cmd[-7:] == [
         "--no-lock",
         "--no-cache",
         "restore",
         "--json",
+        f"--target={target}",
+        "--include=/tank/family/note.txt",
         "abc123",
-        "--target",
-        target,
-        "--include",
-        "/tank/family/note.txt",
     ]
     assert "RESTIC_CACHE_DIR" not in seen["env"] and "RESTIC_PASSWORD=the-key" in seen["env"]
     assert os.path.isdir(target) and not os.listdir(rd.ENV_DIR)

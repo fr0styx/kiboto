@@ -263,7 +263,7 @@ class NfsEngine:
 
         return "\n".join(lines)
 
-    def _folders_to_file_server(self) -> None:
+    def _folders_to_file_server(self, inside_storage_only: bool = False) -> None:
         """On Kiboto's own file server, a writable export whose clients all write as the file
         server's user gets its folder handed to that user, as the SMB side does: a share exported
         over NFS only kept a folder of root's (755), and nothing could be written to it."""
@@ -273,6 +273,8 @@ class NfsEngine:
         if not serves_files():
             return
         for rule in self._exports.values():
+            if inside_storage_only and not exportable(rule.path):
+                continue  # the door: a rule for /etc or Kiboto's own folders hands nothing to anyone
             if rule.permission == "rw" and rule.squash == "all_squash" and rule.anonuid == FILE_SERVER_UID:
                 owned.to_people(rule.path, "nobody", "users")
 
@@ -289,7 +291,7 @@ class NfsEngine:
                 logger.warning("[NFS] The exports were not applied: %s", e)
                 return False
         content = self.generate_exports_file_content(inside_storage_only)
-        self._folders_to_file_server()
+        self._folders_to_file_server(inside_storage_only)
         written = False
 
         # 1. Try writing to /etc/exports.d/kiboto.exports
@@ -316,8 +318,11 @@ class NfsEngine:
             except Exception as e:
                 logger.debug("[NFS] Could not write to %s: %s", SYSTEM_EXPORTS_FILE, e)
 
-        # 3. Always write a copy to DATA_DIR/nfs/exports.generated for auditing
+        # 3. A copy in DATA_DIR/nfs/exports.generated for auditing, by the web process only: the door
+        # (inside_storage_only) runs as root, and that folder is the web process's, links and all
         try:
+            if inside_storage_only:
+                raise PermissionError("the door writes nothing into the web process's folder")
             audit_file = os.path.join(NFS_DIR, "exports.generated")
             with open(audit_file, "w", encoding="utf-8") as f:
                 f.write(content)

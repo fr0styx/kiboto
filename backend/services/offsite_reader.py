@@ -76,6 +76,30 @@ def _read_no_link(path: str, owner: int) -> str:
         os.close(fd)
 
 
+_SCHEMES = ("rest:", "s3:", "b2:", "azure:", "gs:", "swift:", "sftp:")
+_SNAPSHOT = re.compile(r"^(latest|[0-9a-f]{4,64})$")  # an id or a unique start of one
+
+
+def location_args(location: str) -> list[str]:
+    """restic's extra arguments for a backup location the root service may use, or ValueError. Only
+    the kinds Kiboto sets up: rclone locations stay with Kiboto itself, and an sftp one reads no ssh
+    settings file (the web user's ~/.ssh/config could name a ProxyCommand, run with the read-any-file
+    right) and names no host that ssh would take for an option."""
+    loc = str(location or "")
+    if any(c in loc for c in "\n\r\0") or loc.startswith("-"):
+        raise ValueError("Not here: that backup location is not one Kiboto sets up.")
+    if loc.startswith("/"):
+        return []
+    if not loc.startswith(_SCHEMES):
+        raise ValueError("Not here: that backup location is not one Kiboto sets up.")
+    if loc.startswith("sftp:"):
+        host = loc[len("sftp:") :].lstrip("/").split("@")[-1]
+        if not host or host.startswith("-") or any(c.isspace() for c in loc):
+            raise ValueError("Not here: that sftp location names no proper host.")
+        return ["-o", "sftp.args=-F /dev/null"]
+    return []
+
+
 def _env_text(values: dict[str, str]) -> str:
     lines = []
     for k, v in values.items():
@@ -108,6 +132,7 @@ def read_with(
     location = str(repo["location"])
     if location.startswith("rclone:"):
         raise ValueError("Not reading here: rclone locations are backed up by Kiboto itself.")
+    extra = location_args(location)
     paths = _inside_storage(repo.get("paths"))
     who = pwd.getpwnam(USER)
     restic = shutil.which("restic") or "/usr/bin/restic"
@@ -120,7 +145,7 @@ def read_with(
     fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(_env_text(env))
-    args = ["backup", "--json", "--host", marks[0], "--tag", marks[1], "--exclude", ".RecycleBin", *paths]
+    args = [*extra, "backup", "--json", "--host", marks[0], "--tag", marks[1], "--exclude", ".RecycleBin", "--", *paths]
     cmd = ["systemd-run", "--wait", "--quiet", "--collect", "--unit", unit(repo_id)]
     cmd += ["--description", "Kiboto: off-site backup, reading every file of its folders"]
     cmd += ["-p", f"User={USER}", "-p", f"Group={who.pw_gid}", "-p", f"AmbientCapabilities={CAPS}"]
@@ -166,6 +191,9 @@ def restore_with(
     snapshot, inside, target = restore
     if not _ID.match(repo_id or "") or str(repo["location"]).startswith("rclone:"):
         raise ValueError("Not restoring here: Kiboto restores this backup itself.")
+    extra = location_args(str(repo["location"]))
+    if not _SNAPSHOT.match(snapshot or "") or not isinstance(inside, str) or "\0" in inside or "\n" in inside:
+        raise ValueError("Not restoring: that is not a version and a path in it.")
     real = os.path.realpath(target) if target.startswith("/") and "\0" not in target else ""
     if not real or real != os.path.normpath(target) or not in_storage(real):
         raise ValueError("Not restoring: restore into a folder on the storage.")
@@ -184,7 +212,7 @@ def restore_with(
     fd = os.open(env_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(_env_text(env))
-    args = ["--no-lock", "--no-cache", "restore", "--json", snapshot, "--target", real, "--include", inside]
+    args = [*extra, "--no-lock", "--no-cache", "restore", "--json", f"--target={real}", f"--include={inside}", snapshot]
     cmd = ["systemd-run", "--wait", "--quiet", "--collect", "--unit", unit(repo_id, "restore")]
     cmd += ["--description", "Kiboto: restore from an off-site backup, keeping owners"]
     cmd += ["-p", f"CapabilityBoundingSet={RESTORE_CAPS}", "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict"]

@@ -185,6 +185,7 @@ def test_a_file_put_back_over_itself_keeps_its_owner(tmp_path, as_root):
 def test_a_shared_folder_goes_to_the_file_servers_user(tmp_path, monkeypatch):
     share = tmp_path / "Films"
     share.mkdir()
+    monkeypatch.setattr(owned, "_in_storage", lambda f: True)  # tmp_path stands for the storage
     os.chmod(share, 0o755)
     given = []
     real = os.stat
@@ -293,6 +294,7 @@ def test_a_folder_the_web_user_made_is_handed_over_by_the_door(tmp_path, monkeyp
     that user made: a new person's home, a new shared folder."""
     home = tmp_path / "ana"
     home.mkdir()
+    monkeypatch.setattr(owned, "_in_storage", lambda f: True)  # tmp_path stands for the storage
     os.chmod(home, 0o755)
     given = []
     real = os.stat
@@ -505,6 +507,7 @@ def test_a_shared_folders_group_may_write_whatever_its_access_list_said(tmp_path
     list kept the group at r-x refused every guest write, though its mode showed rwx."""
     share = tmp_path / "Guests"
     share.mkdir()
+    monkeypatch.setattr(owned, "_in_storage", lambda f: True)  # tmp_path stands for the storage
     os.chmod(share, 0o755)
     lists = {owned.ACL_XATTR: INHERITED, owned.ACL_DEFAULT_XATTR: INHERITED}
     written = {}

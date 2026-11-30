@@ -22,6 +22,8 @@ ETC_CONF = "/etc/samba/smb.conf"
 AUTH_LOG = "/var/log/samba/kiboto-auth.json"  # failed sign-ins, read by services/smb_signins.py
 # "include", not "config file": with the latter Samba's own tools kept the default "private dir"
 # while smbd took Kiboto's, so a password was stored where the server did not look.
+# The include is root's own copy (samba_trusted), rebuilt from Kiboto's settings at each reload: the
+# settings file itself is in the web process's data folder, and smbd runs as root.
 POINTER = (
     "# Written by Kiboto. This machine's file server reads Kiboto's settings; change shared folders\n"
     "# in Kiboto. Debian's own file is kept beside this one as smb.conf.debian.\n"
@@ -98,7 +100,11 @@ def point_samba_here(conf: str, etc_conf: str = ETC_CONF, door_ok: bool = True) 
     the host door where it runs; the door points it at its own copy of Kiboto's settings path."""
     if door_ok and etc_conf == ETC_CONF and door.available():
         return _through_door("samba.point_here", lambda: point_samba_here(conf, etc_conf, door_ok=False))
-    want = POINTER.format(conf=conf)
+    from backend.services import samba_trusted
+
+    trusted = os.path.join(os.path.dirname(etc_conf), os.path.basename(samba_trusted.TRUSTED_CONF))
+    samba_trusted.write(conf, trusted, global_lines(os.path.dirname(conf)))
+    want = POINTER.format(conf=trusted)
     try:
         with open(etc_conf, encoding="utf-8") as f:
             have = f.read()
@@ -168,6 +174,12 @@ def reload(changed: dict[str, Any] | None, numbers: dict[str, int], do: Run | No
         return _through_door(
             "samba.reload", lambda changed, numbers: reload(changed, numbers, run), changed=changed, numbers=numbers
         )
+    if do is run:  # the door (or a host without one): smbd reads root's checked copy, never the file itself
+        from backend.config import DATA_DIR
+        from backend.services import samba_trusted
+
+        samba_dir = os.path.join(DATA_DIR, "samba")  # samba_engine.SAMBA_DIR, which imports this module
+        samba_trusted.write(os.path.join(samba_dir, "smb.conf"), global_lines=global_lines(samba_dir))
     do = _runner(do)
     ensure_accounts(numbers, do)
     if changed is None or changed.get("homes") or not running(do):

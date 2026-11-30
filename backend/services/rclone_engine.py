@@ -50,6 +50,64 @@ def _as_unit() -> bool:
     return os.geteuid() == 0 and os.path.isdir("/run/systemd/system") and shutil.which("systemd-run") is not None
 
 
+FUSE_CONF = "/etc/fuse.conf"
+
+
+def web_user_ids() -> tuple[int, int] | None:
+    """(uid, gid) of Kiboto's web user on a machine set up for Kiboto, where the host door mounts
+    cloud drives; None elsewhere (in a container Kiboto is root and the drive is its own)."""
+    import pwd
+
+    from backend import runtime
+    from backend.services import web_user
+
+    if not runtime.managed_host():
+        return None
+    try:
+        pw = pwd.getpwnam(web_user.USER)
+    except KeyError:
+        return None
+    return pw.pw_uid, pw.pw_gid
+
+
+def allow_other_users(conf: str = FUSE_CONF) -> None:
+    """FUSE lets a mount made by someone other than root be read by others (the file server,
+    Kiboto's apps) only with user_allow_other in fuse.conf."""
+    try:
+        with open(conf, encoding="utf-8") as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = ""
+    if any(line.strip() == "user_allow_other" for line in text.splitlines()):
+        return
+    with open(conf, "a", encoding="utf-8") as f:
+        f.write(("" if not text or text.endswith("\n") else "\n") + "user_allow_other\n")
+
+
+def as_web_user(cmd: list[str], mount_path: str, cache_dir: str, ids: tuple[int, int]) -> list[str]:
+    """The mount command for the web user: the mount folder (made by root under /mnt/remotes) is
+    handed to it, and rclone keeps its cache and log in a folder it makes itself, so nothing root
+    left in the old cache stands in its way."""
+    st = os.lstat(mount_path)
+    if not os.path.isdir(mount_path) or os.path.islink(mount_path):
+        raise RuntimeError(f"{mount_path} is not a folder")
+    if (st.st_uid, st.st_gid) != ids:
+        os.lchown(mount_path, *ids)
+    own = os.path.join(cache_dir, "web")
+    out = list(cmd)
+    for flag, value in (
+        ("--cache-dir", own),
+        ("--log-file", os.path.join(own, os.path.basename(_flag(cmd, "--log-file")))),
+    ):
+        if flag in out:
+            out[out.index(flag) + 1] = value
+    return out
+
+
+def _flag(cmd: list[str], flag: str) -> str:
+    return cmd[cmd.index(flag) + 1] if flag in cmd else ""
+
+
 def mount_unit(name: str) -> str:
     """The mount's unit, always a service: a remote may be named like "photos.mount", which systemd
     would otherwise take for a mount unit."""
@@ -1016,6 +1074,13 @@ class RcloneEngine:
         systemd when the folder is mounted, so a failure is known before this returns."""
         unit = mount_unit(name)
         run_bounded(["systemctl", "stop", unit], timeout=30, capture_output=True)  # a hung earlier one
+        user: list[str] = []
+        ids = web_user_ids()
+        if ids is not None:  # never root's rights for a settings file the web user writes
+            allow_other_users()
+            cmd = as_web_user(cmd, mount_path, self.cache_dir, ids)
+            log_file = _flag(cmd, "--log-file") or log_file
+            user = ["-p", f"User={ids[0]}", "-p", f"Group={ids[1]}"]
         res = run_bounded(
             [
                 "systemd-run",
@@ -1029,6 +1094,7 @@ class RcloneEngine:
                 "Type=notify",
                 "-p",
                 "TimeoutStartSec=60",
+                *user,
                 *cmd,
             ],
             timeout=90,

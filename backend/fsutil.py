@@ -476,6 +476,19 @@ def is_encrypted_mount(real: str) -> bool:
     )
 
 
+def in_storage(path: str) -> str | None:
+    """The real path of `path` when it is inside the storage folders (the pool and the browse
+    roots) and is not Kiboto's own data; None otherwise. For root's checks on paths named in files
+    the web process writes (the host door)."""
+    from backend import config
+
+    roots = [
+        r for r in [getattr(config, "POOL_PATH", "") or "", *(getattr(config, "ALLOWED_BROWSE_ROOTS", []) or [])] if r
+    ]
+    inside = resolve_within(path, roots)
+    return inside if inside and inside != os.sep and not is_protected(inside) else None
+
+
 def resolve_within(path: str, roots: Iterable[str] | str) -> str | None:
     """Return the canonical (symlink-resolved) path if it lies inside one of
     `roots`, otherwise None. Defeats `..` segments and symlink escapes.

@@ -191,6 +191,13 @@ def _ids(user: str, group: str) -> tuple[int, int]:
     return uid, gid
 
 
+def _in_storage(folder: str) -> bool:
+    """Inside the storage folders and not Kiboto's own data (fsutil.in_storage)."""
+    from backend.fsutil import in_storage
+
+    return in_storage(folder) is not None
+
+
 def to_people(folder: str, user: str = "nobody", group: str = "users", mode: int = 0o775) -> bool:
     """A shared folder Kiboto made is root's, and its file server writes as the share's forced
     user: nothing could be written to it over the network. The folder itself (not what is in it)
@@ -204,6 +211,8 @@ def to_people(folder: str, user: str = "nobody", group: str = "users", mode: int
         return False
     if _me() != 0 or not stat.S_ISDIR(st.st_mode) or stat.S_IMODE(st.st_mode) & 0o002:
         return False  # only root hands a folder over; a file, or a folder open to everyone, stays as it is
+    if not _in_storage(folder):
+        return False  # a system folder (root's, say /etc/systemd/system) is never handed to anyone
     uid, gid = _ids(user, group)
     if (st.st_uid, st.st_gid) == (uid, gid):  # handed over before: its group may still be shut out
         _group_like_mode(folder, mode, st)
@@ -458,7 +467,7 @@ def like_source(src: str, dst: str) -> None:
     _hand(dst, st.st_uid, st.st_gid)
     if not stat.S_ISLNK(st.st_mode):
         try:
-            _mode(dst, stat.S_IMODE(st.st_mode))  # and its rights, where the copy was first made like its folder
+            _mode(dst, stat.S_IMODE(st.st_mode) & 0o1777)  # its rights, never set-id bits (root restores it)
         except OSError as e:
             logger.debug("[Files] %s keeps the rights it was made with: %s", dst, e)
     if not stat.S_ISDIR(st.st_mode):

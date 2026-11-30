@@ -35,7 +35,9 @@ def test_the_machines_settings_file_points_at_kibotos(tmp_path):
     etc.write_text("[global]\n   workgroup = DEBIAN\n")
     conf = "/var/lib/kiboto/samba/smb.conf"
     assert samba_host.point_samba_here(conf, str(etc)) is True
-    assert f"include = {conf}" in etc.read_text() and "config file" not in etc.read_text().split("[global]")[1]
+    # root's checked copy, never the web process's own file (samba_trusted)
+    assert f"include = {etc.parent / 'kiboto.conf'}" in etc.read_text() and conf not in etc.read_text()
+    assert "config file" not in etc.read_text().split("[global]")[1]
     assert (etc.parent / "smb.conf.debian").read_text() == "[global]\n   workgroup = DEBIAN\n"  # Debian's own, kept
     assert samba_host.point_samba_here(conf, str(etc)) is False  # nothing to write the second time
     etc.write_text("someone edited it")

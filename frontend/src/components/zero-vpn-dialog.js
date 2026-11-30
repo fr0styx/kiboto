@@ -28,7 +28,10 @@ export function renderZeroVpnPlanHtml(plan) {
         }</span
       >`,
     ];
-    const steps = (Array.isArray(p.steps) ? p.steps : []).map((step) => html`<li>${step}</li>`);
+    const keyed = Array.isArray(p.step_keys) ? p.step_keys : null;
+    const steps = keyed
+      ? keyed.map((k) => html`<li>${t(k.key, k.text, k.params || {})}</li>`)
+      : (Array.isArray(p.steps) ? p.steps : []).map((step) => html`<li>${step}</li>`);
     const urlHtml = p.public_url
       ? html`<p class="kb-zvpn-url">
           <a href="${p.public_url}" target="_blank" rel="noopener noreferrer">${p.public_url}</a>

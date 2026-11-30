@@ -11,12 +11,13 @@ def test_build_zero_vpn_plan_recommends_funnel_when_tailscale_connected() -> Non
         cloudflared_active=False,
         apps=[{"id": "family_portal", "name": "Family Portal", "port": 8082, "always_available": True}],
         tailscale_bin="/usr/bin/tailscale",
+        funnel={"ready": True},
     )
     assert plan["zero_cloud_relay"] is True
     assert plan["recommended"] == "tailscale_funnel"
     providers = {p["id"]: p for p in plan["providers"]}
     assert providers["tailscale_funnel"]["ready"] is True
-    assert providers["tailscale_funnel"]["public_url"] == "https://nas.tail1234.ts.net"
+    assert providers["tailscale_funnel"]["public_url"] == "https://nas.tail1234.ts.net:8443/portal"
     assert providers["tailscale_funnel"]["requires_client_vpn"] is False
     assert providers["cloudflare_tunnel"]["ready"] is False
 
@@ -27,6 +28,7 @@ def test_build_zero_vpn_plan_recommends_cloudflare_when_tailscale_off() -> None:
         cloudflared_active=True,
         apps=[],
         tailscale_bin=None,
+        funnel={},
     )
     assert plan["recommended"] == "cloudflare_tunnel"
     providers = {p["id"]: p for p in plan["providers"]}
@@ -40,6 +42,7 @@ def test_get_zero_vpn_access_plan_endpoint(monkeypatch) -> None:
     monkeypatch.setattr(zero_vpn_access, "_tailscale_state", lambda: {"connected": False})
     monkeypatch.setattr(zero_vpn_access, "_cloudflared_running", lambda: False)
     monkeypatch.setattr(zero_vpn_access, "_family_apps", lambda: [])
+    monkeypatch.setattr(zero_vpn_access, "_funnel_readiness", lambda: {})
     res = get_zero_vpn_access_plan()
     assert res["status"] == "ok"
     assert res["zero_cloud_relay"] is True
@@ -78,3 +81,26 @@ def test_zero_vpn_access_helper_paths(monkeypatch) -> None:
 
     monkeypatch.setattr(remote_access, "web_apps", lambda: (_ for _ in ()).throw(ValueError("err")))
     assert len(zero_vpn_access._family_apps()) == 1
+    assert zero_vpn_access._family_apps()[0]["port"] == 8443  # the portal's port, not Kiboto's page
+
+
+def test_funnel_is_ready_only_when_tailscale_allows_it() -> None:
+    ts = {"connected": True, "dns_name": "nas.tail1234.ts.net."}
+    plan = zero_vpn_access.build_zero_vpn_plan(ts_state=ts, cloudflared_active=False, apps=[], funnel={"ready": False})
+    assert {p["id"]: p for p in plan["providers"]}["tailscale_funnel"]["ready"] is False
+
+
+def test_steps_arrive_as_keys_the_page_translates() -> None:
+    plan = zero_vpn_access.build_zero_vpn_plan(ts_state={}, cloudflared_active=False, apps=[], funnel={})
+    for p in plan["providers"]:
+        assert [k["text"] for k in p["step_keys"]] == p["steps"]
+        assert all(k["key"].startswith("zvpn.") for k in p["step_keys"])
+    hostname = plan["providers"][1]["step_keys"][2]
+    assert hostname["params"]["path"] == "^/(api/fs/shared|portal)(/|$)"
+
+
+def test_readiness_failure_counts_as_not_ready(monkeypatch) -> None:
+    from backend.services import public_links
+
+    monkeypatch.setattr(public_links, "funnel_readiness", lambda: (_ for _ in ()).throw(OSError("no tailscale")))
+    assert zero_vpn_access._funnel_readiness() == {}

@@ -309,12 +309,9 @@ def redraw(run: Run | None = None) -> None:
 
 def refresh_here() -> bool:
     """The banner as it should be now (the first sign-in code while it waits), drawn again if it changed."""
-    try:
-        with open(config.initial_password_file(), encoding="utf-8") as f:
-            code = f.read().strip()
-    except OSError:
-        code = ""
-    changed = write(code)
+    from backend import first_run  # here: first_run reaches this module
+
+    changed = write(first_run.read_code())  # never through a link: root reads it
     if changed:
         redraw()
     return changed
