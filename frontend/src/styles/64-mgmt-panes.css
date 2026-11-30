@@ -156,7 +156,7 @@
 /* The mgmt-pane-screensaver pane: classes instead of inline styles (NUX-15), same look */
 #mgmt-pane-screensaver .scr-col { display: flex; flex-direction: column; gap: 16px; }
 #mgmt-pane-screensaver .scr-box { padding: 16px; background: var(--kb-glaze-3); border-radius: 8px; border: 1px solid var(--kb-line-8); }
-#mgmt-pane-screensaver .scr-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+#mgmt-pane-screensaver .scr-row { display: flex; flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; text-align: start; margin-bottom: 14px; }
 #mgmt-pane-screensaver .scr-fs135-bold-strong { font-size: 13.5px; font-weight: 700; color: var(--kb-text-strong); }
 #mgmt-pane-screensaver .scr-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
 #mgmt-pane-screensaver .scr-size { position: relative; display: inline-block; width: 38px; height: 20px; cursor: pointer; }

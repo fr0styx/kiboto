@@ -525,12 +525,14 @@
 
           <!-- Sub-tab: Dock & Desktop Space -->
           <div id="mgmt-pane-dock" class="mgmt-tab-pane" style="display: none;">
-            <div class="mgmt-card-intro">
+            <div class="mgmt-card-intro kb-row mw-between">
+              <div>
               <div class="mgmt-card-intro-title">
                 <svg class="ic"><use href="#i-grid"/></svg> 
                 <span data-i18n="mgmt.dock_sec_title">Dock</span>
               </div>
               <div class="mgmt-card-intro-desc" data-i18n="mgmt.dock_sec_desc">Where the dock sits, how big its icons are, and whether it hides by itself.</div>
+              </div>
               <div class="thm-x">
                 <button type="button" id="desktop-reset-btn" class="btn-pill-toggle is-small" data-i18n="settings.desktop_reset_btn">↺ Reset desktop</button>
               </div>
@@ -544,7 +546,7 @@
                   <div class="dck-row">
                     <div>
                       <div class="dck-fs135-bold-strong" data-i18n="mgmt.dock_position_title">Screen position and size</div>
-                      <div class="dck-xs-muted" data-i18n="mgmt.dock_position_desc">Position the application dock along display edges with dynamic workspace padding.</div>
+                      <div class="dck-xs-muted" data-i18n="mgmt.dock_position_desc">Where the dock sits on the screen and how big its icons are.</div>
                     </div>
                     <button id="dock-reset-btn" class="btn-pill-toggle is-small" title="Reset dock settings to defaults" data-i18n-title="ui.reset_dock_settings_to_defaults" data-i18n="mgmt.reset_dock">↺ Reset the dock</button>
                   </div>
@@ -554,9 +556,9 @@
                     <div>
                       <label class="dck-xs-bold-muted" data-i18n="mgmt.dock_placement_label">Position</label>
                       <div class="dock-position-selector dck-row-2" role="radiogroup" aria-label="Dock Screen Position" data-i18n-aria-label="ui.dock_screen_position">
-                        <button type="button" class="btn-pill-toggle dock-pos-btn active dck-grow" data-pos="bottom" role="radio" aria-checked="true" data-i18n="mgmt.dock_pos_bottom">Bottom (Default)</button>
-                        <button type="button" class="btn-pill-toggle dock-pos-btn dck-grow" data-pos="left" role="radio" aria-checked="false" data-i18n="mgmt.dock_pos_left">Left (Widescreen)</button>
-                        <button type="button" class="btn-pill-toggle dock-pos-btn dck-grow" data-pos="top" role="radio" aria-checked="false" data-i18n="mgmt.dock_pos_top">Top (Status Bar)</button>
+                        <button type="button" class="btn-pill-toggle dock-pos-btn active dck-grow" data-pos="bottom" role="radio" aria-checked="true" data-i18n="mgmt.dock_pos_bottom">Bottom (default)</button>
+                        <button type="button" class="btn-pill-toggle dock-pos-btn dck-grow" data-pos="left" role="radio" aria-checked="false" data-i18n="mgmt.dock_pos_left">Left</button>
+                        <button type="button" class="btn-pill-toggle dock-pos-btn dck-grow" data-pos="top" role="radio" aria-checked="false" data-i18n="mgmt.dock_pos_top">Top</button>
                       </div>
                     </div>
 
@@ -564,9 +566,9 @@
                     <div>
                       <label class="dck-xs-bold-muted" data-i18n="mgmt.dock_size_label">Icon size</label>
                       <div class="dock-size-selector dck-row-2" role="radiogroup" aria-label="Dock Icon Size" data-i18n-aria-label="ui.dock_icon_size">
-                        <button type="button" class="btn-pill-toggle dock-size-btn dck-grow" data-size="small" role="radio" aria-checked="false" data-i18n="mgmt.dock_size_small">Small (42px)</button>
-                        <button type="button" class="btn-pill-toggle dock-size-btn active dck-grow" data-size="medium" role="radio" aria-checked="true" data-i18n="mgmt.dock_size_medium">Medium (52px)</button>
-                        <button type="button" class="btn-pill-toggle dock-size-btn dck-grow" data-size="large" role="radio" aria-checked="false" data-i18n="mgmt.dock_size_large">Large (64px)</button>
+                        <button type="button" class="btn-pill-toggle dock-size-btn dck-grow" data-size="small" role="radio" aria-checked="false" data-i18n="mgmt.dock_size_small">Small</button>
+                        <button type="button" class="btn-pill-toggle dock-size-btn active dck-grow" data-size="medium" role="radio" aria-checked="true" data-i18n="mgmt.dock_size_medium">Medium</button>
+                        <button type="button" class="btn-pill-toggle dock-size-btn dck-grow" data-size="large" role="radio" aria-checked="false" data-i18n="mgmt.dock_size_large">Large</button>
                       </div>
                     </div>
                   </div>
@@ -576,8 +578,8 @@
                 <div class="drawer-card dck-box">
                   <div class="dck-row">
                     <div>
-                      <div class="dck-fs135-bold-strong" data-i18n="mgmt.dock_magnification_title">Parabolic Magnification</div>
-                      <div class="dck-xs-muted" data-i18n="mgmt.dock_magnification_desc">Magnifies dock applications dynamically as your cursor hovers over them.</div>
+                      <div class="dck-fs135-bold-strong" data-i18n="mgmt.dock_magnification_title">Magnify icons under the pointer</div>
+                      <div class="dck-xs-muted" data-i18n="mgmt.dock_magnification_desc">Icons grow as the pointer passes over them.</div>
                     </div>
                     <label class="switch-toggle dck-size">
                       <input class="dck-size-2" type="checkbox" id="dock-magnification-toggle" checked aria-label="Toggle Dock Magnification" data-i18n-aria-label="ui.toggle_dock_magnification">
@@ -592,9 +594,9 @@
                     </div>
                     <input type="range" id="dock-magnification-slider" min="1.1" max="1.8" value="1.45" step="0.05" class="tz-range-slider dck-size-3" aria-label="Magnification Scale" data-i18n-aria-label="ui.magnification_scale">
                     <div class="dck-row-xs-muted">
-                      <span data-sample>1.10x (Subtle)</span>
-                      <span data-sample>1.45x (Standard)</span>
-                      <span data-sample>1.80x (Dramatic)</span>
+                      <span data-i18n="dock.mag_low">A little</span>
+                      <span data-i18n="dock.mag_mid">Normal</span>
+                      <span data-i18n="dock.mag_high">A lot</span>
                     </div>
                   </div>
                 </div>
@@ -603,8 +605,8 @@
                 <div class="drawer-card dck-box">
                   <div class="dck-row-4">
                     <div>
-                      <div class="dck-fs135-bold-strong" data-i18n="mgmt.dock_autohide_title">Dock Auto-Hide</div>
-                      <div class="dck-xs-muted" data-i18n="mgmt.dock_autohide_desc">Automatically slides the dock off-screen, revealing on screen edge hover.</div>
+                      <div class="dck-fs135-bold-strong" data-i18n="mgmt.dock_autohide_title">Hide the dock</div>
+                      <div class="dck-xs-muted" data-i18n="mgmt.dock_autohide_desc">The dock slides away and comes back when the pointer reaches the edge of the screen.</div>
                     </div>
                     <label class="switch-toggle dck-size">
                       <input class="dck-size-2" type="checkbox" id="dock-autohide-toggle" aria-label="Toggle Dock Auto-Hide" data-i18n-aria-label="ui.toggle_dock_auto_hide">
@@ -634,8 +636,8 @@
                 <div class="drawer-card scr-box">
                   <div class="scr-row">
                     <div>
-                      <div class="scr-fs135-bold-strong" data-i18n="mgmt.screensaver_enable_title">Enable Screensaver</div>
-                      <div class="scr-xs-muted" data-i18n="mgmt.screensaver_enable_desc">Engages the animated screensaver after a period of user inactivity.</div>
+                      <div class="scr-fs135-bold-strong" data-i18n="mgmt.screensaver_enable_title">Turn on the screen saver</div>
+                      <div class="scr-xs-muted" data-i18n="mgmt.screensaver_enable_desc">It starts when nobody has used this screen for a while.</div>
                     </div>
                     <label class="switch-toggle scr-size">
                       <input class="scr-size-2" type="checkbox" id="screensaver-enable-toggle" checked aria-label="Toggle Screensaver Active State" data-i18n-aria-label="ui.toggle_screensaver_active_state">
@@ -648,12 +650,12 @@
                       <label class="scr-xs-bold-muted" for="screensaver-timeout-select" data-i18n="mgmt.screensaver_timeout_label">Start after</label>
                     </div>
                     <select id="screensaver-timeout-select" class="tz-select-input scr-xs-strong-box">
-                      <option value="1" data-i18n="mgmt.screensaver_timeout_1m">1 Minute (Testing)</option>
-                      <option value="5" data-i18n="mgmt.screensaver_timeout_5m">5 Minutes</option>
-                      <option value="10" selected data-i18n="mgmt.screensaver_timeout_10m">10 Minutes (Default)</option>
-                      <option value="15" data-i18n="mgmt.screensaver_timeout_15m">15 Minutes</option>
-                      <option value="30" data-i18n="mgmt.screensaver_timeout_30m">30 Minutes</option>
-                      <option value="60" data-i18n="mgmt.screensaver_timeout_60m">1 Hour</option>
+                      <option value="1" data-i18n="mgmt.screensaver_timeout_1m">1 minute (for testing)</option>
+                      <option value="5" data-i18n="mgmt.screensaver_timeout_5m">5 minutes</option>
+                      <option value="10" selected data-i18n="mgmt.screensaver_timeout_10m">10 minutes (default)</option>
+                      <option value="15" data-i18n="mgmt.screensaver_timeout_15m">15 minutes</option>
+                      <option value="30" data-i18n="mgmt.screensaver_timeout_30m">30 minutes</option>
+                      <option value="60" data-i18n="mgmt.screensaver_timeout_60m">1 hour</option>
                     </select>
                   </div>
                 </div>
@@ -666,28 +668,25 @@
                     <!-- Matrix Rain -->
                     <div class="screensaver-style-card active kb-box" data-mode="matrix_rain" role="radio" aria-checked="true" tabindex="0" style="padding: 14px; cursor: pointer; transition: all 0.2s ease;">
                       <div class="scr-row-3">
-                        <span class="scr-fs16">🟩</span>
-                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_matrix">Matrix Digital Rain</span>
+                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_matrix">Digital rain</span>
                       </div>
-                      <div class="scr-xs-muted-2" data-i18n="mw.cybernetic_vertical_cascading_green_code_streams">Cybernetic vertical cascading green code streams on pure OLED black.</div>
+                      <div class="scr-xs-muted-2" data-i18n="mw.cybernetic_vertical_cascading_green_code_streams">Green code falling down a black screen.</div>
                     </div>
 
                     <!-- Retro Clock -->
                     <div class="screensaver-style-card kb-box" data-mode="retro_clock" role="radio" aria-checked="false" tabindex="0" style="padding: 14px; cursor: pointer; transition: all 0.2s ease;">
                       <div class="scr-row-3">
-                        <span class="scr-fs16">🕰️</span>
-                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_clock">Retro Nixie Clock</span>
+                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_clock">Nixie clock</span>
                       </div>
-                      <div class="scr-xs-muted-2" data-i18n="mw.glowing_digital_clock_with_soft_anti">Glowing digital clock with soft anti-burn-in drift to protect OLED displays.</div>
+                      <div class="scr-xs-muted-2" data-i18n="mw.glowing_digital_clock_with_soft_anti">A glowing clock that drifts slowly, so the screen does not burn in.</div>
                     </div>
 
                     <!-- Starfield -->
                     <div class="screensaver-style-card kb-box" data-mode="starfield" role="radio" aria-checked="false" tabindex="0" style="padding: 14px; cursor: pointer; transition: all 0.2s ease;">
                       <div class="scr-row-3">
-                        <span class="scr-fs16">✨</span>
-                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_starfield">Hyperspace Starfield</span>
+                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_starfield">Starfield</span>
                       </div>
-                      <div class="scr-xs-muted-2" data-sample>3D perspective deep-space hyperspace warp speed stars.</div>
+                      <div class="scr-xs-muted-2" data-i18n="ss.starfield_desc">Stars rushing past, as if in flight.</div>
                     </div>
                   </div>
                 </div>
@@ -697,7 +696,7 @@
                   <div class="scr-row-4">
                     <div>
                       <div class="scr-fs135-bold-strong" data-i18n="mgmt.screensaver_lock_title">Ask for the password on wake</div>
-                      <div class="scr-xs-muted" data-i18n="mgmt.screensaver_lock_desc">Immediately locks the desktop session when the screensaver is dismissed.</div>
+                      <div class="scr-xs-muted" data-i18n="mgmt.screensaver_lock_desc">When the screen saver ends, the desktop is locked until you sign in again.</div>
                     </div>
                     <label class="switch-toggle scr-size">
                       <input class="scr-size-2" type="checkbox" id="screensaver-lock-toggle" aria-label="Toggle Require Password on Wake" data-i18n-aria-label="ui.toggle_require_password_on_wake">
@@ -709,10 +708,10 @@
                 <!-- Card 4: Action Buttons (Preview & Reset) -->
                 <div class="scr-row-5">
                   <button type="button" id="screensaver-preview-btn" class="btn-pill-toggle btn-primary-accent">
-                    <span aria-hidden="true">👁️</span> <span data-i18n="mgmt.screensaver_preview_btn">Preview Screensaver</span>
+                    <span data-i18n="mgmt.screensaver_preview_btn">Preview</span>
                   </button>
                   <button type="button" id="screensaver-reset-btn" class="btn-pill-toggle">
-                    <span data-i18n="mgmt.screensaver_reset_btn">Reset Defaults</span>
+                    <span data-i18n="mgmt.screensaver_reset_btn">Reset</span>
                   </button>
                 </div>
 
@@ -738,8 +737,8 @@
                 <div class="drawer-card wdg-box">
                   <div class="wdg-row">
                     <div>
-                      <div class="wdg-fs135-bold-strong" id="widget-toggle-master-label" data-i18n="mw.desktop_widget_overlay">Desktop widgets</div>
-                      <div class="wdg-xs-muted" data-i18n="mw.display_floating_live_telemetry_status_cards">Display floating live telemetry status cards on the desktop workspace.</div>
+                      <div class="wdg-fs135-bold-strong" id="widget-toggle-master-label" data-i18n="mw.desktop_widget_overlay">Show widgets on the desktop</div>
+                      <div class="wdg-xs-muted" data-i18n="mw.display_floating_live_telemetry_status_cards">Small live cards on the desktop: processor, drives, network and more.</div>
                     </div>
                     <label class="switch-toggle wdg-size">
                       <input class="wdg-size-2" type="checkbox" id="widget-toggle-master" aria-labelledby="widget-toggle-master-label" checked>
@@ -751,28 +750,28 @@
                     <div>
                       <label class="wdg-xs-bold-muted" for="widget-pos-select" data-i18n="mw.desktop_position">Desktop position</label>
                       <select id="widget-pos-select" class="tz-select-input wdg-xs-strong-box">
-                        <option value="pos-top-right" data-i18n="mw.top_right_default">Top Right (Default)</option>
-                        <option value="pos-top-left" data-i18n="mw.top_left">Top Left</option>
-                        <option value="pos-bottom-right" data-i18n="mw.bottom_right">Bottom Right</option>
-                        <option value="pos-bottom-left" data-i18n="mw.bottom_left">Bottom Left</option>
+                        <option value="pos-top-right" data-i18n="mw.top_right_default">Top right (default)</option>
+                        <option value="pos-top-left" data-i18n="mw.top_left">Top left</option>
+                        <option value="pos-bottom-right" data-i18n="mw.bottom_right">Bottom right</option>
+                        <option value="pos-bottom-left" data-i18n="mw.bottom_left">Bottom left</option>
                       </select>
                     </div>
 
                     <div>
-                      <label class="wdg-xs-bold-muted" for="widget-opacity-select" data-i18n="mw.glass_transparency">Glass transparency</label>
+                      <label class="wdg-xs-bold-muted" for="widget-opacity-select" data-i18n="mw.glass_transparency">See-through</label>
                       <select id="widget-opacity-select" class="tz-select-input wdg-xs-strong-box">
-                        <option value="glass-subtle" data-i18n="mw.subtle_glass_40">Subtle Glass (40%)</option>
-                        <option value="glass-standard" selected data-i18n="mw.standard_glass_65">Standard Glass (65%)</option>
-                        <option value="glass-solid" data-i18n="mw.solid_dark_88">Solid Dark (88%)</option>
+                        <option value="glass-subtle" data-i18n="mw.subtle_glass_40">Very see-through (40%)</option>
+                        <option value="glass-standard" selected data-i18n="mw.standard_glass_65">Standard (65%)</option>
+                        <option value="glass-solid" data-i18n="mw.solid_dark_88">Almost solid (88%)</option>
                       </select>
                     </div>
 
                     <div>
                       <label class="wdg-xs-bold-muted" for="widget-scale-select" data-i18n="mw.scale_size">Size</label>
                       <select id="widget-scale-select" class="tz-select-input wdg-xs-strong-box">
-                        <option value="scale-compact" data-i18n="mw.compact_88">Compact (88%)</option>
-                        <option value="scale-normal" selected data-i18n="mw.normal_100">Normal (100%)</option>
-                        <option value="scale-large" data-i18n="mw.large_110">Large (110%)</option>
+                        <option value="scale-compact" data-i18n="mw.compact_88">Compact</option>
+                        <option value="scale-normal" selected data-i18n="mw.normal_100">Normal</option>
+                        <option value="scale-large" data-i18n="mw.large_110">Large</option>
                       </select>
                     </div>
                   </div>
@@ -780,8 +779,8 @@
 
                 <!-- Card 2: What Widgets to Show -->
                 <div class="drawer-card wdg-box">
-                  <div class="wdg-fs135-bold-strong-2" data-i18n="mw.available_widgets">Available Widgets</div>
-                  <div class="wdg-xs-muted-2" data-i18n="mw.toggle_individual_widgets_on_and_off">Toggle individual widgets on and off to customize your desktop layout. Drag options up or down to reorder them on your desktop.</div>
+                  <div class="wdg-fs135-bold-strong-2" data-i18n="mw.available_widgets">Which widgets show</div>
+                  <div class="wdg-xs-muted-2" data-i18n="mw.toggle_individual_widgets_on_and_off">Turn each one on or off, and drag them to change their order on the desktop.</div>
 
                   <div class="wdg-col-2" id="widget-sortable-list">
                     <!-- Widget: AI Accelerators -->
@@ -797,7 +796,7 @@
                         <span class="wdg-fs18">⚡</span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-ai-accelerator-label" data-i18n="widget.ai_accelerator">AI Chips</div>
-                          <div class="wdg-xs-muted-3" data-i18n="widget.ai_accelerator_desc">Real-time Intel AI Boost NPU & Arc GPU utilization dials and clock speeds.</div>
+                          <div class="wdg-xs-muted-3" data-i18n="widget.ai_accelerator_desc">How busy the NPU and the graphics chip are, and how fast they run.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-ai-accelerator" aria-labelledby="w-cfg-ai-accelerator-label" checked>
@@ -816,7 +815,7 @@
                         <span class="wdg-fs18">🧠</span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-system-label" data-i18n="mw.system_status_cpu_and_ram">System status (processor and memory)</div>
-                          <div class="wdg-xs-muted-3" data-i18n="mw.real_time_cpu_processor_load_and">Real-time CPU processor load and RAM memory utilization meters.</div>
+                          <div class="wdg-xs-muted-3" data-i18n="mw.real_time_cpu_processor_load_and">How busy the processor is and how much memory is in use.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-system" aria-labelledby="w-cfg-system-label" checked>
@@ -834,8 +833,8 @@
                         </div>
                         <span class="wdg-fs18">🌐</span>
                         <div>
-                          <div class="wdg-xs-bold-strong" id="w-cfg-network-label" data-i18n="mw.network_io_bandwidth">Network IO (Bandwidth)</div>
-                          <div class="wdg-xs-muted-3" data-i18n="mw.live_network_download_rx_and_upload">Live network download (Rx) and upload (Tx) bandwidth throughput.</div>
+                          <div class="wdg-xs-bold-strong" id="w-cfg-network-label" data-i18n="mw.network_io_bandwidth">Network traffic</div>
+                          <div class="wdg-xs-muted-3" data-i18n="mw.live_network_download_rx_and_upload">What this NAS downloads and uploads right now.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-network" aria-labelledby="w-cfg-network-label" checked>
@@ -854,7 +853,7 @@
                         <span class="wdg-fs18">💾</span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-storage-label" data-i18n="mw.storage_capacity_and_pool_health">Storage space and pool health</div>
-                          <div class="wdg-xs-muted-3" data-i18n="mw.main_data_pool_allocated_storage_free">Main data pool allocated storage, free capacity, and health status.</div>
+                          <div class="wdg-xs-muted-3" data-i18n="mw.main_data_pool_allocated_storage_free">How full the main pool is, and whether it is healthy.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-storage" aria-labelledby="w-cfg-storage-label" checked>
@@ -873,7 +872,7 @@
                         <span class="wdg-fs18">⏱️</span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-uptime-label" data-i18n="mw.host_name_and_system_uptime">Host name and uptime</div>
-                          <div class="wdg-xs-muted-3" data-i18n="mw.server_hostname_identity_and_cumulative_uninterr">Server hostname identity and cumulative uninterrupted system uptime.</div>
+                          <div class="wdg-xs-muted-3" data-i18n="mw.server_hostname_identity_and_cumulative_uninterr">This NAS's name and how long it has been running.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-uptime" aria-labelledby="w-cfg-uptime-label">
@@ -891,8 +890,8 @@
                         </div>
                         <span class="wdg-fs18">⏰</span>
                         <div>
-                          <div class="wdg-xs-bold-strong" id="w-cfg-clock-label" data-i18n="widget.clock">Time Clock</div>
-                          <div class="wdg-xs-muted-3" data-i18n="widget.clock_desc">Real-time digital clock with seconds, 12h/24h format, and timezone.</div>
+                          <div class="wdg-xs-bold-strong" id="w-cfg-clock-label" data-i18n="widget.clock">Clock</div>
+                          <div class="wdg-xs-muted-3" data-i18n="widget.clock_desc">The time with seconds, in 12- or 24-hour form, in your time zone.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-clock" aria-labelledby="w-cfg-clock-label" checked>
@@ -911,7 +910,7 @@
                         <span class="wdg-fs18">📅</span>
                         <div>
                           <div class="wdg-xs-bold-strong" id="w-cfg-calendar-label" data-i18n="widget.calendar">Calendar</div>
-                          <div class="wdg-xs-muted-3" data-i18n="widget.calendar_desc">Interactive monthly calendar with today's date and month navigation.</div>
+                          <div class="wdg-xs-muted-3" data-i18n="widget.calendar_desc">This month, with today marked and the other months a click away.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-calendar" aria-labelledby="w-cfg-calendar-label">
@@ -929,8 +928,8 @@
                         </div>
                         <span class="wdg-fs18">⛅</span>
                         <div>
-                          <div class="wdg-xs-bold-strong" id="w-cfg-weather-label" data-i18n="widget.weather">Local Weather</div>
-                          <div class="wdg-xs-muted-3" data-i18n="widget.weather_desc">Current temperature, weather condition, high/low, and humidity.</div>
+                          <div class="wdg-xs-bold-strong" id="w-cfg-weather-label" data-i18n="widget.weather">Weather</div>
+                          <div class="wdg-xs-muted-3" data-i18n="widget.weather_desc">The temperature now, the sky, today's high and low, and the humidity.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-weather" aria-labelledby="w-cfg-weather-label" checked>
@@ -948,8 +947,8 @@
                         </div>
                         <span class="wdg-fs18">🌡️</span>
                         <div>
-                          <div class="wdg-xs-bold-strong" id="w-cfg-drive-temp-label" data-i18n="widget.drive_temp">Drive Thermals</div>
-                          <div class="wdg-xs-muted-3" data-i18n="widget.drive_temp_desc">Real-time per-bay thermal heatmap and spindown status.</div>
+                          <div class="wdg-xs-bold-strong" id="w-cfg-drive-temp-label" data-i18n="widget.drive_temp">Drive temperatures</div>
+                          <div class="wdg-xs-muted-3" data-i18n="widget.drive_temp_desc">How warm each drive is, and which ones are asleep.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-drive-temp" aria-labelledby="w-cfg-drive-temp-label" checked>
@@ -967,8 +966,8 @@
                         </div>
                         <span class="wdg-fs18">🎛️</span>
                         <div>
-                          <div class="wdg-xs-bold-strong" id="w-cfg-net-dial-label" data-i18n="widget.net_dial">Network Dial</div>
-                          <div class="wdg-xs-muted-3" data-i18n="widget.net_dial_desc">Real-time network throughput dial and bandwidth utilization.</div>
+                          <div class="wdg-xs-bold-strong" id="w-cfg-net-dial-label" data-i18n="widget.net_dial">Network dial</div>
+                          <div class="wdg-xs-muted-3" data-i18n="widget.net_dial_desc">A dial showing how much of the network line is in use.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-net-dial" aria-labelledby="w-cfg-net-dial-label" checked>
@@ -986,8 +985,8 @@
                         </div>
                         <span class="wdg-fs18">🔋</span>
                         <div>
-                          <div class="wdg-xs-bold-strong" id="w-cfg-ups-gauge-label" data-i18n="widget.ups_gauge">UPS Power</div>
-                          <div class="wdg-xs-muted-3" data-i18n="widget.ups_gauge_desc">Battery integrity, load wattage, and runtime monitor.</div>
+                          <div class="wdg-xs-bold-strong" id="w-cfg-ups-gauge-label" data-i18n="widget.ups_gauge">UPS</div>
+                          <div class="wdg-xs-muted-3" data-i18n="widget.ups_gauge_desc">The battery, the power drawn and how long the battery would last.</div>
                         </div>
                       </div>
                       <input class="wdg-size-3" type="checkbox" id="w-cfg-ups-gauge" aria-labelledby="w-cfg-ups-gauge-label" checked>
@@ -997,12 +996,12 @@
 
                 <!-- Card 3: Weather Configuration -->
                 <div class="drawer-card wdg-box-2">
-                  <div class="wdg-fs135-bold-strong-2" data-i18n="widget.weather_cfg_title">Weather Settings</div>
+                  <div class="wdg-fs135-bold-strong-2" data-i18n="widget.weather_cfg_title">Weather</div>
                   <div class="wdg-grid">
                     <div class="wdg-x">
                       <label class="wdg-xs-bold-muted" for="widget-weather-city-input" data-i18n="widget.weather_city_label">City</label>
                       <div class="wdg-x">
-                        <input type="text" id="widget-weather-city-input" class="tz-select-input wdg-xs-strong-box-2" placeholder="Auto-detect (Local IP / Timezone)" data-i18n-placeholder="widget.weather_city_placeholder" autocomplete="off">
+                        <input type="text" id="widget-weather-city-input" class="tz-select-input wdg-xs-strong-box-2" placeholder="Found from your time zone if left empty" data-i18n-placeholder="widget.weather_city_placeholder" autocomplete="off">
                         <span class="wdg-xs" id="widget-weather-city-spinner" title="Searching cities..." data-i18n-title="ui.searching_cities" style="display: none;">⏳</span>
                       </div>
                       <div id="widget-weather-city-dropdown" class="weather-city-dropdown" style="display: none;"></div>
@@ -1024,7 +1023,7 @@
                     <div>
                       <label class="wdg-xs-bold-muted" for="widget-calendar-country-select" data-i18n="widget.cal_country_label">Public holidays for</label>
                       <select id="widget-calendar-country-select" class="tz-select-input wdg-xs-strong-box">
-                        <option value="auto" data-i18n="widget.cal_country_auto">Auto-detect (from Location / Locale)</option>
+                        <option value="auto" data-i18n="widget.cal_country_auto">From your region (automatic)</option>
                         <option value="US" data-i18n="mw.united_states_us">United States (US)</option>
                         <option value="GB" data-i18n="mw.united_kingdom_gb">United Kingdom (GB)</option>
                         <option value="DE" data-i18n="mw.germany_de">Germany (DE)</option>

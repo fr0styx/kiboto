@@ -1626,3 +1626,5 @@ dialog.drive-guide::backdrop {
 #management-window .ab-badge { font-weight: 700; font-size: var(--kb-fs-xs); padding: 4px 10px; }
 /* Fine-tune inside the Windows card, at its bottom */
 .effects-fine--inside { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--kb-line-8); }
+/* Appearance -> Desktop: Dock, Widgets and Screen saver show together; each heading gets its room */
+#management-window :is(#mgmt-pane-screensaver, #mgmt-pane-widgets) > .mgmt-card-intro { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--kb-line-8); }

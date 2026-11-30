@@ -305,7 +305,7 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
 
       expect(widgetMenu.style.display).toBe('flex');
       expect(desktopMenu.style.display).toBe('none');
-      expect(removeLabel.textContent).toContain('Time Clock');
+      expect(removeLabel.textContent).toContain('Clock');
     });
 
     it('clicking Remove Widget hides the widget and updates widget config in localStorage', () => {
