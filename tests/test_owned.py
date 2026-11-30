@@ -170,6 +170,95 @@ def test_a_restored_copy_keeps_the_owners_it_had(tmp_path, monkeypatch):
     assert len(given) == 1
 
 
+def test_a_restored_copy_never_makes_root_the_owner(tmp_path, monkeypatch):
+    """S8: what was root's in a snapshot takes the owner of the folder it lands in, and no copied
+    file keeps a set-user-id or set-group-id bit, at the top or deep inside."""
+    src, live = tmp_path / "snapshot" / "tools", tmp_path / "live"
+    dst = live / "tools"
+    (src / "bin").mkdir(parents=True)
+    (src / "bin" / "run").write_text("#!/bin/sh")
+    (src / "note.txt").write_text("hi")
+    (dst / "bin").mkdir(parents=True)
+    (dst / "bin" / "run").write_text("#!/bin/sh")
+    (dst / "note.txt").write_text("hi")
+    os.chmod(src / "bin" / "run", 0o755)
+    os.chmod(dst / "bin" / "run", 0o755)
+    owners = {"tools": (0, 0), "bin": (0, 100), "run": (0, 0), "note.txt": (1001, 0)}  # in the snapshot
+    handed = {".": (1000, 100)}  # the copy: live is 1000:100; what like_source hands is remembered
+    setid = {"run": 0o6755}  # what the snapshot said: set-user-id and set-group-id, root's
+    real, given, modes = os.lstat, [], []
+
+    def lstat(path, *a, **k):
+        st = real(path, *a, **k)
+        name = os.path.basename(str(path))
+        if "snapshot" in str(path):
+            st = _as(st, *owners[name])
+        else:
+            st = _as(st, *handed.get(os.path.relpath(path, live), (0, 0)))
+        if name in setid and "snapshot" in str(path):
+            fields = list(st)
+            fields[0] = (st.st_mode & ~0o7777) | setid[name]
+            st = os.stat_result(fields)
+        return st
+
+    monkeypatch.setattr(owned.os, "lstat", lstat)
+
+    def give(path, uid, gid, expect=None):
+        rel = os.path.relpath(path, live)
+        given.append((rel, uid, gid))
+        handed[rel] = (uid, gid)
+
+    monkeypatch.setattr(owned, "_give", give)
+    monkeypatch.setattr(
+        owned, "_mode", lambda path, mode, expect=None: modes.append((os.path.relpath(path, live), mode))
+    )
+    monkeypatch.setattr(owned, "_me", lambda: 0)
+    owned.like_source(str(src), str(dst))
+    # tools (root:root) lands in live (1000:100); bin and run take their folder's owner as they come
+    assert sorted(given) == [
+        ("tools", 1000, 100),
+        ("tools/bin", 1000, 100),
+        ("tools/bin/run", 1000, 100),
+        ("tools/note.txt", 1001, 100),
+    ]
+    assert all(uid != 0 and gid != 0 for _, uid, gid in given)
+    assert ("tools/bin/run", 0o755) in modes  # the set-id bits are gone, the rest of its rights kept
+    assert all(mode & (0o4000 | 0o2000) == 0 for path, mode in modes if path.endswith("run"))
+
+
+def test_a_root_owned_copy_in_a_root_folder_is_left_as_made(tmp_path, monkeypatch):
+    src, dst = tmp_path / "snap" / "x.txt", tmp_path / "live" / "x.txt"
+    src.parent.mkdir()
+    dst.parent.mkdir()
+    src.write_text("x")
+    dst.write_text("x")
+    real, given = os.lstat, []
+    monkeypatch.setattr(owned.os, "lstat", lambda path, *a, **k: _as(real(path, *a, **k), 0, 0))
+    monkeypatch.setattr(owned, "_give", lambda path, uid, gid, expect=None: given.append((uid, gid)))
+    monkeypatch.setattr(owned, "_me", lambda: 0)
+    owned.like_source(str(src), str(dst))
+    assert given == [(-1, -1)]  # nothing better to give: its folder is root's too
+
+
+def test_root_owners_and_set_id_bits_when_something_is_missing(tmp_path, monkeypatch):
+    """A folder that cannot be read leaves root's numbers as made (-1); a link keeps its rights;
+    rights that cannot be set are only logged."""
+    gone = tmp_path / "nowhere" / "x"
+    had = os.stat_result((0o100644, 0, 0, 1, 0, 0, 0, 0, 0, 0))
+    assert owned._not_roots(str(gone), had) == (-1, -1)
+    assert owned._not_roots(str(gone), os.stat_result((0o100644, 0, 0, 1, 1001, 0, 0, 0, 0, 0))) == (1001, -1)
+    modes = []
+    monkeypatch.setattr(owned, "_mode", lambda path, mode, expect=None: modes.append(mode))
+    owned._no_set_id("/x", os.stat_result((0o120777, 0, 0, 1, 0, 0, 0, 0, 0, 0)))  # a link: nothing
+    assert modes == []
+
+    def refused(path, mode, expect=None):
+        raise PermissionError(1, "not allowed", path)
+
+    monkeypatch.setattr(owned, "_mode", refused)
+    owned._no_set_id("/x", os.stat_result((0o104755, 0, 0, 1, 0, 0, 0, 0, 0, 0)))  # logged, not raised
+
+
 def test_a_file_put_back_over_itself_keeps_its_owner(tmp_path, as_root):
     share = tmp_path / "Films"
     share.mkdir()

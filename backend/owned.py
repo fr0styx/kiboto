@@ -451,10 +451,38 @@ def _hand(path: str, uid: int, gid: int) -> None:
         logger.debug("[Files] %s keeps the owner it was made with: %s", path, e)
 
 
+def _not_roots(dst: str, had: os.stat_result) -> tuple[int, int]:
+    """The owner and group a copy of `had` gets at `dst`: the ones it had, except root's. Root's
+    owner or group becomes the folder's the copy is in, as give_back does, so a restore never makes
+    root the owner of something in a shared folder; -1 (left as made) when that folder is root's
+    too or cannot be read."""
+    uid, gid = had.st_uid, had.st_gid
+    if uid and gid:
+        return uid, gid
+    try:
+        folder = os.lstat(os.path.dirname(os.path.abspath(dst)))
+    except OSError:
+        return (uid or -1, gid or -1)
+    return (uid or folder.st_uid or -1, gid or folder.st_gid or -1)
+
+
+def _no_set_id(dst: str, had: os.stat_result) -> None:
+    """A copied file never keeps a set-user-id or set-group-id bit; a folder keeps set-group-id
+    (it only passes the folder's group on to what is made in it)."""
+    if stat.S_ISLNK(had.st_mode):
+        return
+    keep = 0o3777 if stat.S_ISDIR(had.st_mode) else 0o1777
+    try:
+        _mode(dst, stat.S_IMODE(had.st_mode) & keep)
+    except OSError as e:
+        logger.debug("[Files] %s keeps the rights it was made with: %s", dst, e)
+
+
 def like_source(src: str, dst: str) -> None:
     """A restored copy keeps the owner it had: `dst`, which Kiboto copied from `src`, gets the
-    owner and group of `src`, and so does everything in it. Copying keeps rights and dates, and
-    as root it makes root the owner."""
+    owner and group of `src`, and so does everything in it. Copying as root makes root the owner,
+    so this runs as root (here or in the host door); what was root's in `src` takes the owner of
+    the folder it lands in instead, and no copied file keeps a set-id bit."""
     if _through_door():
         _door("files.like_source", src=src, dst=dst)
         return
@@ -464,12 +492,8 @@ def like_source(src: str, dst: str) -> None:
         st = os.lstat(src)
     except OSError:
         return
-    _hand(dst, st.st_uid, st.st_gid)
-    if not stat.S_ISLNK(st.st_mode):
-        try:
-            _mode(dst, stat.S_IMODE(st.st_mode) & 0o1777)  # its rights, never set-id bits (root restores it)
-        except OSError as e:
-            logger.debug("[Files] %s keeps the rights it was made with: %s", dst, e)
+    _hand(dst, *_not_roots(dst, st))
+    _no_set_id(dst, st)
     if not stat.S_ISDIR(st.st_mode):
         return
     for at, dirs, files in os.walk(src):
@@ -479,7 +503,10 @@ def like_source(src: str, dst: str) -> None:
                 had = os.lstat(os.path.join(at, name))
             except OSError:
                 continue
-            _hand(os.path.join(there, name), had.st_uid, had.st_gid)
+            made = os.path.join(there, name)
+            _hand(made, *_not_roots(made, had))
+            if stat.S_IMODE(had.st_mode) & (stat.S_ISUID | stat.S_ISGID) and not stat.S_ISDIR(had.st_mode):
+                _no_set_id(made, had)
 
 
 def like_before(path: str, before: os.stat_result | None) -> None:
