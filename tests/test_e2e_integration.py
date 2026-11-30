@@ -208,9 +208,24 @@ def test_e2e_live_desktop_session_and_badge():
                 if "Timeout" not in type(swapped).__name__:
                     raise
                 page.wait_for_selector("#login-username", state="visible", timeout=5000)
-        if page.is_visible("#login-username"):
-            page.fill("#login-username", "admin")
-        page.fill("#login-password", os.environ.get("KIBOTO_E2E_PASSWORD") or os.environ.get("WEB_PASSWORD", "admin"))
+        password = os.environ.get("KIBOTO_E2E_PASSWORD") or os.environ.get("WEB_PASSWORD", "admin")
+        # the form can still swap (quick sign-in -> full form) while it is filled, and the text then lands in
+        # the wrong field (CI, 30 Nov 2026: the name read "admin" followed by the password): fill until both
+        # fields hold what they should
+        for _ in range(3):
+            if page.is_visible("#login-username"):
+                page.fill("#login-username", "admin")
+            page.fill("#login-password", password)
+            page.wait_for_timeout(150)
+            if page.evaluate(
+                """(pw) => {
+                    const name = document.querySelector('#login-username');
+                    const named = !name || !name.offsetParent || name.value === 'admin';
+                    return named && document.querySelector('#login-password')?.value === pw;
+                }""",
+                password,
+            ):
+                break
         page.click("#login-btn")
         try:
             page.wait_for_function("() => localStorage.getItem('kiboto_signed_in') === '1'", timeout=8000)
