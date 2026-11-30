@@ -6731,7 +6731,7 @@ export default {
   "mw.connection_route": "Connection Route",
   "mw.no_peers_detected": "No peers detected.",
   "mw.port": "Port",
-  "mw.proto": "Kind",
+  "mw.proto": "Type",
   "mw.bind_ip": "Address",
   "mw.service_protocol": "Service",
   "mw.container_process": "App or process",
