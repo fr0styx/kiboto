@@ -34,6 +34,8 @@ Kiboto OS: Docker gets Debian's security fixes like the rest of the system, and 
 
 Power: the live picture of mains, UPS battery and this NAS comes first, with your UPS beside what happens in a power cut; changing the connection is one click away, and restart and shut down come last.
 
+Hardware history and drive test results load again after a restart: the start-up database check no longer removes the history database's working files while it is in use.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.

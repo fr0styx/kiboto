@@ -41,7 +41,7 @@ def connect(name: str, path: str, *, readonly: bool = False, row_factory: bool =
         from backend import db_crypto
 
         module = db_crypto.sqlite3  # SQLCipher's driver when installed: its own Row and errors
-        conn = db_crypto.connect(path, readonly=readonly, timeout=timeout, check_same_thread=False)
+        conn = db_crypto.connect(path, readonly=readonly, cipher=True, timeout=timeout, check_same_thread=False)
     elif readonly:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=timeout, check_same_thread=False)
     else:

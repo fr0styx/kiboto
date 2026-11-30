@@ -198,12 +198,27 @@ def apply_key(conn: Any, path: str) -> None:
         conn.execute(f"PRAGMA key = {_key_sql(salt)}")
 
 
-def connect(path: str, readonly: bool = False, **kwargs: Any) -> Any:
-    """Opens an AI database (or any SQLite file) through the SQLCipher module, keyed when needed."""
+def driver(path: str, cipher: bool = False) -> Any:
+    """The SQLite module for this file: SQLCipher's for the AI databases, the standard one for every
+    other. One file is only ever opened by one SQLite library: two in one process don't see each
+    other's locks, and the one that closes last deletes the WAL the other still writes to (history.db
+    read "disk I/O error" until a restart after the start-up migration opened it through SQLCipher)."""
+    if cipher or applies_to(path):
+        return sqlite3
+    import sqlite3 as std
+
+    return std
+
+
+def connect(path: str, readonly: bool = False, cipher: bool = False, **kwargs: Any) -> Any:
+    """Opens an AI database through the SQLCipher module, keyed when needed, or any other SQLite
+    file through the standard module (driver). cipher=True: SQLCipher's whatever the file is called
+    (an AI database's profile, also for a test or evaluation copy under another name)."""
+    module = driver(path, cipher)
     if readonly:
-        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, **kwargs)
+        conn = module.connect(f"file:{path}?mode=ro", uri=True, **kwargs)
     else:
-        conn = sqlite3.connect(path, **kwargs)
+        conn = module.connect(path, **kwargs)
     try:
         apply_key(conn, path)
     except Exception:
@@ -385,7 +400,7 @@ def copy(src: str, dst: str) -> None:
     else:
         s = connect(src, readonly=True, timeout=30.0)
     try:
-        d = sqlite3.connect(dst)
+        d = driver(src).connect(dst)  # backup() copies between connections of one module
         try:
             if keyed:
                 d.execute(f"PRAGMA key = {_key_sql(salt)}")
