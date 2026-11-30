@@ -6810,6 +6810,28 @@
     "title": "DriveAckForget",
     "type": "object"
    },
+   "DriveEraseRequest": {
+    "properties": {
+     "confirm": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Confirm",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 128,
+      "minLength": 6,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "confirm"
+    ],
+    "title": "DriveEraseRequest",
+    "type": "object"
+   },
    "DriveForget": {
     "properties": {
      "serial": {
@@ -70343,6 +70365,52 @@
     ],
     "x-required-scopes": [
      "storage:read"
+    ]
+   }
+  },
+  "/api/v1/storage/drives/erase": {
+   "post": {
+    "description": "Erases a used drive so it can replace one of a pool's drives. Only a drive nothing uses (not\nmounted, in no pool, array or LVM, not swap), and only with its serial number typed.",
+    "operationId": "erase_drive_api_v1_storage_drives_erase_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DriveEraseRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Erase Drive Api V1 Storage Drives Erase Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Erase Drive",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
     ]
    }
   },

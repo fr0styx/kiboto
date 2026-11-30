@@ -165,6 +165,12 @@ def _storage(name: str, check: Callable[[dict[str, Any]], None] | None = None) -
     return run
 
 
+def _a_whole_drive(kw: dict[str, Any]) -> None:
+    """A device path as lsblk names a drive; drive_replace.erase checks that nothing uses it."""
+    if not re.fullmatch(r"/dev/[A-Za-z0-9][A-Za-z0-9_./-]{0,120}", kw["path"]) or ".." in kw["path"]:
+        raise ValueError("a drive's path under /dev")
+
+
 def _let_in_after(op: Callable[..., Any]) -> Callable[..., Any]:
     """A pool made or imported: Kiboto's own user is let into it then, as into the pools there when
     it took that user (web_user.let_into_pools), or it could not make the pool's Recycle Bin."""
@@ -977,6 +983,9 @@ OPERATIONS: dict[str, Operation] = {
     "diagnostics.dmesg": Operation(_dmesg, {"max_lines": NUMBER}),
     "storage.replace_drive": Operation(
         _storage("replace_drive"), {"pool_id": TEXT, "old": TEXT, "new": TEXT}, max_len=256
+    ),
+    "storage.erase_drive": Operation(
+        _storage("erase_drive", _a_whole_drive), {"path": TEXT, "confirm": TEXT}, max_len=256
     ),
     "storage.grow_plan": Operation(_storage("grow_plan"), {"pool_id": TEXT}, max_len=128),
     "storage.grow_pool": Operation(

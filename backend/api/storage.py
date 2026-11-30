@@ -187,9 +187,12 @@ def _with_erasable(row: dict[str, Any], pool: Any, adapter: Any) -> dict[str, An
     row["erasable"] = bool(caps.can_destroy_pools and not caps.is_observer_mode and pool_erase.kind_of(pool))
     # "Replace a drive": a pool Kiboto manages whose own tool rebuilds onto a new drive
     row["replaceable"] = bool(
-        caps.can_destroy_pools and not caps.is_observer_mode and pool.fs_type in ("zfs", "btrfs") and not pool.read_only
+        caps.can_destroy_pools
+        and not caps.is_observer_mode
+        and (pool.fs_type in ("zfs", "btrfs") or str(getattr(pool, "pool_type", "") or "").startswith("md_"))
+        and not pool.read_only
     )
-    row["growable"] = row["replaceable"]  # "Add a drive": the same pools, each grown with its own tool
+    row["growable"] = row["replaceable"] and pool.fs_type in ("zfs", "btrfs")  # "Add a drive": not for arrays
     return row
 
 
@@ -792,6 +795,7 @@ def replace_pool_drive(
         raise HTTPException(status_code=404, detail=str(e)) from e
     if not res.get("started"):
         raise HTTPException(status_code=409, detail=str(res.get("message") or "The drive could not be replaced."))
+    _tell_when_rebuilt(pool_id)
     from backend.users_db import log_security_event
 
     log_security_event(
@@ -801,6 +805,59 @@ def replace_pool_drive(
         actor_username=principal.username,
         actor_ip=request.client.host if request.client else "",
         details={"pool": pool_id, "old": res.get("old", ""), "new": res.get("new", "")},
+    )
+    return res
+
+
+def _tell_when_rebuilt(pool_id: str) -> None:
+    """One notification when the new drive is filled (drive_replace.tell_when_rebuilt)."""
+    from backend.hardware.pal import drive_replace
+    from backend.services.notifications import alert_text, send_notification
+
+    def tell(pool: str) -> None:
+        send_notification(
+            "Drive replaced",
+            f"The new drive of {pool} is filled: the pool keeps its copies again. The old drive can come out.",
+            level="info",
+            event_type="storage",
+            dedup_key=f"rebuilt-{pool}",
+            text=alert_text("rebuild_done", pool=pool),
+        )
+
+    drive_replace.tell_when_rebuilt(pool_id, lambda: get_storage_platform().replace_plan(pool_id), tell)
+
+
+class DriveEraseRequest(BaseModel):
+    path: str = Field(..., min_length=6, max_length=128)
+    confirm: str = Field(..., min_length=1, max_length=128)
+
+
+@router.post(
+    "/drives/erase",
+    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.drive.erase"))],
+)
+def erase_drive(
+    req: DriveEraseRequest,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Erases a used drive so it can replace one of a pool's drives. Only a drive nothing uses (not
+    mounted, in no pool, array or LVM, not swap), and only with its serial number typed."""
+    try:
+        res = get_storage_platform().erase_drive(req.path, req.confirm)
+    except PlatformCapabilityError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from e
+    if not res.get("erased"):
+        raise HTTPException(status_code=409, detail=str(res.get("message") or "The drive was not erased."))
+    from backend.users_db import log_security_event
+
+    log_security_event(
+        "storage.drive_erase",
+        "success",
+        actor_id=getattr(principal, "user_id", None),
+        actor_username=principal.username,
+        actor_ip=request.client.host if request.client else "",
+        details={"path": req.path},
     )
     return res
 

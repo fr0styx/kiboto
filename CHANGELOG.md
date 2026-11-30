@@ -42,6 +42,8 @@ Alerts when an app crashes, keeps restarting or fails its health check, and when
 
 An alert when the disk with Kiboto's data (the system disk on Kiboto OS) is almost full, and when there is room again.
 
+Replace a drive: each drive shows its model and serial number, a used drive can be erased first (after its serial number is typed), mdadm arrays can be repaired too, and a notification says when the new drive is filled.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

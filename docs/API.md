@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-916 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+917 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -881,6 +881,7 @@ request and response schemas.
 | `GET` | `/api/v1/storage/disks/queues` | `storage:read` | Returns read-only block device I/O scheduler, read-ahead, sector size, write cache, and TRIM support |
 | `GET` | `/api/v1/storage/disks/raid-dm` | `storage:read` | Returns read-only Linux MDADM software RAID arrays and Device-Mapper/LUKS/LVM volumes |
 | `GET` | `/api/v1/storage/disks/topology` | `storage:read` | Returns read-only Linux block device, partition table, filesystem, and mountpoint tree (`lsblk -J`) |
+| `POST` | `/api/v1/storage/drives/erase` | `storage:admin` | Erases a used drive so it can replace one of a pool's drives |
 | `GET` | `/api/v1/storage/nfs/sessions` | any of `shares:manage`, `storage:read` | Returns live kernel NFS exports (`exportfs -v`) and connected NFSv4/v3 clients |
 | `GET` | `/api/v1/storage/overview` | any of `storage:read`, `system:view` | Returns unified storage overview: pools, shares, platform info, and physical disk inventories |
 | `GET` | `/api/v1/storage/platform` | any of `storage:read`, `shares:read`, `system:view` | Returns platform classification (Unraid, TrueNAS, Generic Linux), capabilities (observer mode vs active provisioner), and storage busy state |

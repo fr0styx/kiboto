@@ -1295,3 +1295,13 @@ dialog.drive-guide::backdrop {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Replace a drive: who each drive is, and the erase step for a used one */
+.dr-who { color: var(--muted); font-size: 13px; margin-left: 6px; }
+.dr-used { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; border-top: 1px solid var(--track); }
+.dr-used-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.dr-used-head .btn-pill-toggle { margin-left: auto; }
+.dr-erase { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.dr-erase[hidden] { display: none; }
+.dr-erase label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px; font-size: 13px; }
+.dr-erase input { height: 32px; border-radius: 6px; border: 1px solid var(--track); background: var(--card); color: inherit; padding: 0 8px; font-family: var(--font-mono, monospace); }

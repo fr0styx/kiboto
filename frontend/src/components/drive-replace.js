@@ -49,7 +49,8 @@ export function bodyHtml(plan) {
     (m, i) =>
       html`<label class="dr-choice"
         ><input type="radio" name="dr-old" value="${m.id}" ${(broken ? m === broken : i === 0) ? 'checked' : ''} />
-        <span translate="no">${m.label}</span> <span class="dr-state" translate="no">${m.state}</span></label
+        <span translate="no">${m.label}</span> <span class="dr-state" translate="no">${m.state}</span>
+        ${m.model || m.serial ? html`<span class="dr-who" translate="no">${[m.model, m.serial].filter(Boolean).join(' · ')}</span>` : ''}</label
       >`
   );
   const newRows = (plan.drives || []).map(
@@ -78,7 +79,81 @@ export function bodyHtml(plan) {
             ${t('dr.none', 'No empty drive large enough is connected. Put the new drive in, then open this again.')}
           </p>`
       }
-    </fieldset>`;
+    </fieldset>
+    ${usedHtml(plan.used || [])}`;
+}
+
+/** Drives that hold something but that nothing uses: each can be erased first, after its serial is typed. */
+export function usedHtml(used) {
+  if (!used.length) return '';
+  const rows = used.map(
+    (d) =>
+      html`<div class="dr-used" data-dr-used="${d.path}">
+        <div class="dr-used-head">
+          <span translate="no">${[d.model, d.serial].filter(Boolean).join(' ') || d.dev}</span> ${size(d.size_bytes)}
+          <span class="dr-who">${t('dr.holds', 'holds {what}', { what: (d.holds || []).join(', ') || '?' })}</span>
+          <button type="button" class="btn-pill-toggle" data-dr-erase-open="${d.path}">${t('dr.erase', 'Erase it first')}</button>
+        </div>
+        <div class="dr-erase" data-dr-erase-box="${d.path}" hidden>
+          <label
+            >${t('dr.erase_type', 'Type {confirm} to erase this drive. Everything on it is gone for good.', { confirm: d.confirm })}
+            <input type="text" autocomplete="off" spellcheck="false" data-dr-erase-input="${d.path}"
+          /></label>
+          <button type="button" class="btn-pill-toggle is-danger" data-dr-erase-go="${d.path}" data-confirm="${d.confirm}" disabled>
+            ${t('dr.erase_go', 'Erase')}
+          </button>
+        </div>
+      </div>`
+  );
+  return html`<fieldset class="dr-set">
+    <legend>${t('dr.used', 'Drives that hold something (nothing uses them)')}</legend>
+    ${rows}
+  </fieldset>`;
+}
+
+/** The erase step: its box opens, its button waits for the exact serial, then erases and reads again. */
+export function wireErase(dlg, again) {
+  dlg.querySelectorAll('[data-dr-erase-open]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const box = /** @type {HTMLElement | null} */ (
+        dlg.querySelector(`[data-dr-erase-box="${CSS.escape(b.getAttribute('data-dr-erase-open') || '')}"]`)
+      );
+      if (box) box.hidden = !box.hidden;
+    })
+  );
+  dlg.querySelectorAll('[data-dr-erase-input]').forEach((input) =>
+    input.addEventListener('input', () => {
+      const path = input.getAttribute('data-dr-erase-input') || '';
+      const go = /** @type {HTMLButtonElement | null} */ (
+        dlg.querySelector(`[data-dr-erase-go="${CSS.escape(path)}"]`)
+      );
+      if (go) go.disabled = /** @type {HTMLInputElement} */ (input).value.trim() !== go.dataset.confirm;
+    })
+  );
+  dlg.querySelectorAll('[data-dr-erase-go]').forEach((go) =>
+    go.addEventListener('click', async () => {
+      const path = go.getAttribute('data-dr-erase-go') || '';
+      const input = /** @type {HTMLInputElement | null} */ (
+        dlg.querySelector(`[data-dr-erase-input="${CSS.escape(path)}"]`)
+      );
+      /** @type {HTMLButtonElement} */ (go).disabled = true;
+      try {
+        await api.post('/api/storage/drives/erase', { path, confirm: input ? input.value.trim() : '' });
+        await again();
+      } catch (e) {
+        if (/** @type {any} */ (e)?.error === 'cancelled') {
+          /** @type {HTMLButtonElement} */ (go).disabled = false;
+          return;
+        }
+        const box = /** @type {HTMLElement | null} */ (dlg.querySelector('#dr-error'));
+        if (box) {
+          box.textContent = e instanceof Error ? e.message : String(e);
+          box.hidden = false;
+        }
+        /** @type {HTMLButtonElement} */ (go).disabled = false;
+      }
+    })
+  );
 }
 
 /** Opens the dialog for a pool; `done` runs after a rebuild was started. Returns the dialog. */
@@ -113,6 +188,7 @@ export async function openDriveReplace(poolId, poolName = '', done = () => {}) {
       </div>`;
     dlg.querySelector('[data-dr-close]')?.addEventListener('click', close);
     dlg.querySelector('#dr-start')?.addEventListener('click', start);
+    wireErase(dlg, refresh);
     if (plan && progressText(plan.progress)) timer = setTimeout(refresh, POLL_MS);
   };
   const refresh = async () => {

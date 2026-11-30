@@ -36,6 +36,7 @@ ACTIONS: dict[str, str] = {
     "storage.pool.delete": "Disconnect storage pool {target}",
     "storage.pool.erase": "Delete storage pool {target} and erase its drives. Everything on them is lost",
     "storage.drive.replace": "Replace a drive of storage pool {target}. The pool rebuilds onto the new drive",
+    "storage.drive.erase": "Erase the drive {target}. Everything on it is gone for good",
     "storage.pool.grow": "Add drives to storage pool {target}. The pool copies onto them while it stays in use",
     "storage.pool.lock": "Lock encrypted storage pool {target} and unmount its shares",
     "storage.pool.rotate_key": "Rotate the recovery key for encrypted storage pool {target}",

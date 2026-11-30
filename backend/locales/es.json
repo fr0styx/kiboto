@@ -76,6 +76,8 @@
  "alert.pool.still": "Kiboto: sigue — {title}",
  "alert.pool.unreadable.msg": "La comprobación de los grupos falló varias veces seguidas, así que algún problema podría pasar desapercibido. Reinicia Kiboto; si sigue igual, mira la página de almacenamiento.",
  "alert.pool.unreadable.title": "Kiboto no puede leer el estado del almacenamiento",
+ "alert.rebuild_done.msg": "La unidad nueva de {pool} está llena: el pool vuelve a tener sus copias. Ya puedes sacar la unidad vieja.",
+ "alert.rebuild_done.title": "Unidad sustituida",
  "alert.replication_failed.msg": "{error}",
  "alert.replication_failed.title": "La copia a otro NAS ha fallado: {name}",
  "alert.replication_ok.msg": "«{name}» se copió al otro servidor.",

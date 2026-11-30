@@ -76,6 +76,8 @@
  "alert.pool.still": "Kiboto : toujours — {title}",
  "alert.pool.unreadable.msg": "La vérification des pools a échoué plusieurs fois de suite, des problèmes pourraient donc passer inaperçus. Redémarrez Kiboto ; si cela persiste, consultez la page Stockage.",
  "alert.pool.unreadable.title": "Kiboto ne peut pas lire l’état du stockage",
+ "alert.rebuild_done.msg": "Le nouveau disque de {pool} est rempli : le pool a de nouveau ses copies. L'ancien disque peut être retiré.",
+ "alert.rebuild_done.title": "Disque remplacé",
  "alert.replication_failed.msg": "{error}",
  "alert.replication_failed.title": "La copie vers un autre NAS a échoué : {name}",
  "alert.replication_ok.msg": "« {name} » a été copié sur l’autre serveur.",

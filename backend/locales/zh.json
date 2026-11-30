@@ -76,6 +76,8 @@
  "alert.pool.still": "Kiboto：仍未解决 — {title}",
  "alert.pool.unreadable.msg": "检查存储池连续失败了好几次，问题可能会被忽略。请重启 Kiboto；如果仍然如此，请查看存储页面。",
  "alert.pool.unreadable.title": "Kiboto 无法读取存储状态",
+ "alert.rebuild_done.msg": "{pool} 的新硬盘已写满数据：存储池重新拥有副本。现在可以取出旧硬盘。",
+ "alert.rebuild_done.title": "硬盘已更换",
  "alert.replication_failed.msg": "{error}",
  "alert.replication_failed.title": "复制到另一台 NAS 失败：{name}",
  "alert.replication_ok.msg": "“{name}”已复制到另一台服务器。",

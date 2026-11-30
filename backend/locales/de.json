@@ -76,6 +76,8 @@
  "alert.pool.still": "Kiboto: weiterhin — {title}",
  "alert.pool.unreadable.msg": "Die Prüfung der Pools ist mehrmals hintereinander fehlgeschlagen, daher könnten Probleme unbemerkt bleiben. Starten Sie Kiboto neu; bleibt das so, sehen Sie auf der Speicherseite nach.",
  "alert.pool.unreadable.title": "Kiboto kann den Speicherzustand nicht lesen",
+ "alert.rebuild_done.msg": "Das neue Laufwerk von {pool} ist befüllt: Der Pool hat wieder seine Kopien. Das alte Laufwerk kann jetzt heraus.",
+ "alert.rebuild_done.title": "Laufwerk ersetzt",
  "alert.replication_failed.msg": "{error}",
  "alert.replication_failed.title": "Kopie auf ein anderes NAS fehlgeschlagen: {name}",
  "alert.replication_ok.msg": "„{name}“ wurde auf den anderen Server kopiert.",

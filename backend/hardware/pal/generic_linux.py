@@ -1388,6 +1388,19 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             members_after_replace(pool_id, str(done.get("old") or ""), str(done.get("new") or ""))
         return done
 
+    def erase_drive(self, path: str, confirm: str) -> dict[str, Any]:
+        """Erases a used drive nothing uses, for a replacement. Through the host door where it runs.
+        Answers {"erased": True, ...} or {"erased": False, "why": key, "message": ...}."""
+        return _through_door("storage.erase_drive", self._erase_drive_here, path=path, confirm=confirm)
+
+    def _erase_drive_here(self, path: str, confirm: str) -> dict[str, Any]:
+        from backend.hardware.pal import drive_replace
+
+        try:
+            return drive_replace.erase(path, confirm, self._run_cmd)
+        except drive_replace.ReplaceError as e:
+            return {"erased": False, "why": e.key, "message": str(e)}
+
     def _replace_drive_here(self, pool_id: str, old: str, new: str) -> dict[str, Any]:
         from backend.hardware.pal import drive_replace
 

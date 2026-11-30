@@ -300,6 +300,10 @@ class StoragePlatformAdapter(ABC):
         """Starts rebuilding a pool's drive onto an empty one (drive_replace)."""
         raise PlatformCapabilityError("Replace drives in the host system's own storage settings.")
 
+    def erase_drive(self, path: str, confirm: str) -> dict[str, Any]:
+        """Erases a used drive that nothing uses, so it can replace one (drive_replace.erase)."""
+        raise PlatformCapabilityError("Erase drives in the host system's own storage settings.")
+
     def grow_plan(self, pool_id: str) -> dict[str, Any]:
         """What "Add a drive" offers for a pool (pool_grow). Only where Kiboto manages the pools."""
         raise PlatformCapabilityError("Add drives in the host system's own storage settings.")

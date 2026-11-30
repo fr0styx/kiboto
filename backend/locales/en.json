@@ -76,6 +76,8 @@
  "alert.pool.still": "Kiboto: still — {title}",
  "alert.pool.unreadable.msg": "Checking the pools failed several times in a row, so problems may go unnoticed. Restart Kiboto; if this stays, look at the storage page.",
  "alert.pool.unreadable.title": "Kiboto can't read the storage health",
+ "alert.rebuild_done.msg": "The new drive of {pool} is filled: the pool keeps its copies again. The old drive can come out.",
+ "alert.rebuild_done.title": "Drive replaced",
  "alert.replication_failed.msg": "{error}",
  "alert.replication_failed.title": "Copy to another NAS failed: {name}",
  "alert.replication_ok.msg": "“{name}” was copied to the other server.",

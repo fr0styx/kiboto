@@ -5,8 +5,13 @@ The pool rebuilds onto the new drive with its own tool while it stays in use: ZF
 file can do that (a ZFS mirror or RAIDZ; btrfs RAID1, RAID1C3/4, RAID10, RAID5/6). A pool on one
 drive, or one that spreads files without a copy, cannot: its files come back from a backup.
 
+An mdadm array (RAID1, 4, 5, 6, 10) rebuilds with `mdadm --add` (a drive that is still working
+is copied first with `--replace`, so the array keeps its copy throughout).
+
 The new drive must be empty: a whole drive with no partitions, no file system, nothing mounted,
-and at least as large as the one it replaces. Nothing is erased to make room.
+and at least as large as the one it replaces. A drive that was used before can be erased first
+(`erase`), only when nothing uses it: not mounted, in no pool, array or LVM, not swap, and only
+after the person typed its serial number (or its name when it has none).
 
 `run` is the adapter's command runner: (code, stdout, stderr)."""
 
@@ -66,6 +71,121 @@ def free_drives(run: Run, at_least: int = 0) -> list[dict[str, Any]]:
             }
         )
     return sorted(found, key=lambda d: d["size_bytes"])
+
+
+LSBLK_TREE = ["lsblk", "-J", "-b", "-o", "NAME,PATH,SIZE,TYPE,FSTYPE,MOUNTPOINT,SERIAL,MODEL,ROTA,RO,UUID"]
+
+
+def _tree(run: Run) -> list[dict[str, Any]]:
+    code, out, _ = run(LSBLK_TREE)
+    if code != 0:
+        return []
+    try:
+        return json.loads(out or "{}").get("blockdevices") or []
+    except ValueError:
+        return []
+
+
+def _walk(node: dict[str, Any]) -> list[dict[str, Any]]:
+    """The node and everything below it (partitions, arrays, encrypted volumes)."""
+    out = [node]
+    for child in node.get("children") or []:
+        out += _walk(child)
+    return out
+
+
+def _in_use_names(run: Run) -> tuple[set[str], set[str]]:
+    """Device paths in an imported ZFS pool, and kernel names in a running mdadm array or used as
+    swap: such a drive is never offered for erasing, mounted or not."""
+    paths: set[str] = set()
+    code, out, _ = run(["zpool", "status", "-P"])
+    if code == 0:
+        for m in re.finditer(r"(/dev/\S+)", out):
+            real = os.path.realpath(_whole(m.group(1)))
+            paths.update({m.group(1), real, os.path.realpath(m.group(1))})
+    names: set[str] = set()
+    for path, pattern in (("/proc/mdstat", r"\b([a-z]+[a-z0-9]*?)\[\d+\]"), ("/proc/swaps", r"^/dev/(\S+)")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                names.update(re.findall(pattern, f.read(), re.M))
+        except OSError:
+            continue
+    return paths, names
+
+
+def used_drives(run: Run, at_least: int = 0) -> list[dict[str, Any]]:
+    """Whole drives that hold something but that nothing uses: what an earlier system, pool or NAS
+    left on them. Each with what is on it (its file systems), offered for erasing."""
+    devices = _tree(run)
+    zfs_paths, busy_names = _in_use_names(run)
+    mounted_uuids = {n.get("uuid") for d in devices for n in _walk(d) if n.get("mountpoint") and n.get("uuid")}
+    found = []
+    for d in devices:
+        nodes = _walk(d)
+        if d.get("type") != "disk" or not (d.get("children") or d.get("fstype")):
+            continue
+        if str(d.get("ro")) in ("1", "True", "true") or str(d.get("name", "")).startswith(("zram", "loop", "sr")):
+            continue
+        size = int(d.get("size") or 0)
+        if size < max(at_least, 1):
+            continue
+        if any(
+            n.get("mountpoint")
+            or n.get("type") not in ("disk", "part")  # an array, encrypted volume or LVM on it: in use
+            or n.get("fstype") == "LVM2_member"
+            or (n.get("uuid") and n.get("uuid") in mounted_uuids)  # a member of a mounted btrfs pool
+            or str(n.get("name") or "") in busy_names
+            or str(n.get("path") or "") in zfs_paths
+            or os.path.realpath(str(n.get("path") or "")) in zfs_paths
+            for n in nodes
+        ):
+            continue
+        found.append(
+            {
+                "dev": d.get("name") or "",
+                "path": d.get("path") or "",
+                "size_bytes": size,
+                "serial": d.get("serial") or "",
+                "model": (d.get("model") or "").strip(),
+                "holds": sorted({str(n.get("fstype")) for n in nodes if n.get("fstype")}),
+                "confirm": d.get("serial") or d.get("name") or "",
+            }
+        )
+    return sorted(found, key=lambda d: d["size_bytes"])
+
+
+def erase(path: str, confirm: str, run: Run) -> dict[str, Any]:
+    """Erases a used drive that nothing uses (used_drives), after the person typed its serial (or
+    its name). Every file-system and partition-table mark goes (wipefs on each partition, then the
+    drive); the data itself is not overwritten, as a new pool writes over it."""
+    drive = next((d for d in used_drives(run) if d["path"] == path), None)
+    if drive is None:
+        raise ReplaceError("not_erasable", "That drive is in use or holds nothing; it is not erased.")
+    if not confirm or confirm.strip() != drive["confirm"]:
+        raise ReplaceError("confirm", "Type the drive's serial number exactly to erase it.")
+    tree = next((d for d in _tree(run) if d.get("path") == path), None) or {}
+    parts = [str(n.get("path")) for n in _walk(tree)[1:] if n.get("path")]
+    for part in reversed(parts):
+        run(["wipefs", "-a", part])
+    code, out, err = run(["wipefs", "-a", path])
+    if code != 0:
+        raise ReplaceError("failed", (err or out or "wipefs refused").strip().splitlines()[-1][:300])
+    run(["blockdev", "--rereadpt", path])
+    run(["udevadm", "settle", "--timeout=10"])
+    logger.info("[Storage] Erased %s (%s %s) for a replacement", path, drive["model"], drive["serial"])
+    return {"erased": True, "path": path}
+
+
+def _drive_info(run: Run) -> dict[str, dict[str, Any]]:
+    """Each device path (drives and their partitions, by real path) with the drive's serial number
+    and model, so the screen can say which drive to take out."""
+    info: dict[str, dict[str, Any]] = {}
+    for d in _tree(run):
+        disk = {"serial": d.get("serial") or "", "model": (d.get("model") or "").strip()}
+        for n in _walk(d):
+            if n.get("path"):
+                info[os.path.realpath(str(n["path"]))] = {**disk, "size_bytes": int(n.get("size") or 0)}
+    return info
 
 
 def by_id(path: str, root: str = "/dev/disk/by-id") -> str:
@@ -210,19 +330,52 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
         "drives": [],
         "progress": {"running": False, "percent": None},
     }
+    info = _drive_info(run)
+    md = _md_device(pool)
+    if md:
+        code, out, _ = run(["mdadm", "--detail", md])
+        if code != 0:
+            return {**base, "fs": "md", "why": "no_status"}
+        detail = md_detail(out)
+        copies = detail["level"] in REDUNDANT_MD
+        members = [
+            {
+                "id": m["path"] or f"slot:{m['slot']}",
+                "label": m["path"] or f"missing drive {m['slot']}",
+                "state": m["state"],
+                "size_bytes": detail["used_bytes"],
+                **_who(info, m["path"]),
+            }
+            for m in detail["members"]
+            # a spare, or a failed drive with no slot (left behind by --replace), is no member to replace
+            if m["state"] != "SPARE" and not (m["state"] == "FAULTY" and m["slot"] == "-")
+        ]
+        progress = detail["progress"]
+        base["fs"] = "md"
+        if not copies:
+            return {**base, "members": members, "why": "no_copy"}
+        return {
+            **base,
+            "can": True,
+            "members": members,
+            "drives": free_drives(run, detail["used_bytes"]),
+            "used": used_drives(run, detail["used_bytes"]),
+            "progress": progress,
+        }
     if fs == "zfs":
         name = _zfs_name(pool)
         code, out, err = run(["zpool", "status", "-P", name])
         if code != 0:
             return {**base, "why": "no_status"}
         leaves, copies = zfs_leaves(out)
-        sizes = _sizes(run)
+        sizes = _sizes(run)  # by the name the pool knows each drive by (its by-id link)
         members = [
             {
                 "id": leaf["name"],
                 "label": leaf["was"] or leaf["name"],
                 "state": leaf["state"],
                 "size_bytes": sizes.get(os.path.realpath(_whole(leaf["name"])), 0),
+                **_who(info, _whole(leaf["name"])),
             }
             for leaf in leaves
             if leaf["section"] == "data"
@@ -241,6 +394,7 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
                 "label": d["path"] or f"missing drive {d['devid']}",
                 "state": "MISSING" if d["missing"] else "ONLINE",
                 "size_bytes": d["size_bytes"],
+                **_who(info, d["path"]),
             }
             for d in btrfs_devices(out)
         ]
@@ -252,7 +406,96 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
     if not copies:
         return {**base, "members": members, "why": "no_copy"}
     smallest = min((m["size_bytes"] for m in members if m["size_bytes"]), default=0)
-    return {**base, "can": True, "members": members, "drives": free_drives(run, smallest), "progress": progress}
+    return {
+        **base,
+        "can": True,
+        "members": members,
+        "drives": free_drives(run, smallest),
+        "used": used_drives(run, smallest),  # offered for erasing first
+        "progress": progress,
+    }
+
+
+# --- mdadm arrays -------------------------------------------------------------------------------
+REDUNDANT_MD = {"raid1", "raid4", "raid5", "raid6", "raid10"}
+_MD_NAME = re.compile(r"^(md\d{1,3}|md/[A-Za-z0-9_.-]{1,64})$")
+_MD_ROW = re.compile(r"^\s*(\d+|-)\s+\d+\s+\d+\s+(\d+|-)\s+(.*?)\s*(/dev/\S+)?\s*$")
+
+
+def _md_device(pool: Any) -> str:
+    """/dev/mdN for a pool on an mdadm array (Kiboto names such a pool by its array), else ""."""
+    name = str(getattr(pool, "id", "") or "")
+    if str(getattr(pool, "pool_type", "") or "").startswith("md_") or re.match(r"^md\d", name):
+        name = name.removeprefix("/dev/")
+        return f"/dev/{name}" if _MD_NAME.match(name) else ""
+    return ""
+
+
+def _field(pattern: str, out: str) -> str:
+    m = re.search(pattern, out, re.M)
+    return (m.group(1) if m else "").lower()
+
+
+def md_detail(out: str) -> dict[str, Any]:
+    """The level, the members with their state, the size each member must have and a rebuild that
+    runs, from `mdadm --detail`. A member's state: ONLINE, FAULTY, MISSING (a removed slot), SPARE or
+    REBUILDING (a new drive being filled)."""
+    level = _field(r"Raid Level\s*:\s*(\S+)", out)
+    used = re.search(r"Used Dev Size\s*:\s*(\d+)", out)
+    rebuild = re.search(r"(?:Rebuild|Resync|Reshape) Status\s*:\s*(\d+)%", out)
+    members, in_table = [], False
+    for line in out.splitlines():
+        if re.match(r"^\s*Number\s+Major\s+Minor\s+RaidDevice\s+State", line):
+            in_table = True
+            continue
+        m = _MD_ROW.match(line) if in_table else None
+        if not m:
+            continue
+        words, path = m.group(3).lower(), m.group(4) or ""
+        if "faulty" in words:
+            state = "FAULTY"
+        elif "removed" in words:
+            state = "MISSING"
+        elif "rebuilding" in words:
+            state = "REBUILDING"
+        elif "spare" in words:
+            state = "SPARE"
+        else:
+            state = "ONLINE"
+        members.append({"slot": m.group(2), "state": state, "path": path})
+    state = _field(r"^\s*State\s*:\s*(.+)$", out)
+    # just after --add the new drive shows as a spare for a moment before md starts filling it: a
+    # degraded array with a spare is rebuilding too, or the rebuild would be called done too early
+    busy = bool(rebuild) or any(w in state for w in ("recovering", "resyncing", "reshaping"))
+    busy = busy or ("degraded" in state and any(m["state"] == "SPARE" for m in members))
+    return {
+        "level": level,
+        "used_bytes": int(used.group(1)) * 1024 if used else 0,  # mdadm counts 1 KiB blocks
+        "members": members,
+        "progress": {"running": busy, "percent": float(rebuild.group(1)) if rebuild else None},
+    }
+
+
+def _who(info: dict[str, dict[str, Any]], path: str) -> dict[str, Any]:
+    """A member's drive by serial and model, so the screen says which one to take out."""
+    found = info.get(os.path.realpath(path)) if path else None
+    return {"serial": (found or {}).get("serial", ""), "model": (found or {}).get("model", "")}
+
+
+def _md_start(md: str, member: dict[str, Any], target: str, run: Run) -> None:
+    """A working drive is copied onto the new one first (`--replace`: the array keeps its copy all
+    along); a failed one is taken out; a missing one's slot is filled."""
+    steps: list[list[str]] = []
+    if member["state"] == "FAULTY":
+        steps.append(["mdadm", "--manage", md, "--remove", member["id"]])
+    steps.append(["mdadm", "--manage", md, "--add", target])
+    if member["state"] == "ONLINE":
+        steps.append(["mdadm", "--manage", md, "--replace", member["id"], "--with", target])
+    for cmd in steps:
+        code, out, err = run(cmd)
+        if code != 0:
+            lines = (err or out or "").strip().splitlines()
+            raise ReplaceError("failed", lines[-1][:300] if lines else "mdadm refused the replacement.")
 
 
 START_WAIT = 6.0  # seconds a btrfs replacement has to show that it runs
@@ -304,6 +547,9 @@ def start(pool: Any, old: str, new: str, run: Run) -> dict[str, Any]:
         raise ReplaceError("not_free", "That drive is not an empty drive large enough for this pool.")
     target = by_id(drive["path"])
     mount = str(pool.mountpoint)
+    if p["fs"] == "md":
+        _md_start(_md_device(pool), member, target, run)
+        return {"started": True, "pool": pool.id, "old": member["label"], "new": target}
     if p["fs"] == "zfs":
         cmd = ["zpool", "replace", _zfs_name(pool), old, target]
     else:
@@ -380,3 +626,37 @@ def _sizes(run: Run) -> dict[str, int]:
         }
     except (ValueError, KeyError, TypeError):
         return {}
+
+
+TELL_POLL = 60.0  # seconds between looks at a rebuild the person is told about when it ends
+
+
+def tell_when_rebuilt(
+    pool_id: str,
+    plan_of: Callable[[], dict[str, Any]],
+    tell: Callable[[str], Any],
+    sleep: Callable[[float], None] = time.sleep,
+) -> None:
+    """Tells once when the rebuild onto the new drive has finished (ZFS resilver, btrfs replace,
+    mdadm recovery): the dialog is long closed by then. Runs in the web process; `tell` sends the
+    notification (the API passes it in) and the progress is read through the plan (the host door's,
+    where it runs)."""
+
+    def watch() -> None:
+        waited = 0.0
+        sleep(TELL_POLL)
+        while waited < REBUILD_LIMIT:
+            try:
+                plan_now = plan_of()
+            except (OSError, ValueError, RuntimeError) as e:
+                logger.info("[Storage] The rebuild of %s is no longer followed: %s", pool_id, e)
+                return
+            if not (plan_now.get("progress") or {}).get("running"):
+                break
+            sleep(TELL_POLL)
+            waited += TELL_POLL
+        else:
+            return
+        tell(pool_id)
+
+    threading.Thread(target=watch, name="RebuildTell", daemon=True).start()
