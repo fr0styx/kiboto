@@ -29,6 +29,45 @@ from backend.services import recycle_bin
 TRANSFERS_FILE = os.path.join(DATA_DIR, "transfers.json")  # copies and moves, kept across restarts (REL-25)
 
 
+_ZIP_DIR_MODE = 0o755
+_ZIP_CHUNK = 1 << 20
+
+
+def _zip_parts(name: str) -> list[str]:
+    """A zip entry's path as folder names, refused when it leaves the destination."""
+    parts = [p for p in name.replace("\\", "/").split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts) or name.startswith("/"):
+        raise ValueError(f"Zip-Slip path traversal attempt detected in: {name}")
+    return parts
+
+
+def extract_member(zf: zipfile.ZipFile, info: zipfile.ZipInfo, dest_dir: str) -> str:
+    """Writes one zip entry under dest_dir, walking its folders one at a time without following a
+    link (O_NOFOLLOW from the destination's own handle): a link made in the destination after the
+    check (over the network share) cannot carry the write outside it, as zf.extract could."""
+    parts = _zip_parts(info.filename)
+    is_dir = info.filename.endswith("/")
+    folders, leaf = (parts, None) if is_dir else (parts[:-1], parts[-1])
+    flags_dir = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(dest_dir, flags_dir)
+    try:
+        for name in folders:
+            with contextlib.suppress(FileExistsError):  # a folder already there is used as it is
+                os.mkdir(name, _ZIP_DIR_MODE, dir_fd=fd)
+            nxt = os.open(name, flags_dir, dir_fd=fd)  # a link here raises instead of being followed
+            os.close(fd)
+            fd = nxt
+        if leaf is None:
+            return os.path.join(dest_dir, *parts)
+        out = os.open(leaf, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o644, dir_fd=fd)
+        with os.fdopen(out, "wb") as dst, zf.open(info) as src:
+            while chunk := src.read(_ZIP_CHUNK):
+                dst.write(chunk)
+        return os.path.join(dest_dir, *parts)
+    finally:
+        os.close(fd)
+
+
 class CollisionPolicy(StrEnum):
     MERGE = "merge"
     OVERWRITE = "overwrite"
@@ -1383,7 +1422,7 @@ class TransferTaskManager:
                             time.sleep(0.2)
 
                         task.current_file = info.filename
-                        owned.below(dest_dir, zf.extract(info, dest_dir), seen_to)
+                        owned.below(dest_dir, extract_member(zf, info, dest_dir), seen_to)
                         task.processed_files += 1
                         task.processed_bytes += info.file_size
                         now = time.time()

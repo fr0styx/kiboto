@@ -19,7 +19,8 @@ def get_http_client() -> httpx.Client:
         _http_client = httpx.Client(
             timeout=8.0,
             limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
-            follow_redirects=True,
+            # a redirect could lead past the address check (ssrf_guard) to this machine itself
+            follow_redirects=False,
         )
     return _http_client
 

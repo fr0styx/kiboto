@@ -144,6 +144,24 @@ def is_sensitive_key(k: str) -> bool:
     return bool(any(kl.endswith(f"_{s}") or kl.startswith(f"{s}_") for s in ["pass", "password", "token", "secret"]))
 
 
+REMOTE_TYPES = frozenset({"b2", "box", "crypt", "drive", "dropbox", "onedrive", "s3", "sftp", "smb", "webdav"})
+_WRAPPED = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}:[^\n]*$")
+
+
+def check_remote(remote_type: str, parameters: dict[str, Any]) -> None:
+    """Only the kinds of drive Kiboto offers (CURATED_PROVIDERS), and no option that runs a program
+    (sftp's ssh, any *command) or reaches this machine's own folders (crypt over a local path):
+    rclone runs with the settings as written, as Kiboto's user."""
+    if remote_type not in REMOTE_TYPES:
+        raise ValueError(f"Kiboto does not set up drives of the kind {remote_type!r}.")
+    for key, value in (parameters or {}).items():
+        k = str(key).lower()
+        if k == "ssh" or "command" in k or "\n" in str(value) or "\n" in k:
+            raise ValueError(f"The setting {key!r} is not one Kiboto takes for a drive.")
+    if remote_type == "crypt" and not _WRAPPED.match(str((parameters or {}).get("remote") or "")):
+        raise ValueError("An encrypted drive wraps one of your other drives (name:folder).")
+
+
 CURATED_PROVIDERS = [
     {
         "type": "s3",
@@ -672,6 +690,7 @@ class RcloneEngine:
 
     def create_remote(self, name: str, remote_type: str, parameters: dict[str, Any]) -> dict[str, Any]:
         """Creates or updates a remote in rclone.conf via RawConfigParser."""
+        check_remote(remote_type, parameters)
         if not VALID_REMOTE_NAME.fullmatch(name):
             raise ValueError(
                 f"Invalid remote name: '{name}'. 1-64 letters, digits, dots, dashes or underscores, not starting with a dot."
@@ -830,12 +849,13 @@ class RcloneEngine:
 
     def test_remote_config(self, remote_type: str, parameters: dict[str, Any]) -> dict[str, Any]:
         """Tests connectivity and credentials of candidate remote configuration before saving."""
+        check_remote(remote_type, parameters)
         parameters = dict(parameters)
         if remote_type == "onedrive" and not parameters.get("drive_id") and parameters.get("token"):
             parameters = self._resolve_onedrive_metadata(parameters)
 
         rclone_bin = self._get_rclone_bin()
-        test_sec = "_zett_test_temp"
+        test_sec = "_kiboto_test_temp"
         cfg = configparser.RawConfigParser()
         cfg.add_section(test_sec)
         cfg.set(test_sec, "type", remote_type)

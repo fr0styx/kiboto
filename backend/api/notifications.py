@@ -120,9 +120,26 @@ def update_notifications(req: NotificationConfigModel):
     return {"status": "ok", "config": mask_notification_config(load_notification_config())}
 
 
+def _check_urls(cfg: dict[str, Any] | None) -> None:
+    """The addresses a test sends to pass the same check as saved ones (ssrf_guard)."""
+    from backend.services.ssrf_guard import validate_notification_url
+
+    for key, value in (cfg or {}).items():
+        values = value if isinstance(value, list) else [value]
+        if not (str(key).endswith("_url") or str(key).endswith("_urls")):
+            continue
+        for url in values:
+            url = str(url or "").strip()
+            if url and url != "https://ntfy.sh":
+                ok, err = validate_notification_url(url)
+                if not ok:
+                    raise HTTPException(status_code=400, detail=f"Invalid URL in {key}: {err}")
+
+
 @router.post("/test", dependencies=[Depends(require_scope("system:config"))])
 def trigger_test_notification(custom_cfg: dict[str, Any] | None = None):
     """Dispatch an immediate test alert across all configured channels."""
+    _check_urls(custom_cfg)
     res = test_notification(custom_cfg)
     return res
 
@@ -130,6 +147,7 @@ def trigger_test_notification(custom_cfg: dict[str, Any] | None = None):
 @router.post("/test-channel", dependencies=[Depends(require_scope("system:config"))])
 def trigger_test_channel(req: TestChannelRequest):
     """Test a specific notification channel with latency telemetry and detailed diagnostic feedback."""
+    _check_urls(req.config if isinstance(req.config, dict) else None)
     return test_single_channel(req.channel, req.config)
 
 

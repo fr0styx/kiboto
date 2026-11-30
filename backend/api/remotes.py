@@ -136,6 +136,8 @@ async def test_candidate_remote(req: RemoteTestRequest):
     parameters = _resolve_masked_oauth_parameters(req.type, req.parameters)
     try:
         return await asyncio.to_thread(engine.test_remote_config, req.type, parameters)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
 
