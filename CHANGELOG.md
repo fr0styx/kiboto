@@ -60,6 +60,8 @@ Front screen: the Kiboto logo animation was a still picture; the bar now fills, 
 
 Window glass: the tab strip at the top of settings pages, "Show advanced tools" and the Hardware panel follow the transparency chosen in Appearance; the tab strip runs from the sidebar to the window edge.
 
+Activity history on a phone reaches down to the bottom tabs instead of stopping halfway.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
@@ -101,6 +103,8 @@ About & Updates: the Kiboto card comes first with its technical details open; th
 Appearance -> Desktop: the dock, screen saver and widgets settings in plain words and one layout; each section heading has its room, and the screen saver's first row is laid out properly again.
 
 Front screen: Kib can play when Kiboto starts and stops; at start-up he waits until Kiboto is ready, then finishes.
+
+Backups: "Recent runs" under the scheduled settings backups shows each run, its result with the reason, and how long it took.
 
 ## v2.1.0 (2026-11-29)
 

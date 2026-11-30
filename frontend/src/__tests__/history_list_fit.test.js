@@ -42,6 +42,28 @@ describe('the history list fills the window', () => {
     expect(list.style.maxHeight).toBe(`${MIN_LIST}px`);
   });
 
+  it('on a phone, measures against the content pane, not the section that is as tall as its content', () => {
+    document.body.innerHTML = `<div class="mgmt-content-pane" id="pane" style="overflow-y:auto">
+      <div id="sec" style="overflow-y:auto"><div id="events-list"></div></div></div>
+      <nav id="phone-tabs"></nav>`;
+    const pane = document.getElementById('pane');
+    const sec = document.getElementById('sec');
+    const list = document.getElementById('events-list');
+    const tabs = document.getElementById('phone-tabs');
+    Object.defineProperty(pane, 'clientHeight', { configurable: true, value: 767 });
+    Object.defineProperty(pane, 'scrollTop', { configurable: true, value: 0 });
+    Object.defineProperty(sec, 'clientHeight', { configurable: true, value: 515 });
+    Object.defineProperty(list, 'offsetParent', { configurable: true, value: sec });
+    Object.defineProperty(tabs, 'offsetParent', { configurable: true, value: document.body });
+    pane.getBoundingClientRect = rect(91, 767);
+    sec.getBoundingClientRect = rect(91, 515);
+    list.getBoundingClientRect = rect(366);
+    tabs.getBoundingClientRect = rect(854, 61);
+    fitList(list);
+    // to the pane's foot (858), less the 4px under the tabs and the gap: 767 - 275 - 16 - 4
+    expect(list.style.maxHeight).toBe(`${767 - (366 - 91) - 16 - 4}px`);
+  });
+
   it('leaves a hidden list alone', () => {
     const list = layout({ boxTop: 0, boxHeight: 900, listTop: 100 });
     Object.defineProperty(list, 'offsetParent', { configurable: true, value: null });

@@ -349,6 +349,7 @@
 .protect-keep input { width: 6em; }
 /* Backup in the report's order (SET-21 stage 4) */
 .bk-more, .bk-all-versions { margin-top: 12px; }
+.bk-runs .bk-run-took { white-space: nowrap; }
 .bk-more > summary, .bk-all-versions > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
 /* Backups & Recovery: one look for its forms, buttons and tables */
 #mgmt-pane-backups input[type="checkbox"] { accent-color: var(--brand); width: 16px; height: 16px; margin: 0; flex: 0 0 auto; }

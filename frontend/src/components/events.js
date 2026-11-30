@@ -251,6 +251,10 @@ export const MIN_LIST = 240;
 const LIST_GAP = 16;
 
 function scrollerOf(el) {
+  // In Settings the page scrolls in the content pane. On a phone the section between them scrolls too,
+  // but it is as tall as its content, so measuring against it left the list at its least height.
+  const pane = el.closest('.mgmt-content-pane');
+  if (pane && pane.clientHeight > 0) return pane;
   for (let p = el.parentElement; p; p = p.parentElement) {
     const y = getComputedStyle(p).overflowY;
     if ((y === 'auto' || y === 'scroll') && p.clientHeight > 0) return p;
@@ -263,7 +267,13 @@ export function fitList(list = document.getElementById('events-list')) {
   if (!list || !list.isConnected || list.offsetParent === null) return; // hidden: sized when shown
   const box = scrollerOf(list);
   const top = list.getBoundingClientRect().top - (box ? box.getBoundingClientRect().top - box.scrollTop : 0);
-  const room = (box ? box.clientHeight : window.innerHeight) - top - LIST_GAP;
+  let room = (box ? box.clientHeight : window.innerHeight) - top - LIST_GAP;
+  // the phone's bottom tabs lie over the foot of the window: stop above them
+  const tabs = document.getElementById('phone-tabs');
+  if (tabs && tabs.offsetParent !== null) {
+    const bottom = box ? box.getBoundingClientRect().top + box.clientHeight : window.innerHeight;
+    room -= Math.max(0, bottom - tabs.getBoundingClientRect().top);
+  }
   list.style.maxHeight = `${Math.max(MIN_LIST, Math.floor(room))}px`;
 }
 

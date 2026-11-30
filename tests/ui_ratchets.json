@@ -249,7 +249,7 @@
   "buttons": 0,
   "globals": 0,
   "styles": 3,
-  "templates": 8
+  "templates": 11
  },
  "frontend/src/components/management/disks.js": {
   "buttons": 0,

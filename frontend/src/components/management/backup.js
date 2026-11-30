@@ -223,6 +223,91 @@ export async function fetchAndRenderBackupJobs(mountEl) {
 }
 
 // =========================================================================
+// Backup runs (E9): what each run of the scheduled backups did, newest first
+// =========================================================================
+
+/** How long a run took, in plain words: seconds under a minute, else minutes. */
+export function runTook(run) {
+  const start = Number(run && run.started_at);
+  const end = Number(run && run.completed_at);
+  if (!start || !end || end < start) return '';
+  const secs = Math.round(end - start);
+  if (secs < 60) return t('backup.took_s', '{count} s', { count: secs });
+  return t('backup.took_min', '{count} min', { count: Math.round(secs / 60) });
+}
+
+function runResultHtml(run) {
+  // the server's reason for a skip begins with "Skipped:", which the label already says
+  const reason = String(run.error || '').replace(/^Skipped:\s*/i, '');
+  const why = reason ? `<div class="kb-sub bk-run-why">${escapeHtml(reason)}</div>` : '';
+  if (run.status === 'success')
+    return `<span class="kb-state kb-state--ok">${escapeHtml(t('backup.state_ok', '✓ Done'))}</span>`;
+  if (run.status === 'skipped')
+    return `<span class="backup-skipped">${escapeHtml(t('backup.skipped', 'Skipped'))}</span>${why}`;
+  if (run.status === 'error') {
+    return `<span class="kb-state kb-state--crit"><span aria-hidden="true">⚠</span> ${escapeHtml(t('backup.state_failed', 'Failed'))}</span>${why}`;
+  }
+  return `<span class="kb-state kb-state--busy">${escapeHtml(t('backup.state_running', 'Running…'))}</span>`;
+}
+
+/** "Recent runs", folded under the settings backups' table; made here, not in the page's first HTML. */
+export function runsFold(doc = document) {
+  const existing = doc.getElementById('backup-history-mount');
+  if (existing) return existing;
+  const jobs = doc.getElementById('backup-jobs-mount');
+  if (!jobs) return null;
+  const fold = doc.createElement('details');
+  fold.className = 'bk-all-versions bk-runs';
+  const summary = doc.createElement('summary');
+  summary.dataset.i18n = 'backup.history_title';
+  summary.textContent = t('backup.history_title', 'Recent runs');
+  const mount = doc.createElement('div');
+  mount.id = 'backup-history-mount';
+  mount.textContent = t('backup.history_loading', 'Loading the runs…');
+  mount.className = 'bk-empty';
+  fold.append(summary, mount);
+  jobs.after(fold);
+  return mount;
+}
+
+/** The last runs of the scheduled backups (GET /api/backup/history), as a table. */
+export async function fetchAndRenderBackupHistory(mountEl) {
+  const mount = mountEl || document.getElementById('backup-history-mount');
+  if (!mount) return;
+  let runs;
+  try {
+    const data = await api.get('/api/backup/history?limit=20');
+    runs = (data && data.history) || [];
+  } catch {
+    mount.innerHTML = `<div class="bk-empty">${escapeHtml(t('backup.history_failed_load', "Couldn't load the runs."))}</div>`;
+    return;
+  }
+  if (!runs.length) {
+    mount.innerHTML = `<div class="bk-empty">${escapeHtml(t('backup.history_none', 'No runs yet.'))}</div>`;
+    return;
+  }
+
+  mount.innerHTML = `<div class="kb-datatable-wrap"><table class="kb-datatable">
+      <thead><tr>
+        <th>${escapeHtml(t('backup.col_started', 'Started'))}</th>
+        <th>${escapeHtml(t('backup.col_backup', 'Backup'))}</th>
+        <th>${escapeHtml(t('backup.col_result', 'Result'))}</th>
+        <th>${escapeHtml(t('backup.col_took', 'Took'))}</th>
+      </tr></thead>
+      <tbody>${runs
+        .map(
+          (run) => `<tr>
+        <td>${escapeHtml(formatDateTime(run.started_at))}</td>
+        <td class="is-strong">${escapeHtml(run.job_name || run.job_id || '')}</td>
+        <td>${runResultHtml(run)}</td>
+        <td class="bk-run-took">${escapeHtml(runTook(run))}</td>
+      </tr>`
+        )
+        .join('')}</tbody>
+    </table></div>`;
+}
+
+// =========================================================================
 // Storage Pool Snapshots & Revert
 // =========================================================================
 
@@ -247,6 +332,8 @@ export function loadBackupPane(doc = document) {
   const more = doc.getElementById('backup-jobs-mount');
   whenOpen(more, () => {
     fetchAndRenderBackupJobs();
+    const runs = runsFold(doc);
+    if (runs) whenOpen(runs, () => fetchAndRenderBackupHistory(runs));
     fetchAndRenderAppBackups();
     const sync2 = doc.getElementById('two-way-sync-mount');
     if (sync2) import('../two-way-sync.js').then((m) => m.renderTwoWaySync(sync2)).catch(() => {}); // FEAT-06
