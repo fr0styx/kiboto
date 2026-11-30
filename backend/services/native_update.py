@@ -644,6 +644,20 @@ def prune_venvs(prefix: str = PREFIX) -> list[str]:
     return gone
 
 
+def _keep_a_copy(rel: str, data_dir: str) -> None:
+    """A copy of the whole system to start from (btrfs system disk); never stops the update."""
+    from backend.services import boot_environments
+
+    boot_environments.before_update(_shown_version(rel), data_dir)
+
+
+def _shown_version(rel: str) -> str:
+    """A release folder's name as people read it: "2.1.1 (93e69b8)", or "2.1.1" without a build id."""
+    parts = os.path.basename(rel).split("-")
+    build = next((p for p in parts[1:] if re.fullmatch(r"[0-9a-f]{7,12}", p) and not p.isdigit()), "")
+    return f"{parts[0]} ({build})" if build else parts[0]
+
+
 def apply(rel: str, data_dir: str, port: int, image: str = "", prefix: str = PREFIX, run: Any = None) -> str:
     """The helper's work, run outside the service: switch to `rel`, and back if it does not hold.
     Returns "updated", "rolled_back" or "not_applied"."""
@@ -659,6 +673,7 @@ def apply(rel: str, data_dir: str, port: int, image: str = "", prefix: str = PRE
         run(["systemctl", "start", SERVICE], timeout=120)
         _record(data_dir, "not_applied", f"could not snapshot the data folder: {e}", to_image=image)
         return "not_applied"
+    _keep_a_copy(rel, data_dir)
     earlier = _previous(prefix)
     before = point_at(rel, prefix)
     _door_follows(rel, run)

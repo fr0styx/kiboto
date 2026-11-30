@@ -514,11 +514,11 @@
         },
         {
           "id": "boot_environments",
-          "name": "OS Boot Environments (ZFS/Btrfs pre-upgrade snapshots) & root resilience",
+          "name": "Start from before an update (copies of the system on a btrfs system disk)",
           "beside": "no",
           "linux": "view",
           "os": "yes",
-          "note": "Inspects root filesystem boot snapshots, pre-upgrade rollback points, and mirrored system-disk resilience from System -> This machine."
+          "note": "The install image formats the system disk as btrfs. Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "host_failed_units",

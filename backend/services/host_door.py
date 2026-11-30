@@ -405,6 +405,12 @@ def _packages(name: str) -> Callable[[], Any]:
                 udev_rules.keep_current(current)
             except OSError as e:
                 logger.warning("[Door] the udev rules could not be written: %s", e)
+            from backend.services import boot_environments
+
+            try:
+                boot_environments.keep_hooks(native_update.PREFIX, DATA_DIR)
+            except OSError as e:
+                logger.warning("[Door] the hook that keeps copies of the system could not be written: %s", e)
             return native_update.add_missing_tools(current)
         return host_set.check() if name == "check" else host_set.start()
 

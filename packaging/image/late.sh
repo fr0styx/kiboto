@@ -14,6 +14,24 @@ chmod 700 /target/root/kiboto-install.sh
 mkdir -p /target/etc/kiboto
 : > /target/etc/kiboto/from-install-image
 
+# btrfs system disk: Docker's data goes in its own subvolume @docker beside @rootfs, so the copies
+# of the system kept before updates leave it out and every copy starts with the same apps
+root_dev=$(awk '$2 == "/target" && $3 == "btrfs" {print $1}' /proc/mounts | head -1)
+if [ -n "$root_dev" ]; then
+  mkdir -p /target/mnt/kiboto-top
+  if mount -t btrfs -o subvolid=5 "$root_dev" /target/mnt/kiboto-top; then
+    made=no
+    { [ -d /target/mnt/kiboto-top/@docker ] || chroot /target btrfs subvolume create /mnt/kiboto-top/@docker; } && made=yes
+    umount /target/mnt/kiboto-top || true
+    uuid=$(chroot /target blkid -s UUID -o value "$root_dev") || uuid=""
+    if [ "$made" = yes ] && [ -n "$uuid" ] && ! grep -q " /var/lib/docker " /target/etc/fstab; then
+      mkdir -p /target/var/lib/docker
+      printf 'UUID=%s /var/lib/docker btrfs defaults,subvol=@docker 0 0\n' "$uuid" >> /target/etc/fstab
+    fi
+  fi
+  rmdir /target/mnt/kiboto-top 2>/dev/null || true
+fi
+
 mkdir -p /target/etc/ssh/sshd_config.d
 printf '# Written by Kiboto'"'"'s install image\nPermitRootLogin yes\n' > /target/etc/ssh/sshd_config.d/kiboto.conf
 

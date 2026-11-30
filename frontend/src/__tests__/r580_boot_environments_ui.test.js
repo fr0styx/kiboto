@@ -5,32 +5,39 @@ const apiMock = {
 };
 vi.mock('../api.js', () => ({ api: apiMock }));
 
-describe('Batch 5.1 UI (r580): OS boot environments dialog', () => {
+describe('Copies of the system kept before updates (boot environments dialog)', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     apiMock.get.mockReset();
   });
 
-  it('opens dialog, fetches GET /api/system/machine/boot-environments, refreshes, and closes', async () => {
+  it('opens, lists the copies by what they came before, refreshes, and closes', async () => {
     apiMock.get.mockResolvedValue({
-      root_fs: 'zfs',
-      root_source: 'rpool/ROOT/kiboto',
+      root_fs: 'btrfs',
+      root_subvol: '@rootfs',
       mirrored: true,
       encrypted_root: true,
       supports_boot_envs: true,
+      menu_entries: true,
       offline_cache_present: true,
-      snapshots: [{ name: 'kiboto-pre-v2.1.0-20261129-000001', created: '2026-11-29' }],
+      started_from: null,
+      snapshots: [
+        { name: '@kiboto-pre-2.1.1-93e69b8-1', kind: 'kiboto', before: '2.1.1 (93e69b8)', made_at: 1764471600 },
+        { name: '@kiboto-pre-packages-2', kind: 'apt', before: 'packages', made_at: 1764385200 },
+      ],
     });
 
     const { openBootEnvironmentsDialog } = await import('../components/management/boot-envs-dialog.js');
     const dlg = await openBootEnvironmentsDialog();
 
     expect(apiMock.get).toHaveBeenCalledWith('/api/system/machine/boot-environments');
-    expect(dlg.textContent).toContain('Root: ZFS');
-    expect(dlg.textContent).toContain('Mirrored RAID1');
-    expect(dlg.textContent).toContain('Encrypted root');
-    expect(dlg.textContent).toContain('Offline bundle ready');
-    expect(dlg.textContent).toContain('kiboto-pre-v2.1.0-20261129-000001');
+    expect(dlg.textContent).toContain('System disk: btrfs');
+    expect(dlg.textContent).toContain('Mirrored');
+    expect(dlg.textContent).toContain('Encrypted system disk');
+    expect(dlg.textContent).toContain('Kiboto: start from before an update');
+    expect(dlg.textContent).toContain('Before Kiboto 2.1.1 (93e69b8)');
+    expect(dlg.textContent).toContain('Before package updates');
+    expect(dlg.querySelector('#hbe-started-from')).toBeNull();
 
     /** @type {HTMLButtonElement} */ (dlg.querySelector('#hbe-refresh')).click();
     await Promise.resolve();
@@ -40,7 +47,32 @@ describe('Batch 5.1 UI (r580): OS boot environments dialog', () => {
     expect(document.getElementById('machine-boot-envs-dialog')).toBeNull();
   });
 
-  it('renders error alert and unsupported/empty states cleanly', async () => {
+  it('says when this start is from a copy, and why the menu may not list them', async () => {
+    const { renderBootEnvironmentsBox } = await import('../components/management/boot-envs-dialog.js');
+    const from = String(
+      renderBootEnvironmentsBox({
+        root_fs: 'btrfs',
+        supports_boot_envs: true,
+        menu_entries: true,
+        snapshots: [],
+        started_from: { name: '@kiboto-pre-2.1.1-x', before: '2.1.1', made_at: 1764471600 },
+      })
+    );
+    expect(from).toContain('hbe-started-from');
+    expect(from).toContain('Restart to return to the current system');
+    expect(
+      String(
+        renderBootEnvironmentsBox({ root_fs: 'zfs', supports_boot_envs: true, snapshots: [{ name: 'kiboto-pre-a' }] })
+      )
+    ).toContain('the start menu does not list them');
+    expect(
+      String(
+        renderBootEnvironmentsBox({ root_fs: 'btrfs', supports_boot_envs: true, menu_entries: false, snapshots: [] })
+      )
+    ).toContain('separate /boot partition');
+  });
+
+  it('renders the error and the no-copies states cleanly', async () => {
     apiMock.get.mockRejectedValueOnce(new Error('host offline'));
     const { openBootEnvironmentsDialog, renderBootEnvironmentsBox } =
       await import('../components/management/boot-envs-dialog.js');
@@ -50,9 +82,11 @@ describe('Batch 5.1 UI (r580): OS boot environments dialog', () => {
     expect(document.getElementById('machine-boot-envs-dialog')).toBeNull();
 
     expect(String(renderBootEnvironmentsBox(null))).toBe('');
-    expect(String(renderBootEnvironmentsBox({ root_fs: 'ext4', supports_boot_envs: false }))).toContain('ZFS or Btrfs');
+    expect(String(renderBootEnvironmentsBox({ root_fs: 'ext4', supports_boot_envs: false }))).toContain(
+      'This system disk is ext4'
+    );
     expect(String(renderBootEnvironmentsBox({ root_fs: 'btrfs', supports_boot_envs: true, snapshots: [] }))).toContain(
-      'No pre-upgrade boot snapshots yet.'
+      'the first is kept before the next update'
     );
   });
 });

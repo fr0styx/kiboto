@@ -1,14 +1,21 @@
-"""OS Boot Environments & Root Resilience Inspection (Batch 5.1).
+"""Copies of the system to start from: boot environments on a btrfs system disk.
 
-Provides:
-- Zero-wake root filesystem layout detection (ZFS, Btrfs, ext4; RAID1 mirror & LUKS root status).
-- Listing and atomic creation of pre-upgrade OS root snapshots (`kiboto-pre-<version>-<stamp>`)
-  on ZFS or Btrfs root filesystems with bounded retention (`MAX_BOOT_ENVS = 5`).
-- Detection of offline ISO bundle cache (`/var/cache/kiboto/offline`).
+Kiboto's install image formats the system disk as btrfs, with the system in the subvolume
+@rootfs (Debian's layout) and Docker's data in @docker beside it. Before each Kiboto update and
+before Debian's packages change, root keeps a copy: a writable snapshot of the running system,
+named @kiboto-pre-<what>-<when>, on the same disk, next to @rootfs. The newest five are kept.
+GRUB lists each one under "Kiboto: start from before an update"; starting from one runs the
+system, the Kiboto version and its settings as they were then. Docker's data (@docker) is the
+same in every copy. The next ordinary start is the current system again.
+
+Root does the work (the update helper, apt's hook); the web process only reads the list that root
+writes to DATA_DIR/boot-environments.json and what the running system's mounts say. A ZFS system
+disk keeps its snapshots (kiboto-pre-*) but gets no menu entries. ext4 has neither.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -21,12 +28,19 @@ from backend.config import HOST_PROC, logger
 
 BOOT_ENV_PREFIX = "kiboto-pre-"
 MAX_BOOT_ENVS = 5
+APT_GAP_S = 12 * 3600  # apt's hook keeps at most one copy in this time
+TOP = "/run/kiboto-boot-envs"  # the btrfs top level, mounted only while root works on it
+GRUB_SCRIPT = "/etc/grub.d/42_kiboto_boot_envs"
+APT_HOOK = "/etc/apt/apt.conf.d/51kiboto-boot-env"
+MARK = "etc/kiboto/boot-env.json"  # inside each copy: what it is, for the copy once started
+STATUS_NAME = "boot-environments.json"
 OFFLINE_CACHE_DIR = "/var/cache/kiboto/offline"
 _SAFE_TAG_RE = re.compile(r"^[a-zA-Z0-9._-]{1,48}$")
+Run = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
 
-def _read_proc_mounts() -> str:
-    for path in (os.path.join(HOST_PROC, "mounts"), "/proc/mounts"):
+def _read_first(*paths: str) -> str:
+    for path in paths:
         try:
             with open(path, encoding="utf-8", errors="ignore") as f:
                 return f.read()
@@ -35,13 +49,18 @@ def _read_proc_mounts() -> str:
     return ""
 
 
+def _read_proc_mounts() -> str:
+    return _read_first(os.path.join(HOST_PROC, "mounts"), "/proc/mounts")
+
+
 def _read_mdstat() -> str:
-    for path in (os.path.join(HOST_PROC, "mdstat"), "/proc/mdstat"):
-        try:
-            with open(path, encoding="utf-8", errors="ignore") as f:
-                return f.read()
-        except OSError:
-            continue
+    return _read_first(os.path.join(HOST_PROC, "mdstat"), "/proc/mdstat")
+
+
+def _subvol(opts: str) -> str:
+    for opt in opts.split(","):
+        if opt.startswith("subvol="):
+            return opt.split("=", 1)[1].lstrip("/")
     return ""
 
 
@@ -50,17 +69,20 @@ def detect_root_layout(
     mounts_text: str | None = None,
     mdstat_text: str | None = None,
 ) -> dict[str, Any]:
-    """Inspect root mount (`/`) filesystem type, mirror redundancy, and LUKS encryption."""
+    """The system disk as the mounts show it: file system, its subvolume, mirror and encryption."""
     raw = _read_proc_mounts() if mounts_text is None else mounts_text
     root_source = ""
     root_fs = "unknown"
     root_opts = ""
+    boot_apart = False
     for line in raw.splitlines():
         parts = line.split()
-        if len(parts) >= 4 and parts[1] == "/":
+        if len(parts) < 4:
+            continue
+        if parts[1] == "/" and root_fs in ("unknown", "rootfs"):
             root_source, root_fs, root_opts = parts[0], parts[2], parts[3]
-            if root_fs != "rootfs":
-                break
+        elif parts[1] == "/boot":
+            boot_apart = True  # kernels outside the system's subvolume: no menu entries
 
     md = _read_mdstat() if mdstat_text is None else mdstat_text
     encrypted_root = root_source.startswith("/dev/mapper/") or "crypt" in root_source.lower()
@@ -69,131 +91,382 @@ def detect_root_layout(
         or ("raid1" in md.lower() and (root_source.startswith("/dev/md") or encrypted_root))
         or "raid1" in root_opts.lower()
     )
-    supports_boot_envs = root_fs in ("zfs", "btrfs")
+    subvol = _subvol(root_opts) if root_fs == "btrfs" else ""
     return {
         "root_fs": root_fs,
         "root_source": root_source,
+        "root_subvol": subvol,
         "mirrored": mirrored,
         "encrypted_root": encrypted_root,
-        "supports_boot_envs": supports_boot_envs,
+        "supports_boot_envs": root_fs in ("zfs", "btrfs"),
+        "menu_entries": root_fs == "btrfs" and not boot_apart,
+        "started_from_copy": subvol.startswith("@" + BOOT_ENV_PREFIX),
     }
 
 
 def _default_run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
     from backend import machine_key
 
-    rc, out, err = machine_key.run(cmd)
+    rc, out, err = machine_key.run(cmd, timeout=300)
     if rc != 0:
         raise subprocess.CalledProcessError(rc, cmd, output=out, stderr=err)
     return subprocess.CompletedProcess(cmd, rc, stdout=out, stderr=err)
 
 
-def list_boot_environments(
-    *,
-    layout: dict[str, Any] | None = None,
-    run_fn: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
-    btrfs_snap_dir: str = "/.snapshots",
-) -> list[dict[str, str]]:
-    """List Kiboto pre-upgrade OS boot environment snapshots newest-first."""
-    info = detect_root_layout() if layout is None else layout
-    fs = info.get("root_fs")
-    runner = run_fn or _default_run
-    out: list[dict[str, str]] = []
+def _clean_tag(text: str) -> str:
+    tag = re.sub(r"[^a-zA-Z0-9._-]+", "-", str(text or "update").strip()).strip("-") or "update"
+    return tag if _SAFE_TAG_RE.fullmatch(tag) else tag[:48]
 
-    if fs == "zfs":
-        dataset = str(info.get("root_source") or "")
-        zfs_bin = shutil.which("zfs") or "/usr/sbin/zfs"
-        if not dataset:
-            return []
-        try:
-            res = runner([zfs_bin, "list", "-H", "-t", "snapshot", "-o", "name,creation", "-S", "creation", dataset])
-            for line in (res.stdout or "").splitlines():
-                parts = line.split("\t", 1)
-                snap_full = parts[0].strip()
-                snap_name = snap_full.split("@", 1)[1] if "@" in snap_full else snap_full
-                if snap_name.startswith(BOOT_ENV_PREFIX):
-                    out.append(
-                        {
-                            "name": snap_name,
-                            "target": snap_full,
-                            "created": parts[1].strip() if len(parts) > 1 else "",
-                            "fs": "zfs",
-                        }
-                    )
-        except (OSError, subprocess.SubprocessError):
-            logger.debug("boot_environments: zfs list failed", exc_info=True)
-    elif fs == "btrfs":
-        try:
-            if os.path.isdir(btrfs_snap_dir):
-                for entry in sorted(os.listdir(btrfs_snap_dir), reverse=True):
-                    if entry.startswith(BOOT_ENV_PREFIX):
-                        full = os.path.join(btrfs_snap_dir, entry)
-                        out.append({"name": entry, "target": full, "created": "", "fs": "btrfs"})
-        except OSError:
-            logger.debug("boot_environments: btrfs snapshot dir unreadable", exc_info=True)
+
+def _stamp(now: float | None) -> str:
+    return time.strftime("%Y%m%d-%H%M%S", time.gmtime(time.time() if now is None else now))
+
+
+# --- ZFS system disk: snapshots only ---------------------------------------------------------------
+
+
+def _zfs_list(dataset: str, runner: Run) -> list[dict[str, str]]:
+    zfs_bin = shutil.which("zfs") or "/usr/sbin/zfs"
+    out: list[dict[str, str]] = []
+    try:
+        res = runner([zfs_bin, "list", "-H", "-t", "snapshot", "-o", "name,creation", "-S", "creation", dataset])
+    except (OSError, subprocess.SubprocessError):
+        logger.debug("boot_environments: zfs list failed", exc_info=True)
+        return out
+    for line in (res.stdout or "").splitlines():
+        parts = line.split("\t", 1)
+        full = parts[0].strip()
+        name = full.split("@", 1)[1] if "@" in full else full
+        if name.startswith(BOOT_ENV_PREFIX):
+            out.append(
+                {"name": name, "target": full, "created": parts[1].strip() if len(parts) > 1 else "", "fs": "zfs"}
+            )
     return out
+
+
+def _zfs_snapshot(dataset: str, name: str, runner: Run) -> dict[str, Any]:
+    zfs_bin = shutil.which("zfs") or "/usr/sbin/zfs"
+    target = f"{dataset}@{name}"
+    runner([zfs_bin, "snapshot", target])
+    pruned = []
+    for old in _zfs_list(dataset, runner)[MAX_BOOT_ENVS:]:
+        runner([zfs_bin, "destroy", old["target"]])
+        pruned.append(old["name"])
+    return {"ok": True, "name": name, "target": target, "fs": "zfs", "pruned": pruned}
+
+
+# --- btrfs system disk: writable copies beside @rootfs, with menu entries -------------------------
+
+
+def _copies(top: str) -> list[dict[str, Any]]:
+    """The copies on the disk mounted at `top`, newest first, each with what its mark says."""
+    out = []
+    try:
+        names = [n for n in os.listdir(top) if n.startswith("@" + BOOT_ENV_PREFIX)]
+    except OSError:
+        return out
+    for name in names:
+        try:
+            with open(os.path.join(top, name, MARK), encoding="utf-8") as f:
+                mark = json.load(f)
+        except (OSError, ValueError):
+            mark = {}
+        made = float(mark.get("made_at") or 0) or os.path.getmtime(os.path.join(top, name))
+        out.append(
+            {
+                "name": name,
+                "made_at": made,
+                "before": str(mark.get("before") or ""),
+                "kind": str(mark.get("kind") or ""),
+            }
+        )
+    return sorted(out, key=lambda c: c["made_at"], reverse=True)
+
+
+def _kernel(boot: str) -> str:
+    """The newest kernel version in a copy's /boot that has its initrd beside it ("" when none)."""
+    try:
+        names = os.listdir(boot)
+    except OSError:
+        return ""
+    found = [n[len("vmlinuz-") :] for n in names if n.startswith("vmlinuz-") and f"initrd.img-{n[8:]}" in names]
+
+    def key(v: str) -> list[Any]:
+        return [int(p) if p.isdigit() else p for p in re.split(r"[.-]", v)]
+
+    return sorted(found, key=key)[-1] if found else ""
+
+
+def _label(copy: dict[str, Any]) -> str:
+    when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(copy["made_at"]))
+    if copy["kind"] == "kiboto" and copy["before"]:
+        return f"Before Kiboto {copy['before']} ({when})"
+    return f"Before package updates ({when})"
+
+
+def grub_script(top: str, uuid: str, copies: list[dict[str, Any]]) -> str:
+    """The /etc/grub.d script that lists the copies (a fixed menu, written again with every change)."""
+    entries = []
+    for c in copies:
+        kver = _kernel(os.path.join(top, c["name"], "boot"))
+        if not kver:
+            continue
+        sub = c["name"]
+        entries.append(
+            f"  menuentry '{_label(c)}' --id 'kiboto-be-{sub}' {{\n"
+            "    insmod part_gpt\n    insmod part_msdos\n    insmod btrfs\n"
+            f"    search --no-floppy --fs-uuid --set=root {uuid}\n"
+            f"    linux /{sub}/boot/vmlinuz-{kver} root=UUID={uuid} ro rootflags=subvol={sub} quiet\n"
+            f"    initrd /{sub}/boot/initrd.img-{kver}\n  }}\n"
+        )
+    body = ""
+    if entries:
+        body = "submenu 'Kiboto: start from before an update' --id kiboto-boot-envs {\n" + "".join(entries) + "}\n"
+    return (
+        "#!/bin/sh\n# Written by Kiboto: the copies of the system kept before updates.\ncat <<'EOF'\n" + body + "EOF\n"
+    )
+
+
+def _fstab_for(text: str, root_subvol: str, name: str) -> str:
+    """The copy's fstab: its own subvolume at /, everything else (Docker's @docker, /boot/efi) as is."""
+    out = []
+    for line in text.splitlines():
+        fields = line.split()
+        if len(fields) >= 4 and not line.lstrip().startswith("#") and fields[1] == "/":
+            opts = [o for o in fields[3].split(",") if not o.startswith(("subvol=", "subvolid="))]
+            fields[3] = ",".join([*opts, f"subvol={name}"])
+            line = "\t".join(fields)
+        out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def _write(path: str, text: str, mode: int = 0o644) -> None:
+    part = path + ".part"
+    with open(part, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(part, mode)
+    os.replace(part, path)
+
+
+def _btrfs_copy(
+    layout: dict[str, Any],
+    kind: str,
+    before: str,
+    runner: Run,
+    now: float | None,
+    top: str,
+    grub_script_path: str,
+) -> dict[str, Any]:
+    root_subvol = layout.get("root_subvol") or ""
+    if not root_subvol:
+        return {"ok": False, "skipped": True, "reason": "no_subvolume"}
+    if layout.get("started_from_copy"):
+        return {"ok": False, "skipped": True, "reason": "started_from_copy"}
+    btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
+    name = f"@{BOOT_ENV_PREFIX}{_clean_tag(before or kind)}-{_stamp(now)}"
+    os.makedirs(top, mode=0o700, exist_ok=True)
+    runner(["mount", "-o", "subvolid=5", str(layout["root_source"]), top])
+    try:
+        made = time.time() if now is None else now
+        if kind == "apt":
+            newest = next(iter(_copies(top)), None)
+            if newest and made - newest["made_at"] < APT_GAP_S:
+                return {"ok": False, "skipped": True, "reason": "recent_copy", "name": newest["name"]}
+        runner([btrfs, "subvolume", "snapshot", os.path.join(top, root_subvol), os.path.join(top, name)])
+        copy = os.path.join(top, name)
+        fstab = os.path.join(copy, "etc", "fstab")
+        _write(fstab, _fstab_for(_read_first(fstab), root_subvol, name))
+        os.makedirs(os.path.join(copy, "etc", "kiboto"), exist_ok=True)
+        _write(os.path.join(copy, MARK), json.dumps({"name": name, "made_at": made, "kind": kind, "before": before}))
+        pruned = []
+        for old in _copies(top)[MAX_BOOT_ENVS:]:
+            runner([btrfs, "subvolume", "delete", os.path.join(top, old["name"])])
+            pruned.append(old["name"])
+        kept = _copies(top)
+        if layout.get("menu_entries"):
+            uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(layout["root_source"])]).stdout or "").strip()
+            _write(grub_script_path, grub_script(top, uuid, kept), 0o755)
+        return {"ok": True, "name": name, "fs": "btrfs", "pruned": pruned, "kept": kept}
+    finally:
+        runner(["umount", top])
 
 
 def create_pre_upgrade_snapshot(
     target_version: str,
     *,
+    kind: str = "kiboto",
     layout: dict[str, Any] | None = None,
-    run_fn: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
-    btrfs_snap_dir: str = "/.snapshots",
+    run_fn: Run | None = None,
     now: float | None = None,
+    top: str = TOP,
+    grub_script_path: str = GRUB_SCRIPT,
+    data_dir: str = "",
 ) -> dict[str, Any]:
-    """Create an atomic read-only pre-upgrade OS boot snapshot on ZFS or Btrfs roots."""
-    clean_ver = re.sub(r"[^a-zA-Z0-9._-]+", "-", str(target_version or "upgrade").strip()).strip("-") or "upgrade"
-    if not _SAFE_TAG_RE.fullmatch(clean_ver):
-        clean_ver = clean_ver[:48]
-    stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(time.time() if now is None else now))
-    snap_name = f"{BOOT_ENV_PREFIX}{clean_ver}-{stamp}"
-
+    """Keeps a copy of the system before an update (root only). Never raises for an unsupported disk."""
     info = detect_root_layout() if layout is None else layout
-    fs = info.get("root_fs")
     runner = run_fn or _default_run
-
+    fs = info.get("root_fs")
     if fs == "zfs":
         dataset = str(info.get("root_source") or "")
         if not dataset:
             return {"ok": False, "skipped": True, "reason": "unknown_zfs_root"}
-        zfs_bin = shutil.which("zfs") or "/usr/sbin/zfs"
-        target = f"{dataset}@{snap_name}"
-        runner([zfs_bin, "snapshot", target])
-        existing = list_boot_environments(layout=info, run_fn=runner)
-        pruned: list[str] = []
-        for old in existing[MAX_BOOT_ENVS:]:
-            runner([zfs_bin, "destroy", old["target"]])
-            pruned.append(old["name"])
-        return {"ok": True, "name": snap_name, "target": target, "fs": "zfs", "pruned": pruned}
+        return _zfs_snapshot(dataset, f"{BOOT_ENV_PREFIX}{_clean_tag(target_version)}-{_stamp(now)}", runner)
+    if fs != "btrfs":
+        return {"ok": False, "skipped": True, "reason": f"unsupported_root_fs:{fs}"}
+    res = _btrfs_copy(info, kind, target_version, runner, now, top, grub_script_path)
+    if res.get("ok"):
+        if info.get("menu_entries"):
+            try:
+                runner(["update-grub"])
+            except (OSError, subprocess.SubprocessError):
+                logger.warning("[Boot envs] update-grub failed; the menu lists the copies at its next run")
+        if data_dir:
+            save_list(data_dir, res["kept"])
+    return res
 
-    if fs == "btrfs":
-        btrfs_bin = shutil.which("btrfs") or "/usr/bin/btrfs"
-        os.makedirs(btrfs_snap_dir, exist_ok=True)
-        target = os.path.join(btrfs_snap_dir, snap_name)
-        runner([btrfs_bin, "subvolume", "snapshot", "-r", "/", target])
-        existing = list_boot_environments(layout=info, run_fn=runner, btrfs_snap_dir=btrfs_snap_dir)
-        pruned = []
-        for old in existing[MAX_BOOT_ENVS:]:
-            runner([btrfs_bin, "subvolume", "delete", old["target"]])
-            pruned.append(old["name"])
-        return {"ok": True, "name": snap_name, "target": target, "fs": "btrfs", "pruned": pruned}
 
-    return {"ok": False, "skipped": True, "reason": f"unsupported_root_fs:{fs}"}
+def save_list(data_dir: str, kept: list[dict[str, Any]]) -> None:
+    """The list the web process shows (it cannot open the disk's top level itself)."""
+    rows = [{"name": c["name"], "made_at": c["made_at"], "before": c["before"], "kind": c["kind"]} for c in kept]
+    try:
+        _write(os.path.join(data_dir, STATUS_NAME), json.dumps({"copies": rows}, indent=1))
+    except OSError:
+        logger.warning("[Boot envs] the list of copies could not be written", exc_info=True)
+
+
+def before_update(target_version: str, data_dir: str) -> dict[str, Any]:
+    """The update helper's step, after Kiboto stopped: a failure is logged and the update goes on."""
+    try:
+        res = create_pre_upgrade_snapshot(target_version, kind="kiboto", data_dir=data_dir)
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        logger.warning("[Boot envs] no copy of the system was kept before this update: %s", e)
+        return {"ok": False, "error": str(e)}
+    if res.get("ok"):
+        logger.info("[Boot envs] kept %s before the update", res.get("name"))
+    return res
+
+
+def apt_hook_text(prefix: str, data_dir: str) -> str:
+    py = os.path.join(prefix, "current", "venv", "bin", "python")
+    cur = os.path.join(prefix, "current")
+    cmd = (
+        f"if [ -x {py} ]; then cd {cur} && DATA_DIR={data_dir} {py} -m backend.services.boot_environments "
+        f"before-apt >/dev/null 2>&1; fi; true"
+    )
+    return (
+        "// Written by Kiboto: a copy of the system to start from is kept before packages change\n"
+        "// (btrfs system disk; at most one in 12 hours, the newest five are kept).\n"
+        f'DPkg::Pre-Invoke {{ "{cmd}"; }};\n'
+    )
+
+
+def keep_hooks(prefix: str, data_dir: str, layout: dict[str, Any] | None = None, hook: str = APT_HOOK) -> bool:
+    """At every start of the root service: apt's hook where copies can be kept, none elsewhere."""
+    info = detect_root_layout() if layout is None else layout
+    want = info.get("root_fs") == "btrfs" and bool(info.get("root_subvol")) and os.path.isdir(os.path.dirname(hook))
+    if not want:
+        if os.path.lexists(hook):
+            os.remove(hook)
+            return True
+        return False
+    text = apt_hook_text(prefix, data_dir)
+    if _read_first(hook) == text:
+        return False
+    _write(hook, text)
+    return True
+
+
+def list_boot_environments(
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    data_dir: str = "",
+) -> list[dict[str, Any]]:
+    """The copies, newest first: ZFS snapshots read directly, btrfs copies from root's list."""
+    info = detect_root_layout() if layout is None else layout
+    if info.get("root_fs") == "zfs":
+        dataset = str(info.get("root_source") or "")
+        return _zfs_list(dataset, run_fn or _default_run) if dataset else []
+    if info.get("root_fs") != "btrfs":
+        return []
+    if not data_dir:
+        from backend.config import DATA_DIR as data_dir
+    try:
+        with open(os.path.join(data_dir, STATUS_NAME), encoding="utf-8") as f:
+            rows = (json.load(f) or {}).get("copies") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    out = []
+    for r in rows:
+        if isinstance(r, dict) and str(r.get("name") or "").startswith("@" + BOOT_ENV_PREFIX):
+            made = float(r.get("made_at") or 0)
+            out.append(
+                {
+                    "name": str(r["name"]),
+                    "fs": "btrfs",
+                    "kind": str(r.get("kind") or ""),
+                    "before": str(r.get("before") or ""),
+                    "made_at": made,
+                    "created": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(made)) if made else "",
+                }
+            )
+    return out
+
+
+def started_from(layout: dict[str, Any], mark_path: str = "/" + MARK) -> dict[str, Any] | None:
+    """When the machine runs from a copy: which one (its mark), else None."""
+    if not layout.get("started_from_copy"):
+        return None
+    try:
+        with open(mark_path, encoding="utf-8") as f:
+            mark = json.load(f)
+    except (OSError, ValueError):
+        mark = {}
+    return {
+        "name": layout.get("root_subvol") or "",
+        "before": str(mark.get("before") or ""),
+        "made_at": mark.get("made_at") or 0,
+    }
 
 
 def boot_environment_status(
     *,
     layout: dict[str, Any] | None = None,
-    run_fn: Callable[[list[str]], subprocess.CompletedProcess[str]] | None = None,
+    run_fn: Run | None = None,
     offline_cache_dir: str = OFFLINE_CACHE_DIR,
+    data_dir: str = "",
 ) -> dict[str, Any]:
-    """Return structured OS root resilience and boot environment snapshot status."""
+    """What the dialog shows: the system disk, the copies kept, and whether this start is from one."""
     info = detect_root_layout() if layout is None else layout
-    snaps = list_boot_environments(layout=info, run_fn=run_fn) if info.get("supports_boot_envs") else []
+    snaps = (
+        list_boot_environments(layout=info, run_fn=run_fn, data_dir=data_dir) if info.get("supports_boot_envs") else []
+    )
     return {
         **info,
         "max_boot_envs": MAX_BOOT_ENVS,
         "snapshots": snaps,
+        "started_from": started_from(info),
         "offline_cache_present": os.path.isdir(offline_cache_dir),
     }
+
+
+def main(argv: list[str]) -> int:
+    """apt's hook: `python -m backend.services.boot_environments before-apt` (root, DATA_DIR set)."""
+    if len(argv) >= 2 and argv[1] == "before-apt":
+        from backend.config import DATA_DIR
+
+        try:
+            res = create_pre_upgrade_snapshot("packages", kind="apt", data_dir=DATA_DIR)
+        except (OSError, subprocess.SubprocessError, ValueError) as e:
+            logger.warning("[Boot envs] no copy of the system was kept before the package change: %s", e)
+            return 0
+        print(res.get("name") or res.get("reason") or "")
+        return 0
+    print("usage: python -m backend.services.boot_environments before-apt")
+    return 2
+
+
+if __name__ == "__main__":
+    import sys
+
+    raise SystemExit(main(sys.argv))

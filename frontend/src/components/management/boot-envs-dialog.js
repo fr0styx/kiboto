@@ -1,49 +1,87 @@
 /**
- * OS root resilience & pre-upgrade boot environments dialog (Batch 5.1 UI).
- * Backed by GET /api/system/machine/boot-environments; loaded on demand from This machine.
+ * Copies of the system kept before updates (boot environments), from This machine.
+ * Backed by GET /api/system/machine/boot-environments; loaded on demand.
  */
 import { api } from '../../api.js';
+import { formatDateTime } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 
 const DLG_ID = 'machine-boot-envs-dialog';
 
-/** Formats the OS root resilience and pre-upgrade boot snapshots summary markup. */
-export function renderBootEnvironmentsBox(env) {
-  if (!env || typeof env !== 'object' || !env.root_fs) return '';
-  const badges = [
-    html`<span class="kb-bundle-pill">${t('hbe.root_fs', 'Root: {fs}', { fs: String(env.root_fs).toUpperCase() })}</span>`,
-    env.mirrored
-      ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.mirrored', 'Mirrored RAID1')}</span>`
-      : null,
-    env.encrypted_root
-      ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.encrypted', 'Encrypted root')}</span>`
-      : null,
-    env.offline_cache_present
-      ? html`<span class="kb-bundle-pill">${t('hbe.offline_iso', 'Offline bundle ready')}</span>`
-      : null,
-  ];
-  const snaps = Array.isArray(env.snapshots) ? env.snapshots : [];
-  const snapList = env.supports_boot_envs
-    ? snaps.length
-      ? snaps.map(
-          (s) => html`<div class="cpool-box">
-            <p><code>${s.name}</code>${s.created ? ` · ${s.created}` : ''}</p>
-          </div>`
-        )
-      : html`<p class="cpool-xs-bold-muted">${t('hbe.snaps_none', 'No pre-upgrade boot snapshots yet.')}</p>`
-    : html`<p class="cpool-xs-bold-muted">
-        ${t('hbe.snaps_unsupported', 'Boot snapshots require a ZFS or Btrfs OS root.')}
-      </p>`;
-
-  return html`<div class="cpool-box" id="hbt-boot-envs-box">
-      <div class="kb-bundle-pills">${badges}</div>
-      ${env.root_source ? html`<p class="cpool-xs-bold-muted"><code>${env.root_source}</code></p>` : ''}
-    </div>
-    ${snapList}`;
+function when(seconds, fallback) {
+  const n = Number(seconds) || 0;
+  return n ? formatDateTime(new Date(n * 1000), undefined, fallback || '') : fallback || '';
 }
 
-/** Opens the OS boot environments & root resilience dialog. */
+function copyTitle(s) {
+  if (s.kind === 'kiboto' && s.before) return t('hbe.copy_kiboto', 'Before Kiboto {version}', { version: s.before });
+  if (s.kind === 'apt') return t('hbe.copy_apt', 'Before package updates');
+  return String(s.name || '');
+}
+
+/** The dialog's body: the system disk, whether this start is from a copy, and the copies kept. */
+export function renderBootEnvironmentsBox(env) {
+  if (!env || typeof env !== 'object' || !env.root_fs) return '';
+  const fs = String(env.root_fs);
+  const badges = [
+    html`<span class="kb-bundle-pill">${t('hbe.root_fs', 'System disk: {fs}', { fs })}</span>`,
+    env.mirrored ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.mirrored', 'Mirrored')}</span>` : null,
+    env.encrypted_root
+      ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.encrypted', 'Encrypted system disk')}</span>`
+      : null,
+    env.offline_cache_present
+      ? html`<span class="kb-bundle-pill">${t('hbe.offline_iso', 'Offline bundle on the disk')}</span>`
+      : null,
+  ];
+  const from = env.started_from
+    ? html`<p class="fw-error" role="status" id="hbe-started-from">
+        ${t('hbe.started_from', 'This start is from the copy made {when}. Restart to return to the current system.', {
+          when: when(env.started_from.made_at, env.started_from.name),
+        })}
+      </p>`
+    : '';
+  let note = '';
+  if (env.supports_boot_envs && fs === 'zfs') {
+    note = html`<p class="cpool-xs-bold-muted">
+      ${t('hbe.no_menu_zfs', 'ZFS system disk: the copies are kept as snapshots; the start menu does not list them.')}
+    </p>`;
+  } else if (env.supports_boot_envs && env.menu_entries === false) {
+    note = html`<p class="cpool-xs-bold-muted">
+      ${t(
+        'hbe.no_menu_boot',
+        'The kernels are on a separate /boot partition, so the start menu cannot list these copies.'
+      )}
+    </p>`;
+  }
+  const snaps = Array.isArray(env.snapshots) ? env.snapshots : [];
+  let list;
+  if (!env.supports_boot_envs) {
+    list = html`<p class="cpool-xs-bold-muted">
+      ${t(
+        'hbe.snaps_unsupported',
+        "This system disk is {fs}, which keeps no such copies. Machines newly installed from Kiboto's current install image have a btrfs system disk that does.",
+        { fs }
+      )}
+    </p>`;
+  } else if (!snaps.length) {
+    list = html`<p class="cpool-xs-bold-muted">
+      ${t('hbe.snaps_none', 'No copy yet: the first is kept before the next update.')}
+    </p>`;
+  } else {
+    list = snaps.map(
+      (s) => html`<div class="cpool-box">
+        <p><strong>${copyTitle(s)}</strong> · ${when(s.made_at, s.created)}</p>
+      </div>`
+    );
+  }
+  return html`<div class="cpool-box" id="hbt-boot-envs-box">
+      <div class="kb-bundle-pills">${badges}</div>
+    </div>
+    ${from}${note}${list}`;
+}
+
+/** Opens the dialog of copies kept before updates. */
 export async function openBootEnvironmentsDialog() {
   document.getElementById(DLG_ID)?.remove();
   const dlg = document.createElement('dialog');
@@ -62,15 +100,16 @@ export async function openBootEnvironmentsDialog() {
   };
 
   dlg.innerHTML = html`<h2 id="hbe-dlg-title" class="drive-guide-title">
-      ${t('hbe.heading', 'OS root resilience & boot environments')}
+      ${t('hbe.heading', 'Starting from before an update')}
     </h2>
-    <p class="dr-intro">
+    <p class="dr-intro" id="hbe-intro">
       ${t(
         'hbe.intro',
-        'Inspect root filesystem redundancy, LUKS encryption, offline ISO cache, and pre-upgrade ZFS/Btrfs boot snapshots.'
+        'Before each Kiboto update and before Debian’s packages change, this machine keeps a copy of its system; the newest {n} are kept. If an update leaves it unable to start, choose “Kiboto: start from before an update” in the start menu, then a copy. It runs the system, Kiboto and its settings as they were then; apps keep their current data. The next ordinary start is the current system again.',
+        { n: 5 }
       )}
     </p>
-    <div id="hbe-body"><p class="dr-intro">${t('hbe.loading', 'Reading OS boot environment status…')}</p></div>
+    <div id="hbe-body"><p class="dr-intro">${t('hbe.loading', 'Reading the copies…')}</p></div>
     <div class="drive-guide-actions">
       <button type="button" class="btn-pill-toggle is-small" id="hbe-refresh">${t('hbt.refresh', 'Refresh')}</button>
       <button type="button" class="btn-pill-toggle is-primary" id="hbe-close">${t('dg.close', 'Close')}</button>

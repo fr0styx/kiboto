@@ -58,32 +58,7 @@ def test_zfs_boot_environment_create_list_and_prune():
     assert any("destroy" in c for c in cmds)
 
 
-def test_btrfs_boot_environment_create_list_prune_and_ext4_skip(tmp_path):
-    snap_dir = tmp_path / ".snapshots"
-    snap_dir.mkdir()
-    for i in range(1, 7):
-        (snap_dir / f"kiboto-pre-v2.0.{i}-20261129-00000{i}").mkdir()
-
-    cmds: list[list[str]] = []
-
-    def fake_run(cmd: list[str]):
-        cmds.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-
-    layout = {"root_fs": "btrfs", "root_source": "/dev/nvme0n1p2", "supports_boot_envs": True}
-    res = be.create_pre_upgrade_snapshot(
-        "v2.1.0",
-        layout=layout,
-        run_fn=fake_run,
-        btrfs_snap_dir=str(snap_dir),
-        now=1764374400.0,
-    )
-    assert res["ok"] is True
-    assert res["fs"] == "btrfs"
-    assert len(res["pruned"]) == 1
-    assert any("subvolume" in c and "snapshot" in c for c in cmds)
-    assert any("delete" in c for c in cmds)
-
+def test_ext4_keeps_no_copies():
     ext4_res = be.create_pre_upgrade_snapshot("v2.1.0", layout={"root_fs": "ext4", "supports_boot_envs": False})
     assert ext4_res["ok"] is False and ext4_res["skipped"] is True
 
