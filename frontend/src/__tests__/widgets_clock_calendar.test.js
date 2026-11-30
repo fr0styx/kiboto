@@ -62,7 +62,7 @@ describe('Desktop Widgets - Time Clock & Calendar Modal Interactivity', () => {
       <div id="modal-clock-timezone" class="smart-modal-backdrop" role="dialog" aria-modal="true" style="display: none;">
         <div class="smart-modal-window">
           <div class="smart-modal-header">
-            <span class="smart-modal-title">Timezone & Clock Settings</span>
+            <span class="smart-modal-title">Time zone and clock</span>
             <button class="win-btn close-btn" id="modal-clock-tz-close-btn" title="Close"></button>
           </div>
           <div class="smart-modal-body">
@@ -92,7 +92,7 @@ describe('Desktop Widgets - Time Clock & Calendar Modal Interactivity', () => {
       <div id="modal-calendar-notes" class="smart-modal-backdrop" role="dialog" aria-modal="true" style="display: none;">
         <div class="smart-modal-window">
           <div class="smart-modal-header">
-            <span class="smart-modal-title">Calendar & Day Reminders</span>
+            <span class="smart-modal-title">Calendar and reminders</span>
             <button class="win-btn close-btn" id="modal-cal-notes-close-btn" title="Close"></button>
           </div>
           <div class="smart-modal-body">

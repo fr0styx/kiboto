@@ -56,7 +56,7 @@ describe('Sprint 5: Generic Linux Active Provisioner & Samba Engine (Frontend)',
 
     expect(container.textContent).toContain('Kiboto manages the storage pools');
     expect(container.textContent).toContain('Vault Storage Pool');
-    expect(container.textContent).toContain('BTRFS · RAID1');
+    expect(container.textContent).toContain('Btrfs · raid1');
     expect(container.textContent).toContain('Parity protected');
 
     // Action buttons

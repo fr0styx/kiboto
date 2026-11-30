@@ -61,7 +61,7 @@ export function openVmCreateModal() {
       <div class="smart-modal-header vmc-row">
         <div class="smart-modal-title vmc-row-2">
           <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
-          <span data-i18n="vm.create_btn">${escapeHtml(t('vm.create_btn', 'Create Virtual Machine'))}</span>
+          <span data-i18n="vm.create_btn">${escapeHtml(t('vm.create_btn', 'Create a virtual machine'))}</span>
         </div>
         <div class="os-window-controls vmc-row-3">
           <button class="win-btn min-btn" id="vm-create-modal-min" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
@@ -316,7 +316,7 @@ export function openVmCreateModal() {
 
       <div class="smart-modal-footer vmc-row-box-2">
         <button id="vm-create-cancel" class="btn-pill-toggle">${t('common.cancel', 'Cancel')}</button>
-        <button id="vm-create-submit" class="btn-save-preset" style="padding: 7px 18px; font-weight: 700; background: var(--brand); border-color: rgba(51, 205, 184, 0.4); color: var(--accent-contrast-fg);">${t('vm.create_btn', 'Create Virtual Machine')}</button>
+        <button id="vm-create-submit" class="btn-save-preset" style="padding: 7px 18px; font-weight: 700; background: var(--brand); border-color: rgba(51, 205, 184, 0.4); color: var(--accent-contrast-fg);">${t('vm.create_btn', 'Create a virtual machine')}</button>
       </div>
     </div>
   `;
@@ -331,7 +331,7 @@ export function openVmCreateModal() {
 
   // Register in DockManager for window lifecycle (minimize & restore)
   if (window.DockManager && typeof window.DockManager.register === 'function') {
-    window.DockManager.register('modal-vm-create', modal, '#i-vm', t('vm.create_btn', 'Create Virtual Machine'));
+    window.DockManager.register('modal-vm-create', modal, '#i-vm', t('vm.create_btn', 'Create a virtual machine'));
   }
 
   const closeBtn = modal.querySelector('#vm-modal-close');
@@ -824,7 +824,7 @@ export function openVmCreateModal() {
         showToast(t('toast.failed_to_create_vm', 'Failed to create VM: {error}', { error: err.message }), 'error');
       } finally {
         btnSubmit.disabled = false;
-        btnSubmit.textContent = t('vm.create_btn', 'Create Virtual Machine');
+        btnSubmit.textContent = t('vm.create_btn', 'Create a virtual machine');
       }
     };
   }

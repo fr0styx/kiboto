@@ -210,5 +210,12 @@
  "✕": "x",
  "✖": "x",
  "✗": "x",
- "⚡": "zap"
+ "⚡": "zap",
+ "🏡": "house",
+ "👪": "users",
+ "⏱️": "timer",
+ "⏱": "timer",
+ "⏰": "alarm-clock",
+ "🔎": "search",
+ "🗄️": "server"
 }

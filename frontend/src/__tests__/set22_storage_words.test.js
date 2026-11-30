@@ -95,7 +95,7 @@ describe('Storage says plain words in your language (SET-22 Storage 1)', () => {
     expect(box.querySelector('.bay-health-tag.is-verdict')?.textContent).toBe('Keep an eye on it');
   });
 
-  it('a bay filled in by guess says the position is not confirmed', () => {
+  it('a bay filled in by guess says it was guessed', () => {
     const box = document.createElement('div');
     const disk = { dev: 'sda', model: 'IronWolf', health: 'PASSED', temp: 35 };
     renderChassisTwin(box, [], {
@@ -109,6 +109,6 @@ describe('Storage says plain words in your language (SET-22 Storage 1)', () => {
     });
     const notes = box.querySelectorAll('.bay-guess-note');
     expect(notes.length).toBe(1);
-    expect(notes[0].textContent).toBe('Position not confirmed');
+    expect(notes[0].textContent).toBe('Guessed');
   });
 });

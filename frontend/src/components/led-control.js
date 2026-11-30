@@ -124,8 +124,8 @@ export function initLedControl() {
     if (previewTxt) {
       previewTxt.textContent =
         currentPower === 'off'
-          ? t('led.state_off', 'Off').toUpperCase()
-          : `${t('led.state_on', 'On')} • ${t(`dr.${currentMode}`, currentMode)}`.toUpperCase();
+          ? t('led.state_off', 'Off')
+          : `${t('led.state_on', 'On')} · ${t(`dr.${currentMode}`, currentMode)}`;
     }
     renderLightbar(previewBar, look);
     // the console's bar shows the change at once; the next stats say what the bar really does

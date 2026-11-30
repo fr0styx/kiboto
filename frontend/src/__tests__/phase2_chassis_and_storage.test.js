@@ -305,7 +305,7 @@ describe('Sprint 3: Storage Pools Topology & Network Shares', () => {
     renderStructuredPoolsTopology(container, mockData);
 
     expect(container.textContent).toContain('Main Array');
-    expect(container.textContent).toContain('XFS · PARITY-1');
+    expect(container.textContent).toContain('XFS · parity-1');
     expect(container.textContent).toContain('Parity protected');
     expect(container.textContent).toContain('/dev/sdb');
     expect(container.textContent).toContain('/dev/sda');

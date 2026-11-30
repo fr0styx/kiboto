@@ -27,7 +27,7 @@ describe('the Overview (SET-20, Overview 5)', () => {
   });
 
   it('has a heading, three tiles and no old cards', () => {
-    const hub = html.slice(html.indexOf('id="management-hub-view"'), html.indexOf('<!-- DETAIL CONTAINER'));
+    const hub = html.slice(html.indexOf('id="management-hub-view"'), html.indexOf('id="management-detail-container"'));
     expect(hub).toContain('class="mgmt-hub-heading"');
     expect((hub.match(/mgmt-hub-tile"/g) || []).length).toBe(4);
     // the fourth, Cooling, shows only where Kiboto drives the fans (Hardware 2)

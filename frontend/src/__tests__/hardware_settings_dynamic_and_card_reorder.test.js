@@ -340,7 +340,7 @@ describe('Card Reordering and Dynamic Hardware Settings Suite', () => {
 
       expect(briVal.textContent).toBe('80%');
       expect(powerBtn.textContent).toBe('Turn Off');
-      expect(badge.textContent).toBe('LCD: ACTIVE');
+      expect(badge.textContent).toBe('Screen on');
       expect(postSpy).toHaveBeenCalledWith('/api/screen', expect.objectContaining({ power: true, brightness: 80 }));
 
       getSpy.mockRestore();

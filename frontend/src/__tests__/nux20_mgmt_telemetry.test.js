@@ -43,7 +43,7 @@ describe('Mission Control telemetry words (NUX-20)', () => {
     expect(text('mgmt-unraid-mover')).toBe('Active (0 files left)');
     expect(text('mgmt-generic-cpu')).toBe('Not reported');
     expect(text('mgmt-gpu-line')).toBe('No graphics chip found');
-    expect(text('mgmt-npu-status-badge')).toBe('NPU OFFLINE');
+    expect(text('mgmt-npu-status-badge')).toBe('NPU off');
     expect(text('mgmt-npu-name')).toBe('No NPU Detected');
     expect(text('mgmt-npu-driver')).toBe('Driver: none');
     expect(text('mgmt-npu-node')).toBe('No node');
@@ -89,7 +89,7 @@ describe('Mission Control telemetry words (NUX-20)', () => {
     expect(text('mgmt-unraid-parity')).toBe('Completed / Idle • 2 Errors');
     expect(text('mgmt-generic-cpu')).toBe('Not reported · 8 threads');
     expect(text('mgmt-gpu-line')).toBe('Arc · video in hardware: AV1');
-    expect(text('mgmt-npu-status-badge')).toBe('NPU ACTIVE');
+    expect(text('mgmt-npu-status-badge')).toBe('NPU active');
     expect(text('mgmt-npu-clock')).toBe('1400 MHz');
     expect(text('mgmt-hub-storage-pill')).toBe('2 Drives');
     expect(text('mgmt-hub-vms-pill')).toBe('1 Running');

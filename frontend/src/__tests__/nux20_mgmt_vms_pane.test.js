@@ -48,10 +48,10 @@ describe('Mission Control VM pane (NUX-20)', () => {
       '2 of 8',
       'Running',
       'Stopped',
-      'Hardware Virtualization Extension',
-      'CPU Host Threads',
+      'Hardware virtualisation',
+      'Processor threads',
       '8 Threads',
-      'vhost-net Acceleration',
+      'Faster networking (vhost-net)',
       'Supported',
       'Network bridges',
       'br0',
@@ -137,10 +137,10 @@ describe('Mission Control VM pane (NUX-20)', () => {
     expect(text).toContain('None found');
   });
 
-  it('a failed list says so with Try again, not "No Virtual Machines Found" (VMs report 16)', async () => {
+  it('a failed list says so with Try again, not "No virtual machines yet" (VMs report 16)', async () => {
     document.body.innerHTML = `
       <div id="management-modal-overlay"><div id="management-window"><div id="management-window-header"></div></div></div>
-      <div id="mgmt-vms-summary-strip"></div><div id="mgmt-vms-grid"></div><div id="mgmt-vms-empty" style="display:none">No Virtual Machines Found</div><div id="mgmt-vms-kvm-body"></div>`;
+      <div id="mgmt-vms-summary-strip"></div><div id="mgmt-vms-grid"></div><div id="mgmt-vms-empty" style="display:none">No virtual machines yet</div><div id="mgmt-vms-kvm-body"></div>`;
     const get = vi.spyOn(api, 'get').mockImplementation(async (url) => {
       if (url === '/api/vms') throw new Error('403 Forbidden');
       throw new Error('down');

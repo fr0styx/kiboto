@@ -28,7 +28,7 @@ const ASKED = [
   ['samba', 'Shared folders'],
   ['what happened', 'Activity'],
   ['sign out', 'My account'],
-  ['time zone', 'Time, Language & Region'],
+  ['time zone', 'Time, language and region'],
   ['fan curve', 'Fans'],
   ['dropbox', 'Cloud drives'],
   ['dark mode', 'Switch between dark and light'],

@@ -10,12 +10,10 @@
   flex-direction: column; 
   gap: 8px; 
 }
-.mini-preview-label { 
-  font-size: 9px; 
-  font-weight: 800; 
-  color: var(--muted); 
-  letter-spacing: 1.2px;
-  text-transform: uppercase;
+.mini-preview-label {
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
+  color: var(--muted);
 }
 .mini-lcd-canvas {
   width: 100%; 

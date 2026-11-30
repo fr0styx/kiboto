@@ -19,13 +19,13 @@ describe('LED preview state', () => {
     led.power = 'off';
     document.body.innerHTML = '<span id="preview-state-txt"></span><div id="led-preview-bar"></div>';
     initLedControl();
-    await vi.waitFor(() => expect(txt()).toBe('OFF'));
+    await vi.waitFor(() => expect(txt()).toBe('Off'));
 
     led.power = 'on';
     await setLanguage('de');
     document.body.innerHTML = '<span id="preview-state-txt"></span><div id="led-preview-bar"></div>';
     initLedControl();
-    await vi.waitFor(() => expect(txt()).toBe(`AN • ${t('dr.breathe', 'Breathe').toUpperCase()}`));
+    await vi.waitFor(() => expect(txt()).toBe(`An · ${t('dr.breathe', 'Breathe')}`));
   });
 
   it('works on a page without the preview line', async () => {

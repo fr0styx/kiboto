@@ -44,7 +44,7 @@ describe('Batch 3: Dock Magnification, Spatial Placement & Workspace Insets', ()
         <span id="dock-magnification-val">1.45x</span>
 
         <input type="checkbox" id="dock-autohide-toggle">
-        <button id="dock-reset-btn">↺ Reset Dock Defaults</button>
+        <button id="dock-reset-btn">↺ Reset the dock</button>
       </div>
 
       <div class="desktop-icons-container"></div>

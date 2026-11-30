@@ -41,24 +41,24 @@ describe('settings words', () => {
     });
     vi.spyOn(api, 'post').mockResolvedValue({});
     settings.initSettings();
-    await vi.waitFor(() => expect($('btn-copy-status-text').textContent).toBe('ENABLED'));
+    await vi.waitFor(() => expect($('btn-copy-status-text').textContent).toBe('On'));
     await vi.waitFor(() => expect(api.get).toHaveBeenCalledWith('/api/security/advisor'));
     expect($('sec-advisor-score-badge').textContent).toBe(''); // management/security.js draws the score (SET-14)
     await setLanguage('de');
     const toggle = $('btn-copy-toggle');
     toggle.checked = false;
     toggle.dispatchEvent(new Event('change'));
-    expect($('btn-copy-status-text').textContent).toBe('DEAKTIVIERT');
+    expect($('btn-copy-status-text').textContent).toBe('Aus');
     toggle.checked = true;
     toggle.dispatchEvent(new Event('change'));
-    expect($('btn-copy-status-text').textContent).toBe('AKTIVIERT');
+    expect($('btn-copy-status-text').textContent).toBe('An');
   });
 
   it('a switched-off copy button says so on load', async () => {
     document.body.innerHTML = '<input type="checkbox" id="btn-copy-toggle"><span id="btn-copy-status-text"></span>';
     vi.spyOn(api, 'get').mockImplementation(async (url) => (url === '/api/buttons' ? { enabled: false } : {}));
     settings.initSettings();
-    await vi.waitFor(() => expect($('btn-copy-status-text').textContent).toBe('DISABLED'));
+    await vi.waitFor(() => expect($('btn-copy-status-text').textContent).toBe('Off'));
   });
 
   it('the backup passphrase box always asks for a passphrase', async () => {

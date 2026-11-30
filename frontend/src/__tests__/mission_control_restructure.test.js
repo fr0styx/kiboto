@@ -178,7 +178,7 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
       os: { distro: 'Ubuntu 24.04 LTS' },
       system: { hostname: 'kiboto-homelab', uptime_str: '14 days' },
       cpu: { model: 'AMD Ryzen 7 5700X 8-Core', load_avg: ['0.42', '0.38', '0.29'] },
-      storage: { engine: 'Btrfs Native Subvolumes' },
+      storage: { engine: 'Btrfs subvolumes' },
     };
 
     updateManagementTelemetry(mockStats);
@@ -192,7 +192,7 @@ describe('Mission Control Navigation Restructure & Hardware Agnosticism', () => 
     expect(unraidGrid.style.display).toBe('none');
     expect(genericGrid.style.display).toBe('');
     expect(osEl.textContent).toBe('Ubuntu 24.04 LTS');
-    expect(engineEl.textContent).toBe('Btrfs Native Subvolumes');
+    expect(engineEl.textContent).toBe('Btrfs subvolumes');
   });
 
   it('updates live network interface count on Hub pill and sidebar badge', () => {

@@ -578,7 +578,7 @@ async function loadNetworkTopology() {
               <div class="nw-row-2">
                 <span class="network-bridge-name">${escapeHtml(t('net.bond', 'Bond: {name}', { name: b.name }))}</span>
                 <span class="switch-speed-pill speed-10g" title="${escapeHtml(b.mode_title || b.mode_name || b.mode)}">${escapeHtml(b.mode_title || b.mode_name || b.mode || 'Bonding')}</span>
-                <span class="nw-xs-muted-mono-2">${b.miimon || 100}ms</span>
+                <span class="nw-xs-muted-mono-2">${escapeHtml(t('net.checks_every', 'checks every {ms} ms', { ms: b.miimon || 100 }))}</span>
               </div>
               <div class="network-card-actions">
                 <button class="btn-pill-toggle btn-config-bond is-small" data-bond="${escapeHtml(b.name)}">${t('net.configure_bond', 'Configure')}</button>

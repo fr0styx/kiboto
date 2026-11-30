@@ -11,18 +11,18 @@ describe('time format buttons', () => {
       <button id="btn-tz-fmt-12"></button><button id="btn-tz-fmt-24"></button>`;
   });
 
-  it('paint the chosen one in the contrast colour of the brand, never black', () => {
+  it('mark the chosen one, the stylesheet lifts it', () => {
     const b12 = document.getElementById('btn-tz-fmt-12');
     const b24 = document.getElementById('btn-tz-fmt-24');
     saveWidgetConfig({ clockTimezone: 'auto', clockFormat: '24' });
     resetTimezoneChoice();
     updateTzModalPreview();
-    expect(b24.style.color).toBe('var(--accent-contrast-fg)');
-    expect(b12.style.color).toBe('var(--kb-text-muted)');
+    expect(b24.classList.contains('active')).toBe(true);
+    expect(b12.classList.contains('active')).toBe(false);
     saveWidgetConfig({ clockTimezone: 'auto', clockFormat: '12' });
     resetTimezoneChoice();
     updateTzModalPreview();
-    expect(b12.style.color).toBe('var(--accent-contrast-fg)');
-    expect(b24.style.color).toBe('var(--kb-text-muted)');
+    expect(b12.classList.contains('active')).toBe(true);
+    expect(b24.classList.contains('active')).toBe(false);
   });
 });

@@ -1814,7 +1814,7 @@ export function updateMediaSlots(mediaSlots) {
         slotBadge.style.borderColor = 'rgba(51,205,184,0.35)';
       }
     } else {
-      slotBadge.textContent = t('dash.slots_empty', 'SLOTS EMPTY');
+      slotBadge.textContent = t('dash.slots_empty', 'Slots empty');
       slotBadge.style.background = 'rgba(255,255,255,0.05)';
       slotBadge.style.color = 'var(--muted)';
       slotBadge.style.borderColor = 'rgba(255,255,255,0.1)';

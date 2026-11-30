@@ -549,7 +549,7 @@
 /* parts that follow the Advanced switch (SET-22: the bay set-up, Create pool) */
 .kb-advanced-off [data-advanced-only] { display: none !important; }
 /* a bay filled in by guess (SET-22, Storage decision 4 a) */
-.bay-guess-note { font-size: var(--kb-fs-xs); color: var(--kb-text-warn); font-weight: 600; }
+.bay-guess-note { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); font-weight: 600; font-style: italic; }
 .net-link { color: var(--kb-text-accent); font-weight: 600; }
 /* Network: This NAS at home and one row per port (SET-24 m) */
 .net-home { margin-bottom: 14px; }
@@ -1548,3 +1548,68 @@ dialog.drive-guide::backdrop {
 .hwh-help { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.5; color: var(--kb-text-soft, var(--muted)); }
 /* the safety line under the Fans heading reads as a note, with room around it */
 #mgmt-pane-hardware-fans .hw-safety-line { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--warn); border-radius: 6px; background: var(--kb-shade-25); font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
+
+/* Network: links in the app's accent without an underline until hovered; icons from the sprite; the
+   bridge and bond cards' details in the page's own type, their chips quiet */
+#management-window a.net-link { color: var(--kb-text-accent); font-weight: 600; text-decoration: none; }
+#management-window a.net-link:hover, #management-window a.net-link:focus-visible { text-decoration: underline; }
+.nsv-ic { width: 18px; height: 18px; flex: 0 0 auto; color: var(--muted); }
+.network-bridge-card .network-bridge-ip,
+.network-bridge-card .nw-xs-muted-mono-2 { font-family: inherit; color: var(--muted); }
+.network-bridge-card .switch-speed-pill,
+.network-bridge-card .network-member-pill { font-family: inherit; border-radius: 999px; padding: 1px 10px; }
+.network-bridge-card .switch-speed-pill.speed-10g { background: var(--kb-glaze-8); color: var(--kb-text-strong); border-color: var(--kb-line-8); }
+.network-bridge-card .network-member-pill.active { color: var(--kb-text-strong); border-color: var(--brand); }
+
+/* Settings audit (30 Nov): sentence case and the page's own type everywhere. Badges, pills and labels no
+   longer shout in capitals (table headers keep theirs, by design); values that are words leave the
+   terminal font (addresses, commands, paths and colour codes keep it); the drive map reads at 13px. */
+#management-window :is(.desktop-theme-active-badge, .gpu-codec-label, .mgmt-app-pill, .proto-pill, .sec-advisor-status-badge,
+  .topo-pool-fs, .udi-label, .ups-flow-rate, .suite-badge, .ci-badge, .lcd-status-badge, .preset-state-badge,
+  .desktop-contrast-badge, .nt-badge, .gpu-node-badge) { text-transform: none; letter-spacing: normal; }
+#management-window :is(.gpu-codec-tag, .gpu-driver-badge, .udi-val, .tzl-time, .gt-val, .clock-summary) { font-family: inherit; font-variant-numeric: tabular-nums; }
+#management-window :is(.bay-num, .bay-drive-model, .bay-sub-badge, .bay-drive-dev, .bay-temp-pill, .bay-health-tag, .m2-name, .m2-temp,
+  .m2-model, .lcd-status-badge) { font-size: var(--kb-fs-xs); }
+#management-window :is(.bay-drive-model, .bay-drive-dev, .bay-sub-badge, .m2-name) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+/* Kib page: one pill, one dot and the hardware tiers in the shared colours */
+.kib-pill { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 999px; font-size: var(--kb-fs-xs); font-weight: 600; background: var(--kb-glaze-6); color: var(--kb-text-soft); border: 1px solid var(--kb-line-10); text-decoration: none; }
+.kib-pill:is([data-state="running"], [data-state="done"]) { color: var(--kb-text-ok); }
+.kib-pill[data-state="paused"] { color: var(--kb-text-warn); }
+.kib-pill[data-state="stopped"] { color: var(--kb-text-crit); }
+.kib-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+#mgmt-pane-ai-index .aix-fs13-bold-strong { color: var(--kb-text-soft); }
+#mgmt-pane-ai-index .aix-fs13-bold-strong.is-active { color: var(--kb-text-ok); }
+#mgmt-pane-ai-index :is(.gpu-name, .gpu-node-badge, .gpu-driver-badge) { font-family: inherit; }
+#mgmt-pane-ai-index .aix-row-xs-bold-accent { font-weight: 600; color: var(--kb-text-strong); }
+#mgmt-pane-ai-index .ai-llm-rec-card[data-active="1"] { border-color: var(--kb-text-ok); }
+#mgmt-pane-ai-index .ai-llm-rec-card.ai-llm-hw-warning:not([data-active="1"]) { border-color: var(--kb-line-18); }
+#mgmt-pane-ai-index .ai-model-hw-warning-banner { color: var(--kb-text-warn); }
+#mgmt-pane-ai-index .aik-row-xs > span { background: var(--kb-glaze-6); border-radius: 4px; color: var(--kb-text-soft); }
+#mgmt-pane-ai-index .ai-llm-rec-card[data-active="1"] .aik-row-2 > span { color: var(--kb-text-ok); }
+/* A box that warns or reports a failure keeps the shared surface, with a coloured edge and text */
+#management-window .kb-note--crit { border-color: var(--kb-text-crit); color: var(--kb-text-crit); }
+#management-window .kb-note--warn { border-color: var(--kb-text-warn); color: var(--kb-text-warn); }
+/* Two- and three-way switches (update channel, 12/24 h): the chosen one is lifted, the rest stay quiet */
+#management-window :is(.btn-channel-toggle, .tz-fmt-btn) { background: transparent; color: var(--kb-text-muted); border: 0; border-radius: 6px; }
+#management-window :is(.btn-channel-toggle, .tz-fmt-btn).active { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+/* Security check rows: a neutral surface; what needs a look gets a red edge and words, what passed a green mark */
+#mgmt-pane-security .sec-advisor-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+#mgmt-pane-security .sec-advisor-item .sec-advisor-detail { color: var(--kb-text-muted); }
+#mgmt-pane-security .sec-advisor-item[data-state="look"] { border-color: var(--kb-text-crit); }
+#mgmt-pane-security .sec-advisor-item[data-state="look"] :is(.sec-advisor-item-icon, .sec-advisor-status-badge, .sec-advisor-detail) { color: var(--kb-text-crit); }
+#mgmt-pane-security .sec-advisor-item[data-state="ok"] :is(.sec-advisor-item-icon, .sec-advisor-status-badge) { color: var(--kb-text-ok); }
+#mgmt-pane-security .sec-advisor-item[data-state="tip"] :is(.sec-advisor-item-icon, .sec-advisor-status-badge) { color: var(--kb-text-muted); }
+#mgmt-pane-security #sec-advisor-score-badge[data-tone="ok"] { color: var(--kb-text-ok); }
+#mgmt-pane-security #sec-advisor-score-badge[data-tone="warn"] { color: var(--kb-text-warn); }
+#mgmt-pane-security #sec-advisor-score-badge[data-tone="bad"] { color: var(--kb-text-crit); }
+#management-window :is(#mgmt-pane-security, #mgmt-pane-account, #mgmt-pane-connections) :is(.sec-xs-bold-warn, .sec-xs-bold-ok) { color: var(--kb-text-soft); }
+#management-window .mw-between { justify-content: space-between; gap: 8px; }
+#management-window .ic-14 { width: 14px; height: 14px; }
+#management-window .ic-15 { width: 15px; height: 15px; fill: currentColor; }
+#management-window .ic-16 { width: 16px; height: 16px; fill: currentColor; }
+#management-window .mw-err { padding: 8px 12px; font-size: var(--kb-fs-xs); color: var(--kb-text-crit); }
+#management-window .mw-dlg-520, .mw-dlg-520 { max-width: 520px; width: 92%; }
+#management-window .mw-dlg-480, .mw-dlg-480 { max-width: 480px; width: 92%; }
+/* Bay map: the bay number, the guess note and the temperature stay on one line each and wrap as a group */
+#management-window .bay-header { flex-wrap: wrap; row-gap: 4px; }
+#management-window :is(.bay-num, .bay-guess-note, .bay-temp-pill) { white-space: nowrap; }

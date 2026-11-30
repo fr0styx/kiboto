@@ -1,4 +1,4 @@
-/** #71: the front screen's preset cards and "Save as My Preset" did nothing. */
+/** #71: the front screen's preset cards and "Save as my preset" did nothing. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const post = vi.fn(async () => ({ layout: { version: 7 } }));
@@ -11,7 +11,7 @@ const drawer = () => {
     <div class="grid">${['default', 'thermal', 'storage', 'disks-only']
       .map((k) => `<button class="preset-btn-card" data-preset="${k}"><span class="preset-name">${k}</span></button>`)
       .join('')}</div>
-    <button id="btn-save-custom-preset"><span>Save as My Preset</span></button>`;
+    <button id="btn-save-custom-preset"><span>Save as my preset</span></button>`;
 };
 
 describe('front-screen presets', () => {
@@ -29,7 +29,7 @@ describe('front-screen presets', () => {
     expect(document.getElementById('preset-state-badge')?.textContent).toBe('DISKS ONLY');
   });
 
-  it('"Save as My Preset" keeps the layout as a card that brings it back', async () => {
+  it('"Save as my preset" keeps the layout as a card that brings it back', async () => {
     await mp.applyScreenPreset('thermal');
     post.mockClear();
     /** @type {HTMLElement} */ (document.querySelector('#btn-save-custom-preset span')).click();

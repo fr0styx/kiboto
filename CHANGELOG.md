@@ -76,6 +76,8 @@ Connections: single sign-on, directory sign-in, SNMP and the token form lay thei
 
 Hardware -> Fans: the hardware helper is a card of its own at the end of the tab and says plainly what it does; fan stop while the drives sleep is named so, with left and right fans spinning or stopped.
 
+Settings: every page in the current design. Inline colours, glows, capitals and monospace are gone (Kib's Advanced section most of all), states are drawn by the stylesheet, labels are in plain words in five languages, the bay map is readable, and the LED tab never opens onto an empty page.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

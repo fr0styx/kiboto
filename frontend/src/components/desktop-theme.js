@@ -148,7 +148,7 @@ export function syncDesktopTwinPreview(overrides = {}) {
 
   const badge = document.getElementById('dt-theme-badge');
   if (badge) {
-    badge.textContent = curTheme.toUpperCase();
+    badge.textContent = t('look.theme_' + curTheme, curTheme.charAt(0).toUpperCase() + curTheme.slice(1));
     badge.style.color = `var(--lt-ink-brand, ${activeColor})`;
     badge.style.borderColor = activeColor;
     badge.style.background = rgb ? `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)` : 'rgba(51, 205, 184, 0.15)';
@@ -285,7 +285,7 @@ export function applyLcdTheme(themeName, customAccent = null, textClarity = null
     el.textContent = t('console.fans', 'FANS');
   });
   document.querySelectorAll('.card-net .card-title-txt').forEach((el) => {
-    el.textContent = t('console.net', 'NETWORK I/O');
+    el.textContent = t('console.net', 'Network I/O');
   });
 
   if ($('lbl-module-storage'))
@@ -293,7 +293,7 @@ export function applyLcdTheme(themeName, customAccent = null, textClarity = null
   if ($('lbl-module-cpu')) $('lbl-module-cpu').textContent = t('settings.mod_cpu', 'CPU Gauge');
   if ($('lbl-module-fans')) $('lbl-module-fans').textContent = t('settings.mod_fans', 'Fans & Uptime');
   if ($('lbl-module-disks'))
-    $('lbl-module-disks').textContent = t('settings.mod_disks', 'Drives Tray (OS, Data, Cache)');
+    $('lbl-module-disks').textContent = t('settings.mod_disks', 'Drives tray (system, data, cache)');
   if ($('lbl-module-net')) $('lbl-module-net').textContent = t('settings.mod_net', 'Network Throughput');
 
   const stageGlow = $('virtual-chassis-lightbar');

@@ -15,10 +15,10 @@ describe('appearance badges (NUX-20)', () => {
   it('grades the accent colour against the dark surface', () => {
     state.desktopCustomAccent = '#ffffff';
     syncDesktopThemeUI();
-    expect(byId('desktop-contrast-badge').textContent).toBe('AAA PASS');
+    expect(byId('desktop-contrast-badge').textContent).toBe('Very easy to read (AAA)');
     state.desktopCustomAccent = '#1e293b';
     syncDesktopThemeUI();
-    expect(byId('desktop-contrast-badge').textContent).toMatch(/^LOW \(\d+\.\d:1\)$/);
+    expect(byId('desktop-contrast-badge').textContent).toMatch(/^Hard to read \(\d+\.\d:1\)$/);
     state.desktopCustomAccent = '';
   });
 

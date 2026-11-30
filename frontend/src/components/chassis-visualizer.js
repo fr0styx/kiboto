@@ -97,6 +97,24 @@ export async function triggerLocateDisk(devName, targetElement = null) {
  */
 /** One word for a drive's health (SET-22 Storage 1): Asleep, Healthy, Failing, Needs a look. */
 /** A drive's stored Drive Health verdict as Drive Health words it, with its look; null without one. */
+/** A file system's own spelling: Btrfs, ZFS, ext4, XFS (not all caps, not all lower). */
+function fsName(fs) {
+  const v = String(fs || '').toLowerCase();
+  return (
+    {
+      btrfs: 'Btrfs',
+      zfs: 'ZFS',
+      xfs: 'XFS',
+      ext4: 'ext4',
+      ext3: 'ext3',
+      mdadm: 'mdadm',
+      ntfs: 'NTFS',
+      exfat: 'exFAT',
+      vfat: 'FAT32',
+    }[v] || String(fs || '')
+  );
+}
+
 export function verdictWord(d) {
   if (!d || !d.verdict || !d.verdict_label_key) return null;
   const fallback =
@@ -319,7 +337,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
             <div class="cv-row">
               <span class="bay-num">${t('chassis.bay_n', 'Bay {n}', { n: slotNum })}</span>
               ${customLabel}
-              ${bay.mapped === false ? `<span class="bay-guess-note" title="${escapeHtml(t('chassis.guess_hint', 'Kiboto put this drive here by guess. Check it in "Which drive is in which bay".'))}" data-i18n-title="chassis.guess_hint">${escapeHtml(t('chassis.guess', 'Position not confirmed'))}</span>` : ''}
+              ${bay.mapped === false ? `<span class="bay-guess-note" title="${escapeHtml(t('chassis.guess_hint', 'Kiboto put this drive here by guess. Check it in "Which drive is in which bay".'))}" data-i18n-title="chassis.guess_hint">${escapeHtml(t('chassis.guess', 'Guessed'))}</span>` : ''}
             </div>
             <span class="bay-temp-pill" style="color: ${thermal.color}; border-color: ${thermal.color};">${thermal.text}</span>
           </div>
@@ -718,7 +736,7 @@ export function renderStructuredPoolsTopology(container, data) {
           </div>
         `
             : `
-          <div class="topo-observer-banner" style="background:rgba(99,102,241,0.12); border-color:rgba(99,102,241,0.25);">
+          <div class="topo-observer-banner">
             <span class="observer-icon">⚡</span>
             <span>${escapeHtml(t('storage.mode_kiboto_desc', 'Kiboto manages the storage pools, RAID protection against bit rot, and snapshots on this machine.'))}</span>
           </div>
@@ -801,7 +819,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
         <svg viewBox="0 0 24 24" width="18" height="18" class="pool-icon"><use href="#i-storage"/></svg>
         <div>
           <span class="topo-pool-name">${escapeHtml(poolName(pool.name))}</span>
-          <span class="topo-pool-fs">${escapeHtml(pool.fs_type.toUpperCase())}${pool.fs_profile ? ` · ${escapeHtml(pool.fs_profile.toUpperCase())}` : ''}</span>
+          <span class="topo-pool-fs">${escapeHtml(fsName(pool.fs_type))}${pool.fs_profile ? ` · ${escapeHtml(String(pool.fs_profile).toLowerCase())}` : ''}</span>
         </div>
       </div>
       <div class="topo-pool-badges">
@@ -1548,16 +1566,12 @@ export async function fetchAndRenderNetworkShares(container) {
           '{platform} manages the storage pools, array and parity checks here. Kiboto shows them and never changes them.',
           { platform: platformName(platform) }
         );
-        badge.style.background = 'rgba(59,245,139,0.12)';
-        badge.style.color = '#3bf58b';
       } else {
         badge.textContent = t('storage.mode_kiboto', 'Managed by Kiboto');
         badge.title = t(
           'storage.mode_kiboto_desc',
           'Kiboto manages the storage pools, RAID protection against bit rot, and snapshots on this machine.'
         );
-        badge.style.background = 'rgba(99,102,241,0.15)';
-        badge.style.color = 'var(--lt-t-818cf8ff, #818cf8)';
       }
     }
 

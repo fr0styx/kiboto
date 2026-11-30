@@ -307,9 +307,9 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
       const fType = btn.dataset.hfFilter || 'all';
       btn.classList.toggle('active', fType === 'all' || fType === 'compatible');
       if (fType === 'all') {
-        btn.textContent = t('ait.releases', '2026+ Releases ({count})', { count: allModels.length });
+        btn.textContent = t('ait.releases', 'Released in 2026 or later ({count})', { count: allModels.length });
       } else if (fType === 'compatible') {
-        btn.textContent = `✅ ${t('ait.fits', 'Fits Hardware ({count})', { count: allModels.length })}`;
+        btn.textContent = t('ait.fits', 'Fits this NAS ({count})', { count: allModels.length });
       }
     });
   }
@@ -330,7 +330,7 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
   const filteredModels = allModels;
 
   if (filteredModels.length === 0) {
-    gridEl.innerHTML = `<div style="grid-column:1 / -1; padding:14px; text-align:center; color:var(--muted,#95a8ab); font-size:var(--kb-fs-xs); border:1px dashed var(--kb-line-12); border-radius:8px;">${t('ait.no_models', 'No models match the selected hardware filter.')}</div>`;
+    gridEl.innerHTML = `<div class="kb-muted kb-box" style="grid-column: 1 / -1; padding: 14px; text-align: center; font-size: var(--kb-fs-xs);">${t('ait.no_models', 'No models match this filter.')}</div>`;
     return;
   }
 
@@ -343,65 +343,38 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
         Boolean(m.hardware_warning) ||
         m.fit_status === 'insufficient_ram' ||
         m.fit_status === 'insufficient_vram';
-      const isCritical = m.warning_severity === 'critical' || m.fit_status === 'insufficient_ram';
       const hfRepo = m.hf_repo || m.id || '';
       const hfUrl =
         m.hf_url || (hfRepo.includes('/') ? `https://huggingface.co/${hfRepo}` : 'https://huggingface.co/models');
       const isLiveHfResult = m.source === 'huggingface_hub' && !m.pulled_from_hf;
       const releaseDateText = m.release_date_str || m.release_date || 'Recent';
 
-      const borderCol = isAct
-        ? 'rgba(52,211,153,0.65)'
-        : hasWarn
-          ? isCritical
-            ? 'rgba(239,68,68,0.62)'
-            : 'rgba(245,158,11,0.62)'
-          : isRec
-            ? 'rgba(79,216,196,0.45)'
-            : 'rgba(255,255,255,0.09)';
-      const bgCol = isAct
-        ? 'rgba(16,185,129,0.09)'
-        : hasWarn
-          ? isCritical
-            ? 'rgba(239,68,68,0.07)'
-            : 'rgba(245,158,11,0.07)'
-          : isRec
-            ? 'rgba(51,205,184,0.07)'
-            : 'rgba(255,255,255,0.025)';
-      const badgeBg = hasWarn
-        ? isCritical
-          ? 'rgba(239,68,68,0.22)'
-          : 'rgba(245,158,11,0.22)'
-        : isRec
-          ? 'rgba(79,216,196,0.18)'
-          : 'rgba(16,185,129,0.15)';
-      const badgeColor = hasWarn ? (isCritical ? '#fca5a5' : '#fcd34d') : isRec ? '#4fd8c4' : '#6ee7b7';
       const words = modelWords(m);
 
       return `
-      <div class="ai-llm-rec-card ${hasWarn ? 'ai-llm-hw-warning' : 'ai-llm-hw-ok'}" data-model-id="${escapeHtml(m.id)}" data-hf-repo="${escapeHtml(hfRepo)}" data-recommended="${isRec ? '1' : '0'}" data-active="${isAct ? '1' : '0'}" data-fits-hardware="${hasWarn ? '0' : '1'}" data-hardware-warning="${hasWarn ? '1' : '0'}" style="background:${bgCol}; border:1px solid ${borderCol}; border-radius:9px; padding:10px 12px; display:flex; flex-direction:column; gap:6px;">
+      <div class="ai-llm-rec-card ${hasWarn ? 'ai-llm-hw-warning' : 'ai-llm-hw-ok'} kb-box" data-model-id="${escapeHtml(m.id)}" data-hf-repo="${escapeHtml(hfRepo)}" data-recommended="${isRec ? '1' : '0'}" data-active="${isAct ? '1' : '0'}" data-fits-hardware="${hasWarn ? '0' : '1'}" data-hardware-warning="${hasWarn ? '1' : '0'}" style="padding: 10px 12px; display: flex; flex-direction: column; gap: 6px;">
         <div class="aik-col">
           <div class="aik-xs-bold-strong" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
           <div class="aik-row">
-            <div style="font-size:var(--kb-fs-xs); color:var(--muted,#95a8ab); display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+            <div class="kb-muted" style="font-size: var(--kb-fs-xs); display: flex; align-items: center; gap: 5px; flex-wrap: wrap;">
               <span>${escapeHtml(m.family || m.category || 'Hugging Face')} • ${escapeHtml(m.params || '')} • ${escapeHtml(m.quantization || '')}</span>
-              ${hfRepo ? `<a href="${escapeHtml(hfUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--lt-t-fde047ff, #fde047); text-decoration:none; font-family:monospace; font-size:var(--kb-fs-xs);" title="View on https://huggingface.co">🤗 ${escapeHtml(hfRepo)} ↗</a>` : ''}
+              ${hfRepo ? `<a href="${escapeHtml(hfUrl)}" target="_blank" rel="noopener noreferrer" title="View on https://huggingface.co" style="text-decoration: none; font-size: var(--kb-fs-xs);">🤗 ${escapeHtml(hfRepo)} ↗</a>` : ''}
             </div>
-            <span class="ai-model-fit-badge" style="font-size:var(--kb-fs-xs); font-weight:700; padding:2px 8px; border-radius:999px; background:${badgeBg}; color:${badgeColor}; white-space:nowrap; display:inline-flex; align-items:center; gap:3px;">
+            <span class="ai-model-fit-badge kib-pill" style="white-space: nowrap;">
               ${escapeHtml(fitBadge(m, hasWarn, isRec))}
             </span>
           </div>
         </div>
         <div class="aik-row-xs">
-          ${m.target_device ? `<span style="padding:1px 6px; border-radius:4px; background:var(--kb-shade-30); color:${hasWarn ? '#fca5a5' : '#6ee7b7'};">⚡ ${escapeHtml(words.device)}</span>` : ''}
-          <span style="padding:1px 6px; border-radius:4px; background:var(--kb-shade-30); color:${hasWarn ? '#fdba74' : '#c8f3ec'};">${ico('💾')} ${t('ait.model_gb', '~{gb} GB Model', { gb: m.vram_or_ram_gb ?? m.est_ram_gb ?? 2.0 })}${m.min_ram_gb ? t('ait.host_gb', ' ({gb}GB+ Host)', { gb: m.min_ram_gb }) : ''}</span>
-          <span style="padding:1px 6px; border-radius:4px; background:var(--kb-shade-30); color:var(--lt-t-f5f9f9ff, #f5f9f9);" title="${escapeHtml(t('ait.release_date', 'Hugging Face Release Date: {date}', { date: releaseDateText }))}">📅 ${escapeHtml(releaseDateText)}</span>
-          ${m.estimated_speed ? `<span style="padding:1px 6px; border-radius:4px; background:var(--kb-shade-30); color:var(--lt-t-fde68aff, #fde68a);">🚀 ${escapeHtml(m.estimated_speed)}</span>` : ''}
+          ${m.target_device ? `<span style="padding: 1px 6px;">⚡ ${escapeHtml(words.device)}</span>` : ''}
+          <span style="padding: 1px 6px;">${ico('💾')} ${t('ait.model_gb', 'About {gb} GB', { gb: m.vram_or_ram_gb ?? m.est_ram_gb ?? 2.0 })}${m.min_ram_gb ? t('ait.host_gb', ', needs {gb} GB of memory', { gb: m.min_ram_gb }) : ''}</span>
+          <span title="${escapeHtml(t('ait.release_date', 'Released on Hugging Face: {date}', { date: releaseDateText }))}" style="padding: 1px 6px;">📅 ${escapeHtml(releaseDateText)}</span>
+          ${m.estimated_speed ? `<span style="padding: 1px 6px;">🚀 ${escapeHtml(m.estimated_speed)}</span>` : ''}
         </div>
         ${
           hasWarn
             ? `
-          <div class="ai-model-hw-warning-banner" style="padding:6px 8px; border-radius:6px; background:${isCritical ? 'rgba(239,68,68,0.16)' : 'rgba(245,158,11,0.15)'}; border:1px solid ${isCritical ? 'rgba(248,113,113,0.45)' : 'rgba(251,191,36,0.45)'}; color:${isCritical ? '#fecaca' : '#fef08a'}; font-size:var(--kb-fs-xs); line-height:1.35; display:flex; align-items:flex-start; gap:6px;">
+          <div class="ai-model-hw-warning-banner kb-box" style="padding: 6px 8px; font-size: var(--kb-fs-xs); line-height: 1.35; display: flex; align-items: flex-start; gap: 6px;">
             <span class="aik-xs">⚠️</span>
             <span>${escapeHtml(words.warning)}</span>
           </div>
@@ -413,16 +386,16 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
         `
         }
         <div class="aik-row-box">
-          <span class="ai-model-licence" style="font-size:var(--kb-fs-xs); color:${m.license_kind === 'non_commercial' ? '#fcd34d' : 'var(--kb-text-muted)'};" title="${escapeHtml(m.license_note || m.license || '')}">📜 ${escapeHtml(m.license || t('ai.licence_unknown', 'Licence not listed'))}${m.license_note ? ` • ${escapeHtml(t('ai.licence_non_commercial', 'Not for commercial use'))}` : ''}</span>
+          <span class="ai-model-licence kb-muted" title="${escapeHtml(m.license_note || m.license || '')}" style="font-size: var(--kb-fs-xs);">📜 ${escapeHtml(m.license || t('ai.licence_unknown', 'Licence not listed'))}${m.license_note ? ` • ${escapeHtml(t('ai.licence_non_commercial', 'Not for commercial use'))}` : ''}</span>
           <div class="aik-row-2">
             ${
               isAct
-                ? `<span style="font-size:var(--kb-fs-xs); font-weight:800; color:${hasWarn ? '#fbbf24' : '#34d399'}; padding:2px 8px; border-radius:6px; background:${hasWarn ? 'rgba(245,158,11,0.18)' : 'rgba(16,185,129,0.18)'}; border:1px solid ${hasWarn ? 'rgba(245,158,11,0.45)' : 'rgba(16,185,129,0.4)'};">${activeWord(hasWarn)}</span>`
+                ? `<span style="font-size: var(--kb-fs-xs); font-weight: 800; padding: 2px 8px;">${activeWord(hasWarn)}</span>`
                 : m.installed === false && m.ollama_tag
-                  ? `<button type="button" class="btn-pill-toggle btn-ai-install-model is-small" data-model-id="${escapeHtml(m.id)}" data-model-tag="${escapeHtml(m.ollama_tag)}" title="${escapeHtml(t('ai.install_model_title', 'Download this model into Ollama'))}" data-i18n-title="ai.install_model_title" style="background: var(--lt-b-facc152e, rgba(250,204,21,0.18)); border: 1px solid var(--lt-r-facc157a, rgba(250,204,21,0.48)); color: var(--lt-t-fde047ff, #fde047);">⬇️ ${escapeHtml(t('ai.install_model', 'Install'))}</button>`
+                  ? `<button type="button" class="btn-pill-toggle btn-ai-install-model is-small" data-model-id="${escapeHtml(m.id)}" data-model-tag="${escapeHtml(m.ollama_tag)}" title="${escapeHtml(t('ai.install_model_title', 'Download this model into Ollama'))}" data-i18n-title="ai.install_model_title">⬇️ ${escapeHtml(t('ai.install_model', 'Install'))}</button>`
                   : isLiveHfResult
-                    ? `<button type="button" class="btn-pill-toggle btn-ai-pull-hf-card" data-hf-repo="${escapeHtml(hfRepo)}" style="font-size:var(--kb-fs-xs); font-weight:700; padding:2px 9px; background:${hasWarn ? 'rgba(245,158,11,0.18)' : 'rgba(250,204,21,0.18)'}; border:1px solid ${hasWarn ? 'rgba(245,158,11,0.5)' : 'rgba(250,204,21,0.48)'}; color:${hasWarn ? '#fbbf24' : '#fde047'}; cursor:pointer;">${hasWarn ? '⚠️ Pull Anyway (Unfit)' : '⬇️ Pull from HF'}</button>`
-                    : `<button type="button" class="btn-pill-toggle btn-ai-activate-model" data-model-id="${escapeHtml(m.id)}" style="font-size:var(--kb-fs-xs); font-weight:700; padding:2px 9px; background:${hasWarn ? 'rgba(245,158,11,0.16)' : 'rgba(51,205,184,0.18)'}; border:1px solid ${hasWarn ? 'rgba(245,158,11,0.45)' : 'rgba(51,205,184,0.45)'}; color:${hasWarn ? '#fbbf24' : '#4fd8c4'}; cursor:pointer;">${hasWarn ? '⚠️ Activate Anyway' : '⚡ Activate'}</button>`
+                    ? `<button type="button" class="btn-pill-toggle btn-ai-pull-hf-card" data-hf-repo="${escapeHtml(hfRepo)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 9px; cursor: pointer;">${hasWarn ? `${ico('⚠️')} ${t('ait.pull_anyway', 'Download anyway')}` : `${ico('⬇️')} ${t('ait.pull', 'Download')}`}</button>`
+                    : `<button type="button" class="btn-pill-toggle btn-ai-activate-model" data-model-id="${escapeHtml(m.id)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 9px; cursor: pointer;">${hasWarn ? t('ait.use_anyway', 'Use anyway') : t('ai.activate', 'Use this model')}</button>`
             }
             <button type="button" class="btn-pill-toggle btn-ai-remove-model is-danger is-small" data-model-id="${escapeHtml(m.id)}" data-model-name="${escapeHtml(m.name)}" title="${t('ui.remove_model_from_catalog_and', 'Remove model from catalog and disk')}" data-i18n-title="ui.remove_model_from_catalog_and" aria-label="${escapeHtml(t('aic.remove_model', 'Remove model {name}', { name: m.name }))}">🗑️</button>
           </div>
@@ -487,7 +460,7 @@ export async function installAiModel(tag, btn = null, modelId = null, { pollMs =
       if (btn) {
         btn.disabled = false;
         btn.classList.remove('btn-ai-install-model');
-        btn.textContent = `⚡ ${t('ai.activate', 'Activate')}`;
+        btn.textContent = t('ai.activate', 'Use this model');
         btn.onclick = () => selectAiRecommendedModel(modelId || tag);
       }
     } else {
@@ -716,13 +689,13 @@ export function renderAiLearningResultsData(data = {}) {
   if (listEl) {
     const failedFiles = Array.isArray(data.failed_files) ? data.failed_files : [];
     if (failedFiles.length === 0) {
-      listEl.innerHTML = `<div style="padding:8px 10px; border-radius:6px; background:rgba(34,197,94,0.08); color:var(--lt-t-86efacff, #86efac);">✓ ${t('ait.all_learned', 'All learned files succeeded with 0 errors.')}</div>`;
+      listEl.innerHTML = `<div class="kb-box" style="padding: 8px 10px;">✓ ${t('ait.all_learned', 'All learned files succeeded with 0 errors.')}</div>`;
     } else {
       listEl.innerHTML = failedFiles
         .map(
           (f) => `
         <div class="aik-row-box-2">
-          <span style="font-family:monospace; color:var(--lt-t-fca5a5ff, #fca5a5);">${escapeHtml(f.path || f.name || f.file_path || f.file_name || '')}</span>
+          <span>${escapeHtml(f.path || f.name || f.file_path || f.file_name || '')}</span>
           <span class="aik-xs-muted">${escapeHtml(learnReason(f.reason || f.error))}</span>
         </div>
       `
@@ -777,38 +750,28 @@ export function updateAiSyncProgressUi(syncProg = {}, standbyGuard = {}, kibStat
   const stateBadge = document.getElementById('ai-sync-state-badge');
   const stateDot = document.getElementById('ai-sync-state-dot');
   const stateText = document.getElementById('ai-sync-state-text');
+  // One state for the badge and the banner pill; their colours come from .kib-pill[data-state].
+  const syncState = isDisabled
+    ? 'off'
+    : isPaused
+      ? 'paused'
+      : isRunning
+        ? 'running'
+        : isStopped
+          ? 'stopped'
+          : isComplete
+            ? 'done'
+            : 'idle';
   if (stateDot && stateText && stateBadge) {
-    if (isDisabled) {
-      stateDot.style.background = '#6c8084';
-      stateText.textContent = t('ai.sync_state_disabled', 'Status: Disabled');
-      stateBadge.style.borderColor = 'rgba(108,128,132,0.4)';
-      stateBadge.style.color = '#95a8ab';
-    } else if (isPaused) {
-      stateDot.style.background = '#fbbf24';
-      stateText.textContent = t('ai.sync_state_paused', 'Sync: Paused');
-      stateBadge.style.borderColor = 'rgba(245,158,11,0.45)';
-      stateBadge.style.color = '#fde68a';
-    } else if (isRunning) {
-      stateDot.style.background = '#34d399';
-      stateText.textContent = t('ai.sync_state_running', 'Sync: Learning');
-      stateBadge.style.borderColor = 'rgba(52,211,153,0.45)';
-      stateBadge.style.color = '#6ee7b7';
-    } else if (isStopped) {
-      stateDot.style.background = '#f87171';
-      stateText.textContent = t('ai.sync_state_stopped', 'Sync: Stopped');
-      stateBadge.style.borderColor = 'rgba(248,113,113,0.45)';
-      stateBadge.style.color = '#fca5a5';
-    } else if (isComplete) {
-      stateDot.style.background = '#10b981';
-      stateText.textContent = t('ai.sync_state_complete', 'Sync: Complete (Up to Date)');
-      stateBadge.style.borderColor = 'rgba(16,185,129,0.45)';
-      stateBadge.style.color = '#6ee7b7';
-    } else {
-      stateDot.style.background = '#95a8ab';
-      stateText.textContent = t('ai.sync_state_idle', 'Sync: Idle');
-      stateBadge.style.borderColor = 'rgba(149,168,171,0.28)';
-      stateBadge.style.color = '#c9d6d7';
-    }
+    stateBadge.dataset.state = syncState;
+    stateText.textContent = {
+      off: t('ai.sync_state_disabled', 'Off'),
+      paused: t('ai.sync_state_paused', 'Paused'),
+      running: t('ai.sync_state_running', 'Reading files'),
+      stopped: t('ai.sync_state_stopped', 'Stopped'),
+      done: t('ai.sync_state_complete', 'Up to date'),
+      idle: t('ai.sync_state_idle', 'Idle'),
+    }[syncState];
   }
 
   // Ribbon transport buttons
@@ -839,38 +802,15 @@ export function updateAiSyncProgressUi(syncProg = {}, standbyGuard = {}, kibStat
   // Progress banner
   const statePill = document.getElementById('ai-index-sync-state-pill');
   if (statePill) {
-    const pillLabel = isDisabled
-      ? 'DISABLED'
-      : isPaused
-        ? 'PAUSED'
-        : isRunning
-          ? 'LEARNING'
-          : isStopped
-            ? 'STOPPED'
-            : isComplete
-              ? 'COMPLETE'
-              : kibStatus
-                ? String(kibStatus).toUpperCase()
-                : 'IDLE';
-    statePill.textContent = pillLabel;
-    statePill.style.background = isPaused
-      ? 'rgba(245,158,11,0.22)'
-      : isRunning
-        ? 'rgba(51,205,184,0.22)'
-        : isStopped
-          ? 'rgba(239,68,68,0.22)'
-          : isComplete
-            ? 'rgba(16,185,129,0.22)'
-            : 'rgba(149,168,171,0.18)';
-    statePill.style.color = isPaused
-      ? '#fbbf24'
-      : isRunning
-        ? '#34d399'
-        : isStopped
-          ? '#f87171'
-          : isComplete
-            ? '#34d399'
-            : '#e6efef';
+    statePill.dataset.state = syncState;
+    statePill.textContent = {
+      off: t('ai.pill_off', 'Off'),
+      paused: t('ai.pill_paused', 'Paused'),
+      running: t('ai.pill_learning', 'Learning'),
+      stopped: t('ai.pill_stopped', 'Stopped'),
+      done: t('ai.pill_done', 'Up to date'),
+      idle: t('ai.pill_idle', 'Idle'),
+    }[syncState];
   }
 
   const curPathEl = document.getElementById('ai-index-current-path');
@@ -998,15 +938,15 @@ export function renderAiWatchedFoldersAndShares(watchedPaths = null, availableFo
         const inStandby = Boolean(info?.in_standby);
         const dev = info?.backing_dev || '';
         return `
-        <div class="ai-watched-folder-chip" data-folder-path="${escapeHtml(fp)}" style="display:inline-flex; align-items:center; gap:7px; padding:4px 9px; border-radius:8px; background:rgba(51,205,184,0.14); border:1px solid rgba(51,205,184,0.38); font-size:var(--kb-fs-xs); color:var(--lt-t-f5f9f9ff, #f5f9f9);">
+        <div class="ai-watched-folder-chip kb-box" data-folder-path="${escapeHtml(fp)}" style="display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; font-size: var(--kb-fs-xs);">
           <span aria-hidden="true">☑</span>
           <span class="aik-bold-mono">${escapeHtml(fp)}</span>
-          <span style="font-size:var(--kb-fs-xs); padding:1px 6px; border-radius:999px; background:${inStandby ? 'rgba(245,158,11,0.18)' : 'rgba(51,205,184,0.18)'}; color:${inStandby ? '#fbbf24' : '#34d399'};">
+          <span class="kib-pill">
             ${inStandby ? `💤 Standby${dev ? ` (${escapeHtml(dev)})` : ''}` : `🟢 Running${dev ? ` (${escapeHtml(dev)})` : ''}`}
           </span>
           <button type="button" class="btn-ai-sync-single-folder aik-xs-accent-box" data-folder-path="${escapeHtml(fp)}" title="${t('ui.sync_this_folder_now_standby', 'Sync this folder now (Standby Safe)')}" data-i18n-title="ui.sync_this_folder_now_standby">🔄</button>
           <button type="button" class="btn-ai-remove-watched-folder aik-xs-bold-crit-box" data-folder-path="${escapeHtml(fp)}" title="${t('ui.uncheck_folder_from_rag_watched', 'Stop AI search reading this folder')}" data-i18n-title="ui.uncheck_folder_from_rag_watched">✕</button>
-          <button type="button" class="btn-ai-forget-folder" data-folder-path="${escapeHtml(fp)}" title="${escapeHtml(t('ai.forget_folder_title', 'Forget: delete everything the AI learned from this folder'))}" data-i18n-title="ai.forget_folder_title" aria-label="${escapeHtml(t('ai.forget_folder_title', 'Forget: delete everything the AI learned from this folder'))}" data-i18n-aria-label="ai.forget_folder_title" style="background:transparent; border:none; color:var(--lt-t-fca5a5ff, #fca5a5); cursor:pointer; font-size:var(--kb-fs-xs); padding:0 2px;">🗑</button>
+          <button type="button" class="btn-ai-forget-folder" data-folder-path="${escapeHtml(fp)}" title="${escapeHtml(t('ai.forget_folder_title', 'Forget: delete everything the AI learned from this folder'))}" data-i18n-title="ai.forget_folder_title" aria-label="${escapeHtml(t('ai.forget_folder_title', 'Forget: delete everything the AI learned from this folder'))}" data-i18n-aria-label="ai.forget_folder_title" style="cursor: pointer; font-size: var(--kb-fs-xs); padding: 0 2px;">🗑</button>
         </div>
       `;
       })
@@ -1056,17 +996,17 @@ export function renderAiWatchedFoldersAndShares(watchedPaths = null, availableFo
           const inStandby = Boolean(f.in_standby);
           const dev = f.backing_dev || '';
           return `
-          <div role="option" aria-selected="${isWatched ? 'true' : 'false'}" class="btn-pill-toggle ai-discovered-share-pill ai-watched-dropdown-item ${isWatched ? 'active' : ''}" data-folder-path="${escapeHtml(f.path)}" data-watched="${isWatched ? '1' : '0'}" style="display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; box-sizing:border-box; font-size:var(--kb-fs-xs); padding:7px 10px; border-radius:8px; background:${isWatched ? 'rgba(51,205,184,0.16)' : 'rgba(255,255,255,0.03)'}; border:1px solid ${isWatched ? 'rgba(51,205,184,0.48)' : 'rgba(255,255,255,0.08)'}; color:${isWatched ? '#fff' : '#c9d6d7'}; cursor:pointer; text-align:left;" title="${inStandby ? `Backing disk (${dev}) is in STANDBY — will only sync when disk is running` : `Backing disk (${dev || 'NVMe/Pool'}) is RUNNING — click to check/uncheck for RAG`}">
+          <div role="option" aria-selected="${isWatched ? 'true' : 'false'}" class="btn-pill-toggle ai-discovered-share-pill ai-watched-dropdown-item ${isWatched ? 'active' : ''} kb-box" data-folder-path="${escapeHtml(f.path)}" data-watched="${isWatched ? '1' : '0'}" title="${inStandby ? `Backing disk (${dev}) is in STANDBY — will only sync when disk is running` : `Backing disk (${dev || 'NVMe/Pool'}) is RUNNING — click to check/uncheck for RAG`}" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; box-sizing: border-box; font-size: var(--kb-fs-xs); padding: 7px 10px; cursor: pointer; text-align: left;">
             <div class="aik-row-3">
-              <span class="ai-folder-checkbox-icon" style="display:inline-flex; align-items:center; justify-content:center; width:16px; height:16px; border-radius:4px; background:${isWatched ? '#10b981' : 'rgba(255,255,255,0.08)'}; border:1px solid ${isWatched ? '#34d399' : 'rgba(255,255,255,0.28)'}; color:#042f2e; font-size:var(--kb-fs-xs); font-weight:900; flex-shrink:0;">${isWatched ? '✓' : ''}</span>
+              <span class="ai-folder-checkbox-icon" style="display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; font-size: var(--kb-fs-xs); font-weight: 900; flex-shrink: 0;">${isWatched ? '✓' : ''}</span>
               <span aria-hidden="true">📁</span>
               <span class="aik-bold-mono-2">${escapeHtml(f.path)}</span>
             </div>
             <div class="aik-row-4">
-              <span style="font-size:var(--kb-fs-xs); padding:1px 7px; border-radius:999px; background:${inStandby ? 'rgba(245,158,11,0.16)' : 'rgba(51,205,184,0.16)'}; color:${inStandby ? '#fbbf24' : '#34d399'};">
+              <span class="kib-pill">
                 ${inStandby ? `💤 ${escapeHtml(dev || 'Standby')}` : `🟢 ${escapeHtml(dev || 'Running')}`}
               </span>
-              <span style="font-size:var(--kb-fs-xs); font-weight:700; padding:1px 6px; border-radius:6px; background:${isWatched ? 'rgba(16,185,129,0.22)' : 'rgba(255,255,255,0.06)'}; color:${isWatched ? '#6ee7b7' : '#95a8ab'};">
+              <span class="kb-muted" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 1px 6px;">
                 ${isWatched ? 'RAG Checked' : 'Click to Add'}
               </span>
             </div>
@@ -2398,35 +2338,29 @@ export async function fetchAndRenderAiStatus() {
     t1List.forEach((t1) => {
       t1.textContent =
         tierNum === 1
-          ? `✓ ${t('ait.active_hw', 'ACTIVE: {hw}', { hw: hwName })}`
-          : t(
-              'ait.t1_standby',
-              'Standby / Not Detected — Automatically promoted when /dev/accel/accel0, /dev/rknpu, or /dev/hailo0 is present.'
-            );
-      t1.style.color = tierNum === 1 ? '#3bf58b' : 'var(--muted)';
+          ? `✓ ${t('ait.active_hw', 'In use: {hw}', { hw: hwName })}`
+          : t('ait.t1_standby', 'Not found. Kib uses an NPU as soon as one is there.');
+      t1.classList.toggle('is-active', tierNum === 1);
     });
 
     const secGpuLabel = hw.secondary_gpu || (hw.has_igpu ? 'Intel Arc / QuickSync iGPU (/dev/dri/renderD128)' : '');
     t2List.forEach((t2) => {
       t2.textContent =
         tierNum === 2
-          ? `✓ ${t('ait.active_hw', 'ACTIVE: {hw}', { hw: hwName })}`
+          ? `✓ ${t('ait.active_hw', 'In use: {hw}', { hw: hwName })}`
           : tierNum === 1
-            ? `✓ ${t('ait.secondary', 'Ready as Secondary Fallback')}${secGpuLabel ? `: ${secGpuLabel}` : t('ait.secondary_npu', ' (Tier 1 NPU currently active)')}`
-            : t(
-                'ait.t2_standby',
-                'Standby / Not Detected — Automatically promoted when /dev/nvidia0 or /dev/dri/renderD128 is present.'
-              );
-      t2.style.color = tierNum === 2 || (tierNum === 1 && secGpuLabel) ? '#4fd8c4' : 'var(--muted)';
+            ? `✓ ${t('ait.secondary', 'Ready if needed')}${secGpuLabel ? `: ${secGpuLabel}` : t('ait.secondary_npu', ' (the NPU is in use)')}`
+            : t('ait.t2_standby', 'Not found. Kib uses a graphics chip as soon as one is there.');
+      t2.classList.toggle('is-active', tierNum === 2 || (tierNum === 1 && !!secGpuLabel));
     });
 
     t3List.forEach((t3) => {
       const dimFallback = stats.actual_embedding_dim || stats.embedding_dim || 768;
       t3.textContent =
         tierNum === 3
-          ? `✓ ${t('ait.active_hw', 'ACTIVE: {hw}', { hw: hwName })} (${hw.execution_provider || 'CPUExecutionProvider'})`
-          : `✓ ${t('ait.universal', 'Ready as Universal Fallback ({dim}-d EmbeddingGemma 2 MRL Engine)', { dim: dimFallback })}`;
-      t3.style.color = tierNum === 3 ? '#c4b5fd' : 'var(--ok2, #33cdb8)';
+          ? `✓ ${t('ait.active_hw', 'In use: {hw}', { hw: hwName })}`
+          : `✓ ${t('ait.universal', 'Always there if nothing faster is ({dim} dimensions)', { dim: dimFallback })}`;
+      t3.classList.toggle('is-active', tierNum === 3);
     });
 
     const dbSummary = document.getElementById('ai-index-db-summary');
@@ -3243,7 +3177,7 @@ export async function runAiPathIndex(targetPath = null, respectStandby = true) {
   } finally {
     runBtns.forEach((b) => {
       b.disabled = false;
-      b.innerHTML = `<span aria-hidden="true">🚀</span> <span data-i18n="ai.run_index_btn">${escapeHtml(t('ai.run_index_btn', 'Index Path Now'))}</span>`;
+      b.innerHTML = `<span aria-hidden="true">🚀</span> <span data-i18n="ai.run_index_btn">Read this folder now</span>`;
     });
   }
 }
@@ -4813,8 +4747,6 @@ export function updateAiReindexProgress(data) {
     if (univStrip) univStrip.style.display = 'none';
     if (sidebarBadge && sidebarBadge.dataset.reindexing) {
       sidebarBadge.textContent = 'NPU/GPU';
-      sidebarBadge.style.background = 'rgba(51,205,184,0.18)';
-      sidebarBadge.style.color = 'var(--accent-cyan,#33cdb8)';
       delete sidebarBadge.dataset.reindexing;
     }
     return;
@@ -4844,8 +4776,6 @@ export function updateAiReindexProgress(data) {
   if (sidebarBadge) {
     sidebarBadge.dataset.reindexing = '1';
     sidebarBadge.textContent = t('aiq.reindex_badge', '{pct}% Re-index', { pct });
-    sidebarBadge.style.background = 'rgba(234, 179, 8, 0.2)';
-    sidebarBadge.style.color = '#fbbf24';
   }
 
   if (topText) {

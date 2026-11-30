@@ -121,7 +121,7 @@ describe('Hardware 3: facts on their own pages', () => {
       },
     });
     expect(document.getElementById('mgmt-npu-container').style.display).toBe('block');
-    expect(text('mgmt-npu-status-badge')).toBe('NPU ACTIVE');
+    expect(text('mgmt-npu-status-badge')).toBe('NPU active');
     expect(text('mgmt-npu-driver')).toBe('Driver: intel_vpu');
     expect(text('mgmt-npu-clock')).toBe('1400 MHz');
     expect(document.querySelectorAll('#mgmt-npu-frameworks-list .gpu-codec-tag').length).toBe(2);
@@ -158,7 +158,7 @@ describe('Hardware 3: facts on their own pages', () => {
     ]) {
       expect(about).toContain(`id="${id}"`);
     }
-    const storage = pane('mgmt-pane-storage-topo', '<!-- Sub-tab 4');
+    const storage = pane('mgmt-pane-storage-topo', 'id="mgmt-pane-storage-remotes"');
     for (const id of [
       'mgmt-unraid-state',
       'mgmt-unraid-disks',

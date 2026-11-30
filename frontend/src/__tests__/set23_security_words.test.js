@@ -40,10 +40,8 @@ describe('the security check in words, no score (SET-23, Settings decision 4)', 
       (e) => /** @type {HTMLElement} */ (e).dataset.checkId
     );
     expect(ids).toEqual(['admin_mfa', 'sec_default_admin', 'https_transport']);
-    const tipLine = /** @type {HTMLElement} */ (
-      document.querySelector('[data-check-id="sec_default_admin"] div div div:last-child')
-    );
-    expect(tipLine.style.color).toBe('var(--kb-text-muted)'); // a suggestion is not red
+    const tipRow = /** @type {HTMLElement} */ (document.querySelector('[data-check-id="sec_default_admin"]'));
+    expect(tipRow.dataset.state).toBe('tip'); // a suggestion is not red: its row is drawn neutral by the stylesheet
     await setLanguage('de');
     await fetchAndRenderSecurityPosture();
     expect(badge.textContent).toBe('1 Sache bitte prüfen');

@@ -35,11 +35,9 @@
 }
 
 .chassis-brand-mark {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  color: var(--muted, #78838f);
-  text-transform: uppercase;
+  font-size: var(--kb-fs-xs);
+  font-weight: 700;
+  color: var(--kb-text-muted);
 }
 
 .chassis-top-actions {
@@ -55,9 +53,8 @@
   color: var(--accent-cyan, #00f0ff);
   border-radius: 4px;
   padding: 3px 8px;
-  font-size: 9.5px;
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
-  letter-spacing: 0.05em;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -198,14 +195,13 @@
 }
 
 .bay-num {
-  font-size: 10px;
+  font-size: var(--kb-fs-xs);
   font-weight: 800;
-  letter-spacing: 0.05em;
   color: var(--muted, #78838f);
 }
 
 .bay-temp-pill {
-  font-size: 9.5px;
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
   padding: 1px 6px;
   border-radius: 10px;
@@ -257,7 +253,7 @@
 }
 
 .bay-drive-dev {
-  font-size: 9.5px;
+  font-size: var(--kb-fs-xs);
   color: var(--muted, #78838f);
 }
 
@@ -269,14 +265,13 @@
 }
 
 .bay-locate-btn {
-  background: rgba(56, 189, 248, 0.1);
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  color: #38bdf8;
-  border-radius: 4px;
+  background: var(--kb-glaze-6);
+  border: 1px solid var(--kb-line-14);
+  color: var(--kb-text-soft);
+  border-radius: 6px;
   padding: 3px 8px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-size: var(--kb-fs-xs);
+  font-weight: 600;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -286,13 +281,12 @@
 }
 
 .bay-locate-btn:hover {
-  background: #38bdf8;
-  color: #0b131a;
-  box-shadow: 0 0 8px rgba(56, 189, 248, 0.5);
+  background: var(--kb-glaze-12);
+  color: var(--kb-text-strong);
 }
 
 .bay-custom-label {
-  font-size: 9px;
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
   color: var(--accent-cyan, #00f0ff);
   background: rgba(0, 240, 255, 0.1);
@@ -309,14 +303,12 @@
   font-size: 8.5px;
   font-weight: 700;
   color: var(--muted, #78838f);
-  letter-spacing: 0.03em;
   margin-top: 1px;
 }
 
 .bay-health-tag {
-  font-size: 9px;
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
-  letter-spacing: 0.04em;
 }
 
 .bay-health-tag.ok { color: var(--ok, #3bf58b); }
@@ -349,7 +341,7 @@
 }
 
 .m2-twin-header {
-  font-size: 10px;
+  font-size: var(--kb-fs-xs);
   font-weight: 800;
   color: var(--muted, #78838f);
   display: flex;
@@ -387,20 +379,20 @@
 }
 
 .m2-name {
-  font-size: 9.5px;
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
   color: #fff;
 }
 
 .m2-temp {
-  font-size: 9px;
+  font-size: var(--kb-fs-xs);
   font-weight: 700;
 }
 
 .m2-body {
   display: flex;
   flex-direction: column;
-  font-size: 9.5px;
+  font-size: var(--kb-fs-xs);
 }
 
 .m2-model {
@@ -408,7 +400,8 @@
 }
 
 .m2-wear {
-  color: #eaf1f8;
+  color: var(--kb-text-soft);
+  font-size: var(--kb-fs-xs);
   margin-top: 2px;
 }
 
@@ -439,7 +432,6 @@
   gap: 8px;
   font-size: var(--kb-fs-xs);
   font-weight: 800;
-  letter-spacing: 0.06em;
   color: #fff;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   padding-bottom: 8px;
@@ -466,7 +458,6 @@
 .topo-branch-label {
   font-size: var(--kb-fs-xs);
   font-weight: 700;
-  letter-spacing: 0.05em;
   color: var(--muted, #78838f);
   margin-bottom: 6px;
 }

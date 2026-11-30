@@ -419,13 +419,11 @@ export function updateManagementTelemetry(stats) {
     }
     if (npuBadge) {
       if (stats.npu.ready) {
-        npuBadge.textContent = t('mgx.npu_active', 'NPU ACTIVE');
-        npuBadge.style.color = '#c084fc';
-        npuBadge.style.borderColor = 'rgba(168,85,247,0.35)';
+        npuBadge.textContent = t('mgx.npu_active', 'NPU active');
+        npuBadge.dataset.state = 'running';
       } else {
-        npuBadge.textContent = t('mgx.npu_offline', 'NPU OFFLINE');
-        npuBadge.style.color = 'var(--muted)';
-        npuBadge.style.borderColor = 'rgba(255,255,255,0.1)';
+        npuBadge.textContent = t('mgx.npu_offline', 'NPU off');
+        npuBadge.dataset.state = 'off';
       }
     }
     if (npuNameEl) npuNameEl.textContent = stats.npu.model || t('mgx.no_npu', 'No NPU Detected');
@@ -443,10 +441,7 @@ export function updateManagementTelemetry(stats) {
     if (npuFrameworksEl && Array.isArray(stats.npu.frameworks)) {
       if (stats.npu.frameworks.length > 0) {
         npuFrameworksEl.innerHTML = stats.npu.frameworks
-          .map(
-            (f) =>
-              `<span class="gpu-codec-tag" style="background:rgba(168,85,247,0.12); color:var(--kb-text-ai); border-color:rgba(168,85,247,0.25);">${escapeHtml(f)}</span>`
-          )
+          .map((f) => `<span class="gpu-codec-tag" translate="no">${escapeHtml(f)}</span>`)
           .join('');
       } else {
         npuFrameworksEl.innerHTML = `<span class="gpu-codec-tag mgx-muted-box">${t('mgx.cpu_fallback', 'CPU Fallback')}</span>`;
@@ -578,24 +573,14 @@ export function updateManagementTelemetry(stats) {
     }
   }
 
-  // Peripheral Auto-Hiding (AGENTS.md §1.1)
-  const hasLcd =
-    Boolean(stats?.peripherals?.fb_active) ||
-    Boolean(stats?.hardware?.has_lcd) ||
-    Boolean(stats?.lcd?.page !== undefined);
-  const hasLed =
-    Boolean(stats?.peripherals?.led_ready) ||
-    Boolean(stats?.hardware?.has_mcu) ||
-    Boolean(stats?.peripherals?.led_port);
-
   renderCoolingStatus(stats); // the Hardware page's "Now" list (Hardware 2, the status sentence)
-  // a section is hidden on a machine without that hardware (Hardware 2: one page, no tabs)
-  document.getElementById('mgmt-pane-hardware-led')?.classList.toggle('hw-absent', !hasLed);
-  document.getElementById('mgmt-pane-hardware-lcd')?.classList.toggle('hw-absent', !hasLcd);
-  // Overview first, then a tab for each kind of hardware found (owner, 30 Nov)
+  // Overview first, then a tab for each kind of hardware found (owner, 30 Nov). One rule decides
+  // both: a tab that is shown never opens onto a section hidden as absent (AGENTS.md §1.1).
   import('./hw-overview.js')
     .then((m) => {
       const has = m.hardwarePresent(stats);
+      document.getElementById('mgmt-pane-hardware-led')?.classList.toggle('hw-absent', !has.led);
+      document.getElementById('mgmt-pane-hardware-lcd')?.classList.toggle('hw-absent', !has.lcd);
       showHardwareTabs(has);
       m.renderHardwareOverview(
         stats,
@@ -1151,9 +1136,9 @@ export function initManagement() {
         kvmBody.innerHTML = `
           <div class="mgx-col-box">
             <div class="mgx-row">
-              <div class="mgx-fs13-bold-strong-2">${t('mvm.virt_ext', 'Hardware Virtualization Extension')}</div>
-              <span style="padding: 3px 8px; border-radius: 4px; font-size: var(--kb-fs-xs); font-weight: 700; background: ${tel.kvm.state === 'active' ? 'rgba(51,205,184,0.15)' : 'rgba(239,68,68,0.15)'}; color: ${tel.kvm.state === 'active' ? 'var(--ok2)' : 'var(--danger)'};">
-                ${escapeHtml(tel.kvm.badge || 'KVM')}
+              <div class="mgx-fs13-bold-strong-2">${t('mvm.virt_ext', 'Hardware virtualisation')}</div>
+              <span class="kb-tag ${tel.kvm.state === 'active' ? 'kb-tag--ok' : 'kb-tag--warn'}">
+                ${escapeHtml(tel.kvm.state === 'active' ? t('mvm.kvm_on', 'Hardware virtualisation is on') : t('mvm.slow_mode', 'Slow mode: no hardware virtualization'))}
               </span>
             </div>
             <div class="mgx-xs-muted-2">
@@ -1163,7 +1148,7 @@ export function initManagement() {
               ${
                 tel.cpu_capacity?.host_threads
                   ? `<div class="mgx-box-2">
-                <div class="mgx-xs-muted">${t('mvm.host_threads', 'CPU Host Threads')}</div>
+                <div class="mgx-xs-muted">${t('mvm.host_threads', 'Processor threads')}</div>
                 <div class="mgx-fs14-bold-strong">${t('mvm.threads', '{count, plural, one {# Thread} other {# Threads}}', { count: tel.cpu_capacity.host_threads })}</div>
               </div>`
                   : ''
@@ -1171,7 +1156,7 @@ export function initManagement() {
               ${
                 typeof tel.vhost_net === 'boolean'
                   ? `<div class="mgx-box-2">
-                <div class="mgx-xs-muted">${t('mvm.vhost', 'vhost-net Acceleration')}</div>
+                <div class="mgx-xs-muted">${t('mvm.vhost', 'Faster networking (vhost-net)')}</div>
                 <div class="${tel.vhost_net ? 'mgx-fs14-bold-ok' : 'mgx-fs14-bold-strong'}">${tel.vhost_net ? t('mvm.supported', 'Supported') : t('mvm.vhost_none', 'Not available')}</div>
               </div>`
                   : ''

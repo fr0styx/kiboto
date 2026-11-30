@@ -234,11 +234,11 @@ export function initSettings() {
           'Configure cooling thresholds and dynamic thermal curves.'
         );
     } else if (targetId === 'tab-buttons') {
-      if (dynamicTitle) dynamicTitle.textContent = t('settings.tab_buttons_title', 'Copy Button');
+      if (dynamicTitle) dynamicTitle.textContent = t('settings.tab_buttons_title', 'Copy button');
       if (dynamicDesc)
         dynamicDesc.textContent = t(
           'settings.tab_buttons_desc',
-          'Assign SD card copy rules to the physical hardware button.'
+          'What the copy button on the front does with a memory card.'
         );
     }
   }
@@ -486,7 +486,7 @@ export function initSettings() {
         badge.title = t('ui.physical_lcd_display_is_turned', 'Physical LCD display is turned off (0 FPS).');
         badge.setAttribute('data-i18n-title', 'ui.physical_lcd_display_is_turned');
       } else {
-        badge.textContent = t('stg.lcd_badge_on', 'LCD: ACTIVE');
+        badge.textContent = t('stg.lcd_badge_on', 'Screen on');
         badge.className = 'lcd-status-badge lcd-status-active';
         badge.title = t('ui.lcd_direct_output_is_actively', 'LCD direct output is actively streaming.');
         badge.setAttribute('data-i18n-title', 'ui.lcd_direct_output_is_actively');
@@ -645,7 +645,7 @@ export function initSettings() {
       setCopyOptionsActive(!!data.enabled);
       const statusText = $('btn-copy-status-text');
       if (statusText) {
-        statusText.textContent = data.enabled ? t('stg.copy_on', 'ENABLED') : t('stg.copy_off', 'DISABLED');
+        statusText.textContent = data.enabled ? t('stg.copy_on', 'On') : t('stg.copy_off', 'Off');
         statusText.style.color = data.enabled ? '#2ecc71' : 'inherit';
       }
     } catch (e) {
@@ -678,7 +678,7 @@ export function initSettings() {
       setCopyOptionsActive(isEnabled);
       const statusText = $('btn-copy-status-text');
       if (statusText) {
-        statusText.textContent = isEnabled ? t('stg.copy_on', 'ENABLED') : t('stg.copy_off', 'DISABLED');
+        statusText.textContent = isEnabled ? t('stg.copy_on', 'On') : t('stg.copy_off', 'Off');
         statusText.style.color = isEnabled ? '#2ecc71' : 'inherit';
       }
       saveButtonConfig();
@@ -808,7 +808,7 @@ export function initSettings() {
                 "Create another administrator account first, then turn off 'admin'."
               );
             } else {
-              disableAdminBtn.title = t('sec.disable_admin_btn', 'Disable Default Admin');
+              disableAdminBtn.title = t('sec.disable_admin_btn', 'Turn off the default admin');
             }
           } else {
             disableAdminCont.style.display = 'none';
@@ -1160,22 +1160,14 @@ export function syncDesktopThemeUI() {
     const rgb = hexToRgb(currentAccentOrBrand);
     const bg = look.trueBlack ? [0, 0, 0] : [15, 23, 42];
     const ratio = rgb ? getContrastRatio(rgb, bg) : 4.5;
-    if (ratio >= 7.0) {
-      contrastBadge.textContent = t('stg.aaa', 'AAA PASS');
-      contrastBadge.style.background = 'rgba(34, 197, 94, 0.2)';
-      contrastBadge.style.color = '#22c55e';
-      contrastBadge.style.borderColor = 'rgba(34, 197, 94, 0.4)';
-    } else if (ratio >= 4.5) {
-      contrastBadge.textContent = t('stg.aa', 'AA PASS');
-      contrastBadge.style.background = 'rgba(34, 197, 94, 0.15)';
-      contrastBadge.style.color = '#22c55e';
-      contrastBadge.style.borderColor = 'rgba(34, 197, 94, 0.35)';
-    } else {
-      contrastBadge.textContent = t('stg.low', 'LOW ({ratio}:1)', { ratio: formatFixed(ratio, 1) });
-      contrastBadge.style.background = 'rgba(239, 68, 68, 0.15)';
-      contrastBadge.style.color = '#ef4444';
-      contrastBadge.style.borderColor = 'rgba(239, 68, 68, 0.35)';
-    }
+    const level = ratio >= 7.0 ? 'aaa' : ratio >= 4.5 ? 'aa' : 'low';
+    contrastBadge.textContent =
+      level === 'aaa'
+        ? t('stg.aaa', 'Very easy to read (AAA)')
+        : level === 'aa'
+          ? t('stg.aa', 'Easy to read (AA)')
+          : t('stg.low', 'Hard to read ({ratio}:1)', { ratio: formatFixed(ratio, 1) });
+    contrastBadge.className = `desktop-contrast-badge kb-tag ${level === 'low' ? 'kb-tag--crit' : 'kb-tag--ok'}`;
   }
 
   document.querySelectorAll('.desktop-color-chip').forEach((chip) => {
@@ -1776,7 +1768,7 @@ export function syncLcdStyleUI() {
     if (curStyle === 'streamline') {
       badge.textContent = t('stg.streamline', 'STREAMLINE BIG IP');
     } else {
-      badge.textContent = t('stg.classic', 'CLASSIC CARDS');
+      badge.textContent = t('stg.classic', 'Classic cards');
     }
   }
 }

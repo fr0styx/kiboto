@@ -139,7 +139,7 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
 
       <div class="draggable-card drawer-card" data-layout-card-id="sec-lcd-style" id="sec-lcd-style">
         <div class="card-headline">
-          <span id="lcd-style-active-badge" class="preset-state-badge">CLASSIC CARDS</span>
+          <span id="lcd-style-active-badge" class="preset-state-badge">Classic cards</span>
         </div>
         <div class="lcd-style-picker-row">
           <button type="button" class="lcd-style-chip active" data-screen-style="classic">Classic Cards</button>
@@ -312,7 +312,7 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
     const streamlineChip = document.querySelector('.lcd-style-chip[data-screen-style="streamline"]');
     const badge = document.getElementById('lcd-style-active-badge');
 
-    expect(badge.textContent).toBe('CLASSIC CARDS');
+    expect(badge.textContent).toBe('Classic cards');
     expect(classicChip.classList.contains('active')).toBe(true);
     expect(streamlineChip.classList.contains('active')).toBe(false);
 
@@ -326,7 +326,7 @@ describe('Streamline Minimalist / Big IP Screen Layout Suite', () => {
     // User clicks classic chip
     classicChip.click();
     expect(state.screenLayoutStyle).toBe('classic');
-    expect(badge.textContent).toBe('CLASSIC CARDS');
+    expect(badge.textContent).toBe('Classic cards');
     expect(classicChip.classList.contains('active')).toBe(true);
     expect(streamlineChip.classList.contains('active')).toBe(false);
   });

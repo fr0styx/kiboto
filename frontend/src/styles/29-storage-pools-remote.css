@@ -6,9 +6,9 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  background: var(--lt-b-3bf58b14, rgba(59, 245, 139, 0.08));
-  border: 1px solid var(--lt-r-3bf58b33, rgba(59, 245, 139, 0.2));
-  border-radius: 8px;
+  background: var(--kb-surface);
+  border: 1px solid var(--kb-surface-line);
+  border-radius: var(--kb-radius);
   padding: 10px 14px;
   font-size: var(--kb-fs-xs);
   color: var(--kb-text-soft);
@@ -16,7 +16,7 @@
 }
 
 .topo-observer-banner strong {
-  color: var(--lt-t-3bf58bff, #3bf58b);
+  color: var(--kb-text-strong);
 }
 
 .topo-pools-container {

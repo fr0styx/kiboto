@@ -126,12 +126,12 @@ describe('Appearance Studio & Desktop Personalization Revamp Suite', () => {
     syncDesktopThemeUI();
 
     const badge = document.getElementById('desktop-contrast-badge');
-    expect(badge.textContent).toMatch(/PASS/);
+    expect(badge.textContent).toMatch(/easy to read/i);
 
     // 2. Very dark accent (#1a1a24) against dark background -> LOW contrast
     state.desktopCustomAccent = '#1a1a24';
     syncDesktopThemeUI();
-    expect(badge.textContent).toContain('LOW');
+    expect(badge.textContent).toContain('Hard to read');
   });
 
   it('renderExtractedChips creates clickable color chips that apply custom accents', () => {

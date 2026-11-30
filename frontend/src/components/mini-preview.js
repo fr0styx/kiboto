@@ -39,11 +39,11 @@ export const PRESETS = {
   },
 };
 
-/** The layout someone saved with "Save as My Preset" (kept with the layout on the server). */
+/** The layout someone saved with "Save as my preset" (kept with the layout on the server). */
 let myPreset = null;
 
 /**
- * Puts a preset on the screen and saves it: the cards and "Save as My Preset" did nothing (#71).
+ * Puts a preset on the screen and saves it: the cards and "Save as my preset" did nothing (#71).
  * @param {string} key one of PRESETS, or "mine"
  */
 export function applyScreenPreset(key) {

@@ -432,7 +432,7 @@ export function updateUpsConnCardState(mode, upsData) {
       if (toggleText) {
         toggleText.textContent = connCard.dataset.manuallyExpanded
           ? t('mgmt.ups_hide_params', 'Hide Connection Parameters')
-          : t('mgmt.ups_show_params', 'Show Connection Parameters');
+          : t('mgmt.ups_show_params', 'Show the connection settings');
       }
     }
   } else {
@@ -934,7 +934,7 @@ export function initUpsDrawerControls() {
       showToast(t('toast.auto_discovery_failed', 'Auto-discovery failed: {error}', { error: err.message }), 'error');
     } finally {
       btnDiscover.disabled = false;
-      btnDiscover.textContent = t('mgmt.ups_btn_scan', 'Scan Hardware');
+      btnDiscover.textContent = t('mgmt.ups_btn_scan', 'Look for a UPS');
     }
   });
 

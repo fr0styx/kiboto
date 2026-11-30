@@ -25,7 +25,7 @@
     <div id="layout-sections-container" class="drawer-cards-flow locked">
       <div class="draggable-card mini-preview-box" data-layout-card-id="sec-preview">
         <div class="card-headline drw-x">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.canvas_preview">LCD Live Canvas Re-arrange & Preview</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.canvas_preview">Arrange the screen</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <span id="lcd-renderer-badge" class="lcd-status-badge lcd-status-checking" title="LCD Framebuffer Renderer Status" data-i18n-title="ui.lcd_framebuffer_renderer_status" data-sample>&#x2B24; Checking…</span>
         </div>
         <div id="mini-lcd-canvas" class="mini-lcd-canvas">
@@ -35,11 +35,11 @@
 
       <div class="draggable-card drawer-card" data-layout-card-id="sec-lcd-style" id="sec-lcd-style">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-storage"/></svg><span data-i18n="settings.lcd_layout_style_title">Screen Dashboard Style</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
-          <span id="lcd-style-active-badge" data-sample class="preset-state-badge" style="color:var(--lt-ink-brand, var(--brand, #33cdb8)); border-color:var(--brand, #33cdb8);">CLASSIC CARDS</span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-storage"/></svg><span data-i18n="settings.lcd_layout_style_title">Screen style</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span id="lcd-style-active-badge" data-sample class="preset-state-badge" style="color:var(--lt-ink-brand, var(--brand, #33cdb8)); border-color:var(--brand, #33cdb8);">Classic cards</span>
         </div>
         <div class="card-instruction" data-i18n="settings.lcd_layout_style_desc">Show several cards with live readings, or one large, high-contrast view with the IP address.</div>
-        <div class="lcd-style-picker-row" role="radiogroup" aria-label="Screen Dashboard Style" data-i18n-aria-label="settings.lcd_layout_style_title">
+        <div class="lcd-style-picker-row" role="radiogroup" aria-label="Screen style" data-i18n-aria-label="settings.lcd_layout_style_title">
           <button type="button" class="lcd-style-chip active" data-screen-style="classic" title="Classic Cards" data-i18n-title="settings.style_classic"><svg class="ic ic-sm drw-x-3"><use href="#i-apps"/></svg><span data-i18n="settings.style_classic">Classic Cards</span></button>
           <button type="button" class="lcd-style-chip" data-screen-style="streamline" title="Streamline Big IP" data-i18n-title="settings.style_streamline"><svg class="ic ic-sm drw-x-3"><use href="#i-globe"/></svg><span data-i18n="settings.style_streamline">Streamline Big IP</span></button>
         </div>
@@ -47,7 +47,7 @@
 
       <div class="draggable-card drawer-card" data-layout-card-id="sec-lcd-theme" id="sec-lcd-theme">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-screen"/></svg><span data-i18n="settings.lcd_theme_title">LCD Screen Theme</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-screen"/></svg><span data-i18n="settings.lcd_theme_title">Screen theme</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <span id="lcd-theme-active-badge" data-sample class="preset-state-badge" style="color:var(--lt-ink-brand, var(--brand, #33cdb8)); border-color:var(--brand, #33cdb8);">CYBER TEAL</span>
         </div>
         <div class="card-instruction" data-i18n="settings.lcd_theme_desc">Select a color scheme specifically for the physical 640x172 LCD screen and console dashboard.</div>
@@ -70,7 +70,7 @@
         </div>
         <div class="drw-row-box">
           <div>
-            <div class="drw-xs-bold-strong" data-i18n="settings.text_clarity_title">High-Contrast Text on Physical Screen</div>
+            <div class="drw-xs-bold-strong" data-i18n="settings.text_clarity_title">High-contrast text on the screen</div>
             <div class="drw-xs-muted" data-i18n="settings.text_clarity_desc">Keeps lettering crisp white to eliminate chromatic blur on 640x172 LCD while accenting gauges.</div>
           </div>
           <label class="switch"><input type="checkbox" id="lcd-text-clarity-toggle" aria-label="Sharper LCD text" data-i18n-aria-label="a11y.lcd_text_clarity" checked><span class="toggle-slider"></span></label>
@@ -92,7 +92,7 @@
 
       <div class="draggable-card drawer-card" data-layout-card-id="sec-backlight">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-chip"/></svg><span data-i18n="settings.backlight_title">LCD Backlight & Night Dimming</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-chip"/></svg><span data-i18n="settings.backlight_title">Brightness and night dimming</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <div class="drw-row-3">
             <span id="screen-bri-val" class="card-head-val">100%</span>
             <button id="btn-toggle-screen-power" type="button" class="btn-pill-toggle" data-i18n="settings.screen_turn_off" title="Turn physical LCD screen off or on" data-i18n-title="ui.turn_physical_lcd_screen_off">Turn Off</button>
@@ -118,7 +118,7 @@
         </div>
         <div class="schedule-controls-row drw-row-4">
           <div class="drw-row-3">
-            <span class="drw-xs-bold" data-i18n="settings.autocycle">Auto-Cycle LCD Pages</span>
+            <span class="drw-xs-bold" data-i18n="settings.autocycle">Cycle through the pages</span>
           </div>
           <select id="screen-carousel-select" aria-label="LCD page rotation" data-i18n-aria-label="a11y.lcd_page_rotation" class="tz-select-input drw-size-3">
             <option value="0" data-i18n="settings.autocycle_off">Off (Manual / Button)</option>
@@ -148,7 +148,7 @@
             <span class="preset-icon">🌡️</span>
             <div class="preset-info">
               <span class="preset-name" data-i18n="settings.preset_thermal">Thermal Focus</span>
-              <span class="preset-desc" data-i18n="settings.preset_thermal_desc">CPU, Fans & Disks Only</span>
+              <span class="preset-desc" data-i18n="settings.preset_thermal_desc">Processor, fans and drives only</span>
             </div>
           </button>
           <button class="preset-btn-card" data-preset="storage">
@@ -168,13 +168,13 @@
         </div>
         <div class="preset-footer-row">
           <span class="drw-xs-bold-muted" data-i18n="settings.custom_preset_storage">Custom layout storage</span>
-          <button id="btn-save-custom-preset" class="btn-save-preset"><span aria-hidden="true">💾</span> <span data-i18n="settings.btn_save_my_preset">Save as My Preset</span></button>
+          <button id="btn-save-custom-preset" class="btn-save-preset"><span aria-hidden="true">💾</span> <span data-i18n="settings.btn_save_my_preset">Save as my preset</span></button>
         </div>
       </div>
 
       <div class="draggable-card drawer-card" data-layout-card-id="sec-modules">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.modules_title">Screen Modules & Size Control</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.modules_title">Screen modules and size</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
         </div>
         <div class="card-instruction" data-i18n="settings.modules_desc">Toggle visibility and select compact or full gauge scaling for each module. (Drag cards inside the Live Preview above to reorder).</div>
 
@@ -253,7 +253,7 @@
           <div class="dash-module-item" data-metric-target="metric-disks">
             <div class="dash-item-info">
               <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-disks" data-i18n="settings.mod_disks">Drives Tray (OS, Data, Cache)</span>
+                <span class="dash-item-title" id="lbl-module-disks" data-i18n="settings.mod_disks">Drives tray (system, data, cache)</span>
                 <span class="dash-live-badge" id="telemetry-badge-disks">--</span>
               </div>
             </div>
@@ -278,34 +278,34 @@
       <div class="draggable-card preview-container" data-card-id="card-preview">
         <div class="preview-label-row">
           <span class="drag-handle-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.live_bar_preview">Light bar preview</span></span>
-          <span id="preview-state-txt" data-sample>ON • SOLID</span>
+          <span id="preview-state-txt" data-sample>On · Solid</span>
         </div>
         <div class="preview-housing"><div id="preview-bar" class="preview-bar-element"></div></div>
       </div>
 
       <div class="draggable-card drawer-card" data-card-id="card-reactive">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.reactive_alerts">System Reactive Alerts</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.reactive_alerts">Flash when something is wrong</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <label class="switch"><input type="checkbox" id="reactive-toggle" checked><span class="toggle-slider"></span></label>
         </div>
-        <div class="card-instruction" data-i18n="settings.reactive_desc">Auto-flash red or pulse amber when drive errors, overheating, or fan faults occur.</div>
+        <div class="card-instruction" data-i18n="settings.reactive_desc">The bar flashes red or pulses amber when a drive fails, the NAS runs hot or a fan stops.</div>
       </div>
 
       <div class="draggable-card drawer-card" data-card-id="card-brightness">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.led_brightness">Front LED brightness</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.led_brightness">Brightness</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <span id="led-val-display" class="card-head-val">25%</span>
         </div>
-        <div class="card-instruction" data-i18n="settings.led_brightness_desc">Adjust physical bar intensity. Changes apply automatically.</div>
+        <div class="card-instruction" data-i18n="settings.led_brightness_desc">How bright the light bar is. Changes apply at once.</div>
         <div class="slider-row"><input type="range" id="led-slider" min="0" max="100" value="25" step="1" class="custom-slider"></div>
       </div>
 
       <div class="draggable-card drawer-card" data-card-id="card-led-schedule">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.led_night_title">Night Mode & Blackout Schedule</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.led_night_title">Dark at night</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <label class="switch"><input type="checkbox" id="led-night-toggle"><span class="toggle-slider"></span></label>
         </div>
-        <div class="card-instruction" data-i18n="settings.led_night_desc">Automatically extinguish the ARGB light bar during nighttime hours to prevent room glare.</div>
+        <div class="card-instruction" data-i18n="settings.led_night_desc">Turns the light bar off during these hours so it does not light up the room.</div>
         <div class="schedule-controls-row drw-row-xs-2">
           <span class="drw-xs-bold-muted-2" data-i18n="settings.blackout">Off between:</span>
           <input type="time" id="led-night-start" aria-label="Night starts at" data-i18n-aria-label="a11y.night_start" value="23:00" class="tz-text-input drw-size">
@@ -697,7 +697,7 @@
     <div id="btn-sections-container" class="drawer-cards-flow locked">
       <div class="draggable-card drawer-card drw-x-9" data-btn-card-id="sec-copybtn">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-storage"/></svg><span id="btn-copy-title" data-i18n="settings.copy_btn_title">Front-Panel COPY Button</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-storage"/></svg><span id="btn-copy-title" data-i18n="settings.copy_btn_title">Front COPY button</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <div class="drw-row-3">
             <span class="drw-xs-bold-3" id="btn-copy-status-text" data-sample>ENABLED</span>
             <label class="switch">
@@ -711,9 +711,9 @@
         <div class="drw-box-4" id="btn-copy-options">
           <div class="slider-row drw-x-10">
             <div class="drw-row-10">
-              <span class="slider-label drw-xs-bold-4" id="btn-copy-src-label" data-i18n="settings.media_slot">Source Media Slot</span>
+              <span class="slider-label drw-xs-bold-4" id="btn-copy-src-label" data-i18n="settings.media_slot">Card slot</span>
               <div class="drw-row-11">
-                <span id="media-slot-info-badge" class="suite-badge drw-xs-2" data-sample>SLOTS EMPTY</span>
+                <span id="media-slot-info-badge" class="suite-badge drw-xs-2" data-sample>Slots empty</span>
                 <button id="btn-media-rescan" type="button" class="btn-pill-toggle is-small drw-x-11" title="Rescan and re-detect inserted cards" data-i18n-title="ui.rescan_and_re_detect_inserted"><span aria-hidden="true">🔄</span> <span data-i18n="ui.scan">Scan</span></button>
                 <button id="btn-media-copy-now" type="button" class="btn-pill-toggle is-small" style="margin: 0; color: var(--ok2, #33cdb8); border-color: rgba(51,205,184,0.4);" title="Copy the inserted card now" data-i18n-title="ui.start_media_ingest_now_from"><span aria-hidden="true">▶</span> <span data-i18n="media.copy_now">Copy Now</span></button>
                 <button id="btn-media-eject" type="button" class="btn-pill-toggle is-danger is-small drw-x-11" title="Safely unmount and eject card" data-i18n-title="ui.safely_unmount_and_eject_card"><span aria-hidden="true">⏏</span> <span data-i18n="media.eject_btn">Eject</span></button>
@@ -736,7 +736,7 @@
 
           <div class="slider-row drw-row-13">
             <div class="drw-col-3">
-              <span class="slider-label drw-xs-bold-4" id="btn-copy-exif-label" data-i18n="settings.auto_sort_exif">Auto-Sort by EXIF Date</span>
+              <span class="slider-label drw-xs-bold-4" id="btn-copy-exif-label" data-i18n="settings.auto_sort_exif">Sort by the date the photo was taken</span>
               <span class="drw-xs-muted-3" id="btn-copy-exif-desc" data-i18n="settings.auto_sort_exif_desc">Organize copied photos into YYYY:MM:DD subfolders automatically.</span>
             </div>
             <label class="switch"><input type="checkbox" id="btn-copy-exif" aria-labelledby="btn-copy-exif-label" aria-describedby="btn-copy-exif-desc" checked><span class="toggle-slider"></span></label>

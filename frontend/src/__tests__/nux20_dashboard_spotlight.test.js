@@ -128,6 +128,6 @@ describe('dashboard badges, array, copy window and card reader (NUX-20)', () => 
     updateMediaSlots({ tf: { size: 32e9, ejected: true } });
     expect(text('media-slot-info-badge')).toBe('TF: 32.0 GB (EJECTED)');
     updateMediaSlots({});
-    expect(text('media-slot-info-badge')).toBe('SLOTS EMPTY');
+    expect(text('media-slot-info-badge')).toBe('Slots empty');
   });
 });

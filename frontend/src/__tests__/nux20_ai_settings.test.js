@@ -55,11 +55,11 @@ describe('AI settings words (NUX-20)', () => {
       'm1'
     );
     expect(byId('ai-active-llm-pill').title).toBe('Model in use: m1. It answers in Ask Kib and AI search.');
-    expect(document.querySelector('[data-hf-filter="all"]').textContent).toBe('2026+ Releases (2)');
-    expect(document.querySelector('[data-hf-filter="compatible"]').textContent).toBe('✅ Fits Hardware (2)');
+    expect(document.querySelector('[data-hf-filter="all"]').textContent).toBe('Released in 2026 or later (2)');
+    expect(document.querySelector('[data-hf-filter="compatible"]').textContent).toBe('Fits this NAS (2)');
     const grid = byId('ai-llm-recommendations-grid').textContent;
-    expect(grid).toContain('~4 GB Model (8GB+ Host)');
-    expect(grid).toContain('~1 GB Model');
+    expect(grid).toContain('About 4 GB, needs 8 GB of memory');
+    expect(grid).toContain('About 1 GB');
   });
 
   it('reports a Hugging Face search and a pull, good or bad', async () => {

@@ -89,9 +89,8 @@ export function renderNotificationConfigUI() {
   }
   if (masterBadge) {
     masterBadge.textContent = cfg.enabled ? t('notif.badge.active', 'Active') : t('notif.badge.disabled', 'Disabled');
-    masterBadge.style.background = cfg.enabled ? 'rgba(51,205,184,0.15)' : 'rgba(255,255,255,0.06)';
-    masterBadge.style.color = cfg.enabled ? 'var(--ok2)' : 'var(--muted)';
-    masterBadge.style.border = cfg.enabled ? '1px solid rgba(51,205,184,0.4)' : '1px solid rgba(255,255,255,0.1)';
+    masterBadge.classList.add('kib-pill');
+    masterBadge.dataset.state = cfg.enabled ? 'running' : 'off';
   }
 
   // Channel badges
@@ -99,9 +98,8 @@ export function renderNotificationConfigUI() {
     const b = document.getElementById(id);
     if (!b) return;
     b.textContent = active ? activeText : t('ntf.off', 'Off');
-    b.style.background = active ? 'rgba(51,205,184,0.15)' : 'rgba(255,255,255,0.06)';
-    b.style.color = active ? 'var(--ok2)' : 'var(--muted)';
-    b.style.border = active ? '1px solid rgba(51,205,184,0.4)' : '1px solid rgba(255,255,255,0.1)';
+    b.classList.add('kib-pill');
+    b.dataset.state = active ? 'running' : 'off';
   };
 
   updateBadge('notif-badge-discord', !!(cfg.discord_enabled && cfg.discord_webhook_url));

@@ -78,7 +78,7 @@ export const TABS = [
     'general',
     'mgmt-pane-language',
     'mgmt.subtab_language',
-    'Time, Language & Region',
+    'Time, language and region',
     'sp.kw_t_language',
     'language, time zone, clock, date format, region',
   ],

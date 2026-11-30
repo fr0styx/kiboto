@@ -95,7 +95,7 @@ describe('Mission Control 6-Pillar Information Architecture & Hardware Agnostici
     expect(window.openPersonalizationWindow).toHaveBeenCalledWith('console');
   });
 
-  it('hides the light and screen sections on a machine without them (AGENTS.md §1.1)', () => {
+  it('hides the light and screen sections on a machine without them (AGENTS.md §1.1)', async () => {
     document.body.insertAdjacentHTML(
       'beforeend',
       '<div id="mgmt-pane-hardware-led" class="mgmt-tab-pane"></div><div id="mgmt-pane-hardware-lcd" class="mgmt-tab-pane"></div>'
@@ -106,12 +106,16 @@ describe('Mission Control 6-Pillar Information Architecture & Hardware Agnostici
       peripherals: { fb_active: false, led_ready: false, led_port: null },
       hardware: { has_lcd: false, has_mcu: false },
     });
-    expect(led.classList.contains('hw-absent') && lcd.classList.contains('hw-absent')).toBe(true);
+    await vi.waitFor(() =>
+      expect(led.classList.contains('hw-absent') && lcd.classList.contains('hw-absent')).toBe(true)
+    );
     updateManagementTelemetry({
       peripherals: { fb_active: true, led_ready: true, led_port: '/dev/ttyACM0' },
       hardware: { has_lcd: true, has_mcu: true },
     });
-    expect(led.classList.contains('hw-absent') || lcd.classList.contains('hw-absent')).toBe(false);
+    await vi.waitFor(() =>
+      expect(led.classList.contains('hw-absent') || lcd.classList.contains('hw-absent')).toBe(false)
+    );
   });
 
   it('dedicated Personalization window opens and switches sub-tabs correctly', () => {

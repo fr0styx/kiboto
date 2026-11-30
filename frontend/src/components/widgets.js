@@ -2789,10 +2789,8 @@ export function updateTzModalPreview() {
   const btn12 = document.getElementById('btn-tz-fmt-12');
   const btn24 = document.getElementById('btn-tz-fmt-24');
   if (btn12 && btn24) {
-    btn12.style.background = fmt12 ? 'var(--brand, #33cdb8)' : 'transparent';
-    btn12.style.color = fmt12 ? 'var(--accent-contrast-fg)' : 'var(--kb-text-muted)';
-    btn24.style.background = !fmt12 ? 'var(--brand, #33cdb8)' : 'transparent';
-    btn24.style.color = !fmt12 ? 'var(--accent-contrast-fg)' : 'var(--kb-text-muted)';
+    btn12.classList.toggle('active', fmt12);
+    btn24.classList.toggle('active', !fmt12);
     btn12.setAttribute('aria-checked', fmt12 ? 'true' : 'false');
     btn24.setAttribute('aria-checked', fmt12 ? 'false' : 'true');
   }

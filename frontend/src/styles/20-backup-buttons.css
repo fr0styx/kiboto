@@ -142,15 +142,12 @@
 }
 
 #sec-save-btn {
-  background: rgba(249, 115, 22, 0.14) !important;
-  border: 1px solid rgba(249, 115, 22, 0.45) !important;
-  color: var(--lt-t-fb923cff, #fb923c) !important;
+  background: var(--kb-glaze-6) !important;
+  border: 1px solid var(--kb-line-14) !important;
+  color: var(--kb-text-strong) !important;
 }
 #sec-save-btn:hover:not(:disabled) {
-  background: rgba(249, 115, 22, 0.28) !important;
-  border-color: #f97316 !important;
-  color: var(--kb-text-strong) !important;
-  box-shadow: 0 0 12px rgba(249, 115, 22, 0.45) !important;
+  background: var(--kb-glaze-12) !important;
 }
 
 /* Docker Toolbar & Filter Pills */

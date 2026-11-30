@@ -27,7 +27,7 @@ describe('the Kib page when its status cannot be loaded (SET-04)', () => {
         <span id="ai-chat-active-model-badge">🤖 Active LLM: DeepSeek-R1-Distill-Qwen-1.5B • ⚡ Tier 1 NPU</span>
         <span id="ai-accel-active-label" data-sample>Tier 1: NPU ➔ GPU ➔ CPU</span>
         <span id="ai-active-llm-label">qwen2.5:3b</span>
-        <span id="ai-standby-guard-text" data-i18n="ai.standby_guard_active">Standby Guard: Active</span>
+        <span id="ai-standby-guard-text" data-i18n="ai.standby_guard_active">Sleeping drives stay asleep</span>
         <span id="ai-watched-dropdown-count-badge" data-sample>1 Checked</span>
         <div id="ai-hw-tier1-status" data-sample>Probing NPU…</div>
         <input id="ai-some-input" data-sample value="kept" />

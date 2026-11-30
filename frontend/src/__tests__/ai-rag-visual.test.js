@@ -123,8 +123,8 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     expect(document.getElementById('ai-stat-files').textContent).toBe('42');
     expect(document.getElementById('ai-stat-chunks').textContent).toBe('136');
     expect(document.getElementById('ai-stat-photos').textContent).toBe('24');
-    expect(document.getElementById('ai-tier1-status').textContent).toContain('ACTIVE: Intel AI Boost NPU');
-    expect(document.getElementById('ai-tier2-status').textContent).toContain('Secondary Fallback');
+    expect(document.getElementById('ai-tier1-status').textContent).toContain('In use: Intel AI Boost NPU');
+    expect(document.getElementById('ai-tier2-status').textContent).toContain('Ready if needed');
   });
 
   it('synthesizes grounded RAG answers with structured Recipe Cards and citations', async () => {
@@ -257,11 +257,11 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
 
     await controlAiSync('pause');
     expect(postSpy).toHaveBeenCalledWith('/api/media/index/control', { action: 'pause' });
-    expect(document.getElementById('ai-index-sync-state-pill').textContent).toBe('PAUSED');
+    expect(document.getElementById('ai-index-sync-state-pill').textContent).toBe('Paused');
 
     await controlAiSync('stop');
     expect(postSpy).toHaveBeenCalledWith('/api/media/index/control', { action: 'stop' });
-    expect(document.getElementById('ai-index-sync-state-pill').textContent).toBe('STOPPED');
+    expect(document.getElementById('ai-index-sync-state-pill').textContent).toBe('Stopped');
 
     await addAiWatchedFolder('/mnt/user/recipes');
     expect(postSpy).toHaveBeenCalledWith('/api/media/folders', { action: 'add', path: '/mnt/user/recipes' });
@@ -521,7 +521,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
       ],
     });
     await searchHuggingFaceModels('Qwen2.5-72B');
-    expect(document.getElementById('ai-llm-recommendations-grid').innerHTML).toContain('⚠️ Pull Anyway (Unfit)');
+    expect(document.getElementById('ai-llm-recommendations-grid').innerHTML).toContain('Download anyway');
 
     vi.spyOn(api, 'post').mockResolvedValueOnce({
       status: 'ok',

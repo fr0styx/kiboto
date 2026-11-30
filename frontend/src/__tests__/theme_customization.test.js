@@ -83,7 +83,7 @@ describe('Desktop Theme & LCD Screen Themer Isolation Suite', () => {
           <div class="card card-storage"><span class="card-title-txt">STORAGE</span></div>
           <div class="card card-cpu"><span class="card-title-txt">CPU</span></div>
           <div class="card card-fans"><span class="card-title-txt">FANS</span></div>
-          <div class="card card-net"><span class="card-title-txt">NETWORK I/O</span></div>
+          <div class="card card-net"><span class="card-title-txt">Network I/O</span></div>
           <div class="nas-name">NAS</div>
           <div class="clock">12:00</div>
         </div>
