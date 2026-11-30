@@ -117,6 +117,20 @@ let _unbindMgmtTrap = null;
 
 // The deploy button: a soft tint of the accent with a thin border, like the dialog's other controls.
 
+/**
+ * The tab strip at the top of a page is clear, so the window's glass shows through it; while the pane is
+ * scrolled it takes the window's tint (CSS .subnav-over) so text passing under the tabs does not show.
+ * @param {HTMLElement} pane the scrolling content pane
+ */
+export function watchSubnavScroll(pane) {
+  const update = () => pane.classList.toggle('subnav-over', pane.scrollTop > 2);
+  if (!pane.dataset.subnavWatch) {
+    pane.dataset.subnavWatch = '1';
+    pane.addEventListener('scroll', update, { passive: true });
+  }
+  update();
+}
+
 /** The window's title icon: the page's own from the sidebar (Kib's face for Kib), Settings' on the
  * overview. It showed Settings' grid on every page. */
 export function titleIconOf(targetId, doc = document) {
@@ -1241,6 +1255,7 @@ export function initManagement() {
       const activeCard = document.getElementById(targetId);
       const hasSubnav = activeCard ? !!activeCard.querySelector('.mgmt-sticky-subnav') : false;
       contentPane.classList.toggle('has-subnav', hasSubnav);
+      watchSubnavScroll(contentPane);
     }
     if (headerNav) headerNav.style.display = 'flex';
     if (backBtn) backBtn.style.display = 'inline-flex';

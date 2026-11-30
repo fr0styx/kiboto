@@ -94,6 +94,7 @@
   overflow: hidden;
   flex: 1;
   min-height: 0;
+  gap: 0; /* the content pane starts at the sidebar's edge, so a page's tab strip runs the full width */
   background: transparent; /* the window's own glass shows through (Appearance -> Effects) */
 }
 

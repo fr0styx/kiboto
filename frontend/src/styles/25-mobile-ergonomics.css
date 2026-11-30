@@ -2367,13 +2367,21 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   z-index: 45;
   margin: 0 -20px 14px -20px;
   padding: 8px 20px 8px 20px;
-  background: var(--lt-b-0e1b1df2, rgba(14, 27, 29, 0.95));
+  background: transparent; /* the window's own glass shows through, at the opacity chosen in Appearance */
   -webkit-backdrop-filter: blur(16px);
   backdrop-filter: blur(16px);
   border-bottom: 1px solid var(--kb-line-8);
   display: flex;
   align-items: center;
   box-sizing: border-box;
+  transition: background-color 0.18s ease;
+}
+
+/* Only while the page is scrolled does the strip take the window's tint, so text passing under it does
+   not show through the tabs (management.js sets .subnav-over on the scrolling pane). */
+.subnav-over .mgmt-sticky-subnav,
+.foot-over .mgmt-advanced-row {
+  background: rgba(var(--win-tint, 14, 27, 29), var(--glass-opacity, 0.72));
 }
 
 .mgmt-sticky-subnav .mgmt-inner-tabs {

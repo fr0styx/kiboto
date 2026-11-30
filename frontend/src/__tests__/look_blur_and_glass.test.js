@@ -52,7 +52,7 @@ describe('window glass and the wallpaper blur in the stylesheets', () => {
     // Solid (Eco) and "reduce transparency" are fully opaque now that the panels inside are clear
     expect(
       css('03-performance-a11y.css').match(/background: rgb\(var\(--win-tint, 18, 31, 33\)\) !important/g)
-    ).toHaveLength(2);
+    ).toHaveLength(4); // the windows, and the scrolled tab strip on settings pages
   });
 });
 

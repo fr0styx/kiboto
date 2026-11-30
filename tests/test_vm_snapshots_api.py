@@ -24,6 +24,10 @@ def vm(tmp_path, monkeypatch):
     calls = SimpleNamespace(run=[], qmp=[], qmp_reply={"return": ""}, run_error=None)
 
     def run(cmd, **kw):
+        # subprocess.run is patched for the whole process, so a background storage check (lsblk,
+        # zpool) can land here while a test runs; only the VM routes' qemu-img calls are recorded.
+        if os.path.basename(str(cmd[0])) != "qemu-img":
+            return subprocess.CompletedProcess(cmd, 0, "", "")
         calls.run.append(cmd)
         if calls.run_error:
             raise calls.run_error

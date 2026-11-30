@@ -55,6 +55,19 @@ export function applyAdvanced(on = advancedOn(), root = document) {
   if (sw) sw.checked = on;
 }
 
+/**
+ * "Show advanced tools" sits at the foot of the sidebar and is clear like it; only while sidebar entries
+ * are under it (the sidebar scrolls and is not at its end) does it take the window's tint (.foot-over).
+ * @param {HTMLElement} side the scrolling sidebar
+ * @param {Element} nav its entries, whose height changes when a group folds
+ */
+export function watchSidebarFoot(side, nav) {
+  const update = () => side.classList.toggle('foot-over', side.scrollHeight - side.scrollTop - side.clientHeight > 2);
+  side.addEventListener('scroll', update, { passive: true });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(update).observe(nav);
+  update();
+}
+
 export function installAdvancedSwitch(root = document) {
   const nav = root.querySelector('.mgmt-sidebar-nav');
   if (!nav || root.getElementById('mgmt-advanced-switch')) return applyAdvanced();
@@ -69,6 +82,8 @@ export function installAdvancedSwitch(root = document) {
     <span><strong data-i18n="mgmt.advanced">${escapeHtml(t('mgmt.advanced', 'Show advanced tools'))}</strong>
     <small data-i18n="mgmt.advanced_desc">${escapeHtml(t('mgmt.advanced_desc', 'On the desktop, dock and phone, and expert details in windows'))}</small></span>`;
   nav.appendChild(row);
+  const side = nav.closest('.mgmt-sidebar');
+  if (side instanceof HTMLElement) watchSidebarFoot(side, nav);
   row
     .querySelector('input')
     .addEventListener('change', (e) => setAdvanced(/** @type {HTMLInputElement} */ (e.target).checked));

@@ -58,6 +58,8 @@ Appearance: Glass and Soft windows are see-through again (the panels inside them
 
 Front screen: the Kiboto logo animation was a still picture; the bar now fills, the eyes blink and the dot hops.
 
+Window glass: the tab strip at the top of settings pages, "Show advanced tools" and the Hardware panel follow the transparency chosen in Appearance; the tab strip runs from the sidebar to the window edge.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.

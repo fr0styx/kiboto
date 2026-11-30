@@ -5,10 +5,18 @@
   .os-window,
   .management-window,
   .smart-modal-window,
-  .drawer-card {
+  .drawer-card,
+  .hwd {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
     background: rgb(var(--win-tint, 18, 31, 33)) !important; /* fully opaque: the panels inside are clear now */
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .subnav-over .mgmt-sticky-subnav,
+  .foot-over .mgmt-advanced-row {
+    background: rgb(var(--win-tint, 18, 31, 33)) !important;
   }
 }
 
@@ -24,12 +32,18 @@
 [data-performance-mode="eco"] .management-window,
 [data-performance-mode="eco"] .smart-modal-window,
 [data-performance-mode="eco"] .drawer-card,
+[data-performance-mode="eco"] .hwd,
 [data-performance-mode="eco"] .desktop-widget,
 [data-performance-mode="eco"] .suite-navbar,
 [data-performance-mode="eco"] .os-dock {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   background: rgb(var(--win-tint, 18, 31, 33)) !important; /* Solid means not see-through at all */
+}
+
+[data-performance-mode="eco"] .subnav-over .mgmt-sticky-subnav,
+[data-performance-mode="eco"] .foot-over .mgmt-advanced-row {
+  background: rgb(var(--win-tint, 18, 31, 33)) !important;
 }
 
 /* Transient Dragging & Resizing De-blurring */
