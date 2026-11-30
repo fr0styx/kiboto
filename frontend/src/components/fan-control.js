@@ -273,12 +273,12 @@ export function updateFanCurveWorkstation(s) {
   const badgeZ2 = $('zero-rpm-badge-z2');
   if (badgeZ1) {
     if (fc.zone1_zero_rpm) {
-      badgeZ1.textContent = t('ui.zone_1_passive_0_rpm', 'Zone 1: PASSIVE (0 RPM)');
+      badgeZ1.textContent = t('ui.zone_1_passive_0_rpm', 'Left fan: stopped');
       badgeZ1.style.background = 'rgba(79, 216, 196, 0.18)';
       badgeZ1.style.color = '#4fd8c4';
       badgeZ1.style.borderColor = 'rgba(79, 216, 196, 0.4)';
     } else if (fc.zone1_standby) {
-      badgeZ1.textContent = t('fan.standby', 'Zone {zone}: Standby ({why})', {
+      badgeZ1.textContent = t('fan.standby', 'Fan {zone}: stopped ({why})', {
         zone: 1,
         why: standbyReason(fc, fc.zone1_standby_rem),
       });
@@ -286,7 +286,7 @@ export function updateFanCurveWorkstation(s) {
       badgeZ1.style.color = 'var(--warn)';
       badgeZ1.style.borderColor = 'rgba(245, 183, 49, 0.4)';
     } else {
-      badgeZ1.textContent = t('ui.zone_1_active_spinning', 'Zone 1: Active Spinning');
+      badgeZ1.textContent = t('ui.zone_1_active_spinning', 'Left fan: spinning');
       badgeZ1.style.background = 'rgba(51, 209, 122, 0.12)';
       badgeZ1.style.color = 'var(--ok)';
       badgeZ1.style.borderColor = 'rgba(51, 209, 122, 0.3)';
@@ -294,12 +294,12 @@ export function updateFanCurveWorkstation(s) {
   }
   if (badgeZ2) {
     if (fc.zone2_zero_rpm) {
-      badgeZ2.textContent = t('ui.zone_2_passive_0_rpm', 'Zone 2: PASSIVE (0 RPM)');
+      badgeZ2.textContent = t('ui.zone_2_passive_0_rpm', 'Right fan: stopped');
       badgeZ2.style.background = 'rgba(79, 216, 196, 0.18)';
       badgeZ2.style.color = '#4fd8c4';
       badgeZ2.style.borderColor = 'rgba(79, 216, 196, 0.4)';
     } else if (fc.zone2_standby) {
-      badgeZ2.textContent = t('fan.standby', 'Zone {zone}: Standby ({why})', {
+      badgeZ2.textContent = t('fan.standby', 'Fan {zone}: stopped ({why})', {
         zone: 2,
         why: standbyReason(fc, fc.zone2_standby_rem),
       });
@@ -307,7 +307,7 @@ export function updateFanCurveWorkstation(s) {
       badgeZ2.style.color = 'var(--warn)';
       badgeZ2.style.borderColor = 'rgba(245, 183, 49, 0.4)';
     } else {
-      badgeZ2.textContent = t('ui.zone_2_active_spinning', 'Zone 2: Active Spinning');
+      badgeZ2.textContent = t('ui.zone_2_active_spinning', 'Right fan: spinning');
       badgeZ2.style.background = 'rgba(51, 209, 122, 0.12)';
       badgeZ2.style.color = 'var(--ok)';
       badgeZ2.style.borderColor = 'rgba(51, 209, 122, 0.3)';

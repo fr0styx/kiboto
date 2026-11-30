@@ -116,7 +116,7 @@ describe('Zero RPM Workstation UI Badges & Readouts', () => {
     const badgeZ1 = document.getElementById('zero-rpm-badge-z1');
 
     expect(pwmZ1.textContent).toBe('PWM: 0 (PASSIVE)');
-    expect(badgeZ1.textContent).toBe('Zone 1: PASSIVE (0 RPM)');
+    expect(badgeZ1.textContent).toBe('Left fan: stopped');
   });
 
   it('displays Active Spinning when disks are active', () => {
@@ -144,7 +144,7 @@ describe('Zero RPM Workstation UI Badges & Readouts', () => {
     const badgeZ1 = document.getElementById('zero-rpm-badge-z1');
 
     expect(pwmZ1.textContent).toBe('PWM: 75');
-    expect(badgeZ1.textContent).toBe('Zone 1: Active Spinning');
+    expect(badgeZ1.textContent).toBe('Left fan: spinning');
   });
 
   it('displays Standby cooling down during the 180s anti-flutter window', () => {
@@ -169,7 +169,7 @@ describe('Zero RPM Workstation UI Badges & Readouts', () => {
     updateFanCurveWorkstation(telemetry);
 
     const badgeZ1 = document.getElementById('zero-rpm-badge-z1');
-    expect(badgeZ1.textContent).toBe('Zone 1: Standby (Cooling down)');
+    expect(badgeZ1.textContent).toBe('Fan 1: stopped (Cooling down)');
   });
 
   it('displays remaining cooling down seconds when zone1_standby_rem is provided', () => {
@@ -196,7 +196,7 @@ describe('Zero RPM Workstation UI Badges & Readouts', () => {
     updateFanCurveWorkstation(telemetry);
 
     const badgeZ1 = document.getElementById('zero-rpm-badge-z1');
-    expect(badgeZ1.textContent).toBe('Zone 1: Standby (Cooling down 45s)');
+    expect(badgeZ1.textContent).toBe('Fan 1: stopped (Cooling down 45s)');
   });
 
   it('positions SVG thermal dots (curve-dot-cpu, curve-dot-z1, curve-dot-z2) accurately using tempToX', () => {

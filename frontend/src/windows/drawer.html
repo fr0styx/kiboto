@@ -452,21 +452,19 @@
 
       <div class="draggable-card drawer-card" data-fan-card-id="fan-card-zero-rpm">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.zero_rpm_title">Zero RPM Fan Mode (HDD Standby)</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.zero_rpm_title">Fans stop while the drives sleep</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <label class="switch">
             <input type="checkbox" id="zero-rpm-toggle" aria-label="Stop the disk fans while every drive sleeps" data-i18n-aria-label="fan.zero_rpm_label">
             <span class="toggle-slider"></span>
           </label>
         </div>
-        <div class="card-instruction" data-i18n="settings.zero_rpm_desc">
-          Allows HDD bay fans to stop completely when all bay hard drives are spun down in standby and thermal conditions are safe. CPU fan is never stopped.
-        </div>
+        <div class="card-instruction" data-i18n="settings.zero_rpm_desc">The drive fans stop while every drive they cool is asleep and cool enough. The processor fan never stops.</div>
         <div class="zero-rpm-status-row drw-row-6">
           <span id="zero-rpm-badge-z1" class="zero-rpm-badge drw-xs-semi-box" data-sample>Zone 1: Active</span>
           <span id="zero-rpm-badge-z2" class="zero-rpm-badge drw-xs-semi-box" data-sample>Zone 2: Active</span>
         </div>
         <div class="slider-row drw-row-7">
-          <label for="zero-rpm-delay-slider" class="slider-label drw-xs-bold-2" data-i18n="settings.zero_rpm_stop_delay_label">Standby Cooldown Delay</label>
+          <label for="zero-rpm-delay-slider" class="slider-label drw-xs-bold-2" data-i18n="settings.zero_rpm_stop_delay_label">Wait before stopping</label>
           <span class="drw-xs-bold-ok-mono" id="zero-rpm-delay-val-display">30s</span>
         </div>
         <div class="slider-row drw-x-7">

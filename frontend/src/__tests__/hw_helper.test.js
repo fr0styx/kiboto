@@ -41,7 +41,8 @@ describe('the hardware helper card (SEC-24)', () => {
     api.get.mockResolvedValue(BASE);
     await loadHwHelperCard();
     const card = document.getElementById('hwh-card');
-    expect(document.querySelector('.mgmt-card-intro').nextElementSibling).toBe(card);
+    expect(document.getElementById('mgmt-pane-hardware-fans').lastElementChild).toBe(card); // last on the Fans tab
+    expect(card.className).toBe('hwh-card');
     api.put.mockResolvedValueOnce({ ...BASE, enabled: true, running: true, answering: true });
     card.querySelector('#hwh-toggle').click();
     await tick();

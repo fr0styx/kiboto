@@ -37,14 +37,15 @@ export function hwHelperStatus(st) {
 
 export function hwHelperHtml(st) {
   const on = Boolean(st.enabled);
-  return `<div class="nsv-row-3">
-      <div>
-        <div class="nsv-fs13-bold-strong" id="hwh-title">${escapeHtml(t('hwh.title', 'Hardware helper'))}</div>
-        <div class="nsv-xs-muted" id="hwh-status" aria-live="polite">${escapeHtml(hwHelperStatus(st))}</div>
+  return `<div class="hwh-head">
+      <svg class="ic hwh-ic" aria-hidden="true"><use href="#i-shield"/></svg>
+      <div class="hwh-words">
+        <div class="hwh-title" id="hwh-title">${escapeHtml(t('hwh.title', 'Hardware helper'))}</div>
+        <div class="hwh-status" id="hwh-status" aria-live="polite">${escapeHtml(hwHelperStatus(st))}</div>
       </div>
       <button type="button" class="btn-pill-toggle${on ? ' active' : ''}" id="hwh-toggle" aria-pressed="${on}" aria-labelledby="hwh-title hwh-toggle"${st.applies || on ? '' : ' disabled'}>${escapeHtml(on ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off'))}</button>
     </div>
-    <div class="nsv-xs-muted-2">${escapeHtml(t('hwh.help', "Raw access to the hardware (/dev/mem) can read and change any of the computer's memory. With the helper, only a tiny container with no network holds it, and it answers just four questions: read the fans, set a fan, read the button, are you there."))}</div>`;
+    <p class="hwh-help">${escapeHtml(t('hwh.help', "Kiboto runs the fans and reads the Copy button by writing straight to the computer's memory (/dev/mem), a right that could read or change anything in memory. Turned on, a tiny helper container with no network holds that right on its own and does four things only: read the fans, set a fan, read the button, say it is there. After the next update Kiboto no longer has the right itself."))}</p>`;
 }
 
 async function put(enabled) {
@@ -69,10 +70,9 @@ export async function loadHwHelperCard() {
   if (!card) {
     card = document.createElement('div');
     card.id = 'hwh-card';
-    card.className = 'nsv-col-box';
-    const intro = pane.querySelector('.mgmt-card-intro');
-    if (intro) intro.insertAdjacentElement('afterend', card);
-    else pane.prepend(card);
+    card.className = 'hwh-card';
+    // a safety setting, not how the fans behave: last on the Fans tab, as a card of its own
+    pane.append(card);
     card.addEventListener('click', (e) => {
       const toggle = /** @type {Element} */ (e.target).closest('#hwh-toggle');
       if (toggle) put(toggle.getAttribute('aria-pressed') !== 'true');

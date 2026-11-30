@@ -449,7 +449,7 @@ export default {
   "settings.sweep_running": "Sweep Running…",
   "settings.sweep_stopped": "Acoustic calibration sweep stopped",
   "settings.tab_layout_title": "Dashboard Layout",
-  "settings.zero_rpm_desc": "Allows HDD bay exhaust fans to stop completely when hard drives are spun down in standby and thermal conditions are safe. CPU fan is never stopped.",
+  "settings.zero_rpm_stop_delay_label": "Wait before stopping",
   "setup.confirm_pwd_placeholder": "Repeat new password…",
   "setup.hw_fans_idle": "{total, plural, one {# fan, stopped for now} other {# fans, all stopped for now}}",
   "setup.hw_fans_on": "{n} of {total, plural, one {# fan} other {# fans}} running",

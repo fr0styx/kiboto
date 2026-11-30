@@ -22,8 +22,8 @@ describe('fan curve words (NUX-20)', () => {
     expect(standbyReason({}, 0)).toBe('Cooling down');
     expect(standbyReason({})).toBe('Cooling down');
     updateFanCurveWorkstation({ fan_control: { ...FC, zone1_standby: true, zone2_standby: true, storage_busy: true } });
-    expect(document.getElementById('zero-rpm-badge-z1').textContent).toBe('Zone 1: Standby (Storage busy)');
-    expect(document.getElementById('zero-rpm-badge-z2').textContent).toBe('Zone 2: Standby (Storage busy)');
+    expect(document.getElementById('zero-rpm-badge-z1').textContent).toBe('Fan 1: stopped (Storage busy)');
+    expect(document.getElementById('zero-rpm-badge-z2').textContent).toBe('Fan 2: stopped (Storage busy)');
   });
 
   it('names the zone the graph is filtered to and reads out its temperature', () => {

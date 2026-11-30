@@ -1536,3 +1536,15 @@ dialog.drive-guide::backdrop {
 .lcs-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .lcs-upload { cursor: pointer; }
 .lcs-upload:focus-within { outline: 2px solid var(--ok2); outline-offset: 2px; }
+
+/* Hardware -> Fans: the hardware helper as a card of its own, last on the tab */
+.hwh-card { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; padding: 14px 16px; border: 1px solid var(--kb-line-8); border-radius: 10px; background: var(--kb-shade-30); }
+.hwh-head { display: flex; align-items: flex-start; gap: 10px; }
+.hwh-ic { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 2px; color: var(--muted); }
+.hwh-words { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.hwh-title { font-size: 14px; font-weight: 700; color: var(--kb-text-strong); }
+.hwh-status { font-size: var(--kb-fs-xs); color: var(--muted); }
+.hwh-head > .btn-pill-toggle { flex: 0 0 auto; }
+.hwh-help { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.5; color: var(--kb-text-soft, var(--muted)); }
+/* the safety line under the Fans heading reads as a note, with room around it */
+#mgmt-pane-hardware-fans .hw-safety-line { margin: 0 0 12px; padding: 10px 12px; border-left: 3px solid var(--warn); border-radius: 6px; background: var(--kb-shade-25); font-size: var(--kb-fs-xs); color: var(--kb-text-soft, var(--muted)); }
