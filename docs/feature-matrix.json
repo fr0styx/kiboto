@@ -281,11 +281,11 @@
         },
         {
           "id": "consumer_bundles",
-          "name": "App catalog outcome bundles (Photos, Media, Cloud, Smart Home)",
+          "name": "App catalog outcome bundles (Photos, Cinema, Drive, Home PC Backups)",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Curated one-click starter collections in the App Catalog covering photo libraries, family media, personal cloud, and smart home apps."
+          "note": "Curated one-click starter collections in the App Catalog (Replace Google Photos, Home Cinema, Private Drive, Protect Every Home PC)."
         },
         {
           "id": "app_oidc_sso",

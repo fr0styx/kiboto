@@ -62,7 +62,7 @@ What the words mean:
 | --- | --- | --- | --- |
 | File Explorer, previews and share links | Yes | Yes | Yes |
 | Apps from the catalog (Docker) | Yes | Yes | Yes |
-| App catalog outcome bundles (Photos, Media, Cloud, Smart Home)<br><sub>Curated one-click starter collections in the App Catalog covering photo libraries, family media, personal cloud, and smart home apps.</sub> | Yes | Yes | Yes |
+| App catalog outcome bundles (Photos, Cinema, Drive, Home PC Backups)<br><sub>Curated one-click starter collections in the App Catalog (Replace Google Photos, Home Cinema, Private Drive, Protect Every Home PC).</sub> | Yes | Yes | Yes |
 | Automatic single sign-in (OIDC) for catalog apps via Pocket ID<br><sub>Automatically registers OIDC clients and injects sign-in configuration for supported catalog apps (Immich, Jellyfin, Nextcloud, OpenCloud) when Pocket ID is installed.</sub> | Yes | Yes | Yes |
 | Virtual machines<br><sub>Not in the smaller -core image.</sub> | Yes | Yes | Yes |
 | Live VM snapshots (QGA fsfreeze) and automatic snapshot schedules<br><sub>Not in the smaller -core image. Opt-in live filesystem freeze/thaw via QEMU Guest Agent around QMP savevm snapshots, plus per-VM hourly, daily, or weekly retention schedules.</sub> | Yes | Yes | Yes |

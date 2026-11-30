@@ -83,8 +83,8 @@ and database stay, and it learns the new address.
 ## Outcome bundles
 
 At the top of **Get apps**, four starter bundles group the catalog by what you want the NAS to
-do rather than by container names: **Home Photo Vault**, **Family Media Server**, **Personal
-Cloud**, and **Smart Home Hub**. Picking a bundle highlights the matching apps and opens the
+do rather than by container names: **Replace Google Photos**, **Home Cinema**, **Private
+Drive**, and **Protect Every Home PC**. Picking a bundle highlights the matching apps and opens the
 normal install sheet for each one.
 
 ## Automatic single sign-in (OIDC)
