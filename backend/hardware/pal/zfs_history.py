@@ -89,4 +89,12 @@ def get_history_here(pool_id: str, limit: int = 80, do: Run | None = None) -> di
 
 
 def get_history(pool_id: str, limit: int = 80) -> dict[str, Any]:
-    return get_history_here(pool_id, limit=limit)
+    """`zpool history` and `zpool events` need root: through the host door where it runs (ADR 0006)."""
+    from backend import door
+
+    try:
+        return dict(door.via("storage.zfs_history", get_history_here, pool_id=pool_id, limit=int(limit)))
+    except door.DoorError as e:
+        if e.kind == "lookup":  # no such pool: a 404, as here
+            raise LookupError(str(e)) from None
+        raise

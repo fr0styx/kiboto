@@ -697,9 +697,23 @@ def set_share_compression(name: str, req: ShareCompressionRequest) -> dict[str, 
             detail=f"Compression is managed by {adapter.get_platform_type().value}; change it in its own settings",
         )
     try:
+        if _compression_through_door():
+            from backend import door
+
+            try:
+                return dict(door.call("shares.set_compression", name=name, value=req.value))
+            except door.DoorError as e:
+                raise share_compression.CompressionError(str(e)) from None
         return share_compression.set_value(path, req.value, asleep=_share_asleep)
     except share_compression.CompressionError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
+
+
+def _compression_through_door() -> bool:
+    """On Kiboto OS the web process has no root: the door sets a share's compression (ADR 0006)."""
+    from backend import door, runtime
+
+    return runtime.without_root() and door.available()
 
 
 @router.post("/pools/{pool_id}/rename", dependencies=[Depends(require_scope("storage:admin"))])

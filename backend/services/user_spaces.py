@@ -134,6 +134,15 @@ def _remove(path: str) -> None:
         shutil.rmtree(path)
 
 
+def _default_home(username: str, home: str | None) -> bool:
+    """The folder is the usual one under the homes folder: the only one the door retires."""
+    try:
+        usual = _within(homes_root(), username.lower())
+    except ValueError:
+        return False
+    return home is None or os.path.normpath(home) == usual
+
+
 def retire_home(username: str, files: str, give_to: str = "", home: str | None = None) -> dict[str, Any]:
     """What happens to a removed person's folder (Users decision 7): "keep" renames it to
     <name>-former-<date>, so the name starts empty if it is used again; "give" moves what is in it
@@ -141,6 +150,10 @@ def retire_home(username: str, files: str, give_to: str = "", home: str | None =
     folder is moved or deleted. Raises OSError when the folder can't be handled."""
     if files not in FILE_CHOICES:
         raise ValueError(f"files must be one of {', '.join(FILE_CHOICES)}")
+    if _through_door() and _default_home(username, home):  # root renames or removes it (ADR 0006)
+        from backend import door
+
+        return dict(door.call("files.retire_home", username=username, files=files, give_to=give_to or ""))
     home = home or home_of(username)
     if not os.path.isdir(home):
         return {"files": "none"}
@@ -257,6 +270,26 @@ def set_quota(username: str, quota_bytes: int) -> bool:
         got = door.call("files.home", username=username, quota_bytes=int(quota_bytes or 0), only_limit=True)
         return _noted(got["home"], got.get("quota"), quota_bytes)
     return apply_fs_quota(home, quota_bytes)
+
+
+def retire_in_door(username: str, files: str, give_to: str = "") -> dict[str, Any]:
+    """The door's side (files.retire_home): a removed person's folder kept, given or deleted. The
+    person must already be removed, the folder is the usual one under the homes folder (never a
+    path the web process sends), and a folder is given only to a person who has an account here."""
+    import re
+
+    from backend.users_db import get_user_by_username
+
+    name = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}")
+    if not name.fullmatch(username or ""):
+        raise ValueError("files.retire_home is for a person's own folder")
+    if get_user_by_username(username):
+        raise ValueError("only the folder of a person who was removed is retired")
+    if files not in FILE_CHOICES:
+        raise ValueError(f"files must be one of {', '.join(FILE_CHOICES)}")
+    if files == "give" and not (name.fullmatch(give_to or "") and get_user_by_username(give_to)):
+        raise ValueError("a folder is given to a person who has an account here")
+    return retire_home(username, files, give_to, home=_within(homes_root(), username.lower()))
 
 
 def home_in_door(username: str, quota_bytes: int, only_limit: bool = False) -> dict[str, Any]:

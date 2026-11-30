@@ -205,6 +205,43 @@ def _maybe_trigger_auto_ingest(slot: str, dev: str | None = None, size: int | No
         threading.Thread(target=lambda c: asyncio.run(_do_copy(c)), args=(job_cfg,), daemon=True).start()
 
 
+CARD_SLOTS = ("sd", "tf")
+CARD_READER_USB = "05e3:0764"  # the front card reader
+
+
+def rescan_reader_here(usb_reset: bool = True) -> bool:
+    """Resets the front card reader and rescans the SCSI devices (root's work: the door's operation
+    "cards.rescan" on Kiboto OS)."""
+    if usb_reset:
+        try:
+            if not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
+                os.makedirs("/dev/bus", exist_ok=True)
+                with contextlib.suppress(OSError):
+                    os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
+            subprocess.run(["usbreset", CARD_READER_USB], capture_output=True, timeout=3.0)
+            time.sleep(0.8)
+        except (OSError, subprocess.SubprocessError) as e:
+            logger.debug("usbreset error: %s", e)
+    for scsi_dev in glob.glob(os.path.join(HOST_SYS, "class/scsi_device/*/device/rescan")):
+        with contextlib.suppress(OSError), open(scsi_dev, "w") as f:
+            f.write("1\n")
+    return True
+
+
+def unmount_slot_here(slot: str) -> bool:
+    """Flushes and unmounts a card slot's temporary mounts (root's work: the door's operation
+    "cards.eject"). Only the two slot names are taken, never a path."""
+    if slot not in CARD_SLOTS:
+        raise ValueError("slot must be sd or tf")
+    for mount_check in glob.glob(f"/mnt/disks/{slot}*") + glob.glob(f"/media/{slot}*"):
+        try:
+            subprocess.run(["sync", "-f", mount_check], timeout=5.0)
+            subprocess.run(["umount", mount_check], timeout=3.0)
+        except (OSError, subprocess.SubprocessError):
+            ignored("backend.services.copy_engine.unmount_slot_here")
+    return True
+
+
 def rescan_media_slots(force_usb_reset: bool = True):
     """
     Force-rescan all media slots:
@@ -216,23 +253,9 @@ def rescan_media_slots(force_usb_reset: bool = True):
     global _EJECTED_SLOTS
     _EJECTED_SLOTS.clear()
 
-    if force_usb_reset:
-        try:
-            if not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
-                os.makedirs("/dev/bus", exist_ok=True)
-                with contextlib.suppress(OSError):
-                    os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
-            subprocess.run(["usbreset", "05e3:0764"], capture_output=True, timeout=3.0)
-            time.sleep(0.8)
-        except Exception as e:
-            logger.debug(f"usbreset error: {e}")
+    from backend import door
 
-    # Rescan SCSI devices
-    for scsi_dev in glob.glob(os.path.join(HOST_SYS, "class/scsi_device/*/device/rescan")):
-        with contextlib.suppress(OSError):
-            with open(scsi_dev, "w") as f:
-                f.write("1\n")
-
+    door.via("cards.rescan", rescan_reader_here, usb_reset=bool(force_usb_reset))
     time.sleep(0.5)
     slots = read_media_slots()
     # Reset previous slots state so any present card is seen as a fresh insertion
@@ -251,14 +274,9 @@ def eject_media_slot(slot: str = "sd"):
     4. Clears pending_ingest.
     """
     global _EJECTED_SLOTS, _PREV_MEDIA_SLOTS
-    # Flush and unmount if mounted under /mnt/disks or /media
-    for mount_check in glob.glob(f"/mnt/disks/{slot}*") + glob.glob(f"/media/{slot}*"):
-        try:
-            subprocess.run(["sync", "-f", mount_check], timeout=5.0)
-            subprocess.run(["umount", mount_check], timeout=3.0)
-        except Exception:
-            ignored("backend.services.copy_engine.eject_media_slot")
+    from backend import door
 
+    door.via("cards.eject", unmount_slot_here, slot=slot)
     _EJECTED_SLOTS.add(slot)
 
     if (getattr(Z_STATE, "pending_ingest", None) or {}).get("slot") == slot:

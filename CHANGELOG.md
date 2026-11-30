@@ -38,6 +38,8 @@ Hardware history and drive test results load again after a restart: the start-up
 
 Activity → History shows its entries as soon as it opens, and the list fills the window's height instead of stopping at five entries.
 
+Kiboto OS: rolling a share back to a snapshot, making a share snapshot-ready, changing a share's compression, reading a ZFS pool's history, ejecting and rescanning memory cards, and handling a removed person's folder work again, now done by the system helper.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.

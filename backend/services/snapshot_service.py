@@ -8,6 +8,7 @@ original by default, so nothing is overwritten unless asked.
 """
 
 import os
+import re
 import shutil
 import threading
 import time
@@ -490,16 +491,36 @@ def _rollback_job(job_id: str, share: str, name: str, src_root: str, live_root: 
     job_manager.finish(job_id)
 
 
+def _safety_name(share: str) -> str:
+    """The snapshot of how a share is just before a rollback."""
+    return f"{share}@before-rollback-{time.strftime(NAME_FORMAT, time.gmtime())}"
+
+
 def rollback(
-    name: str, pal: Any = None, pool_id: str | None = None, owner: str | None = None, background: bool = False
+    name: str,
+    pal: Any = None,
+    pool_id: str | None = None,
+    owner: str | None = None,
+    background: bool = False,
+    safety: str = "",
 ) -> dict[str, Any]:
     """Puts a whole share back as it was in one of its snapshots (FEAT-02). A snapshot of how the
     share is now ("<share>@before-rollback-<time>") is taken first, so the rollback can itself be
     undone; without it nothing is changed. The Recycle Bin and encrypted folders stay as they are,
     and it refuses with an encrypted folder open or too little free space (NREL-7). background=True
-    copies in a job (the Jobs centre shows its progress) and returns its id."""
+    copies in a job (the Jobs centre shows its progress) and returns its id. On Kiboto OS the root
+    service does the work (snapshots.rollback): the share's folders belong to people's accounts."""
     if "@" not in name:
         raise ValueError("Only one of a share's own snapshots can roll that share back.")
+    if pal is None and _through_door():
+        safety = _safety_name(name.split("@", 1)[0])
+        args = {"name": name, "pool_id": pool_id or "", "safety": safety}
+        if not background:
+            return dict(_door("snapshots.rollback", **args))
+        return {
+            **_in_a_job("rollback", name, owner, lambda: _door("snapshots.rollback", **args)),
+            "safety_snapshot": safety,
+        }
     pal = pal or _pal()
     pool_id = pool_id or _pool_of(name, pal)
     snap = _snapshot(name, pal, pool_id)
@@ -516,7 +537,7 @@ def rollback(
     # a share that is a btrfs subvolume gets the snapshot swapped in: no copy, no room needed
     swap = bool(getattr(pal, "can_swap_in", None) and pal.can_swap_in(live_root, src_root))
     _rollback_checks(share, src_root, live_root, wanted, need_room=not swap)
-    safety = f"{share}@before-rollback-{time.strftime(NAME_FORMAT, time.gmtime())}"
+    safety = safety or _safety_name(share)
     res = pal.create_snapshot(pool_id, share, safety, readonly=True)
     if not (res.get("status") in ("created", "ok") or res.get("success") is True):
         raise RuntimeError("The snapshot of the current state could not be taken, so nothing was changed.")
@@ -541,6 +562,41 @@ def rollback(
     counts = _rollback_copy(src_root, live_root, wanted, lambda done, total: None)
     logger.warning("[Snapshots] %s rolled back to %s; the state before is %s", share, name, safety)
     return {**out, **counts}
+
+
+def rollback_here(name: str, pool_id: str = "", safety: str = "") -> dict[str, Any]:
+    """rollback's own work, all of it now (the root service's operation "snapshots.rollback"). The
+    web process names the snapshot taken first, so it can say so before the work ends; the name is
+    only ever "<share>@before-rollback-<time>"."""
+    share = name.split("@", 1)[0]
+    if safety and not re.fullmatch(re.escape(share) + r"@before-rollback-\d{8}-\d{4}", safety):
+        raise ValueError("The snapshot taken before a rollback is named after the share and the time.")
+    return rollback(name, pal=_pal(), pool_id=pool_id or None, safety=safety)
+
+
+def _in_a_job(kind: str, name: str, owner: str | None, work: Callable[[], Any]) -> dict[str, Any]:
+    """A rollback or a conversion the root service does, followed in the Jobs centre."""
+    from backend.services.jobs import job_manager
+
+    share = name.split("@", 1)[0]
+    title = f"Roll {share} back to {name}" if kind == "rollback" else f"Make {share} snapshot-ready"
+    job = job_manager.register(kind, title, owner=owner, title_id=f"jobs.t.{kind}", title_params={"share": share})
+
+    def run() -> None:
+        try:
+            work()
+        except (OSError, RuntimeError, ValueError) as e:  # a DoorError is a RuntimeError
+            logger.error("[Snapshots] %s of %s stopped: %s", kind, name, e)
+            job_manager.finish(job.id, "error", str(e))
+            return
+        logger.warning("[Snapshots] %s of %s done by the root service", kind, name)
+        job_manager.finish(job.id)
+
+    threading.Thread(target=run, daemon=True, name=f"snapshot-{kind}").start()
+    out: dict[str, Any] = {"share": share, "job_id": job.id}
+    if kind == "rollback":
+        out["snapshot"] = name
+    return out
 
 
 def share_root(share: str, pal: Any = None, pool_id: str | None = None) -> str:
@@ -583,7 +639,8 @@ def _convert_job(job_id: str, share: str, root: str, pal: Any) -> None:
 
 def convert(share: str, pal: Any = None, owner: str | None = None) -> dict[str, Any]:
     """Makes a share that is a plain folder a btrfs subvolume or a ZFS dataset, so its snapshots
-    work (NREL-5); the work runs as a job."""
+    work (NREL-5); the work runs as a job, by the root service on Kiboto OS (snapshots.convert)."""
+    through_door = pal is None and _through_door()
     pal = pal or _pal()
     root = share_root(share, pal)
     if not (hasattr(pal, "convert_to_subvolume") and pal.can_convert(root)):
@@ -591,6 +648,8 @@ def convert(share: str, pal: Any = None, owner: str | None = None) -> dict[str, 
             "This share can't be made snapshot-ready here: it is ready already, or the pool is neither btrfs nor ZFS."
         )
     _refuse_open_encrypted(share)
+    if through_door:
+        return _in_a_job("convert", share, owner, lambda: _door("snapshots.convert", share=share))
     from backend.services.jobs import job_manager
 
     job = job_manager.register(
@@ -598,6 +657,18 @@ def convert(share: str, pal: Any = None, owner: str | None = None) -> dict[str, 
     )
     threading.Thread(target=_convert_job, args=(job.id, share, root, pal), daemon=True, name="share-convert").start()
     return {"share": share, "job_id": job.id}
+
+
+def convert_here(share: str) -> dict[str, Any]:
+    """convert's own work, now (the root service's operation "snapshots.convert"): the share is
+    looked up and checked again here, then made a subvolume or dataset and the old folder removed."""
+    pal: Any = _pal()  # can_convert and convert_to_subvolume exist on the adapters that convert
+    root = share_root(share, pal)
+    if not (hasattr(pal, "convert_to_subvolume") and pal.can_convert(root)):
+        raise ValueError("This share can't be made snapshot-ready here.")
+    shutil.rmtree(pal.convert_to_subvolume(root))
+    logger.warning("[Snapshots] %s is a subvolume now", share)
+    return {"share": share}
 
 
 def _set_previous_versions(share: str, on: bool) -> None:

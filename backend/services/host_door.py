@@ -298,6 +298,51 @@ def _home(username: str, quota_bytes: int, only_limit: bool = False) -> dict[str
     return user_spaces.home_in_door(username, quota_bytes, only_limit)
 
 
+def _retire_home(username: str, files: str, give_to: str) -> dict[str, Any]:
+    from backend.services import user_spaces
+
+    return user_spaces.retire_in_door(username, files, give_to)
+
+
+def _share_compression(name: str, value: str) -> Any:
+    """A share's compression, set as root for a share named by its name: its folder is looked up
+    here, never taken from the caller, and set_value checks the value against its filesystem."""
+    from backend.hardware import share_compression
+    from backend.hardware.pal_storage import get_storage_platform
+
+    path = next(
+        (str(sh.mountpoint) for sh in get_storage_platform().list_shares() if sh.name == name and sh.mountpoint), ""
+    )
+    if not path:
+        raise share_compression.CompressionError(f"No share named {name}")
+
+    def asleep(folder: str) -> bool:
+        from backend.services.rag_standby import is_backing_disk_in_standby
+
+        return bool(is_backing_disk_in_standby(folder))
+
+    return share_compression.set_value(path, value, asleep=asleep)
+
+
+def _zfs_history(pool_id: str, limit: int) -> Any:
+    """A ZFS pool's command history and recent events, read as root for a checked pool name."""
+    from backend.hardware.pal import pool_rules, zfs_history
+
+    pool_rules.pool_id(pool_id)
+    return zfs_history.get_history_here(pool_id, limit=int(limit))
+
+
+def _cards(name: str) -> Callable[..., Any]:
+    """The front card reader's root work (copy_engine): unmount a slot by its name, or reset and rescan."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import copy_engine
+
+        return getattr(copy_engine, name)(**kw)
+
+    return run
+
+
 def _crypt_mount(cipher: str, plain: str, password: str, read_only: bool) -> bool:
     from backend.services import encrypted_folders
 
@@ -514,9 +559,10 @@ def _offsite_restore(**kw: Any) -> Any:
 
 
 def _snapshots(name: str) -> Callable[..., Any]:
-    """snapshot_service's own function: a snapshot's folder listed, or a file restored from it, as
-    root (people's private folders belong to their own accounts); the paths stay inside the snapshot
-    and its share (resolve_within)."""
+    """snapshot_service's own function: a snapshot's folder listed, a file restored from it, a share
+    rolled back to it or a share made snapshot-ready, as root (people's private folders belong to
+    their own accounts); shares and snapshots are looked up by name, the paths stay inside the
+    snapshot and its share (resolve_within)."""
 
     def run(**kw: Any) -> Any:
         from backend.services import snapshot_service
@@ -936,6 +982,10 @@ OPERATIONS: dict[str, Operation] = {
         },
         max_len=128,
     ),
+    "shares.set_compression": Operation(_share_compression, {"name": TEXT, "value": TEXT}, max_len=256),
+    "storage.zfs_history": Operation(_zfs_history, {"pool_id": TEXT, "limit": NUMBER}, max_len=128),
+    "cards.eject": Operation(_cards("unmount_slot_here"), {"slot": TEXT}, max_len=8),
+    "cards.rescan": Operation(_cards("rescan_reader_here"), {"usb_reset": ON}),
     "storage.zfs_trim": Operation(_zfs_props("trim_pool_here"), {"pool_id": TEXT, "action": TEXT}, max_len=128),
     "storage.zfs_snapshot_hold": Operation(
         _zfs_snaps("set_hold_here"),
@@ -1047,6 +1097,10 @@ OPERATIONS: dict[str, Operation] = {
     "snapshots.restore": Operation(
         _snapshots("restore_here"), {"name": TEXT, "rel": TEXT, "overwrite": ON, "pool_id": TEXT}, max_len=8192
     ),
+    "snapshots.rollback": Operation(
+        _snapshots("rollback_here"), {"name": TEXT, "pool_id": TEXT, "safety": TEXT}, max_len=512
+    ),
+    "snapshots.convert": Operation(_snapshots("convert_here"), {"share": TEXT}, max_len=256),
     "offsite.restore": Operation(
         _offsite_restore, {"repo_id": TEXT, "snapshot_id": TEXT, "path": TEXT, "target": TEXT}, max_len=8192
     ),
@@ -1068,6 +1122,7 @@ OPERATIONS: dict[str, Operation] = {
     ),
     "crypt.unmount": Operation(_crypt_unmount, {"path": TEXT}, max_len=4096),
     "files.home": Operation(_home, {"username": TEXT, "quota_bytes": NUMBER, "only_limit": ON}, max_len=64),
+    "files.retire_home": Operation(_retire_home, {"username": TEXT, "files": TEXT, "give_to": TEXT}, max_len=64),
     "usb.open": Operation(_usb("open_disk"), {"device": TEXT}, max_len=128),
     "usb.eject": Operation(_usb("eject"), {"path": TEXT}, max_len=4096),
     "vm.tap": Operation(_vm_tap, {"name": TEXT, "bridge": TEXT}, max_len=32),
