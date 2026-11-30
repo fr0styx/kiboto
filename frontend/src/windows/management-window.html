@@ -2302,26 +2302,28 @@
               <div class="mgmt-detail-body" id="mgmt-storage-shares-mount">
                 <!-- Mounted via fetchAndRenderNetworkShares -->
               </div>
-              <section class="invite-card" aria-labelledby="movein-title" data-admin-only>
-                <h4 id="movein-title" class="invite-title" data-i18n="movein.title">Bring your files over</h4>
-                <p class="invite-meta" data-i18n="movein.card_desc">Copy folders from another NAS or a PC on your network into a shared folder here. Kiboto checks afterwards that every file arrived.</p>
-                <button type="button" class="btn-pill-toggle" id="btn-move-in" data-i18n="movein.open">Copy from another NAS or PC</button>
-              </section>
               <section class="invite-card" aria-labelledby="ef-title">
                 <h4 id="ef-title" class="invite-title" data-i18n="ef.title">Encrypted folders</h4>
                 <p class="invite-meta" data-i18n="ef.desc">A folder inside a share whose files are stored encrypted. Open it with its password to use it in Files, WebDAV and SFTP; SMB, snapshots and backups only ever see the encrypted files.</p>
                 <div id="encrypted-folders-mount"></div>
               </section>
-              <section class="invite-card" aria-labelledby="links-card-title">
-                <h4 id="links-card-title" class="invite-title" data-i18n="links.title_all">Links shared from this NAS</h4>
-                <p class="invite-meta" data-i18n="links.card_desc">Links that let people outside your home open a file or folder. Stop the ones that are no longer needed.</p>
-                <button type="button" class="btn-pill-toggle" id="btn-show-shared-links" data-i18n="links.show">Show links</button>
-              </section>
-              <section class="invite-card" aria-labelledby="shares-away-title">
-                <h4 id="shares-away-title" class="invite-title" data-i18n="shares.away_title">Away from home</h4>
-                <p class="invite-meta" data-i18n="shares.away_desc">Open these folders from your phone or laptop anywhere, without opening your router.</p>
-                <a class="btn-pill-toggle" id="btn-shares-away" href="#/away" data-i18n="shares.away_open">Set up Away from home</a>
-              </section>
+              <div class="shares-more-grid">
+                <section class="invite-card" aria-labelledby="movein-title" data-admin-only>
+                  <h4 id="movein-title" class="invite-title" data-i18n="movein.title">Bring your files over</h4>
+                  <p class="invite-meta" data-i18n="movein.card_desc">Copy folders from another NAS or a PC on your network into a shared folder here. Kiboto checks afterwards that every file arrived.</p>
+                  <button type="button" class="btn-pill-toggle" id="btn-move-in" data-i18n="movein.open">Copy from another NAS or PC</button>
+                </section>
+                <section class="invite-card" aria-labelledby="links-card-title">
+                  <h4 id="links-card-title" class="invite-title" data-i18n="links.title_all">Links shared from this NAS</h4>
+                  <p class="invite-meta" data-i18n="links.card_desc">Links that let people outside your home open a file or folder. Stop the ones that are no longer needed.</p>
+                  <button type="button" class="btn-pill-toggle" id="btn-show-shared-links" data-i18n="links.show">Show links</button>
+                </section>
+                <section class="invite-card" aria-labelledby="shares-away-title">
+                  <h4 id="shares-away-title" class="invite-title" data-i18n="shares.away_title">Away from home</h4>
+                  <p class="invite-meta" data-i18n="shares.away_desc">Open these folders from your phone or laptop anywhere, without opening your router.</p>
+                  <a class="btn-pill-toggle" id="btn-shares-away" href="#/away" data-i18n="shares.away_open">Set up Away from home</a>
+                </section>
+              </div>
               <!-- Other ways to connect, folded at the end (SET-22, Shares 5): SFTP and each service's state -->
               <details class="shares-advanced" id="shares-advanced">
                 <summary data-i18n="shares.advanced">Other ways to connect: SFTP, and each service's state</summary>

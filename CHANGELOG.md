@@ -56,6 +56,8 @@ Replace a drive: each drive shows its model and serial number, a used drive can 
 
 Activity → Right now: the processor, memory, drives and load as figures at the top, running jobs and the busiest apps side by side with bars, and the chart under Over time with plain names and sentence case.
 
+Shared folders: everything under the folder cards looks like them, with the small cards side by side, the new encrypted folder form in the app's own fields and one line per folder for moving old files to the slower drives.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

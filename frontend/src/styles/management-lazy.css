@@ -363,8 +363,41 @@
 .sc-value { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 6px 8px; border-radius: 8px; background: var(--kb-glaze-4); }
 .sc-note { font-size: var(--kb-fs-sm); }
 /* Shared folders: other ways to connect, folded (SET-22) */
-.shares-advanced { margin-top: 14px; }
-.shares-advanced > summary { cursor: pointer; font-weight: 700; padding: 8px 0; }
+/* Shared folders: everything under the folder cards is a card like them (one look for the page) */
+#mgmt-sec-shares .invite-card,
+#mgmt-sec-shares .tm-section {
+  display: flex; flex-direction: column; gap: 10px; margin: 12px 0 0; padding: 16px;
+  background: var(--kb-shade-30); border: 1px solid var(--kb-line-8); border-radius: 10px; min-width: 0;
+}
+#mgmt-sec-shares .invite-title,
+#mgmt-sec-shares .tm-h { margin: 0; font-size: 14px; font-weight: 700; color: var(--kb-text-strong); }
+#mgmt-sec-shares .invite-meta { margin: 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--muted); }
+#mgmt-sec-shares .invite-card > .btn-pill-toggle,
+#mgmt-sec-shares .tm-section > .btn-pill-toggle { align-self: flex-start; margin-top: auto; }
+#mgmt-sec-shares a.btn-pill-toggle { text-decoration: none; display: inline-flex; align-items: center; }
+.shares-more-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin-top: 12px; }
+.shares-more-grid > .invite-card { margin: 0; }
+.shares-advanced { display: block; margin: 12px 0 0; padding: 16px; background: var(--kb-shade-30); border: 1px solid var(--kb-line-8); border-radius: 10px; }
+.shares-advanced[open] > summary { margin-bottom: 12px; }
+.shares-advanced > summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--kb-text-strong); }
+#mgmt-sec-shares details > summary { cursor: pointer; }
+#mgmt-sec-shares .ef-adopt > summary,
+#tiering-card .tier-unfit-box > summary { font-weight: 600; color: var(--kb-text-soft, var(--muted)); }
+/* Encrypted folders: the new-folder form at a readable width, its fields the app's own */
+#mgmt-sec-shares .ef-create { max-width: 640px; gap: 10px; padding: 12px 14px; border: 1px solid var(--kb-line-8); border-radius: 10px; }
+#mgmt-sec-shares .ef-create > legend { padding: 0 6px; font-weight: 700; color: var(--kb-text-strong); }
+#mgmt-sec-shares .ef-field { grid-template-columns: 140px minmax(0, 1fr); font-size: var(--kb-fs-xs); }
+#mgmt-sec-shares .ef-field .tz-text-input,
+#mgmt-sec-shares .ef-field .tz-select-input { min-height: 34px; font-size: var(--kb-fs-xs); }
+#mgmt-sec-shares .ef-adopt { max-width: 640px; }
+#mgmt-sec-shares .ef-adopt[open] > * + * { margin-top: 10px; }
+/* Old files move to the slower drives: one line per folder, its state left and its controls right */
+#tiering-card .scr-list { gap: 0; }
+#tiering-card .scr-row { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-top: 1px solid var(--kb-line-8); }
+#tiering-card .scr-row:last-child { padding-bottom: 0; }
+#tiering-card .scr-acts { align-items: center; }
+#tiering-card .tier-days { min-height: 32px; padding: 4px 8px; }
+@media (max-width: 600px) { #mgmt-sec-shares .ef-field { grid-template-columns: minmax(0, 1fr); } }
 /* General: technical details folded (SET-23) */
 .ab-tech { margin-top: 10px; }
 .ab-tech > summary { cursor: pointer; font-weight: 700; font-size: var(--kb-fs-sm); }

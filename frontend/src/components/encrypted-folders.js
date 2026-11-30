@@ -33,6 +33,7 @@ function passwordInput(name, label) {
 
 /** A labelled field: the label is visible, not only a placeholder (NUX-11). */
 function field(label, input) {
+  input.classList.add(input.tagName === 'SELECT' ? 'tz-select-input' : 'tz-text-input'); // the app's own fields
   return el('label', { className: 'ef-field' }, label, ' ', input);
 }
 
