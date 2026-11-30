@@ -917,8 +917,15 @@ def _maybe_run_local_rag_tool(
     tools_called: list[str],
     citations: list[dict[str, Any]],
     photos: list[dict[str, Any]],
+    web_first: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """Run local NAS RAG search when explicitly requested or for open unclaimed questions."""
+    """Run local NAS RAG search when explicitly requested or for open unclaimed questions.
+
+    With Web on (`web_first`), an open question is not searched here: it goes to the web first and
+    the files are searched only when the web finds nothing (_turn_classify). A loose search of the
+    files used to answer it first, and any hit kept the web out: "who is the president now" was
+    answered from a TV series' subtitles with Web switched on. A question about the files (their
+    words, a folder, the focused folder) is still searched here first."""
     folder_detected, _, detected_mode = _extract_folder_and_intent(clean_msg)
     from backend.services.chat_nas_tools import FOCUS_PATH
 
@@ -926,7 +933,8 @@ def _maybe_run_local_rag_tool(
     if focus:
         folder_detected = focus
     open_question = (
-        not tools_called
+        not web_first
+        and not tools_called
         and clean_norm not in _SMALLTALK
         and len(clean_norm) >= 6
         and not _is_self_identity_question(msg_lower)
@@ -968,9 +976,11 @@ def _turn_run_requested_tools(
     principal,
     tool_results,
     tools_called,
+    web_first=False,
 ):
     """Runs the NAS tools the message clearly asks for (system, storage, disks, fans, containers,
-    network, maths, documents) before the model is asked."""
+    network, maths, documents) before the model is asked. `web_first`: Web is on, so an open
+    question waits for the web (see _maybe_run_local_rag_tool)."""
     # --- Step 1: Intelligent Tool Routing & Execution ---
     if allow_nas_tools:
         if is_conversational_affirmation:
@@ -1083,6 +1093,7 @@ def _turn_run_requested_tools(
             tools_called=tools_called,
             citations=citations,
             photos=photos,
+            web_first=web_first,
         )
     return citations, photos
 
@@ -2099,6 +2110,7 @@ def _run_agentic_chat_turn(
         principal=principal,
         tool_results=tool_results,
         tools_called=tools_called,
+        web_first=bool(allow_web_search),
     )
 
     citations, is_meta_diagnostic, is_pure_conversational, is_self_identity, photos, web_sources = _turn_classify(

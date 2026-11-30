@@ -52,6 +52,8 @@ Sign-in accounts, icon buttons and wallpaper actions work with the keyboard and 
 
 A restored file or folder that was root's takes the owner of the folder it is restored into, and no restored file keeps a set-user-id or set-group-id bit, however deep it is.
 
+Kib: with Web on, a general question is answered from the web first, not from a film's subtitles or other files that happen to mention it; your files are still searched first when the question is about them, and when the web finds nothing.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
