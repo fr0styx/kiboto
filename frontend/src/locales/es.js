@@ -8235,6 +8235,7 @@ export default {
   "pe.rk_rotated_intro": "Anote o imprima esta nueva clave de recuperación y guárdela en un lugar seguro. La clave anterior ya no funciona.",
   "pe.rk_tpm_on": "El desbloqueo automático está activado: una copia está sellada en el TPM de este equipo para reinicios normales.",
   "pe.rk_host_on": "El desbloqueo automático está activado: una copia está sellada en este equipo para reinicios normales.",
+  "pe.rk_auto_failed": "No se pudo configurar el desbloqueo automático en este equipo, así que esta clave de recuperación hará falta después de cada reinicio. Se puede volver a activar en los ajustes de cifrado del grupo.",
   "pe.rk_auto_off": "El desbloqueo automático está desactivado: deberá introducir esta clave tras cada reinicio.",
   "pe.rk_saved_check": "He guardado esta clave de recuperación en un lugar seguro.",
   "pe.unlock_title": "Desbloquear {pool}",

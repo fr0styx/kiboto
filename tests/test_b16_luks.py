@@ -226,3 +226,24 @@ def test_grow_replace_rename_and_eject_are_refused_on_luks_pools(monkeypatch):
     ):
         with pytest.raises(RuntimeError, match="lock it instead"):
             call()
+
+
+def test_a_rotation_whose_new_key_cannot_be_sealed_takes_the_new_key_off_again(box, monkeypatch):
+    """Nobody was shown the new key: it leaves the drives, and the old one stays the one (B3-2)."""
+    row = {"name": "vault", "fs_type": "btrfs", "uuid": "abcd", "mountpoint": str(box / "vault"), "luks": [U1]}
+    monkeypatch.setattr(pool_registry, "find", lambda name: dict(row))
+    monkeypatch.setattr(pe, "encryption_status", lambda pool_id, do=None: (True, False))
+    monkeypatch.setattr(pe, "has_saved_key", lambda pool_id: True)
+    monkeypatch.setattr(pe, "has_pcr7_lock", lambda pool_id: False)
+    monkeypatch.setattr(pe, "unseal_key", lambda pool_id, do=None: "OLD")
+
+    def no_seal(pool_id, key, do=None, strict_pcr7=False):
+        raise RuntimeError("TPM in lockout")
+
+    monkeypatch.setattr(pe, "seal_key", no_seal)
+    removed = []
+    monkeypatch.setattr(pool_luks, "change_key", lambda row, old, new, do, remove_old=True: None)
+    monkeypatch.setattr(pool_luks, "remove_key", lambda row, key, do: removed.append(key))
+    with pytest.raises(RuntimeError, match="lockout"):
+        pe.rotate_key_here("vault", do=Machine(str(box / "mapper")))
+    assert len(removed) == 1 and removed[0] != "OLD"

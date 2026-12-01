@@ -183,3 +183,30 @@ def test_the_start_time_is_read_where_proc_is(tmp_path):
     stat.write_text("cpu 1 2 3\nbtime 1796135201\n")
     assert be._booted_at(str(stat)) == 1796135201.0
     assert be._booted_at(str(tmp_path / "none")) == 0.0
+
+
+def test_a_name_only_in_the_web_users_list_is_not_started(machine):
+    """The list in the data folder is the web user's file: the copy must be on the disk itself."""
+    rows = json.loads((machine["data"] / be.STATUS_NAME).read_text())
+    rows["copies"].append({"name": "@kiboto-pre-planted", "made_at": 1.0, "kind": "kiboto", "before": ""})
+    (machine["data"] / be.STATUS_NAME).write_text(json.dumps(rows))
+    with pytest.raises(SaidError) as e:
+        _start(machine, name="@kiboto-pre-planted")
+    assert e.value.text["msg_key"] == "srv.boot_once_unknown"
+    assert ["umount", str(machine["top"])] in machine["calls"]  # the disk is let go again
+    with pytest.raises(SaidError):
+        _start(machine, name="@kiboto-pre-$(reboot)")
+    assert machine["env"] == {}
+
+
+def test_the_list_is_written_whole_and_never_through_a_link(machine, tmp_path):
+    victim = tmp_path / "victim"
+    victim.write_text("keep")
+    status = machine["data"] / be.STATUS_NAME
+    (machine["data"] / (be.STATUS_NAME + ".part")).symlink_to(victim)  # the old fixed name
+    status.unlink()
+    status.symlink_to(victim)
+    be.save_list(str(machine["data"]), [{"name": NAME, "made_at": 1.0, "before": "", "kind": "kiboto"}])
+    assert victim.read_text() == "keep"
+    assert not status.is_symlink() and json.loads(status.read_text())["copies"][0]["name"] == NAME
+    assert [p.name for p in machine["data"].iterdir() if p.name.endswith(".part") and not p.is_symlink()] == []

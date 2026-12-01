@@ -26,7 +26,7 @@ function closeDialog(dlg) {
  * Displays the 120-bit recovery key once after creating an encrypted pool or rotating its key.
  * @param {string} poolName
  * @param {string} recoveryKey
- * @param {{ autoUnlock?: boolean, sealedTo?: string, rotated?: boolean }} [opts]
+ * @param {{ autoUnlock?: boolean, autoFailed?: boolean, sealedTo?: string, rotated?: boolean }} [opts]
  */
 export function openRecoveryKeyDialog(poolName, recoveryKey, opts = {}) {
   document.getElementById('pool-recovery-key-dialog')?.remove();
@@ -49,11 +49,16 @@ export function openRecoveryKeyDialog(poolName, recoveryKey, opts = {}) {
         'Write down or print this recovery key and keep it somewhere safe. It is shown only once and is needed if you move these drives to another machine or the TPM is reset.'
       );
 
-  const autoNote = opts.autoUnlock
-    ? opts.sealedTo === 'chip'
-      ? t('pe.rk_tpm_on', 'Auto-unlock is on: a copy is sealed to this machine’s TPM for normal restarts.')
-      : t('pe.rk_host_on', 'Auto-unlock is on: a copy is sealed to this machine for normal restarts.')
-    : t('pe.rk_auto_off', 'Auto-unlock is off: you will enter this recovery key after each restart.');
+  const autoNote = opts.autoFailed
+    ? t(
+        'pe.rk_auto_failed',
+        'Automatic unlock could not be set up on this machine, so you will enter this recovery key after each restart. You can turn it on again in the pool’s encryption settings.'
+      )
+    : opts.autoUnlock
+      ? opts.sealedTo === 'chip'
+        ? t('pe.rk_tpm_on', 'Auto-unlock is on: a copy is sealed to this machine’s TPM for normal restarts.')
+        : t('pe.rk_host_on', 'Auto-unlock is on: a copy is sealed to this machine for normal restarts.')
+      : t('pe.rk_auto_off', 'Auto-unlock is off: you will enter this recovery key after each restart.');
 
   dlg.innerHTML = html`<h2 id="pe-rk-title" class="drive-guide-title">${title}</h2>
     <p class="dr-intro">${intro}</p>
@@ -380,6 +385,7 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
         done();
         if (res?.recovery_key) {
           openRecoveryKeyDialog(label, res.recovery_key, {
+            autoFailed: Boolean(res.auto_unlock_failed),
             autoUnlock: Boolean(res.auto_unlock),
             sealedTo: res.sealed_to || '',
             rotated: true,

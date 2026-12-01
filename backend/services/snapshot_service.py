@@ -307,6 +307,14 @@ def to_keep(names: list[str], keep: int, keep_daily: int = 0) -> set[str]:
 
 
 def prune(share: str, keep: int, pool_id: str, pal: Any, keep_daily: int = 0) -> list[str]:
+    """The share's oldest automatic snapshots beyond what is kept go. Not while the guard has
+    frozen writes: the snapshots from before an attack are the good ones, and an hourly schedule
+    keeping 24 would have pruned every one of them within a day (B3-3; off-site already waits)."""
+    from backend.services.ransomware_guard import writes_frozen
+
+    if writes_frozen():
+        logger.warning("[Snapshots] %s: writes are frozen, old snapshots are kept", share)
+        return []
     auto = sorted(
         (s for s in pal.list_snapshots(pool_id) if str(s.get("name", "")).startswith(f"{share}{AUTO_TAG}")),
         key=lambda s: s["name"],

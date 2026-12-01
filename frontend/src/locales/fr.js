@@ -8235,6 +8235,7 @@ export default {
   "pe.rk_rotated_intro": "Notez ou imprimez cette nouvelle clé de récupération et conservez-la en lieu sûr. L’ancienne clé ne fonctionne plus.",
   "pe.rk_tpm_on": "Le déverrouillage automatique est activé : une copie est scellée dans le TPM de cette machine pour les redémarrages normaux.",
   "pe.rk_host_on": "Le déverrouillage automatique est activé : une copie est scellée sur cette machine pour les redémarrages normaux.",
+  "pe.rk_auto_failed": "Le déverrouillage automatique n’a pas pu être configuré sur cette machine : cette clé de récupération sera donc demandée après chaque redémarrage. Il peut être réactivé dans les réglages de chiffrement du pool.",
   "pe.rk_auto_off": "Le déverrouillage automatique est désactivé : vous devrez saisir cette clé après chaque redémarrage.",
   "pe.rk_saved_check": "J’ai enregistré cette clé de récupération en lieu sûr.",
   "pe.unlock_title": "Déverrouiller {pool}",

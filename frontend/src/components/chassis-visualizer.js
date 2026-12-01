@@ -3697,6 +3697,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
           const { openRecoveryKeyDialog } = await import('./pool-encryption.js');
           openRecoveryKeyDialog(name, created.recovery_key, {
             autoUnlock: Boolean(created.auto_unlock),
+            autoFailed: Boolean(created.auto_unlock_failed),
             sealedTo: created.sealed_to || '',
           });
         }

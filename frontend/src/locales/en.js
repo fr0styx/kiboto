@@ -8235,6 +8235,7 @@ export default {
   "pe.rk_rotated_intro": "Write down or print this new recovery key and keep it somewhere safe. The previous key no longer works.",
   "pe.rk_tpm_on": "Auto-unlock is on: a copy is sealed to this machine’s TPM for normal restarts.",
   "pe.rk_host_on": "Auto-unlock is on: a copy is sealed to this machine for normal restarts.",
+  "pe.rk_auto_failed": "Automatic unlock could not be set up on this machine, so you will enter this recovery key after each restart. You can turn it on again in the pool’s encryption settings.",
   "pe.rk_auto_off": "Auto-unlock is off: you will enter this recovery key after each restart.",
   "pe.rk_saved_check": "I have saved this recovery key in a safe place.",
   "pe.unlock_title": "Unlock {pool}",

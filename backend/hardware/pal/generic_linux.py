@@ -394,6 +394,20 @@ def _not_for_luks(pool_id: str, what: str) -> None:
         raise RuntimeError(f"An encrypted btrfs or ext4 pool can't be {what} yet; lock it instead.")
 
 
+def _seal_after_create(name: str, recovery_key: str) -> str:
+    """The new pool's key sealed to this machine, or "" when that failed. The pool and its key
+    exist by then: an error here answered "not created" for a pool that was there, and its
+    recovery key was never shown, so after the next start nobody could open it (B3-2). It now
+    asks for its key at each start until automatic unlock is turned on again."""
+    from backend.hardware.pal import pool_encryption
+
+    try:
+        return pool_encryption.seal_key(name, recovery_key)
+    except (RuntimeError, ValueError, OSError) as e:
+        logger.warning("[Storage] %s: automatic unlock could not be set up: %s", name, e)
+        return ""
+
+
 class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     """
     Generic Linux Storage Platform Adapter.
@@ -1245,10 +1259,6 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 name,
             ] + vdev_args
             self._must(cmd, "zpool create", feed=feed)
-            if encrypt and auto_unlock:
-                from backend.hardware.pal import pool_encryption
-
-                sealed_to = pool_encryption.seal_key(name, recovery_key)
 
         elif fs_lower == "btrfs":
             cmd = ["mkfs.btrfs", "-f", "-L", name, "-m", profile_lower, "-d", profile_lower] + resolved_disks
@@ -1276,11 +1286,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             options=BTRFS_MOUNT_OPTIONS if fs_lower == "btrfs" else "",
             luks=luks,
         )
-        if luks and auto_unlock:
-            from backend.hardware.pal import pool_encryption
-
-            sealed_to = pool_encryption.seal_key(name, recovery_key)
-        if encrypt and auto_unlock:  # it unlocks by itself: the machine's recovery key opens it too (A1)
+        if encrypt and auto_unlock:
+            sealed_to = _seal_after_create(name, recovery_key)
+        if sealed_to:  # it unlocks by itself: the machine's recovery key opens it too (A1)
             from backend.hardware.pal import pool_keybox
 
             if not pool_keybox.store({"name": name, "fs_type": fs_lower, "luks": luks}, recovery_key, self._run_cmd):
@@ -1297,8 +1305,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         }
         if encrypt:
             out["recovery_key"] = recovery_key
-            out["auto_unlock"] = bool(auto_unlock)
+            out["auto_unlock"] = bool(sealed_to)
             out["sealed_to"] = sealed_to
+            if auto_unlock and not sealed_to:
+                out["auto_unlock_failed"] = True
         return out
 
     def rename_pool(self, pool_id: str, new_name: str) -> dict[str, Any]:

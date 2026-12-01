@@ -359,9 +359,13 @@ def look_in_door(user: str, recovery_key: str = "") -> list[dict[str, Any]]:
         who = pwd.getpwnam(user)
     except KeyError:
         return got  # no such user yet: the web process is root
-    for folder, dirs, files in os.walk(FOUND):
-        for name in [folder, *(os.path.join(folder, n) for n in dirs + files)]:
-            os.chown(name, who.pw_uid, who.pw_gid)
+    # deepest first, never through a link, the top folder last: what the web user already owns
+    # sits only inside folders still root's, so nothing in them can be swapped for a link to /etc
+    for folder, dirs, files in os.walk(FOUND, topdown=False):
+        for name in files + dirs:
+            os.lchown(os.path.join(folder, name), who.pw_uid, who.pw_gid)
+    if os.path.isdir(FOUND) and not os.path.islink(FOUND):
+        os.lchown(FOUND, who.pw_uid, who.pw_gid)
     return got
 
 

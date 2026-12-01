@@ -284,7 +284,9 @@ def _audit(method: str, target: str, reasons: list[str], body: bytes | None) -> 
         parsed = {}
     entry = {"ts": time.time(), "method": method, "target": target, "image": parsed.get("Image"), "reasons": reasons}
     try:
-        with open(os.path.join(data_dir, "docker-proxy-audit.log"), "a", encoding="utf-8") as f:
+        # root appends to a file in the web user's folder: never through a link left in its place
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+        with os.fdopen(os.open(os.path.join(data_dir, "docker-proxy-audit.log"), flags, 0o600), "a") as f:
             f.write(json.dumps(entry) + "\n")
     except OSError:
         logger.debug("docker_proxy: connection closed early", exc_info=True)

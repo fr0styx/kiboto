@@ -8235,6 +8235,7 @@ export default {
   "pe.rk_rotated_intro": "Notieren oder drucken Sie diesen neuen Wiederherstellungsschlüssel und bewahren Sie ihn sicher auf. Der bisherige Schlüssel funktioniert nicht mehr.",
   "pe.rk_tpm_on": "Automatisches Entsperren ist aktiv: Eine Kopie ist für normale Neustarts im TPM dieses Geräts versiegelt.",
   "pe.rk_host_on": "Automatisches Entsperren ist aktiv: Eine Kopie ist für normale Neustarts an dieses Gerät gebunden.",
+  "pe.rk_auto_failed": "Die automatische Entsperrung konnte auf diesem Gerät nicht eingerichtet werden. Der Wiederherstellungsschlüssel wird daher nach jedem Neustart gebraucht. Sie lässt sich in den Verschlüsselungseinstellungen des Pools wieder einschalten.",
   "pe.rk_auto_off": "Automatisches Entsperren ist aus: Nach jedem Neustart geben Sie diesen Wiederherstellungsschlüssel ein.",
   "pe.rk_saved_check": "Ich habe diesen Wiederherstellungsschlüssel sicher aufbewahrt.",
   "pe.unlock_title": "{pool} entsperren",

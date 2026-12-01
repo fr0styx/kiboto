@@ -98,6 +98,16 @@ Unraid: a folder opened through a pool or a disk in the File Explorer shows only
 
 File Explorer: searching no longer shows a "Searching for {q}" and a "Found N items" toast each time; the list shows the results.
 
+Kiboto OS: encrypted btrfs and ext4 pools can be made; the root service refused them.
+
+Encrypted pools: a new or rotated recovery key is always shown, also when automatic unlock could not be set up.
+
+While writes are frozen after a suspected attack, scheduled snapshots and replication keep their old copies.
+
+#### Security
+
+Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
+
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 

@@ -28,6 +28,7 @@ from backend.config import HOST_PROC, logger
 from backend.errors import SaidError
 
 BOOT_ENV_PREFIX = "kiboto-pre-"
+_COPY_NAME = re.compile(r"^@" + re.escape(BOOT_ENV_PREFIX) + r"[A-Za-z0-9._+-]{1,80}$")
 MAX_BOOT_ENVS = 5
 APT_GAP_S = 12 * 3600  # apt's hook keeps at most one copy in this time
 TOP = "/run/kiboto-boot-envs"  # the btrfs top level, mounted only while root works on it
@@ -286,11 +287,26 @@ def _fstab_for(text: str, root_subvol: str, name: str) -> str:
 
 
 def _write(path: str, text: str, mode: int = 0o644) -> None:
-    part = path + ".part"
-    with open(part, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(part, mode)
-    os.replace(part, path)
+    """Root writes the file whole, never through a link: the list of copies is in the web user's
+    data folder, where a fixed "<file>.part" could have been a link to /etc/default/grub or
+    /etc/shadow, opened and chmodded by root. A new file of a random name is made in the folder
+    (O_EXCL), and the rename puts it in place of a link rather than through it. In a folder of
+    someone else's (the web user's), the file is theirs, as it was."""
+    import tempfile
+
+    folder = os.path.dirname(path) or "."
+    fd, part = tempfile.mkstemp(dir=folder, prefix=f".{os.path.basename(path)}.", suffix=".part")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            os.fchmod(f.fileno(), mode)
+            owner = os.stat(folder, follow_symlinks=False)
+            if os.geteuid() == 0 and owner.st_uid != 0:
+                os.fchown(f.fileno(), owner.st_uid, owner.st_gid)
+        os.replace(part, path)
+    finally:
+        if os.path.lexists(part):
+            os.remove(part)
 
 
 def _btrfs_copy(
@@ -413,32 +429,38 @@ def start_once(
         raise SaidError(
             "This start is from a copy already. Restart to return to the current system first.", "boot_once_in_copy"
         )
-    known = [c["name"] for c in list_boot_environments(layout=info, run_fn=runner, data_dir=data_dir)]
-    if name not in known:
+    # the copy is looked for on the disk itself: the list in the web user's data folder is only
+    # what the page shows, and anyone running as that user could have put a name of theirs in it
+    if not _COPY_NAME.fullmatch(name or ""):
         raise SaidError("There is no such copy.", "boot_once_unknown")
     uuid = esp_uuid(runner, esp)
     if not uuid:
         raise SaidError("This machine has no EFI partition to keep the choice on.", "boot_once_no_esp")
+    root = str(info["root_source"])
+    os.makedirs(top, mode=0o700, exist_ok=True)
+    runner(["mount", "-o", "subvolid=5", root, top])
+    menu_written = False
+    try:
+        copies = _copies(top)
+        if name not in [c["name"] for c in copies]:
+            raise SaidError("There is no such copy.", "boot_once_unknown")
+        if ONCE_MARK not in _read_first(grub_script_path):  # a menu written before this existed
+            disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
+            _write(grub_script_path, grub_script(top, disk, copies, uuid), 0o755)
+            menu_written = True
+    finally:
+        runner(["umount", top])
+    if menu_written:
+        runner(["update-grub"])
     env = os.path.join(esp, ONCE_ENV)
     if not os.path.isfile(env):
         os.makedirs(os.path.dirname(env), exist_ok=True)
         _editenv(runner, env, "create")
-    if ONCE_MARK not in _read_first(grub_script_path):  # a menu written before this existed
-        root = str(info["root_source"])
-        os.makedirs(top, mode=0o700, exist_ok=True)
-        runner(["mount", "-o", "subvolid=5", root, top])
-        try:
-            disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
-            _write(grub_script_path, grub_script(top, disk, _copies(top), uuid), 0o755)
-        finally:
-            runner(["umount", top])
-        runner(["update-grub"])
     res = _editenv(runner, env, "set", f"{ONCE_VAR}=kiboto-be-{name}")
     if res.returncode != 0:
         why = (res.stderr or res.stdout or "").strip()[:200]
         raise SaidError(f"The choice could not be saved: {why}", "boot_once_not_saved", why=why)
-    rows = list_boot_environments(layout=info, run_fn=runner, data_dir=data_dir)
-    save_list(data_dir, rows, once={"name": name, "at": time.time()})
+    save_list(data_dir, copies, once={"name": name, "at": time.time()})
     return {"ok": True, "once": name}
 
 

@@ -197,8 +197,7 @@ def _new_pool(kw: dict[str, Any]) -> None:
     pool_rules.new_pool_name(kw["name"])
     if kw["fs_type"].lower() not in pool_rules.KINDS_MADE:
         raise ValueError("Kiboto makes ZFS, btrfs and ext4 pools.")
-    if kw.get("encrypt") and kw["fs_type"].lower() != "zfs":
-        raise ValueError("Pool encryption is supported for ZFS pools only.")
+    # ZFS encrypts natively, btrfs and ext4 on LUKS (B16): the adapter makes either
     kw["mountpoint"] = pool_rules.new_pool_mount(kw["mountpoint"])
     disks = kw["disks"]
     if not disks or len(disks) > 64 or not all(type(d) is str and 0 < len(d) <= 256 for d in disks):

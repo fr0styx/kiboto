@@ -308,21 +308,24 @@ def test_pool_encryption_helpers_and_boot_unlock(monkeypatch, tmp_path):
 
 def test_host_door_pool_encryption_ops_and_validation(monkeypatch):
     """Covers _new_pool encryption check and _pool_enc wrapper in host_door."""
+    # an encrypted btrfs or ext4 pool (on LUKS) gets past the door to the drive checks, as ZFS does
+    from backend.hardware import disk_safety
     from backend.hardware.pal import pool_encryption
     from backend.services import host_door
 
-    # _new_pool rejects encrypt=True for non-ZFS
+    monkeypatch.setattr(disk_safety, "check_disks", lambda disks, allow_erase=False: [{"disk": "sdb", "reason": "x"}])
     op_create = host_door.OPERATIONS["storage.create_pool"]
-    with pytest.raises(ValueError, match="ZFS"):
-        op_create.run(
-            name="media",
-            fs_type="btrfs",
-            profile="single",
-            disks=["sdb"],
-            mountpoint="",
-            encrypt=True,
-            auto_unlock=True,
-        )
+    for fs in ("btrfs", "ext4", "zfs"):
+        with pytest.raises(ValueError, match="can't be formatted"):
+            op_create.run(
+                name="media",
+                fs_type=fs,
+                profile="single",
+                disks=["sdb"],
+                mountpoint="",
+                encrypt=True,
+                auto_unlock=True,
+            )
 
     # _pool_enc calls through to pool_encryption.*_here after pool_id validation
     monkeypatch.setattr(

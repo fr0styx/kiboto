@@ -113,6 +113,15 @@ describe('Pool encryption UI', () => {
     expect(api.post).toHaveBeenCalledWith('/api/storage/pools/vault/lock', {}, { confirmed: true });
   });
 
+  it('says when automatic unlock could not be set up, and the key is still shown', () => {
+    const dlg = openRecoveryKeyDialog('vault', 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF', {
+      autoFailed: true,
+      autoUnlock: false,
+    });
+    expect(dlg.querySelector('#pe-rk-value')?.textContent).toBe('AAAA-BBBB-CCCC-DDDD-EEEE-FFFF');
+    expect(dlg.textContent).toContain('could not be set up');
+  });
+
   it('handles copy button, empty inputs, enabling auto-unlock, and API errors', async () => {
     Object.assign(navigator, {
       clipboard: { writeText: vi.fn().mockResolvedValue(undefined) },

@@ -345,7 +345,11 @@ def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
         # the new key is added and sealed before the old one goes: a stop half-way leaves the old one
         # opening the drives (and sealed), never a key nobody was shown
         pool_luks.change_key(row, old_key, new_key, do, remove_old=False)
-        sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
+        try:
+            sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
+        except (RuntimeError, ValueError, OSError):
+            pool_luks.remove_key(row, new_key, do)  # nobody was shown it: the old key stays the one
+            raise
         pool_luks.remove_key(row, old_key, do)
         _keep_box(pool_id, new_key, do, force=True)
         return {
@@ -362,16 +366,27 @@ def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
     if code != 0:
         raise RuntimeError(f"Could not rotate recovery key for pool {pool_id}: {(err or out)[:240]}")
     _keep_box(pool_id, new_key, do, force=True)
-    sealed_to = ""
+    # the pool takes only the new key from here on: it is answered whatever happens next (B3-2).
+    # The sealed copy, if it cannot be renewed, is the old key and opens nothing: it goes.
+    sealed_to, failed = "", False
     if has_saved_key(pool_id):
-        sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
-    return {
+        try:
+            sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
+        except (RuntimeError, ValueError, OSError) as e:
+            logger.warning("[Storage] %s: the new key could not be sealed: %s", pool_id, e)
+            failed = True
+            with contextlib.suppress(OSError):
+                os.remove(cred_path(pool_id))
+    answer = {
         "status": "rotated",
         "pool_id": pool_id,
         "recovery_key": new_key,
-        "auto_unlock": has_saved_key(pool_id),
+        "auto_unlock": bool(sealed_to),
         "sealed_to": sealed_to,
     }
+    if failed:
+        answer["auto_unlock_failed"] = True
+    return answer
 
 
 def set_auto_unlock_here(
