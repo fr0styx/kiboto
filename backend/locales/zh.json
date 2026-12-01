@@ -396,6 +396,8 @@
  "ev.lost_device_signed_out.title": "已在所有设备上退出",
  "ev.lost_device_two_step.msg": "{admin} 已为 {user} 关闭两步登录。",
  "ev.lost_device_two_step.title": "两步登录已关闭",
+ "ev.machine_settings_offered.msg": "恢复的设置副本包含其来源机器的网络、时间和电源设置。可在“设置 › 系统”中恢复它们。",
+ "ev.machine_settings_offered.title": "备份中的本机设置",
  "ev.malware_found.msg": "一个文件已移入隔离区（{threat}）。设置 → 安全 → 恶意软件扫描。",
  "ev.malware_found.title": "在传入的文件中发现恶意软件",
  "ev.net_canary.msg": "新的网络设置未在 60 秒内确认，已恢复之前的设置，以保证服务器可访问。",

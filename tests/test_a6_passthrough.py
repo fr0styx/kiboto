@@ -136,6 +136,17 @@ def test_refuses_a_device_sharing_a_group_with_the_system_disk(roots):
     assert e.value.text["msg_key"] == "srv.vm_pci_system_disk"
 
 
+def test_the_system_disk_is_named_even_without_an_iommu(roots):
+    sys_root, dev_root = roots
+    base = os.path.join(sys_root, "devices", "pci0000:00", "0000:00:17.0")
+    _w(os.path.join(base, "class"), "0x010601\n")
+    os.makedirs(os.path.join(sys_root, "bus", "pci", "devices"), exist_ok=True)
+    os.symlink(base, os.path.join(sys_root, "bus", "pci", "devices", "0000:00:17.0"))
+    with pytest.raises(SaidError) as e:
+        vp.grant_here([], ["00:17.0"], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=_runner())
+    assert e.value.text["msg_key"] == "srv.vm_pci_system_disk"
+
+
 def test_encrypted_system_disk_is_followed_to_its_drive(roots):
     sys_root, _ = roots
     dm = os.path.join(sys_root, "devices", "virtual", "block", "dm-0")

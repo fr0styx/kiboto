@@ -82,6 +82,7 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("vm_", "vms"),
     ("settings_", "settings"),
     ("update_", "settings"),
+    ("machine_settings_", "settings"),  # the machine's own settings from a backup: offered on System (A2)
     ("ups_", "power"),
     ("power_", "power"),
 )

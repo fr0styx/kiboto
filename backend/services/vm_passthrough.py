@@ -107,6 +107,9 @@ def check_pci(slot: str, sys_root: str = SYS, run: Run | None = None) -> str:
         return "no_device"
     if _is_bridge(sys_root, slot):
         return "bridge"
+    disk = system_disk_slots(sys_root, run)
+    if slot in disk:  # said first: no firmware switch makes this one possible
+        return "system_disk"
     group = pci_group(slot, sys_root)
     if not group:
         return "no_iommu"
@@ -114,8 +117,7 @@ def check_pci(slot: str, sys_root: str = SYS, run: Run | None = None) -> str:
     members = {
         os.path.basename(m) for m in glob.glob(os.path.join(sys_root, "kernel", "iommu_groups", group, "devices", "*"))
     }
-    disk = system_disk_slots(sys_root, run)
-    if slot in disk or any(m in disk and not _is_bridge(sys_root, m) for m in members):
+    if any(m in disk and not _is_bridge(sys_root, m) for m in members):
         return "system_disk"
     return ""
 

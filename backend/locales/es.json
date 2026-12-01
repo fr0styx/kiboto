@@ -396,6 +396,8 @@
  "ev.lost_device_signed_out.title": "Sesión cerrada en todas partes",
  "ev.lost_device_two_step.msg": "{admin} desactivó el inicio de sesión en dos pasos de {user}.",
  "ev.lost_device_two_step.title": "Inicio de sesión en dos pasos desactivado",
+ "ev.machine_settings_offered.msg": "La copia de ajustes restaurada contiene los ajustes de red, hora y energía de la máquina de la que vino. En Ajustes, Sistema puede recuperarlos.",
+ "ev.machine_settings_offered.title": "Ajustes de la máquina de la copia de seguridad",
  "ev.malware_found.msg": "Un archivo se movió a cuarentena ({threat}). Ajustes → Seguridad → Análisis de malware.",
  "ev.malware_found.title": "Malware encontrado en un archivo entrante",
  "ev.net_canary.msg": "Los nuevos ajustes de red no se confirmaron en 60 s, así que se restauraron los anteriores para que el servidor siga accesible.",

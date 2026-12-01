@@ -244,7 +244,8 @@
           "name": "Settings copy on the pools, to rebuild after a new system disk",
           "beside": "no",
           "linux": "no",
-          "os": "yes"
+          "os": "yes",
+          "note": "The machine's own settings (fixed address, VLANs, bond, bridge, time servers, ZFS memory limit, power profile) go with the copy and are offered back after the restore, the network as a trial with the usual way back."
         },
         {
           "id": "iscsi",

@@ -647,6 +647,73 @@ def _begin(
     }
 
 
+# --- the network files of a settings copy (A2) -----------------------------------------------------
+def own_files(folder: str = DIR) -> dict[str, str]:
+    """Kiboto's own networkd files here, by name: a fixed address, VLANs, a bond, the bridge. Not the
+    .link files, which pin a port's name to its card: another machine has other cards."""
+    out: dict[str, str] = {}
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return out
+    for name in names:
+        path = os.path.join(DIR, name)
+        if name.endswith(".link") or not _ours(path):
+            continue
+        text = _text(os.path.join(folder, name))
+        if text is not None and len(text) <= 65536:
+            out[name] = text
+    return out
+
+
+def links_of(files: dict[str, str]) -> set[str]:
+    """The links the .netdev files among `files` make (a VLAN, a bond, a bridge). Only those: a
+    .network file names its port in [Match] Name= too, and that port must be on this machine."""
+    return {link for name, text in files.items() if name.endswith(".netdev") and (link := _link_of(text))}
+
+
+def port_of(name: str) -> str:
+    """The port or link a file of ours is for: 05-kiboto-<name>.network or .netdev."""
+    return name[len(PREFIX) :].rsplit(".", 1)[0]
+
+
+def start_files_trial(
+    files: dict[str, Any],
+    timeout: int = 120,
+    do: Run | None = None,
+    later: Callable[[float, Callable[[], None]], None] | None = None,
+) -> dict[str, Any]:
+    """The network files of a settings copy, put back as one trial with the usual way back: only
+    Kiboto's own .network and .netdev files, and only for ports this machine has (or links the
+    files themselves make)."""
+    if not networkd_runs(do):
+        raise RuntimeError("This machine's network is not run by systemd-networkd.")
+    if not isinstance(files, dict) or not 0 < len(files) <= 64:
+        raise ValueError("There are no network settings to put back.")
+    checked_files: dict[str, str] = {}
+    for name, text in files.items():
+        path = os.path.join(DIR, str(name))
+        if not isinstance(name, str) or name.endswith(".link") or not _ours(path):
+            raise ValueError(f"{name!r} is not one of Kiboto's network files.")
+        if not isinstance(text, str) or len(text) > 65536 or "\0" in text:
+            raise ValueError(f"{name} is not a network file's text.")
+        checked_files[name] = text
+    made = links_of(checked_files)
+    ifaces = []
+    for name in checked_files:
+        port = port_of(name)
+        if not _IFACE.match(port):
+            raise ValueError(f"{name} is not one of Kiboto's network files.")
+        if name.endswith(".network") and port not in made:
+            if not is_a_port(port):
+                raise ValueError(f"This machine has no port {port}.")
+            _wired(port)
+        if port not in ifaces:
+            ifaces.append(port)
+    timeout = max(SHORTEST, min(LONGEST, int(timeout)))
+    return _begin({os.path.join(DIR, n): t for n, t in checked_files.items()}, ifaces, timeout, "", do, later)
+
+
 # --- a bridge for virtual machines -----------------------------------------------------------------
 BRIDGE = "br0"
 QEMU_BRIDGES = "/etc/qemu/bridge.conf"

@@ -40,6 +40,10 @@ Kiboto OS: USB and PCI devices are handed to a virtual machine as it starts; a h
 
 Kiboto OS: Debian's other updates are counted on the Updates card and installed on a click, with a copy of the system first.
 
+Kiboto OS: the machine's own network, time and power settings go with the settings copy and are offered back, one click, after a restore on a new system disk.
+
+A CUPS app in the catalog shares a USB or network printer with every computer and phone at home.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.

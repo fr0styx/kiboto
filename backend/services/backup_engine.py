@@ -182,6 +182,12 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
     except Exception:
         SCHEMA_VERSIONS = {}
 
+    try:
+        from backend.services import machine_settings
+
+        machine_settings.record()  # the machine's own settings as they are now go with the copy (A2)
+    except (OSError, ValueError) as e:
+        logger.warning("[Backup] The machine's own settings could not be written down: %s", e)
     spool = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)  # noqa: SIM115
     files: list[str] = []
     with zipfile.ZipFile(spool, "w", zipfile.ZIP_DEFLATED) as z:

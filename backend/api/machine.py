@@ -927,6 +927,43 @@ async def cancel_start_from_copy_once():
     return await asyncio.to_thread(boot_environments.boot_environment_status)
 
 
+class RestoredSettingsRequest(BaseModel):
+    kinds: list[str] = Field(..., min_length=1, max_length=4, description="network, ntp, arc_max, power_profile")
+
+
+@router.get("/system/machine/restored-settings", dependencies=[Depends(require_scope("system:config"))])
+async def get_restored_settings() -> dict[str, Any]:
+    """The machine's settings a restore brought from another machine, and what they would change
+    here (A2); `offer` is null when there are none."""
+    from backend.services import machine_settings
+
+    return {"offer": await asyncio.to_thread(machine_settings.offer)}
+
+
+@router.post("/system/machine/restored-settings", dependencies=[Depends(require_scope("system:config"))])
+async def apply_restored_settings(req: RestoredSettingsRequest) -> dict[str, Any]:
+    """Puts the chosen ones back: the network files as a trial with the usual way back (A2)."""
+    from backend.services import machine_settings
+
+    if any(k not in machine_settings.KINDS for k in req.kinds):
+        raise HTTPException(status_code=422, detail="Unknown kind of setting.")
+    try:
+        return await asyncio.to_thread(machine_settings.apply, req.kinds)
+    except ValueError as e:
+        raise ApiError(409, str(e), "restored_settings", text=getattr(e, "text", None)) from e
+    except RuntimeError as e:
+        raise ApiError(409, str(e), "restored_settings") from e
+
+
+@router.delete("/system/machine/restored-settings", dependencies=[Depends(require_scope("system:config"))])
+async def dismiss_restored_settings() -> dict[str, Any]:
+    """The settings from the other machine are not wanted here (A2)."""
+    from backend.services import machine_settings
+
+    await asyncio.to_thread(machine_settings.dismiss)
+    return {"offer": None}
+
+
 @router.get("/system/machine/boot-profile", dependencies=[Depends(require_scope("system:view", "system:config"))])
 async def get_machine_boot_profile(limit: int = Query(default=30, ge=5, le=100)) -> dict[str, Any]:
     """Returns systemd boot timing stages and slowest startup units (`systemd-analyze`)."""

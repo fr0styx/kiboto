@@ -396,6 +396,8 @@
  "ev.lost_device_signed_out.title": "Überall abgemeldet",
  "ev.lost_device_two_step.msg": "{admin} hat die zweistufige Anmeldung für {user} ausgeschaltet.",
  "ev.lost_device_two_step.title": "Zweistufige Anmeldung ausgeschaltet",
+ "ev.machine_settings_offered.msg": "Die wiederhergestellte Einstellungskopie enthält die Netzwerk-, Zeit- und Energieeinstellungen der Maschine, von der sie stammt. Unter Einstellungen, System können Sie sie zurückholen.",
+ "ev.machine_settings_offered.title": "Einstellungen der Maschine aus der Sicherung",
  "ev.malware_found.msg": "Eine Datei wurde in Quarantäne verschoben ({threat}). Einstellungen → Sicherheit → Malware-Scan.",
  "ev.malware_found.title": "Schadsoftware in einer eingehenden Datei gefunden",
  "ev.net_canary.msg": "Die neuen Netzwerkeinstellungen wurden nicht innerhalb von 60 s bestätigt; die vorherigen wurden wiederhergestellt, damit der Server erreichbar bleibt.",

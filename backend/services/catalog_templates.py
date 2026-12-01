@@ -3508,6 +3508,22 @@ MORE_APPS: list[dict[str, Any]] = [
         "tags": ["sharing", "screenshots"],
         "logo": "zipline",
     },
+    # ---------------- Added 1 Dec 2026 (owner's choice C15); started once by scripts/verify_catalog.py ----------------
+    {
+        "id": "cups",
+        "name": "CUPS (printers)",
+        "category": "utilities",
+        "description": "Share printers with every computer and phone at home: a USB printer plugged into the NAS, or one on the network, over IPP.",
+        "image": "anujdatar/cups:latest",
+        "default_port": 631,
+        "ports": ["631:631"],
+        "webui_path": "/",
+        "env": {"CUPSADMIN": "admin", "CUPSPASSWORD": "{{secret:admin_password}}"},
+        "volumes": {"config": "/etc/cups"},
+        "devices": ["/dev/bus/usb"],  # a USB printer on the NAS; left out where there is none
+        "credentials": {"user": "admin", "password": "{{secret:admin_password}}"},
+        "logo": "cups",
+    },
 ]
 
 CURATED_APP_CATALOG.extend(MORE_APPS)

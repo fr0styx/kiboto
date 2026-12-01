@@ -437,6 +437,14 @@ def startup_system():
         drop_index_after_restore(DATA_DIR)  # before the pool record is read (it clears the flag)
     except OSError as e:
         logger.error("[Main] The search index of the install before could not be dropped: %s", e)
+    try:
+        from backend.services import machine_settings
+
+        # the machine's own settings written down for the next settings copy; one a restore brought
+        # from another machine becomes an offer on the System page first (A2)
+        machine_settings.record()
+    except (OSError, ValueError) as e:
+        logger.warning("[Main] The machine's own settings could not be written down: %s", e)
     _bring_pools_back()
     from backend.services import moved_in, offsite_backup
 

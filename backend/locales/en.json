@@ -396,6 +396,8 @@
  "ev.lost_device_signed_out.title": "Signed out everywhere",
  "ev.lost_device_two_step.msg": "{admin} turned off two-step sign-in for {user}.",
  "ev.lost_device_two_step.title": "Two-step sign-in turned off",
+ "ev.machine_settings_offered.msg": "The restored settings copy holds the network, time and power settings of the machine it came from. Settings, System offers to put them back.",
+ "ev.machine_settings_offered.title": "Settings of the machine from the backup",
  "ev.malware_found.msg": "A file was moved to quarantine ({threat}). Settings → Security → Malware scan.",
  "ev.malware_found.title": "Malware found in an incoming file",
  "ev.net_canary.msg": "The new network settings weren't confirmed within 60 s, so the previous ones were restored to keep the server reachable.",

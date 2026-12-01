@@ -396,6 +396,8 @@
  "ev.lost_device_signed_out.title": "Déconnecté partout",
  "ev.lost_device_two_step.msg": "{admin} a désactivé la connexion en deux étapes de {user}.",
  "ev.lost_device_two_step.title": "Connexion en deux étapes désactivée",
+ "ev.machine_settings_offered.msg": "La copie des réglages restaurée contient les réglages réseau, heure et énergie de la machine d'origine. Réglages, Système propose de les remettre.",
+ "ev.machine_settings_offered.title": "Réglages de la machine de la sauvegarde",
  "ev.malware_found.msg": "Un fichier a été mis en quarantaine ({threat}). Réglages → Sécurité → Analyse antimalware.",
  "ev.malware_found.title": "Logiciel malveillant trouvé dans un fichier entrant",
  "ev.net_canary.msg": "Les nouveaux réglages réseau n’ont pas été confirmés sous 60 s ; les précédents ont été rétablis pour que le serveur reste joignable.",

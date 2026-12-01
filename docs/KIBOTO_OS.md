@@ -290,12 +290,17 @@ If the system disk dies, put in a new one, install again from the USB image, and
 this machine's drives" in setup: Kiboto finds the settings copy on your pools, asks for the recovery
 key, brings the pools back and restarts with your people, shares and apps as they were.
 
+The settings Kiboto keeps on the system disk itself (a fixed address, VLANs, a bond or the bridge for
+virtual machines, time servers, the ZFS memory limit and the power profile) are written down in the
+settings copy too. They are not put back by themselves: Settings, System then shows them, with what
+each would change on this machine, and **Put them back** sets them. The network settings are tried
+first, with the usual way back, so a fixed address that does not fit this network is undone by
+itself. A port this machine does not have is named and left out.
+
 What does not come back that way yet:
 
 - A settings copy on an encrypted pool is not found, since the pool stays locked while setup looks.
   Keep a settings backup (Backup → Kiboto's settings) somewhere else too.
-- Settings kept on the system disk itself: a fixed address, VLANs, a bond or the bridge for virtual
-  machines, time servers, the ZFS memory limit and the power profile. Set them again after setup.
 - Data an app keeps in a Docker named volume (some Compose files do; an app from Kiboto's catalog
   keeps its data in its folder on a pool). Back those apps up before, from inside the app.
 

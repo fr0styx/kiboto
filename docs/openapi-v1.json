@@ -35752,6 +35752,25 @@
     "title": "RestoreVirtualMachineBackupResponseResult",
     "type": "object"
    },
+   "RestoredSettingsRequest": {
+    "properties": {
+     "kinds": {
+      "description": "network, ntp, arc_max, power_profile",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "title": "Kinds",
+      "type": "array"
+     }
+    },
+    "required": [
+     "kinds"
+    ],
+    "title": "RestoredSettingsRequest",
+    "type": "object"
+   },
    "ResumeCopyResponse": {
     "additionalProperties": true,
     "description": "POST /copy/resume",
@@ -77129,6 +77148,114 @@
     ],
     "x-required-scopes": [
      "system:view",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/restored-settings": {
+   "delete": {
+    "description": "The settings from the other machine are not wanted here (A2).",
+    "operationId": "dismiss_restored_settings_api_v1_system_machine_restored_settings_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Dismiss Restored Settings Api V1 System Machine Restored Settings Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Dismiss Restored Settings",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "get": {
+    "description": "The machine's settings a restore brought from another machine, and what they would change\nhere (A2); `offer` is null when there are none.",
+    "operationId": "get_restored_settings_api_v1_system_machine_restored_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Restored Settings Api V1 System Machine Restored Settings Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Restored Settings",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Puts the chosen ones back: the network files as a trial with the usual way back (A2).",
+    "operationId": "apply_restored_settings_api_v1_system_machine_restored_settings_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RestoredSettingsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Apply Restored Settings Api V1 System Machine Restored Settings Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Apply Restored Settings",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
      "system:config"
     ]
    }
