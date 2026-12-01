@@ -112,6 +112,18 @@ Ransomware guard: ejecting or locking a pool, a pool not back at the start, or r
 
 Kiboto OS: an app's backup no longer fails because of a folder Kiboto can't read (a database's own folder); that folder is named as left out, and app updates go ahead.
 
+Replication refuses a pool or folder whose shared or private folders are datasets or subvolumes of their own (a copy of it left them empty); replicate each of them instead.
+
+Kiboto OS: after settings came back from a pool copy, the search index is rebuilt and the apps started once, not at every start while a pool is still away.
+
+Kiboto OS: an update whose root service does not start is rolled back; `kiboto revert` and `kiboto update-status` at the console.
+
+Kiboto OS: the copy chosen to start once is not pruned before that start.
+
+Encrypted pools: unlocking after a new system disk keeps the pool's key box, and turning on automatic unlock checks the key first (the machine's recovery key stands for the pool's own).
+
+Virtual machines: a storage pool's controller, the NAS's own network port and the graphics card it shows its screen on can't be passed through.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
@@ -123,6 +135,8 @@ Kiboto OS: the root service reads and hands over files in the web user's folder 
 Kiboto OS: a person can't be named like one of the machine's own accounts (sshd, backup, kibadmin and the like), and such an account is never replaced.
 
 Erasing an encrypted pool confirms each drive against the pool's open containers.
+
+Setting the SSH admin keys asks a passkey account for an authenticator code, and every try goes to the security log.
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people

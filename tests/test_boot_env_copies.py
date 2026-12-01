@@ -214,3 +214,12 @@ def test_the_copy_step_comes_after_the_data_snapshot_and_before_the_switch():
 
     src = inspect.getsource(native_update.apply)
     assert src.index('"before-update"') < src.index("_keep_a_copy(rel, data_dir)") < src.index("point_at(rel, prefix)")
+
+
+def test_the_copy_chosen_to_start_once_is_not_pruned_before_that_start():
+    """A15: a newer copy pushed out the chosen one, and GRUB started the usual system."""
+    copies = [{"name": f"@kiboto-pre-{i}", "kind": "apt" if i != 2 else "kiboto", "made_at": 10 - i} for i in range(6)]
+    gone = [c["name"] for c in be.to_prune(copies, keep=3, once="@kiboto-pre-5")]
+    assert "@kiboto-pre-5" not in gone and "@kiboto-pre-2" not in gone
+    assert gone == ["@kiboto-pre-1", "@kiboto-pre-3", "@kiboto-pre-4"]
+    assert [c["name"] for c in be.to_prune(copies, keep=3)] == ["@kiboto-pre-3", "@kiboto-pre-4", "@kiboto-pre-5"]

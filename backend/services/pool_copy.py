@@ -385,14 +385,25 @@ def look_in_door(user: str, recovery_key: str = "") -> list[dict[str, Any]]:
     return got
 
 
+STARTED = ".started"  # beside the mark: the start that ran with it
+
+
 def drop_index_after_restore(data_dir: str = "") -> bool:
     """At the start after settings were brought back from a pool copy: the AI search index of the
     install they replaced is encrypted under a key this machine no longer has. It is dropped, and
     Kiboto builds it again. Its files were not in the copy; the running Kiboto may have written to
     it until the restart, so this happens at the start, not at the restore."""
     data_dir = data_dir or DATA_DIR
-    if not os.path.exists(os.path.join(data_dir, ADOPT_FLAG)):
+    flag = os.path.join(data_dir, ADOPT_FLAG)
+    if not os.path.exists(flag):
         return False
+    # once: the mark stays while a pool is still away (a dead drive, one that asks for its key), and
+    # every start then dropped the index (hours of reading) and put removed apps back (B3-7)
+    started = flag + STARTED
+    if os.path.exists(started):
+        return False
+    with open(started, "w", encoding="utf-8") as f:
+        f.write(f"{time.time()}\n")
     for end in ("", "-wal", "-shm"):
         path = os.path.join(data_dir, "rag_index.db" + end)
         if os.path.exists(path):

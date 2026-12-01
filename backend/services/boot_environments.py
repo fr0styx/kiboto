@@ -192,17 +192,18 @@ def _copies(top: str) -> list[dict[str, Any]]:
     return sorted(out, key=lambda c: c["made_at"], reverse=True)
 
 
-def to_prune(copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS) -> list[dict[str, Any]]:
+def to_prune(copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS, once: str = "") -> list[dict[str, Any]]:
     """The copies that go (newest first in, as _copies gives them): all but `keep`, where the newest
     copy made before a Kiboto update always stays (A4). Debian's daily security fixes make a copy
     every 12 hours, and after a few days they had pushed it out: the one copy most wanted when an
-    update goes wrong."""
+    update goes wrong. The copy chosen to start once (`once`) stays too, until that start (A15)."""
     newest_kiboto = next((c for c in copies if c.get("kind") == "kiboto"), None)
-    kept = [newest_kiboto] if newest_kiboto else []
+    chosen = next((c for c in copies if once and c.get("name") == once), None)
+    kept = [c for c in (newest_kiboto, chosen) if c is not None]
     for c in copies:
         if len(kept) >= keep:
             break
-        if c is not newest_kiboto:
+        if c not in kept:
             kept.append(c)
     return [c for c in copies if c not in kept]
 
@@ -340,7 +341,8 @@ def _btrfs_copy(
         os.makedirs(os.path.join(copy, "etc", "kiboto"), exist_ok=True)
         _write(os.path.join(copy, MARK), json.dumps({"name": name, "made_at": made, "kind": kind, "before": before}))
         pruned = []
-        for old in to_prune(_copies(top)):
+        once = str((_read_status("").get("once") or {}).get("name") or "")
+        for old in to_prune(_copies(top), once=once):
             runner([btrfs, "subvolume", "delete", os.path.join(top, old["name"])])
             pruned.append(old["name"])
         kept = _copies(top)

@@ -476,6 +476,28 @@ def _start_and_check(port: int, run: Any) -> tuple[bool, str]:
     return healthy(port, stopped=lambda: restarts(run))
 
 
+def door_runs(rel: str, wait: float = 60.0) -> tuple[bool, str]:
+    """Whether the root service answers with the new version's code (A5). The page answered while
+    the root service did not start (an import error, a crash loop): the update was kept, and every
+    pool, share, firewall change and Revert went through a root service that was not there. Only
+    where Kiboto's own user runs the page (elsewhere the page is root and needs no root service)."""
+    from backend import door
+    from backend.services import web_user
+
+    if not web_user.is_on():
+        return True, ""
+    if not door.wait_open(timeout=wait):
+        return False, "the root service of the new version did not start"
+    want = door.version(os.path.join(rel, "backend")).rsplit(":", 1)[-1]
+    try:
+        have = str(door.call("door.version", timeout=10)).rsplit(":", 1)[-1]
+    except (OSError, door.DoorError) as e:
+        return False, f"the root service of the new version did not answer: {e}"
+    if have != want:
+        return False, "the root service still runs other code than the new version"
+    return True, ""
+
+
 def _record(data_dir: str, result: str, why: str = "", **extra: Any) -> None:
     """How the update ended, for Kiboto to say after its start; written by the helper (root), so
     the file goes to the data folder's owner, who must read it and mark it reported."""
@@ -712,6 +734,9 @@ def apply(rel: str, data_dir: str, port: int, image: str = "", prefix: str = PRE
     _hand_back(data_dir)
     ok, why = _start_and_check(port, run)
     if ok:
+        ok, door_why = door_runs(rel)
+        why = why if ok else door_why
+    if ok:
         _record(data_dir, "updated", why, to_image=image)
         prune(prefix)
         forget_images()
@@ -929,8 +954,29 @@ def main(argv: list[str]) -> int:
         result = back(argv[2], argv[3], int(argv[4]))
         print(result)
         return 0 if result == "reverted" else 1
+    if len(argv) == 3 and argv[1] == "back-latest":  # `kiboto revert` at the console, as root (A5)
+        return back_latest(argv[2])
     print("usage: python -m backend.services.native_update apply <release> <data dir> <port> [image]")
     return 2
+
+
+def back_latest(data_dir: str, prefix: str = PREFIX, run: Any = None) -> int:
+    """At the console: back to the version before the last update, with its data, the way the
+    page's Revert goes (that goes through the root service, which a broken update may lack)."""
+    from backend import config
+    from backend.services.data_snapshot import list_snapshots
+
+    snap = next((s for s in list_snapshots(data_dir) if s.get("kind") == "update"), None)
+    if not snap:
+        print("There is no version from before an update to go back to.")
+        return 1
+    try:
+        _start_back_here(snap["id"], data_dir, int(config.PORT), prefix, run)
+    except UpdateFailed as e:
+        print(f"Going back could not start: {e}")
+        return 1
+    print(f"Going back to {snap.get('from_release') or snap['id']}: Kiboto restarts in a moment.")
+    return 0
 
 
 if __name__ == "__main__":

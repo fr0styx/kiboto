@@ -156,7 +156,10 @@ def test_the_recovery_key_of_the_install_that_wrote_it_brings_the_settings_back(
     assert sorted(os.listdir(data)) == [".adopt-restored-pools", "rag_index.db", "rag_index.db-wal", "users.db"]
     # the index goes at the next start: the running Kiboto may still write to it until then
     assert pool_copy.drop_index_after_restore(str(data)) is True
-    assert sorted(os.listdir(data)) == [".adopt-restored-pools", "users.db"]
+    assert sorted(os.listdir(data)) == [".adopt-restored-pools", ".adopt-restored-pools.started", "users.db"]
+    # once: a later start while a pool is still away neither drops the new index nor starts the apps (B3-7)
+    (data / "rag_index.db").write_text("rebuilt")
+    assert pool_copy.drop_index_after_restore(str(data)) is False and (data / "rag_index.db").exists()
     assert pool_copy.drop_index_after_restore(str(data / "elsewhere")) is False
 
 

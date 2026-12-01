@@ -217,3 +217,40 @@ def test_unit_locks_memory_only_with_a_pci_device():
     qemu = "/usr/bin/qemu-system-x86_64"
     assert "LimitMEMLOCK=infinity" in run_with([qemu, "-device", "vfio-pci,host=0000:01:00.0"])
     assert "LimitMEMLOCK=infinity" not in run_with([qemu, "-device", "usb-host,vendorid=0x0781"])
+
+
+def test_the_pools_controller_the_network_port_and_the_console_gpu_are_refused(roots, monkeypatch, tmp_path):
+    """C3-3: each was offered, with no warning."""
+    from backend.hardware.pal import pool_registry
+
+    sys_root, _dev_root = roots
+    for slot, cls, group in (
+        ("0000:02:00.0", "0x010601", 20),  # the pool's SATA card
+        ("0000:03:00.0", "0x020000", 21),  # the only network port
+        ("0000:04:00.0", "0x030000", 22),  # the screen's graphics card
+        ("0000:05:00.0", "0x030000", 23),  # a second graphics card
+    ):
+        _pci(sys_root, slot, cls, group)
+    pool_drive = os.path.join(sys_root, "devices", "pci0000:00", "0000:02:00.0", "ata3", "block", "sdb")
+    os.makedirs(pool_drive)
+    os.symlink(pool_drive, os.path.join(sys_root, "class", "block", "sdb"))
+    member = tmp_path / "by-id-sdb"
+    member.symlink_to(tmp_path / "sdb")
+    (tmp_path / "sdb").write_text("")
+    monkeypatch.setattr(pool_registry, "load", lambda: [{"name": "tank", "members": [str(member)]}])
+    nic = os.path.join(sys_root, "class", "net", "enp3s0")
+    os.makedirs(nic)
+    os.symlink(os.path.join(sys_root, "devices", "pci0000:00", "0000:03:00.0"), os.path.join(nic, "device"))
+    _w(os.path.join(sys_root, "devices", "pci0000:00", "0000:04:00.0", "boot_vga"), "1\n")
+    _w(os.path.join(sys_root, "devices", "pci0000:00", "0000:05:00.0", "boot_vga"), "0\n")
+
+    def run(cmd, timeout=30):
+        out = "/dev/sda2[/@rootfs]\n" if cmd[0] == "findmnt" else ""
+        if cmd[:2] == ["ip", "-o"]:
+            out = "default via 192.0.2.1 dev enp3s0 proto dhcp\n"
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+    assert vp.check_pci("0000:02:00.0", sys_root, run) == "pool_disk"
+    assert vp.check_pci("0000:03:00.0", sys_root, run) == "network"
+    assert vp.check_pci("0000:04:00.0", sys_root, run) == "console_gpu"
+    assert vp.check_pci("0000:05:00.0", sys_root, run) == ""  # a second card is the machine's to have

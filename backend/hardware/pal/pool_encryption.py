@@ -138,6 +138,15 @@ def _keep_box(pool_id: str, key: str, do: Run, force: bool = False) -> None:
         logger.warning("[Storage] The key box of %s was not kept up: %s", pool_id, e)
 
 
+def _box_after_unlock(pool_id: str, key: str, do: Run) -> None:
+    """An unlock renews the box of a pool that unlocks by itself, and never takes a box away. On a
+    machine after a new system disk no key is sealed yet, and the unlock with the machine's recovery
+    key (as the guide says) removed the very box that had opened it (A3); only turning automatic
+    unlock off, or the PCR 7 lock, takes it away."""
+    if has_saved_key(pool_id):
+        _keep_box(pool_id, key, do)
+
+
 def _key_from_box(pool_id: str, typed: str, do: Run) -> str:
     """The pool's key, when what was typed is the machine's recovery key rather than the pool's (A1)."""
     from backend.hardware.pal import pool_keybox, pool_registry
@@ -276,7 +285,7 @@ def unlock_pool_here(
     if row is not None:
         _luks_unlock(row, key, do)
         sealed = seal_key(pool_id, key, do=do) if remember and not use_saved else ""
-        _keep_box(pool_id, key, do)
+        _box_after_unlock(pool_id, key, do)
         return {"status": "unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id), "sealed_to": sealed}
     code, out, err = do(["zfs", "load-key", pool_id], feed=key + "\n")
     if code != 0:
@@ -290,7 +299,7 @@ def unlock_pool_here(
     sealed_to = ""
     if remember and not use_saved:
         sealed_to = seal_key(pool_id, key, do=do)
-    _keep_box(pool_id, key, do)
+    _box_after_unlock(pool_id, key, do)
     return {
         "status": "unlocked",
         "pool_id": pool_id,
@@ -427,11 +436,19 @@ def set_auto_unlock_here(
         _keep_box(pool_id, key, do)
         return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to, "strict_pcr7": bool(strict_pcr7)}
     key = normalize_key(recovery_key)
+    # the machine's recovery key, typed as the guide says, stands for the pool's own (A3): sealed as
+    # it was typed, it opened nothing at the next start
+    key = _key_from_box(pool_id, key, do) or key
     luks = _luks_row(pool_id)
     if luks is not None and not locked:
         from backend.hardware.pal import pool_luks
 
         if not pool_luks.check_key(luks, key, do):  # never seal a key that would not open the drives
+            raise ValueError("That recovery key did not unlock this pool.")
+    elif not locked:
+        # ZFS checks a key without loading it, also while it is loaded: never seal one it refuses
+        code, _out, _err = do(["zfs", "load-key", "-n", pool_id], feed=key + "\n")
+        if code != 0:
             raise ValueError("That recovery key did not unlock this pool.")
     if locked:
         res = unlock_pool_here(pool_id, recovery_key=key, remember=True, use_saved=False, do=do)

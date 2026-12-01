@@ -80,10 +80,40 @@ def system_disk_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
     done = (run or _run)(["findmnt", "-no", "SOURCE", "/"], timeout=10)
     source = (done.stdout or "").strip().split("[")[0]
     disk = os.path.basename(os.path.realpath(source)) if source.startswith("/dev/") else ""
-    if not disk:
-        return set()
+    return block_slots([disk], sys_root) if disk else set()
+
+
+def pool_disk_slots(sys_root: str = SYS) -> set[str]:
+    """The PCI devices the storage pools' drives hang off (C3-3): handed to a machine, the pool's
+    drives vanish from the host mid-write and the pool is suspended."""
+    from backend.hardware.pal import pool_registry
+
+    names = []
+    for row in pool_registry.load():
+        for member in row.get("members") or []:
+            if isinstance(member, str) and os.path.isabs(member) and os.path.exists(member):
+                names.append(os.path.basename(os.path.realpath(member)))
+    return block_slots(names, sys_root)
+
+
+def network_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
+    """The PCI device of the network port this machine reaches its network through (C3-3): handed
+    to a machine, the NAS is gone from the network and only its screen can bring it back."""
+    done = (run or _run)(["ip", "-o", "route", "show", "default"], timeout=10)
     found: set[str] = set()
-    todo, seen = [disk], set()
+    for words in (done.stdout or "").split("\n"):
+        parts = words.split()
+        dev = parts[parts.index("dev") + 1] if "dev" in parts[:-1] else ""
+        if dev:
+            real = os.path.realpath(os.path.join(sys_root, "class", "net", dev, "device"))
+            found |= set(re.findall(r"([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])", real))
+    return found
+
+
+def block_slots(disks: list[str], sys_root: str = SYS) -> set[str]:
+    """The PCI devices under these block devices, through what they are made of (slaves)."""
+    found: set[str] = set()
+    todo, seen = [d for d in disks if d], set()
     while todo:  # an encrypted or mirrored system disk: the drives under it (slaves)
         name = todo.pop()
         if name in seen or len(seen) > 32:
@@ -119,6 +149,13 @@ def check_pci(slot: str, sys_root: str = SYS, run: Run | None = None) -> str:
     }
     if any(m in disk and not _is_bridge(sys_root, m) for m in members):
         return "system_disk"
+    for why, slots in (("pool_disk", pool_disk_slots(sys_root)), ("network", network_slots(sys_root, run))):
+        if any(m in slots and not _is_bridge(sys_root, m) for m in members | {slot}):
+            return why
+    if any(
+        _read(os.path.join(sys_root, "bus", "pci", "devices", m, "boot_vga")).strip() == "1" for m in members | {slot}
+    ):
+        return "console_gpu"  # the screen the machine shows its console and its recovery on
     return ""
 
 
@@ -131,6 +168,9 @@ _PCI_WHY = {
     "no_device": ("There is no PCI device {slot}.", "vm_pci_no_device"),
     "bridge": ("{slot} is a bridge: everything behind it would go with it.", "vm_pci_bridge"),
     "system_disk": ("{slot} is the controller of the system disk.", "vm_pci_system_disk"),
+    "pool_disk": ("{slot} is the controller of a storage pool's drives.", "vm_pci_pool_disk"),
+    "network": ("{slot} is the network port this NAS is reached through.", "vm_pci_network"),
+    "console_gpu": ("{slot} is the graphics card the NAS shows its own screen on.", "vm_pci_console_gpu"),
     "no_iommu": (
         "{slot} has no IOMMU group: turn on VT-d or AMD-Vi (IOMMU) in the firmware first.",
         "vm_pci_no_iommu",

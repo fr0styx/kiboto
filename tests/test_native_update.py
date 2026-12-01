@@ -916,3 +916,48 @@ def test_missing_tools_also_bring_the_zfs_event_daemon(tmp_path):
     run = Zed({"smartmontools", "hdparm", "nvme-cli", "samba", "python3-venv"})
     assert nu.add_missing_tools(rel, run) == []  # TOOLS are all there; zfs-zed is not one of them
     assert "zfs-zed=2.3.9-0+deb13u1" in run.installed
+
+
+def test_an_update_whose_root_service_does_not_run_its_code_is_not_kept(monkeypatch, tmp_path):
+    """A5: the page answered, the root service did not start, and the update was kept."""
+    from backend import door
+    from backend.services import native_update, web_user
+
+    rel = tmp_path / "rel"
+    (rel / "backend").mkdir(parents=True)
+    (rel / "backend" / "a.py").write_text("x = 1\n")
+    want = door.version(str(rel / "backend"))
+    monkeypatch.setattr(web_user, "is_on", lambda: True)
+    monkeypatch.setattr(door, "wait_open", lambda timeout=10.0, sock=None: True)
+    monkeypatch.setattr(door, "call", lambda op, timeout=5, **k: "other:" + want.rsplit(":", 1)[-1])
+    assert native_update.door_runs(str(rel)) == (True, "")  # the build part may differ, the code may not
+    monkeypatch.setattr(door, "call", lambda op, timeout=5, **k: "x:000000000000")
+    assert native_update.door_runs(str(rel))[0] is False
+    monkeypatch.setattr(door, "call", lambda op, timeout=5, **k: (_ for _ in ()).throw(door.DoorError("no")))
+    assert "did not answer" in native_update.door_runs(str(rel))[1]
+    monkeypatch.setattr(door, "wait_open", lambda timeout=10.0, sock=None: False)
+    assert "did not start" in native_update.door_runs(str(rel), wait=0)[1]
+    monkeypatch.setattr(web_user, "is_on", lambda: False)
+    assert native_update.door_runs(str(rel)) == (True, "")  # the page is root there: no root service
+
+
+def test_the_console_goes_back_to_the_version_before_the_last_update(monkeypatch, tmp_path, capsys):
+    """A5: `kiboto revert` when the page's Revert can't reach the root service."""
+    from backend.services import data_snapshot, native_update
+
+    started = []
+    monkeypatch.setattr(
+        native_update, "_start_back_here", lambda sid, data, port, prefix, run: started.append((sid, port))
+    )
+    snaps = [{"id": "s3", "kind": "manual"}, {"id": "s2", "kind": "update", "from_release": "2.1.1"}]
+    monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: snaps)
+    assert native_update.main(["x", "back-latest", str(tmp_path)]) == 0
+    assert started[0][0] == "s2" and "2.1.1" in capsys.readouterr().out
+
+    def refused(*a):
+        raise native_update.UpdateFailed("that earlier version is not available")
+
+    monkeypatch.setattr(native_update, "_start_back_here", refused)
+    assert native_update.back_latest(str(tmp_path)) == 1
+    monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: [])
+    assert native_update.back_latest(str(tmp_path)) == 1

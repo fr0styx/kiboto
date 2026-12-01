@@ -300,6 +300,18 @@ class _Zfs:
                 f"{self.tgt} already exists without this job's last snapshot, so it is not overwritten: "
                 "pick a new target dataset, or remove that one"
             )
+        kids = [
+            n
+            for n in _run(["zfs", "list", "-H", "-r", "-d", "1", "-o", "name", "--", self.src]).split()
+            if n != self.src
+        ]
+        if kids:
+            # each shared folder (and each private folder under homes) is a dataset of its own: a
+            # copy of this one held empty folders where they were, and every run said it worked (B3-4)
+            raise ReplicationError(
+                f"{self.src} holds {len(kids)} dataset(s) of its own (shared or private folders), which a copy of it "
+                "would leave out: replicate each of them instead"
+            )
         _run(["zfs", "snapshot", "--", f"{self.src}@{snap}"])
         send = ["zfs", "send", *(["-i", f"@{base}"] if has_base else []), "--", f"{self.src}@{snap}"]
         recv = ["zfs", "receive", "-u", *([] if exists else ["-o", "readonly=on"]), "--", self.tgt]
@@ -397,12 +409,30 @@ class _Btrfs:
         has_base = bool(base) and base in self._local() and base in self._remote()
         if self.side.ok(["test", "-e", os.path.join(self.tgt, snap)]):
             raise ReplicationError(f"{os.path.join(self.tgt, snap)} already exists, so it is not overwritten")
+        nested = self._nested()
+        if nested:
+            # a snapshot leaves out the subvolumes inside it (each shared folder on Kiboto OS): the
+            # replica held empty folders where they were (B3-4)
+            raise ReplicationError(
+                f"{self.src} holds {len(nested)} subvolume(s) of its own (shared folders), which a copy of it "
+                "would leave out: replicate each of them instead"
+            )
         self.side.run(["mkdir", "-p", "--", self.tgt])
         os.makedirs(self.snapdir, exist_ok=True)
         path = os.path.join(self.snapdir, snap)
         _run(["btrfs", "subvolume", "snapshot", "-r", "--", self.src, path])
         send = ["btrfs", "send", *(["-p", os.path.join(self.snapdir, str(base))] if has_base else []), "--", path]
         return _pipe(send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps"))
+
+    def _nested(self) -> list[str]:
+        """The subvolumes below the source, this job's own snapshots left aside ([] when btrfs
+        can't say: a plain folder copies whole)."""
+        try:
+            out = _run(["btrfs", "subvolume", "list", "-o", self.src])
+        except ReplicationError:
+            return []
+        paths = [line.split(" path ", 1)[1].strip() for line in out.splitlines() if " path " in line]
+        return [p for p in paths if ".kiboto-repl" not in p.split("/")]
 
     def copies(self) -> list[str]:
         """This job's copies on the replica, newest first."""

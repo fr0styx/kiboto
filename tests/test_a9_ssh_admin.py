@@ -149,3 +149,21 @@ def test_names_of_the_machines_own_accounts_are_refused_on_kiboto_os(monkeypatch
     assert users_db.checked_username("cleo") == "cleo"
     monkeypatch.setattr(runtime, "managed_host", lambda: False)
     assert users_db.checked_username("backup") == "backup"  # elsewhere the machine's accounts are not Kiboto's
+
+
+def test_a_passkey_account_is_asked_for_a_code_and_each_try_is_logged(monkeypatch, client, auth_headers):
+    """C3-4: a passkey can't be asked again here, so the password alone set the keys."""
+    from backend import users_db
+    from backend.services import passkeys
+
+    saved, logged = [], []
+    monkeypatch.setattr(ssh_admin, "set_keys", lambda lines: saved.append(lines) or {"keys": []})
+    monkeypatch.setattr(users_db, "log_security_event", lambda kind, status, **k: logged.append((kind, status)))
+    url = "/api/system/machine/ssh-admin"
+    monkeypatch.setattr(passkeys, "has_passkeys", lambda user_id: True)
+    r = client.put(url, json={"keys": [KEY], "current_password": "admin"}, headers=auth_headers)
+    assert r.status_code == 403 and r.json()["text"]["msg_key"] == "srv.ssh_admin_needs_code" and saved == []
+    monkeypatch.setattr(passkeys, "has_passkeys", lambda user_id: False)
+    assert client.put(url, json={"keys": [KEY], "current_password": "nope-x"}, headers=auth_headers).status_code == 403
+    assert client.put(url, json={"keys": [KEY], "current_password": "admin"}, headers=auth_headers).status_code == 200
+    assert logged == [("machine.ssh_admin_keys", s) for s in ("failure", "failure", "success")]

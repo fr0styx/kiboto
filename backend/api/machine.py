@@ -974,6 +974,28 @@ async def put_ssh_admin(
         return rate_limited(wait)
     ok = await asyncio.to_thread(verify_password, req.current_password, user.get("password_hash", ""))
     mfa = get_user_mfa(user["id"]) or {}
+    from backend.services.passkeys import has_passkeys
+    from backend.users_db import log_security_event
+
+    def note(status: str, why: str = "") -> None:
+        log_security_event(
+            "machine.ssh_admin_keys",
+            status,
+            actor_id=user["id"],
+            actor_username=user.get("username"),
+            details={"keys": len(req.keys), **({"why": why} if why else {})},
+        )
+
+    if ok and not mfa.get("mfa_secret") and has_passkeys(user["id"]):
+        # a passkey is this account's second step, and it can't be asked again here: the password
+        # alone was enough (C3-4). A code from an authenticator app is asked instead.
+        note("failure", "passkey_only")
+        raise ApiError(
+            403,
+            "Changing SSH keys asks for a code from an authenticator app. Set one up under Security first.",
+            "reauth_needs_code",
+            text=said("ssh_admin_needs_code"),
+        )
     if ok and mfa.get("mfa_secret"):
         code = req.mfa_code.strip()
         ok = bool(code) and (
@@ -982,9 +1004,12 @@ async def put_ssh_admin(
         )
     if not ok:
         register_failure(lock_key, is_ip=False)
+        note("failure", "reauth")
         raise ApiError(403, "The password or the code is not right.", "reauth_failed", text=said("ssh_admin_reauth"))
     try:
-        return await asyncio.to_thread(ssh_admin.set_keys, req.keys)
+        done = await asyncio.to_thread(ssh_admin.set_keys, req.keys)
+        note("success")
+        return done
     except ValueError as e:
         raise ApiError(422, str(e), "ssh_key", text=getattr(e, "text", None)) from e
     except RuntimeError as e:

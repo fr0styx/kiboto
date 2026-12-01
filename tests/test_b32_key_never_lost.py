@@ -77,3 +77,44 @@ def test_a_mark_that_cannot_be_written_leaves_the_old_sealed_key(tmp_path, monke
         pe.seal_key("vault", "K", do=do, strict_pcr7=True)
     assert (tmp_path / "vault.cred").read_text() == "old"
     assert [p.name for p in tmp_path.iterdir()] == ["vault.cred"]
+
+
+def test_an_unlock_on_a_new_system_disk_keeps_the_box_that_opened_it(tmp_path, monkeypatch):
+    """A3: no key is sealed yet after a new system disk; the unlock removed the box."""
+    monkeypatch.setattr(pe, "KEY_DIR", str(tmp_path))
+    monkeypatch.setattr(pe, "encryption_status", lambda pool_id, do=None: (True, True))
+    monkeypatch.setattr(pe, "_luks_row", lambda pool_id: None)
+    monkeypatch.setattr(pe, "_key_from_box", lambda pool_id, typed, do: "POOLKEY" if typed == "MACHINEKEY" else "")
+    boxes, fed = [], []
+    monkeypatch.setattr(pe, "_keep_box", lambda pool_id, key, do, force=False: boxes.append(key))
+    monkeypatch.setattr(pe, "normalize_key", lambda k: k)
+
+    def do(cmd, feed=None):
+        fed.append((cmd[:2], feed))
+        return 0, "", ""
+
+    out = pe.unlock_pool_here("vault", recovery_key="MACHINEKEY", do=do)
+    assert out["status"] == "unlocked" and boxes == []  # nothing sealed here: the box stays as it is
+    assert (["zfs", "load-key"], "POOLKEY\n") in fed
+
+
+def test_auto_unlock_seals_the_pools_key_never_an_unchecked_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(pe, "KEY_DIR", str(tmp_path))
+    monkeypatch.setattr(pe, "encryption_status", lambda pool_id, do=None: (True, False))
+    monkeypatch.setattr(pe, "_luks_row", lambda pool_id: None)
+    monkeypatch.setattr(pe, "_key_from_box", lambda pool_id, typed, do: "POOLKEY" if typed == "MACHINEKEY" else "")
+    monkeypatch.setattr(pe, "_keep_box", lambda *a, **k: None)
+    monkeypatch.setattr(pe, "normalize_key", lambda k: k)
+    sealed = []
+    monkeypatch.setattr(pe, "seal_key", lambda pool_id, key, do=None, strict_pcr7=False: sealed.append(key) or "chip")
+
+    def do(cmd, feed=None):
+        if cmd[:3] == ["zfs", "load-key", "-n"]:
+            return (0, "", "") if feed == "POOLKEY\n" else (255, "", "Key load error: Incorrect key provided")
+        return 0, "", ""
+
+    assert pe.set_auto_unlock_here("vault", True, recovery_key="MACHINEKEY", do=do)["auto_unlock"] is True
+    assert sealed == ["POOLKEY"]
+    with pytest.raises(ValueError, match="did not unlock"):
+        pe.set_auto_unlock_here("vault", True, recovery_key="WRONG", do=do)
+    assert sealed == ["POOLKEY"]

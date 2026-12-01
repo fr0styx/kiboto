@@ -9,6 +9,7 @@ on purpose (so it is neither mounted again nor reported).
 A pool's folder is also made unwritable while nothing is mounted on it, so that a share or an app
 writing there when the pool is away fails at once and does not fill the system disk."""
 
+import contextlib
 import json
 import os
 import re
@@ -396,6 +397,9 @@ def bring_back_all(run: Runner) -> dict[str, str]:
             no_debian_scrub(row, run)  # pools made before 2.1.2 too
     # the mark stays until every pool came back: one failed start (the door not there yet, a drive
     # not powered) must not leave a restored pool refused as "in use from another system"
-    if adopting and not any(done.values()):
+    # a LUKS pool waiting for its key is no failed start (B3-7: it kept the mark forever)
+    if adopting and not any(why and why != LUKS_LOCKED for why in done.values()):
         os.remove(flag)
+        with contextlib.suppress(OSError):
+            os.remove(flag + ".started")
     return done

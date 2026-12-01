@@ -518,3 +518,21 @@ def test_a_new_zfs_pool_is_made_with_debians_scrub_off(nas, tools, tmp_path):
     nas.create_pool("tank", "zfs", "single", [str(a)], str(tmp_path / "pools" / "tank"))
     create = next(c for c in tools.ran if c[:2] == ["zpool", "create"])
     assert create[create.index("org.debian:periodic-scrub=disable") - 1] == "-O"
+
+
+def test_a_luks_pool_waiting_for_its_key_does_not_keep_the_restore_mark(tmp_path, tools, monkeypatch):
+    """B3-7: the mark stayed while any pool gave a reason, LUKS_LOCKED included, forever."""
+    monkeypatch.setattr(reg, "DATA_DIR", str(tmp_path))
+    flag = tmp_path / reg.ADOPT_FLAG
+    flag.write_text("")
+    (tmp_path / (reg.ADOPT_FLAG + ".started")).write_text("1")
+    answers = {"tank": "", "vault": reg.LUKS_LOCKED}
+    monkeypatch.setattr(reg, "load", lambda: [{"name": n} for n in answers])
+    monkeypatch.setattr(reg, "bring_back", lambda row, run, force=False: answers[row["name"]])
+    monkeypatch.setattr(reg, "no_debian_scrub", lambda row, run: False)
+    answers["tank"] = "the drive is not there"
+    reg.bring_back_all(tools)
+    assert flag.exists()  # a pool that really failed keeps it
+    answers["tank"] = ""
+    reg.bring_back_all(tools)
+    assert not flag.exists() and not (tmp_path / (reg.ADOPT_FLAG + ".started")).exists()

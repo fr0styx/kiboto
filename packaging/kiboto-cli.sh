@@ -1,21 +1,32 @@
 #!/bin/sh
 # kiboto: Kiboto OS commands for the console, root only (packaging/install.sh puts it in /usr/local/sbin).
 #   kiboto reset-admin [--user NAME] [--clear-2fa]   a locked-out administrator gets a one-time password
+#   kiboto revert                                    back to the version before the last update, with its data
+#   kiboto update-status                             how the last update or revert ended
 set -eu
 DATA=/var/lib/kiboto
 CODE=/opt/kiboto/current
-usage() { echo "Usage: kiboto reset-admin [--user NAME] [--clear-2fa]" >&2; exit 2; }
+usage() { echo "Usage: kiboto reset-admin [--user NAME] [--clear-2fa] | kiboto revert | kiboto update-status" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "Run this as root: sudo kiboto $*" >&2; exit 1; }
 [ $# -gt 0 ] || usage
 cmd=$1
 shift
 case "$cmd" in
-  reset-admin) ;;
+  reset-admin | revert | update-status) ;;
   *) usage ;;
 esac
 if [ ! -d "$DATA" ] || [ ! -x "$CODE/venv/bin/python" ]; then
   echo "Kiboto is not installed here." >&2
   exit 1
+fi
+cd "$CODE"
+# the page's Revert goes through Kiboto's root service: after an update that broke it, this is the way back
+if [ "$cmd" = revert ]; then
+  exec env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.services.native_update back-latest "$DATA"
+fi
+if [ "$cmd" = update-status ]; then
+  cat "$DATA/update_result.json" 2>/dev/null || echo "No update or revert has run yet."
+  exit 0
 fi
 # as the account that owns Kiboto's data, so the database never gets files only root can open
 owner=$(stat -c %U "$DATA")
