@@ -474,6 +474,14 @@ class RansomwareGuard:
         except Exception:
             return False
 
+    def _forget(self, path: str) -> None:
+        with self._lock:
+            files = dict(self.state.get("canary_files") or {})
+            if files.pop(path, None) is not None:
+                self.state["canary_files"] = files
+                self._save()
+        logger.info("[Guard] %s: its folder is gone, so it is no longer watched", path)
+
     def check_canaries(self) -> bool:
         if not self.state.get("enabled", True) or not self.state.get("canaries") or self.frozen:
             return False
@@ -484,6 +492,13 @@ class RansomwareGuard:
                 st = os.stat(p)
                 changed = st.st_size != seen["size"] or st.st_mtime_ns != seen["mtime"]
             except FileNotFoundError:
+                if not os.path.isdir(os.path.dirname(p)):
+                    # its folder went with it: a pool ejected, locked or not back at the start, or a
+                    # person's folder put away. A share's top folder can't be deleted over the
+                    # network, so that is no attack; the whole NAS froze within 30 s (B3-6). The
+                    # file is placed again when the folder is back (the hourly pass).
+                    self._forget(p)
+                    continue
                 changed = True
             except OSError:
                 continue  # unreadable for now (disk asleep, share offline): not evidence
@@ -622,6 +637,19 @@ def _freeze_sftp(frozen: bool) -> None:
             eng.resume()
     except Exception:
         logger.warning("[RansomwareGuard] SFTP could not be %s", "stopped" if frozen else "started", exc_info=True)
+
+
+def frozen_on_disk(state_file: str = "") -> bool:
+    """Whether writes are frozen, read from the guard's file each time: for the root service, whose
+    own guard object read the file once and never saw a freeze after that (replication pruned on).
+    Read safely, and never written from there."""
+    from backend.fsutil import read_small_file
+
+    raw = read_small_file(state_file or STATE_FILE)
+    try:
+        return bool(raw) and bool((json.loads(raw) or {}).get("frozen"))
+    except (ValueError, AttributeError):
+        return False
 
 
 def writes_frozen() -> bool:

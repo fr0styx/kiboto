@@ -467,10 +467,11 @@ def replicate(job: dict[str, Any], adapter: Any = None, key: str = "") -> dict[s
     sent = engine.replicate(snap)
     pruned = 0
     try:
-        from backend.services.ransomware_guard import writes_frozen
+        from backend.services.ransomware_guard import frozen_on_disk
 
-        # during an attack the copies made before it are the good ones: none is pruned away (B3-3)
-        pruned = 0 if writes_frozen() else engine.prune(int(job.get("retention_count") or 14), snap)
+        # during an attack the copies made before it are the good ones: none is pruned away (B3-3);
+        # read from the guard's file each run, as this runs in the root service on Kiboto OS
+        pruned = 0 if frozen_on_disk() else engine.prune(int(job.get("retention_count") or 14), snap)
     except ReplicationError as err:  # the copy is made; old snapshots go next time
         logger.warning(f"[Replication] Pruning {job.get('name')} failed: {err}")
     return {"snapshot": snap, "bytes": sent, "pruned": pruned, "fs": kind}

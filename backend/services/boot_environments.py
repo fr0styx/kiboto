@@ -483,10 +483,14 @@ def _status_file(data_dir: str) -> str:
 
 
 def _read_status(data_dir: str) -> dict[str, Any]:
+    """The list as the web user's folder has it. Root reads it (the apt hook, the root service):
+    a FIFO or a link to /dev/zero in its place stalled every apt run, so it is read safely."""
+    from backend.fsutil import read_small_file
+
+    raw = read_small_file(_status_file(data_dir))
     try:
-        with open(_status_file(data_dir), encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
+        data = json.loads(raw) if raw else {}
+    except ValueError:
         return {}
     return data if isinstance(data, dict) else {}
 

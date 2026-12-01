@@ -1449,12 +1449,16 @@ def test_looking_on_the_drives_is_done_by_the_door(audit, monkeypatch, tmp_path)
     monkeypatch.setattr(pool_copy, "look", lambda run=None, recovery_key="": [{"key": "abc-tank"}])
     owned = []
     monkeypatch.setattr(pool_copy.os, "lchown", lambda p, u, g: owned.append((p, u, g)))
+    # inside, by the open folder and never through a link (os.fwalk's dir_fd)
+    monkeypatch.setattr(
+        pool_copy.os, "chown", lambda p, u, g, dir_fd=None, follow_symlinks=True: owned.append((p, u, g))
+    )
     import pwd
 
     monkeypatch.setattr(pwd, "getpwnam", lambda n: types.SimpleNamespace(pw_uid=999, pw_gid=987))
     assert host_door.handle({"op": "pools.look", "args": {}}, 0)["result"] == [{"key": "abc-tank"}]
     # deepest first and the top folder last, never through a link
-    assert [o[0] for o in owned] == [str(found / "abc-tank" / "about.json"), str(found / "abc-tank"), str(found)]
+    assert [o[0] for o in owned] == ["about.json", "abc-tank", str(found)]
     assert all(o[1:] == (999, 987) for o in owned)
 
     def missing(n):

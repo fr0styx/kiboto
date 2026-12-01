@@ -24,6 +24,7 @@ import json
 import logging
 import os
 import re
+import stat
 import time
 import urllib.parse
 from typing import Any
@@ -284,9 +285,17 @@ def _audit(method: str, target: str, reasons: list[str], body: bytes | None) -> 
         parsed = {}
     entry = {"ts": time.time(), "method": method, "target": target, "image": parsed.get("Image"), "reasons": reasons}
     try:
-        # root appends to a file in the web user's folder: never through a link left in its place
-        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
-        with os.fdopen(os.open(os.path.join(data_dir, "docker-proxy-audit.log"), flags, 0o600), "a") as f:
+        # root appends to a file in the web user's folder: never through a link left in its place,
+        # never blocked by a FIFO, and only to its own plain file (one the web user put there instead
+        # is not root's record)
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+        fd = os.open(os.path.join(data_dir, "docker-proxy-audit.log"), flags, 0o600)
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.geteuid():
+            os.close(fd)
+            logger.warning("docker_proxy: the audit log is not this process's own plain file: %s", entry)
+            return
+        with os.fdopen(fd, "a") as f:
             f.write(json.dumps(entry) + "\n")
     except OSError:
         logger.debug("docker_proxy: connection closed early", exc_info=True)

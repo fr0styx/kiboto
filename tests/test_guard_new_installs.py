@@ -153,3 +153,23 @@ def test_a_failure_while_placing_does_not_stop_the_watch_loop(data, monkeypatch)
     with pytest.raises(SystemExit):
         g.run_forever(sleep=stop)
     assert checked == [1]
+
+
+def test_a_guard_file_whose_folder_went_away_is_forgotten_not_an_attack(data, monkeypatch):
+    """B3-6: an ejected or locked pool, or a person's folder put away, froze every share."""
+    import shutil
+
+    photos, media = data / "Photos", data / "Media"
+    photos.mkdir()
+    media.mkdir()
+    g = _guard(data, monkeypatch, [photos, media], awake=[photos, media])
+    monkeypatch.setattr(rg.RansomwareGuard, "_on_sleeping_disk", staticmethod(lambda p: False))
+    reacted = []
+    monkeypatch.setattr(g, "_react", lambda reason, source: reacted.append(reason))
+    assert g.place_missing() == 2
+    shutil.rmtree(media)  # its pool went away
+    assert g.check_canaries() is False and reacted == []
+    assert set(g.state["canary_files"]) == {str(photos / rg.CANARY_NAME)}
+    assert set(json.loads((data / "guard.json").read_text())["canary_files"]) == {str(photos / rg.CANARY_NAME)}
+    (photos / rg.CANARY_NAME).unlink()  # the folder is there and its file is not: that is one
+    assert g.check_canaries() is True and reacted == ["a guard file was changed or deleted"]

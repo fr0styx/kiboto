@@ -22,8 +22,19 @@ def test_a_replication_run_keeps_every_old_copy_while_frozen(monkeypatch):
     monkeypatch.setattr(replication_engine, "_Side", lambda job, key: MagicMock())
     monkeypatch.setattr(replication_engine, "_fs_type", lambda adapter, pool: "zfs")
     monkeypatch.setattr(replication_engine, "_Zfs", lambda job, side: engine)
-    monkeypatch.setattr(ransomware_guard, "writes_frozen", lambda: True)
+    monkeypatch.setattr(ransomware_guard, "frozen_on_disk", lambda: True)
     job = {"name": "nightly", "source_pool": "tank", "retention_count": 2}
     out = replication_engine.replicate(job, MagicMock(), "key")
     assert out["pruned"] == 0 and out["bytes"] == 10
     engine.prune.assert_not_called()
+
+
+def test_the_root_service_reads_the_freeze_from_the_file_each_time(tmp_path):
+    state = tmp_path / "guard.json"
+    assert ransomware_guard.frozen_on_disk(str(state)) is False  # no file yet
+    state.write_text('{"frozen": false}')
+    assert ransomware_guard.frozen_on_disk(str(state)) is False
+    state.write_text('{"frozen": true}')
+    assert ransomware_guard.frozen_on_disk(str(state)) is True
+    state.write_text("not json")
+    assert ransomware_guard.frozen_on_disk(str(state)) is False

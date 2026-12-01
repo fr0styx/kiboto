@@ -307,6 +307,23 @@ def found() -> list[dict[str, Any]]:
     return sorted(out, key=lambda n: -float(n.get("at") or 0))
 
 
+def _fresh_found() -> None:
+    """FOUND made new, empty and this process's own. After a look the web user owns it; whatever is
+    there now (that folder, a link, files still being written into it) is moved aside and never
+    walked, and the folder is made without exist_ok: one put back in between fails the look."""
+    if os.path.lexists(FOUND):
+        aside = f"{FOUND}.old-{os.getpid()}-{time.time_ns()}"
+        os.rename(FOUND, aside)
+        if os.path.islink(aside) or not os.path.isdir(aside):
+            os.remove(aside)
+        else:
+            shutil.rmtree(aside, ignore_errors=True)  # rmtree never follows a link inside
+    os.makedirs(os.path.dirname(FOUND), mode=0o755, exist_ok=True)
+    os.mkdir(FOUND, 0o700)
+    if os.lstat(FOUND).st_uid != os.geteuid():
+        raise OSError(f"{FOUND} is not this process's own")
+
+
 def look(run: Any = None, recovery_key: str = "") -> list[dict[str, Any]]:
     """Looks on every pool, in use or not, for the settings of another install. This reads the
     drives, so it wakes them: only ever at a person's request. Pools this system does not use are
@@ -327,8 +344,7 @@ def look(run: Any = None, recovery_key: str = "") -> list[dict[str, Any]]:
 
         run = get_storage_platform()._run_cmd  # type: ignore[attr-defined]
     with _lock:
-        shutil.rmtree(FOUND, ignore_errors=True)
-        os.makedirs(FOUND, mode=0o700, exist_ok=True)
+        _fresh_found()
         mine = install_id()
         for row in pools():
             _take(row["mountpoint"], row["name"], mine)
@@ -361,9 +377,9 @@ def look_in_door(user: str, recovery_key: str = "") -> list[dict[str, Any]]:
         return got  # no such user yet: the web process is root
     # deepest first, never through a link, the top folder last: what the web user already owns
     # sits only inside folders still root's, so nothing in them can be swapped for a link to /etc
-    for folder, dirs, files in os.walk(FOUND, topdown=False):
-        for name in files + dirs:
-            os.lchown(os.path.join(folder, name), who.pw_uid, who.pw_gid)
+    for _folder, dirs, files, dir_fd in os.fwalk(FOUND, topdown=False, follow_symlinks=False):
+        for name in files + dirs:  # by the open folder, never by a path that could be swapped
+            os.chown(name, who.pw_uid, who.pw_gid, dir_fd=dir_fd, follow_symlinks=False)
     if os.path.isdir(FOUND) and not os.path.islink(FOUND):
         os.lchown(FOUND, who.pw_uid, who.pw_gid)
     return got

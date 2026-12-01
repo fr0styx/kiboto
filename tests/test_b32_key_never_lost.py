@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from backend.hardware.pal import generic_linux
@@ -43,3 +45,35 @@ def test_a_zfs_rotation_that_seals_says_so(zfs_pool, monkeypatch):
     monkeypatch.setattr(pe, "seal_key", lambda pool_id, key, do=None, strict_pcr7=False: "chip")
     out = pe.rotate_key_here("vault", do=lambda cmd, feed=None: (0, "", ""))
     assert out["auto_unlock"] is True and out["sealed_to"] == "chip" and "auto_unlock_failed" not in out
+
+
+def test_a_failed_zfs_rotation_takes_the_pcr7_mark_and_the_box_with_the_sealed_key(zfs_pool, monkeypatch):
+    (zfs_pool / "vault.pcr7").write_text("7\n")
+    monkeypatch.setattr(pe, "_pcr7_marker_path", lambda pool_id: str(zfs_pool / f"{pool_id}.pcr7"))
+    boxes = []
+    monkeypatch.setattr(pe, "_keep_box", lambda pool_id, key, do, force=False: boxes.append(pe.has_saved_key(pool_id)))
+
+    def no_seal(pool_id, key, do=None, strict_pcr7=False):
+        raise RuntimeError("TPM in lockout")
+
+    monkeypatch.setattr(pe, "seal_key", no_seal)
+    out = pe.rotate_key_here("vault", do=lambda cmd, feed=None: (0, "", ""))
+    assert out["auto_unlock_failed"] is True
+    assert not (zfs_pool / "vault.pcr7").exists() and not (zfs_pool / "vault.cred").exists()
+    assert boxes == [False]  # the box is kept after the seal, as the pool now asks at each start
+
+
+def test_a_mark_that_cannot_be_written_leaves_the_old_sealed_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(pe, "KEY_DIR", str(tmp_path))
+    (tmp_path / "vault.cred").write_text("old")
+    monkeypatch.setattr(pe, "_pcr7_marker_path", lambda pool_id: str(tmp_path / "no-such-folder" / "vault.pcr7"))
+    monkeypatch.setattr(pe.machine_key, "has_chip", lambda do: True)
+
+    def do(cmd, feed=None):
+        Path(cmd[-1]).write_text("new")
+        return 0, "", ""
+
+    with pytest.raises(OSError):
+        pe.seal_key("vault", "K", do=do, strict_pcr7=True)
+    assert (tmp_path / "vault.cred").read_text() == "old"
+    assert [p.name for p in tmp_path.iterdir()] == ["vault.cred"]

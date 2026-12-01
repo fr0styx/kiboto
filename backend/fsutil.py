@@ -9,6 +9,7 @@ import json
 import logging
 import os
 import secrets
+import stat
 import tempfile
 import threading
 import time
@@ -138,6 +139,26 @@ def atomic_write_text(path: str, text: str, mode: int = 0o644) -> None:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
         raise
+
+
+def read_small_file(path: str, limit: int = 1 << 20) -> bytes | None:
+    """A small plain file's bytes, read the way root reads a file another user could swap: never
+    through a link, never blocking on a FIFO, nothing but a regular file, at most `limit` bytes
+    (a link to /dev/zero read forever). None when it is not such a file."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        fd = os.open(path, flags)
+    except OSError:
+        return None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            return None
+        data = os.read(fd, limit + 1)
+        return data if len(data) <= limit else None
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
 
 
 def read_json(path: str, default: Any = None) -> Any:

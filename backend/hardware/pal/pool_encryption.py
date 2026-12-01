@@ -185,12 +185,20 @@ def seal_key(pool_id: str, key: str, do: Run | None = None, *, strict_pcr7: bool
             os.remove(part)
         raise RuntimeError(f"The pool key could not be sealed to this machine: {said or 'systemd-creds failed'}")
     os.chmod(part, 0o600)
-    os.replace(part, target)
     marker = _pcr7_marker_path(pool_id)
+    # the mark is written before the sealed key takes its place: a failed mark leaves the old
+    # sealed key as it was, never a new one that opens nothing yet
+    try:
+        if strict_pcr7:
+            with open(marker, "w", encoding="utf-8") as mf:
+                mf.write("7\n")
+            os.chmod(marker, 0o600)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(part)
+        raise
+    os.replace(part, target)
     if strict_pcr7:
-        with open(marker, "w", encoding="utf-8") as mf:
-            mf.write("7\n")
-        os.chmod(marker, 0o600)
         return "chip+pcr7"
     with contextlib.suppress(OSError):
         os.remove(marker)
@@ -365,9 +373,9 @@ def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
     )
     if code != 0:
         raise RuntimeError(f"Could not rotate recovery key for pool {pool_id}: {(err or out)[:240]}")
-    _keep_box(pool_id, new_key, do, force=True)
     # the pool takes only the new key from here on: it is answered whatever happens next (B3-2).
-    # The sealed copy, if it cannot be renewed, is the old key and opens nothing: it goes.
+    # The sealed copy, if it cannot be renewed, is the old key and opens nothing: it goes, with its
+    # PCR 7 mark, and the key box follows what is left (none for a pool that asks at each start)
     sealed_to, failed = "", False
     if has_saved_key(pool_id):
         try:
@@ -375,8 +383,8 @@ def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
         except (RuntimeError, ValueError, OSError) as e:
             logger.warning("[Storage] %s: the new key could not be sealed: %s", pool_id, e)
             failed = True
-            with contextlib.suppress(OSError):
-                os.remove(cred_path(pool_id))
+            forget_key(pool_id)
+    _keep_box(pool_id, new_key, do, force=True)
     answer = {
         "status": "rotated",
         "pool_id": pool_id,
