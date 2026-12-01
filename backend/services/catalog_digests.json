@@ -59,7 +59,7 @@
   "ghcr.io/immich-app/immich-machine-learning:release": "sha256:739405742a79bd7447227c553bb62ed5491aa36acf00bc667af7f9c93b6fae91",
   "ghcr.io/immich-app/immich-server:release": "sha256:fc880c1bf665b4aab1e74c15e56ab871225989cd546536e6b77e771869af06bd",
   "ghcr.io/immich-app/postgres:14-vectorchord0.4.3-pgvectors0.2.0": "sha256:bcf63357191b76a916ae5eb93464d65c07511da41e3bf7a8416db519b40b1c23",
-  "ghcr.io/jorenn92/maintainerr:latest": "sha256:bee84707edaf589cda3d18b6813cbfe3a137b52786210c3a28190e10910c1240",
+  "ghcr.io/maintainerr/maintainerr:latest": "sha256:124b53cfec9c17dae03a69243b0a2e7b6de740150112b5210b784ce8fa0a2852",
   "ghcr.io/kieraneglin/pinchflat:latest": "sha256:01b4f98aabaf3f5fe394213f7a32578c9e84e42080f52e2f8334021a4473b202",
   "ghcr.io/linkwarden/linkwarden:latest": "sha256:7c11fde57d1a0c819b6de0079966eba3a33584d718464af7dacde22bd470ae46",
   "ghcr.io/mealie-recipes/mealie:latest": "sha256:97e21ac96e9a8d1ee15aaf558ba3f14998936b9d6f334e40ebb4c6c2127dc12f",
