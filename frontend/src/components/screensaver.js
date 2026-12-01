@@ -10,6 +10,11 @@ import { state } from '../state.js';
 import { t } from '../i18n.js';
 import { formatDate, formatTime } from '../format.js';
 import { prefersReducedMotion } from '../motion.js';
+import { AMOUNTS, RENDERERS, SPEEDS, runArt } from './screensaver-art.js';
+
+/** The styles a person can choose (each one's drawing is in screensaver-art.js). */
+export const SCREENSAVER_MODES = Object.keys(RENDERERS);
+
 function isLcdMode() {
   return !!(
     state?.isLcdDirect ||
@@ -22,7 +27,7 @@ let _screensaverInitialized = false;
 let _screensaverControlsBound = false;
 let _isActive = false;
 let _isPreview = false;
-let _animFrameId = null;
+let _stopArt = null;
 let _clockInterval = null;
 let _driftInterval = null;
 let _lastActivityTime = Date.now();
@@ -30,8 +35,10 @@ let _lastActivityTime = Date.now();
 // Configuration
 let _enabled = true;
 let _timeoutMinutes = 10;
-let _mode = 'matrix_rain'; // 'matrix_rain' | 'retro_clock' | 'starfield'
+let _mode = 'matrix_rain'; // one of SCREENSAVER_MODES
 let _requireLock = false;
+let _speed = SPEEDS.normal; // how fast the drawing moves, 0.25 to 3
+let _amount = AMOUNTS.normal; // how much of it there is (stars, bubbles, lights), 0.25 to 2
 
 export function getScreensaverSettings() {
   return {
@@ -39,6 +46,8 @@ export function getScreensaverSettings() {
     timeoutMinutes: _timeoutMinutes,
     mode: _mode,
     requireLock: _requireLock,
+    speed: _speed,
+    amount: _amount,
     isActive: _isActive,
   };
 }
@@ -59,6 +68,20 @@ export function applyScreensaverSettings(enabled, timeoutMinutes, mode, requireL
   }
 }
 
+const _within = (v, r) => Math.min(r.max, Math.max(r.min, v));
+
+/** The screen saver's speed and amount, kept in this browser like its other settings. */
+export function applyScreensaverMotion(speed, amount, persist = true) {
+  if (speed !== undefined && Number.isFinite(+speed)) _speed = _within(+speed, SPEEDS);
+  if (amount !== undefined && Number.isFinite(+amount)) _amount = _within(+amount, AMOUNTS);
+  if (persist) {
+    try {
+      localStorage.setItem('kiboto_screensaver_speed', String(_speed));
+      localStorage.setItem('kiboto_screensaver_amount', String(_amount));
+    } catch (e) {}
+  }
+}
+
 export function initScreensaverSystem() {
   if (_screensaverInitialized || isLcdMode()) return;
   _screensaverInitialized = true;
@@ -75,12 +98,17 @@ export function initScreensaverSystem() {
     }
 
     const sMode = localStorage.getItem('kiboto_screensaver_mode');
-    if (sMode && ['matrix_rain', 'retro_clock', 'starfield'].includes(sMode)) {
+    if (sMode && SCREENSAVER_MODES.includes(sMode)) {
       _mode = sMode;
     }
 
     const sLock = localStorage.getItem('kiboto_screensaver_require_lock');
     if (sLock !== null) _requireLock = sLock === 'true';
+    applyScreensaverMotion(
+      localStorage.getItem('kiboto_screensaver_speed') ?? undefined,
+      localStorage.getItem('kiboto_screensaver_amount') ?? undefined,
+      false
+    );
   } catch (e) {}
 
   // Idle Activity listeners
@@ -149,11 +177,10 @@ export function activateScreensaver(isPreview = false) {
     if (clockEl) clockEl.style.display = 'none';
     if (canvas) {
       canvas.style.display = 'block';
-      if (mode === 'matrix_rain') {
-        startMatrixRain(canvas);
-      } else if (mode === 'starfield') {
-        startStarfield(canvas);
-      }
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      if (_stopArt) _stopArt();
+      _stopArt = runArt(canvas, mode, { onFrame: () => _isActive, speed: _speed, amount: _amount });
     }
   }
 }
@@ -174,9 +201,9 @@ export function deactivateScreensaver() {
   }
 
   // Stop animations and timers
-  if (_animFrameId) {
-    cancelAnimationFrame(_animFrameId);
-    _animFrameId = null;
+  if (_stopArt) {
+    _stopArt();
+    _stopArt = null;
   }
   if (_clockInterval) {
     clearInterval(_clockInterval);
@@ -195,68 +222,6 @@ export function deactivateScreensaver() {
       document.documentElement.classList.add('is-desktop-locked');
     }
   }
-}
-
-// -------------------------------------------------------------
-// 1. Matrix Digital Rain Animation Engine
-// -------------------------------------------------------------
-function startMatrixRain(canvas) {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  const w = (canvas.width = window.innerWidth);
-  const h = (canvas.height = window.innerHeight);
-
-  const fontSize = 16;
-  const columns = Math.floor(w / fontSize);
-  const drops = new Array(columns).fill(1);
-
-  // Digital characters (katakana + numbers + latin symbols)
-  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789@#$%&*+-/<>~ｦｱｳｴｵｶｷｹｺｻｼｽｾｿﾀﾂﾃﾅﾆﾇﾈﾊﾋﾎﾏﾐﾑﾒﾓﾔﾕﾗﾘﾜ';
-
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, w, h);
-
-  let lastFrame = Date.now();
-  const fps = 30;
-  const frameInterval = 1000 / fps;
-
-  function draw() {
-    if (!_isActive) return;
-    _animFrameId = requestAnimationFrame(draw);
-
-    const now = Date.now();
-    const elapsed = now - lastFrame;
-    if (elapsed < frameInterval) return;
-    lastFrame = now - (elapsed % frameInterval);
-
-    // Translucent black overlay creating trailing fading phosphor effect
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.07)';
-    ctx.fillRect(0, 0, w, h);
-
-    ctx.font = `${fontSize}px monospace`;
-
-    for (let i = 0; i < drops.length; i++) {
-      const char = chars[Math.floor(Math.random() * chars.length)];
-      const x = i * fontSize;
-      const y = drops[i] * fontSize;
-
-      // Leading character bright highlight
-      ctx.fillStyle = '#bbf7d0';
-      ctx.fillText(char, x, y);
-
-      // Trailing characters neon green
-      ctx.fillStyle = '#22c55e';
-      ctx.fillText(char, x, y - fontSize);
-
-      if (y > h && Math.random() > 0.975) {
-        drops[i] = 0;
-      }
-      drops[i]++;
-    }
-  }
-
-  draw();
 }
 
 // -------------------------------------------------------------
@@ -295,64 +260,6 @@ function startRetroClock(clockEl) {
     clockEl.style.top = target.top;
     clockEl.style.left = target.left;
   }, 45000);
-}
-
-// -------------------------------------------------------------
-// 3. Hyperspace Starfield Animation Engine
-// -------------------------------------------------------------
-function startStarfield(canvas) {
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-
-  const w = (canvas.width = window.innerWidth);
-  const h = (canvas.height = window.innerHeight);
-
-  const numStars = 450;
-  const stars = [];
-
-  for (let i = 0; i < numStars; i++) {
-    stars.push({
-      x: (Math.random() - 0.5) * w * 2,
-      y: (Math.random() - 0.5) * h * 2,
-      z: Math.random() * w,
-    });
-  }
-
-  const cx = w / 2;
-  const cy = h / 2;
-
-  function draw() {
-    if (!_isActive) return;
-    _animFrameId = requestAnimationFrame(draw);
-
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
-    ctx.fillRect(0, 0, w, h);
-
-    for (let i = 0; i < numStars; i++) {
-      const s = stars[i];
-      s.z -= 8; // Star velocity
-      if (s.z <= 0) {
-        s.x = (Math.random() - 0.5) * w * 2;
-        s.y = (Math.random() - 0.5) * h * 2;
-        s.z = w;
-      }
-
-      const k = 250 / s.z;
-      const px = s.x * k + cx;
-      const py = s.y * k + cy;
-
-      if (px >= 0 && px <= w && py >= 0 && py <= h) {
-        const size = Math.max(0.5, (1 - s.z / w) * 3);
-        const alpha = Math.min(1, (1 - s.z / w) * 1.2);
-        ctx.fillStyle = `rgba(224, 242, 254, ${alpha})`;
-        ctx.beginPath();
-        ctx.arc(px, py, size, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-  }
-
-  draw();
 }
 
 // -------------------------------------------------------------
@@ -427,6 +334,9 @@ export function initScreensaverSettingsControls() {
     });
   });
 
+  startPreviews(styleCards);
+  bindMotionControls();
+
   if (previewBtn) {
     previewBtn.addEventListener('click', () => {
       activateScreensaver(true);
@@ -436,6 +346,12 @@ export function initScreensaverSettingsControls() {
   if (resetBtn) {
     resetBtn.addEventListener('click', () => {
       applyScreensaverSettings(true, 10, 'matrix_rain', false, true);
+      applyScreensaverMotion(SPEEDS.normal, AMOUNTS.normal);
+      for (const id of ['screensaver-speed', 'screensaver-amount']) {
+        const input = /** @type {HTMLInputElement | null} */ (document.getElementById(id));
+        if (input) input.value = '1';
+      }
+      _restartPreviews();
       if (enableToggle) enableToggle.checked = true;
       if (timeoutSelect) timeoutSelect.value = '10';
       if (lockToggle) lockToggle.checked = false;
@@ -452,6 +368,79 @@ export function initScreensaverSettingsControls() {
   }
 }
 
+/**
+ * A small moving picture of each style on its card. They run only while the cards are on screen
+ * (and stop when the page is left); with reduced motion each shows one still frame.
+ */
+const _previewStops = new Map();
+let _restartPreviews = () => {};
+
+export function startPreviews(cards) {
+  const list = Array.from(cards || []);
+  if (!list.length) return;
+  const still = prefersReducedMotion();
+  const start = (card) => {
+    const mode = card.getAttribute('data-mode');
+    if (!mode || !RENDERERS[mode] || _previewStops.has(card)) return;
+    let canvas = /** @type {HTMLCanvasElement | null} */ (card.querySelector('canvas.ss-preview'));
+    if (!canvas) {
+      canvas = document.createElement('canvas');
+      canvas.className = 'ss-preview';
+      canvas.setAttribute('aria-hidden', 'true');
+      card.prepend(canvas);
+    }
+    const stop = runArt(canvas, mode, {
+      fps: 20,
+      still,
+      onFrame: () => card.isConnected && !_isActive,
+      speed: _speed,
+      amount: _amount,
+    });
+    _previewStops.set(card, stop);
+  };
+  const halt = (card) => {
+    _previewStops.get(card)?.();
+    _previewStops.delete(card);
+  };
+  _restartPreviews = () => {
+    for (const card of [..._previewStops.keys()]) {
+      halt(card);
+      start(card);
+    }
+  };
+  if (typeof IntersectionObserver === 'undefined') {
+    list.forEach(start);
+    return;
+  }
+  const seen = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      const card = /** @type {HTMLElement} */ (e.target);
+      if (e.isIntersecting) start(card);
+      else halt(card);
+    }
+  });
+  list.forEach((card) => seen.observe(card));
+}
+
+/** The Speed and Amount sliders under the styles: the previews follow them at once. */
+function bindMotionControls() {
+  /** @type {[string, string, number][]} */
+  const sliders = [
+    ['screensaver-speed', 'speed', _speed],
+    ['screensaver-amount', 'amount', _amount],
+  ];
+  for (const [id, key, value] of sliders) {
+    const input = /** @type {HTMLInputElement | null} */ (document.getElementById(id));
+    if (!input) continue;
+    input.value = String(value);
+    input.addEventListener('input', () => {
+      if (key === 'speed') applyScreensaverMotion(input.value, undefined);
+      else applyScreensaverMotion(undefined, input.value);
+      _restartPreviews();
+    });
+  }
+}
+
 // Expose globals for window testing & cross-module integration
 if (typeof window !== 'undefined') {
   window.initScreensaverSystem = initScreensaverSystem;
@@ -459,5 +448,6 @@ if (typeof window !== 'undefined') {
   window.deactivateScreensaver = deactivateScreensaver;
   window.getScreensaverSettings = getScreensaverSettings;
   window.applyScreensaverSettings = applyScreensaverSettings;
+  window.applyScreensaverMotion = applyScreensaverMotion;
   window.initScreensaverSettingsControls = initScreensaverSettingsControls;
 }

@@ -1,9 +1,9 @@
 {
   "important": 3356,
   "buttonClasses": 76,
-  "inlineStyles": 1062,
+  "inlineStyles": 1059,
   "emojiIcons": 2,
-  "colours": 2575,
+  "colours": 2569,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -87,7 +87,6 @@
     "frontend/src/components/personalization.js": 1,
     "frontend/src/components/phone-backup.js": 2,
     "frontend/src/components/remote-access.js": 2,
-    "frontend/src/components/screensaver.js": 6,
     "frontend/src/components/settings.js": 26,
     "frontend/src/components/setup-wizard.js": 4,
     "frontend/src/components/stack-modal.js": 17,

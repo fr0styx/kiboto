@@ -62,6 +62,8 @@ The CUPS app's description says how computers add the printer, and that phones d
 
 Node.js 26.14.0 in the image build; Trivy 0.77.0 checks the images.
 
+Screen savers: each style shows a moving preview; five more styles (Aurora, Fireflies, Constellation, Bubbles, Black); Speed and Amount sliders.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.

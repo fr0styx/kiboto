@@ -27,6 +27,7 @@ declare global {
     applyDockSettings: any;
     applyGlassSettings: any;
     applyScreensaverSettings: any;
+    applyScreensaverMotion: any;
     applyStats: any;
     applyWallpaperReadability: any;
     askKibAbout: any;

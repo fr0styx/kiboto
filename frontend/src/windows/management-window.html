@@ -665,28 +665,65 @@
                   <div class="scr-xs-bold-muted-2" data-i18n="mgmt.screensaver_style_label">Screen saver style</div>
                   
                   <div class="screensaver-styles-grid scr-grid" role="radiogroup" aria-label="Screensaver Style" data-i18n-aria-label="ui.screensaver_style">
-                    <!-- Matrix Rain -->
-                    <div class="screensaver-style-card active kb-box" data-mode="matrix_rain" role="radio" aria-checked="true" tabindex="0" style="padding: 14px; cursor: pointer; transition: all 0.2s ease;">
+                    <div class="screensaver-style-card active kb-box" data-mode="matrix_rain" role="radio" aria-checked="true" tabindex="0">
                       <div class="scr-row-3">
                         <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_matrix">Digital rain</span>
                       </div>
                       <div class="scr-xs-muted-2" data-i18n="mw.cybernetic_vertical_cascading_green_code_streams">Green code falling down a black screen.</div>
                     </div>
-
-                    <!-- Retro Clock -->
-                    <div class="screensaver-style-card kb-box" data-mode="retro_clock" role="radio" aria-checked="false" tabindex="0" style="padding: 14px; cursor: pointer; transition: all 0.2s ease;">
+                    <div class="screensaver-style-card kb-box" data-mode="retro_clock" role="radio" aria-checked="false" tabindex="0">
                       <div class="scr-row-3">
                         <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_clock">Nixie clock</span>
                       </div>
                       <div class="scr-xs-muted-2" data-i18n="mw.glowing_digital_clock_with_soft_anti">A glowing clock that drifts slowly, so the screen does not burn in.</div>
                     </div>
-
-                    <!-- Starfield -->
-                    <div class="screensaver-style-card kb-box" data-mode="starfield" role="radio" aria-checked="false" tabindex="0" style="padding: 14px; cursor: pointer; transition: all 0.2s ease;">
+                    <div class="screensaver-style-card kb-box" data-mode="starfield" role="radio" aria-checked="false" tabindex="0">
                       <div class="scr-row-3">
                         <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_starfield">Starfield</span>
                       </div>
                       <div class="scr-xs-muted-2" data-i18n="ss.starfield_desc">Stars rushing past, as if in flight.</div>
+                    </div>
+                    <div class="screensaver-style-card kb-box" data-mode="aurora" role="radio" aria-checked="false" tabindex="0">
+                      <div class="scr-row-3">
+                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_aurora">Aurora</span>
+                      </div>
+                      <div class="scr-xs-muted-2" data-i18n="ss.aurora_desc">Soft bands of light drifting across the dark.</div>
+                    </div>
+                    <div class="screensaver-style-card kb-box" data-mode="fireflies" role="radio" aria-checked="false" tabindex="0">
+                      <div class="scr-row-3">
+                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_fireflies">Fireflies</span>
+                      </div>
+                      <div class="scr-xs-muted-2" data-i18n="ss.fireflies_desc">Little lights wandering and glowing in the dark.</div>
+                    </div>
+                    <div class="screensaver-style-card kb-box" data-mode="constellation" role="radio" aria-checked="false" tabindex="0">
+                      <div class="scr-row-3">
+                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_constellation">Constellation</span>
+                      </div>
+                      <div class="scr-xs-muted-2" data-i18n="ss.constellation_desc">Points of light that join up as they drift past each other.</div>
+                    </div>
+                    <div class="screensaver-style-card kb-box" data-mode="bubbles" role="radio" aria-checked="false" tabindex="0">
+                      <div class="scr-row-3">
+                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_bubbles">Bubbles</span>
+                      </div>
+                      <div class="scr-xs-muted-2" data-i18n="ss.bubbles_desc">Bubbles rising slowly through deep water.</div>
+                    </div>
+                    <div class="screensaver-style-card kb-box" data-mode="blank" role="radio" aria-checked="false" tabindex="0">
+                      <div class="scr-row-3">
+                        <span class="scr-xs-bold-strong" data-i18n="mgmt.screensaver_style_blank">Black</span>
+                      </div>
+                      <div class="scr-xs-muted-2" data-i18n="ss.blank_desc">A plain black screen: the least power, and nothing to burn in.</div>
+                    </div>
+                  </div>
+                  <div class="ss-controls">
+                    <div class="ss-control">
+                      <label class="scr-xs-bold-muted-2" for="screensaver-speed" data-i18n="ss.speed">Speed</label>
+                      <input type="range" id="screensaver-speed" min="0.25" max="3" step="0.25" value="1" aria-describedby="screensaver-speed-ends">
+                      <div class="ss-ends" id="screensaver-speed-ends"><span data-i18n="ss.speed_slow">Slower</span><span data-i18n="ss.speed_fast">Faster</span></div>
+                    </div>
+                    <div class="ss-control">
+                      <label class="scr-xs-bold-muted-2" for="screensaver-amount" data-i18n="ss.amount">Amount</label>
+                      <input type="range" id="screensaver-amount" min="0.25" max="2" step="0.25" value="1" aria-describedby="screensaver-amount-ends">
+                      <div class="ss-ends" id="screensaver-amount-ends"><span data-i18n="ss.amount_less">Fewer</span><span data-i18n="ss.amount_more">More</span></div>
                     </div>
                   </div>
                 </div>

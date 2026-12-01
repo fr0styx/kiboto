@@ -415,7 +415,7 @@
  },
  "frontend/src/components/screensaver.js": {
   "buttons": 0,
-  "globals": 6,
+  "globals": 7,
   "styles": 0,
   "templates": 0
  },
@@ -608,7 +608,7 @@
  "frontend/src/windows/management-window.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 327,
+  "styles": 324,
   "templates": 0
  }
 }
