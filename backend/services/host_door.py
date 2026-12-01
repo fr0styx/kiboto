@@ -367,10 +367,19 @@ def _restart_kiboto(delay: int) -> bool:
     return host_basics.restart_here(delay)
 
 
-def _pools_look() -> list[dict[str, Any]]:
+def _pools_look(recovery_key: str = "") -> list[dict[str, Any]]:
     from backend.services import pool_copy
 
-    return pool_copy.look_in_door(USER)
+    return pool_copy.look_in_door(USER, recovery_key)
+
+
+def _keybox_refresh() -> list[str]:
+    """Every encrypted pool's key box with the data key as wrapped now (a new recovery key, A1)."""
+    from backend import machine_key
+    from backend.hardware.pal import pool_keybox, pool_registry
+    from backend.services import pool_copy
+
+    return pool_keybox.refresh(pool_registry.load(), machine_key.run, asleep=pool_copy.asleep)
 
 
 def _card(device: str, offset: int) -> str:
@@ -1179,6 +1188,10 @@ OPERATIONS: dict[str, Operation] = {
     "copy.mount": Operation(_card, {"device": TEXT, "offset": (int,)}, max_len=128),
     "copy.unmount": Operation(_uncard, {}),
     "pools.look": Operation(_pools_look, {}),
+    # the same look with the recovery key, opening encrypted pools by their key boxes (A1): an
+    # operation of its own, so a page of the version before still finds pools.look as it was
+    "pools.look_with_key": Operation(_pools_look, {"recovery_key": TEXT}, max_len=64),
+    "pools.keybox_refresh": Operation(_keybox_refresh, {}),
     "pools.bring_back": Operation(_pools_bring_back, {}),
     "kiboto.restart": Operation(_restart_kiboto, {"delay": (int,)}),
     "crypt.mount": Operation(

@@ -552,7 +552,9 @@ class SambaEngine:
         validate_share(share)
         # Validate name (safe SMB share name)
         clean_name = re.sub(r"[^a-zA-Z0-9_\-\.]", "_", share.name.strip())
-        if not clean_name or clean_name.lower() in ("global", "homes", "printers", "ipc$"):
+        reserved = clean_name.lower() in ("global", "homes", "printers", "ipc$")
+        # "homes.<name>" names each person's private-folder snapshots (B8b)
+        if not clean_name or reserved or clean_name.lower().startswith("homes."):
             raise SaidError("Share name cannot be empty, invalid or reserved", "share_bad_name")
         share.name = clean_name
 

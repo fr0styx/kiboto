@@ -109,6 +109,8 @@ def save_schedule(
     form sent no daily number, so a save stored 0 days for a share that kept one a day for 30."""
     if not share or "/" in share or share.startswith(".") or "@" in share:
         raise ValueError("Pick a share by its name.")
+    if share.lower().startswith(f"{HOMES}."):  # each person's private-folder snapshots (B8b)
+        raise ValueError("Pick a share by its name.")
     if every not in EVERY:
         raise ValueError("Snapshots run hourly, daily or weekly.")
     ok, why = availability()
@@ -169,9 +171,105 @@ def snapshot_name(share: str, now: float | None = None) -> str:
     return f"{share}{AUTO_TAG}{time.strftime(NAME_FORMAT, time.gmtime(now or time.time()))}"
 
 
+HOMES = "homes"  # the schedule of the private folders: one snapshot per person's folder (B8b)
+
+
+def _own_unit(path: str) -> bool:
+    """A btrfs subvolume's root, or a ZFS dataset's own folder: what a snapshot can be taken of."""
+    from backend.hardware.pal.generic_linux import zfs_dataset_at
+
+    try:
+        st = os.stat(path)
+    except OSError:
+        return False
+    if st.st_ino == 256:  # every btrfs subvolume's root has inode 256
+        return True
+    parent = os.path.dirname(path.rstrip("/"))
+    try:
+        return st.st_dev != os.stat(parent).st_dev and bool(zfs_dataset_at(path))
+    except OSError:
+        return False
+
+
+def _homes(pal: Any) -> list[str]:
+    """The people whose private folder is a subvolume or dataset of its own (each home is one
+    snapshot: a snapshot of the folder above holds none of them). A plain folder (one made before
+    it could be its own) is left out, rather than failing every hour."""
+    from backend import places
+
+    root = places.recorded("homes")
+    try:
+        names = sorted(os.listdir(root)) if root else []
+    except OSError:
+        return []
+    return [
+        n for n in names if not n.startswith(".") and "@" not in n and "/" not in n and _own_unit(os.path.join(root, n))
+    ]
+
+
+def take_homes(schedule: dict[str, Any], pal: Any = None) -> dict[str, Any]:
+    """The private folders' turn: a snapshot of each person's folder, named "homes.<name>@auto-…",
+    and the old ones beyond `keep` pruned, as for a share."""
+    pal = pal or _pal()
+    pool_id = schedule.get("pool_id") or _pool_of(HOMES, pal)
+    done, failed = [], []
+    for person in _homes(pal):
+        share = f"{HOMES}.{person}"
+        res = pal.create_snapshot(pool_id, share, snapshot_name(share), readonly=True)
+        if res.get("status") in ("created", "ok") or res.get("success") is True:
+            done.append(person)
+            prune(share, int(schedule.get("keep") or 30), pool_id, pal, int(schedule.get("keep_daily") or 0))
+        else:
+            failed.append(f"{person}: {res.get('error') or res.get('output') or 'not taken'}")
+    return {"share": HOMES, "name": "", "ok": not failed, "taken": done, "detail": "; ".join(failed)[:200]}
+
+
+def homes_snapshots() -> bool:
+    """Private folders get the shared folders' default snapshots (hourly, waiting while the drives
+    sleep), once: a schedule the owner removes later stays removed. True when set now."""
+    from backend import places
+    from backend.hardware.pal import system_disk
+
+    homes = places.recorded("homes")
+    if not homes or os.path.exists(_homes_marker()) or system_disk.on_it(homes) or not os.path.isdir(homes):
+        return False
+    try:
+        made = ensure_default(HOMES)
+    except (OSError, ValueError) as e:
+        logger.warning("[Snapshots] No snapshots for the private folders: %s", e)
+        return False
+    if not any(s.get("share") == HOMES for s in list_schedules()):
+        return False  # not possible here yet (ext4, no tools): asked again at the next start
+    with open(_homes_marker(), "w", encoding="utf-8") as f:
+        f.write("1\n")
+    if made:
+        logger.info("[Snapshots] Each private folder is snapshotted hourly from now on")
+    return made
+
+
+def may_restore_into(name: str, rel: str, principal: Any) -> None:
+    """A file comes back out of a person's folder snapshot only for someone who may open that
+    folder today (the person, or an administrator of files); PermissionError otherwise."""
+    from backend.services.path_access import user_can_access_path
+
+    pal = _pal()
+    live = _live_root(name, pal, _pool_of(name, pal))
+    target = os.path.normpath(os.path.join(live, str(rel or "").lstrip("/")))
+    if not (target == live or target.startswith(live + os.sep)) or not user_can_access_path(target, principal):
+        raise PermissionError("You don't have access to this folder.")
+
+
+def _homes_marker() -> str:
+    from backend import config
+
+    return os.path.join(config.DATA_DIR, "homes_snapshots_set")
+
+
 def take(share: str, schedule: dict[str, Any] | None = None, pal: Any = None) -> dict[str, Any]:
     """Takes one snapshot of a share now and prunes old scheduled ones beyond `keep`."""
     pal = pal or _pal()
+    if share == HOMES:
+        return take_homes(schedule or {"keep": 30}, pal)
     schedule = schedule or next((s for s in list_schedules() if s["share"] == share), {"keep": 30, "immutable_days": 0})
     pool_id = schedule.get("pool_id") or _pool_of(share, pal)
     name = snapshot_name(share)
@@ -238,6 +336,10 @@ def drives_asleep(share: str, pal: Any = None) -> bool:
 
         pal = pal or _pal()
         where = next((s.mountpoint for s in pal.list_shares() if s.name == share and s.mountpoint), "")
+        if not where and (share == HOMES or share.startswith(f"{HOMES}.")):  # the private folders (B8b)
+            from backend import places
+
+            where = places.recorded("homes")
         return bool(where) and bool(is_backing_disk_in_standby(where, unknown=power_state.CHECK))
     except (ImportError, OSError, ValueError, RuntimeError, AttributeError):
         logger.debug("[Snapshots] standby check for %s failed", share, exc_info=True)
@@ -286,6 +388,13 @@ def _live_root(name: str, pal: Any, pool_id: str) -> str:
     """Where a snapshot's files live today: the share for "<share>@...", else the pool."""
     if "@" in name:
         share = name.split("@", 1)[0]
+        if share.startswith(f"{HOMES}."):  # one person's private folder (B8b)
+            from backend import places
+
+            home = child_path(places.recorded("homes") or "/nonexistent", share[len(HOMES) + 1 :])
+            if os.path.isdir(home):
+                return home
+            raise FileNotFoundError("The private folder this snapshot belongs to no longer exists.")
         try:
             for sh in pal.list_shares():
                 if sh.name == share and getattr(sh, "mountpoint", ""):
@@ -532,6 +641,9 @@ def rollback(
     service does the work (snapshots.rollback): the share's folders belong to people's accounts."""
     if "@" not in name:
         raise ValueError("Only one of a share's own snapshots can roll that share back.")
+    if name.split("@", 1)[0] == HOMES or name.startswith(f"{HOMES}."):
+        # a person's whole folder is not put back in one go: files and folders come back by Restore
+        raise ValueError("A private folder is not rolled back as a whole; restore its files and folders instead.")
     if pal is None and _through_door():
         safety = _safety_name(name.split("@", 1)[0])
         args = {"name": name, "pool_id": pool_id or "", "safety": safety}

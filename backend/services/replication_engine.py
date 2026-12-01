@@ -503,7 +503,9 @@ def bring_back(job: dict[str, Any], snapshot: str, adapter: Any = None, key: str
 
         adapter = get_storage_platform()
     engine = _engine(job, adapter, key)
-    if not isinstance(snapshot, str) or snapshot not in engine.copies():
+    if not isinstance(snapshot, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", snapshot) or ".." in snapshot:
+        raise ValueError("That copy is not on the replica.")  # one plain name, never a path
+    if snapshot not in engine.copies():
         raise ValueError("That copy is not on the replica.")
     path = engine.bring_back(snapshot, restored_name(job))
     return {"snapshot": snapshot, "path": path}

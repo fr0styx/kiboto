@@ -105,8 +105,11 @@ def convert_share(share: str, principal: AuthenticatedPrincipal = Depends(get_cu
 
 
 @router.post("/snapshots/{name}/restore", dependencies=[Depends(require_scope("backup:manage", "storage:admin"))])
-def restore(name: str, req: RestoreIn):
+def restore(name: str, req: RestoreIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     try:
+        if name.startswith(f"{snaps.HOMES}."):
+            # a person's private folder (B8b): the backup scope alone does not open someone's files
+            snaps.may_restore_into(name, req.path, principal)
         return snaps.restore(name, req.path, overwrite=req.overwrite)
     except FileNotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from None

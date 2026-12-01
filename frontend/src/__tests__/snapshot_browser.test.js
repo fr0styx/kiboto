@@ -16,6 +16,15 @@ describe('snapshot schedules and browser (Batch 6)', () => {
     ]);
   });
 
+  it("names the private folders' schedule in words (B8b)", () => {
+    document.body.innerHTML = schedulesHtml(
+      [{ share: 'homes', every: 'hourly', keep: 24, keep_daily: 30, last_result: 'ok' }],
+      [],
+      []
+    );
+    expect(document.querySelector('.snap-sched-share')?.textContent).toBe("Private folders (each person's own)");
+  });
+
   it('shows folders, files and both restore choices', () => {
     document.body.innerHTML = entriesHtml({
       path: 'photos',

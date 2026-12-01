@@ -596,6 +596,9 @@ def _start_app_names() -> None:
 
         try:
             pool_places.settle()  # homes on the first pool, once there is one
+            from backend.services import snapshot_service
+
+            snapshot_service.homes_snapshots()  # and a snapshot of each person's folder, hourly (B8b)
         except (OSError, ValueError, RuntimeError) as e:
             logger.warning("[Main] Where home folders go was not settled: %s", e)
         # the apps' files are there, their containers are not: after settings came back from the copy

@@ -1446,7 +1446,7 @@ def test_looking_on_the_drives_is_done_by_the_door(audit, monkeypatch, tmp_path)
     (found / "abc-tank").mkdir(parents=True)
     (found / "abc-tank" / "about.json").write_text("{}")
     monkeypatch.setattr(pool_copy, "FOUND", str(found))
-    monkeypatch.setattr(pool_copy, "look", lambda run=None: [{"key": "abc-tank"}])
+    monkeypatch.setattr(pool_copy, "look", lambda run=None, recovery_key="": [{"key": "abc-tank"}])
     owned = []
     monkeypatch.setattr(pool_copy.os, "chown", lambda p, u, g: owned.append((p, u, g)))
     import pwd

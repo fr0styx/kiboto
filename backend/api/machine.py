@@ -114,6 +114,9 @@ async def new_recovery_key(
         await asyncio.to_thread(machine_key.renew_recovery_key)
     except machine_key.MachineKeyError as e:
         raise HTTPException(status_code=409, detail=str(e)) from None
+    from backend.services import pool_copy
+
+    await asyncio.to_thread(pool_copy.refresh_key_boxes)  # encrypted pools open with the new key too (A1)
     return await asyncio.to_thread(machine_key.status)
 
 
@@ -152,15 +155,23 @@ async def get_found_settings() -> dict[str, Any]:
     return {"found": await asyncio.to_thread(pool_copy.found)}
 
 
+class SettingsLookIn(BaseModel):
+    recovery_key: str = Field(default="", max_length=64, description="Opens encrypted pools while looking (A1)")
+
+
 @router.post("/system/settings-copy/look", dependencies=[Depends(require_scope("system:config"))])
-async def look_for_settings() -> dict[str, Any]:
+async def look_for_settings(req: SettingsLookIn | None = None) -> dict[str, Any]:
     """Looks on every pool, in use or not, for the settings an earlier Kiboto left there. Reads the
-    drives, so it wakes them. Pools this system does not use are opened read-only and closed again."""
+    drives, so it wakes them. Pools this system does not use are opened read-only and closed again;
+    with the recovery key of the install that made them, encrypted ones too."""
     from backend.services import pool_copy
 
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
-    return {"found": await asyncio.to_thread(pool_copy.look)}
+    typed = machine_key.tidy(req.recovery_key) if req and req.recovery_key else ""
+    if req and req.recovery_key.strip() and not typed:
+        raise ApiError(400, machine_key.NOT_THE_KEY, "recovery_key")  # never a look that skipped it quietly
+    return {"found": await asyncio.to_thread(pool_copy.look, None, typed)}
 
 
 @router.post("/system/settings-copy/restore", dependencies=[Depends(require_scope("system:config"))])

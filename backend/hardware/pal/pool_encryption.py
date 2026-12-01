@@ -122,6 +122,30 @@ def encryption_status(pool_id: str, do: Run | None = None) -> tuple[bool, bool]:
     return True, not (pool_luks.is_open(row) and os.path.ismount(row["mountpoint"]))
 
 
+def _keep_box(pool_id: str, key: str, do: Run, force: bool = False) -> None:
+    """The pool's key box (A1) as its unlock setting says: with this key for a pool that unlocks by
+    itself and is not tied to PCR 7 (made when missing or another install's, renewed with `force`
+    after a rotation); none for a pool that asks for its key at every start."""
+    from backend.hardware.pal import pool_keybox, pool_registry
+
+    row = pool_registry.find(pool_id) or {"name": pool_id, "fs_type": "zfs"}
+    try:
+        if not has_saved_key(pool_id) or has_pcr7_lock(pool_id):
+            pool_keybox.remove(row, do)
+        elif force or not pool_keybox.is_current(pool_keybox.from_pool(row, do), do):
+            pool_keybox.store(row, key, do)
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.warning("[Storage] The key box of %s was not kept up: %s", pool_id, e)
+
+
+def _key_from_box(pool_id: str, typed: str, do: Run) -> str:
+    """The pool's key, when what was typed is the machine's recovery key rather than the pool's (A1)."""
+    from backend.hardware.pal import pool_keybox, pool_registry
+
+    row = pool_registry.find(pool_id) or {"name": pool_id, "fs_type": "zfs"}
+    return pool_keybox.open_box(pool_keybox.from_pool(row, do), typed)
+
+
 def _luks_unlock(row: dict[str, Any], key: str, do: Run) -> None:
     """Opens the pool's drives with the key, then mounts it as at start."""
     from backend.hardware.pal import pool_luks, pool_registry
@@ -238,10 +262,13 @@ def unlock_pool_here(
     if not locked:
         return {"status": "already_unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id)}
     key = unseal_key(pool_id, do=do) if use_saved else normalize_key(recovery_key)
+    if not use_saved:
+        key = _key_from_box(pool_id, key, do) or key  # the machine's recovery key opens it as well (A1)
     row = _luks_row(pool_id)
     if row is not None:
         _luks_unlock(row, key, do)
         sealed = seal_key(pool_id, key, do=do) if remember and not use_saved else ""
+        _keep_box(pool_id, key, do)
         return {"status": "unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id), "sealed_to": sealed}
     code, out, err = do(["zfs", "load-key", pool_id], feed=key + "\n")
     if code != 0:
@@ -255,6 +282,7 @@ def unlock_pool_here(
     sealed_to = ""
     if remember and not use_saved:
         sealed_to = seal_key(pool_id, key, do=do)
+    _keep_box(pool_id, key, do)
     return {
         "status": "unlocked",
         "pool_id": pool_id,
@@ -319,6 +347,7 @@ def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
         pool_luks.change_key(row, old_key, new_key, do, remove_old=False)
         sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
         pool_luks.remove_key(row, old_key, do)
+        _keep_box(pool_id, new_key, do, force=True)
         return {
             "status": "rotated",
             "pool_id": pool_id,
@@ -332,6 +361,7 @@ def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
     )
     if code != 0:
         raise RuntimeError(f"Could not rotate recovery key for pool {pool_id}: {(err or out)[:240]}")
+    _keep_box(pool_id, new_key, do, force=True)
     sealed_to = ""
     if has_saved_key(pool_id):
         sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
@@ -360,6 +390,7 @@ def set_auto_unlock_here(
         raise ValueError(f"Pool {pool_id} is not encrypted.")
     if not enabled:
         forget_key(pool_id)
+        _keep_box(pool_id, "", do)  # asks for its key at every start now: no box (A1)
         return {"pool_id": pool_id, "auto_unlock": False, "sealed_to": "", "strict_pcr7": False}
     if strict_pcr7 and not recovery_key_confirmed:
         raise ValueError(
@@ -370,6 +401,7 @@ def set_auto_unlock_here(
             return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": "", "strict_pcr7": has_pcr7_lock(pool_id)}
         key = unseal_key(pool_id, do=do)
         sealed_to = seal_key(pool_id, key, do=do, strict_pcr7=bool(strict_pcr7))
+        _keep_box(pool_id, key, do)
         return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to, "strict_pcr7": bool(strict_pcr7)}
     key = normalize_key(recovery_key)
     luks = _luks_row(pool_id)
@@ -382,9 +414,11 @@ def set_auto_unlock_here(
         res = unlock_pool_here(pool_id, recovery_key=key, remember=True, use_saved=False, do=do)
         if strict_pcr7:
             sealed_to = seal_key(pool_id, key, do=do, strict_pcr7=True)
+            _keep_box(pool_id, key, do)  # tied to PCR 7 now: the box goes
             res = {**res, "sealed_to": sealed_to, "strict_pcr7": True}
         return res
     sealed_to = seal_key(pool_id, key, do=do, strict_pcr7=bool(strict_pcr7))
+    _keep_box(pool_id, key, do)
     return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to, "strict_pcr7": bool(strict_pcr7)}
 
 

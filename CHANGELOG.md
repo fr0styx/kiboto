@@ -52,6 +52,10 @@ Kiboto OS: the named volumes of a Compose app keep their files in the app's fold
 
 Kiboto OS: SSH keys go on an administrator account of their own, never on root's; saving them asks for your password and second sign-in step again.
 
+Kiboto OS: each person's private folder is snapshotted hourly like a shared folder; only someone who may open the folder restores out of it.
+
+Kiboto OS: the machine's recovery key also opens an encrypted pool that unlocks by itself, so setup finds the settings copy on it after a new system disk.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.

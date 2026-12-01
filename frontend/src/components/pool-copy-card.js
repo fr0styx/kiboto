@@ -65,6 +65,10 @@ function earlier(st, looked) {
         </p>`
         : ''
     }
+    <label class="ddns-field"
+      ><span>${t('pcopy.look_key', 'Recovery key, to look into encrypted pools too (optional)')}</span>
+      <input id="pcopy-look-key" type="text" autocomplete="off" spellcheck="false" maxlength="64" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+    /></label>
     <div class="ddns-actions">
       <button type="button" class="btn-pill-toggle" id="pcopy-look">${t('pcopy.look', 'Look on the drives')}</button>
     </div>
@@ -156,7 +160,9 @@ export async function renderPoolCopyCard(
     $('pcopy-look').disabled = true;
     $('pcopy-look').textContent = t('pcopy.looking', 'Looking…');
     try {
-      const { found } = await api.post('/api/system/settings-copy/look', {});
+      // the recovery key also opens encrypted pools by their key boxes while looking (A1)
+      const key = /** @type {HTMLInputElement | null} */ (mount.querySelector('#pcopy-look-key'))?.value.trim() || '';
+      const { found } = await api.post('/api/system/settings-copy/look', key ? { recovery_key: key } : {});
       await renderPoolCopyCard(mount, { ...st, done: {}, found }, true);
     } catch (e) {
       fail(e);

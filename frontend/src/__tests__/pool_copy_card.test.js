@@ -116,6 +116,14 @@ describe('Settings from an earlier Kiboto', () => {
     expect(posts).toHaveLength(1);
   });
 
+  it('sends the recovery key with the look, so encrypted pools are looked into too (A1)', async () => {
+    await renderPoolCopyCard();
+    el('pcopy-look-key').value = ' abcd-efgh-jkmn-pqrs-tuvw-xyz2 ';
+    el('pcopy-look').click();
+    await flush();
+    expect(posts).toEqual([['/api/system/settings-copy/look', { recovery_key: 'abcd-efgh-jkmn-pqrs-tuvw-xyz2' }]]);
+  });
+
   it('looks only when asked and says so when nothing was found', async () => {
     await renderPoolCopyCard();
     expect(posts).toEqual([]);

@@ -25,7 +25,8 @@ READ_ONLY = {
 }
 _ZFS_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,254}$")
 _UUID = re.compile(r"^[0-9A-Fa-f-]{8,40}$")
-Runner = Callable[[list[str]], tuple[int, str, str]]
+Runner = Callable[..., tuple[int, str, str]]
+PROBE_MAPPER = "kb-probe-{}"
 
 
 def _zfs_candidates(run: Runner) -> list[dict[str, Any]]:
@@ -73,14 +74,52 @@ def candidates(run: Runner) -> list[dict[str, Any]]:
     return _zfs_candidates(run) + _fs_candidates(run)
 
 
-def look_into(found: dict[str, Any], run: Runner, read: Callable[[str], Any]) -> Any:
+def open_locked_drives(run: Runner, recovery_key: str) -> list[str]:
+    """Encrypted (LUKS) drives that nothing has opened, whose key box (A1) the machine's recovery
+    key opens: opened read-only as kb-probe-<n>, so the file systems on them become candidates.
+    Returns the names opened, for close_drives."""
+    from backend.hardware.pal import pool_keybox
+
+    # one left open by a look that was cut short (the door stopped): closed first, or every later
+    # look and that pool's own unlock find the drive busy
+    try:
+        stale = [n for n in os.listdir("/dev/mapper") if n.startswith(PROBE_MAPPER.format(""))]
+    except OSError:
+        stale = []
+    close_drives(stale, run)
+    code, out, _ = run(["lsblk", "-J", "-o", "PATH,FSTYPE"])
+    try:
+        nodes = _walk((json.loads(out) if code == 0 else {}).get("blockdevices") or [])
+    except ValueError:
+        return []
+    opened: list[str] = []
+    for node in nodes:
+        if node.get("fstype") != "crypto_LUKS" or node.get("children"):
+            continue
+        key = pool_keybox.open_box(pool_keybox.luks_read(str(node.get("path") or ""), run), recovery_key)
+        if not key:
+            continue
+        name = PROBE_MAPPER.format(len(opened))
+        if run(["cryptsetup", "open", "--readonly", "--key-file=-", str(node["path"]), name], feed=key)[0] == 0:
+            opened.append(name)
+    return opened
+
+
+def close_drives(names: list[str], run: Runner) -> None:
+    for name in names:
+        if run(["cryptsetup", "close", name])[0] != 0:
+            logger.warning("[Probe] %s stayed open after looking", name)
+
+
+def look_into(found: dict[str, Any], run: Runner, read: Callable[[str], Any], recovery_key: str = "") -> Any:
     """Opens one candidate read-only, hands its root folder to `read`, and closes it again.
-    Returns what `read` returned; None when it could not be opened."""
+    Returns what `read` returned; None when it could not be opened. With the machine's recovery
+    key, a locked encrypted ZFS pool is opened by its key box (A1)."""
     spot = os.path.join(PROBE_ROOT, re.sub(r"[^A-Za-z0-9]", "", str(found["id"]))[:40] or "x")
     os.makedirs(spot, mode=0o700, exist_ok=True)
     try:
         if found["kind"] == "zfs":
-            return _look_into_zfs(found, spot, run, read)
+            return _look_into_zfs(found, spot, run, read, recovery_key)
         return _look_into_fs(found, spot, run, read)
     finally:
         shutil.rmtree(spot, ignore_errors=True)  # an empty folder by now: everything below was closed
@@ -95,7 +134,21 @@ def _under(spot: str, where: str) -> str:
     return os.path.join(spot, where.lstrip("/"))
 
 
-def _look_into_zfs(found: dict[str, Any], spot: str, run: Runner, read: Callable[[str], Any]) -> Any:
+def _load_key_by_box(name: str, run: Runner, recovery_key: str) -> None:
+    """A locked encrypted ZFS pool's key, from its box opened by the machine's recovery key (A1)."""
+    from backend.hardware.pal import pool_keybox
+
+    code, status, _ = run(["zfs", "get", "-H", "-o", "value", "keystatus", name])
+    if code != 0 or status.strip() != "unavailable":
+        return
+    key = pool_keybox.open_box(pool_keybox.zfs_read(name, run), recovery_key)
+    if key and run(["zfs", "load-key", name], feed=key + "\n")[0] != 0:
+        logger.info("[Probe] The key box of %s did not open it", name)
+
+
+def _look_into_zfs(
+    found: dict[str, Any], spot: str, run: Runner, read: Callable[[str], Any], recovery_key: str = ""
+) -> Any:
     name = found["name"]
     # -f: the system that used it last is the one that is gone. Read-only, so forcing changes nothing on it.
     code, _, err = run(
@@ -105,6 +158,8 @@ def _look_into_zfs(found: dict[str, Any], spot: str, run: Runner, read: Callable
         logger.info("[Probe] The ZFS pool %s could not be opened to look into: %s", name, err)
         return None
     try:
+        if recovery_key:
+            _load_key_by_box(name, run, recovery_key)
         code, where, _ = run(["zfs", "get", "-H", "-o", "value", "mountpoint", name])
         if code != 0 or not where.startswith("/") or run(["zfs", "mount", name])[0] != 0:
             return None

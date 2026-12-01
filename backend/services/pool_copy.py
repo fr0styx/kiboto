@@ -198,7 +198,26 @@ def copy_if_due(now: float | None = None, force: bool = False) -> dict[str, str]
                 out[name] = str(e)
         if out and any(v != "waiting" for v in out.values()):
             atomic_write_json(_state_file(), {k: v for k, v in state.items() if k in out})
+    if made is not None:
+        refresh_key_boxes()
     return out
+
+
+def refresh_key_boxes() -> list[str]:
+    """Each encrypted pool's key box with the data key as wrapped now (A1): after a new recovery key
+    the box still opens with the key the person has. Root's work: the host door."""
+    from backend import door
+
+    try:
+        if door.available():
+            return list(door.call("pools.keybox_refresh") or [])
+        if os.geteuid() == 0:
+            from backend.hardware.pal import pool_keybox, pool_registry
+
+            return pool_keybox.refresh(pool_registry.load(), machine_key.run, asleep=asleep)
+    except (OSError, RuntimeError, ValueError, door.DoorError) as e:
+        logger.warning("[PoolCopy] The pools' key boxes were not renewed: %s", e)
+    return []
 
 
 def status() -> dict[str, Any]:
@@ -288,7 +307,7 @@ def found() -> list[dict[str, Any]]:
     return sorted(out, key=lambda n: -float(n.get("at") or 0))
 
 
-def look(run: Any = None) -> list[dict[str, Any]]:
+def look(run: Any = None, recovery_key: str = "") -> list[dict[str, Any]]:
     """Looks on every pool, in use or not, for the settings of another install. This reads the
     drives, so it wakes them: only ever at a person's request. Pools this system does not use are
     opened read-only and closed again (hardware/pal/pool_probe.py)."""
@@ -298,6 +317,8 @@ def look(run: Any = None) -> list[dict[str, Any]]:
         from backend import door
 
         if door.available():
+            if recovery_key:
+                return list(door.call("pools.look_with_key", recovery_key=str(recovery_key), timeout=1800))
             return list(door.call("pools.look", timeout=1800))
     from backend.hardware.pal import pool_probe
 
@@ -311,20 +332,29 @@ def look(run: Any = None) -> list[dict[str, Any]]:
         mine = install_id()
         for row in pools():
             _take(row["mountpoint"], row["name"], mine)
-        for candidate in pool_probe.candidates(run):
-            try:
-                pool_probe.look_into(candidate, run, lambda root, c=candidate: _take(root, c["name"], mine))
-            except OSError as e:
-                logger.warning("[PoolCopy] %s could not be looked into: %s", candidate["name"], e)
+        # with the recovery key, encrypted pools are opened by their key boxes too (A1)
+        opened = pool_probe.open_locked_drives(run, recovery_key) if recovery_key else []
+        try:
+            for candidate in pool_probe.candidates(run):
+                try:
+                    reader = lambda root, c=candidate: _take(root, c["name"], mine)  # noqa: E731
+                    if recovery_key:
+                        pool_probe.look_into(candidate, run, reader, recovery_key)
+                    else:
+                        pool_probe.look_into(candidate, run, reader)
+                except OSError as e:
+                    logger.warning("[PoolCopy] %s could not be looked into: %s", candidate["name"], e)
+        finally:
+            pool_probe.close_drives(opened, run)
     return found()
 
 
-def look_in_door(user: str) -> list[dict[str, Any]]:
+def look_in_door(user: str, recovery_key: str = "") -> list[dict[str, Any]]:
     """The door's side (pools.look): the look, then what it found handed to the web user, who
     reads it to offer and bring back the settings."""
     import pwd
 
-    got = look()
+    got = look(recovery_key=recovery_key)
     try:
         who = pwd.getpwnam(user)
     except KeyError:

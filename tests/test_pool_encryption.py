@@ -84,6 +84,10 @@ def test_unlock_lock_rotate_auto_unlock_and_boot(key_dir):
             return 0, "", ""
         if cmd[:2] == ["systemd-creds", "decrypt"]:
             return 0, Path(cmd[-2]).read_text(encoding="utf-8").removeprefix("SEALED:"), ""
+        if cmd[:2] == ["zfs", "get"] and "org.kiboto:keybox" in cmd:  # the key box (A1): none here
+            return 0, "-\n", ""
+        if cmd[:2] in (["zfs", "set"], ["zfs", "inherit"]):
+            return 0, "", ""
         if cmd[:4] == ["zfs", "get", "-H", "-o"]:
             return 0, f"{state['enc']}\n{state['status']}\n", ""
         if cmd[:2] == ["zfs", "load-key"]:

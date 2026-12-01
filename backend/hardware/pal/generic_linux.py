@@ -1280,6 +1280,11 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             from backend.hardware.pal import pool_encryption
 
             sealed_to = pool_encryption.seal_key(name, recovery_key)
+        if encrypt and auto_unlock:  # it unlocks by itself: the machine's recovery key opens it too (A1)
+            from backend.hardware.pal import pool_keybox
+
+            if not pool_keybox.store({"name": name, "fs_type": fs_lower, "luks": luks}, recovery_key, self._run_cmd):
+                logger.warning("[Storage] %s has no key box yet: this machine's data key is not open", name)
         out: dict[str, Any] = {
             "status": "provisioned",
             "name": name,
@@ -1940,6 +1945,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if not rows or not share:
             return ""
         where = next((s.mountpoint for s in self.list_shares() if s.name == share and s.mountpoint), "")
+        if not where and (share == "homes" or share.startswith("homes.")):  # private folders (B8b)
+            from backend import places
+
+            where = places.recorded("homes")
         real = os.path.realpath(where) if where else ""
         best = ("", 0)
         for row in rows:
@@ -2007,9 +2016,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     ) -> dict[str, Any]:
         pool_id = self.snapshot_pool_of(subvol_name) or pool_id  # the share's own pool, where known
         root = self.get_pool_path(pool_id)
-        src_path = child_path(os.path.join(root, "@shares"), subvol_name)
-        if not os.path.exists(src_path):
-            src_path = child_path(root, subvol_name)
+        if subvol_name.startswith("homes."):  # one person's private folder, its own subvolume or dataset (B8b)
+            from backend import places
+
+            src_path = child_path(places.recorded("homes") or os.path.join(root, "homes"), subvol_name[len("homes.") :])
+        else:
+            src_path = child_path(os.path.join(root, "@shares"), subvol_name)
+            if not os.path.exists(src_path):
+                src_path = child_path(root, subvol_name)
         from backend import merged_folders
 
         merge = merged_folders.of(src_path)

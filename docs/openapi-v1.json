@@ -36925,6 +36925,19 @@
     "title": "SetSystemProfileResponseFan",
     "type": "object"
    },
+   "SettingsLookIn": {
+    "properties": {
+     "recovery_key": {
+      "default": "",
+      "description": "Opens encrypted pools while looking (A1)",
+      "maxLength": 64,
+      "title": "Recovery Key",
+      "type": "string"
+     }
+    },
+    "title": "SettingsLookIn",
+    "type": "object"
+   },
    "SettingsRestoreIn": {
     "properties": {
      "key": {
@@ -78467,8 +78480,25 @@
   },
   "/api/v1/system/settings-copy/look": {
    "post": {
-    "description": "Looks on every pool, in use or not, for the settings an earlier Kiboto left there. Reads the\ndrives, so it wakes them. Pools this system does not use are opened read-only and closed again.",
+    "description": "Looks on every pool, in use or not, for the settings an earlier Kiboto left there. Reads the\ndrives, so it wakes them. Pools this system does not use are opened read-only and closed again;\nwith the recovery key of the install that made them, encrypted ones too.",
     "operationId": "look_for_settings_api_v1_system_settings_copy_look_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/SettingsLookIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -78487,6 +78517,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "Look For Settings",

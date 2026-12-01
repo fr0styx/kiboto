@@ -304,7 +304,12 @@ signatures) stops the automatic unlock: type the recovery key once, and the pool
 
 If the system disk dies, put in a new one, install again from the USB image, and choose "Look on
 this machine's drives" in setup: Kiboto finds the settings copy on your pools, asks for the recovery
-key, brings the pools back and restarts with your people, shares and apps as they were.
+key, brings the pools back and restarts with your people, shares and apps as they were. Type the
+recovery key before you look, and encrypted pools that unlocked by themselves are looked into too:
+each carries a key box that the recovery key opens (pools made, unlocked or set to unlock by
+themselves from 1 Dec 2026 on). The same recovery key also unlocks such a pool afterwards under
+Storage, besides the pool's own key. A pool that asks for its key at every start, or is tied to
+Secure Boot (PCR 7), carries no box: only its own recovery key opens it, as before.
 
 The settings Kiboto keeps on the system disk itself (a fixed address, VLANs, a bond or the bridge for
 virtual machines, time servers, the ZFS memory limit and the power profile) are written down in the
@@ -315,8 +320,6 @@ itself. A port this machine does not have is named and left out.
 
 What does not come back that way yet:
 
-- A settings copy on an encrypted pool is not found, since the pool stays locked while setup looks.
-  Keep a settings backup (Backup → Kiboto's settings) somewhere else too.
 - Data an app keeps in a Docker named volume made before 1 Dec 2026. Since then, a Compose file's
   named volumes keep their files in the app's own folder on its pool (`<app folder>/volumes`), so
   snapshots, app backups and a new system disk keep them; a volume that was there already stays
