@@ -69,6 +69,7 @@ describe('VM Snapshots & Hyper-Backup UI Modal', () => {
     expect(api.post).toHaveBeenCalledWith('/api/vms/vm-test-1/snapshots', {
       name: 'snap-pre-upgrade',
       description: 'Before kernel upgrade',
+      live: false,
     });
   });
 
@@ -105,15 +106,28 @@ describe('VM Snapshots & Hyper-Backup UI Modal', () => {
     expect(api.delete).toHaveBeenCalledWith('/api/vms/vm-test-2/snapshots/snap-test-delete', { confirmed: true });
   });
 
-  it('reads the plain list the server sends, and opens no snapshot action while the machine runs (SET-07)', async () => {
+  it('reads the plain list the server sends; a running machine takes and deletes snapshots live but does not go back (SET-07)', async () => {
     api.get.mockResolvedValueOnce([{ name: 'before-update', date: '2026-11-01 10:00:00', vm_size: '0 B' }]);
     await openVmSnapshotsModal('vm-test-3', { id: 'vm-test-3', name: 'alpha', state: 'running' });
     const modal = document.getElementById('modal-vm-snapshots');
     expect(modal.innerHTML).toContain('before-update'); // it said "No snapshots yet" for every machine
-    expect(modal.querySelector('#vm-snap-rule').textContent).toContain('Shut alpha down first');
-    expect(modal.querySelector('#btn-take-snapshot').disabled).toBe(true);
-    expect(modal.querySelector('.btn-snap-revert').disabled).toBe(true);
-    expect(modal.querySelector('.btn-snap-del').disabled).toBe(true);
+    expect(modal.querySelector('#vm-snap-rule').textContent).toContain('While alpha runs');
+    expect(modal.querySelector('#btn-take-snapshot').disabled).toBe(false);
+    const revert = modal.querySelector('.btn-snap-revert');
+    expect(revert.disabled).toBe(true);
+    expect(revert.title).toBe('Shut alpha down first to go back to a snapshot.');
+    expect(modal.querySelector('.btn-snap-del').disabled).toBe(false);
+
+    modal.querySelector('#btn-take-snapshot').click();
+    modal.querySelector('#vm-snap-name-input').value = 'live-one';
+    api.post.mockResolvedValueOnce({ success: true });
+    api.get.mockResolvedValueOnce([]);
+    await modal.querySelector('#btn-submit-take-snapshot').click();
+    expect(api.post).toHaveBeenCalledWith('/api/vms/vm-test-3/snapshots', {
+      name: 'live-one',
+      description: '',
+      live: true,
+    });
   });
 
   it('switches to Hyper-Backups tab and triggers backup creation', async () => {

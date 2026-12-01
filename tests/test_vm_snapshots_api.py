@@ -1,5 +1,6 @@
-"""VM snapshot routes (backend/api/vms.py): names are held to one rule before they reach QEMU,
-only a machine that is off takes a snapshot action (through qemu-img), and the list merges both."""
+"""VM snapshot routes (backend/api/vms.py): names are held to one rule before they reach QEMU, a
+machine that is off works through qemu-img, a running one takes and deletes snapshots through its
+own engine (going back needs it off), and the list merges both."""
 
 import json
 import os
@@ -85,20 +86,83 @@ def test_stopped_vm_uses_qemu_img_and_keeps_metadata(client, auth_headers, vm):
 
 
 @pytest.mark.parametrize("state", ["running", "paused", "shutting_down"])
-def test_a_machine_that_is_not_off_takes_no_snapshot_action(client, auth_headers, vm, state):
-    """SET-07: through the monitor a failed save came back as "done"; a paused machine went through
-    qemu-img while its engine still held the disk open."""
+def test_a_machine_that_is_not_off_goes_back_to_no_snapshot(client, auth_headers, vm, state):
+    """SET-07: a paused machine went through qemu-img while its engine still held the disk open.
+    Going back replaces the machine, so it needs it off; taking one without "live" is refused too."""
     vm["state"] = state
     calls = vm["calls"]
-    for r in (
-        client.post("/api/vms/vm-1/snapshots", json={"name": "live1"}, headers=auth_headers),
-        client.post("/api/vms/vm-1/snapshots/live1/revert", headers=auth_headers),
-        client.delete("/api/vms/vm-1/snapshots/live1", headers=auth_headers),
-    ):
-        assert r.status_code == 409
-        assert "Shut" in r.json()["detail"]
+    r = client.post("/api/vms/vm-1/snapshots/live1/revert", headers=auth_headers)
+    assert r.status_code == 409 and "to go back to a snapshot" in r.json()["detail"]
+    r = client.post("/api/vms/vm-1/snapshots", json={"name": "live1"}, headers=auth_headers)
+    assert r.status_code == 409 and "while it runs" in r.json()["detail"]
     assert calls.qmp == [] and calls.run == []
     assert "live1" not in vms_api._get_vm_snapshots_metadata("vm-1")
+
+
+@pytest.mark.parametrize("state", ["paused", "shutting_down"])
+def test_a_machine_without_its_engine_deletes_no_snapshot(client, auth_headers, vm, state):
+    vm["state"] = state
+    r = client.delete("/api/vms/vm-1/snapshots/live1", headers=auth_headers)
+    assert r.status_code == 409 and "to delete a snapshot" in r.json()["detail"]
+    assert vm["calls"].run == []
+
+
+@pytest.fixture
+def engine(monkeypatch):
+    from backend.services import vm_snapshots
+
+    said = SimpleNamespace(qmp=[], qga=[], reply={"return": ""})
+
+    def qmp(vm_id, command, args, timeout=60.0):
+        said.qmp.append(args["command-line"])
+        return said.reply
+
+    def qga(vm_id, command, timeout=5.0):
+        said.qga.append(command)
+        return {"return": 2} if command == "guest-fsfreeze-freeze" else {"return": 0}
+
+    monkeypatch.setattr(vm_snapshots, "_default_qmp", qmp)
+    monkeypatch.setattr(vm_snapshots, "_default_qga", qga)
+    return said
+
+
+def test_a_running_machine_takes_a_snapshot_live(client, auth_headers, vm, engine):
+    vm["state"] = "running"
+    r = client.post("/api/vms/vm-1/snapshots", json={"name": "live1", "live": True}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert engine.qmp == ["savevm live1"]
+    assert engine.qga == ["guest-fsfreeze-freeze", "guest-fsfreeze-thaw"]
+    assert vm["calls"].run == []  # qemu-img never touches the disk in use
+    meta = vms_api._get_vm_snapshots_metadata("vm-1")["live1"]
+    assert meta["state"] == "running" and meta["mode"] == "live" and meta["quiesced"] is True
+
+
+def test_a_failed_live_snapshot_is_said_and_not_kept(client, auth_headers, vm, engine):
+    vm["state"] = "running"
+    engine.reply = {"return": "Error: no space"}
+    r = client.post("/api/vms/vm-1/snapshots", json={"name": "live1", "live": True}, headers=auth_headers)
+    assert r.status_code == 502 and "not made" in r.json()["detail"]
+    assert "live1" not in vms_api._get_vm_snapshots_metadata("vm-1")
+    assert engine.qga[-1] == "guest-fsfreeze-thaw"  # the guest is never left frozen
+
+
+def test_a_running_machine_deletes_a_snapshot_through_its_engine(client, auth_headers, vm, engine):
+    vm["state"] = "running"
+    vms_api._save_vm_snapshots_metadata("vm-1", {"live1": {"name": "live1"}, "gone": {"name": "gone"}})
+    r = client.delete("/api/vms/vm-1/snapshots/live1", headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert engine.qmp == ["delvm live1"] and vm["calls"].run == []
+    assert "live1" not in vms_api._get_vm_snapshots_metadata("vm-1")
+
+    engine.reply = {"return": "Error: Snapshot 'gone' not found"}
+    assert client.delete("/api/vms/vm-1/snapshots/gone", headers=auth_headers).status_code == 200
+    assert vms_api._get_vm_snapshots_metadata("vm-1") == {}  # a record with nothing behind it is forgotten
+
+    vms_api._save_vm_snapshots_metadata("vm-1", {"busy": {"name": "busy"}})
+    engine.reply = {"error": {"desc": "device is busy"}}
+    r = client.delete("/api/vms/vm-1/snapshots/busy", headers=auth_headers)
+    assert r.status_code == 502 and "not deleted" in r.json()["detail"]
+    assert "busy" in vms_api._get_vm_snapshots_metadata("vm-1")
 
 
 def test_qemu_img_errors_and_missing_disk(client, auth_headers, vm):

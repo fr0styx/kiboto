@@ -2,6 +2,18 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
+## Unreleased
+
+#### Changes
+
+Virtual machines: take or delete a snapshot while the machine runs (memory and disk); going back to one still needs it off.
+
+On phones, wide tables show each row as a card with its headings instead of scrolling sideways.
+
+#### Fixes
+
+English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.
+
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 

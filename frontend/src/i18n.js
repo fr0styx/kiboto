@@ -25,6 +25,8 @@ const LOADERS = {
 };
 
 const loadEnBoot = () => import('./locales/en-boot.js');
+// keys built at run time (alerts, job titles, drive findings): right after the page opens
+const loadEnLate = () => import('./locales/en-late.js');
 
 // Languages loaded so far.
 export const TRANSLATIONS = {};
@@ -104,6 +106,36 @@ function _browserLanguage() {
 })();
 
 let _englishForMisses = null;
+
+let _enLate = null;
+
+/** Adds the run-time English keys once the page is up, then fills them in where they show. */
+export function loadEnglishLate(load = loadEnLate) {
+  if (!_enLate) {
+    _enLate = load()
+      .then((mod) => {
+        _enBoot = { ...(_enBoot || {}), ...mod.default };
+        if (_currentLang === 'en' && !TRANSLATIONS.en && typeof document !== 'undefined') {
+          applyTranslations();
+          window.dispatchEvent(new CustomEvent('kiboto:lang-changed', { detail: { lang: 'en' } }));
+        }
+        return true;
+      })
+      .catch((err) => {
+        _enLate = null;
+        console.warn('[i18n] Could not load the rest of English:', err);
+        return false;
+      });
+  }
+  return _enLate;
+}
+
+function _whenIdle(fn) {
+  if (typeof window === 'undefined') return;
+  const idle = /** @type {any} */ (window).requestIdleCallback;
+  if (typeof idle === 'function') idle(fn, { timeout: 3000 });
+  else setTimeout(fn, 1500);
+}
 
 function _fetchEnglishForMisses() {
   if (_englishForMisses) return;
@@ -201,6 +233,7 @@ export async function setLanguage(lang) {
   }
   if (lang === 'en' && !_hadNonEnglish && !TRANSLATIONS.en) {
     await _ensureEnBoot();
+    _whenIdle(() => loadEnglishLate());
   } else {
     if (lang !== 'en') _hadNonEnglish = true;
     if (!(await loadLanguage(lang))) {

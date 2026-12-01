@@ -1567,14 +1567,15 @@ def delete_vm(
 # ---- VM Snapshots Lifecycle & Host IOMMU Groups ----
 
 
-def _must_be_off(target_vm: dict[str, Any], vm_id: str) -> None:
-    """Snapshots are made, restored and deleted only while the machine is off. On a running one a
-    failed save or restore came back as "done" and one that took over ten seconds as failed; on a
-    paused one the disk was changed under the engine that still held it open (SET-07)."""
+def _must_be_off(target_vm: dict[str, Any], vm_id: str, what: str = "") -> None:
+    """qemu-img works on the disk only while the machine is off: on a paused one the disk was
+    changed under the engine that still held it open (SET-07). A running machine makes and removes
+    snapshots through its own engine instead (vm_snapshots: live, errors checked); going back to
+    one always needs the machine off."""
     if target_vm.get("state") in vm_qemu.ALIVE_STATES or vm_qemu._is_qemu_process_alive(vm_id):
         raise HTTPException(
             status_code=409,
-            detail=f"Shut '{target_vm['name']}' down first. Snapshots are made, restored and deleted only while the machine is off.",
+            detail=f"Shut '{target_vm['name']}' down first{what or '.'}",
         )
 
 
@@ -1742,7 +1743,7 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
         snap_mode = str(snap_res.get("mode", "live"))
         quiesced = bool(snap_res.get("quiesced", False))
     else:
-        _must_be_off(target_vm, vm_id)
+        _must_be_off(target_vm, vm_id, ", or take the snapshot while it runs.")
         if not os.path.exists(disk_path):
             raise HTTPException(
                 status_code=400, detail="This machine has no disk yet. Start it once, then shut it down."
@@ -1819,7 +1820,7 @@ async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str):
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
 
     name = _snapshot_name(snapshot_name)
-    _must_be_off(target_vm, vm_id)
+    _must_be_off(target_vm, vm_id, " to go back to a snapshot.")
     vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
     disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
     if not os.path.exists(disk_path):
@@ -1850,11 +1851,22 @@ async def delete_vm_snapshot(vm_id: VmId, snapshot_name: str):
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
 
     name = _snapshot_name(snapshot_name)
-    _must_be_off(target_vm, vm_id)
     vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
     disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
+    running = bool(vm_qemu._is_qemu_process_alive(vm_id))
+    if running:
+        # a running machine removes it through its own engine, as the schedule does
+        from backend.services import vm_snapshots
+
+        try:
+            await asyncio.to_thread(vm_snapshots.delete_snapshot, vm_id, name, disk_path, running=True)
+        except (OSError, RuntimeError, ValueError) as exc:
+            if "not found" not in str(exc).lower() and "does not exist" not in str(exc).lower():
+                raise HTTPException(status_code=502, detail=f"The snapshot was not deleted: {exc}") from exc
+    else:
+        _must_be_off(target_vm, vm_id, " to delete a snapshot.")
     # a record with no snapshot behind it is only forgotten; a real one that cannot be removed is said
-    if os.path.exists(disk_path):
+    if not running and os.path.exists(disk_path):
         try:
             await _qemu_img_snapshot("-d", name, disk_path, "deleted")
         except HTTPException as e:

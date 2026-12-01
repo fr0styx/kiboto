@@ -93,7 +93,7 @@ import {
   setAiVisualFiltersDrawerOpen,
 } from './management/ai.js';
 import { formatFixed } from '../format.js';
-import { watchSideScrollIn } from '../side-scroll.js';
+import { watchSideScrollIn, watchTableCardsIn } from '../side-scroll.js';
 import { slowNoteHtml } from './vm/slow-mode.js';
 import { FIXED_PCT, askFixedSpeed, modeName } from './fan-modes.js';
 import { renderCoolingStatus } from './hw-status.js';
@@ -701,6 +701,7 @@ export function initManagement() {
   const header = document.getElementById('management-window-header');
   // on a phone the tab strip and a few wide tables scroll sideways: they say so at the edge
   watchSideScrollIn(win);
+  watchTableCardsIn(win); // and on a phone the wide tables are cards (U7)
   const hubView = document.getElementById('management-hub-view');
   const detailContainer = document.getElementById('management-detail-container');
   const backBtn = document.getElementById('management-back-btn');

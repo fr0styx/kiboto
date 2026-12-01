@@ -36,7 +36,8 @@ const upload = (file) => {
 describe('settings backup files', () => {
   it('a download the server gave no name is a .kibak file', async () => {
     vi.spyOn(api, 'apiFetch').mockResolvedValue(
-      new Response(new Blob(['KIBOBAK2x']), { status: 200, headers: { 'content-type': 'application/octet-stream' } })
+      // a text body: jsdom's Blob has no stream() for Node 22's Response
+      new Response('KIBOBAK2x', { status: 200, headers: { 'content-type': 'application/octet-stream' } })
     );
     window.URL.createObjectURL = vi.fn(() => 'blob:x');
     window.URL.revokeObjectURL = vi.fn();

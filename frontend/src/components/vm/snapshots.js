@@ -57,7 +57,7 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
           <div class="vmsn-row-4">
             <div>
               <div class="vmsn-xs-bold-strong">${t('vsn.snaps_title', 'Snapshots of this VM')}</div>
-              <div class="vmsn-xs-muted" id="vm-snap-rule">${escapeHtml(isOff(targetVm) ? t('vsn.snaps_desc', 'A snapshot keeps the disk as it is now, so you can go back to it.') : t('vsn.snaps_off_first', 'Shut {name} down first to take, restore or delete a snapshot here. The automatic schedule below also takes them while it runs.', { name: targetVm.name }))}</div>
+              <div class="vmsn-xs-muted" id="vm-snap-rule">${escapeHtml(isOff(targetVm) ? t('vsn.snaps_desc', 'A snapshot keeps the disk as it is now, so you can go back to it.') : t('vsn.snaps_live', 'While {name} runs, a snapshot keeps its memory and disk, and it pauses for a moment. Shut it down first to go back to one.', { name: targetVm.name }))}</div>
             </div>
             <button type="button" id="btn-take-snapshot" class="btn-pill-toggle" style="color: var(--kb-text-accent);">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -199,7 +199,6 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
   const defaultSnapName = () =>
     `snap-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${new Date().toTimeString().slice(0, 8).replace(/:/g, '')}`;
 
-  if (btnTake) /** @type {HTMLButtonElement} */ (btnTake).disabled = !isOff(targetVm);
   if (btnTake && createForm) {
     btnTake.onclick = () => {
       createForm.style.display = createForm.style.display === 'none' ? 'flex' : 'none';
@@ -280,8 +279,10 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
       `;
 
       if (!isOff(targetVm)) {
-        container.querySelectorAll('.btn-snap-revert, .btn-snap-del').forEach((b) => {
+        // taking and deleting work while it runs; going back replaces the running machine
+        container.querySelectorAll('.btn-snap-revert').forEach((b) => {
           /** @type {HTMLButtonElement} */ (b).disabled = true;
+          b.title = t('vsn.revert_off', 'Shut {name} down first to go back to a snapshot.', { name: targetVm.name });
         });
       }
       container.querySelectorAll('.btn-snap-revert').forEach((b) => {
@@ -507,7 +508,8 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
       btnSubmit.disabled = true;
       btnSubmit.textContent = t('ui.saving', 'Saving…');
       try {
-        await api.post(`/api/vms/${vmId}/snapshots`, { name, description });
+        // a running machine takes it live, through its own engine
+        await api.post(`/api/vms/${vmId}/snapshots`, { name, description, live: !isOff(targetVm) });
         showToast(
           t('toast.snapshot_created_successfully', "Snapshot '{name}' created successfully.", { name: name }),
           'success'

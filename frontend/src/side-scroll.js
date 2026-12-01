@@ -72,3 +72,50 @@ export function watchSideScrollIn(root, selector = SIDE_SCROLLERS) {
   added.observe(root, { childList: true, subtree: true });
   return () => added.disconnect();
 }
+
+/** The wide tables that become cards on a phone (U7): each row a card, each cell headed by its column. */
+export const CARD_TABLES = '.kb-datatable-wrap > table, .users-table-wrap > table';
+
+/** Gives each body cell its column's heading (data-label) and marks the table (data-cards); a
+ * cell that spans columns (a "nothing here" row) gets none. Returns how many cells it labelled. */
+export function labelCells(table) {
+  const heads = [...table.querySelectorAll(':scope > thead > tr:first-child > th')].map((th) =>
+    (th.textContent || '').replace(/\s+/g, ' ').trim()
+  );
+  if (!heads.length) return 0;
+  table.dataset.cards = '';
+  let n = 0;
+  for (const row of table.querySelectorAll(':scope > tbody > tr')) {
+    let col = 0;
+    for (const cell of row.children) {
+      const span = Number(cell.getAttribute('colspan')) || 1;
+      const label = span === 1 ? heads[col] || '' : '';
+      if (label) {
+        if (cell.getAttribute('data-label') !== label) cell.setAttribute('data-label', label);
+        n += 1;
+      } else if (cell.hasAttribute('data-label')) cell.removeAttribute('data-label');
+      col += span;
+    }
+  }
+  return n;
+}
+
+/** Labels every such table inside `root` and keeps the labels current as rows are drawn or the
+ * language changes. Returns a function that stops. */
+export function watchTableCardsIn(root, selector = CARD_TABLES) {
+  if (!root) return () => {};
+  let queued = false;
+  const look = () => {
+    queued = false;
+    for (const table of root.querySelectorAll(selector)) labelCells(/** @type {HTMLTableElement} */ (table));
+  };
+  look();
+  const changed = new MutationObserver((records) => {
+    // its own labels change attributes only; rows and headings drawn again change the children
+    if (queued || !records.some((r) => r.type === 'childList' || r.type === 'characterData')) return;
+    queued = true;
+    queueMicrotask(look);
+  });
+  changed.observe(root, { childList: true, subtree: true, characterData: true });
+  return () => changed.disconnect();
+}

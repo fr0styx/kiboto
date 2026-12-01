@@ -129,3 +129,32 @@
     padding-block: 7px;
   }
 }
+
+/* U7: on a phone a wide table is a list of cards, one per row, each value under its column's
+   heading (side-scroll.js labelCells sets data-label and data-cards); it no longer scrolls. */
+@media (max-width: 600px) {
+  table[data-cards] > thead { display: none; }
+  table[data-cards],
+  table[data-cards] > tbody,
+  table[data-cards] > tbody > tr { display: block; width: 100%; }
+  table[data-cards] > tbody > tr { padding: 8px 12px; }
+  table[data-cards] > tbody > tr > td {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  table[data-cards] > tbody > tr > td:not([data-label]) { display: block; text-align: left; }
+  table[data-cards] > tbody > tr > td[data-label]::before {
+    content: attr(data-label);
+    flex: 0 0 auto;
+    max-width: 45%;
+    color: var(--muted);
+    font-size: var(--kb-fs-xs);
+    font-weight: 600;
+    text-align: left;
+  }
+}
