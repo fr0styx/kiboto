@@ -60,6 +60,8 @@ A pool's running check shows how far it is and about how long it still needs, on
 
 The CUPS app's description says how computers add the printer, and that phones don't find it by themselves yet.
 
+Node.js 26.14.0 in the image build; Trivy 0.77.0 checks the images.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.
