@@ -10,6 +10,7 @@ USB hub, a PCI bridge, and the controller the system disk hangs off.
 Elsewhere (Companion in a container) the container's own device rules apply, as before.
 """
 
+import contextlib
 import glob
 import os
 import re
@@ -178,6 +179,49 @@ _PCI_WHY = {
 }
 
 
+USB_RULES = "/etc/udev/rules.d/71-kiboto-vm-usb.rules"
+
+
+def usb_rule_text(ids: list[tuple[str, str]], user: str, setfacl: str) -> str:
+    """One udev line per device: its node, made again when it is plugged in again or resets (a
+    Zigbee stick after a firmware update), gets Kiboto's user's entry too. Only four-hex ids."""
+    lines = ["# Written by Kiboto: USB devices handed to its virtual machines keep that when made again.\n"]
+    for vid, pid in sorted(set(ids)):
+        v, p = vid.lower().removeprefix("0x").zfill(4), pid.lower().removeprefix("0x").zfill(4)
+        if (
+            re.fullmatch(r"[0-9a-f]{4}", v)
+            and re.fullmatch(r"[0-9a-f]{4}", p)
+            and re.fullmatch(r"[a-z_][a-z0-9_-]*", user)
+        ):
+            lines.append(
+                f'ACTION=="add", SUBSYSTEM=="usb", ENV{{DEVTYPE}}=="usb_device", ATTR{{idVendor}}=="{v}", '
+                f'ATTR{{idProduct}}=="{p}", RUN+="{setfacl} -m u:{user}:rw $devnode"\n'
+            )
+    return "".join(lines)
+
+
+def keep_usb_rule(
+    ids: list[tuple[str, str]], user: str, setfacl: str, path: str = USB_RULES, run: Run | None = None
+) -> bool:
+    """Root: the devices granted so far in the rule, with these added (C3-8: a device made again had
+    no entry and was lost to its machine until it was restarted). True when the file changed."""
+    old = ""
+    with contextlib.suppress(OSError), open(path, encoding="utf-8") as f:
+        old = f.read()
+    known = re.findall(r'ATTR\{idVendor\}=="([0-9a-f]{4})", ATTR\{idProduct\}=="([0-9a-f]{4})"', old)
+    text = usb_rule_text([*known, *ids], user, setfacl)
+    if text == old or text.count("\n") < 2:
+        return False
+    if not os.path.isdir(os.path.dirname(path)):
+        return False
+    with open(path + ".new", "w", encoding="utf-8") as f:
+        f.write(text)
+    os.chmod(path + ".new", 0o644)
+    os.replace(path + ".new", path)
+    (run or _run)(["udevadm", "control", "--reload"])
+    return True
+
+
 def grant_here(
     usb: list[Any],
     pci: list[Any],
@@ -202,11 +246,15 @@ def grant_here(
             sentence, key = _PCI_WHY[why]
             raise SaidError(sentence.format(slot=slot), key, slot=slot)
     granted: dict[str, list[str]] = {"usb": [], "pci": []}
+    ids = []
     for item in usb[:16]:
         vid, _, pid = str(item).partition(":")
+        ids.append((vid, pid))
         for node in usb_nodes(vid, pid, sys_root, dev_root):
             if run([setfacl, "-m", f"u:{user}:rw", node]).returncode == 0:
                 granted["usb"].append(node)
+    if ids and sys_root == SYS:
+        keep_usb_rule(ids, user, setfacl, run=run)
     if slots:
         run(["modprobe", "vfio-pci"])
     for slot in slots:

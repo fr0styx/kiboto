@@ -961,3 +961,34 @@ def test_the_console_goes_back_to_the_version_before_the_last_update(monkeypatch
     assert native_update.back_latest(str(tmp_path)) == 1
     monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: [])
     assert native_update.back_latest(str(tmp_path)) == 1
+
+
+def test_the_checked_digest_names_the_image_that_is_unpacked():
+    """A14: the door checked a digest, then unpacked by the tag, which could point elsewhere by then."""
+    from backend.services import image_signature as sig
+
+    d = "sha256:" + "b" * 64
+    assert sig.pinned_ref("ghcr.io/fr0styx/kiboto:2.1.2", d) == "ghcr.io/fr0styx/kiboto@" + d
+    assert sig.pinned_ref("ghcr.io/fr0styx/kiboto@" + d, d) == "ghcr.io/fr0styx/kiboto@" + d
+    assert sig.pinned_ref("ghcr.io/someone/else:1", d) == "ghcr.io/someone/else:1"
+    assert sig.pinned_ref("ghcr.io/fr0styx/kiboto:2.1.2", "") == "ghcr.io/fr0styx/kiboto:2.1.2"
+    assert sig.pinned_ref("kiboto", d) == "kiboto"
+
+
+def test_the_update_unpacks_what_it_is_told_to(monkeypatch, tmp_path):
+    from backend.services import native_update
+
+    seen = []
+    monkeypatch.setattr(
+        native_update, "prepare", lambda image, version, prefix, run: seen.append(image) or str(tmp_path)
+    )
+    native_update.start(
+        "repo:tag",
+        "2.1.2",
+        str(tmp_path),
+        8082,
+        prefix=str(tmp_path),
+        run=lambda *a, **k: (0, ""),
+        unpack="repo@sha256:x",
+    )
+    assert seen == ["repo@sha256:x"]

@@ -37,6 +37,11 @@ def test_a_saved_choice_is_kept(data):
 
 
 def _guard(data, monkeypatch, shares, awake):
+    from backend import places
+
+    # the hourly pass reads the homes folder too: an empty one of the test's, never the machine's
+    (data / "no-homes").mkdir(exist_ok=True)
+    monkeypatch.setattr(places, "homes_root", lambda: str(data / "no-homes"))
     (data / "initial-admin-password").write_text("code\n")
     g = rg.RansomwareGuard(state_file=str(data / "guard.json"))
     monkeypatch.setattr(rg.RansomwareGuard, "_share_roots", staticmethod(lambda: [str(s) for s in shares]))
@@ -173,3 +178,18 @@ def test_a_guard_file_whose_folder_went_away_is_forgotten_not_an_attack(data, mo
     assert set(json.loads((data / "guard.json").read_text())["canary_files"]) == {str(photos / rg.CANARY_NAME)}
     (photos / rg.CANARY_NAME).unlink()  # the folder is there and its file is not: that is one
     assert g.check_canaries() is True and reacted == ["a guard file was changed or deleted"]
+
+
+def test_private_folders_get_a_guard_file_in_the_hourly_pass_where_homes_is_awake(data, monkeypatch):
+    """B3-11: they got one only when the Security settings were saved."""
+    from backend import places
+
+    homes = data / "homes"
+    (homes / "ana").mkdir(parents=True)
+    (homes / ".hidden").mkdir()
+    g = _guard(data, monkeypatch, [], awake=[])
+    monkeypatch.setattr(places, "homes_root", lambda: str(homes))
+    assert g.place_missing() == 0  # the homes folder's drive is not known to be awake: not read
+    monkeypatch.setattr(rg.RansomwareGuard, "_known_awake", staticmethod(lambda p: True))
+    assert g.place_missing() == 1
+    assert (homes / "ana" / rg.CANARY_NAME).exists() and not (homes / ".hidden" / rg.CANARY_NAME).exists()

@@ -747,7 +747,7 @@ def test_the_door_checks_the_image_before_it_installs_it(audit, monkeypatch):
 
     started, checked = [], []
     monkeypatch.setattr(image_signature, "install_allowed", lambda image: checked.append(image) or "sha256:" + "a" * 64)
-    monkeypatch.setattr(native_update, "start", lambda *a: started.append(a) or "rel")
+    monkeypatch.setattr(native_update, "start", lambda *a, **k: started.append((*a, k)) or "rel")
     monkeypatch.setattr(native_update, "start_back", lambda *a: started.append(a))
     monkeypatch.setattr(native_update, "add_missing_tools", lambda rel: [rel])
     monkeypatch.setattr(host_set, "check", lambda: True)
@@ -757,7 +757,9 @@ def test_the_door_checks_the_image_before_it_installs_it(audit, monkeypatch):
         return host_door.handle({"op": name, "args": args}, 0)
 
     assert op("update.start", image="ghcr.io/fr0styx/kiboto:2.0.7", version="2.0.7")["result"] == "rel"
-    assert started == [("ghcr.io/fr0styx/kiboto:2.0.7", "2.0.7", config.DATA_DIR, config.PORT)]
+    # unpacked by the digest that was checked, not by the tag (A14)
+    pinned = {"unpack": "ghcr.io/fr0styx/kiboto@sha256:" + "a" * 64}
+    assert started == [("ghcr.io/fr0styx/kiboto:2.0.7", "2.0.7", config.DATA_DIR, config.PORT, pinned)]
     assert op("update.start", image="x", version="-rf /")["ok"] is False and len(checked) == 1
     assert op("update.back", snapshot_id="../x")["ok"] is False
     assert op("update.back", snapshot_id="snap-1")["ok"] is True and started[-1][0] == "snap-1"

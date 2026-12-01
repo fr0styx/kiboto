@@ -164,6 +164,11 @@ def copy_if_due(now: float | None = None, force: bool = False) -> dict[str, str]
     due yet), 'asleep', or why it failed. `force` is the person asking for a copy now."""
     if not runtime.managed_host():
         return {}
+    from backend.services.boot_environments import running_from_copy
+
+    if running_from_copy():
+        # the copy's settings are days old: written to every pool, they replaced today's (A8)
+        return {}
     now = now or time.time()
     with _lock:
         state, out, made = _state(), {}, None

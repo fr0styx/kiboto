@@ -223,3 +223,53 @@ def test_the_copy_chosen_to_start_once_is_not_pruned_before_that_start():
     assert "@kiboto-pre-5" not in gone and "@kiboto-pre-2" not in gone
     assert gone == ["@kiboto-pre-1", "@kiboto-pre-3", "@kiboto-pre-4"]
     assert [c["name"] for c in be.to_prune(copies, keep=3)] == ["@kiboto-pre-3", "@kiboto-pre-4", "@kiboto-pre-5"]
+
+
+def test_a_copys_menu_entry_starts_a_kernel_that_has_zfs(tmp_path):
+    """A7: a security fix's kernel whose ZFS build failed started from the copy with no pools."""
+    copy = tmp_path / "copy"
+    boot = copy / "boot"
+    boot.mkdir(parents=True)
+    for v in ("6.12.57+deb13-amd64", "6.12.63+deb13-amd64"):
+        (boot / f"vmlinuz-{v}").write_text("k")
+        (boot / f"initrd.img-{v}").write_text("i")
+    dkms = copy / "lib" / "modules" / "6.12.57+deb13-amd64" / "updates" / "dkms"
+    dkms.mkdir(parents=True)
+    (dkms / "zfs.ko.xz").write_text("")
+    assert be._kernel(str(boot)) == "6.12.63+deb13-amd64"  # no root given: the newest, as before
+    assert be._kernel(str(boot), str(copy)) == "6.12.57+deb13-amd64"  # the newest with ZFS
+    extra = copy / "lib" / "modules" / "6.12.63+deb13-amd64" / "extra"
+    extra.mkdir(parents=True)
+    (extra / "zfs.ko").write_text("")
+    assert be._kernel(str(boot), str(copy)) == "6.12.63+deb13-amd64"
+    (copy / "etc" / "kiboto").mkdir(parents=True)
+    (copy / "etc" / "kiboto" / "kernel-without-zfs").write_text("6.12.63+deb13-amd64\n")
+    assert be._kernel(str(boot), str(copy)) == "6.12.57+deb13-amd64"  # the hook said it has none
+
+
+def test_while_started_from_a_copy_no_settings_copy_or_update_is_made(monkeypatch, client, auth_headers):
+    """A8: the copy's old settings replaced today's on every pool; updates made then vanished."""
+    from backend import runtime
+    from backend.services import pool_copy
+
+    monkeypatch.setattr(be, "running_from_copy", lambda: True)
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(pool_copy, "pools", lambda: (_ for _ in ()).throw(AssertionError("pools were read")))
+    assert pool_copy.copy_if_due() == {}
+    r = client.post("/api/system/updates/apply", json={"channel": "stable"}, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.system_from_copy"
+    from backend import machine_key
+
+    monkeypatch.setattr(machine_key, "active", lambda: True)
+    r = client.post("/api/system/host-set/debian", headers=auth_headers)
+    assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.system_from_copy"
+
+
+def test_running_from_a_copy_is_asked_once(monkeypatch):
+    calls = []
+    monkeypatch.setattr(be, "_FROM_COPY", [])
+    monkeypatch.setattr(be, "detect_root_layout", lambda: calls.append(1) or {"started_from_copy": True})
+    assert be.running_from_copy() is True and be.running_from_copy() is True and calls == [1]
+    monkeypatch.setattr(be, "_FROM_COPY", [])
+    monkeypatch.setattr(be, "detect_root_layout", lambda: (_ for _ in ()).throw(OSError("no /proc")))
+    assert be.running_from_copy() is False

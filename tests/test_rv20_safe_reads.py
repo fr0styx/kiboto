@@ -91,3 +91,27 @@ def test_the_docker_proxy_appends_only_to_its_own_plain_log(tmp_path, monkeypatc
     monkeypatch.setattr(docker_proxy.os, "geteuid", lambda: os.getuid() + 1)  # not this process's file
     docker_proxy._audit("POST", "/containers/create", [], b"{}")
     assert log.read_text() == ""
+
+
+def test_a_download_is_stopped_when_the_system_disk_runs_low_while_it_runs():
+    """C3-5: the free-space check ran once before a pull; one large image could still fill the disk."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from backend import docker_proxy
+
+    frees = iter([10, 5, 1.5])  # GB, one look every few seconds
+
+    def statvfs(path):
+        return SimpleNamespace(f_bavail=int(next(frees) * 1024**3), f_frsize=1)
+
+    closed = []
+    up = SimpleNamespace(close=lambda: closed.append(True))
+    assert asyncio.run(docker_proxy.watch_room(up, every=0, statvfs=statvfs)) is True
+    assert closed == [True]
+
+    def unreadable(path):
+        raise OSError("no such folder")
+
+    assert docker_proxy.free_for_images(unreadable) is None
+    assert docker_proxy.room_for_images(unreadable) == ""

@@ -897,7 +897,9 @@ def _start_back_here(snapshot_id: str, data_dir: str, port: int, prefix: str = P
         raise UpdateFailed(f"going back could not be handed over: {said}")
 
 
-def start(image: str, version: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None) -> str:
+def start(
+    image: str, version: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None, unpack: str = ""
+) -> str:
     """Makes the new version ready, then hands the switch to a helper that outlives the restart.
     Returns the new version's folder. Raises UpdateFailed when it could not be made ready.
     Through the host door where it runs (ADR 0006): the door checks the image's signature itself
@@ -905,16 +907,18 @@ def start(image: str, version: str, data_dir: str, port: int, prefix: str = PREF
     if run is None and prefix == PREFIX:
         return _door(
             "update.start",
-            lambda image, version: _start_here(image, version, data_dir, port),
+            lambda image, version: _start_here(image, version, data_dir, port, unpack=unpack),
             image=image,
             version=version,
         )
-    return _start_here(image, version, data_dir, port, prefix, run)
+    return _start_here(image, version, data_dir, port, prefix, run, unpack)
 
 
-def _start_here(image: str, version: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None) -> str:
+def _start_here(
+    image: str, version: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any = None, unpack: str = ""
+) -> str:
     run = run or _run
-    rel = prepare(image, version, prefix, run)
+    rel = prepare(unpack or image, version, prefix, run)
     python = os.path.join(os.path.realpath(os.path.join(prefix, "current")), "venv", "bin", "python")
     unit = f"kiboto-update-{int(time.time())}"
     code, said = run(

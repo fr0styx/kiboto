@@ -59,3 +59,13 @@ def test_the_guard_watches_inside_each_private_folder(storage, monkeypatch):
     roots = ransomware_guard.RansomwareGuard.protected_roots()
     assert str(storage / "homes" / "ana") in roots and str(storage / "homes" / "ben") in roots
     assert str(storage / "homes" / ".hidden") not in roots
+
+
+def test_the_daily_sweep_lists_no_homes_folder_on_a_sleeping_drive(storage, monkeypatch):
+    """B3-13: the homes folder was read before its drive was asked whether it sleeps."""
+    (storage / "homes" / "ana" / ".RecycleBin").mkdir(parents=True)
+    homes = os.path.realpath(storage / "homes")
+    monkeypatch.setattr(rb, "asleep", lambda b: os.path.dirname(b) == homes)
+    monkeypatch.setattr(rb, "home_bins", lambda: pytest.fail("the homes folder was listed"))
+    monkeypatch.setattr(rb, "auto_empty", lambda b: 0)
+    assert rb.sweep([]) == 0

@@ -58,6 +58,8 @@ Kiboto OS: the machine's recovery key also opens an encrypted pool that unlocks 
 
 A pool's running check shows how far it is and about how long it still needs, on the pool's card in Storage and in Jobs.
 
+The CUPS app's description says how computers add the printer, and that phones don't find it by themselves yet.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.
@@ -124,6 +126,22 @@ Encrypted pools: unlocking after a new system disk keeps the pool's key box, and
 
 Virtual machines: a storage pool's controller, the NAS's own network port and the graphics card it shows its screen on can't be passed through.
 
+Ransomware guard: each private folder gets its guard file in the hourly pass, not only when the settings are saved.
+
+The daily Recycle Bin sweep no longer reads the homes folder while its drive sleeps.
+
+Kiboto OS: starting from a copy of the system from before an update uses a kernel that has ZFS, and while running from that copy the pools' settings copy is left as it is and updates wait.
+
+Virtual machines on Kiboto OS: a USB device passed through keeps working after it resets or is plugged in again.
+
+Settings: a page's tab strip stays solid in the Solid look when the page opens already scrolled (from a widget, for one).
+
+Setup: looking on the drives for earlier settings asks for the recovery key first, so encrypted pools are looked into too.
+
+Kiboto OS: uninstalling removes Kiboto's apt pin and hooks, start-menu entries, the SSH admin's sudo rule and its SSH settings, and puts Debian's Samba settings back.
+
+Kiboto OS: an app's image download stops before it fills the system disk.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
@@ -137,6 +155,8 @@ Kiboto OS: a person can't be named like one of the machine's own accounts (sshd,
 Erasing an encrypted pool confirms each drive against the pool's open containers.
 
 Setting the SSH admin keys asks a passkey account for an authenticator code, and every try goes to the security log.
+
+Kiboto OS: an update unpacks exactly the image whose signature was checked.
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people

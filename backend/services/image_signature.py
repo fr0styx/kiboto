@@ -272,6 +272,16 @@ def local_digests(image: str) -> list[str]:
     return [d.split("@", 1)[1] for d in img.get("RepoDigests") or [] if d.split("@", 1)[0] in IMAGE_REPOS]
 
 
+def pinned_ref(image: str, digest: str) -> str:
+    """`image` named by the digest that was checked (repo@sha256:…), so what is unpacked is the image
+    that passed, not whatever carries the tag a moment later (A14); `image` itself when its
+    repository is not Kiboto's."""
+    name = image.split("@", 1)[0]
+    head, _, last = name.rpartition("/")
+    repo = f"{head}/{last.split(':', 1)[0]}" if head else last.split(":", 1)[0]
+    return f"{repo}@{digest}" if repo in IMAGE_REPOS and digest.startswith("sha256:") else image
+
+
 def install_allowed(image: str) -> str:
     """The host door's own check before it installs an image (ADR 0006): a downloaded image from
     Kiboto's repository and, unless this machine's settings say otherwise (UPDATE_SIGNATURES),

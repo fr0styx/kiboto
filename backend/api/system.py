@@ -1839,6 +1839,13 @@ async def post_apply_system_update(req: ApplySystemUpdateRequest):
     from backend.services.self_updater import spawn_self_updater
 
     channel = _channel(req.channel)
+    from backend.services.boot_environments import FROM_COPY_SAID, running_from_copy
+
+    if await asyncio.to_thread(running_from_copy):  # an update made in a copy is gone at the next start (A8)
+        from backend.errors import ApiError
+        from backend.errors import said as _said
+
+        raise ApiError(409, FROM_COPY_SAID[0], "from_copy", text=_said(FROM_COPY_SAID[1]))
     busy = [] if req.anyway else await asyncio.to_thread(busy_work)
     if busy:
         from backend.errors import ApiError

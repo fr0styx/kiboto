@@ -236,6 +236,10 @@ async def install_debian_updates(
 
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
+    from backend.services.boot_environments import FROM_COPY_SAID, running_from_copy
+
+    if running_from_copy():  # installed into the copy, it is gone at the next start (A8)
+        raise ApiError(409, FROM_COPY_SAID[0], "from_copy", text=said(FROM_COPY_SAID[1]))
     confirm_or_raise(request, principal, "system.debian_updates", host_basics.host_name())
     if not await asyncio.to_thread(debian_updates.start):
         raise ApiError(

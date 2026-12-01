@@ -3513,7 +3513,7 @@ MORE_APPS: list[dict[str, Any]] = [
         "id": "cups",
         "name": "CUPS (printers)",
         "category": "utilities",
-        "description": "Share printers with every computer and phone at home: a USB printer plugged into the NAS, or one on the network, over IPP.",
+        "description": "Share a USB printer plugged into the NAS, or one on the network, with the computers at home over IPP: add it by its address (ipp://<NAS>:631/printers/<name>). Phones don't find it by themselves yet.",
         "image": "anujdatar/cups:latest",
         "default_port": 631,
         "ports": ["631:631"],

@@ -619,6 +619,7 @@ export default {
   "srv.snmp_user": "Use up to 32 letters, digits, dots, hyphens or underscores for the user name.",
   "srv.ssh_admin_needs_code": "Changing SSH keys asks for a code from an authenticator app. Set one up under Security first.",
   "srv.ssh_admin_reauth": "The password or the code is not right.",
+  "srv.system_from_copy": "This start is from a copy of the system from before an update: restart into the current system first.",
   "srv.tiering_bad_days": "The number of days must be between 7 and {value}.",
   "srv.tiering_busy": "Files are being moved already. Try again when that has finished.",
   "srv.tiering_merge_failed": "The folder could not be shown on two pools, and was put back as it was.",

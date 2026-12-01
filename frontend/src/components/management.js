@@ -127,8 +127,12 @@ export function watchSubnavScroll(pane) {
   if (!pane.dataset.subnavWatch) {
     pane.dataset.subnavWatch = '1';
     pane.addEventListener('scroll', update, { passive: true });
+    // shown again already scrolled (the window reopened, or a widget opened the same section), the
+    // pane sends no scroll event: the strip stayed clear over the text under it
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(update).observe(pane);
   }
   update();
+  requestAnimationFrame(update); // after a jump to a section in the same turn
 }
 
 /** The window's title icon: the page's own from the sidebar (Kib's face for Kib), Settings' on the

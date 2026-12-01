@@ -41,6 +41,9 @@
   background: rgb(var(--win-tint, 18, 31, 33)) !important; /* Solid means not see-through at all */
 }
 
+/* Solid: the strips are as solid as the window around them, scrolled or not (a page opened already
+   scrolled, from a widget, showed the text under the tabs) */
+[data-performance-mode="eco"] .mgmt-sticky-subnav,
 [data-performance-mode="eco"] .subnav-over .mgmt-sticky-subnav,
 [data-performance-mode="eco"] .foot-over .mgmt-advanced-row {
   background: rgb(var(--win-tint, 18, 31, 33)) !important;

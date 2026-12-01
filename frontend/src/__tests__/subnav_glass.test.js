@@ -1,7 +1,7 @@
 // The tab strip at the top of a settings page (History / Right now, Drives / Cloud drives, ...) shows the
 // window's glass at the opacity chosen in Appearance; only while the page is scrolled does it take the
 // window's tint, so text passing under the tabs does not show through.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import fs from 'fs';
 import path from 'path';
 import { watchSubnavScroll } from '../components/management.js';
@@ -89,5 +89,42 @@ describe('"Show advanced tools" and the Hardware panel follow the window glass',
     const solid = css('03-performance-a11y.css');
     expect(solid).toMatch(/\.drawer-card,\s*\.hwd \{/);
     expect(solid).toMatch(/\[data-performance-mode="eco"\] \.hwd,/);
+  });
+
+  it('in Solid the strip is solid whether the page is scrolled or not', () => {
+    expect(css('03-performance-a11y.css')).toMatch(
+      /\[data-performance-mode="eco"\] \.mgmt-sticky-subnav,\s*\[data-performance-mode="eco"\] \.subnav-over/
+    );
+  });
+
+  it('a page shown again already scrolled, with no scroll event, gets the tint (opened from a widget)', async () => {
+    let seen = null;
+    const observed = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb) {
+          seen = cb;
+        }
+        observe(el) {
+          observed.push(el);
+        }
+      }
+    );
+    const pane = document.createElement('div');
+    let top = 0;
+    Object.defineProperty(pane, 'scrollTop', { get: () => top });
+    watchSubnavScroll(pane);
+    expect(pane.classList.contains('subnav-over')).toBe(false);
+    top = 1447; // scrolled while hidden, or by a jump to a section: no scroll event
+    seen();
+    expect(pane.classList.contains('subnav-over')).toBe(true);
+    expect(observed).toEqual([pane]);
+    top = 0;
+    watchSubnavScroll(pane); // watched once
+    await new Promise((r) => requestAnimationFrame(r));
+    expect(pane.classList.contains('subnav-over')).toBe(false);
+    expect(observed).toHaveLength(1);
+    vi.unstubAllGlobals();
   });
 });

@@ -266,8 +266,11 @@ def _update_start(image: str, version: str) -> str:
 
     if version and not re.match(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,39}$", version):
         raise ValueError("version must be a version's name")
-    image_signature.install_allowed(image)
-    return native_update.start(image, version, config.DATA_DIR, config.PORT)
+    digest = image_signature.install_allowed(image)
+    # unpacked by the digest that was checked: a tag can point elsewhere a moment later (A14)
+    return native_update.start(
+        image, version, config.DATA_DIR, config.PORT, unpack=image_signature.pinned_ref(image, digest)
+    )
 
 
 def _update_back(snapshot_id: str) -> None:

@@ -526,11 +526,26 @@ uninstall() {
   rm -rf "$PREFIX" "$ETC/managed"
   # shellcheck disable=SC2086
   apt-mark unhold $HELD $KERNEL $FOLLOWS >/dev/null 2>&1 || true
+  # what Kiboto wrote into the system itself: the Debian 13 pin (apt never moved on after it), its apt
+  # hooks, its start-menu entries, the SSH admin's sudo rule, its SSH settings and its USB rule
+  rm -f /etc/apt/preferences.d/kiboto-debian13.pref /etc/apt/apt.conf.d/51kiboto-boot-env /etc/apt/apt.conf.d/52kiboto-security
+  rm -f /etc/kernel/postinst.d/zzz-kiboto-zfs /etc/kernel/header_postinst.d/zzz-kiboto-zfs
+  rm -f /etc/default/grub.d/90-kiboto.cfg /etc/grub.d/42_kiboto_boot_envs
+  if command -v update-grub >/dev/null 2>&1; then update-grub >/dev/null 2>&1 || true; fi
+  rm -f /etc/sudoers.d/kiboto-admin /etc/ssh/sshd_config.d/kiboto.conf /etc/ssh/sshd_config.d/00-kiboto-sign-in.conf
+  systemctl reload ssh 2>/dev/null || true
+  rm -f /etc/udev/rules.d/71-kiboto-vm-usb.rules
+  # Debian's own Samba settings back in place of the pointer to Kiboto's
+  if [ -f /etc/samba/smb.conf.debian ] && grep -q "Written by Kiboto" /etc/samba/smb.conf 2>/dev/null; then
+    mv -f /etc/samba/smb.conf.debian /etc/samba/smb.conf
+  fi
   if [ "${1:-}" = "--purge" ]; then
+    if id kibadmin >/dev/null 2>&1; then userdel -r kibadmin 2>/dev/null || true; fi
     rm -rf "$DATA" "$ETC"
     say "Kiboto and its settings are gone."
   else
     say "Kiboto is gone. Its settings stay in $DATA (remove them with --uninstall --purge)."
+    if id kibadmin >/dev/null 2>&1; then say "The kibadmin account stays, without sudo; --uninstall --purge removes it."; fi
   fi
   say "Your storage pools, shared folders and apps were not touched; Docker, Samba and the other packages stay installed."
 }

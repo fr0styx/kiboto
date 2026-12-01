@@ -15,6 +15,7 @@ disk keeps its snapshots (kiboto-pre-*) but gets no menu entries. ext4 has neith
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import re
@@ -71,6 +72,26 @@ def _subvol(opts: str) -> str:
         if opt.startswith("subvol="):
             return opt.split("=", 1)[1].lstrip("/")
     return ""
+
+
+_FROM_COPY: list[bool] = []
+
+
+def running_from_copy() -> bool:
+    """Whether this start is from a copy of the system kept before an update (it stays so until the
+    next restart, so it is asked once)."""
+    if not _FROM_COPY:
+        try:
+            _FROM_COPY.append(bool(detect_root_layout().get("started_from_copy")))
+        except (OSError, ValueError, RuntimeError):
+            _FROM_COPY.append(False)
+    return _FROM_COPY[0]
+
+
+FROM_COPY_SAID = (
+    "This start is from a copy of the system from before an update: restart into the current system first.",
+    "system_from_copy",
+)
 
 
 def detect_root_layout(
@@ -208,8 +229,16 @@ def to_prune(copies: list[dict[str, Any]], keep: int = MAX_BOOT_ENVS, once: str 
     return [c for c in copies if c not in kept]
 
 
-def _kernel(boot: str) -> str:
-    """The newest kernel version in a copy's /boot that has its initrd beside it ("" when none)."""
+def _has_zfs(root: str, version: str) -> bool:
+    mods = os.path.join(root, "lib", "modules", version)
+    return any(glob.glob(os.path.join(mods, sub, "zfs.ko*")) for sub in ("updates/dkms", "extra"))
+
+
+def _kernel(boot: str, root: str = "") -> str:
+    """The newest kernel version in a copy's /boot that has its initrd beside it ("" when none).
+    Where ZFS is built for some kernel of the copy (`root`), only such a kernel, and never the one
+    the kernel hook noted as without ZFS: a copy started "from before an update" came up with no
+    pools on a kernel whose ZFS build had failed (A7). The hook's rule, kiboto-kernel-zfs.sh."""
     try:
         names = os.listdir(boot)
     except OSError:
@@ -219,6 +248,11 @@ def _kernel(boot: str) -> str:
     def key(v: str) -> list[Any]:
         return [int(p) if p.isdigit() else p for p in re.split(r"[.-]", v)]
 
+    if root:
+        without = _read_first(os.path.join(root, "etc", "kiboto", "kernel-without-zfs")).strip()
+        with_zfs = [v for v in found if v != without and _has_zfs(root, v)]
+        if with_zfs:
+            found = with_zfs
     return sorted(found, key=key)[-1] if found else ""
 
 
@@ -253,7 +287,7 @@ def grub_script(top: str, uuid: str, copies: list[dict[str, Any]], esp_uuid: str
     """The /etc/grub.d script that lists the copies (a fixed menu, written again with every change)."""
     entries = []
     for c in copies:
-        kver = _kernel(os.path.join(top, c["name"], "boot"))
+        kver = _kernel(os.path.join(top, c["name"], "boot"), os.path.join(top, c["name"]))
         if not kver:
             continue
         sub = c["name"]

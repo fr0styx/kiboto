@@ -307,6 +307,35 @@ DOCKER_ROOT = "/var/lib/docker"
 MIN_FREE_FOR_IMAGES = 4 * 1024**3
 
 
+MIN_FREE_DURING_PULL = 2 * 1024**3
+PULL_CHECK_EVERY = 5.0
+
+
+def free_for_images(statvfs: Any = None) -> int | None:
+    """Bytes free on the disk Docker keeps images on; None when it can't be told."""
+    statvfs = statvfs or os.statvfs
+    for path in (DOCKER_ROOT, os.path.dirname(DOCKER_ROOT)):
+        try:
+            st = statvfs(path)
+            return st.f_bavail * st.f_frsize
+        except OSError:
+            continue
+    return None
+
+
+async def watch_room(up_w: Any, every: float = PULL_CHECK_EVERY, statvfs: Any = None) -> bool:
+    """While a download runs: the room is checked again every few seconds, as one large image (an AI
+    pack) could fill the system disk after the check before it began (C3-5). Below 2 GB the download
+    is cut off (Docker cancels a pull whose connection closes). True when it was."""
+    while True:
+        await asyncio.sleep(every)
+        free = free_for_images(statvfs)
+        if free is not None and free < MIN_FREE_DURING_PULL:
+            logger.warning("[DockerProxy] a download was stopped: %.1f GB left on the system disk", free / 1024**3)
+            up_w.close()
+            return True
+
+
 def room_for_images(statvfs: Any = None) -> str:
     """ "" when an image may be downloaded, else why not. Only on Kiboto OS: elsewhere Docker's disk
     belongs to the host. Docker's own folder may not be readable here: its parent is the same disk."""
@@ -314,16 +343,9 @@ def room_for_images(statvfs: Any = None) -> str:
 
     if not runtime.managed_host():
         return ""
-    statvfs = statvfs or os.statvfs
-    for path in (DOCKER_ROOT, os.path.dirname(DOCKER_ROOT)):
-        try:
-            st = statvfs(path)
-            break
-        except OSError:
-            continue
-    else:
+    free = free_for_images(statvfs)
+    if free is None:
         return ""
-    free = st.f_bavail * st.f_frsize
     if free >= MIN_FREE_FOR_IMAGES:
         return ""
     return (
@@ -420,7 +442,8 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
         if not ok:
             client_w.write(_refusal(403, msg))
             return
-        if path == "/images/create" and "fromImage" in urllib.parse.parse_qs(query):
+        pull = path == "/images/create" and "fromImage" in urllib.parse.parse_qs(query)
+        if pull:
             why = room_for_images()
             if why:
                 client_w.write(_refusal(507, why))
@@ -439,8 +462,13 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
         up_w.write(("\r\n".join(out_lines) + "\r\n\r\n").encode("latin-1") + body)
         await up_w.drain()
         to_upstream = asyncio.ensure_future(_pipe(client_r, up_w))
+        from backend import runtime
+
+        watcher = asyncio.ensure_future(watch_room(up_w)) if pull and runtime.managed_host() else None
         await _pipe(up_r, client_w)
         to_upstream.cancel()
+        if watcher is not None:
+            watcher.cancel()
     except (ConnectionError, OSError, asyncio.IncompleteReadError, ValueError):
         logger.debug("docker_proxy: connection closed early", exc_info=True)
     finally:

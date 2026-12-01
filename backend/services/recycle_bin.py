@@ -373,7 +373,10 @@ def sweep(share_folders: list[str] | None = None) -> int:
     is never woken; it is emptied on a later day. Returns how many items went."""
     bins = set(_index().get("bins") or {})
     bins.update(os.path.join(folder, BIN) for folder in share_folders or [] if folder)
-    bins.update(home_bins())  # what people delete over SMB in their own folders (B8)
+    # what people delete over SMB in their own folders (B8); the homes folder is listed only once its
+    # drive is known not to sleep, as the bins above are (B3-13: it was read first)
+    if not asleep(os.path.join(_homes(), BIN)):
+        bins.update(home_bins())
     removed = 0
     for recycle_dir in sorted(bins):
         if asleep(recycle_dir):

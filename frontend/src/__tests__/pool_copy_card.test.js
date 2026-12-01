@@ -105,15 +105,17 @@ describe('Settings copy on your pools', () => {
 });
 
 describe('Settings from an earlier Kiboto', () => {
-  it('looks at once when setup asked for it, and only that once', async () => {
+  it('from setup, asks for the recovery key before looking, and only that once (A12)', async () => {
     const { lookWhenShown } = await import('../components/pool-copy-card.js');
     lookWhenShown();
     await renderPoolCopyCard();
     await flush();
-    expect(posts).toEqual([['/api/system/settings-copy/look', {}]]);
+    expect(posts).toEqual([]); // an encrypted pool is looked into only with the key: nothing yet
+    expect(document.activeElement?.id).toBe('pcopy-look-key');
+    expect(el('pcopy-key-first').textContent).toContain('recovery key');
     await renderPoolCopyCard();
     await flush();
-    expect(posts).toHaveLength(1);
+    expect(document.getElementById('pcopy-key-first')).toBeNull();
   });
 
   it('sends the recovery key with the look, so encrypted pools are looked into too (A1)', async () => {

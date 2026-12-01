@@ -407,7 +407,14 @@ class RansomwareGuard:
         if not self.state.get("canaries") or self.frozen:
             return 0
         known = dict(self.state.get("canary_files") or {})
-        todo = [r for r in self._share_roots() if os.path.join(r, CANARY_NAME) not in known]
+        roots = list(self._share_roots())
+        # each person's private folder too (B3-11: they got one only when the settings were saved),
+        # the homes folder read only where its drive is known to be awake
+        from backend import places
+
+        if self._known_awake(places.homes_root()):
+            roots += _private_folders()
+        todo = [r for r in roots if os.path.join(r, CANARY_NAME) not in known]
         todo = [r for r in todo if self._known_awake(r)]
         if not todo:
             return 0

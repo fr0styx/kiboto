@@ -62,6 +62,7 @@ function earlier(st, looked) {
       looked && !found.length
         ? html`<p class="fw-why" id="pcopy-nothing">
           ${t('pcopy.nothing', 'No settings of an earlier Kiboto were found on the drives.')}
+          ${t('pcopy.nothing_key', 'An encrypted pool is looked into only with the recovery key: type it below and look again.')}
         </p>`
         : ''
     }
@@ -171,8 +172,19 @@ export async function renderPoolCopyCard(
     }
   });
   if (_lookWhenShown) {
+    // from setup: the key first (an encrypted pool is looked into only with it), then Look (A12);
+    // it looked at once, and a machine whose pool is encrypted read "nothing found"
     _lookWhenShown = false;
-    $('pcopy-look').click();
+    const keyField = /** @type {HTMLInputElement | null} */ (mount.querySelector('#pcopy-look-key'));
+    const hint = document.createElement('p');
+    hint.className = 'fw-why';
+    hint.id = 'pcopy-key-first';
+    hint.textContent = t(
+      'pcopy.key_first',
+      "If a pool is encrypted, type the old machine's recovery key first, then press Look on the drives."
+    );
+    keyField?.closest('label')?.before(hint);
+    keyField?.focus();
   }
   let chosen = null;
   mount.querySelectorAll('.pcopy-bring').forEach((b) =>

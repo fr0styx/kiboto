@@ -254,3 +254,24 @@ def test_the_pools_controller_the_network_port_and_the_console_gpu_are_refused(r
     assert vp.check_pci("0000:03:00.0", sys_root, run) == "network"
     assert vp.check_pci("0000:04:00.0", sys_root, run) == "console_gpu"
     assert vp.check_pci("0000:05:00.0", sys_root, run) == ""  # a second card is the machine's to have
+
+
+def test_a_usb_device_made_again_keeps_its_entry_through_a_udev_rule(tmp_path):
+    """C3-8: a Zigbee stick that resets got a new node without the entry, lost to its machine."""
+    rules = tmp_path / "rules.d" / "71-kiboto-vm-usb.rules"
+    rules.parent.mkdir()
+    calls = []
+
+    def run(cmd, timeout=30):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    assert vp.keep_usb_rule([("0x10C4", "ea60")], "kiboto", "/usr/bin/setfacl", str(rules), run) is True
+    text = rules.read_text()
+    assert 'ATTR{idVendor}=="10c4", ATTR{idProduct}=="ea60"' in text and "u:kiboto:rw $devnode" in text
+    assert calls == [["udevadm", "control", "--reload"]]
+    assert vp.keep_usb_rule([("10c4", "ea60")], "kiboto", "/usr/bin/setfacl", str(rules), run) is False  # known
+    assert vp.keep_usb_rule([("1a86", "7523")], "kiboto", "/usr/bin/setfacl", str(rules), run) is True
+    assert rules.read_text().count("ACTION==") == 2  # the earlier device stays
+    assert vp.keep_usb_rule([("zz", "1"), ('1"; rm', "x")], "kiboto", "/usr/bin/setfacl", str(rules), run) is False
+    assert vp.keep_usb_rule([("1a86", "7523")], "kiboto", "/s", str(tmp_path / "none" / "x.rules"), run) is False
