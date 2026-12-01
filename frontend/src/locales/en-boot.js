@@ -138,6 +138,7 @@ export default {
   "ev.fm_zip_queued.msg": "Making {name} from {n, plural, one {# item} other {# items}}",
   "ev.sched_long.msg": "Full drive checks started on {n, plural, one {# drive} other {# drives}}.",
   "ev.sched_long_asleep.msg": "Full drive checks started on {n, plural, one {# drive} other {# drives}}; sleeping drives are left asleep.",
+  "ev.sched_long_caught_up.msg": "The full drive check that was missed while they slept started on {n, plural, one {# drive} other {# drives}} now awake.",
   "ev.sched_short.msg": "Quick drive checks started on {n, plural, one {# drive} other {# drives}}.",
   "ev.sched_short_asleep.msg": "Quick drive checks started on {n, plural, one {# drive} other {# drives}}; sleeping drives are left asleep.",
   "ev.tiering_done.msg": "{count, plural, one {# old file} other {# old files}} of {name} moved to the slower drives.",

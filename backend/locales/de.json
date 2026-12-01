@@ -420,6 +420,8 @@
  "ev.sched_long.title": "Geplante Aufgabe",
  "ev.sched_long_asleep.msg": "Vollständige Laufwerksprüfungen auf {n, plural, one {# Laufwerk} other {# Laufwerke}} gestartet; schlafende Laufwerke schlafen weiter.",
  "ev.sched_long_asleep.title": "Geplante Aufgabe",
+ "ev.sched_long_caught_up.msg": "Die verpasste vollständige Laufwerksprüfung wurde auf {n, plural, one {# Laufwerk} other {# Laufwerken}} gestartet, die jetzt wach sind.",
+ "ev.sched_long_caught_up.title": "Geplante Aufgabe",
  "ev.sched_scrub.msg": "Speicherprüfung (Scrub) gestartet: {result}",
  "ev.sched_scrub.title": "Geplante Aufgabe",
  "ev.sched_short.msg": "Schnelle Laufwerksprüfungen auf {n, plural, one {# Laufwerk} other {# Laufwerke}} gestartet.",

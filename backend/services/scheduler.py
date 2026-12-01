@@ -334,6 +334,91 @@ def _opportunistic_short_smart(cfg: dict[str, Any], now: float) -> list[str]:
     return started
 
 
+LONG_OWED_FOR_SECS = 30 * 86400  # the next monthly test takes over after that
+_LONG_CATCH_UP = {"at": 0.0}
+
+
+def _owed_long_tests(cfg: dict[str, Any], results: dict[str, Any], now: float) -> None:
+    """The drives the scheduled long test skipped because they slept (B13): owed until they are awake."""
+    owed = {
+        dev: when for dev, when in dict(cfg.get("long_owed") or {}).items() if now - float(when) < LONG_OWED_FOR_SECS
+    }
+    for dev, res in results.items():
+        if isinstance(res, dict) and res.get("skipped"):
+            owed.setdefault(dev, now)
+        else:
+            owed.pop(dev, None)
+    cfg["long_owed"] = owed
+
+
+def _catch_up_long_smart(cfg: dict[str, Any], now: float) -> list[str]:
+    """A long SMART test that was skipped because the drive slept runs the first time the drive is
+    awake (B13): never woken for it (skip_if_standby), not during a parity check, checked at most once
+    an hour. A drive that does not wake within 30 days waits for the next monthly test."""
+    owed = {
+        dev: when for dev, when in dict(cfg.get("long_owed") or {}).items() if now - float(when) < LONG_OWED_FOR_SECS
+    }
+    if not owed and not cfg.get("long_owed"):
+        return []
+    if now - _LONG_CATCH_UP["at"] < 3600:
+        return []
+    _LONG_CATCH_UP["at"] = now
+    if read_unraid_status().get("parity_check_running"):
+        return []
+    started = []
+    for dev in list(owed):
+        res = run_disk_smart_test(dev, "long", skip_if_standby=True)
+        if isinstance(res, dict) and res.get("skipped"):
+            continue  # still asleep: tried again in an hour
+        owed.pop(dev)
+        if isinstance(res, dict) and res.get("success"):
+            started.append(dev)
+    cfg["long_owed"] = owed
+    save_smart_schedule(cfg)
+    if started:
+        add_event(
+            "info",
+            "Scheduled Task",
+            f"Owed SMART extended tests started on {len(started)} disk(s) now awake.",
+            event_text("sched_long_caught_up", n=len(started)),
+        )
+    return started
+
+
+def _maybe_run_long_smart(cfg: dict[str, Any], t: time.struct_time, now: float, skip_standby: bool) -> None:
+    """The monthly long SMART test, and the ones owed to drives that slept through it (B13)."""
+    ext_interval = cfg.get("extended_test_interval", "monthly")
+    ext_day = int(cfg.get("extended_test_day", 15))
+    ext_hour = int(cfg.get("extended_test_hour", 3))
+    last_ext = float(cfg.get("last_extended_run", 0))
+
+    should_run_ext = False
+    if ext_interval != "disabled" and (now - last_ext > 86400):
+        if ext_interval == "monthly" and t.tm_mday == ext_day and t.tm_hour == ext_hour:
+            should_run_ext = True
+
+    if should_run_ext:
+        unraid = read_unraid_status()
+        if not unraid.get("parity_check_running"):
+            logger.info("[Scheduler] Starting scheduled SMART extended tests")
+            cfg["last_extended_run"] = now
+            save_smart_schedule(cfg)
+
+            disks = _discover_disks()
+            results = {d["dev"]: run_disk_smart_test(d["dev"], "long", skip_if_standby=skip_standby) for d in disks}
+            _owed_long_tests(cfg, results, now)
+            save_smart_schedule(cfg)
+            add_event(
+                "info",
+                "Scheduled Task",
+                f"Scheduled SMART extended tests started for {len(disks)} disks (sleeping disks preserved: {skip_standby}).",
+                event_text("sched_long_asleep" if skip_standby else "sched_long", n=len(disks)),
+            )
+
+    elif ext_interval != "disabled":
+        _catch_up_long_smart(cfg, now)
+
+
 CONSOLE_EVERY_SECS = 900
 _CONSOLE = {"at": 0.0}
 
@@ -618,32 +703,7 @@ def _run_scheduled_tasks():
             _opportunistic_short_smart(cfg, now)
 
         # 2. Extended SMART Test evaluation
-        ext_interval = cfg.get("extended_test_interval", "monthly")
-        ext_day = int(cfg.get("extended_test_day", 15))
-        ext_hour = int(cfg.get("extended_test_hour", 3))
-        last_ext = float(cfg.get("last_extended_run", 0))
-
-        should_run_ext = False
-        if ext_interval != "disabled" and (now - last_ext > 86400):
-            if ext_interval == "monthly" and t.tm_mday == ext_day and t.tm_hour == ext_hour:
-                should_run_ext = True
-
-        if should_run_ext:
-            unraid = read_unraid_status()
-            if not unraid.get("parity_check_running"):
-                logger.info("[Scheduler] Starting scheduled SMART extended tests")
-                cfg["last_extended_run"] = now
-                save_smart_schedule(cfg)
-
-                disks = _discover_disks()
-                for d in disks:
-                    run_disk_smart_test(d["dev"], "long", skip_if_standby=skip_standby)
-                add_event(
-                    "info",
-                    "Scheduled Task",
-                    f"Scheduled SMART extended tests started for {len(disks)} disks (sleeping disks preserved: {skip_standby}).",
-                    event_text("sched_long_asleep" if skip_standby else "sched_long", n=len(disks)),
-                )
+        _maybe_run_long_smart(cfg, t, now, skip_standby)
 
         # 3. Storage Scrub evaluation
         scrub_interval = cfg.get("scrub_interval", "disabled")

@@ -54,7 +54,7 @@ export function scheduleFormHtml(cfg) {
       )}
       ${select('extended_test_day', days(), c.extended_test_day ?? 15, t('dhs.long_day', 'On what day of the month'))}
       ${select('extended_test_hour', hours(), c.extended_test_hour ?? 3, t('dhs.long_hour', 'At what hour'))}</div>
-    <p class="dhs-note">${escapeHtml(t('dhs.note', 'A drive that is asleep at that time is skipped, never woken.'))}</p>
+    <p class="dhs-note">${escapeHtml(t('dhs.note', 'A drive that is asleep at that time is never woken: its long test runs once it is awake.'))}</p>
     <button type="button" class="btn-pill-toggle" data-dhs-save>${escapeHtml(t('dhs.save', 'Save'))}</button>
   </details>`;
 }

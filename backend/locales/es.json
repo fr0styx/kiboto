@@ -420,6 +420,8 @@
  "ev.sched_long.title": "Tarea programada",
  "ev.sched_long_asleep.msg": "Comprobaciones completas iniciadas en {n, plural, one {# disco} other {# discos}}; los discos dormidos siguen dormidos.",
  "ev.sched_long_asleep.title": "Tarea programada",
+ "ev.sched_long_caught_up.msg": "La comprobación completa que se perdió mientras dormían se inició en {n, plural, one {# disco} other {# discos}} ya despiertos.",
+ "ev.sched_long_caught_up.title": "Tarea programada",
  "ev.sched_scrub.msg": "Comprobación del almacenamiento (scrub) iniciada: {result}",
  "ev.sched_scrub.title": "Tarea programada",
  "ev.sched_short.msg": "Comprobaciones rápidas iniciadas en {n, plural, one {# disco} other {# discos}}.",

@@ -35,7 +35,7 @@ and a settings backup.
 | --- | --- | --- |
 | Processor | A 64-bit PC (amd64: Intel or AMD) | ARM boards are not supported as a machine of their own; the container runs on them. Virtual machines need Intel VT-x or AMD-V turned on in the firmware. |
 | Memory | 4 GB or more | 8 GB or more for apps, virtual machines or local AI. ZFS uses free memory as a read cache and gives it back when apps need it. |
-| System disk | A disk of its own, 32 GB or more; an SSD is best | Only Debian and Kiboto live there: a fresh install uses about 5 GB. It never holds your files, and setup never offers it as storage. |
+| System disk | A disk of its own, 64 GB or more; an SSD is best | Only Debian, Kiboto and your apps' Docker images live there: a fresh install uses about 5 GB, and an image is not downloaded while less than 4 GB is free. It never holds your files, and setup never offers it as storage. |
 | Storage drives | SATA or NVMe drives on the board, or on a controller in HBA (IT) mode | ZFS, btrfs and ext4 want to see each drive as it is: a RAID card that hides the drives behind its own volumes is the wrong kind. USB drives are fine for backups; in a pool they are slow and can drop off, so they are not recommended there. |
 | Network | A wired Ethernet port Debian has a driver for | Wi-Fi is not set up by the installer or by Kiboto. VLANs, bonds, packet size, IPv6 and further routes are set under Network. |
 | Firmware | UEFI or the older BIOS mode, Secure Boot on or off | With Secure Boot on, ZFS is signed with a key of the machine's own, which the firmware learns once: at the next start after the install, at the machine's screen (see below). |

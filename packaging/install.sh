@@ -155,7 +155,17 @@ PIN
   chmod 644 /etc/apt/preferences.d/kiboto-debian13.pref
 }
 
+# 64 GB is the system disk's minimum since apps' images live there (C9): a smaller one is said, not
+# refused (Kiboto itself needs about 5 GB; the image downloads are refused while 4 GB is not free)
+disk_note() {
+  kb=$(df -Pk / 2>/dev/null | awk 'NR == 2 {print $2}')
+  [ -n "$kb" ] && [ "$kb" -lt 60000000 ] \
+    && say "The system disk is $((kb / 1024 / 1024)) GB. 64 GB or more is advised: your apps' images are kept there."
+  return 0
+}
+
 packages() {
+  disk_note
   say "Installing the tools Kiboto drives (this takes a few minutes; ZFS is built for this kernel)..."
   export DEBIAN_FRONTEND=noninteractive
   # ZFS is in Debian's "contrib" part, as source that is built on this machine

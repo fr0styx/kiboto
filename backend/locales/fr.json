@@ -420,6 +420,8 @@
  "ev.sched_long.title": "Tâche planifiée",
  "ev.sched_long_asleep.msg": "Vérifications complètes lancées sur {n, plural, one {# disque} other {# disques}} ; les disques en veille y restent.",
  "ev.sched_long_asleep.title": "Tâche planifiée",
+ "ev.sched_long_caught_up.msg": "La vérification complète manquée pendant leur veille a démarré sur {n, plural, one {# disque} other {# disques}} maintenant actifs.",
+ "ev.sched_long_caught_up.title": "Tâche planifiée",
  "ev.sched_scrub.msg": "Vérification du stockage (scrub) lancée : {result}",
  "ev.sched_scrub.title": "Tâche planifiée",
  "ev.sched_short.msg": "Vérifications rapides lancées sur {n, plural, one {# disque} other {# disques}}.",

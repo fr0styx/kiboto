@@ -420,6 +420,8 @@
  "ev.sched_long.title": "Scheduled task",
  "ev.sched_long_asleep.msg": "Full drive checks started on {n, plural, one {# drive} other {# drives}}; sleeping drives are left asleep.",
  "ev.sched_long_asleep.title": "Scheduled task",
+ "ev.sched_long_caught_up.msg": "The full drive check that was missed while they slept started on {n, plural, one {# drive} other {# drives}} now awake.",
+ "ev.sched_long_caught_up.title": "Scheduled task",
  "ev.sched_scrub.msg": "Storage check (scrub) started: {result}",
  "ev.sched_scrub.title": "Scheduled task",
  "ev.sched_short.msg": "Quick drive checks started on {n, plural, one {# drive} other {# drives}}.",

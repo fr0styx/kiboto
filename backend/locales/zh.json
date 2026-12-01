@@ -420,6 +420,8 @@
  "ev.sched_long.title": "计划任务",
  "ev.sched_long_asleep.msg": "已在 {n} 块硬盘上开始完整检测；休眠的硬盘保持休眠。",
  "ev.sched_long_asleep.title": "计划任务",
+ "ev.sched_long_caught_up.msg": "休眠时错过的完整检测已在 {n} 块已唤醒的硬盘上开始。",
+ "ev.sched_long_caught_up.title": "计划任务",
  "ev.sched_scrub.msg": "已开始存储检查（scrub）：{result}",
  "ev.sched_scrub.title": "计划任务",
  "ev.sched_short.msg": "已在 {n} 块硬盘上开始快速检测。",

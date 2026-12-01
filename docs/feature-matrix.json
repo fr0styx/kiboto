@@ -302,6 +302,14 @@
           "note": "Curated one-click starter collections in the App Catalog (Replace Google Photos, Home Cinema, Private Drive, Protect Every Home PC)."
         },
         {
+          "id": "community_catalog",
+          "name": "Community app catalog (not reviewed)",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "A switch under Get apps, off by default, adds about 800 community-maintained apps in Portainer template format. They are not reviewed by Kiboto, are marked with where they come from, and still get the security check and the Docker proxy before they install."
+        },
+        {
           "id": "app_oidc_sso",
           "name": "Automatic single sign-in (OIDC) for catalog apps via Pocket ID",
           "beside": "yes",

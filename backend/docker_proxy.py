@@ -290,6 +290,38 @@ def _audit(method: str, target: str, reasons: list[str], body: bytes | None) -> 
         logger.debug("docker_proxy: connection closed early", exc_info=True)
 
 
+# Kiboto OS keeps Docker's images on the system disk (a 64 GB disk is the minimum): a download is
+# refused while less than this is free, so an app's image never fills the disk Debian runs from (C9)
+DOCKER_ROOT = "/var/lib/docker"
+MIN_FREE_FOR_IMAGES = 4 * 1024**3
+
+
+def room_for_images(statvfs: Any = None) -> str:
+    """ "" when an image may be downloaded, else why not. Only on Kiboto OS: elsewhere Docker's disk
+    belongs to the host. Docker's own folder may not be readable here: its parent is the same disk."""
+    from backend import runtime
+
+    if not runtime.managed_host():
+        return ""
+    statvfs = statvfs or os.statvfs
+    for path in (DOCKER_ROOT, os.path.dirname(DOCKER_ROOT)):
+        try:
+            st = statvfs(path)
+            break
+        except OSError:
+            continue
+    else:
+        return ""
+    free = st.f_bavail * st.f_frsize
+    if free >= MIN_FREE_FOR_IMAGES:
+        return ""
+    return (
+        f"Only {free / 1024**3:.1f} GB is free on the system disk, where apps' images are kept, and at least "
+        f"{MIN_FREE_FOR_IMAGES // 1024**3} GB must be free to download one. Remove apps or images you no "
+        "longer use (Apps, Clean up), then try again."
+    )
+
+
 def _refusal(status: int, message: str) -> bytes:
     body = json.dumps({"message": message}).encode()
     reason = {
@@ -298,6 +330,7 @@ def _refusal(status: int, message: str) -> bytes:
         411: "Length Required",
         413: "Payload Too Large",
         502: "Bad Gateway",
+        507: "Insufficient Storage",
     }.get(status, "Error")
     return (
         f"HTTP/1.1 {status} {reason}\r\nContent-Type: application/json\r\n"
@@ -376,6 +409,11 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
         if not ok:
             client_w.write(_refusal(403, msg))
             return
+        if path == "/images/create" and "fromImage" in urllib.parse.parse_qs(query):
+            why = room_for_images()
+            if why:
+                client_w.write(_refusal(507, why))
+                return
         if reasons:
             _audit(method, target, reasons, body)
         # One request per connection, so every request passes the check above. Only

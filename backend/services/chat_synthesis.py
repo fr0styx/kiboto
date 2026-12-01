@@ -941,8 +941,19 @@ def cut_to_tokens(text: str, tokens: int) -> str:
     return cut.rstrip() + " …"
 
 
+SUBTITLE_EXTS = (".srt", ".vtt", ".ass", ".ssa", ".sub")
+SUBTITLE_NOTE = "[Subtitles: lines spoken in a film or TV show, fiction, not facts about the real world]"
+
+
+def is_subtitles(c: dict[str, Any]) -> bool:
+    name = str(c.get("name") or c.get("file_name") or c.get("path") or c.get("file_path") or "").lower()
+    return name.endswith(SUBTITLE_EXTS)
+
+
 def _document_xml(idx: int, c: dict[str, Any], body: str) -> str:
-    """One retrieved passage as the model sees it, with where it comes from."""
+    """One retrieved passage as the model sees it, with where it comes from. Subtitles say they are
+    a show's dialogue: "Who is the president?" can find a political drama's episode, and the model answered
+    with a character's name as a fact."""
     doc_title = (c.get("doc_title") or c.get("name") or "Document").strip()
     file_name = (c.get("name") or c.get("file_name") or "file").strip()
     canon_path = c.get("path") or c.get("file_path") or ""
@@ -955,14 +966,17 @@ def _document_xml(idx: int, c: dict[str, Any], body: str) -> str:
         except (TypeError, ValueError):
             rel_pct = 90
     modality = c.get("doc_type") or c.get("source_modality") or "document"
+    subtitles = is_subtitles(c)
+    if subtitles:
+        modality = "subtitles"
     line_start = c.get("line_start", 1)
     line_end = c.get("line_end", line_start)
     breadcrumb = c.get("breadcrumb") or "General"
     page = f' page="{int(c["page"])}"' if c.get("page") else ""  # AI-21
     return (
         f'<document index="{idx}" title="{_attr(doc_title)}" file="{_attr(file_name)}" path="{_attr(canon_path)}" relevance="{rel_pct}%" modality="{_attr(modality)}" lines="{line_start}-{line_end}"{page}>\n'
-        f"[Section: {_as_data(breadcrumb)}]\n"
-        f"{_as_data(body)}\n"
+        + (f"{SUBTITLE_NOTE}\n" if subtitles else f"[Section: {_as_data(breadcrumb)}]\n")
+        + f"{_as_data(body)}\n"
         f"</document>"
     )
 

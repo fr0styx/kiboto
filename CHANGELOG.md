@@ -20,6 +20,12 @@ Kiboto OS: Debian's own monthly ZFS scrub is turned off on Kiboto's pools; scrub
 
 Security: a switch to show the people on the sign-in page (off by default).
 
+Kiboto OS: an app image is not downloaded while less than 4 GB is free on the system disk; 64 GB is the advised size.
+
+Get apps: a switch for the community catalog (about 800 apps not reviewed by Kiboto), off by default.
+
+Drive Health: a long self-test missed because a drive slept runs once the drive is awake, never waking it.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.
@@ -45,6 +51,10 @@ Kiboto OS: while a ZFS pool is missing or locked, its empty folder can't be writ
 The virtual machine, Apps, Kib and ISO library windows follow the see-through setting chosen in Appearance.
 
 Settings, Virtual machines: the button that opens the VM window no longer runs past its edge.
+
+Apps: a stack's band runs across every column, not just Name.
+
+Kib: a web answer is no longer overruled by its own earlier answers in the chat, and subtitles found in your files are not taken as real-world facts.
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people

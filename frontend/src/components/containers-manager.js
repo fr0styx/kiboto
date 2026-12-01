@@ -805,6 +805,9 @@ export async function loadCwCatalogData() {
     const res = await api.get('/api/docker/catalog');
     _cwCatalogApps = res.templates || res.apps || (Array.isArray(res) ? res : []);
     renderCwCatalogGrid();
+    import('./catalog-community.js') // the community catalog's switch, off by default (C11)
+      .then((m) => m.renderCommunitySwitch(() => loadCwCatalogData()))
+      .catch(() => {});
   } catch (err) {
     if (grid) {
       grid.innerHTML = `<div style="text-align: center; color: var(--err, var(--lt-t-ef4444ff, #ef4444)); padding: 24px; grid-column: 1 / -1;">${escapeHtml(t('toast.failed_to_load_catalog', 'Failed to load catalog: {error}', { error: err.message }))}</div>`;

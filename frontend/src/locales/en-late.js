@@ -576,6 +576,7 @@ export default {
   "ev.reboot.title": "Restart requested",
   "ev.sched_long.title": "Scheduled task",
   "ev.sched_long_asleep.title": "Scheduled task",
+  "ev.sched_long_caught_up.title": "Scheduled task",
   "ev.sched_scrub.msg": "Storage check (scrub) started: {result}",
   "ev.sched_scrub.title": "Scheduled task",
   "ev.sched_short.title": "Scheduled task",

@@ -1204,7 +1204,7 @@ def _turn_classify(
         and not is_meta_diagnostic
         and (explicit_web_mention or (is_general_question and not has_local_tools_run))
     ):
-        res_web = tool_browse_internet(clean_msg, max_results=5)
+        res_web = tool_browse_internet(follow_up_web_query(clean_msg, history), max_results=5)
         if res_web.get("sources"):
             tool_results.append(res_web)
             tools_called.append("browse_internet")
@@ -1249,6 +1249,22 @@ NOT_FOUND_REPLY = {
 }
 
 
+_ABOUT_A_SHOW = re.compile(
+    r"\b(?:episode|season|scene|show|series|film|movie|subtitles?|says?|said|line|quote|character|"
+    r"folge|staffel|episodio|temporada|película|épisode|saison|film)\b|剧|电影|集",
+    re.I,
+)
+
+
+def only_subtitles_for_a_real_world_question(question: str, tool_results: list[dict[str, Any]]) -> bool:
+    """Every file found is a film's or show's subtitles, and the question is not about a show: its
+    dialogue answers no real-world question ("Who is the president?" can match a political drama)."""
+    from backend.services.chat_synthesis import is_subtitles
+
+    found = [c for tr in tool_results if tr.get("tool") == "search_nas_knowledge" for c in tr.get("citations") or []]
+    return bool(found) and all(is_subtitles(c) for c in found) and not _ABOUT_A_SHOW.search(question or "")
+
+
 def _documents_unrelated(question: str, tool_results: list[dict[str, Any]]) -> bool:
     """With a reranker set up, the found documents are scored against the question once more
     (AI-28). When none of them looks like an answer, the model isn't asked: it had given the
@@ -1256,8 +1272,12 @@ def _documents_unrelated(question: str, tool_results: list[dict[str, Any]]) -> b
     looked unrelated it still did. False without a reranker, or when the web was searched too."""
     from backend.services import rag_rerank
 
+    if any(tr.get("tool") == "browse_internet" for tr in tool_results):
+        return False
+    if only_subtitles_for_a_real_world_question(question, tool_results):
+        return True
     cfg = get_rag_engine().get_config()
-    if not cfg.get("rerank_endpoint") or any(tr.get("tool") == "browse_internet" for tr in tool_results):
+    if not cfg.get("rerank_endpoint"):
         return False
     texts = [
         f"{c.get('name') or ''}\n{c.get('raw_chunk_text') or c.get('full_parent_context') or c.get('excerpt') or ''}"
@@ -1294,6 +1314,60 @@ def edition_line() -> str:
             "which keeps the machine's own settings."
         )
     return ""
+
+
+_SUBJECT_RE = re.compile(r"\b(?:of|in|for)\s+(?:the\s+)?[^?!.,;]{2,60}$", re.I)
+_TRAILING_TIME = re.compile(r"\s+(?:now|today|currently|right now|these days)$", re.I)
+
+
+def follow_up_web_query(question: str, history: list[dict[str, Any]] | None) -> str:
+    """What the web is searched for. A short follow-up with no subject of its own ("Who's the vice
+    president?" after "Who's the president of the United States?") takes the subject of the
+    person's previous question: alone it found Wikipedia's article on vice presidents in general,
+    and the model made up a name. Only the person's own words go out."""
+    q = str(question or "").strip()
+    bare = q.rstrip("?!. ")
+    if len(bare.split()) > 6 or _SUBJECT_RE.search(bare):
+        return q
+    for h in reversed(history or []):
+        if not isinstance(h, dict) or h.get("role") != "user":
+            continue
+        prev = _TRAILING_TIME.sub("", str(h.get("content") or "").strip().rstrip("?!. "))
+        m = _SUBJECT_RE.search(prev)
+        if m and not _same_question(prev, bare):
+            return f"{bare} {m.group(0)}"
+        break
+    return q
+
+
+FRESH_SOURCES_NOTE = "(Answer from the sources given for this turn; earlier replies in this chat may be wrong.)"
+
+
+def _same_question(a: str, b: str) -> bool:
+    norm = lambda s: re.sub(r"[\W_]+", " ", str(s or "").lower()).strip()  # noqa: E731
+    return bool(norm(a)) and norm(a) == norm(b)
+
+
+def history_for_prompt(history: list[dict[str, Any]] | None, question: str, fresh: bool) -> list[dict[str, Any]]:
+    """The earlier turns the model sees. When this turn found sources, an earlier answer to the very
+    same question is left out with its question: it came from other sources (or none), and a small
+    model copies it over what it was just given."""
+    turns = [
+        h for h in history or [] if isinstance(h, dict) and h.get("role") in ("user", "assistant") and h.get("content")
+    ]
+    if not fresh:
+        return turns
+    out: list[dict[str, Any]] = []
+    i = 0
+    while i < len(turns):
+        h = turns[i]
+        nxt = turns[i + 1] if i + 1 < len(turns) else None
+        if h["role"] == "user" and _same_question(h["content"], question) and nxt and nxt["role"] == "assistant":
+            i += 2
+            continue
+        out.append(h)
+        i += 1
+    return out
 
 
 def _turn_build_prompt(*, accel, active_model, clean_msg, history, is_self_identity, tool_results, web_sources):
@@ -1351,7 +1425,9 @@ def _turn_build_prompt(*, accel, active_model, clean_msg, history, is_self_ident
             f"6. When no document states the answer, say briefly that it is not in the indexed files, and "
             f"don't offer a related fact in its place.\n"
             f"7. If documents disagree, say so and cite both.\n"
-            f"8. Keep any reasoning (<think>) short and give the full answer outside it."
+            f"8. A document marked as subtitles is what characters say in a film or show: tell it as a line "
+            f"from that show, never as a fact about the real world.\n"
+            f"9. Keep any reasoning (<think>) short and give the full answer outside it."
         )
     elif tool_results:
         system_prompt = (
@@ -1380,11 +1456,18 @@ def _turn_build_prompt(*, accel, active_model, clean_msg, history, is_self_ident
         # of tokens, and the question comes last, where models attend best (AI-8, AI-15)
         system_prompt = f"{system_prompt}\n\nLive Context:\n{_build_structured_llm_context(tool_results)}"
     llm_messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
-    for h in (history or [])[-6:]:
-        if isinstance(h, dict) and h.get("role") in ("user", "assistant") and h.get("content"):
-            llm_messages.append({"role": str(h["role"]), "content": str(h["content"])[:800]})
+    fresh = bool(web_sources) or any(
+        tr.get("tool") == "search_nas_knowledge" and tr.get("citations") for tr in tool_results
+    )
+    for h in history_for_prompt(history, clean_msg, fresh)[-6:]:
+        llm_messages.append({"role": str(h["role"]), "content": str(h["content"])[:800]})
 
     user_turn_content = clean_msg
+    if fresh:
+        # a small model repeats its own earlier answer over the sources it was just given (a
+        # character's name from a show's subtitles, over Wikipedia's answer): said beside the question, where it
+        # weighs most; a rule in the system message alone did not change the answer
+        user_turn_content = f"{clean_msg}\n\n{FRESH_SOURCES_NOTE}"
 
     llm_messages.append(
         {
