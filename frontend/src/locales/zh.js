@@ -205,6 +205,8 @@ export default {
   "common.confirm": "确认操作",
   "fm.cut_items_toast": "已选择 {count} 个项目进行移动。请前往目标文件夹并点击粘贴。",
   "fm.downloading_items": "正在下载 {count} 个项目…",
+  "fm.part_go": "显示整个文件夹",
+  "fm.part_note": "这只是此文件夹保存在 {drive} 上的部分。共享文件夹会显示全部内容。",
   "fm.searching": "正在搜索 \"{q}\"...",
   "fm.search_results": "找到 {count} 个项目",
   "fm.rename_title": "重命名项目",

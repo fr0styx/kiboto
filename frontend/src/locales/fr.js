@@ -211,6 +211,8 @@ export default {
   "common.confirm": "Confirmer l'action",
   "fm.cut_items_toast": "{count, plural, one {# élément prêt} other {# éléments prêts}} à déplacer. Ouvrez le dossier de destination et choisissez Coller.",
   "fm.downloading_items": "Téléchargement de {count, plural, one {# élément} other {# éléments}}…",
+  "fm.part_go": "Afficher le dossier entier",
+  "fm.part_note": "Ceci n’est que la partie de ce dossier gardée sur {drive}. Le dossier partagé le montre en entier.",
   "fm.searching": "Recherche de \"{q}\"...",
   "fm.search_results": "{count, plural, one {# élément trouvé} other {# éléments trouvés}}",
   "fm.rename_title": "Renommer l'élément",

@@ -199,8 +199,12 @@ describe('File Manager True Multi-Instance Advanced Suite', () => {
     expect(primary.fileList.length).toBe(3);
 
     // Recursive search
+    const { showToast } = await import('../toast.js');
+    showToast.mockClear();
     await primary.executeBackendSearch('receipt');
     expect(primary.fileList.some((f) => f.name === 'found-receipt.pdf')).toBe(true);
+    // the list shows what was found: no "Searching…" and "Found 1 item" toasts on every search
+    expect(showToast).not.toHaveBeenCalled();
   });
 
   it('triggers Universal Quick Look modal on Spacebar keydown', async () => {

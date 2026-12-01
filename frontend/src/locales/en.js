@@ -193,6 +193,8 @@ export default {
   "common.confirm": "Confirm action",
   "fm.cut_items_toast": "{count, plural, one {# item} other {# items}} ready to move. Open the folder they go to and choose Paste.",
   "fm.downloading_items": "Downloading {count, plural, one {# item} other {# items}}…",
+  "fm.part_go": "Show the whole folder",
+  "fm.part_note": "This is only the part of this folder kept on {drive}. The shared folder shows all of it.",
   "fm.searching": "Searching for \"{q}\"...",
   "fm.search_results": "Found {count, plural, one {# item} other {# items}}",
   "fm.rename_title": "Rename item",

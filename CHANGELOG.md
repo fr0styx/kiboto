@@ -94,6 +94,10 @@ Unraid: "Check for errors" said a check was started and nothing ran; Unraid runs
 
 The Jobs window has the same title bar as the other windows.
 
+Unraid: a folder opened through a pool or a disk in the File Explorer shows only the files kept on that drive; a bar now says so and opens the whole shared folder, and the path bar keeps the pool's name.
+
+File Explorer: searching no longer shows a "Searching for {q}" and a "Found N items" toast each time; the list shows the results.
+
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 

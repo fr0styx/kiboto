@@ -33,17 +33,29 @@ describe('File Explorer path bar', () => {
     expect(fm.breadcrumbs.querySelector('.fm-breadcrumb-ellipsis')).toBeNull();
   });
 
-  it('folds only as many middle folders as needed, keeping the first and the last', () => {
+  it('folds only as many middle folders as needed, keeping the place under /mnt and the last', () => {
     const fm = fakeExplorer(deep, 8 * 60);
     render(fm);
-    expect(texts(fm)).toEqual(['/', 'mnt', '/', '...', '/', 'Movies', '/', '(500) Days of Summer (2009)']);
+    expect(texts(fm)).toEqual(['/', 'mnt', '/', 'user', '/', '...', '/', '(500) Days of Summer (2009)']);
     fm.breadcrumbs.querySelector('.fm-breadcrumb-ellipsis').click();
     expect(fm.showBreadcrumbsDropdown).toHaveBeenCalledWith(
       expect.anything(),
       ['mnt', 'user', 'vault', 'Movies', '(500) Days of Summer (2009)'],
-      1,
-      3
+      2,
+      4
     );
+  });
+
+  it('a pool’s folder keeps the pool’s name in sight', () => {
+    const fm = fakeExplorer('/mnt/ark/vault/Media/Photos/Trip', 8 * 60);
+    render(fm);
+    expect(texts(fm).slice(0, 6)).toEqual(['/', 'mnt', '/', 'ark', '/', '...']);
+  });
+
+  it('outside /mnt only the first folder stays', () => {
+    const fm = fakeExplorer('/boot/config/plugins/one/two', 8 * 60);
+    render(fm);
+    expect(texts(fm).slice(0, 4)).toEqual(['/', 'boot', '/', '...']);
   });
 
   it('does not fold before the bar has a size, and has no stray separator after the root', () => {

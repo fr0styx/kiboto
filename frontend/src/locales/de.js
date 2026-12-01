@@ -205,6 +205,8 @@ export default {
   "common.confirm": "Aktion bestätigen",
   "fm.cut_items_toast": "{count, plural, one {# Element} other {# Elemente}} zum Verschieben bereit. Öffnen Sie den Zielordner und wählen Sie Einfügen.",
   "fm.downloading_items": "{count, plural, one {# Element wird} other {# Elemente werden}} heruntergeladen…",
+  "fm.part_go": "Ganzen Ordner zeigen",
+  "fm.part_note": "Das ist nur der Teil dieses Ordners, der auf {drive} liegt. Der freigegebene Ordner zeigt alles.",
   "fm.searching": "Suche nach \"{q}\"...",
   "fm.search_results": "{count, plural, one {# Element} other {# Elemente}} gefunden",
   "fm.rename_title": "Element umbenennen",

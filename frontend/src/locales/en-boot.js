@@ -171,7 +171,6 @@ export default {
   "fm.prompt_new_folder": "Enter folder name:",
   "fm.restored_count": "{count, plural, one {Restored # item} other {Restored # items}}",
   "fm.search_results": "Found {count, plural, one {# item} other {# items}}",
-  "fm.searching": "Searching for \"{q}\"...",
   "fm.share_expires_in": "Expires in {n, plural, one {# hour} other {# hours}}",
   "fm.share_max_dl": "At most {n, plural, one {# download} other {# downloads}}",
   "fm.sheet_paste": "Paste here ({n, plural, one {# item} other {# items}})",

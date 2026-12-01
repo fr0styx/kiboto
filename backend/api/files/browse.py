@@ -349,10 +349,37 @@ def _listing(principal: AuthenticatedPrincipal | None, real: str, out: list[Any]
     from backend.api.files import labels
 
     listing: dict[str, Any] = {"current": real, "roots": list(ALLOWED_BROWSE_ROOTS), "dirs": out}
+    part = whole_folder(real)
+    if part:
+        listing["whole_folder"] = part
     gone = labels.gone_from(principal, real, names)
     if gone:
         listing["labels_gone"] = gone
     return listing
+
+
+# the folders of /mnt that are not one drive's part of the shared folders
+_NOT_A_PART = frozenset({"user", "user0", "remotes", "disks", "addons", "rootshare", "storage"})
+UNRAID_SHARES = "/mnt/user"
+
+
+def whole_folder(real: str) -> dict[str, str] | None:
+    """On Unraid a pool's or an array disk's folder (/mnt/<pool>/<share>/...) holds only the files
+    kept on that drive; the shared folder (/mnt/user/<share>/...) has them all. A folder opened
+    through the pool showed a few of its files, or none, with nothing to say why. The listing
+    names the whole folder and the drive. Only the shared folder's top is looked at: Unraid knows
+    its shares without a disk, while a deeper look could wake one."""
+    parts = real.strip("/").split("/")
+    if len(parts) < 3 or parts[0] != "mnt" or parts[1] in _NOT_A_PART:
+        return None
+    from backend.hardware.pal.base import PlatformType
+    from backend.hardware.pal_storage import get_storage_platform
+
+    if get_storage_platform().get_platform_type() != PlatformType.UNRAID:
+        return None
+    if not os.path.isdir(os.path.join(UNRAID_SHARES, parts[2])):
+        return None
+    return {"path": os.path.join(UNRAID_SHARES, *parts[2:]), "on": parts[1]}
 
 
 def folder_asleep(path: str) -> bool:

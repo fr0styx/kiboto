@@ -205,6 +205,8 @@ export default {
   "common.confirm": "Confirmar acción",
   "fm.cut_items_toast": "{count, plural, one {# elemento listo} other {# elementos listos}} para mover. Abre la carpeta de destino y elige Pegar.",
   "fm.downloading_items": "Descargando {count, plural, one {# elemento} other {# elementos}}…",
+  "fm.part_go": "Mostrar la carpeta completa",
+  "fm.part_note": "Esta es solo la parte de esta carpeta guardada en {drive}. La carpeta compartida la muestra entera.",
   "fm.searching": "Buscando \"{q}\"...",
   "fm.search_results": "{count, plural, one {Se encontró # elemento} other {Se encontraron # elementos}}",
   "fm.rename_title": "Renombrar elemento",

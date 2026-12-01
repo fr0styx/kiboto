@@ -25,6 +25,7 @@ import { t } from '../i18n.js';
 import { startingView, saveFilesView, visibleEntries, currentUser } from './fm-view-prefs.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { binColumns, binBar, goesSoon, goesLabel } from './fm-bin-view.js';
+import { partBar } from './fm-part-bar.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { transferCenter } from './transfer-center.js';
@@ -1690,7 +1691,6 @@ export class FileManagerWindow {
     this.lastSearch = cleanQ;
     try {
       if (useAi) {
-        showToast(t('toast.kib_searching', 'Kib searching "{cleanQ}"...', { cleanQ: cleanQ }), 'info');
         const aiRes = await api.post('/api/media/search', {
           query: cleanQ,
           path_prefix: this.currentPath && this.currentPath !== '/' ? this.currentPath : null,
@@ -1708,11 +1708,7 @@ export class FileManagerWindow {
         }));
         this.fileList = items;
         this.isSearching = true;
-        this.renderViewport();
-        showToast(
-          t('fm.search_results', 'Found {count, plural, one {# item} other {# items}}', { count: items.length }),
-          'success'
-        );
+        this.renderViewport(); // the list itself shows the results, or that nothing matched
         if (aiRes?.degraded) {
           showToast(
             t(
@@ -1724,7 +1720,6 @@ export class FileManagerWindow {
         }
         return;
       }
-      showToast(t('fm.searching', `Searching for "${q}"...`), 'info');
       const res = await api.get(
         `/api/fs/search?path=${encodeURIComponent(this.currentPath)}&q=${encodeURIComponent(q)}&limit=200`,
         {
@@ -1734,11 +1729,7 @@ export class FileManagerWindow {
       if (res && Array.isArray(res.items)) {
         this.fileList = res.items;
         this.isSearching = true;
-        this.renderViewport();
-        showToast(
-          t('fm.search_results', 'Found {count, plural, one {# item} other {# items}}', { count: res.items.length }),
-          'success'
-        );
+        this.renderViewport(); // the list itself shows the results, or that nothing matched
         // PERF-25: a sleeping disk is searched through the AI index only, and a huge walk stops early
         if (res.partial === 'asleep') {
           showToast(
@@ -2068,7 +2059,10 @@ export class FileManagerWindow {
       this.breadcrumbs.appendChild(sep);
     };
 
-    // Draws the path with `hidden` folders after the first one folded into a "..." pill
+    // Under /mnt the second folder names the place (a pool, a disk, the shared folders): it stays
+    // in sight, as a pool's folder holds only its part of a shared folder on Unraid
+    const keep = parts[0] === 'mnt' && parts.length > 2 ? 2 : 1;
+    // Draws the path with `hidden` folders after the first `keep` folded into a "..." pill
     const draw = (hidden) => {
       this.breadcrumbs.innerHTML = '';
       if (parts.length === 0) {
@@ -2078,8 +2072,8 @@ export class FileManagerWindow {
       addSpan('/', '/', false);
       parts.forEach((part, i) => {
         const isLast = i === parts.length - 1;
-        if (i >= 1 && i <= hidden) {
-          if (i === 1) {
+        if (i >= keep && i < keep + hidden) {
+          if (i === keep) {
             const ellipsis = document.createElement('span');
             ellipsis.textContent = '...';
             ellipsis.className = 'fm-breadcrumb-ellipsis';
@@ -2089,7 +2083,7 @@ export class FileManagerWindow {
             ellipsis.setAttribute('data-i18n-title', 'ui.show_intermediate_folders');
             ellipsis.onclick = (e) => {
               e.stopPropagation();
-              this.showBreadcrumbsDropdown(ellipsis, parts, 1, hidden + 1);
+              this.showBreadcrumbsDropdown(ellipsis, parts, keep, keep + hidden);
             };
             this.breadcrumbs.appendChild(ellipsis);
             addSep();
@@ -2106,7 +2100,7 @@ export class FileManagerWindow {
       draw(0);
       const box = this.breadcrumbs;
       if (!box.clientWidth) return; // not laid out yet: the resize observer fits it later
-      for (let hidden = 1; hidden <= parts.length - 2 && box.scrollWidth > box.clientWidth; hidden++) {
+      for (let hidden = 1; hidden <= parts.length - 1 - keep && box.scrollWidth > box.clientWidth; hidden++) {
         draw(hidden);
       }
     };
@@ -2350,6 +2344,7 @@ export class FileManagerWindow {
         rules: res.bin_rules,
         soon: res.leaving_soon,
       });
+      partBar(this, res, (whole) => this.loadPath(whole)); // a pool's part of a shared folder (Unraid)
       if (res.recycle_bin && res.bins_asleep > 0 && this._binsAsleepShown !== res.bins_asleep) {
         this._binsAsleepShown = res.bins_asleep;
         showToast(
