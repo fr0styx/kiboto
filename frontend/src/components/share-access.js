@@ -9,6 +9,16 @@ import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
 const LEVELS = ['none', 'read', 'write'];
 
+/** A share's saved access as it is sent back: people, groups (E6) and default, so a save that
+ * changes one person keeps the groups too. */
+export function keptEntry(sh) {
+  return {
+    users: { ...(sh.users || {}) },
+    ...(sh.groups && Object.keys(sh.groups).length ? { groups: { ...sh.groups } } : {}),
+    ...(sh.default ? { default: sh.default } : {}),
+  };
+}
+
 /** Gives one person these levels ({share: 'read'|'write'}), keeping every other grant (B11, SEC-21). */
 export async function grantShares(person, levels) {
   const picked = Object.entries(levels || {}).filter(([, lvl]) => LEVELS.includes(lvl) && lvl !== 'none');
@@ -16,7 +26,7 @@ export async function grantShares(person, levels) {
   const current = await api.get('/api/storage/share-access');
   const shares = {};
   for (const sh of current?.shares || []) {
-    shares[sh.name] = { users: { ...(sh.users || {}) }, ...(sh.default ? { default: sh.default } : {}) };
+    shares[sh.name] = keptEntry(sh);
   }
   const who = String(person).toLowerCase();
   for (const [name, lvl] of picked) {
@@ -53,9 +63,14 @@ function levelSelect(attrs, value, withInherit) {
   return `<select class="sha-xs-strong-box" ${attrs}>${opts}</select>`;
 }
 
-export function buildShareAccessHtml(data, users) {
+export function buildShareAccessHtml(data, users, groups = []) {
   const userNames = users.map((u) => String(u.username || '').toLowerCase()).filter(Boolean);
-  const head = userNames.map((u) => `<th class="sha-xs">${escapeHtml(u)}</th>`).join('');
+  const groupNames = groups.map((g) => String(g.name || '')).filter(Boolean);
+  const head =
+    userNames.map((u) => `<th class="sha-xs">${escapeHtml(u)}</th>`).join('') +
+    groupNames
+      .map((g) => `<th class="sha-xs">${escapeHtml(t('sa.group_col', 'Group: {name}', { name: g }))}</th>`)
+      .join('');
   const rows = (data.shares || [])
     .map((s) => {
       const cells = userNames
@@ -64,10 +79,16 @@ export function buildShareAccessHtml(data, users) {
             `<td class="sha-x">${levelSelect(`data-share="${escapeHtml(s.name)}" data-user="${escapeHtml(u)}"`, (s.users || {})[u] || 'inherit', true)}</td>`
         )
         .join('');
+      const groupCells = groupNames
+        .map(
+          (g) =>
+            `<td class="sha-x">${levelSelect(`data-share="${escapeHtml(s.name)}" data-group="${escapeHtml(g)}"`, (s.groups || {})[g] || 'inherit', true)}</td>`
+        )
+        .join('');
       return `<tr class="sha-box">
       <td class="sha-bold" title="${escapeHtml(s.path)}">${escapeHtml(s.name)}</td>
       <td class="sha-x">${levelSelect(`data-share-default="${escapeHtml(s.name)}"`, s.default || 'inherit', true)}</td>
-      ${cells}</tr>`;
+      ${cells}${groupCells}</tr>`;
     })
     .join('');
   return `
@@ -76,7 +97,7 @@ export function buildShareAccessHtml(data, users) {
     </div>
     <div class="sha-x-2"><table class="sha-xs-box">
       <thead><tr class="sha-muted"><th class="sha-x-3">${t('sa.share', 'Share')}</th><th class="sha-x-4">${t('sa.default', 'Default')}</th>${head}</tr></thead>
-      <tbody>${rows || `<tr><td class="sha-muted-2" colspan="${2 + userNames.length}">${t('sa.no_shares', 'No shares found.')}</td></tr>`}</tbody>
+      <tbody>${rows || `<tr><td class="sha-muted-2" colspan="${2 + userNames.length + groupNames.length}">${t('sa.no_shares', 'No shares found.')}</td></tr>`}</tbody>
     </table></div>
     <div class="sha-xs-muted">${t('sa.help', `Administrators always open every folder. Everyone always has their own folder. This table is the one list for the network and Files: "inherit" uses the folder’s default, then the setting above.`)}</div>`;
 }
@@ -93,14 +114,26 @@ export function collectShareAccess(root) {
     out.shares[name] = out.shares[name] || { users: {} };
     if (sel.value !== 'inherit') out.shares[name].users[sel.dataset.user] = sel.value;
   });
+  // E6: a group's level on a share; a person's own level still wins
+  root.querySelectorAll('select[data-share][data-group]').forEach((sel) => {
+    const name = sel.dataset.share;
+    out.shares[name] = out.shares[name] || { users: {} };
+    if (sel.value === 'inherit') return;
+    out.shares[name].groups = { ...(out.shares[name].groups || {}), [sel.dataset.group]: sel.value };
+  });
   return out;
 }
 
 export async function openShareAccessModal() {
   let data;
   let users;
+  let groups;
   try {
-    [data, users] = await Promise.all([api.get('/api/storage/share-access'), api.get('/api/users')]);
+    [data, users, groups] = await Promise.all([
+      api.get('/api/storage/share-access'),
+      api.get('/api/users'),
+      api.get('/api/groups').catch(() => ({ groups: [] })),
+    ]);
   } catch (err) {
     showToast(
       t('toast.could_not_load_share_access', 'Could not load share access: {error}', { error: err.message }),
@@ -126,7 +159,7 @@ export async function openShareAccessModal() {
         </div>
       </div>
       <div class="smart-modal-body">
-        <div id="share-access-body">${buildShareAccessHtml(data, plain)}</div>
+        <div id="share-access-body">${buildShareAccessHtml(data, plain, groups?.groups || [])}</div>
         <div class="sha-row">
           <button type="button" id="share-access-cancel" class="btn-pill-toggle">${t('common.cancel', 'Cancel')}</button>
           <button type="button" id="share-access-save" class="btn-save-preset sha-xs-2">${t('common.save', 'Save')}</button>

@@ -230,6 +230,7 @@ export async function loadUsersList() {
     import('./household-rules.js')
       .then((m) => m.renderHousehold(document.getElementById('household-mount')))
       .catch(() => {}); // SET-19
+    import('./people-groups.js').then((m) => m.renderGroups(m.groupsMount())).catch(() => {}); // E6
 
     renderInvites(document.getElementById('invites-mount'));
     const invites = await waitingInvites(); // invited people are rows too (SET-19)

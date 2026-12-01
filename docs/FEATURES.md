@@ -72,6 +72,7 @@ What the words mean:
 | Kib: answers from your own files, on your own hardware | Yes | Yes | Yes |
 | Local AI Pack: Intel OpenVINO, NVIDIA CUDA, AMD ROCm & vision/OCR<br><sub>Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback.</sub> | Yes | Yes | Yes |
 | People, roles and sign-in with a second step | Yes | Yes | Yes |
+| Groups of people, given a level on a shared folder at once<br><sub>Groups such as family or office are made on People. A group gets a level on a shared folder, and a person's own level there wins. The network shares follow the same levels.</sub> | Yes | Yes | Yes |
 | A locked-out administrator gets back in from the console<br><sub>A one-time password from the machine itself, never from the network: `sudo kiboto reset-admin` on Kiboto OS, `docker exec -it kiboto python -m backend.reset_admin` beside a NAS system or on plain Linux. Two-factor sign-in can be turned off with it (a lost phone); the security log records each reset.</sub> | Yes | Yes | Yes |
 | Ransomware guard: default inotify canaries and automatic SMB freeze<br><sub>Enabled by default on new installs using zero-wake Linux inotify canary watches, freezing writable SMB shares automatically on tamper detection.</sub> | Yes | Yes | Yes |
 

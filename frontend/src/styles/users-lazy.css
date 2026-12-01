@@ -58,6 +58,14 @@
 /* Household rules (SET-19) */
 .hh-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .hh-label { font-weight: 600; color: var(--kb-text-strong); }
+/* Groups of people (E6) */
+.pg-list { list-style: none; margin: 0 0 var(--kb-space-3); padding: 0; display: grid; gap: 6px; }
+.pg-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.pg-name { font-weight: 600; color: var(--kb-text-strong); }
+.pg-members { flex: 1 1 12rem; min-width: 0; color: var(--muted); overflow-wrap: anywhere; }
+.pg-form { display: grid; gap: 8px; }
+.pg-people { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.pg-person { display: inline-flex; align-items: center; gap: 6px; }
 .hh-note { margin: 4px 0 0; font-size: var(--kb-fs-xs); color: var(--muted); }
 
 /* For the family, Advanced (SET-19) */

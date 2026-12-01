@@ -22970,6 +22970,20 @@
     "title": "GetWebdavStatusResponseQuickConnect",
     "type": "object"
    },
+   "GroupMembers": {
+    "properties": {
+     "members": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Members",
+      "type": "array"
+     }
+    },
+    "title": "GroupMembers",
+    "type": "object"
+   },
    "GuardSettings": {
     "properties": {
      "canaries": {
@@ -57458,6 +57472,147 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/groups": {
+   "get": {
+    "description": "Groups of people (E6), with their members.",
+    "operationId": "get_groups_api_v1_groups_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Groups Api V1 Groups Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Groups",
+    "tags": [
+     "Authentication & Security"
+    ],
+    "x-required-scopes": [
+     "users:read"
+    ]
+   }
+  },
+  "/api/v1/groups/{name}": {
+   "delete": {
+    "description": "Removes a group; the shared folders it had a level on no longer list it.",
+    "operationId": "remove_group_api_v1_groups__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Remove Group Api V1 Groups  Name  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Group",
+    "tags": [
+     "Authentication & Security"
+    ],
+    "x-required-scopes": [
+     "users:write"
+    ]
+   },
+   "put": {
+    "description": "Makes or changes a group: its members, by sign-in name.",
+    "operationId": "put_group_api_v1_groups__name__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GroupMembers"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Group Api V1 Groups  Name  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Group",
+    "tags": [
+     "Authentication & Security"
+    ],
+    "x-required-scopes": [
+     "users:write"
     ]
    }
   },

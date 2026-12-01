@@ -1179,6 +1179,54 @@ def list_public_users():
 # ==============================================================================
 
 
+class GroupMembers(BaseModel):
+    members: list[str] = Field(default_factory=list, max_length=500)
+
+
+def _smb_follows() -> None:
+    """The network shares' lists come from share access, which counts groups (E6)."""
+    try:
+        from backend.services.samba_engine import refresh_access
+
+        refresh_access()
+    except (ImportError, OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Groups] the network shares could not follow: %s", e)
+
+
+@router.get("/groups", dependencies=[Depends(require_scope("users:read"))])
+def get_groups() -> dict[str, Any]:
+    """Groups of people (E6), with their members."""
+    from backend.services.people_groups import summary
+
+    return {"groups": summary()}
+
+
+@router.put("/groups/{name}", dependencies=[Depends(require_scope("users:write"))])
+def put_group(name: str, req: GroupMembers) -> dict[str, Any]:
+    """Makes or changes a group: its members, by sign-in name."""
+    from backend.services.people_groups import save_group, summary
+
+    known = {str(u.get("username") or "") for u in list_users()}
+    try:
+        save_group(name, req.members, known)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    _smb_follows()
+    return {"groups": summary()}
+
+
+@router.delete("/groups/{name}", dependencies=[Depends(require_scope("users:write"))])
+def remove_group(name: str) -> dict[str, Any]:
+    """Removes a group; the shared folders it had a level on no longer list it."""
+    from backend.services.people_groups import summary
+    from backend.services.share_access import remove_group
+
+    if not remove_group(name):
+        raise HTTPException(status_code=404, detail="No such group.")
+    _smb_follows()
+    return {"groups": summary()}
+
+
 @router.get("/users", dependencies=[Depends(require_scope("users:read"))])
 def get_users_list(request: Request):
     users = list_users()
@@ -1504,6 +1552,9 @@ def delete_user_endpoint(
             from backend.services.user_data import erase_user_data
 
             erase_user_data(target)
+            from backend.services.people_groups import without_person
+
+            without_person(target["username"])  # E6: and out of their groups
             files_done = _retire_files(target, files, recipient["username"] if recipient else "", home)
         log_security_event(
             "user.deleted",

@@ -3,6 +3,7 @@
 // network shares (Unraid, TrueNAS), the sentence says it is about Files and that the host decides
 // for the network.
 import { api } from '../api.js';
+import { keptEntry } from './share-access.js';
 import { t } from '../i18n.js';
 import { currentLocale } from '../format.js';
 import { escapeHtml } from '../utils.js';
@@ -61,8 +62,7 @@ export function whoRowsHtml(people) {
 /** Every share's saved entry, with this one's people as chosen: the PUT replaces the list whole. */
 export function savedWith(access, share, chosen) {
   const shares = {};
-  for (const s of access.shares || [])
-    shares[s.name] = { users: { ...(s.users || {}) }, ...(s.default ? { default: s.default } : {}) };
+  for (const s of access.shares || []) shares[s.name] = keptEntry(s); // groups (E6) kept too
   shares[share] = { ...(shares[share] || {}), users: { ...((shares[share] || {}).users || {}), ...chosen } };
   return { shares };
 }

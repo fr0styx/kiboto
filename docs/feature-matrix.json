@@ -351,6 +351,13 @@
           "os": "yes"
         },
         {
+          "name": "Groups of people, given a level on a shared folder at once",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Groups such as family or office are made on People. A group gets a level on a shared folder, and a person's own level there wins. The network shares follow the same levels."
+        },
+        {
           "name": "A locked-out administrator gets back in from the console",
           "beside": "yes",
           "linux": "yes",

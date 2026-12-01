@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-929 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+932 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -125,6 +125,9 @@ request and response schemas.
 | `PUT` | `/api/v1/family-filter/connection` | `users:write` | Put Family Filter Connection |
 | `GET` | `/api/v1/family-filter/devices` | `users:write` | The devices AdGuard Home has seen, to pick a child's from (NUX-12) |
 | `PUT` | `/api/v1/family-filter/people/{username}` | `users:write` | Filters this account's devices in AdGuard Home; no devices stops filtering them |
+| `GET` | `/api/v1/groups` | `users:read` | Groups of people (E6), with their members |
+| `DELETE` | `/api/v1/groups/{name}` | `users:write` | Removes a group; the shared folders it had a level on no longer list it |
+| `PUT` | `/api/v1/groups/{name}` | `users:write` | Makes or changes a group: its members, by sign-in name |
 | `GET` | `/api/v1/security` | any of `system:view`, `users:read`, `system:config` | Get Security |
 | `POST` | `/api/v1/security` | any of `users:manage`, `system:config` ⏱ | Post Security |
 | `GET` | `/api/v1/security/advisor` | `system:config` | Runs automated zero-wake security checks across identity, passwords, and sessions |

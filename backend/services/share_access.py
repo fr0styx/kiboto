@@ -12,7 +12,8 @@ roots except a short deny-list. Now a non-admin user can reach only:
 Levels live in data/share_access.json:
     {"default_level": "write",
      "shares": {"media": {"default": "read", "users": {"alice": "write"}}}}
-A user's level for a share is, in order: their entry under "users", the
+A user's level for a share is, in order: their entry under "users", the highest
+level of the groups they are in under "groups" (E6, people_groups), the
 share's Samba user lists (valid users / read list / write list; since Shares R4
 only lists naming groups remain, the rest were folded into "users"), the share's
 "default", the default for their role ("role_defaults", e.g. kids and guests), then
@@ -72,10 +73,19 @@ def save_config(cfg: dict[str, Any]) -> dict[str, Any]:
             if lvl not in LEVELS or not re.match(r"^[A-Za-z0-9._-]{1,64}$", str(user)):
                 raise ValueError(f"Invalid entry for {name}/{user}")
             users[str(user).lower()] = lvl
+        groups = {}
+        for group, lvl in (entry.get("groups") or {}).items():
+            if lvl not in LEVELS or not re.match(r"^[a-z0-9][a-z0-9_-]{0,31}$", str(group)):
+                raise ValueError(f"Invalid group entry for {name}/{group}")
+            groups[str(group)] = lvl
         default = entry.get("default")
         if default is not None and default not in LEVELS:
             raise ValueError(f"Invalid default for {name}")
-        clean["shares"][name] = {"users": users, **({"default": default} if default else {})}
+        clean["shares"][name] = {
+            "users": users,
+            **({"groups": groups} if groups else {}),
+            **({"default": default} if default else {}),
+        }
     atomic_write_json(_file(), clean)
     os.chmod(_file(), 0o600)
     invalidate()
@@ -102,12 +112,41 @@ def grant_many(share: str, people: dict[str, str]) -> dict[str, Any]:
     return save_config(cfg)
 
 
+def group_level(entry: dict[str, Any], username: str, groups: dict[str, list[str]] | None = None) -> str | None:
+    """The highest level any of this person's groups has on a share (E6), or None."""
+    given = entry.get("groups") or {}
+    if not given:
+        return None
+    from backend.services.people_groups import groups_of
+
+    mine = [given[g] for g in groups_of(username, groups) if g in given]
+    return max(mine, key=LEVELS.index) if mine else None
+
+
+def remove_group(name: str) -> bool:
+    """Removes a group of people (E6) and takes it out of every share's access."""
+    from backend.services.people_groups import delete_group
+
+    if not delete_group(name):
+        return False
+    cfg = load_config()
+    touched = False
+    for entry in cfg["shares"].values():
+        if name in (entry.get("groups") or {}):
+            entry["groups"].pop(name)
+            touched = True
+    if touched:
+        save_config(cfg)
+    return True
+
+
 def share_level(cfg: dict[str, Any], share: str, username: str, role_id: str) -> str:
     """The level share access gives this person on this share, Samba's own lists left out
     (the lists Kiboto writes into smb.conf come from this: B11, SEC-28)."""
     entry = cfg["shares"].get(share, {})
     return (
         (entry.get("users") or {}).get(username.lower())
+        or group_level(entry, username)
         or entry.get("default")
         or cfg["role_defaults"].get(str(role_id or ""))
         or cfg["default_level"]
@@ -127,11 +166,15 @@ def levels_for_person(user: dict[str, Any], shares: list[dict[str, Any]], cfg: d
     if role in ADMIN_ROLES:
         return {s["name"]: "write" for s in shares}
     role_default = cfg["role_defaults"].get(role)
+    from backend.services.people_groups import list_groups
+
+    groups = list_groups()
     out = {}
     for share in shares:
         entry = cfg["shares"].get(share["name"], {})
         out[share["name"]] = (
             (entry.get("users") or {}).get(name)
+            or group_level(entry, name, groups)
             or _samba_level(share["samba"], name)
             or entry.get("default")
             or role_default
@@ -255,10 +298,14 @@ def grants_for(username: str) -> list[tuple[str, str]]:
     if home:
         grants.append((home, "write"))
     by_share: dict[str, str] = {}
+    from backend.services.people_groups import list_groups
+
+    groups = list_groups()
     for share in known_shares():
         entry = cfg["shares"].get(share["name"], {})
         level = (
             (entry.get("users") or {}).get(username)
+            or group_level(entry, username, groups)
             or _samba_level(share["samba"], username)
             or entry.get("default")
             or role_default

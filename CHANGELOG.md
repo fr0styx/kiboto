@@ -140,6 +140,8 @@ Kiboto OS: a switch on the Updates card turns Debian's own installs of security 
 
 Labels across the apps and windows are in sentence case.
 
+People: groups such as family or office, each given a level on a shared folder at once; a person's own level still wins, and network shares follow.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

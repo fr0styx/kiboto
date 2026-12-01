@@ -1,0 +1,170 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const get = vi.fn();
+const put = vi.fn();
+const del = vi.fn();
+vi.mock('../api.js', () => ({ api: { get, put, delete: del } }));
+const showToast = vi.fn();
+const showConfirmToast = vi.fn();
+vi.mock('../toast.js', () => ({ showToast, showConfirmToast }));
+
+const pg = await import('../components/people-groups.js');
+const { buildShareAccessHtml, collectShareAccess, keptEntry, grantShares } =
+  await import('../components/share-access.js');
+const { savedWith } = await import('../components/share-who.js');
+
+const GROUPS = { groups: [{ name: 'family', members: ['anna', 'ben'] }] };
+const USERS = { users: [{ username: 'Anna' }, { username: 'ben' }, { username: 'cleo' }] };
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe('Groups on People (E6)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    document.body.innerHTML = '<section id="sec" hidden><div id="mount"></div></section>';
+    get.mockImplementation((url) => Promise.resolve(url.includes('groups') ? GROUPS : USERS));
+    put.mockResolvedValue(GROUPS);
+    del.mockResolvedValue({ groups: [] });
+  });
+
+  it('makes its section once, after Household rules', () => {
+    document.body.innerHTML =
+      '<section id="hh"><div id="household-mount"></div></section><section id="next"></section>';
+    const mount = pg.groupsMount();
+    expect(mount?.id).toBe('groups-mount');
+    const section = /** @type {HTMLElement} */ (mount?.closest('section'));
+    expect(section.previousElementSibling?.id).toBe('hh');
+    expect(section.hidden).toBe(true);
+    expect(section.querySelector('h4')?.textContent).toBe('Groups');
+    expect(pg.groupsMount()).toBe(mount);
+    document.body.innerHTML = '';
+    expect(pg.groupsMount()).toBeNull();
+  });
+
+  it('cleans a typed name the way the server keeps it', () => {
+    expect(pg.cleanGroupName('  Office Team ')).toBe('office-team');
+    expect(pg.GROUP_NAME.test('family')).toBe(true);
+    expect(pg.GROUP_NAME.test('-x')).toBe(false);
+  });
+
+  it('lists the groups and shows the section', async () => {
+    const mount = /** @type {HTMLElement} */ (document.getElementById('mount'));
+    await pg.renderGroups(mount);
+    expect(/** @type {HTMLElement} */ (document.getElementById('sec')).hidden).toBe(false);
+    expect(mount.querySelector('.pg-name')?.textContent).toBe('family');
+    expect(mount.querySelector('.pg-members')?.textContent).toBe('anna, ben');
+    expect(mount.querySelectorAll('[data-pg-member]')).toHaveLength(3);
+    expect(mount.querySelectorAll('[data-pg-member]:checked')).toHaveLength(0);
+  });
+
+  it('says so when there are none, and names a group without members', () => {
+    expect(pg.groupsHtml([], [])).toContain('No groups yet.');
+    expect(pg.groupsHtml([{ name: 'x', members: [] }], [])).toContain('Nobody yet');
+  });
+
+  it('hides the section for someone who may not see groups', async () => {
+    get.mockRejectedValue(new Error('403'));
+    const mount = /** @type {HTMLElement} */ (document.getElementById('mount'));
+    document.getElementById('sec')?.removeAttribute('hidden');
+    await pg.renderGroups(mount);
+    expect(/** @type {HTMLElement} */ (document.getElementById('sec')).hidden).toBe(true);
+  });
+
+  it('changes a group: its members are ticked and its name is fixed', async () => {
+    const mount = /** @type {HTMLElement} */ (document.getElementById('mount'));
+    await pg.renderGroups(mount);
+    /** @type {HTMLElement} */ (mount.querySelector('[data-pg-edit="family"]')).click();
+    await flush();
+    const name = /** @type {HTMLInputElement} */ (mount.querySelector('[data-pg-name]'));
+    expect(name.value).toBe('family');
+    expect(name.readOnly).toBe(true);
+    const ticked = [...mount.querySelectorAll('[data-pg-member]:checked')].map(
+      (b) => /** @type {HTMLInputElement} */ (b).value
+    );
+    expect(ticked).toEqual(['anna', 'ben']);
+    /** @type {HTMLInputElement} */ (mount.querySelector('[data-pg-member][value="ben"]')).checked = false;
+    /** @type {HTMLFormElement} */ (mount.querySelector('[data-pg-form]')).requestSubmit();
+    await flush();
+    expect(put).toHaveBeenCalledWith('/api/groups/family', { members: ['anna'] });
+    expect(showToast).toHaveBeenCalledWith('Group saved.', 'success');
+    /** @type {HTMLElement} */ (mount.querySelector('[data-pg-edit="family"]')).click();
+    await flush();
+    /** @type {HTMLElement} */ (mount.querySelector('[data-pg-cancel]')).click();
+    await flush();
+    expect(mount.querySelector('[data-pg-cancel]')).toBeNull();
+  });
+
+  it('makes a new group, and refuses a name it cannot keep', async () => {
+    const mount = /** @type {HTMLElement} */ (document.getElementById('mount'));
+    await pg.renderGroups(mount);
+    const form = /** @type {HTMLFormElement} */ (mount.querySelector('[data-pg-form]'));
+    const name = /** @type {HTMLInputElement} */ (form.querySelector('[data-pg-name]'));
+    name.value = '-bad';
+    form.requestSubmit();
+    await flush();
+    expect(put).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('letters, digits'), 'error');
+    name.value = 'The Office';
+    /** @type {HTMLInputElement} */ (form.querySelector('[data-pg-member][value="cleo"]')).checked = true;
+    put.mockRejectedValueOnce(new Error('No such person: cleo.'));
+    form.requestSubmit();
+    await flush();
+    expect(put).toHaveBeenCalledWith('/api/groups/the-office', { members: ['cleo'] });
+    expect(showToast).toHaveBeenCalledWith('No such person: cleo.', 'error');
+  });
+
+  it('asks before removing a group, then removes it', async () => {
+    const mount = /** @type {HTMLElement} */ (document.getElementById('mount'));
+    await pg.renderGroups(mount);
+    /** @type {HTMLElement} */ (mount.querySelector('[data-pg-delete="family"]')).click();
+    expect(showConfirmToast).toHaveBeenCalledWith(
+      'Remove the group family?',
+      expect.stringContaining('keep their own access'),
+      expect.any(Function)
+    );
+    expect(del).not.toHaveBeenCalled();
+    await showConfirmToast.mock.calls[0][2]();
+    expect(del).toHaveBeenCalledWith('/api/groups/family');
+    expect(showToast).toHaveBeenCalledWith('Group removed.', 'success');
+    del.mockRejectedValueOnce(new Error('No such group.'));
+    await showConfirmToast.mock.calls[0][2]();
+    expect(showToast).toHaveBeenCalledWith('No such group.', 'error');
+  });
+});
+
+describe('Share access keeps groups (E6)', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('shows a column per group and collects its levels', () => {
+    const root = document.createElement('div');
+    root.innerHTML = buildShareAccessHtml(
+      { shares: [{ name: 'media', path: '/m', users: {}, groups: { family: 'write' } }] },
+      [{ username: 'anna' }],
+      [{ name: 'family' }, { name: 'office' }]
+    );
+    expect(root.querySelector('thead, tr')?.textContent).toContain('Group: family');
+    const fam = /** @type {HTMLSelectElement} */ (
+      root.querySelector('select[data-share="media"][data-group="family"]')
+    );
+    expect(fam.value).toBe('write');
+    /** @type {HTMLSelectElement} */ (root.querySelector('select[data-share="media"][data-group="office"]')).value =
+      'read';
+    expect(collectShareAccess(root).shares.media).toEqual({ users: {}, groups: { family: 'write', office: 'read' } });
+  });
+
+  it('keeps groups when one person or one folder is saved', async () => {
+    const access = {
+      shares: [{ name: 'media', users: { anna: 'read' }, groups: { family: 'write' }, default: 'none' }],
+    };
+    expect(keptEntry(access.shares[0])).toEqual({
+      users: { anna: 'read' },
+      groups: { family: 'write' },
+      default: 'none',
+    });
+    expect(keptEntry({ users: {}, groups: {} })).toEqual({ users: {} });
+    expect(savedWith(access, 'media', { ben: 'write' }).shares.media.groups).toEqual({ family: 'write' });
+    get.mockResolvedValue(access);
+    put.mockResolvedValue({});
+    await grantShares('ben', { media: 'write' });
+    expect(put.mock.calls[0][1].shares.media.groups).toEqual({ family: 'write' });
+  });
+});
