@@ -31,7 +31,21 @@ OFF_TEXT = (
     "// Kiboto: KIBOTO_SECURITY_UPDATES=0, so Debian's security fixes are not installed by themselves.\n"
     'APT::Periodic::Unattended-Upgrade "0";\n'
 )
+# started from a copy of the system kept before an update: what Debian installed would land in the
+# copy, which the next start leaves behind, and could move it off what it was kept as. The copy's
+# own setting waits instead; the current system's is not touched (it is another subvolume)
+FROM_COPY_TEXT = (
+    "// Kiboto: started from a copy of the system from before an update, so Debian's security fixes\n"
+    "// wait for the restart into the current system.\n"
+    'APT::Periodic::Unattended-Upgrade "0";\n'
+)
 Run = Callable[..., tuple[int, str]]
+
+
+def _from_copy() -> bool:
+    from backend.services.boot_environments import running_from_copy
+
+    return running_from_copy()
 
 
 def _choice_file() -> str:
@@ -117,7 +131,9 @@ def keep_current(rel: str, run: Run | None = None, root: str = "") -> list[str]:
     except OSError:
         return []  # a release from before these files
     changed = []
-    if _write(root + APT_CONF, apt_text if on() else OFF_TEXT, 0o644):
+    from_copy = _from_copy()
+    text = FROM_COPY_TEXT if from_copy else apt_text if on() else OFF_TEXT
+    if _write(root + APT_CONF, text, 0o644):
         changed.append(APT_CONF)
     # the hook protects any kernel install, also one made by hand with apt, so it stays when this is off
     for path in HOOKS:
@@ -128,6 +144,10 @@ def keep_current(rel: str, run: Run | None = None, root: str = "") -> list[str]:
         code, said = run(["update-grub"], timeout=300)
         if code != 0:
             logger.warning("[Security] update-grub failed: %s", said[-300:])
+    if from_copy:  # the holds stay as the copy was kept
+        if changed:
+            logger.info("[Security] %s (started from a copy: fixes wait)", ", ".join(changed))
+        return changed
     code, said = run(["apt-mark", "showhold"], timeout=60)
     held = set(said.split()) if code == 0 else set()
     if on():
@@ -241,4 +261,10 @@ def status(root: str = "", run: Run | None = None) -> dict[str, Any]:
             waiting = f.read(100).strip()
     except OSError:
         waiting = ""
-    return {"on": on(), "last": last, "kernel_without_zfs": waiting, "failed": last_run(run)["failed"]}
+    return {
+        "on": on(),
+        "last": last,
+        "kernel_without_zfs": waiting,
+        "failed": last_run(run)["failed"],
+        "from_copy": _from_copy(),
+    }

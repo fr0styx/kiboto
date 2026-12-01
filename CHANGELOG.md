@@ -160,6 +160,8 @@ Going back to an earlier version can be asked anyway while work runs, and is ref
 
 Replication: Bring back opens an encrypted copy with the pool's own key when the pool unlocks by itself, or says how to open it with the recovery key.
 
+Kiboto OS: started from a copy of the system from before an update, Debian's security fixes wait for the restart into the current system, and the Updates card says so.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

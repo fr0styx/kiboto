@@ -25,6 +25,11 @@ class Calls:
         return 0, ""
 
 
+@pytest.fixture(autouse=True)
+def _current_system(monkeypatch):
+    monkeypatch.setattr(sec, "_from_copy", lambda: False)  # not the machine running the tests
+
+
 @pytest.fixture
 def machine(tmp_path):
     for d in ("etc/apt/apt.conf.d", "etc/default", "etc/kernel/postinst.d"):
@@ -186,3 +191,20 @@ def test_nothing_is_kept_when_there_is_nothing_to_gain(tmp_path):
     (tmp_path / "c").mkdir()
     done, flag, default, _ = _hook(tmp_path / "c", [old, k], zfs_for=[old], running=old, zfs_installed=False)
     assert done.returncode == 0 and not flag.exists() and default == []
+
+
+def test_from_a_copy_the_fixes_wait_and_the_holds_stay(machine, monkeypatch):
+    _setting(monkeypatch, True)
+    monkeypatch.setattr(sec, "_from_copy", lambda: True)
+    calls = Calls(held="docker.io\nlinux-headers-amd64\nlinux-image-amd64\nzfs-dkms\n")
+    changed = sec.keep_current(ROOT, calls, root=machine)
+    with open(machine + sec.APT_CONF, encoding="utf-8") as f:
+        assert f.read() == sec.FROM_COPY_TEXT
+    assert sec.APT_CONF in changed
+    assert not any(c[:2] in (["apt-mark", "unhold"], ["apt-mark", "hold"]) for c in calls.seen)
+    assert sec.status(root=machine, run=lambda *a, **k: (1, ""))["from_copy"] is True
+    # back in the current system, its own setting is put in place again
+    monkeypatch.setattr(sec, "_from_copy", lambda: False)
+    sec.keep_current(ROOT, Calls(held=""), root=machine)
+    with open(machine + sec.APT_CONF, encoding="utf-8") as f:
+        assert 'Unattended-Upgrade "1"' in f.read()

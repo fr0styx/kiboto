@@ -22,6 +22,11 @@ const follows = (st) => (st.follows_debian || []).includes('linux-image-amd64');
 /** The sentence under the title. */
 export function hostSetStatus(st) {
   if (st.running) return t('hset.running', 'Bringing them up to date… Apps keep running.');
+  if (st.security?.from_copy)
+    return t(
+      'hset.from_copy',
+      "This start is from a copy of the system from before an update, so Debian's security fixes wait until you restart into the current system."
+    );
   const waits = st.security?.kernel_without_zfs;
   if (waits)
     return t(

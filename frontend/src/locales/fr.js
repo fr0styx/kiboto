@@ -9222,6 +9222,7 @@ export default {
   "hset.waiting": "Debian propose des versions plus récentes. Elles arrivent avec une mise à jour de Kiboto une fois testées.",
   "hset.restart": "Redémarrez cette machine pour terminer : le nouveau noyau démarre alors.",
   "hset.running": "Mise à jour en cours… Les applications continuent de tourner.",
+  "hset.from_copy": "Ce démarrage se fait depuis une copie du système d’avant une mise à jour : les correctifs de sécurité de Debian attendent que vous redémarriez dans le système actuel.",
   "hset.failed": "Le dernier essai n'a pas fonctionné : {error}",
   "hset.to": "vers {version}",
   "hset.check": "Vérifier auprès de Debian",

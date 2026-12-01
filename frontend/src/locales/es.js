@@ -9222,6 +9222,7 @@ export default {
   "hset.waiting": "Debian ofrece versiones más nuevas. Llegan con una actualización de Kiboto cuando se hayan probado.",
   "hset.restart": "Reinicia este equipo para terminar: entonces arranca el kernel nuevo.",
   "hset.running": "Actualizando… Las aplicaciones siguen funcionando.",
+  "hset.from_copy": "Este inicio es desde una copia del sistema de antes de una actualización, así que las correcciones de seguridad de Debian esperan hasta que reinicies en el sistema actual.",
   "hset.failed": "El último intento no funcionó: {error}",
   "hset.to": "a {version}",
   "hset.check": "Consultar Debian",

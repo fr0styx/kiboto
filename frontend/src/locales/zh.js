@@ -9222,6 +9222,7 @@ export default {
   "hset.waiting": "Debian 提供了更新的版本。测试通过后，它们会随 Kiboto 更新一起到来。",
   "hset.restart": "重新启动这台机器以完成：新内核将在那时启动。",
   "hset.running": "正在更新…应用会继续运行。",
+  "hset.from_copy": "本次启动来自更新前保留的系统副本，因此 Debian 的安全修复会等你重启进入当前系统后再安装。",
   "hset.failed": "上次尝试没有成功：{error}",
   "hset.to": "更新到 {version}",
   "hset.check": "检查 Debian",
