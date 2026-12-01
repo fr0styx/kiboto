@@ -192,3 +192,35 @@ def test_on_kiboto_os_the_root_service_lists_and_restores(pal, monkeypatch):
 
     assert set(host_door.OPERATIONS["snapshots.restore"].args) == {"name", "rel", "overwrite", "pool_id"}
     assert door.DoorError("x", kind="permission").as_error().__class__ is PermissionError
+
+
+def test_a_due_snapshot_waits_while_the_share_s_drives_sleep(monkeypatch, tmp_path):
+    """B6: an hourly snapshot writes to the pool, so it waited for no one and woke the drives."""
+    from types import SimpleNamespace
+
+    from backend.services import rag_standby
+    from backend.services import snapshot_service as ss
+
+    pal = SimpleNamespace(list_shares=lambda: [SimpleNamespace(name="photos", mountpoint=str(tmp_path))])
+    asked = []
+
+    def standby(path, unknown=None):
+        asked.append((path, unknown))
+        return sleeping["now"]
+
+    sleeping = {"now": True}
+    monkeypatch.setattr(rag_standby, "is_backing_disk_in_standby", standby)
+    assert ss.drives_asleep("photos", pal) is True
+    from backend.hardware import power_state
+
+    assert asked[0] == (str(tmp_path), power_state.CHECK)  # a drive it cannot place counts as awake
+    sleeping["now"] = False
+    assert ss.drives_asleep("photos", pal) is False
+    assert ss.drives_asleep("unknown-share", pal) is False  # no folder: taken as before
+    taken = []
+    monkeypatch.setattr(ss, "list_schedules", lambda: [{"share": "photos", "every": "hourly", "last_run": 0}])
+    monkeypatch.setattr(ss, "take", lambda share, s, pal=None: taken.append(share) or {"share": share, "ok": True})
+    sleeping["now"] = True
+    assert ss.run_due(now=10_000, pal=pal) == [] and taken == []  # stays due
+    sleeping["now"] = False
+    assert [r["share"] for r in ss.run_due(now=10_060, pal=pal)] == ["photos"]

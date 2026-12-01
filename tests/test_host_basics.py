@@ -187,7 +187,9 @@ def test_turning_it_off_stops_the_unit_and_keeps_the_machines_name(name_service)
     st = nas_name.save(enabled=False)
     assert st["enabled"] is False and st["running"] is False
     assert ["systemctl", "stop", "kiboto-name.service"] in do.seen
-    assert named == [] and not [c for c in do.seen if c[0] == "systemd-run"]
+    # the machine keeps its name: asked for the same one (set_host_name changes nothing then), and
+    # a renamed NAS renames the machine with find-by-name off too (A16)
+    assert named == ["kiboto"] and not [c for c in do.seen if c[0] == "systemd-run"]
 
 
 def test_a_unit_that_does_not_start_is_said(name_service):

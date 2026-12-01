@@ -38,9 +38,6 @@ export function renderBootEnvironmentsBox(env) {
     env.encrypted_root
       ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.encrypted', 'Encrypted system disk')}</span>`
       : null,
-    env.offline_cache_present
-      ? html`<span class="kb-bundle-pill">${t('hbe.offline_iso', 'Offline bundle on the disk')}</span>`
-      : null,
   ];
   const from = env.started_from
     ? html`<p class="hbe-notice" role="status" id="hbe-started-from">

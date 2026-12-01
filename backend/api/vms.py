@@ -209,6 +209,25 @@ class VmActionRequest(BaseModel):
     action: str = Field(..., pattern="^(start|stop|restart|reboot|pause|resume|force_off|acpi_shutdown)$")
 
 
+def kept_disks(old: list[dict[str, Any]], new: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The extra disks after an edit. A disk that is there already keeps its file, name, format and
+    size (a size grows through disk/resize, which grows the file too); only its bus can change here.
+    It is known by its file, or by its name while it has none yet. Without this an edit sent the
+    disks without their files, the list was replaced, and the next start made a new empty disk from
+    the name: a disk renamed, or one made without a name, came back empty (its data left behind)."""
+    by_path = {str(d["path"]): d for d in old if isinstance(d, dict) and d.get("path")}
+    by_name = {str(d["name"]): d for d in old if isinstance(d, dict) and d.get("name")}
+    out: list[dict[str, Any]] = []
+    for d in new:
+        path = str(d.get("path") or "")
+        was = by_path.get(path) if path else by_name.get(str(d.get("name") or ""))
+        if was is None:
+            out.append(dict(d))
+        else:
+            out.append({**was, "bus": d.get("bus") or was.get("bus") or "virtio"})
+    return out
+
+
 class VmDiskResizeRequest(BaseModel):
     new_size_gb: int = Field(..., ge=1, le=16384, description="Target expanded disk size in Gigabytes")
     disk_index: int | None = Field(0, ge=0, description="0 for primary disk, 1..N for secondary disks")
@@ -953,7 +972,7 @@ def update_vm(
         target_vm["override_active"] = req.override_limits
 
     if req.secondary_disks is not None:
-        target_vm["secondary_disks"] = req.secondary_disks
+        target_vm["secondary_disks"] = kept_disks(target_vm.get("secondary_disks") or [], req.secondary_disks)
 
     if req.host_shares is not None:
         target_vm["host_shares"] = req.host_shares
@@ -1194,7 +1213,15 @@ async def websocket_vm_serial(websocket: WebSocket, vm_id: VmId):
     await stream_unix_socket_to_websocket(websocket, sock_path)
 
 
-_START_KEEPS = ("disk_path", "kvm_accelerated", "acceleration", "network_mode", "network_note", "secondary_disks")
+_START_KEEPS = (
+    "disk_path",
+    "kvm_accelerated",
+    "acceleration",
+    "network_mode",
+    "network_note",
+    "network_fell_back",
+    "secondary_disks",
+)
 
 
 async def _shut_down(vm_id: str, target_vm: dict[str, Any]) -> dict[str, Any]:
@@ -1464,7 +1491,8 @@ def resize_vm_disk(
         if disk_index - 1 >= len(sdisks):
             raise HTTPException(status_code=404, detail=f"Secondary disk index {disk_index} not found.")
         sdisk = sdisks[disk_index - 1]
-        disk_path = sdisk.get("path") or os.path.join(vm_dir, f"{sdisk.get('name', f'disk_{disk_index - 1}')}.qcow2")
+        # the file the machine's start makes for it (an unnamed disk is extra_disk_N, never disk.qcow2)
+        disk_path = sdisk.get("path") or vm_qemu.extra_disk_path(vm_dir, sdisk, disk_index - 1)
         current_size_gb = int(sdisk.get("size_gb", 20) or 20)
 
     if req.new_size_gb <= current_size_gb:

@@ -21,8 +21,10 @@ What it can do today, beside what Kiboto Companion (the container) can do, is in
 7. [What it changes on the machine](#what-it-changes-on-the-machine)
 8. [The firewall](#the-firewall)
 9. [Updates](#updates)
-10. [A new system disk](#a-new-system-disk)
-11. [Taking it off again](#taking-it-off-again)
+10. [Starting from before an update](#starting-from-before-an-update)
+11. [Locking encrypted pools to Secure Boot (PCR 7)](#locking-encrypted-pools-to-secure-boot-pcr-7)
+12. [A new system disk](#a-new-system-disk)
+13. [Taking it off again](#taking-it-off-again)
 
 Already running Kiboto Companion? [CHOOSE_AND_MOVE.md](CHOOSE_AND_MOVE.md) says how to move, with your pools
 and a settings backup.
@@ -230,9 +232,10 @@ Debian's security fixes are installed by themselves every day (Debian's `unatten
 to Debian's security archive only, in `/etc/apt/apt.conf.d/52kiboto-security`), the kernel included.
 Kiboto never restarts the machine for them; Updates says when a restart finishes one. A new kernel
 starts only once ZFS is built for it: until then a hook (`/etc/kernel/postinst.d/zzz-kiboto-zfs`)
-keeps GRUB on the kernel that runs now, and Updates says which kernel waits. `KIBOTO_SECURITY_UPDATES=0`
-turns the automatic fixes off and holds the kernel again. Debian's point releases come when you
-update with `apt`, as on any Debian.
+keeps GRUB on the kernel that runs now, and Updates says which kernel waits. The switch on the
+Updates card turns the automatic fixes off (the kernel is then held again); `KIBOTO_SECURITY_UPDATES=0`
+does the same where no choice was made on the card. Debian's point releases come when you update with
+`apt`, as on any Debian.
 
 The machine stays on Debian 13. Kiboto's Python environment, its root service and its updater are
 made for Debian 13's Python, and a move to Debian 14 would stop all three at once, with nothing left
@@ -243,34 +246,45 @@ itself. To let apt move it anyway, set `KIBOTO_KEEP_DEBIAN=0` in `/etc/kiboto/ki
 restart Kiboto: the file is then taken away. If the machine was moved and Kiboto no longer starts,
 running the install script again puts Kiboto back on the new Python.
 
-## OS Boot Environments and mirrored system disks
+## Starting from before an update
 
-On Kiboto OS machines with a ZFS or Btrfs root filesystem, **System → This machine → OS Boot
-Environments** lists the active boot environment, pre-upgrade snapshots, and root-disk mirror
-status.
+A machine installed from the USB image has a btrfs system disk. Before each Kiboto update, and
+before Debian's packages change (at most one copy every 12 hours), Kiboto keeps a copy of the system.
+The five newest copies stay, and the newest one made before a Kiboto update is always among them.
+To use one, choose **Kiboto: start from before an update** in the menu shown when the machine starts,
+then a copy: that start uses the copy, and the next ordinary start is the current system again.
+**Settings → This machine → Copies before updates** lists them. A machine installed on a Debian you set up yourself, with an
+ext4 system disk, has no copies; going back to the version before is under Updates.
 
-For installations that need redundant system disks or air-gapped deployment:
+The USB stick's second entry installs onto an encrypted system disk (LUKS under LVM). It builds no
+mirror of the system disk, its system disk is ext4 (so it keeps no copies), and the passphrase is
+asked at every start, at the machine's own screen.
 
-- **Mirrored encrypted boot**: `packaging/image/preseed-mirror-luks.cfg` provides a Debian
-  preseed profile for installing onto a mirrored LUKS-encrypted root volume.
-- **Internet during install**: the install image still needs a network connection: the first
-  start downloads Debian's packages, the signature checker and Kiboto itself. An installer that
-  works without internet is planned; `KIBOTO_OFFLINE_DIR` only adds a package cache today.
+The install image needs a network connection: the first start downloads Debian's packages, the
+signature checker and Kiboto itself. An installer that works without internet is planned.
 
-## Strict Secure Boot TPM sealing (PCR 7)
+## Locking encrypted pools to Secure Boot (PCR 7)
 
-Encrypted ZFS pools can unlock automatically at boot using the machine's TPM 2.0 chip. Under
-**Storage → Pool encryption**, you can optionally enable **Strict Secure Boot lock (PCR 7)**
-once you have confirmed that your 120-bit recovery key is safely backed up. Binding to PCR 7
-refuses automatic unlock if Secure Boot state or firmware trust chains change; firmware updates
-will require entering the recovery key once and re-sealing.
+Encrypted ZFS pools can unlock by themselves at start with the machine's TPM 2.0 chip. Under
+**Storage → Pool encryption** you can also lock that to Secure Boot (**Strict Secure Boot lock, PCR
+7**) once your 120-bit recovery key is kept somewhere safe. PCR 7 measures the Secure Boot settings
+and keys, so a change to them (Secure Boot turned off, new keys, an updated list of refused
+signatures) stops the automatic unlock: type the recovery key once, and the pool is sealed again.
 
 ## A new system disk
 
-The system disk holds nothing you cannot get back. If it dies, put in a new one, install again from
-the USB image, and choose "Look on this machine's drives" in setup: Kiboto finds the settings copy
-on your pools, asks for the recovery key, brings the pools back and restarts with your people,
-shares and apps as they were.
+If the system disk dies, put in a new one, install again from the USB image, and choose "Look on
+this machine's drives" in setup: Kiboto finds the settings copy on your pools, asks for the recovery
+key, brings the pools back and restarts with your people, shares and apps as they were.
+
+What does not come back that way yet:
+
+- A settings copy on an encrypted pool is not found, since the pool stays locked while setup looks.
+  Keep a settings backup (Backup → Kiboto's settings) somewhere else too.
+- Settings kept on the system disk itself: a fixed address, VLANs, a bond or the bridge for virtual
+  machines, time servers, the ZFS memory limit and the power profile. Set them again after setup.
+- Data an app keeps in a Docker named volume (some Compose files do; an app from Kiboto's catalog
+  keeps its data in its folder on a pool). Back those apps up before, from inside the app.
 
 ## Taking it off again
 

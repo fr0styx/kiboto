@@ -1791,6 +1791,9 @@ function buildShareCardInner(s, canManageShares) {
         <button class="btn-share-compress btn-pill-toggle is-small" data-share-name="${escapeHtml(s.name)}" title="${t('compress.button_title', 'Compression for this share')}" data-i18n-title="compress.button_title">
           ${t('compress.button', 'Compression')}
         </button>
+        <button class="btn-share-limit btn-pill-toggle is-small" data-share-name="${escapeHtml(s.name)}" title="${t('slim.button_title', 'Size limit for this share')}" data-i18n-title="slim.button_title">
+          ${t('slim.button', 'Size limit')}
+        </button>
         <button class="btn-share-delete btn-pill-toggle is-danger is-small" data-share-name="${escapeHtml(s.name)}" title="${t('ui.delete_network_share', 'Delete network share')}" data-i18n-title="ui.delete_network_share">
           ${ico('🗑️')} ${t('chassis.delete', 'Delete')}
         </button>
@@ -1842,6 +1845,13 @@ function bindSharesGridEvents(grid, container) {
       import('./storage-analyzer.js').then((m) =>
         m.openStorageAnalyzer(spaceBtn.dataset.shareName, spaceBtn.dataset.path || '')
       );
+      return;
+    }
+
+    const limitBtn = e.target.closest('.btn-share-limit');
+    if (limitBtn) {
+      e.stopPropagation();
+      import('./share-limit.js').then((m) => m.askShareLimit(limitBtn.dataset.shareName)); // B14
       return;
     }
 

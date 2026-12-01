@@ -58,6 +58,7 @@ def test_once_the_firmware_knows_the_key_the_code_goes_and_zfs_loads(tmp_path, m
     code, issue = tmp_path / "secure-boot-code", tmp_path / "kiboto-secure-boot.issue"
     monkeypatch.setattr(secure_boot, "CODE", str(code))
     monkeypatch.setattr(secure_boot, "ISSUE", str(issue))
+    monkeypatch.setattr(secure_boot, "on", lambda efivars=None: True)
     ran = []
     answers = {"mokutil": (1, "/var/lib/dkms/mok.pub is not enrolled")}
 
@@ -72,6 +73,60 @@ def test_once_the_firmware_knows_the_key_the_code_goes_and_zfs_loads(tmp_path, m
     answers["mokutil"] = (0, "/var/lib/dkms/mok.pub is already enrolled")
     assert secure_boot.settle(run) is True
     assert not code.exists() and not issue.exists() and ["modprobe", "zfs"] in ran
+
+
+def test_a_missed_key_screen_is_asked_for_again_with_the_same_code(tmp_path, monkeypatch):
+    """A12: the firmware forgets a request nobody answered, and the page said "waiting" for good."""
+    code = tmp_path / "secure-boot-code"
+    code.write_text("12345678\n")
+    monkeypatch.setattr(secure_boot, "CODE", str(code))
+    monkeypatch.setattr(secure_boot, "HASH", str(tmp_path / "secure-boot.hash"))
+    monkeypatch.setattr(secure_boot, "on", lambda efivars=None: True)
+    ran, hashes = [], []
+    queued = {"now": ""}
+
+    def run(cmd):
+        ran.append(cmd)
+        if cmd[:2] == ["mokutil", "--test-key"]:
+            return 1, "not enrolled"
+        if cmd[:2] == ["mokutil", "--list-new"]:
+            return (0, queued["now"]) if queued["now"] else (1, "MokNew is empty")
+        if cmd[1].startswith("--generate-hash="):
+            return 0, "$6$salt$hashed\nmokutil: a note on stderr"
+        if cmd[:2] == ["mokutil", "--import"]:
+            hashes.append(Path(cmd[-1]).read_text())
+            return 0, ""
+        return 0, ""
+
+    assert secure_boot.settle(run) is False
+    assert ["mokutil", "--generate-hash=12345678"] in ran and hashes == ["$6$salt$hashed\n"]
+    assert not (tmp_path / "secure-boot.hash").exists() and code.exists()
+    ran.clear()
+    queued["now"] = "[key 1]\nSHA1 Fingerprint: ab:cd"
+    assert secure_boot.settle(run) is False and not any("--generate-hash" in c[1] for c in ran)  # still queued
+
+
+def test_secure_boot_turned_off_loads_zfs_and_keeps_the_code(tmp_path, monkeypatch):
+    code, issue = tmp_path / "secure-boot-code", tmp_path / "kiboto-secure-boot.issue"
+    code.write_text("12345678\n")
+    issue.write_text("note")
+    monkeypatch.setattr(secure_boot, "CODE", str(code))
+    monkeypatch.setattr(secure_boot, "ISSUE", str(issue))
+    monkeypatch.setattr(secure_boot, "EFIVARS", str(tmp_path))  # no SecureBoot variable: off
+    assert secure_boot.status() == "off"  # a code left over is not "waiting"
+    ran = []
+    assert secure_boot.settle(lambda cmd: ran.append(cmd) or (1, "not enrolled")) is False
+    assert ["modprobe", "zfs"] in ran  # ZFS loads without the key
+    assert code.exists() and issue.exists()  # kept for the day Secure Boot is on again
+
+
+def test_a_code_that_is_not_ours_is_never_handed_to_mokutil(tmp_path, monkeypatch):
+    code = tmp_path / "secure-boot-code"
+    code.write_text("12; rm -rf /\n")
+    monkeypatch.setattr(secure_boot, "CODE", str(code))
+    ran = []
+    assert secure_boot.queue_again(lambda cmd: ran.append(cmd) or (1, "MokNew is empty")) is False
+    assert ran == [["mokutil", "--list-new"]]
 
 
 def test_the_boot_unit_settles_secure_boot_before_the_pools_come_back():

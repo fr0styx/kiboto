@@ -195,6 +195,8 @@ def _drain_stderr(proc: subprocess.Popen, log_path: str, err_log_path: str, vm_i
         proc.wait()
         _door_tap_gone(vm_id)
         rc = proc.returncode
+        if rc is not None:
+            vm_store._LAST_EXIT_CODES[vm_id] = rc
         if rc not in (0, None, -signal.SIGTERM, -signal.SIGKILL):
             err_msg = f"QEMU process exited abnormally with return code {rc}."
             logger.warning(f"[VM-{vm_id}] {err_msg}")
@@ -203,6 +205,34 @@ def _drain_stderr(proc: subprocess.Popen, log_path: str, err_log_path: str, vm_i
             vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
     except Exception:
         ignored("backend.api.vms._drain_stderr")
+
+
+def ended_unasked(vm: dict[str, Any], rc: int | None, asked: bool) -> bool:
+    """A VM that was running and whose process ended with an error or was killed (the kernel's
+    out-of-memory killer sends SIGKILL), without anyone asking it to stop, is told (C3): it was only
+    written to the server log. A guest that shut itself down (0) is not an alert. True when told."""
+    if asked or rc is None or rc == 0 or rc == -signal.SIGTERM:
+        return False
+    name = str(vm.get("name") or vm.get("id") or "")
+    try:
+        from backend.services.notifications import alert_text, send_notification
+
+        send_notification(
+            title=f"{name} stopped by itself",
+            message=(
+                f"The virtual machine {name} stopped by itself"
+                + (" (it may have run out of memory)" if rc == -signal.SIGKILL else "")
+                + ". Its log is in the machine's window."
+            ),
+            level="warning",
+            event_type="vm",
+            dedup_key=f"vm-ended-{vm.get('id')}-{time.strftime('%Y-%m-%d')}",
+            text=alert_text("vm_stopped", name=name),
+        )
+    except (OSError, RuntimeError, ValueError):
+        logger.warning("[VM-%s] The alert that it stopped could not be sent", vm.get("id"), exc_info=True)
+        return False
+    return True
 
 
 def _reconcile_vm_states(vms: list[dict[str, Any]]) -> bool:
@@ -236,6 +266,11 @@ def _reconcile_vm_states(vms: list[dict[str, Any]]) -> bool:
                 vm_id,
                 current_state,
             )
+            asked = (
+                current_state == "shutting_down" or bool(vm.get("shutdown_asked_at")) or vm_id in vm_store._STOP_ASKED
+            )
+            vm_store._STOP_ASKED.discard(vm_id)
+            ended_unasked(vm, vm_store._LAST_EXIT_CODES.pop(vm_id, None), asked)
             vm["state"] = "stopped"
             vm["uptime_seconds"] = 0
             vm.pop("shutdown_asked_at", None)
@@ -600,6 +635,7 @@ def _build_qemu_cmd(
         ]
     )
 
+    target_vm["network_fell_back"] = bool(use_bridge and force_slirp)  # its card says so (C8)
     if use_bridge and not force_slirp:
         target_vm["network_mode"] = "bridge"
         target_vm["network_note"] = f"Bridged to {bridge_name}"
@@ -755,6 +791,9 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
         )
 
     cmd = _build_cmd(force_slirp=False)
+    # a new run: how a run before it ended, or a stop asked of it, says nothing of this one
+    vm_store._LAST_EXIT_CODES.pop(vm_id, None)
+    vm_store._STOP_ASKED.discard(vm_id)
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         time.sleep(0.4)
@@ -874,6 +913,7 @@ def ask_to_shut_down(vm_id: str) -> bool:
 
 async def async_stop_qemu(vm_id: str, force: bool = False):
     """Asynchronously stops the QEMU process without blocking the FastAPI event loop."""
+    vm_store._STOP_ASKED.add(vm_id)  # however it ends (a powerdown, or SIGKILL after it), it was asked
     if not force:
         qmp_res = await asyncio.to_thread(_qmp_command, vm_id, "system_powerdown", None, 1.5)
         if "return" in qmp_res:

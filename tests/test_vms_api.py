@@ -109,10 +109,15 @@ def test_kvm_status_restricted_when_cgroup_eperm():
         patch("backend.api.vms.os.symlink"),
         patch("builtins.open", mock_open(read_data="flags: vmx\nkvm 123\nkvm_intel 456\n")),
     ):
-        status = get_kvm_status()
+        with patch("backend.runtime.native", return_value=False):
+            status = get_kvm_status()
         assert status["state"] == "restricted"
         assert status["cgroup_restricted"] is True
         assert "Docker cgroup restricted" in status["badge"]
+        with patch("backend.runtime.native", return_value=True):  # Kiboto OS: no container to edit (D7)
+            status = get_kvm_status()
+        assert status["substate"] == "native_restricted"
+        assert "Unraid" not in status["remediation"] and "kvm group" in status["remediation"]
 
 
 def _a_roomy_host(monkeypatch):

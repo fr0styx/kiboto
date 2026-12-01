@@ -157,17 +157,48 @@ def _answers(sock: str | None) -> bool:
         return False
 
 
+def answers(sock: str | None = None) -> bool:
+    """Whether the door answers now (a short ping)."""
+    return _answers(sock)
+
+
+DOWN = "Kiboto's root service is not running, so this can't be done now. Restart the machine; if it stays, the diagnostics file says why."
+
+
+class RootServiceDown(PermissionError):
+    """Something needed root while the door was down, in a web process without root (Kiboto OS):
+    said in plain words, not as the tool's own permission error."""
+
+    def __init__(self) -> None:
+        super().__init__(DOWN)
+        self.text = {"msg_key": "srv.root_service_down", "params": {}}  # gitleaks:allow (a text key)
+
+
+def _here(here: Callable[..., Any], args: dict[str, Any]) -> Any:
+    """`here(**args)` in this process. Where this process has no root (Kiboto OS), a door that does
+    not answer cannot be stood in for: a permission error then says the root service is down."""
+    try:
+        return here(**args)
+    except PermissionError as e:
+        from backend import runtime
+
+        if runtime.without_root() and not isinstance(e, RootServiceDown):
+            raise RootServiceDown() from e
+        raise
+
+
 def via(op: str, here: Callable[..., Any], **args: Any) -> Any:
     """`op` in the door where it runs, else `here(**args)` in this process. A refusal or failure in
     the door comes back as the same kind of error; a door that does not answer means doing it
-    here (the web process keeps root until the door has every operation, ADR 0006)."""
+    here, which only works where this process has root (Companion); on Kiboto OS a permission
+    error then says the root service is down (D3)."""
     if not available():
-        return here(**args)
+        return _here(here, args)
     try:
         return call(op, **args)
     except DoorError as e:
         if not e.kind and str(e).startswith("no such operation"):  # a door of the version before
-            return here(**args)
+            return here(**args)  # it runs: a permission error here is not "the door is down"
         raise e.as_error() from None
     except OSError:
-        return here(**args)
+        return _here(here, args)

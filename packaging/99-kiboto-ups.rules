@@ -23,3 +23,7 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="2e51", GROUP="kiboto", MODE="0660"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="14b0", GROUP="kiboto", MODE="0660"
 # Unitek
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0f03", GROUP="kiboto", MODE="0660"
+# Liebert / Vertiv
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="10af", GROUP="kiboto", MODE="0660"
+# Dell makes keyboards too: only its UPS's product
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="047c", ATTRS{idProduct}=="ffff", GROUP="kiboto", MODE="0660"

@@ -114,6 +114,44 @@ export function openQemuErrorModal(vmName, errorMsg, vmId = null) {
  * Opens VM Configuration / Edit Modal (#modal-vm-edit)
  * Allows modifying RAM, vCPUs, description, attached ISO, boot order, and autostart
  */
+/** A disk that is there already: it has a file, or a name its file will be made from. */
+export function isExistingDisk(disk) {
+  return !!(disk && (disk.path || disk.name || disk.size_gb));
+}
+
+/** The name shown for a disk; one made without a name shows its file's name. */
+export function diskLabel(disk, idx) {
+  if (disk?.name) return disk.name;
+  const file =
+    String(disk?.path || '')
+      .split('/')
+      .pop() || '';
+  return file.replace(/\.(qcow2|raw|img)$/, '') || `data-disk-${idx}`;
+}
+
+/** The disks to save, and the ones whose size grew (sent to disk/resize after the save). A disk
+ * that is there already is sent as it is stored, with its file; a new one with its name. */
+export function disksFromRows(rows) {
+  const disks = [];
+  const grow = [];
+  for (const row of rows) {
+    const size = parseInt(row.querySelector('.disk-size')?.value, 10);
+    const bus = row.querySelector('.disk-bus')?.value || 'virtio';
+    if ('size' in row.dataset) {
+      const was = parseInt(row.dataset.size, 10) || 0;
+      const disk = { name: row.dataset.name || '', size_gb: was, bus };
+      if (row.dataset.path) disk.path = row.dataset.path;
+      if (row.dataset.format) disk.format = row.dataset.format;
+      disks.push(disk);
+      if (size > was) grow.push({ disk_index: disks.length, new_size_gb: size });
+      continue;
+    }
+    const name = row.querySelector('.disk-name')?.value?.trim();
+    if (name && size > 0) disks.push({ name, size_gb: size, bus });
+  }
+  return { disks, grow };
+}
+
 export function openVmEditModal(vmId, vmObj = null) {
   let modal = document.getElementById('modal-vm-edit');
   if (!modal) {
@@ -651,9 +689,17 @@ export function openVmEditModal(vmId, vmObj = null) {
       const row = document.createElement('div');
       row.className = 'secondary-disk-row';
       row.style.cssText = 'display: flex; gap: 6px; align-items: center;';
+      // a disk that is there already keeps its file: its name stays, and its size only grows
+      const existing = isExistingDisk(disk);
+      if (existing) {
+        row.dataset.path = disk.path || '';
+        row.dataset.name = disk.name || '';
+        row.dataset.size = String(disk.size_gb || 0);
+        if (disk.format) row.dataset.format = disk.format;
+      }
       row.innerHTML = `
-      <input type="text" class="disk-name vme-xs-strong-box-grow" placeholder="${t('ui.disk_name', 'Disk name')}" value="${escapeHtml(disk.name || `data-disk-${idx}`)}" />
-      <input type="number" class="disk-size vme-xs-strong-box-4" min="5" max="4000" placeholder="${t('ui.size_gb', 'Size (GB)')}" value="${disk.size_gb || 50}" />
+      <input type="text" class="disk-name vme-xs-strong-box-grow" placeholder="${t('ui.disk_name', 'Disk name')}" value="${escapeHtml(diskLabel(disk, idx))}"${existing ? ` readonly data-i18n-title="vmp.disk_name_kept" title="${escapeHtml(t('vmp.disk_name_kept', 'A disk keeps its name: its file is named after it.'))}"` : ''} />
+      <input type="number" class="disk-size vme-xs-strong-box-4" min="${existing ? disk.size_gb || 5 : 5}" max="4000" placeholder="${t('ui.size_gb', 'Size (GB)')}" value="${disk.size_gb || 50}" />
       <select class="disk-bus" style="width: 80px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
         <option value="virtio" ${disk.bus === 'virtio' ? 'selected' : ''}>virtio</option>
         ${['sata', 'nvme'].includes(disk.bus) ? `<option value="${disk.bus}" selected>${escapeHtml(t('vmp.bus_broken', '{bus} (does not start: choose virtio)', { bus: disk.bus }))}</option>` : ''}
@@ -703,7 +749,10 @@ export function openVmEditModal(vmId, vmObj = null) {
       if (data.vfio_available === false) {
         rows.push(
           pciNote(
-            t('vm.pci_vfio_missing', '/dev/vfio is not available; pass it to the container to use PCI passthrough.'),
+            t(
+              'vm.pci_vfio_missing',
+              "/dev/vfio is not available here, so PCI passthrough can't be used. In a container, pass /dev/vfio to it."
+            ),
             true
           )
         );
@@ -966,13 +1015,7 @@ export function openVmEditModal(vmId, vmObj = null) {
           if (p && t) hostShares.push(shareRecord(p, t, d, ro));
         });
 
-        const secondaryDisks = [];
-        modal.querySelectorAll('.secondary-disk-row').forEach((row) => {
-          const n = row.querySelector('.disk-name')?.value?.trim();
-          const s = parseInt(row.querySelector('.disk-size')?.value, 10);
-          const b = row.querySelector('.disk-bus')?.value || 'virtio';
-          if (n && s > 0) secondaryDisks.push({ name: n, size_gb: s, bus: b });
-        });
+        const { disks: secondaryDisks, grow } = disksFromRows(modal.querySelectorAll('.secondary-disk-row'));
 
         if (!newName) {
           showToast(t('toast.vm_name_is_required', 'VM Name is required'), 'error');
@@ -1002,6 +1045,8 @@ export function openVmEditModal(vmId, vmObj = null) {
           submitBtn.textContent = t('ui.saving', 'Saving…');
 
           await api.put(`/api/vms/${vmId}`, payload);
+          // a bigger size grows the disk's file (and tells a running machine), one disk at a time
+          for (const g of grow) await api.post(`/api/vms/${vmId}/disk/resize`, g);
 
           Object.assign(targetVm, payload);
           showToast(

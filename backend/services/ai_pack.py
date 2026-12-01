@@ -130,7 +130,28 @@ VENDOR_BACKENDS: dict[str, dict[str, Any]] = {
 }
 
 
-def detect_gpu_vendor(dev: str = "/dev") -> str:
+INTEL_PCI = "0x8086"
+
+
+def _render_vendors(sys_root: str = "/sys") -> set[str]:
+    """The PCI vendor ids of the graphics devices with a render node ("0x8086" Intel, "0x10de"
+    NVIDIA, "0x1002" AMD); empty where /sys does not say."""
+    base = os.path.join(sys_root, "class", "drm")
+    found: set[str] = set()
+    try:
+        names = [n for n in os.listdir(base) if n.startswith("renderD")]
+    except OSError:
+        return found
+    for name in names:
+        try:
+            with open(os.path.join(base, name, "device", "vendor"), encoding="utf-8") as f:
+                found.add(f.read().strip().lower())
+        except OSError:
+            continue
+    return found
+
+
+def detect_gpu_vendor(dev: str = "/dev", sys_root: str = "/sys") -> str:
     """Detect GPU accelerator vendor from host device nodes: nvidia, amd, intel, or cpu."""
     if os.path.exists(os.path.join(dev, "nvidia0")) or os.path.exists(os.path.join(dev, "nvidiactl")):
         return "nvidia"
@@ -142,6 +163,11 @@ def detect_gpu_vendor(dev: str = "/dev") -> str:
     if has_dri and os.path.exists(os.path.join(dev, "kfd")):
         return "amd"
     if has_dri:
+        vendors = _render_vendors(sys_root)
+        if vendors and INTEL_PCI not in vendors:
+            # an NVIDIA card on its open driver (nouveau) or another non-Intel card: OpenVINO cannot
+            # use it, so the CPU pack, not Intel's (C4)
+            return "cpu"
         return "intel"
     return "cpu"
 

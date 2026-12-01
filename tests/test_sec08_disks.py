@@ -24,6 +24,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(disk_safety, "_is_block", lambda p: p.startswith("/dev/zz"))
     monkeypatch.setattr(disk_safety, "_signature", lambda p: "")
     monkeypatch.setattr(disk_safety, "_zfs_members", lambda: {})
+    monkeypatch.setattr(disk_safety, "_same_filesystem_as_mounted", lambda mounts: {})
     return tmp_path
 
 
@@ -51,6 +52,36 @@ def test_existing_data_needs_explicit_erase(host, monkeypatch):
     assert "zfs_member" in _reasons(["/dev/zza"])["/dev/zza"]
     # erase never overrides "mounted" or "in RAID"
     assert _reasons(["/dev/zzb"], allow_erase=True)
+
+
+def test_a_second_drive_of_a_mounted_btrfs_pool_is_never_erased(host, monkeypatch):
+    """A btrfs pool on zzb1 and zza is in the mount table under zzb1 only, with no holders."""
+    import json
+    import subprocess
+
+    monkeypatch.undo()  # the real helper this time, on a pretend lsblk
+    monkeypatch.setattr(disk_safety, "HOST_SYS", str(host / "sys"))
+    monkeypatch.setattr(disk_safety, "HOST_PROC", str(host / "proc"))
+    monkeypatch.setattr(disk_safety, "_is_block", lambda p: p.startswith("/dev/zz"))
+    monkeypatch.setattr(disk_safety, "_signature", lambda p: "btrfs")
+    monkeypatch.setattr(disk_safety, "_zfs_members", lambda: {})
+    tree = {
+        "blockdevices": [
+            {"name": "zza", "uuid": "pool-1"},
+            {"name": "zzb", "uuid": None, "children": [{"name": "zzb1", "uuid": "pool-1"}]},
+            {"name": "zzd", "uuid": None, "children": [{"name": "zzd1", "uuid": "other"}]},
+        ]
+    }
+    monkeypatch.setattr(
+        disk_safety.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 0, json.dumps(tree), ""),
+    )
+    r = _reasons(["/dev/zza", "/dev/zzd"], allow_erase=True)
+    assert r == {"/dev/zza": "in use: part of the filesystem mounted at /mnt/data"}
+    # no lsblk: nothing is claimed, the other checks still stand
+    monkeypatch.setattr(disk_safety.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(OSError("no lsblk")))
+    assert disk_safety._same_filesystem_as_mounted({"zzb1": "/mnt/data"}) == {}
 
 
 def test_pool_api_requires_typed_name_password_and_safe_disks(client, auth_headers, host, monkeypatch):
@@ -141,3 +172,22 @@ def test_sys_block_follows_linux_sysfs_symlink_and_blocks_escape(host):
     assert disk_safety.check_disks(["/dev/zzloop"]) == []
     assert disk_safety._sys_block("zzesc") == ""
     assert disk_safety._sys_block("../etc") == ""
+
+
+def test_an_imported_btrfs_pool_records_all_its_drives_and_its_profile(tmp_path):
+    from backend.hardware.pal.generic_linux import imported_members
+
+    uuid = "0b3f1c9e-1111-4222-8333-444455556666"
+    fs = tmp_path / "fs" / "btrfs" / uuid
+    for dev in ("sdb", "sdc"):
+        (fs / "devices" / dev).mkdir(parents=True)
+    for devid in ("1", "2"):
+        (fs / "devinfo" / devid).mkdir(parents=True)
+        (fs / "devinfo" / devid / "missing").write_text("0\n")
+    (fs / "allocation" / "data" / "raid1").mkdir(parents=True)
+    members, profile = imported_members("btrfs", uuid, "/dev/sdb", str(tmp_path))
+    assert members == ["/dev/sdb", "/dev/sdc"] and profile == "raid1"
+    # not mounted here or not btrfs: the mount source, as before
+    assert imported_members("btrfs", "not-a-uuid", "/dev/sdx", str(tmp_path)) == (["/dev/sdx"], "")
+    assert imported_members("ext4", uuid, "/dev/sdd1") == (["/dev/sdd1"], "")
+    assert imported_members("ext4", uuid, "") == ([], "")

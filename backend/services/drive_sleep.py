@@ -21,13 +21,17 @@ def state() -> dict[str, Any]:
     data = read_json(STATE_FILE, {})
     data = data if isinstance(data, dict) else {}
     minutes = data.get("minutes", 0)
-    return {"minutes": minutes if minutes in drive_sleep.CHOICES else 0, "last": data.get("last") or []}
+    return {
+        "minutes": minutes if minutes in drive_sleep.CHOICES else 0,
+        "last": data.get("last") or [],
+        "seen": data.get("seen") or [],
+    }
 
 
 def public_state() -> dict[str, Any]:
     st = state()
     here = runtime.managed_host()
-    return {**st, "choices": list(drive_sleep.CHOICES), "applies": here}
+    return {"minutes": st["minutes"], "last": st["last"], "choices": list(drive_sleep.CHOICES), "applies": here}
 
 
 @json_locked(lambda *a, **k: STATE_FILE)
@@ -39,7 +43,7 @@ def save(minutes: int) -> dict[str, Any]:
     if minutes not in drive_sleep.CHOICES:
         raise SaidError("Choose one of the times in the list.", "drive_sleep_choice")
     last = drive_sleep.apply(minutes)
-    atomic_write_json(STATE_FILE, {"minutes": minutes, "last": last})
+    atomic_write_json(STATE_FILE, {"minutes": minutes, "last": last, "seen": state()["seen"]})
     return public_state()
 
 
@@ -51,5 +55,31 @@ def at_start() -> list[dict[str, Any]]:
     if not runtime.managed_host() or not st["minutes"]:
         return []
     last = drive_sleep.apply(st["minutes"])
-    atomic_write_json(STATE_FILE, {"minutes": st["minutes"], "last": last})
+    atomic_write_json(STATE_FILE, {"minutes": st["minutes"], "last": last, "seen": st["seen"]})
     return last
+
+
+def cover_new(drives: dict[str, str] | None = None) -> list[dict[str, Any]]:
+    """A drive that was not there when the timers were set (a replacement, a drive added to a pool,
+    one plugged in) gets the timer too (B15): the timers were set only when the setting changed
+    and at start. Drives are told apart by serial number, so a replacement that takes the old one's
+    name counts as new. Then every awake drive's timer is set again (as at start); that happens only
+    when such a drive turns up."""
+    st = state()
+    if not runtime.managed_host() or not st["minutes"]:
+        return []
+    have = drive_sleep.spinning_drive_ids() if drives is None else drives
+    seen = set(st.get("seen") or [str(r.get("drive") or "") for r in st["last"]])
+    if not set(have.values()) - seen:
+        return []
+    last = at_start()
+    _remember_seen(set(have.values()) | seen)
+    return last
+
+
+@json_locked(lambda *a, **k: STATE_FILE)
+def _remember_seen(ids: set[str]) -> None:
+    data = read_json(STATE_FILE, {})
+    data = data if isinstance(data, dict) else {}
+    data["seen"] = sorted(ids)
+    atomic_write_json(STATE_FILE, data)

@@ -416,6 +416,18 @@ def test_going_back_says_when_the_data_could_not_be_put_back_or_it_did_not_hold(
     assert nu.back(snap, machine["data"], 8082, machine["prefix"], machine["run"]) == "not_reverted"
 
 
+def test_a_version_gone_back_to_that_does_not_start_hands_back_to_the_one_before(machine, tmp_path, monkeypatch):
+    """A3: the machine was left on the older version that did not run, with no way back from the page."""
+    nu.point_at(machine["b"], machine["prefix"])
+    snap = _snapshot(tmp_path, "a")
+    monkeypatch.setattr(nu, "healthy", lambda port, **k: (False, "the new version did not answer"))
+    assert nu.back(snap, machine["data"], 8082, machine["prefix"], machine["run"]) == "not_reverted"
+    assert os.path.basename(os.path.realpath(os.path.join(machine["prefix"], "current"))) == "b"
+    assert machine["steps"][-2:] == ["systemctl reset-failed", "systemctl start:b"]
+    assert machine["steps"].count("restore") == 2  # the earlier data in, then today's data back
+    assert "runs again" in machine["results"][-1][1]
+
+
 def test_going_back_is_handed_to_a_helper(machine, tmp_path, monkeypatch):
     from backend.services import data_snapshot
 

@@ -1,2 +1,9 @@
 /* Drive Health window stylesheet: loaded on demand with drive-health.js (first-load budget). */
 @import './62-drive-health.css';
+
+/* Changing the automatic self-tests (B13) */
+.dhs-edit { margin-top: 6px; }
+.dhs-edit > summary { cursor: pointer; color: var(--kb-text-accent); }
+.dhs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.dhs-row > span { min-width: 7rem; font-weight: 600; }
+.dhs-note { margin: 8px 0; color: var(--muted); font-size: var(--kb-fs-xs); }

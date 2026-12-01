@@ -12,9 +12,11 @@ removes the code and the note on the console, and loads ZFS so the pools come ba
 
 import glob
 import os
+import re
 from collections.abc import Callable
 
 CODE = "/etc/kiboto/secure-boot-code"
+HASH = "/etc/kiboto/secure-boot.hash"
 ISSUE = "/etc/issue.d/kiboto-secure-boot.issue"
 KEY = "/var/lib/dkms/mok.pub"
 EFIVARS = "/sys/firmware/efi/efivars"
@@ -39,10 +41,12 @@ def waiting() -> bool:
 
 
 def status() -> str:
-    """'waiting' (one step left at the screen), 'on', or 'off'."""
-    if waiting():
+    """'waiting' (one step left at the screen), 'on', or 'off'. A code left from a time Secure Boot
+    was on does not make it "waiting" once it was turned off (A12)."""
+    sb = on()
+    if waiting() and sb:
         return "waiting"
-    return "on" if on() else "off"
+    return "on" if sb else "off"
 
 
 def settle(run: Run) -> bool:
@@ -53,6 +57,12 @@ def settle(run: Run) -> bool:
         return False
     code, said = run(["mokutil", "--test-key", KEY])
     if "already enrolled" not in said:
+        if on():
+            queue_again(run)  # a screen that was missed: shown again at the next start
+        else:
+            # Secure Boot turned off instead: ZFS loads without the key, and the code stays, for the
+            # day Secure Boot is turned on again (status() says "off" meanwhile)
+            run(["modprobe", "zfs"])
         return False
     for path in (CODE, ISSUE):
         if os.path.lexists(path):
@@ -60,3 +70,34 @@ def settle(run: Run) -> bool:
     run(["modprobe", "zfs"])
     print("Secure Boot: the firmware knows this machine's key; ZFS loads", flush=True)
     return True
+
+
+def queue_again(run: Run) -> bool:
+    """The firmware's key manager forgets a request nobody answered at the screen (missed, skipped or
+    timed out), and the page said "waiting" for good (A12). Asked again with the same code, so the
+    note on the console stays right. True when it was queued again."""
+    _code, pending = run(["mokutil", "--list-new"])
+    if "fingerprint" in pending.lower() or "[key 1]" in pending.lower():
+        return False  # still queued: the screen comes at the next start
+    try:
+        with open(CODE, encoding="utf-8") as f:
+            code = f.read().strip()
+    except OSError:
+        return False
+    if not re.fullmatch(r"\d{8}", code):
+        return False
+    rc, said = run(["mokutil", f"--generate-hash={code}"])
+    # the boot unit's runner gives stdout and stderr together: only the hash line ($6$...) is kept
+    hashed = next((line.strip() for line in said.splitlines() if line.strip().startswith("$")), "")
+    if rc != 0 or not hashed:
+        return False
+    fd = os.open(HASH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(hashed.strip() + "\n")
+    try:
+        rc, _said = run(["mokutil", "--import", KEY, "--hash-file", HASH])
+    finally:
+        os.remove(HASH)
+    if rc == 0:
+        print("Secure Boot: the key is asked for again; the blue screen comes at the next start", flush=True)
+    return rc == 0

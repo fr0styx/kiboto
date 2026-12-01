@@ -250,10 +250,22 @@ describe('connect dialog and KVM checks (NUX-20)', () => {
     expect(modal.textContent).toContain('Virtualization checks (KVM)');
     expect(modal.textContent).toContain('Fast: hardware virtualization is on');
     expect(modal.textContent).toContain('Hardware acceleration (KVM) is fully on.');
-    expect(modal.textContent).toContain('4. The container may use /dev/kvm');
+    expect(modal.textContent).toContain('4. Kiboto may use /dev/kvm');
     expect(modal.textContent).not.toContain('How to fix it');
     expect(modal.querySelector('#kvm-diag-close').getAttribute('aria-label')).toBe('Close');
     expect(modal.innerHTML).toContain('var(--kb-text-ok)');
+  });
+
+  it('on Kiboto OS says a restart lets Kiboto use /dev/kvm, with no container advice (D7)', () => {
+    openKvmDiagnosticsModal({
+      state: 'restricted',
+      substate: 'native_restricted',
+      hardware_virt: true,
+      device_present: true,
+    });
+    const modal = document.getElementById('modal-kvm-diagnose');
+    expect(modal.textContent).toContain('Not yet: restart the machine');
+    expect(modal.textContent).not.toContain('How to fix it (Docker or Unraid container settings)');
   });
 
   it('explains how to fix a container without /dev/kvm', () => {

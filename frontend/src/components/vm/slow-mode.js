@@ -25,3 +25,15 @@ export function slowStartText(res, name, fix = '') {
   });
   return fix ? `${head} ${fix}` : head;
 }
+
+/** The note under a machine set to the home network that is on the private one instead: the bridge
+ * did not come up when it started, so nothing on the home network reaches it (C8). */
+export function netNoteHtml(vm) {
+  if (!vm || !vm.network_fell_back || !(vm.state === 'running' || vm.state === 'paused')) return '';
+  return `<div class="vm-slow-note" role="note">${escapeHtml(
+    t(
+      'vms.net_fell_back',
+      'On the private network: the home network bridge did not come up, so nothing at home reaches it.'
+    )
+  )}</div>`;
+}

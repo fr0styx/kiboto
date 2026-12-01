@@ -746,21 +746,40 @@ def back(snapshot: str, data_dir: str, port: int, prefix: str = PREFIX, run: Any
         _record(data_dir, "not_reverted", "the version to go back to is no longer here")
         return "not_reverted"
     run(["systemctl", "stop", SERVICE], timeout=180)
+    now_data = ""
     try:
-        _in_the_owners_name(data_dir, ["take", data_dir, "before-revert", json.dumps({"kind": "revert"})])
+        now_data = _in_the_owners_name(data_dir, ["take", data_dir, "before-revert", json.dumps({"kind": "revert"})])
         _in_the_owners_name(data_dir, ["restore", snapshot, data_dir])
     except (OSError, ValueError) as e:
         _hand_back(data_dir)
         run(["systemctl", "start", SERVICE], timeout=120)
         _record(data_dir, "not_reverted", f"the earlier data could not be put back: {e}")
         return "not_reverted"
-    point_at(rel, prefix)
+    came_from = point_at(rel, prefix)
     _door_follows(rel, run)
     run(["systemctl", "reset-failed", SERVICE], timeout=30)
     _hand_back(data_dir)
     ok, why = _start_and_check(port, run)
-    _record(data_dir, "reverted" if ok else "not_reverted", why)
-    return "reverted" if ok else "not_reverted"
+    if ok:
+        _record(data_dir, "reverted", why)
+        return "reverted"
+    # the older version does not start: back to the one it came from, with its data (A3), as an
+    # update that does not hold goes back; else the machine was left on a version that does not run
+    logger.error("[Update] The version gone back to did not start (%s): returning", why)
+    run(["systemctl", "stop", SERVICE], timeout=180)
+    if now_data:
+        try:
+            _in_the_owners_name(data_dir, ["restore", now_data, data_dir])
+        except (OSError, ValueError) as e:
+            why = f"{why}; the data of before could not be put back: {e}"
+    if came_from:
+        point_at(came_from, prefix)
+        _door_follows(came_from, run)
+    run(["systemctl", "reset-failed", SERVICE], timeout=30)
+    _hand_back(data_dir)
+    run(["systemctl", "start", SERVICE], timeout=120)
+    _record(data_dir, "not_reverted", f"{why}; the version before going back runs again")
+    return "not_reverted"
 
 
 def _door(op: str, here: Any, **args: Any) -> Any:

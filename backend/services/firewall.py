@@ -39,6 +39,19 @@ CHECK_EVERY_SECS = 900
 _loaded = {"text": ""}  # the rules this process last loaded: a change of the home network loads them again
 
 
+def sftp_port() -> int:
+    """SFTP's own port, as set under SFTP (2222 unless changed); only a port it can use counts."""
+    from backend.config import DATA_DIR
+    from backend.fsutil import read_json
+
+    cfg = read_json(os.path.join(DATA_DIR, "sftp", "config.json"), {}) or {}
+    try:
+        port = int(cfg.get("port", 2222)) if isinstance(cfg, dict) else 2222
+    except (TypeError, ValueError):
+        return 2222
+    return port if 1024 <= port <= 65535 else 2222
+
+
 def services() -> dict[str, tuple[tuple[int, ...], tuple[int, ...]]]:
     """id -> (tcp ports, udp ports) of what can be opened to the outside. "web" is this page, on its
     plain port and on its HTTPS port."""
@@ -55,7 +68,7 @@ def services() -> dict[str, tuple[tuple[int, ...], tuple[int, ...]]]:
         "nfs": ((111, 2049), (111, 2049)),
         "iscsi": ((3260,), ()),
         "webdav": ((webdav,), ()),
-        "sftp": ((2222,), ()),
+        "sftp": ((sftp_port(),), ()),  # the port it really uses (A8)
         "tailscale": ((), (41641,)),
     }
 

@@ -612,11 +612,25 @@ Match Group sftpusers
         cfg = self.get_config()
         if not cfg.get("enabled") or self._check_port(int(cfg.get("port", 2222))):
             return False
+        if _writes_frozen():  # stays stopped until the guard's freeze is lifted
+            return False
         self.start()
         return True
 
     def _stop(self) -> SFTPStatus:
         self.save_config({"enabled": False})
+        return self._halt()
+
+    def pause(self) -> bool:
+        """Stops serving while the setting stays on (the ransomware guard froze writes: SFTP has no
+        read-only mode, so it stops until the freeze is lifted, then resume() starts it)."""
+        with self._switch:
+            if not self.get_config().get("enabled"):
+                return False
+            self._halt()
+            return True
+
+    def _halt(self) -> SFTPStatus:
         logger.info("[SFTP] Stopping SFTP service...")
         from backend import runtime
 
@@ -679,6 +693,14 @@ Match Group sftpusers
     def restart(self) -> SFTPStatus:
         self.stop()
         return self.start()
+
+
+def _writes_frozen() -> bool:
+    """The guard's saved state, read here so this module needs nothing from the guard."""
+    from backend.fsutil import read_json
+
+    state = read_json(os.path.join(DATA_DIR, "ransomware_guard.json"), {}) or {}
+    return bool(isinstance(state, dict) and state.get("frozen"))
 
 
 _SFTP_ENGINE: SFTPEngine | None = None

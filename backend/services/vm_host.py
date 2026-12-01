@@ -240,7 +240,15 @@ def get_kvm_status() -> dict[str, Any]:
         remediation = None
     elif hardware_virt:
         state = "restricted"
-        if cgroup_restricted or (found_node and not kvm_rw):
+        if found_node and not kvm_rw and _native():
+            # Kiboto OS: no container; Kiboto's own user is in the kvm group from its start (D7)
+            substate = "native_restricted"
+            badge = "KVM: Kiboto may not use /dev/kvm yet"
+            remediation = (
+                "Kiboto's own user may not open /dev/kvm. Restart the machine: Kiboto's user joins "
+                "the kvm group when Kiboto starts."
+            )
+        elif cgroup_restricted or (found_node and not kvm_rw):
             substate = "container_restricted"
             badge = "KVM: Host Ready (Docker cgroup restricted)"
             remediation = (
@@ -634,8 +642,17 @@ def _pci_passthrough_problem(target_vm: dict[str, Any]) -> str | None:
             current = f"the '{driver}' driver" if driver else "no driver"
             return f"PCI device {dev['slot']} is on {current}. Bind it to vfio-pci on the host before starting this VM."
     if not _ensure_vfio_dev():
+        if _native():
+            return "/dev/vfio is not available on this machine: PCI passthrough is not set up on Kiboto OS yet."
         return "/dev/vfio is not available in the container. Pass it through (e.g. --device /dev/vfio) to use PCI passthrough."
     return None
+
+
+def _native() -> bool:
+    """Kiboto runs on the machine itself (Kiboto OS or by hand), not in a container."""
+    from backend import runtime
+
+    return runtime.native()
 
 
 def _swtpm_binary() -> str | None:

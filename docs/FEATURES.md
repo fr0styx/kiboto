@@ -42,6 +42,7 @@ What the words mean:
 | Active SMB sessions, open files, and client disconnect<br><sub>Shows connected SMB clients, protocol & encryption status, open shares, and open file locks via smbstatus --json, with verified per-session disconnect through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | Partly | Yes |
 | NFS shares | Your NAS system does this | No | Yes |
 | Active NFS clients and applied kernel exports<br><sub>Shows active NFSv4/v3 clients (/proc/fs/nfsd/clients, rmtab) with open state counts alongside live kernel exports (exportfs -v) through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | No | Yes |
+| A size limit for each shared folder, set when it is made or changed later<br><sub>Held by the filesystem itself on btrfs, ZFS, XFS and ext4 with project quotas; elsewhere kept for Kiboto's own uploads, and the page says which.</sub> | Your NAS system does this | Yes | Yes |
 | A private folder for each person<br><sub>On Kiboto OS each person's folder belongs to their own account: shut to everyone else, open to them in the page and over the network, and its storage limit holds over the network too (ZFS and btrfs). At 90% of the limit the person and the administrators are told, at most once a day and never by waking a sleeping disk.</sub> | Yes | Yes | Yes |
 | USB drives: open and eject | Your NAS system does this | No | Yes |
 | Drive sleep | Your NAS system does this | No | Yes |
@@ -70,7 +71,7 @@ What the words mean:
 | Backups and restore | Yes | Yes | Yes |
 | SFTP | Yes | Yes | Yes |
 | Kib: answers from your own files, on your own hardware | Yes | Yes | Yes |
-| Local AI Pack: Intel OpenVINO, NVIDIA CUDA, AMD ROCm & vision/OCR<br><sub>Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback.</sub> | Yes | Yes | Yes |
+| Local AI Pack: Intel OpenVINO, NVIDIA CUDA, AMD ROCm & vision/OCR<br><sub>Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback. Kiboto OS does not install NVIDIA's own driver yet, so an NVIDIA card is used only where that driver was installed by hand.</sub> | Yes | Yes | Partly |
 | People, roles and sign-in with a second step | Yes | Yes | Yes |
 | Groups of people, given a level on a shared folder at once<br><sub>Groups such as family or office are made on People. A group gets a level on a shared folder, and a person's own level there wins. The network shares follow the same levels.</sub> | Yes | Yes | Yes |
 | A locked-out administrator gets back in from the console<br><sub>A one-time password from the machine itself, never from the network: `sudo kiboto reset-admin` on Kiboto OS, `docker exec -it kiboto python -m backend.reset_admin` beside a NAS system or on plain Linux. Two-factor sign-in can be turned off with it (a lost phone); the security log records each reset.</sub> | Yes | Yes | Yes |

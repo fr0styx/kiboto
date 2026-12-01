@@ -10,9 +10,29 @@ Virtual machines: take or delete a snapshot while the machine runs (memory and d
 
 On phones, wide tables show each row as a card with its headings instead of scrolling sideways.
 
+Change a shared folder's size limit and the drive self-test schedule from their pages.
+
+Alerts when Kiboto's root service stops, when a virtual machine stops by itself and when a snapshot schedule fails.
+
+Dynamic DNS also points at this machine's IPv6 address; Kib knows whether it runs on Kiboto OS.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.
+
+Creating a pool never offers a drive of a mounted btrfs pool as empty.
+
+The ransomware guard's emergency snapshots are taken of every shared folder, and SFTP stops while writes are frozen.
+
+WebDAV and SFTP refuse a sign-in whose own folder can't be made instead of opening all of the storage.
+
+Scheduled snapshots wait while the drives sleep instead of waking them every hour.
+
+Editing a virtual machine keeps its extra disks; a renamed disk no longer comes back empty.
+
+Kiboto OS: the firewall is loaded as soon as the root service runs, not only once Kiboto has started.
+
+Going back to the version before hands back to the running one if the older version does not start.
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people

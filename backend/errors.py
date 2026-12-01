@@ -152,10 +152,18 @@ async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONR
     return error_response(500, GENERIC_500, reference=ref)
 
 
+async def root_service_down_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Kiboto OS with its root service down (door.RootServiceDown): a plain sentence, 503."""
+    return error_response(503, str(exc), error="root_service_down", shown=True, text=getattr(exc, "text", None))
+
+
 def register_error_handlers(app) -> None:
     app.add_exception_handler(StarletteHTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)
+    from backend.door import RootServiceDown
+
+    app.add_exception_handler(RootServiceDown, root_service_down_handler)
     from backend.confirmations import ConfirmationRequired, confirmation_required_handler
 
     app.add_exception_handler(ConfirmationRequired, confirmation_required_handler)

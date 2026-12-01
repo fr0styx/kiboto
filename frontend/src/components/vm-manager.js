@@ -22,7 +22,7 @@ import { openQemuErrorModal, openVmEditModal } from './vm/edit-modal.js';
 import { openIsoManagerModal } from './vm/iso-manager.js';
 import { openVmSnapshotsModal } from './vm/snapshots.js';
 import { askPower, isShuttingDown, needsWatching, powerToast, shuttingDownActionsHtml } from './vm/power.js';
-import { slowNoteHtml, slowStartText } from './vm/slow-mode.js';
+import { slowNoteHtml, slowStartText, netNoteHtml } from './vm/slow-mode.js';
 import '../styles/vm-lazy.css'; // the VM windows' own sheet loads with this code (PERF-9)
 export { kvmChecks, openKvmDiagnosticsModal, openVmConnectModal, vmStateLabel } from './vm/connect-modal.js';
 import { formatFixed } from '../format.js';
@@ -492,7 +492,7 @@ function renderVmGrid(vms) {
 }
 
 function buildVmCardHtml(vm, vms) {
-  const stateKey = `${vm.state}|${vm.qemu_pid}|${vm.cpu_usage_pct}|${vm.ram_usage_pct}|${vm.ip_address}|${vm.vcpus}|${vm.ram_gb}|${vm.disk_size_gb}|${vm.name}`;
+  const stateKey = `${vm.state}|${vm.qemu_pid}|${vm.cpu_usage_pct}|${vm.ram_usage_pct}|${vm.ip_address}|${vm.vcpus}|${vm.ram_gb}|${vm.disk_size_gb}|${vm.name}|${vm.network_fell_back}`;
   const isRunning = vm.state === 'running';
   const isPaused = vm.state === 'paused';
   const isShutting = isShuttingDown(vm);
@@ -524,6 +524,7 @@ function buildVmCardHtml(vm, vms) {
                 <div class="vmm-fs13-bold-strong">${escapeHtml(vm.name)}</div>
                 <div class="vmm-xs-muted">${escapeHtml(vm.description || t('vmm.appliance', 'Virtual machine'))}</div>
                 ${slowNoteHtml(vm, vmState.telemetry?.kvm?.remediation || '')}
+                ${netNoteHtml(vm)}
               </div>
             </div>
             <div class="vmm-row-6">

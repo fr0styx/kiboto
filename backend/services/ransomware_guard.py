@@ -592,15 +592,22 @@ def _apply_share_freeze(frozen: bool) -> None:
             dav.restart()  # restarts read-only while frozen, writable again after
     except Exception:
         logger.debug("ransomware_guard: WebDAV not running", exc_info=True)
-    if frozen:
-        try:
-            from backend import legacy_names
-            from backend.services.container_mutator import _docker_request
+    _freeze_sftp(frozen)
 
-            for name in ("kiboto-sftp", legacy_names.OLD_SFTP):  # one made before the rebrand, too
-                _docker_request("POST", f"/containers/{name}/stop?t=2")
-        except Exception:
-            logger.debug("ransomware_guard: no SFTP service to stop", exc_info=True)
+
+def _freeze_sftp(frozen: bool) -> None:
+    """SFTP has no read-only mode: it stops while writes are frozen, whether it is a helper container
+    or (on Kiboto OS) a service of the machine, and comes back after if it was on. Its setting stays."""
+    try:
+        from backend.services.sftp_engine import get_sftp_engine
+
+        eng = get_sftp_engine()
+        if frozen:
+            eng.pause()
+        else:
+            eng.resume()
+    except Exception:
+        logger.warning("[RansomwareGuard] SFTP could not be %s", "stopped" if frozen else "started", exc_info=True)
 
 
 def writes_frozen() -> bool:
@@ -612,8 +619,24 @@ def writes_frozen() -> bool:
         return False
 
 
+def _snapshot_made(res: dict[str, Any]) -> bool:
+    return res.get("status") in ("created", "ok") or res.get("success") is True
+
+
+def _take_locked(pal: Any, pool_id: str, share: str, name: str) -> dict[str, Any]:
+    try:  # locked for a week, so whoever triggered the guard can't delete them (Batch 6)
+        return pal.create_snapshot(pool_id, share, name, readonly=True, worm_mode="governance", retention_days=7)
+    except TypeError:  # an adapter without retention locks
+        return pal.create_snapshot(pool_id, share, name, readonly=True)
+
+
 def _snapshot_pools() -> list[dict[str, Any]]:
-    out = []
+    """A snapshot of every shared folder on a pool that keeps snapshots. Each share is a dataset or
+    subvolume of its own, so a snapshot of the pool's top would hold none of them (and the empty
+    folder name it was given was refused, every time); named like the share's own snapshots, so
+    each shows in that share's list to restore from. Where the platform cannot say which pool a share
+    is on, the pools are snapshotted as before."""
+    out: list[dict[str, Any]] = []
     try:
         from backend.hardware.pal_storage import get_storage_platform
 
@@ -623,24 +646,37 @@ def _snapshot_pools() -> list[dict[str, Any]]:
         if pal.get_capabilities().is_observer_mode and not truenas_api.configured():
             return out
         stamp = time.strftime("%Y%m%d-%H%M%S")
-        for pool in pal.list_pools():
-            if pool.fs_type not in ("btrfs", "zfs"):
-                continue
-            name = f"ransomware-guard-{stamp}"
-            try:
-                # locked for a week, so whoever triggered the guard can't delete them (Batch 6)
-                try:
-                    res = pal.create_snapshot(
-                        pool.id, "", name, readonly=True, worm_mode="governance", retention_days=7
-                    )
-                except TypeError:  # an adapter without retention locks
-                    res = pal.create_snapshot(pool.id, "", name, readonly=True)
-                out.append({"pool": pool.id, "name": name, "ok": bool(res.get("success", True))})
-            except Exception as e:
-                out.append({"pool": pool.id, "name": name, "ok": False, "error": str(e)[:200]})
+        kept = {p.id: p.fs_type for p in pal.list_pools() if p.fs_type in ("btrfs", "zfs")}
+        if not kept:
+            return out
+        where = getattr(pal, "snapshot_pool_of", None)
+        shares = [s.name for s in pal.list_shares()] if callable(where) else []
+        first = next(iter(kept))
+        for share in shares:
+            pool_id = (
+                str((where(share) if callable(where) else "") or "") or first
+            )  # "" is the main storage folder: the first pool
+            if pool_id not in kept:
+                continue  # on a pool that keeps no snapshots (ext4)
+            out.append(_one(pal, pool_id, share, f"{share}@ransomware-guard-{stamp}"))
+        if not shares:
+            for pool_id in kept:
+                out.append(_one(pal, pool_id, "", f"ransomware-guard-{stamp}"))
     except Exception:
         logger.warning("[RansomwareGuard] Snapshot step failed", exc_info=True)
     return out
+
+
+def _one(pal: Any, pool_id: str, share: str, name: str) -> dict[str, Any]:
+    row: dict[str, Any] = {"pool": pool_id, "share": share, "name": name}
+    try:
+        res = _take_locked(pal, pool_id, share, name) or {}
+        row["ok"] = _snapshot_made(res)
+        if not row["ok"]:
+            row["error"] = str(res.get("output") or res.get("error") or res.get("message") or "not made")[:200]
+    except Exception as e:
+        row.update(ok=False, error=str(e)[:200])
+    return row
 
 
 _GUARD: RansomwareGuard | None = None

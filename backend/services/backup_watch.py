@@ -3,7 +3,7 @@
 
 A backup that silently stopped is the worst kind: everything looks fine until the
 day it's needed. Once an hour this looks at every scheduled backup (Hyper-Backup
-jobs and offsite restic repositories) and sends one alert a day for each that has
+jobs, offsite restic repositories, snapshot schedules that failed, replication) and sends one alert a day for each that has
 no successful run within twice its interval, or whose last run failed.
 """
 
@@ -62,6 +62,17 @@ def overdue_backups(now: float | None = None) -> list[dict[str, Any]]:
                 )
     except Exception:
         logger.debug("backup_watch: offsite repositories unreadable", exc_info=True)
+    try:
+        from backend.services.snapshot_service import list_schedules
+
+        # a schedule whose last snapshot failed (B12). One that is late is not: it waits while its
+        # drives sleep (B6), and the Protection page shows it as late.
+        for s in list_schedules():
+            if str(s.get("last_result") or "").startswith("failed"):
+                name = f"Snapshots of {s['share']}"
+                out.append({"id": s["share"], "name": name, "kind": "snapshot", "why": "its last run failed"})
+    except (OSError, ValueError, KeyError, TypeError):
+        logger.debug("backup_watch: snapshot schedules unreadable", exc_info=True)
     try:
         from backend.services.replication_engine import overdue
 

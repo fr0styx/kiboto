@@ -296,12 +296,13 @@ def _ensure_service(cfg: dict[str, Any]) -> dict[str, Any]:
 
     port = _own_port()
     running = _unit_running()
+    if not cfg["held"]:  # the machine has the name whether or not it answers to it on the network (A16)
+        host_basics.set_host_name(cfg["name"])
     if not cfg["enabled"] or cfg["held"]:
         if running:
             _unit("stop", UNIT)
             logger.info("[NasName] %s; %s stopped", "Held back" if cfg["held"] else "Turned off", UNIT)
         return status(cfg, running=False, port=port)
-    host_basics.set_host_name(cfg["name"])
     cmd = service_command(cfg)
     described = cmd[cmd.index("--description") + 1]
     if running and _unit("show", UNIT, "-p", "Description", "--value")[1] == described:

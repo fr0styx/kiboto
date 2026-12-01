@@ -111,9 +111,15 @@ def _ext4(path: str, mountpoint: str, options: str, limit: int, run: Callable) -
 
 
 def apply(
-    path: str, limit_bytes: int, run: Callable = run_bounded, mounts: list[dict[str, str]] | None = None
+    path: str,
+    limit_bytes: int,
+    run: Callable = run_bounded,
+    mounts: list[dict[str, str]] | None = None,
+    person_quota: bool = True,
 ) -> dict[str, Any]:
-    """Sets (or with 0 clears) the filesystem's own limit on a folder. Never raises."""
+    """Sets (or with 0 clears) the filesystem's own limit on a folder. Never raises. `person_quota`
+    False: a folder inside a larger ZFS dataset is not limited through its owner's quota (that is
+    for a person's own folder; for a shared folder it would limit the person everywhere, B14)."""
     if not os.path.isdir(path):
         return _result(False, None, "The folder doesn't exist.")
     m = mount_for(path, mounts)
@@ -123,6 +129,10 @@ def apply(
         return _btrfs(path, limit, run)
     if fs == "zfs" and m:
         own = os.path.realpath(path).rstrip("/") == (m["mountpoint"].rstrip("/") or "/")
+        if not own and not person_quota:
+            return _result(
+                False, None, f"This folder is inside the ZFS dataset {m['device']}; ZFS limits whole datasets."
+            )
         return _zfs(path, m["device"], own, limit, run)
     if fs == "xfs" and m:
         return _xfs(path, m["mountpoint"], m["options"], limit, run)

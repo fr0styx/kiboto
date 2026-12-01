@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-932 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+934 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -944,6 +944,8 @@ request and response schemas.
 | `DELETE` | `/api/v1/storage/shares/{name}` | `shares:manage` | Deletes a network share configuration |
 | `GET` | `/api/v1/storage/shares/{name}/compression` | any of `storage:read`, `shares:manage` | What compression a share's data uses now, the ratio where the filesystem reports one, and what can be chosen (FEAT-15) |
 | `PUT` | `/api/v1/storage/shares/{name}/compression` | any of `shares:manage`, `storage:admin` | Change a share's compression; it applies to data written from now on (FEAT-15) |
+| `GET` | `/api/v1/storage/shares/{name}/limit` | any of `storage:read`, `shares:manage` | A shared folder's size limit as chosen (B14) |
+| `PUT` | `/api/v1/storage/shares/{name}/limit` | any of `shares:manage`, `storage:admin` | Changes a shared folder's size limit (B14): set in its filesystem where it can hold one, else kept for Kiboto's own uploads; the answer s… |
 | `PUT` | `/api/v1/storage/shares/{name}/time-machine` | `shares:manage` | Shares R3: changes a folder's Mac-backup size limit, or stops Mac backups to it, keeping every other setting of the share (the share rout… |
 | `GET` | `/api/v1/storage/smart/failure-predictions` | any of `storage:read`, `system:view` | Scrutiny-style failure probability analytics and historical attribute velocity for all discovered storage drives |
 | `GET` | `/api/v1/storage/smart/schedule` | any of `storage:read`, `system:view` | Returns current SMART test schedule, intervals, and last execution timestamps |

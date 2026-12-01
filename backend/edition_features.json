@@ -4,7 +4,7 @@
   "ai_pack_multivendor": {
    "beside": "yes",
    "linux": "yes",
-   "os": "yes"
+   "os": "partly"
   },
   "app_disk_alerts": {
    "beside": "yes",

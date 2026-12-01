@@ -34,6 +34,7 @@ describe('Copies of the system kept before updates (boot environments dialog)', 
     expect(dlg.textContent).toContain('System disk: Btrfs');
     expect(dlg.textContent).toContain('Mirrored');
     expect(dlg.textContent).toContain('Encrypted system disk');
+    expect(dlg.textContent).not.toContain('Offline bundle'); // nothing reads that folder (A13)
     expect(dlg.textContent).toContain('Kiboto: start from before an update');
     expect(dlg.textContent).toContain('Before Kiboto 2.1.1 (93e69b8)');
     expect(dlg.textContent).toContain('Before package updates');

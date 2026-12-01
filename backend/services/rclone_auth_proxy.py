@@ -210,6 +210,8 @@ def main():
     with contextlib.suppress(OSError):
         os.makedirs(root, exist_ok=True)
     if not os.path.exists(root):
+        if root != pool_path:  # a person's own folder that could not be made: refused, never all of
+            sys.exit(1)  # the storage (only an administrator's root is that); not a failed sign-in
         root = pool_path
     chroot_base = os.path.join(tempfile.gettempdir(), "kiboto-sftp-chroot")
     if not root.startswith(chroot_base + os.sep) and safe_serve_root(root, pool_path) is None:

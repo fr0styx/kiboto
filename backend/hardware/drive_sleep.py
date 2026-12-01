@@ -22,7 +22,7 @@ from backend.proc import TIMED_OUT, run_bounded
 
 CHOICES = (0, 10, 15, 20, 30, 60, 120, 180)  # minutes; 0 is off
 SYSTEM_MOUNTS = ("/", "/boot", "/boot/efi", "/usr", "/var", "[SWAP]")
-LSBLK = ["lsblk", "-J", "-o", "NAME,TYPE,ROTA,TRAN,MOUNTPOINTS"]
+LSBLK = ["lsblk", "-J", "-o", "NAME,TYPE,ROTA,TRAN,MOUNTPOINTS,SERIAL"]
 
 Run = Callable[[list[str]], tuple[int, str]]
 # hdparm prints the drive's answer when a command fails at the drive, and still exits 0: "SG_IO: bad/missing
@@ -74,21 +74,29 @@ def _mounts(node: dict[str, Any]) -> list[str]:
 
 def spinning_drives(do: Run | None = None) -> list[str]:
     """The names (sdb) of the spinning data drives: rotating, not on USB, none of the system on them."""
+    return list(spinning_drive_ids(do))
+
+
+def spinning_drive_ids(do: Run | None = None) -> dict[str, str]:
+    """name -> what tells the drive apart (its serial number, else its name): a replacement that
+    gets the name of the drive it replaces is still a new drive."""
     code, out = (do or run)(LSBLK)
     if code != 0:
-        return []
+        return {}
     try:
         disks = json.loads(out).get("blockdevices") or []
     except ValueError:
-        return []
-    names = []
+        return {}
+    found: dict[str, str] = {}
     for d in disks:
         if d.get("type") != "disk" or str(d.get("rota")).lower() not in ("true", "1"):
             continue
         if (d.get("tran") or "") == "usb" or any(m in SYSTEM_MOUNTS for m in _mounts(d)):
             continue
-        names.append(str(d.get("name") or ""))
-    return [n for n in names if n and not n.startswith(power_state.NEVER_SLEEP)]
+        name = str(d.get("name") or "")
+        if name and not name.startswith(power_state.NEVER_SLEEP):
+            found[name] = str(d.get("serial") or "").strip() or name
+    return found
 
 
 def apply(minutes: int, do: Run | None = None, probe: Callable[[str], str] | None = None) -> list[dict[str, Any]]:

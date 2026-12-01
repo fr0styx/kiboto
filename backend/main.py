@@ -437,9 +437,10 @@ def startup_system():
     except OSError as e:
         logger.error("[Main] The search index of the install before could not be dropped: %s", e)
     _bring_pools_back()
-    from backend.services import moved_in
+    from backend.services import moved_in, offsite_backup
 
-    moved_in.fit_if_pending(DATA_DIR)  # settings from another install: shares pointed at this machine's pools
+    # settings from another install: shares and off-site backups pointed at this machine's pools
+    moved_in.fit_if_pending(DATA_DIR, also=offsite_backup.refit_paths)
 
     # Refuse databases written by a newer Kiboto before touching them (OPS-03).
     from backend.db_schema import NewerDatabaseError, check_versions, stamp_versions
@@ -626,7 +627,7 @@ def _door_of_this_version() -> None:
     from backend import door
 
     if os.path.exists(os.path.join(native_update.UNIT_DIR, "kiboto-door.service")) and not door.wait_open():
-        logger.warning("[Main] The host door did not open; what it does is done by Kiboto itself for now")
+        logger.warning("[Main] The host door did not open; what needs root waits for it (door_watch alerts)")
 
 
 def _machine_at_start() -> None:

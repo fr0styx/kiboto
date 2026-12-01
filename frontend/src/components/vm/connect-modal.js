@@ -41,6 +41,8 @@ export function kvmChecks(k) {
   const node = !!k.device_present;
   let access = { tone: 'crit', icon: '✕', text: t('vmc.denied', 'Denied') };
   if (k.device_writable) access = { tone: 'ok', icon: '✓', text: t('vmc.allowed', 'Allowed') };
+  else if (k.substate === 'native_restricted')
+    access = { tone: 'warn', icon: '⚠️', text: t('vmc.os_restart', 'Not yet: restart the machine') };
   else if (restricted) access = { tone: 'warn', icon: '⚠️', text: t('vmc.cgroup', 'Blocked by the container (EPERM)') };
   const pass = (text) => ({ tone: 'ok', icon: '✓', text });
   return [
@@ -62,7 +64,7 @@ export function kvmChecks(k) {
         ? pass(t('vmc.present', 'Present'))
         : { tone: 'crit', icon: '✕', text: t('vmc.node_missing', 'Missing') }),
     },
-    { label: t('vmc.t4', '4. The container may use /dev/kvm'), ...access },
+    { label: t('vmc.t4', '4. Kiboto may use /dev/kvm'), ...access },
   ];
 }
 

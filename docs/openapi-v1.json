@@ -37030,6 +37030,22 @@
     "title": "ShareCompressionRequest",
     "type": "object"
    },
+   "ShareLimitRequest": {
+    "properties": {
+     "limit_gb": {
+      "description": "The size limit in GB (0 = none)",
+      "maximum": 1048576.0,
+      "minimum": 0.0,
+      "title": "Limit Gb",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "limit_gb"
+    ],
+    "title": "ShareLimitRequest",
+    "type": "object"
+   },
    "SmartScheduleUpdateRequest": {
     "properties": {
      "enabled": {
@@ -74241,6 +74257,116 @@
      }
     },
     "summary": "Set Share Compression",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/shares/{name}/limit": {
+   "get": {
+    "description": "A shared folder's size limit as chosen (B14).",
+    "operationId": "get_share_limit_api_v1_storage_shares__name__limit_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Share Limit Api V1 Storage Shares  Name  Limit Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Share Limit",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "shares:manage"
+    ]
+   },
+   "put": {
+    "description": "Changes a shared folder's size limit (B14): set in its filesystem where it can hold one, else\nkept for Kiboto's own uploads; the answer says which.",
+    "operationId": "set_share_limit_api_v1_storage_shares__name__limit_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ShareLimitRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Share Limit Api V1 Storage Shares  Name  Limit Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set Share Limit",
     "tags": [
      "Storage Subsystem & PAL"
     ],

@@ -1276,6 +1276,26 @@ def not_found_reply(question: str) -> str:
     return NOT_FOUND_REPLY.get(lang, NOT_FOUND_REPLY["en"])
 
 
+def edition_line() -> str:
+    """One sentence on which Kiboto this is, so a question about the machine itself (its address,
+    SSH, updates, drives) is answered with Kiboto's own pages on Kiboto OS, and with the host
+    system's in a container beside one (C14)."""
+    from backend import runtime
+
+    kind = runtime.edition()
+    if kind == "os":
+        return (
+            " This NAS runs Kiboto OS: Kiboto is its whole system, so the machine's own settings "
+            "(network address, SSH, updates, drives, firewall) are changed on Kiboto's pages, not with shell commands."
+        )
+    if kind == "companion":
+        return (
+            " Kiboto runs here as a container beside the NAS's own system (such as Unraid or TrueNAS), "
+            "which keeps the machine's own settings."
+        )
+    return ""
+
+
 def _turn_build_prompt(*, accel, active_model, clean_msg, history, is_self_identity, tool_results, web_sources):
     """The model's messages: the system prompt (this NAS, the model, the tool results), recent
     history and the user turn."""
@@ -1352,6 +1372,7 @@ def _turn_build_prompt(*, accel, active_model, clean_msg, history, is_self_ident
             f"suggest checking that the folder is indexed."
         )
 
+    system_prompt += edition_line()
     if tool_results:
         system_prompt = f"{system_prompt}\n\n{UNTRUSTED_DATA_RULE}"
         # The evidence sits in the system message, ahead of the conversation: a follow-up about

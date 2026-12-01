@@ -17,8 +17,8 @@
 Kiboto is an operating system for a home NAS, in two editions. **Kiboto Companion** is one container on
 the system you already have (Unraid, TrueNAS SCALE, Proxmox, FygoOS, UGOS, ZettOS, or any Linux with Docker).
 **Kiboto OS**, in beta, makes Kiboto the system of the machine itself, from a USB stick. It works on any
-NAS or homelab server, and drives the front screen, the fans and the light bar on Zettlab and Aoostar
-boxes. [What each edition can do](docs/FEATURES.md).
+NAS or homelab server, drives the front screen, the fans and the light bar on Zettlab boxes, and the
+fans on Aoostar boxes. [What each edition can do](docs/FEATURES.md).
 
 <img src="docs/img/kib-found.svg" width="64" align="right" alt="Kib">
 

@@ -1140,6 +1140,9 @@ OPERATIONS: dict[str, Operation] = {
     "disks.smartctl": Operation(_smartctl, {"args": LIST, "limit": (int, float)}, max_len=64),
     "smart.self_test": Operation(_self_test, {"dev_name": TEXT, "action": TEXT}, max_len=32),
     "drives.sleep_after": Operation(_sleep_after, {"minutes": NUMBER}),
+    "storage.share_limit": Operation(
+        _storage("set_share_limit", _share_folder), {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096
+    ),
     "storage.share_folder": Operation(
         _storage("make_share_folder", _share_folder), {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096
     ),
@@ -1387,8 +1390,30 @@ def fan_watchdog(watch: Callable[..., Any] | None = None) -> bool:
     return True
 
 
+def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
+    """The firewall that is on is loaded as soon as the door runs (A7): the web process loaded it
+    only once it had started, so after a restart, or for good while it could not start, the machine
+    was open. Only the page's own settings are used (firewall.cleaned). Again a minute later, when
+    the home network's IPv6 prefix is known, so home devices are not taken for outside ones.
+    Returns whether it loaded."""
+    from backend.services import firewall
+
+    try:
+        st = firewall.state()
+        if not st["enabled"] or not firewall.capability()[0]:
+            return False
+        firewall.apply(firewall.cleaned(st))
+        sleep(settle)
+        firewall.keep_current()
+        return True
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Door] The firewall was not loaded at start: %s", e)
+        return False
+
+
 def main() -> int:
     os.environ[door.IN_DOOR] = "1"  # an operation run here does not ask the door again
+    threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     from backend.config import RAW_DOCKER_SOCK
 
     if os.path.exists(RAW_DOCKER_SOCK):

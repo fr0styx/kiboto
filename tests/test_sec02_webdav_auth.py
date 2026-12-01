@@ -50,6 +50,30 @@ def _proxy(user, password, env):
     return proc.returncode
 
 
+def _proxy_out(user, password, env):
+    proc = subprocess.run(
+        [sys.executable, PROXY],
+        input=json.dumps({"user": user, "pass": password}),
+        text=True,
+        capture_output=True,
+        env={**os.environ, "USERS_DB_PATH": env["db"], "POOL_PATH": env["pool"], "WEB_PASSWORD": ""},
+    )
+    return proc.returncode, proc.stdout
+
+
+def test_a_person_whose_folder_cannot_be_made_gets_nothing_not_the_whole_storage(env):
+    """B9: the home folder fell back to the whole storage folder when it could not be made."""
+    name = f"nohome{secrets.token_hex(3)}"
+    create_user(name, name, "GoodPass123!", role_id="share_user", db_path=env["db"])
+    homes = os.path.join(env["pool"], "homes")
+    os.rmdir(homes)
+    with open(homes, "w") as f:  # a file where the homes folder should be: no folder can be made in it
+        f.write("x")
+    code, out = _proxy_out(name, "GoodPass123!", env)
+    assert code != 0 and env["pool"] not in out
+    login_lockout.clear(f"webdav:{name}")
+
+
 def _force_change(db, username):
     with sqlite3.connect(db) as conn:
         conn.execute("UPDATE users SET must_change_password = 1 WHERE username = ?", (username,))

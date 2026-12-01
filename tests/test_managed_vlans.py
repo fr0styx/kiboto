@@ -382,3 +382,28 @@ def test_an_address_change_keeps_the_ports_vlans_and_packet_size(box):
     box.a_moment_passes()
     text = net(box, "05-kiboto-enp1s0.network")
     assert "Address=192.168.1.60/24" in text and "VLAN=enp1s0.20" in text and "MTUBytes=9000" in text
+
+
+def test_wifi_ports_are_not_set_up_from_the_page(box):
+    """C13: a Wi-Fi port was offered for an address, a bond, a VLAN, the bridge or a packet size."""
+    wl = box.root / "sys" / "wlp2s0"
+    (wl / "wireless").mkdir(parents=True)
+    (wl / "address").write_text("aa:bb:cc:dd:ee:ff\n")
+    assert managed.is_wireless("wlp2s0") and not managed.is_wireless("enp1s0")
+    for start in (
+        lambda: managed.checked({"interface": "wlp2s0", "mode": "dhcp"}),
+        lambda: managed.start_vlan_trial("wlp2s0", 20),
+        lambda: managed.start_mtu_trial("wlp2s0", 9000),
+        lambda: managed.start_bridge_trial(True, "wlp2s0"),
+        lambda: managed.start_bond_trial(["enp1s0", "wlp2s0"], "active-backup"),
+    ):
+        with pytest.raises(ValueError, match="Wi-Fi"):
+            start()
+    assert box.waiting == []  # nothing was tried
+
+
+def test_the_bridge_is_refused_while_a_bond_is_there(box, monkeypatch):
+    """C10: a bond refused the bridge, but the bridge did not refuse a bond (never tried together)."""
+    monkeypatch.setattr(managed, "bond_status", lambda: {"on": True, "first": "enp1s0", "ports": ["enp1s0"]})
+    with pytest.raises(ValueError, match="bond apart first"):
+        managed.start_bridge_trial(True, "enp1s0")

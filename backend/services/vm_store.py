@@ -303,6 +303,8 @@ _RUNNING_QEMU_PROCS: dict[str, dict[str, Any]] = {}
 
 
 _LAST_QEMU_ERRORS: dict[str, str] = {}
+_LAST_EXIT_CODES: dict[str, int] = {}  # how each QEMU process ended (C3: one that died unasked is told)
+_STOP_ASKED: set[str] = set()  # machines Kiboto was asked to stop: their end is not "by itself"
 
 
 def unpack_xz(path: str) -> str:

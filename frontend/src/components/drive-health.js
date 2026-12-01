@@ -254,6 +254,7 @@ export function detailHtml(drive, detail, tests) {
     </section>
     <section class="dh-section" id="dh-newcheck" hidden></section>
     <div class="dh-schedule" id="dh-schedule"></div>
+    <div id="dh-schedule-edit"></div>
     <section class="dh-section" id="dh-about">${aboutSectionHtml((health && health.identity) || {}, null, serial)}</section>
     <details class="dh-section dh-more" id="dh-history">
       <summary>${escapeHtml(t('dh.history', 'History (30 days)'))}</summary>
@@ -751,6 +752,14 @@ async function loadExtras(dev, id) {
       sched.textContent = _schedule
         ? scheduleText(_schedule)
         : t('dh.sched_unknown', 'The schedule of the automatic tests could not be read.');
+    if (_schedule) {
+      const { mountScheduleEditor } = await import('./drive-health-schedule.js');
+      mountScheduleEditor(pane.querySelector('#dh-schedule-edit'), _schedule, (saved) => {
+        _schedule = saved;
+        const line = pane.querySelector('#dh-schedule');
+        if (line) line.textContent = scheduleText(saved);
+      });
+    }
     const data = await api.get(`/api/drives/history?dev=${encodeURIComponent(dev)}&days=30`);
     if (_selected !== dev) return;
     const about = pane.querySelector('#dh-about');

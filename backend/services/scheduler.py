@@ -397,6 +397,8 @@ def _run_watchers(now: float) -> None:
     _maybe_warn_quotas(now)
     _maybe_watch_security(now)
     _maybe_check_app_updates(now)
+    _maybe_watch_door(now)
+    _maybe_cover_new_drives(now)
 
 
 BIN_SWEEP_EVERY_SECS = 86400
@@ -427,6 +429,39 @@ def _maybe_sweep_bins(now: float) -> None:
 
 APP_UPDATES_EVERY_SECS = 86400
 _APP_UPDATES = {"at": 0.0, "running": False}
+
+
+NEW_DRIVES_EVERY_SECS = 600
+_NEW_DRIVES = {"at": 0.0}
+
+
+def _maybe_cover_new_drives(now: float) -> None:
+    """Every ten minutes: a drive added since the sleep timers were set gets one (B15)."""
+    if now - _NEW_DRIVES["at"] < NEW_DRIVES_EVERY_SECS:
+        return
+    _NEW_DRIVES["at"] = now
+    try:
+        from backend.services import drive_sleep
+
+        drive_sleep.cover_new()
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] new drives' sleep timers failed", exc_info=True)
+
+
+def _managed_host() -> bool:
+    from backend import runtime
+
+    return runtime.managed_host()
+
+
+def _maybe_watch_door(now: float) -> None:
+    """Kiboto OS: the root service is watched; a long silence is an alert (D3)."""
+    try:
+        from backend.services import door_watch
+
+        door_watch.check(now)
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] root service check failed", exc_info=True)
 
 
 def _maybe_check_app_updates(now: float) -> None:
@@ -534,6 +569,7 @@ def _run_scheduled_tasks():
         _run_ha(now)
         _run_watchers(now)
         _maybe_refresh_console(now)
+        _maybe_run_vm_snapshots(now)  # before the SMART switch below: it is not theirs to stop (B17)
         cfg = get_smart_schedule()
 
         if not cfg.get("enabled", True):
@@ -611,7 +647,6 @@ def _run_scheduled_tasks():
 
         # 3. Storage Scrub evaluation
         scrub_interval = cfg.get("scrub_interval", "disabled")
-        _maybe_run_vm_snapshots(now)
         scrub_day, scrub_hour = int(cfg.get("scrub_day", 1)), int(cfg.get("scrub_hour", 4))
         last_scrub = float(cfg.get("last_scrub_run", 0))
 
@@ -629,7 +664,7 @@ def _run_scheduled_tasks():
                 logger.info(
                     f"[Scheduler] Skipping scheduled scrub: platform {adapter.get_platform_type().value} does not permit direct scrub."
                 )
-            elif adapter.get_platform_type().value == "kiboto_os":
+            elif _managed_host():
                 logger.debug("[Scheduler] Skipping legacy default-pool scrub on Kiboto OS (handled per-pool)")
             elif not adapter.is_storage_busy():
                 logger.info("[Scheduler] Starting scheduled storage scrub")

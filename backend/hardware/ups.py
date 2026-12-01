@@ -67,6 +67,22 @@ DEFAULT_UPS_CONFIG: dict[str, Any] = {
     "poweroff_ups": False,
 }
 
+
+def no_permission_text(what: str, vid: str = "", pid: str = "") -> str:
+    """Why the UPS cannot be opened, for this edition (C5, C12): on Kiboto OS a maker's devices are
+    opened by Kiboto's own user only when the maker is on its list; in a container it is Docker's
+    device setting."""
+    from backend import runtime
+
+    if runtime.native():
+        ids = f" ({vid}:{pid})" if vid and pid else ""
+        return (
+            f"Kiboto may not open {what}: this UPS{ids} is not on Kiboto's list of UPS makers yet. "
+            "Connect it through a NUT server instead (Power, Connection), and tell us its USB IDs on GitHub."
+        )
+    return f"Docker lacks permission to open {what}. Add device_cgroup_rules for hidraw or run with privileged: true."
+
+
 KNOWN_UPS_VENDORS = {
     "051d": "American Power Conversion (APC)",
     "0764": "CyberPower Systems",
@@ -78,7 +94,7 @@ KNOWN_UPS_VENDORS = {
     "047c": "Dell",
     "0400": "National Semiconductor",
     "04b4": "Cypress (HID UPS)",
-    "10af": "Trust",
+    "10af": "Liebert / Vertiv",
     "0001": "Fry's / Generic HID",
     "0f03": "Unitek",
     "14b0": "SOCA",
@@ -892,10 +908,7 @@ def _query_hidraw_usb_ups() -> tuple[dict[str, Any], dict[str, Any] | None]:
                             "STATUS": "PERMISSION_REQUIRED",
                             "PROTOCOL": "direct_usb_hid",
                             "PERMISSION_ERROR": True,
-                            "ERROR": (
-                                f"Docker lacks permission to open {cand}. "
-                                "Add device_cgroup_rules for hidraw or run with privileged: true."
-                            ),
+                            "ERROR": no_permission_text(cand, vid, pid),
                             "VENDOR_ID": vid,
                             "PRODUCT_ID": pid,
                         }
@@ -943,10 +956,7 @@ def _query_sysfs_usb_ups() -> dict[str, Any]:
                         "STATUS": "ACTION_REQUIRED",
                         "PROTOCOL": "direct_usb_sysfs",
                         "PERMISSION_ERROR": True,
-                        "ERROR": (
-                            f"Direct USB device detected ({model_name}), but Docker lacks permission to open character device. "
-                            "Add device_cgroup_rules for hidraw or privileged: true in container configuration."
-                        ),
+                        "ERROR": no_permission_text(model_name, vid, pid),
                         "VENDOR_ID": vid,
                         "PRODUCT_ID": pid,
                     }
@@ -1154,10 +1164,7 @@ def test_ups_connection(
                 return {
                     "success": False,
                     "connected": False,
-                    "error": raw.get(
-                        "ERROR",
-                        "Docker lacks permission to open /dev/hidraw. Add device_cgroup_rules or privileged: true.",
-                    ),
+                    "error": raw.get("ERROR", no_permission_text("/dev/hidraw")),
                     "model": raw.get("MODEL", "USB UPS"),
                 }
             bcharge_str = raw.get("BCHARGE", "")

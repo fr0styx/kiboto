@@ -530,6 +530,10 @@ def create_storage_share(req: StorageShareCreateRequest) -> dict[str, Any]:
         # a folder outside the allowed places, a reserved name, a bad client list: say which (SET-01),
         # in the reader's language where the refusal says how
         raise ApiError(400, str(e), "invalid_share", text=getattr(e, "text", None)) from e
+    if req.quota_gb and not req.timemachine:  # the card shows the limit chosen when it was made (B14)
+        from backend.services import share_limits
+
+        share_limits.remember(req.name, int(req.quota_gb))
     people = {u: SHARE_LEVELS[p] for u, p in (req.user_permissions or {}).items() if p in SHARE_LEVELS}
     if people:
         from backend.services.samba_engine import refresh_access
@@ -669,6 +673,43 @@ def _share_asleep(path: str) -> bool:
     except (OSError, RuntimeError, ValueError, KeyError, TypeError):
         ignored("backend.api.storage._share_asleep")
         return False
+
+
+class ShareLimitRequest(BaseModel):
+    limit_gb: int = Field(ge=0, le=1 << 20, description="The size limit in GB (0 = none)")
+
+
+@router.get("/shares/{name}/limit", dependencies=[Depends(require_scope("storage:read", "shares:manage"))])
+def get_share_limit(name: str) -> dict[str, Any]:
+    """A shared folder's size limit as chosen (B14)."""
+    from backend.services import share_limits
+
+    adapter, _path = _share_path(name)
+    return {
+        "name": name,
+        "limit_gb": share_limits.limit_gb(name),
+        "read_only": bool(adapter.get_capabilities().is_observer_mode),
+    }
+
+
+@router.put("/shares/{name}/limit", dependencies=[Depends(require_scope("shares:manage", "storage:admin"))])
+def set_share_limit(name: str, req: ShareLimitRequest) -> dict[str, Any]:
+    """Changes a shared folder's size limit (B14): set in its filesystem where it can hold one, else
+    kept for Kiboto's own uploads; the answer says which."""
+    from backend.services import share_limits
+
+    adapter, path = _share_path(name)
+    if adapter.get_capabilities().is_observer_mode or not hasattr(adapter, "set_share_limit"):
+        raise HTTPException(
+            status_code=403,
+            detail=f"Folder limits are managed by {adapter.get_platform_type().value}; change it in its own settings",
+        )
+    try:
+        res = adapter.set_share_limit(path=path, quota_bytes=req.limit_gb * share_limits.GB)
+    except (ValueError, PlatformCapabilityError) as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    share_limits.remember(name, req.limit_gb)
+    return {"name": name, "limit_gb": req.limit_gb, **(res or {})}
 
 
 @router.get("/shares/{name}/compression", dependencies=[Depends(require_scope("storage:read", "shares:manage"))])
@@ -1067,9 +1108,9 @@ def import_storage_pool(req: StoragePoolImportRequest) -> dict[str, Any]:
     more: dict[str, Any] = {k: v for k, v in (("guid", req.guid), ("force", req.force)) if v}
     try:
         done = adapter.import_pool(pool_id=req.pool_id, fs_type=req.fs_type, target_mount=req.target_mount, **more)
-        from backend.services import moved_in
+        from backend.services import moved_in, offsite_backup
 
-        moved_in.fit_if_pending()  # shares from another install that wait for this pool
+        moved_in.fit_if_pending(also=offsite_backup.refit_paths)  # settings from another install wait for it
         return done
     except PoolUsedElsewhere as e:
         raise ApiError(409, str(e), "pool_used_elsewhere", text=said("pool_used_elsewhere", pool=req.pool_id)) from e
@@ -1096,9 +1137,19 @@ def delete_storage_share(name: str) -> dict[str, Any]:
             detail=f"Forbidden in Observer Mode on {adapter.get_platform_type().value}.",
         )
     try:
-        return adapter.delete_share(name=name)
+        done = adapter.delete_share(name=name)
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
+    from backend.services import share_access, share_limits
+
+    # its levels and its limit go with it: a new share of the same name starts with no one's
+    # (B18). Its folder, its files and their snapshots stay, as they always did.
+    share_limits.forget(name)
+    if share_access.forget_share(name):
+        from backend.services.samba_engine import refresh_access
+
+        refresh_access()
+    return done
 
 
 @router.get("/pools/{pool_id}/snapshots", dependencies=[Depends(require_scope("storage:read", "storage:admin"))])

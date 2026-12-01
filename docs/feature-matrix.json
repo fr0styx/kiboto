@@ -166,6 +166,13 @@
           "note": "Shows active NFSv4/v3 clients (/proc/fs/nfsd/clients, rmtab) with open state counts alongside live kernel exports (exportfs -v) through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
         },
         {
+          "name": "A size limit for each shared folder, set when it is made or changed later",
+          "beside": "host",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Held by the filesystem itself on btrfs, ZFS, XFS and ext4 with project quotas; elsewhere kept for Kiboto's own uploads, and the page says which."
+        },
+        {
           "name": "A private folder for each person",
           "beside": "yes",
           "linux": "yes",
@@ -341,8 +348,8 @@
           "name": "Local AI Pack: Intel OpenVINO, NVIDIA CUDA, AMD ROCm & vision/OCR",
           "beside": "yes",
           "linux": "yes",
-          "os": "yes",
-          "note": "Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback."
+          "os": "partly",
+          "note": "Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback. Kiboto OS does not install NVIDIA's own driver yet, so an NVIDIA card is used only where that driver was installed by hand."
         },
         {
           "name": "People, roles and sign-in with a second step",

@@ -1,7 +1,8 @@
 """Dynamic DNS (audit A8, owner decision 16 Nov 2026): keeps a name such as home.duckdns.org or
 nas.example.com pointing at this home's public IP, so Kiboto has a stable outside name without
 Tailscale or NetBird. Off by default; DuckDNS or Cloudflare; the token is sealed at rest and never
-sent back to the page. Every 5 minutes while on: DuckDNS is asked to update (it sees the IP itself);
+sent back to the page. Where this machine has a global IPv6 address of its own, the name points at
+it too (an AAAA record). Every 5 minutes while on: DuckDNS is asked to update (it sees the IP itself);
 for Cloudflare the IP comes from Cloudflare's own address check and the record changes only when the
 IP did. Nothing leaves the NAS while it is off."""
 
@@ -45,6 +46,7 @@ def _defaults() -> dict[str, Any]:
         "hostname": "",
         "token": "",
         "last_ip": "",
+        "last_ip6": "",
         "last_run": 0.0,
         "last_ok": 0.0,
         "last_error": "",
@@ -106,7 +108,7 @@ def save(enabled: bool, provider: str, hostname: str, token: str | None) -> dict
     changed = provider != st.get("provider") or hostname != st.get("hostname")
     st.update({"enabled": bool(enabled), "provider": provider, "hostname": hostname})
     if changed:
-        st.update({"last_ip": "", "last_ok": 0.0, "last_error": ""})
+        st.update({"last_ip": "", "last_ip6": "", "last_ok": 0.0, "last_error": ""})
     atomic_write_json(STATE_FILE, st)
     return public_state()
 
@@ -117,9 +119,42 @@ def _token(st: dict[str, Any]) -> str:
     return unseal(st.get("token") or "")
 
 
-def _duckdns(hostname: str, token: str, http: Http) -> str:
+IF_INET6 = "/proc/net/if_inet6"
+_SKIP_FLAGS = 0x01 | 0x20 | 0x40  # temporary (privacy), deprecated, tentative
+
+
+def own_ipv6(path: str = IF_INET6) -> str:
+    """This machine's stable global IPv6 address, or "" (C6). With IPv6 each device has its own
+    public address, so it is this one, not the router's, that the name should point at. Privacy
+    (temporary), deprecated and tentative addresses are skipped, and so are link-local and the
+    home-only ones (fc00::/7)."""
+    import ipaddress
+
+    try:
+        with open(path, encoding="utf-8") as f:
+            rows = [line.split() for line in f]
+    except OSError:
+        return ""
+    for row in rows:
+        if len(row) < 6 or row[3] != "00" or len(row[0]) != 32:  # scope 00: global; 32 hex digits
+            continue
+        try:
+            flags = int(row[4], 16)
+            ip = ipaddress.IPv6Address(int(row[0], 16))
+        except ValueError:
+            continue
+        if flags & _SKIP_FLAGS or ip.is_private or ip.is_link_local or not ip.is_global:
+            continue
+        return str(ip)
+    return ""
+
+
+def _duckdns(hostname: str, token: str, http: Http, ip6: str = "") -> str:
     sub = hostname[: -len(".duckdns.org")]
-    q = urllib.parse.urlencode({"domains": sub, "token": token, "verbose": "true"})
+    params = {"domains": sub, "token": token, "verbose": "true"}
+    if ip6:
+        params["ipv6"] = ip6  # DuckDNS learns the IPv4 address itself; IPv6 it must be told
+    q = urllib.parse.urlencode(params)
     status, text = http("GET", f"https://www.duckdns.org/update?{q}", {}, None)
     lines = text.strip().splitlines()
     if status != 200 or not lines or lines[0].strip() != "OK":
@@ -135,9 +170,9 @@ def _cf_ip(http: Http) -> str:
     raise RuntimeError("Could not learn this home's public address from Cloudflare.")
 
 
-def _cf(hostname: str, token: str, last_ip: str, http: Http) -> str:
+def _cf(hostname: str, token: str, last_ip: str, http: Http, ip6: str = "", last_ip6: str = "") -> str:
     ip = _cf_ip(http)
-    if ip == last_ip:
+    if ip == last_ip and ip6 == last_ip6:
         return ip
     auth = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
@@ -162,16 +197,23 @@ def _cf(hostname: str, token: str, last_ip: str, http: Http) -> str:
     if not zone:
         raise RuntimeError("None of the domains this token can see holds that name.")
     zid = zone["id"]
-    q = urllib.parse.urlencode({"type": "A", "name": hostname})
-    records = call("GET", f"/zones/{zid}/dns_records?{q}").get("result") or []
-    if records:
-        call("PATCH", f"/zones/{zid}/dns_records/{records[0]['id']}", {"content": ip})
-    else:
-        call(
-            "POST",
-            f"/zones/{zid}/dns_records",
-            {"type": "A", "name": hostname, "content": ip, "ttl": 300, "proxied": False},
-        )
+    if not ip6 and last_ip6:  # the IPv6 address went away: its record goes too, or clients try it first
+        q = urllib.parse.urlencode({"type": "AAAA", "name": hostname})
+        for rec in call("GET", f"/zones/{zid}/dns_records?{q}").get("result") or []:
+            call("DELETE", f"/zones/{zid}/dns_records/{rec['id']}")
+    for kind, address in (("A", ip), ("AAAA", ip6)):
+        if not address:
+            continue
+        q = urllib.parse.urlencode({"type": kind, "name": hostname})
+        records = call("GET", f"/zones/{zid}/dns_records?{q}").get("result") or []
+        if records:
+            call("PATCH", f"/zones/{zid}/dns_records/{records[0]['id']}", {"content": address})
+        else:
+            call(
+                "POST",
+                f"/zones/{zid}/dns_records",
+                {"type": kind, "name": hostname, "content": address, "ttl": 300, "proxied": False},
+            )
     return ip
 
 
@@ -184,11 +226,14 @@ def run_once(now: float | None = None, http: Http = _http) -> dict[str, Any]:
         if not (st["hostname"] and st.get("token")):
             raise RuntimeError("Fill in the name and the token first.")
         token = _token(st)
+        from backend import runtime
+
+        ip6 = own_ipv6() if runtime.native() else ""  # a container's own addresses are not the home's
         if st["provider"] == "duckdns":
-            ip = _duckdns(st["hostname"], token, http)
+            ip = _duckdns(st["hostname"], token, http, ip6)
         else:
-            ip = _cf(st["hostname"], token, st.get("last_ip", ""), http)
-        st.update({"last_ip": ip or st.get("last_ip", ""), "last_ok": now, "last_error": ""})
+            ip = _cf(st["hostname"], token, st.get("last_ip", ""), http, ip6, st.get("last_ip6", ""))
+        st.update({"last_ip": ip or st.get("last_ip", ""), "last_ip6": ip6, "last_ok": now, "last_error": ""})
     except (RuntimeError, OSError, ValueError) as e:
         st["last_error"] = str(e) if isinstance(e, RuntimeError) else "The provider could not be reached."
     atomic_write_json(STATE_FILE, st)

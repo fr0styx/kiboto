@@ -49,6 +49,9 @@ app_health.json           the app itself: memory, threads, open files, the data 
 jobs_and_checks.json      backup jobs and their last runs, the security check
 connectivity.json         whether the addresses updates, apps and the weekly report need are
                           found (DNS) and answer (a connection on port 443)
+kiboto_os.json            Kiboto OS only: the root service, the packages Kiboto holds and the
+                          security fixes, the firewall, boot copies, Secure Boot, a network
+                          change being tried, the drive sleep timers
 hardware_telemetry.json   temperatures, fans, UPS, the front screen
 storage_and_smart.json    drives, pools, mounts and SMART, read without waking sleeping drives
 kernel_telemetry.json     kernel messages and the processor's buses
@@ -252,11 +255,82 @@ def connectivity() -> dict[str, Any]:
     return {"proxies": proxy, "hosts": [{"host": h, **_section(h, lambda h=h: _reach(h))} for h in CHECKED_HOSTS]}
 
 
+def _door_state() -> dict[str, Any]:
+    from backend import door, runtime
+
+    return {
+        "web_process_without_root": runtime.without_root(),
+        "socket_there": door.available(),
+        "answers": door.answers(),
+        "same_version": door.current(),
+    }
+
+
+def _firewall_state() -> dict[str, Any]:
+    from backend.services import firewall
+
+    possible, why = firewall.capability()
+    return {**firewall.state(), "possible": possible, "why_not": why}
+
+
+def _secure_boot() -> dict[str, Any]:
+    from backend.services import secure_boot
+
+    return {"status": secure_boot.status()}
+
+
+def _network_trial() -> dict[str, Any]:
+    from backend.hardware.net import managed
+
+    return {"trial": managed.trial_status()}
+
+
+def _drive_sleep() -> dict[str, Any]:
+    from backend.services import drive_sleep
+
+    return drive_sleep.public_state()
+
+
+def _boot_copies() -> dict[str, Any]:
+    from backend.services.boot_environments import boot_environment_status
+
+    return boot_environment_status()
+
+
+def _packages() -> dict[str, Any]:
+    from backend.services import host_set
+
+    return host_set.status()
+
+
+def kiboto_os() -> dict[str, Any]:
+    """What breaks on a real Kiboto OS machine (D6): the root service, the packages Kiboto holds and
+    the security fixes, the firewall, the boot copies, Secure Boot, a network change being tried and
+    the drive sleep timers. The install log is left out: it can hold the Secure Boot code."""
+    from backend import runtime
+
+    return {
+        "edition": runtime.edition(),
+        "root_service": _section("root_service", _door_state),
+        "packages": _section("packages", _packages),
+        "firewall": _section("firewall", _firewall_state),
+        "boot_copies": _section("boot_copies", _boot_copies),
+        "secure_boot": _section("secure_boot", _secure_boot),
+        "network_trial": _section("network_trial", _network_trial),
+        "drive_sleep": _section("drive_sleep", _drive_sleep),
+    }
+
+
 def write_into(zf: Any) -> None:
-    """Adds the README and the three parts to the diagnostics zip being written."""
+    """Adds the README and the parts to the diagnostics zip being written; on Kiboto OS also what
+    is the machine's own (kiboto_os.json)."""
     import json
+
+    from backend import runtime
 
     zf.writestr("README.txt", README)
     zf.writestr("app_health.json", json.dumps(app_health(), indent=2, default=str))
     zf.writestr("jobs_and_checks.json", json.dumps(jobs_and_checks(), indent=2, default=str))
     zf.writestr("connectivity.json", json.dumps(connectivity(), indent=2, default=str))
+    if runtime.managed_host():
+        zf.writestr("kiboto_os.json", json.dumps(kiboto_os(), indent=2, default=str))

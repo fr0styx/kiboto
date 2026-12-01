@@ -568,6 +568,7 @@ export default {
   "srv.power_nobody": "Nothing can switch this NAS off when the battery runs out: Kiboto has no shutdown command here. Set up the host’s own UPS shutdown.",
   "srv.qn_same_times": "The start and end times must differ.",
   "srv.qn_times": "Use times like 23:00 and 07:00.",
+  "srv.root_service_down": "Kiboto's root service is not running, so this can't be done now. Restart the machine; if it stays, the diagnostics file says why.",
   "srv.sched_no_clock": "This NAS's wake-up clock can't be set from Kiboto, so it would not come back on by itself.",
   "srv.sched_no_night": "Choose at least one night.",
   "srv.sched_same_times": "The switch-off and wake-up times must differ.",

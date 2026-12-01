@@ -8,6 +8,7 @@ user explicitly agreed to erase it, carries no partition table or filesystem.
 """
 
 import contextlib
+import json
 import os
 import stat
 import subprocess
@@ -95,10 +96,15 @@ def _mounted_sources() -> dict[str, str]:
     return out
 
 
+def _run(cmd: list[str]) -> subprocess.CompletedProcess:
+    """The read-only tools this check asks (blkid, zpool list, lsblk), each with a time limit."""
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=15)
+
+
 def _signature(path: str) -> str | None:
     """Filesystem / partition-table type found on the device, '' when blank, None when it can't be read."""
     try:
-        res = subprocess.run(["blkid", "-p", "-o", "export", path], capture_output=True, text=True, timeout=15)
+        res = _run(["blkid", "-p", "-o", "export", path])
     except (OSError, subprocess.SubprocessError) as e:
         logger.warning(f"[DiskSafety] blkid could not check {path}: {e}")
         return None
@@ -114,7 +120,7 @@ def _signature(path: str) -> str | None:
 def _zfs_members() -> dict[str, str]:
     """kernel device name -> pool, for every device of every imported ZFS pool."""
     try:
-        res = subprocess.run(["zpool", "list", "-v", "-H", "-P"], capture_output=True, text=True, timeout=15)
+        res = _run(["zpool", "list", "-v", "-H", "-P"])
     except (OSError, subprocess.SubprocessError):
         return {}  # no ZFS tools: no pools can be imported
     out: dict[str, str] = {}
@@ -131,11 +137,37 @@ def _zfs_members() -> dict[str, str]:
     return out
 
 
+def _same_filesystem_as_mounted(mounts: dict[str, str]) -> dict[str, str]:
+    """kernel device name -> mount point, for every device that carries a filesystem that is mounted
+    from another device: a btrfs pool of several drives is in the mount table under one of them only,
+    and has no holders, so its other drives looked free and could be erased (the same rule as
+    drive_replace.used_drives: a member of a mounted pool shares its filesystem UUID)."""
+    try:
+        res = _run(["lsblk", "-J", "-o", "NAME,UUID"])
+        tree = json.loads(res.stdout or "{}").get("blockdevices") or []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return {}
+    flat: list[dict] = []
+
+    def walk(nodes: list) -> None:
+        for n in nodes or []:
+            if isinstance(n, dict):
+                flat.append(n)
+                walk(n.get("children") or [])
+
+    walk(tree)
+    mounted_at = {
+        str(n.get("uuid")): mounts[str(n.get("name"))] for n in flat if n.get("uuid") and str(n.get("name")) in mounts
+    }
+    return {str(n.get("name")): mounted_at[str(n.get("uuid"))] for n in flat if str(n.get("uuid") or "") in mounted_at}
+
+
 def check_disks(disks: list[str], allow_erase: bool = False) -> list[dict[str, str]]:
     """Returns one problem per disk that must not be formatted (empty list = all clear)."""
     problems: list[dict[str, str]] = []
     mounts = _mounted_sources()
     zfs = _zfs_members()
+    pooled = _same_filesystem_as_mounted(mounts)
     for disk in disks:
         real = os.path.realpath(disk)
         if not (real.startswith("/dev/") or real.startswith(os.path.realpath(HOST_DEV) + "/")) or not _is_block(real):
@@ -148,6 +180,10 @@ def check_disks(disks: list[str], allow_erase: bool = False) -> list[dict[str, s
         used = [n for n in [name] + _partitions(name) if n in mounts]
         if used:
             problems.append({"disk": disk, "reason": f"in use: {used[0]} is mounted at {mounts[used[0]]}"})
+            continue
+        shared = next((n for n in [name] + _partitions(name) if n in pooled), "")
+        if shared:
+            problems.append({"disk": disk, "reason": f"in use: part of the filesystem mounted at {pooled[shared]}"})
             continue
         holders = _holders(name)
         if holders:

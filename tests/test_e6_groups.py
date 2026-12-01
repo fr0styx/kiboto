@@ -149,3 +149,31 @@ def test_removing_an_account_takes_the_person_out_of_their_groups(family, client
     res = client.delete(f"/api/users/{anna['id']}", headers=auth_headers)
     assert res.status_code == 200, res.text
     assert family.list_groups() == {"family": ["gr_ben"]}
+
+
+def test_a_removed_share_takes_its_levels_with_it(family):
+    """B18: levels are kept by name, so a new share of the same name took over the old one's."""
+    share_access.save_config({"shares": {"media": {"users": {"gr_ben": "write"}, "groups": {"family": "read"}}}})
+    assert share_access.forget_share("media") is True
+    assert "media" not in share_access.load_config()["shares"]
+    assert share_access.forget_share("media") is False
+
+
+def test_the_route_forgets_the_levels_after_the_share_goes(client, auth_headers, monkeypatch, family):
+    from types import SimpleNamespace
+
+    from backend.api import storage as storage_api
+
+    share_access.save_config({"shares": {"media": {"users": {"gr_ben": "write"}}}})
+    gone = []
+    fake = SimpleNamespace(
+        get_capabilities=lambda: SimpleNamespace(is_observer_mode=False),
+        get_platform_type=lambda: SimpleNamespace(value="generic"),
+        delete_share=lambda name: gone.append(name) or {"status": "deleted", "name": name},
+    )
+    monkeypatch.setattr(storage_api, "get_storage_platform", lambda: fake)
+    refreshed = []
+    monkeypatch.setattr("backend.services.samba_engine.refresh_access", lambda: refreshed.append(1))
+    res = client.delete("/api/storage/shares/media", headers=auth_headers)
+    assert res.status_code == 200, res.text
+    assert gone == ["media"] and "media" not in share_access.load_config()["shares"] and refreshed

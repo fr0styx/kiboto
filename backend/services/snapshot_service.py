@@ -227,13 +227,33 @@ def prune(share: str, keep: int, pool_id: str, pal: Any, keep_daily: int = 0) ->
     return removed
 
 
+def drives_asleep(share: str, pal: Any = None) -> bool:
+    """True only when the drives under a share are known to be asleep (asked without waking them).
+    A snapshot writes to the pool, so it would wake them; while they sleep nothing on the share has
+    changed, so the snapshot waits until they are awake. A drive that cannot be placed counts as
+    awake here: the snapshot is taken rather than skipped for good."""
+    try:
+        from backend.hardware import power_state
+        from backend.services.rag_standby import is_backing_disk_in_standby
+
+        pal = pal or _pal()
+        where = next((s.mountpoint for s in pal.list_shares() if s.name == share and s.mountpoint), "")
+        return bool(where) and bool(is_backing_disk_in_standby(where, unknown=power_state.CHECK))
+    except (ImportError, OSError, ValueError, RuntimeError, AttributeError):
+        logger.debug("[Snapshots] standby check for %s failed", share, exc_info=True)
+        return False
+
+
 @json_locked(lambda *a, **k: SCHEDULES_FILE)
 def run_due(now: float | None = None, pal: Any = None) -> list[dict[str, Any]]:
-    """Called by the scheduler every minute: takes the snapshots that are due."""
+    """Called by the scheduler every minute: takes the snapshots that are due. One whose drives are
+    asleep waits (it stays due), so a schedule never wakes them (B6)."""
     now = now or time.time()
     done = []
     for s in list_schedules():
         if now - float(s.get("last_run") or 0) < EVERY.get(s.get("every", "daily"), 86400):
+            continue
+        if drives_asleep(s["share"], pal):
             continue
         try:
             res = take(s["share"], s, pal=pal)

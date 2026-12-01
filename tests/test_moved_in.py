@@ -86,7 +86,7 @@ def test_a_share_on_no_pool_yet_waits_for_the_next_import(tmp_path, monkeypatch)
 def test_fit_if_pending_never_stops_the_start(tmp_path, monkeypatch):
     (tmp_path / moved_in.FLAG).write_text("1")
 
-    def broken(d=""):
+    def broken(d="", also=None):
         raise RuntimeError("samba is not there")
 
     monkeypatch.setattr(moved_in, "fit", broken)
@@ -161,3 +161,39 @@ def test_kibotos_start_asks_for_the_apps_after_either_restore():
     ) as f:
         main = f.read()
     assert "if pool_copy.restored_at_this_start() or moved_in.restored_at_this_start():" in main
+
+
+def test_off_site_backups_are_fitted_too(tmp_path, monkeypatch):
+    """D4: their folders kept the container's paths, so nightly backups looked for folders that are
+    not there, and a local copy at /mnt/storage/... would have been written to the system disk."""
+    import json
+
+    from backend.services import offsite_backup
+
+    root = _storage(tmp_path)
+    r = str(root)
+    (root / "tank" / "copies").mkdir()
+    repos = tmp_path / "offsite_repos.json"
+    repos.write_text(
+        json.dumps(
+            {
+                "repos": {
+                    "nightly": {
+                        "id": "nightly",
+                        "name": "Nightly",
+                        "location": f"{r}/copies",
+                        "paths": [f"{r}/photos"],
+                    },
+                    "cloud": {"id": "cloud", "name": "Cloud", "location": "rclone:b2:bucket", "paths": [f"{r}/gone"]},
+                }
+            }
+        )
+    )
+    monkeypatch.setattr(offsite_backup, "REPOS_FILE", str(repos))
+    (tmp_path / moved_in.FLAG).write_text("1")
+    changed = moved_in.fit(str(tmp_path), r, ["media", "tank"], Engine([]), Engine([]), also=offsite_backup.refit_paths)
+    assert (f"{r}/photos", f"{r}/tank/photos") in changed and (f"{r}/copies", f"{r}/tank/copies") in changed
+    saved = json.loads(repos.read_text())["repos"]
+    assert saved["nightly"]["paths"] == [f"{r}/tank/photos"] and saved["nightly"]["location"] == f"{r}/tank/copies"
+    assert saved["cloud"]["location"] == "rclone:b2:bucket" and saved["cloud"]["paths"] == [f"{r}/gone"]
+    assert moved_in.pending(str(tmp_path))  # "Cloud" names a folder on no pool: tried again later

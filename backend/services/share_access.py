@@ -140,6 +140,17 @@ def remove_group(name: str) -> bool:
     return True
 
 
+def forget_share(name: str) -> bool:
+    """A shared folder that is removed takes its levels with it (B18): they are kept by name, so a
+    new share of the same name took over who could open the old one. True when there were some."""
+    cfg = load_config()
+    if name not in cfg["shares"]:
+        return False
+    cfg["shares"].pop(name)
+    save_config(cfg)
+    return True
+
+
 def share_level(cfg: dict[str, Any], share: str, username: str, role_id: str) -> str:
     """The level share access gives this person on this share, Samba's own lists left out
     (the lists Kiboto writes into smb.conf come from this: B11, SEC-28)."""

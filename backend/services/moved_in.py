@@ -1,4 +1,5 @@
-"""Settings brought from another install, fitted to this machine's pools (Kiboto OS).
+"""Settings brought from another install, fitted to this machine's pools (Kiboto OS): shared folders,
+NFS exports and the folders of off-site backups.
 
 Kiboto Companion often saw one pool as its whole storage folder (on TrueNAS, /mnt/tank as
 /mnt/storage), so its shared folders say /mnt/storage/photos. On Kiboto OS each pool is a folder of
@@ -15,6 +16,7 @@ two-factor sign-in (SEC-28): they get a share password of its own, as before."""
 
 import contextlib
 import os
+from collections.abc import Callable
 from typing import Any
 
 from backend import runtime
@@ -73,10 +75,20 @@ def place(path: str, root: str, pools: list[str]) -> str:
     return found[0] if len(found) == 1 else ""
 
 
+Refit = Callable[[Callable[[str], str]], tuple[list[tuple[str, str]], list[str]]]
+
+
 def fit(
-    data_dir: str = "", root: str = "", pools: list[str] | None = None, samba: Any = None, nfs: Any = None
+    data_dir: str = "",
+    root: str = "",
+    pools: list[str] | None = None,
+    samba: Any = None,
+    nfs: Any = None,
+    also: Refit | None = None,
 ) -> list[tuple[str, str]]:
-    """Points each share whose folder is not there at the pool that holds it. Returns (before, now)."""
+    """Points each share whose folder is not there at the pool that holds it, and what `also` fits
+    the same way (offsite_backup.refit_paths, handed in by the caller: off-site backups name their
+    folders alike). Returns (before, now)."""
     data_dir, root = data_dir or DATA_DIR, root or POOL_PATH
     pools = _pools(root) if pools is None else pools
     if samba is None:
@@ -103,8 +115,14 @@ def fit(
             nfs.add_or_update_export(rule.model_copy(update={"path": new}))
         elif not os.path.isdir(rule.path):
             left.append(rule.name)
+    if also is not None:
+        # off-site backups: nightly backups no longer look for folders that are not there, nor
+        # write a local copy to the system disk (D4)
+        moved, waiting = also(lambda p: place(p, root, pools))
+        changed += moved
+        left += waiting
     for before, now in changed:
-        logger.warning("[Move in] The shared folder %s is %s on this machine", before, now)
+        logger.warning("[Move in] The folder %s is %s on this machine", before, now)
     if left:
         logger.warning(
             "[Move in] Not found on a pool yet: %s (tried again when a pool is imported)", ", ".join(sorted(set(left)))
@@ -115,12 +133,13 @@ def fit(
     return changed
 
 
-def fit_if_pending(data_dir: str = "") -> list[tuple[str, str]]:
-    """At the start and after a pool is imported: fits the shares while settings from a backup wait for it."""
+def fit_if_pending(data_dir: str = "", also: Refit | None = None) -> list[tuple[str, str]]:
+    """At the start and after a pool is imported: fits the shares (and `also`) while settings from a
+    backup wait for it."""
     if not pending(data_dir):
         return []
     try:
-        return fit(data_dir)
+        return fit(data_dir, also=also)
     except (OSError, ValueError, RuntimeError, SaidError) as e:  # never stops the start or the import
         logger.error("[Move in] The shared folders could not be fitted to this machine: %s", e)
         return []

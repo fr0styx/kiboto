@@ -197,6 +197,40 @@ def _rest_fields(location: str, old: dict[str, Any], user: str, password: str) -
     return {"rest_user": user, "rest_password": sealed}
 
 
+def refit_paths(where: Callable[[str], str]) -> tuple[list[tuple[str, str]], list[str]]:
+    """After a move to Kiboto OS (moved_in): each backed-up folder, and a destination folder on the
+    storage, that is not there is pointed where `where` finds it on this machine's pools (D4).
+    Returns (before, now) pairs and the names of repositories with a folder found on no pool."""
+    changed: list[tuple[str, str]] = []
+    left: list[str] = []
+    with _LOCK:
+        repos = _repos()
+        touched = False
+        for repo in repos.values():
+            new_paths = []
+            for p in repo.get("paths") or []:
+                now = where(p)
+                if now:
+                    changed.append((p, now))
+                    touched = True
+                elif not os.path.isdir(p):
+                    left.append(str(repo.get("name") or repo.get("id")))
+                new_paths.append(now or p)
+            repo["paths"] = new_paths
+            loc = str(repo.get("location") or "")
+            if loc.startswith("/"):
+                now = where(loc)
+                if now:
+                    changed.append((loc, now))
+                    repo["location"] = now
+                    touched = True
+                elif not os.path.isdir(loc):  # a local copy that would land on the system disk
+                    left.append(str(repo.get("name") or repo.get("id")))
+        if touched:
+            _save(repos)
+    return changed, sorted(set(left))
+
+
 def get_repo(repo_id: str) -> dict[str, Any]:
     repo = _repos().get(repo_id)
     if not repo:

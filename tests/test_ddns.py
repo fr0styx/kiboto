@@ -6,10 +6,14 @@ import pytest
 
 from backend.services import ddns
 
+REAL_OWN_IPV6 = ddns.own_ipv6
+
 
 @pytest.fixture(autouse=True)
 def _state(tmp_path, monkeypatch):
     monkeypatch.setattr(ddns, "STATE_FILE", str(tmp_path / "ddns.json"))
+    monkeypatch.setattr(ddns, "own_ipv6", lambda: "")  # the machine's own IPv6 address: none, unless a test says
+    monkeypatch.setattr("backend.runtime.native", lambda: True)
 
 
 class FakeHttp:
@@ -133,3 +137,75 @@ def test_routes(client, auth_headers, monkeypatch):
     monkeypatch.setattr(ddns, "_http", lambda *a: (200, "OK\n203.0.113.1"))
     monkeypatch.setattr(ddns.run_once, "__defaults__", (None, ddns._http))
     assert client.post("/api/network/ddns/update", headers=auth_headers).json()["last_ip"] == "203.0.113.1"
+
+
+IF_INET6 = """fe80000000000000021122fffe334455 02 40 20 80 enp1s0
+fd00000000000000021122fffe334455 02 40 00 00 enp1s0
+20010db8000000001111222233334444 02 40 00 01 enp1s0
+2a010000000000000211 02 40 00 00 broken
+2a0104f8000000000211223344556677 02 40 00 00 enp1s0
+"""
+
+
+def test_the_machine_s_own_stable_global_ipv6_address(tmp_path):
+    """C6: link-local, home-only (fd00::/8), privacy (temporary) and broken rows are skipped."""
+    path = tmp_path / "if_inet6"
+    path.write_text(IF_INET6)
+    assert REAL_OWN_IPV6(str(path)) == "2a01:4f8::211:2233:4455:6677"
+    assert REAL_OWN_IPV6(str(tmp_path / "none")) == ""
+
+
+def test_with_an_ipv6_address_duckdns_is_told_and_cloudflare_gets_an_aaaa_record(monkeypatch):
+    monkeypatch.setattr(ddns, "own_ipv6", lambda: "2a01:4f8::1")
+    ddns.save(True, "duckdns", "home.duckdns.org", "duck-token")
+    http = FakeHttp({("GET", "duckdns.org/update"): (200, "OK\n203.0.113.7\n2a01:4f8::1\nUPDATED")})
+    st = ddns.run_once(http=http)
+    assert "ipv6=2a01%3A4f8%3A%3A1" in http.calls[0][1] and st["last_ip6"] == "2a01:4f8::1"
+
+    ddns.save(True, "cloudflare", "nas.example.com", "cf-token")
+    http = FakeHttp(
+        {
+            ("GET", "cdn-cgi/trace"): (200, "ip=203.0.113.7\n"),
+            ("GET", "/zones?"): (200, json.dumps({"success": True, "result": [{"id": "z1", "name": "example.com"}]})),
+            ("GET", "dns_records?"): (200, json.dumps({"success": True, "result": []})),
+            ("POST", "dns_records"): (200, json.dumps({"success": True, "result": {}})),
+        }
+    )
+    st = ddns.run_once(http=http)
+    made = [c[3] for c in http.calls if c[0] == "POST"]
+    assert [m["type"] for m in made] == ["A", "AAAA"] and made[1]["content"] == "2a01:4f8::1"
+    assert st["last_error"] == "" and st["last_ip6"] == "2a01:4f8::1"
+    http.calls.clear()
+    ddns.run_once(http=http)  # nothing changed: nothing sent but the address check
+    assert [c[0] for c in http.calls] == ["GET"]
+
+
+def test_an_ipv6_address_that_went_away_takes_its_record_with_it(monkeypatch):
+    ddns.save(True, "cloudflare", "nas.example.com", "cf-token")
+    from pathlib import Path
+
+    state = Path(ddns.STATE_FILE)
+    st = json.loads(state.read_text())
+    st.update({"last_ip": "203.0.113.7", "last_ip6": "2a01:4f8::1"})
+    state.write_text(json.dumps(st))
+    http = FakeHttp(
+        {
+            ("GET", "cdn-cgi/trace"): (200, "ip=203.0.113.7\n"),
+            ("GET", "/zones?"): (200, json.dumps({"success": True, "result": [{"id": "z1", "name": "example.com"}]})),
+            ("GET", "type=AAAA"): (200, json.dumps({"success": True, "result": [{"id": "r6"}]})),
+            ("GET", "type=A"): (200, json.dumps({"success": True, "result": [{"id": "r4"}]})),
+            ("DELETE", "dns_records/r6"): (200, json.dumps({"success": True})),
+            ("PATCH", "dns_records/r4"): (200, json.dumps({"success": True})),
+        }
+    )
+    st = ddns.run_once(http=http)
+    assert ("DELETE" in [c[0] for c in http.calls]) and st["last_ip6"] == "" and st["last_error"] == ""
+
+
+def test_inside_a_container_its_own_ipv6_is_never_used(monkeypatch):
+    monkeypatch.setattr("backend.runtime.native", lambda: False)
+    monkeypatch.setattr(ddns, "own_ipv6", lambda: "2a01:4f8::1")
+    ddns.save(True, "duckdns", "home.duckdns.org", "duck-token")
+    http = FakeHttp({("GET", "duckdns.org/update"): (200, "OK\n203.0.113.7\n\nUPDATED")})
+    ddns.run_once(http=http)
+    assert "ipv6=" not in http.calls[0][1]

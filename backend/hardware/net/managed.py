@@ -303,11 +303,28 @@ def is_a_port(iface: str) -> bool:
     )
 
 
+WIRELESS = "Kiboto doesn't set up Wi-Fi ports; use a network cable for this."
+
+
+def is_wireless(iface: str) -> bool:
+    """A Wi-Fi port: the kernel gives it a wireless folder (or a phy80211 link)."""
+    base = os.path.join(SYS_NET, iface or "")
+    return os.path.isdir(os.path.join(base, "wireless")) or os.path.exists(os.path.join(base, "phy80211"))
+
+
+def _wired(port: str) -> None:
+    """Address, bridge, bond, VLAN and packet-size changes are for wired ports: Kiboto does not set
+    Wi-Fi up (KIBOTO_OS.md), and a Wi-Fi client port cannot be bridged (C13)."""
+    if is_wireless(port):
+        raise ValueError(WIRELESS)
+
+
 def checked(changes: dict[str, Any]) -> dict[str, Any]:
     """What was asked, checked and in one form. Raises ValueError with a sentence for the person."""
     iface = str(changes.get("interface") or "").strip()
     if not is_a_port(iface):
         raise ValueError(f"{iface or 'That'} is not a network port of this machine.")
+    _wired(iface)
     mode = str(changes.get("mode") or "static").strip().lower()
     if mode not in ("dhcp", "static"):
         raise ValueError("Choose a fixed address or an address from the router.")
@@ -700,6 +717,9 @@ def start_bridge_trial(
     if on:
         if not is_a_port(port):
             raise ValueError(f"{port or 'That'} is not a network port of this machine.")
+        _wired(port)
+        if bond_status()["on"]:  # the other way round is refused too (C10): never tried together
+            raise ValueError("Take the bond apart first; a bond and the bridge for virtual machines do not mix yet.")
         _let_qemu_use(BRIDGE)
         mac = _mac(port)
         netdev = "\n".join(
@@ -830,6 +850,7 @@ def start_vlan_trial(
         raise RuntimeError("This machine's network is not run by systemd-networkd.")
     if not is_a_port(parent) or "." in parent:
         raise ValueError(f"{parent or 'That'} is not a network port a VLAN can be added to.")
+    _wired(parent)
     if not isinstance(vlan_id, int) or isinstance(vlan_id, bool) or not 1 <= vlan_id <= 4094:
         raise ValueError("A VLAN number is between 1 and 4094.")
     name = vlan_link(parent, vlan_id)
@@ -896,6 +917,7 @@ def start_mtu_trial(
         raise RuntimeError("This machine's network is not run by systemd-networkd.")
     if not is_a_port(port):
         raise ValueError(f"{port or 'That'} is not a network port of this machine.")
+    _wired(port)
     if not isinstance(mtu, int) or isinstance(mtu, bool) or not MTU_RANGE[0] <= mtu <= MTU_RANGE[1]:
         raise ValueError(f"The packet size is between {MTU_RANGE[0]} and {MTU_RANGE[1]} bytes.")
     have = (_text(os.path.join(SYS_NET, port, "mtu")) or "").strip()
@@ -946,6 +968,7 @@ def start_bond_trial(
     for port in members:
         if not is_a_port(port) or "." in port or port in (BOND, BRIDGE):
             raise ValueError(f"{port or 'That'} is not a network port that can join a bond.")
+        _wired(port)
         settings = _text(file_for(port)) or ""
         if "Bridge=" in settings or "VLAN=" in settings:
             raise ValueError(f"{port} carries a bridge or VLANs; take those away first.")

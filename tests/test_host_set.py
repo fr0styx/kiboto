@@ -244,11 +244,14 @@ def test_with_debians_security_fixes_the_kernel_follows_debian(managed, monkeypa
         available={"docker.io": [TESTED["docker.io"]], "linux-image-amd64": ["6.12.120-1", "6.12.117-1"]},
     )
     st = host_set.status(m)
-    # no tested kernel is offered and no newer one waits: Debian's security fixes move it
-    assert st["move"] == ["docker.io"] and st["waiting"] == []
-    assert st["follows_debian"] == ["linux-image-amd64", "linux-headers-amd64"] and st["security"]["on"] is True
-    host_set.apply(m)
-    assert ["apt-mark", "hold", "zfs-dkms", "zfsutils-linux", "docker.io"] in m.seen  # the kernel is not held again
+    # no tested kernel is offered and no newer one waits: Debian's security fixes move it, and
+    # Docker too (A5: a move held Docker again, so it went without fixes until the next start)
+    assert st["move"] == [] and st["waiting"] == []
+    assert st["follows_debian"] == ["linux-image-amd64", "linux-headers-amd64", "docker.io"]
+    assert st["security"]["on"] is True
+    assert host_set.apply(m)["result"] == "nothing"
+    assert not any(c[:2] == ["apt-mark", "hold"] and "docker.io" in c for c in m.seen)  # never held again
+    assert host_set.held() == ["zfs-dkms", "zfsutils-linux"]  # what a move holds: neither kernel nor Docker
 
 
 def test_the_kernel_follows_debian_unless_the_setting_says_no(monkeypatch):
@@ -256,6 +259,6 @@ def test_the_kernel_follows_debian_unless_the_setting_says_no(monkeypatch):
 
     from backend import config
 
-    assert host_set.kernel_follows_debian() is True and host_set.held() == ["zfs-dkms", "zfsutils-linux", "docker.io"]
+    assert host_set.kernel_follows_debian() is True and host_set.held() == ["zfs-dkms", "zfsutils-linux"]
     monkeypatch.setattr(config, "SETTINGS", dataclasses.replace(config.SETTINGS, security_updates=False))
     assert host_set.kernel_follows_debian() is False and host_set.held() == list(host_set.PACKAGES)

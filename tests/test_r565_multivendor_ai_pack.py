@@ -50,3 +50,20 @@ def test_detect_gpu_vendor_and_recommend_across_intel_nvidia_amd_cpu(tmp_path: P
     # 5. Unknown vendor falls back safely to cpu/intel
     assert ai_pack.vendor_runtime_spec("unknown", str(dev_cpu))["vendor"] == "cpu"
     assert ai_pack.recommend({"ram_gb": 16, "gpu": True, "gpu_vendor": "mystery"})["gpu_vendor"] == "intel"
+
+
+def test_a_card_that_is_not_intel_on_an_open_driver_is_not_taken_for_intel(tmp_path):
+    """C4: any render node without /dev/kfd counted as Intel, so an NVIDIA card on nouveau got
+    OpenVINO's pack, which cannot use it."""
+    from backend.services.ai_pack import detect_gpu_vendor
+
+    dev, sysr = tmp_path / "dev", tmp_path / "sys"
+    (dev / "dri").mkdir(parents=True)
+    (dev / "dri" / "renderD128").write_text("")
+    card = sysr / "class" / "drm" / "renderD128" / "device"
+    card.mkdir(parents=True)
+    (card / "vendor").write_text("0x10de\n")
+    assert detect_gpu_vendor(str(dev), str(sysr)) == "cpu"
+    (card / "vendor").write_text("0x8086\n")
+    assert detect_gpu_vendor(str(dev), str(sysr)) == "intel"
+    assert detect_gpu_vendor(str(dev), str(tmp_path / "no-sys")) == "intel"  # /sys says nothing: as before

@@ -195,6 +195,20 @@ def btrfs_sysfs(uuid: str, sys_root: str = "") -> tuple[list[str], bool] | None:
     return present, missing
 
 
+def imported_members(fs_type: str, uuid: str, source: str, sys_root: str = "") -> tuple[list[str], str]:
+    """The drives and the data profile recorded for a pool that was imported. A btrfs pool of several
+    drives is mounted from one of them: all of them are recorded (so none is offered for a new pool),
+    and its profile too, so a mirror that comes up with a drive gone still opens read-only at start."""
+    members = [source] if source else []
+    if fs_type != "btrfs":
+        return members, ""
+    kernel = btrfs_sysfs(uuid, sys_root)
+    if kernel and kernel[0]:
+        members = [f"/dev/{name}" for name in kernel[0]]
+    profiles = pal_base.btrfs_data_profiles(source, (sys_root,) if sys_root else None) if source else []
+    return members, (profiles[0] if len(profiles) == 1 else "")
+
+
 def members_after_replace(name: str, old: str, new: str) -> list[str] | None:
     """The record of a pool Kiboto made follows a replacement: the drive replaced goes, the new one
     comes. A btrfs drive that was missing has no name: the record keeps the drives the kernel still
@@ -1671,9 +1685,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             if code == 0 and fs_lower in pool_registry.KINDS:
                 _c, uuid, _e = self._run_cmd(["findmnt", "-rno", "UUID", "-M", mnt])
                 _c, src, _e = self._run_cmd(["findmnt", "-rno", "SOURCE", "-M", mnt])
-                pool_registry.record(
-                    pool_id, fs_lower, "", uuid.strip(), [src.strip()] if src.strip() else [], mnt, origin="imported"
-                )
+                members, profile = imported_members(fs_lower, uuid.strip(), src.strip())
+                pool_registry.record(pool_id, fs_lower, profile, uuid.strip(), members, mnt, origin="imported")
             return {
                 "status": "imported" if code == 0 else "error",
                 "pool_id": pool_id,
@@ -1745,6 +1758,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         {"made", "quota"}, "quota" None for no limit. Through the host door where it runs (ADR
         0006); the door checks the folder is inside the storage roots and off the system disk."""
         return _through_door("storage.share_folder", self._share_folder_here, path=path, quota_bytes=int(quota_bytes))
+
+    def set_share_limit(self, path: str, quota_bytes: int = 0) -> dict[str, Any]:
+        """Sets (or with 0 clears) an existing shared folder's size limit in its filesystem (B14);
+        through the host door where it runs, which checks the folder as for a new share."""
+        return _through_door("storage.share_limit", self._share_limit_here, path=path, quota_bytes=int(quota_bytes))
+
+    def _share_limit_here(self, path: str, quota_bytes: int = 0) -> dict[str, Any]:
+        return fs_quota.apply(path, quota_bytes, person_quota=False)
 
     def _share_folder_here(self, path: str, quota_bytes: int = 0) -> dict[str, Any]:
         made = self._make_share_dir(path)

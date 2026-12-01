@@ -102,8 +102,14 @@ def kernel_follows_debian() -> bool:
 
 
 def following() -> tuple[str, ...]:
-    """The packages that take Debian's own fixes instead of the tested versions."""
-    return GROUPS["kernel"] if kernel_follows_debian() else ()
+    """The packages that take Debian's own fixes instead of the tested versions: while security
+    fixes are on, the kernel and Docker (security_updates.FOLLOWS). Docker was left out here, so a
+    move to the tested set held it again and it went without fixes until the next start (A5)."""
+    if not kernel_follows_debian():
+        return ()
+    from backend.services import security_updates
+
+    return tuple(p for p in PACKAGES if p in security_updates.FOLLOWS)
 
 
 def held() -> list[str]:
