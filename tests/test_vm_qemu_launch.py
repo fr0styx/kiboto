@@ -74,7 +74,9 @@ class TestCommandLine:
         assert ok and err is None
         line = args(host["started"][0])
         assert "-m 2048" in line and "-smp 2" in line and "-accel tcg -cpu qemu64" in line
-        assert "-vnc 127.0.0.1:1" in line and "-boot order=c" in line and "-vga virtio" in line
+        # the screen on its own socket, never on loopback (C3-1)
+        assert "-vnc unix:/tmp/" in line and "-vnc.sock" in line and "127.0.0.1" not in line
+        assert "-boot order=c" in line and "-vga virtio" in line
         assert "user,id=net0 " in line + " " and target["network_mode"] == "slirp"
         assert "hostfwd" not in line and "ssh_port" not in target  # no port of the NAS leads into it (SET-07)
         assert vm_store._RUNNING_QEMU_PROCS[target["id"]]["pid"] == 4242

@@ -56,6 +56,28 @@ def _run(cmd: list[str], timeout: float = 30) -> subprocess.CompletedProcess[str
     return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)  # noqa: S603
 
 
+def loopback_closed(resolv: str = "/etc/resolv.conf") -> list[str]:
+    """The machine's process reaches nothing on loopback (C3-1): with private networking libslirp
+    turns the guest's 10.0.2.2 into the host's 127.0.0.1, where Kiboto (trusted there as a
+    proxy) and the loopback-only file services listen. A local resolver the host's DNS goes
+    through (systemd-resolved's 127.0.0.53) stays reachable, or the guest's names stop working."""
+    props = ["IPAddressDeny=localhost"]
+    try:
+        with open(resolv, encoding="utf-8") as f:
+            local = sorted(
+                {
+                    p[1]
+                    for p in (ln.split() for ln in f)
+                    if len(p) > 1 and p[0] == "nameserver" and p[1].startswith("127.")
+                }
+            )
+    except OSError:
+        local = []
+    if local:
+        props.append("IPAddressAllow=" + " ".join(local))
+    return props
+
+
 def in_units() -> bool:
     """Machines get units of their own: on Kiboto OS, where the root service can start them."""
     from backend import door, runtime
@@ -157,6 +179,7 @@ def start_here(
             cmd += ["-p", f"After={unit_of(vm_id, tpm=True)}.service"]
         if any(a.startswith("vfio-pci,") for a in argv):
             cmd += ["-p", "LimitMEMLOCK=infinity"]  # a PCI device pins all of the guest's memory
+        cmd += [arg for prop in loopback_closed() for arg in ("-p", prop)]
     done = run([*cmd, "--", "/bin/sh", "-c", 'exec "$@" 2>>"$KB_LOG"', "kiboto-vm", *argv], timeout=30)
     if done.returncode != 0:
         raise ValueError(f"The machine could not be started: {(done.stderr or done.stdout or '').strip()[:300]}")

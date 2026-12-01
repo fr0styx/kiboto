@@ -104,9 +104,15 @@ Encrypted pools: a new or rotated recovery key is always shown, also when automa
 
 While writes are frozen after a suspected attack, scheduled snapshots and replication keep their old copies.
 
+Kiboto OS: an SFTP account without folders, and the WebDAV fallback, use the person's real home folder.
+
+Kib no longer stops or restarts Kiboto's own containers, its AI model servers among them.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
+
+Virtual machines: a machine's screen is served on a socket of its own, and on Kiboto OS a machine on private networking can no longer reach the NAS's own local services (other machines' screens among them).
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people

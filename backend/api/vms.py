@@ -1169,17 +1169,23 @@ async def websocket_vm_console(websocket: WebSocket, vm_id: VmId):
     vms = vm_qemu._load_vms()
     target = next((v for v in vms if v["id"] == vm_id), None)
     vnc_port = vm_qemu._get_qemu_vnc_port(vms, vm_id)
+    started_now = False
     if target and target.get("state") == "running" and not vm_qemu._is_qemu_process_alive(vm_id):
         ok, err = await asyncio.to_thread(vm_qemu._start_qemu, target, vnc_port)
         if not ok:
             await websocket.close(code=1011, reason=f"VM startup failed: {err}")
             return
+        started_now = True
 
     vnc_host = "127.0.0.1"
+    # its own socket (waited for when the machine was started just now); a machine started before
+    # C3-1 still has its screen on loopback until it restarts
+    sock = vm_qemu.vnc_socket(vm_id)
+    use_sock = started_now or await asyncio.to_thread(os.path.exists, sock)
 
     from backend.services.console_proxy import stream_socket_to_websocket
 
-    await stream_socket_to_websocket(websocket, vnc_host, vnc_port)
+    await stream_socket_to_websocket(websocket, vnc_host, vnc_port, path=sock if use_sock else None)
 
 
 @router.websocket("/{vm_id}/serial/ws")

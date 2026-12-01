@@ -417,15 +417,10 @@ def tool_control_docker_container(
         return {"tool": "control_docker_container", "status": "error", "error": f"Invalid action '{action}'."}
     if not clean_name:
         return {"tool": "control_docker_container", "status": "error", "error": "Container name is required."}
-    if (
-        clean_name.lower()
-        in (
-            "kiboto",
-            "kiboto-db",
-            "kiboto-ollama",
-        )
-        or legacy_names.made_before(clean_name)
-    ) and clean_action in ("stop", "restart"):
+    # Kiboto's own containers (its model servers kiboto-ai, kiboto-ollama, kiboto-ovms among them:
+    # Kib stopped the one answering it, C3-9) are never stopped or restarted from the chat
+    own = clean_name.lower() == "kiboto" or clean_name.lower().startswith("kiboto-")
+    if (own or legacy_names.made_before(clean_name)) and clean_action in ("stop", "restart"):
         return {
             "tool": "control_docker_container",
             "status": "blocked",

@@ -14,16 +14,19 @@ from backend.config import logger
 from backend.ignored_errors import ignored
 
 
-async def stream_socket_to_websocket(ws: WebSocket, host: str, port: int, timeout_sec: float = 3.0):
+async def stream_socket_to_websocket(
+    ws: WebSocket, host: str, port: int, timeout_sec: float = 3.0, path: str | None = None
+):
     """
-    Bridges a TCP RFB (VNC) socket to an active WebSocket connection.
+    Bridges a machine's RFB (VNC) screen to an active WebSocket connection: its unix socket at
+    `path` (machines started since C3-1), else TCP host:port (a machine started before).
     Forwards binary frame buffers from QEMU to browser and user pointer/keyboard events back to QEMU.
     """
     reader, writer = None, None
     for attempt in range(8):
         try:
             reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(host, port),
+                asyncio.open_unix_connection(path) if path else asyncio.open_connection(host, port),
                 timeout=timeout_sec,
             )
             break

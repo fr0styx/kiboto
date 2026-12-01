@@ -167,7 +167,9 @@ def main():
                                             os.symlink(target_s, link_target)
                                 target_root = user_chroot
                             else:
-                                target_root = os.path.join(pool_path, "homes", username.lower())
+                                from backend import places  # where Kiboto OS keeps homes (C3-7)
+
+                                target_root = os.path.join(places.homes_root(), username.lower())
                             break
         except Exception:
             ignored("backend.services.rclone_auth_proxy.main")

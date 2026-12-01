@@ -441,6 +441,11 @@ def save_fields(vm_id: str, fields: dict[str, Any], drop: tuple[str, ...] = ()) 
         return vm
 
 
+def vnc_socket(vm_id: str) -> str:
+    """Where a machine's screen is served (next to its serial and monitor sockets)."""
+    return f"/tmp/{vm_id}-vnc.sock"
+
+
 def _get_qemu_vnc_port(vms: list[dict[str, Any]], vm_id: str) -> int:
     """The port a machine's screen listens on. It belongs to the machine and is stored with it.
 
@@ -728,7 +733,9 @@ def _build_qemu_cmd(
     vga_map = {"none": "none", "qxl": "qxl", "vga": "std"}
     c.extend(["-vga", vga_map.get(video_adapter, "virtio")])
 
-    c.extend(["-vnc", f"127.0.0.1:{vnc_display}", "-display", "none"])
+    # the screen on a socket of its own, never on loopback: a guest on private networking reaches
+    # the host's 127.0.0.1 as 10.0.2.2, and from there every other machine's screen (C3-1)
+    c.extend(["-vnc", f"unix:{vnc_socket(vm_id)}", "-display", "none"])
     c.extend(["-chardev", f"socket,id=serial0,path={sock_path},server=on,wait=off", "-serial", "chardev:serial0"])
     c.extend(["-chardev", f"socket,id=qmp0,path={qmp_path},server=on,wait=off", "-mon", "chardev=qmp0,mode=control"])
     if vm_unit.in_units():

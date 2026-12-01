@@ -405,7 +405,9 @@ async def webdav_proxy_subpath(request: Request, path: str):
     else:
         home = user_info.get("home_directory")
         if not home or not os.path.exists(home):
-            home = os.path.join(base_pool, "homes", user_info["username"].lower())
+            from backend import places  # the first pool's homes on Kiboto OS, not <storage>/homes (C3-7)
+
+            home = os.path.join(places.homes_root(), user_info["username"].lower())
         with contextlib.suppress(OSError):
             os.makedirs(home, exist_ok=True)
         root_path = os.path.abspath(home)
