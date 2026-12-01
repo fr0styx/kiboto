@@ -11,7 +11,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kiboto">
-<title data-i18n="ix.kiboto_studio_hardware_suite">Kiboto Studio • Hardware Suite</title>
+<title data-i18n="ix.kiboto_studio_hardware_suite">Kiboto studio • hardware suite</title>
 <script>
   (function() {
     // Names from before the rebrand, moved once (with backend/legacy_names.py and src/legacy-names.js):
@@ -299,7 +299,7 @@
     <form id="login-step-credentials" novalidate>
       <svg class="ic lgn-ok"><use href="#i-chip"/></svg>
       <h2 class="lgn-fs16-strong" data-i18n="login.title">Kiboto</h2>
-      <p class="lgn-xs-muted" id="login-identity-txt" data-i18n="login.auth_required">Select an account or enter credentials</p>
+      <p class="lgn-xs-muted" id="login-identity-txt" data-i18n="login.auth_required">Authentication required</p>
       <p class="lgn-xs-muted" id="login-first-run" hidden></p>
 
       <!-- Mode A: Account Chooser Grid -->
@@ -643,7 +643,7 @@
         <div class="widget-header">
           <span class="widget-title">
             <svg class="ic ixwaa-svg1"><use href="#i-chip"/></svg>
-            <span data-i18n="widget.ai_accelerator">AI Chips</span>
+            <span data-i18n="widget.ai_accelerator">AI chips</span>
           </span>
           <span class="widget-badge" id="w-ai-accel-badge">NPU + GPU</span>
         </div>
@@ -755,7 +755,7 @@
       <!-- 4. System Widget -->
       <div class="desktop-widget" id="widget-system" role="button" tabindex="0" title="Open the dashboard" data-i18n-title="ui.click_to_open_dashboard_telemetry">
         <div class="widget-header">
-          <span class="widget-title"><svg class="ic dsk-size"><use href="#i-cpu"/></svg> <span data-i18n="widget.system">System Status</span></span>
+          <span class="widget-title"><svg class="ic dsk-size"><use href="#i-cpu"/></svg> <span data-i18n="widget.system">System status</span></span>
         </div>
         <div class="dsk-col-4">
           <div class="dsk-row-4">
@@ -797,7 +797,7 @@
       <!-- 6. Storage Pool Widget -->
       <div class="desktop-widget" id="widget-storage" role="button" tabindex="0" title="Click to open Storage Pool & Array Topology" data-i18n-title="ui.click_to_open_storage_pool">
         <div class="widget-header">
-          <span class="widget-title"><svg class="ic dsk-size"><use href="#i-storage"/></svg> <span data-i18n="widget.storage">Storage Pool</span></span>
+          <span class="widget-title"><svg class="ic dsk-size"><use href="#i-storage"/></svg> <span data-i18n="widget.storage">Storage pool</span></span>
           <span class="widget-badge" id="w-storage-status">ONLINE</span>
         </div>
         <div class="dsk-col">
@@ -814,7 +814,7 @@
       <!-- 7. Host Info & Uptime Widget -->
       <div class="desktop-widget" id="widget-uptime" style="display: none;">
         <div class="widget-header">
-          <span class="widget-title"><svg class="ic dsk-size"><use href="#i-chip"/></svg> <span data-i18n="widget.host">Host Info</span></span>
+          <span class="widget-title"><svg class="ic dsk-size"><use href="#i-chip"/></svg> <span data-i18n="widget.host">Host info</span></span>
         </div>
         <div class="dsk-row-9">
           <span class="dsk-xs-muted-2" data-i18n="ix.host">Host</span>
@@ -872,7 +872,7 @@
         </div>
         <div class="dsk-col-4">
           <div class="dsk-row-12">
-            <span class="dsk-xs-muted-2" data-i18n="ix.battery_charge">Battery Charge</span>
+            <span class="dsk-xs-muted-2" data-i18n="ix.battery_charge">Battery charge</span>
             <span id="w-ups-battery">100%</span>
           </div>
           <div class="dsk-box-4">
@@ -979,7 +979,7 @@
         <span class="tab-icon">🛡️</span> <span aria-hidden="true">🏥</span> <span data-i18n="modal.smart_tab_health">Health</span>
       </button>
       <button type="button" class="smart-tab-btn" data-tab="selftest" id="smart-tab-btn-selftest">
-        <span class="tab-icon">⚡</span> <span data-i18n="modal.smart_tab_selftest">Self-Test & Reports</span>
+        <span class="tab-icon">⚡</span> <span data-i18n="modal.smart_tab_selftest">Self-test & reports</span>
       </button>
       <button type="button" class="smart-tab-btn" data-tab="raw" id="smart-tab-btn-raw">
         <span class="tab-icon">📜</span> <span aria-hidden="true">📜</span> <span data-i18n="modal.smart_tab_raw">All readings</span>
@@ -992,14 +992,14 @@
         <div id="smart-standby-banner" style="display: none;">
           <div>
             <div class="ixssb-div1">
-              <span aria-hidden="true">💤</span> <span data-i18n="modal.smart_standby_title">Drive Platters in Low-Power Standby</span>
+              <span aria-hidden="true">💤</span> <span data-i18n="modal.smart_standby_title">Drive platters in low-power standby</span>
             </div>
             <div class="smo-xs-muted" data-i18n="modal.smart_standby_desc">
               This drive is asleep to save power and wear. Health readings resume when it wakes.
             </div>
           </div>
           <button id="smart-btn-wake-modal" type="button" class="btn-primary" style="display: flex;">
-            <span aria-hidden="true">⚡</span> <span data-i18n="modal.smart_wake_btn">Wake Drive</span>
+            <span aria-hidden="true">⚡</span> <span data-i18n="modal.smart_wake_btn">Wake drive</span>
           </button>
         </div>
         <div class="smart-meta-grid" id="smart-modal-grid">
@@ -1015,9 +1015,9 @@
       <div id="smart-pane-selftest" class="smart-pane">
         <div class="smo-box" id="smart-actions-container" style="display: flex;">
           <span class="smo-xs-bold-muted" data-i18n="modal.smart_self_tests">Self-tests:</span>
-          <button id="smart-btn-short-test" class="smart-test-action-btn"><span aria-hidden="true">▶</span> <span data-i18n="modal.smart_short_test">Run Short Test (~2m)</span></button>
-          <button id="smart-btn-extended-test" class="smart-test-action-btn"><span aria-hidden="true">▶</span> <span data-i18n="modal.smart_extended_test">Run Extended Test</span></button>
-          <button id="smart-btn-abort-test" class="smart-test-action-btn" style="display: none;"><span aria-hidden="true">⏹</span> <span data-i18n="modal.smart_abort_test">Abort Test</span></button>
+          <button id="smart-btn-short-test" class="smart-test-action-btn"><span aria-hidden="true">▶</span> <span data-i18n="modal.smart_short_test">Run short test (~2m)</span></button>
+          <button id="smart-btn-extended-test" class="smart-test-action-btn"><span aria-hidden="true">▶</span> <span data-i18n="modal.smart_extended_test">Run extended test</span></button>
+          <button id="smart-btn-abort-test" class="smart-test-action-btn" style="display: none;"><span aria-hidden="true">⏹</span> <span data-i18n="modal.smart_abort_test">Abort test</span></button>
           <span class="smo-xs-muted-2" id="smart-test-status"></span>
         </div>
 
@@ -1047,24 +1047,24 @@
             </div>
             <button id="smart-btn-copy-report" type="button" class="smart-btn-copy-report" title="Copy formatted SMART report to clipboard" data-i18n-title="ui.copy_formatted_smart_report_to">
               <span id="smart-copy-report-icon">📋</span>
-              <span id="smart-copy-report-label" data-i18n="modal.smart_copy_report">Copy Report</span>
+              <span id="smart-copy-report-label" data-i18n="modal.smart_copy_report">Copy report</span>
             </button>
           </div>
           <div class="smart-report-grid">
             <div class="smart-report-metric">
-              <span class="lbl" data-i18n="modal.smart_report_surface">SURFACE INTEGRITY</span>
+              <span class="lbl" data-i18n="modal.smart_report_surface">Surface &amp; sectors</span>
               <span class="val" id="smart-report-lba" data-sample>0 Defects</span>
             </div>
             <div class="smart-report-metric">
-              <span class="lbl" data-i18n="modal.smart_report_temp">DRIVE TEMP</span>
+              <span class="lbl" data-i18n="modal.smart_report_temp">Test temp</span>
               <span class="val" id="smart-report-temp">--</span>
             </div>
             <div class="smart-report-metric">
-              <span class="lbl" data-i18n="modal.smart_report_hours">LIFETIME AT TEST</span>
+              <span class="lbl" data-i18n="modal.smart_report_hours">Power-on hours</span>
               <span class="val" id="smart-report-hours">--</span>
             </div>
             <div class="smart-report-metric">
-              <span class="lbl" data-i18n="modal.smart_report_routine">TEST ROUTINE</span>
+              <span class="lbl" data-i18n="modal.smart_report_routine">Test routine</span>
               <span class="val" id="smart-report-type" data-sample>Short Offline</span>
             </div>
           </div>
@@ -1084,10 +1084,10 @@
               <thead>
                 <tr>
                   <th class="smo-size-2">#</th>
-                  <th data-i18n="modal.smart_col_type">Test Type</th>
-                  <th data-i18n="modal.smart_col_status">Status / Result</th>
-                  <th data-i18n="modal.smart_col_hours">Lifetime Hours</th>
-                  <th data-i18n="modal.smart_col_lba">First Error LBA</th>
+                  <th data-i18n="modal.smart_col_type">Test type</th>
+                  <th data-i18n="modal.smart_col_status">Status / result</th>
+                  <th data-i18n="modal.smart_col_hours">Lifetime hours</th>
+                  <th data-i18n="modal.smart_col_lba">First error LBA</th>
                 </tr>
               </thead>
               <tbody id="smart-test-history-tbody">
@@ -1097,7 +1097,7 @@
             <div id="smart-test-history-empty" class="smart-test-history-empty" style="display: none;">
               <div class="smart-empty-hero">
                 <div class="smart-empty-icon">🩺</div>
-                <div class="smart-empty-title" data-i18n="modal.smart_no_tests_title">No Historical Self-Tests Logged</div>
+                <div class="smart-empty-title" data-i18n="modal.smart_no_tests_title">No self-tests recorded yet</div>
                 <div class="smart-empty-desc" data-i18n="modal.smart_no_tests_desc">Run a 2-minute Short Test to verify controller ASIC, servo tracking, and sector readability.</div>
               </div>
             </div>
@@ -1109,7 +1109,7 @@
       <div id="smart-pane-raw" class="smart-pane">
         <div class="smo-row-3">
           <input type="text" id="smart-raw-filter" class="smart-raw-search-input smo-xs-strong-mono-box-grow" placeholder="Filter attributes (e.g. realloc, temp, pending, crc)..." data-i18n-placeholder="ui.filter_attributes_e_g_realloc" aria-label="Filter attributes (e.g. realloc, temp, pending, crc)..." data-i18n-aria-label="ui.filter_attributes_e_g_realloc" />
-          <button id="smart-btn-copy-raw" class="smart-test-action-btn smo-xs-semi-soft-box"><span aria-hidden="true">📋</span> <span data-i18n="ix.copy_raw">Copy Raw</span></button>
+          <button id="smart-btn-copy-raw" class="smart-test-action-btn smo-xs-semi-soft-box"><span aria-hidden="true">📋</span> <span data-i18n="ix.copy_raw">Copy raw</span></button>
         </div>
         <pre class="smart-raw-pre smo-grow" id="smart-raw-output">Querying telemetry...</pre>
       </div>
@@ -1122,7 +1122,7 @@
     <div class="smart-modal-header dgp-x" id="diagnostics-preview-header">
       <span class="smart-modal-title dgp-x-2" id="diagnostics-preview-title" style="display: flex;">
         <span class="dgp-fs15">👁️</span>
-        <span data-i18n="diagnostics.modal_title">Diagnostics Summary Preview</span>
+        <span data-i18n="diagnostics.modal_title">Diagnostics summary preview</span>
       </span>
       <div class="os-window-controls">
         <button class="win-btn close-btn" id="diagnostics-preview-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -1150,7 +1150,7 @@
       <!-- Action Buttons -->
       <div class="dgp-row-box">
         <button id="btn-diag-preview-copy" type="button" class="btn-pill-toggle">
-          📋 <span data-i18n="diagnostics.copy_btn">Copy Markdown to Clipboard</span>
+          📋 <span data-i18n="diagnostics.copy_btn">Copy Markdown to clipboard</span>
         </button>
         <button id="btn-diag-preview-close" type="button" class="btn-pill-toggle dgp-soft-box" data-i18n="diagnostics.close_btn">
           Close
@@ -1165,7 +1165,7 @@
     <div class="smart-modal-header evd-x" id="event-detail-header">
       <span class="smart-modal-title evd-x-2" id="event-detail-title" style="display: flex;">
         <span class="evd-fs15" id="event-detail-header-icon">ℹ️</span>
-        <span data-i18n="event_detail.title">Event Details</span>
+        <span data-i18n="event_detail.title">Event details</span>
       </span>
       <div class="os-window-controls">
         <button class="win-btn close-btn" id="event-detail-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -1187,7 +1187,7 @@
 
       <!-- Main Event Title & Description Box -->
       <div>
-        <div class="evd-xs-bold-muted" data-i18n="event_detail.headline">EVENT HEADLINE</div>
+        <div class="evd-xs-bold-muted" data-i18n="event_detail.headline">Event headline</div>
         <div class="evd-fs135-bold-strong" id="event-detail-event-title"></div>
         <div class="evd-xs-bold-muted" data-i18n="event_detail.message">MESSAGE</div>
         <div class="evd-xs-box" id="event-detail-event-message"></div>
@@ -1196,11 +1196,11 @@
       <!-- Time breakdown: Local time & Epoch -->
       <div class="evd-grid-box">
         <div>
-          <div class="evd-xs-bold-muted-2" data-i18n="event_detail.timestamp">LOCAL TIME</div>
+          <div class="evd-xs-bold-muted-2" data-i18n="event_detail.timestamp">Local time</div>
           <div class="evd-xs-semi-strong" id="event-detail-localtime">--</div>
         </div>
         <div>
-          <div class="evd-xs-bold-muted-2" data-i18n="event_detail.epoch">UNIX EPOCH</div>
+          <div class="evd-xs-bold-muted-2" data-i18n="event_detail.epoch">Unix epoch</div>
           <div class="evd-xs-muted-mono" id="event-detail-epoch">--</div>
         </div>
       </div>
@@ -1211,7 +1211,7 @@
           <span class="evd-xs-bold-muted-3" data-i18n="event_detail.technical">Technical details</span>
           <button id="event-detail-copy-btn" type="button" class="btn-pill-toggle is-small evd-x-3" style="display: inline-flex;">
             <span id="event-detail-copy-icon">📋</span>
-            <span id="event-detail-copy-text" data-i18n="event_detail.copy">Copy Details</span>
+            <span id="event-detail-copy-text" data-i18n="event_detail.copy">Copy details</span>
           </button>
         </div>
         <pre id="event-detail-raw" class="smart-raw-pre"></pre>
@@ -1235,7 +1235,7 @@
     <div class="smart-modal-header fpm-x" id="fan-preset-modal-header">
       <span class="smart-modal-title fpm-x-2" id="fan-preset-title" style="display: flex;">
         <svg class="ic ixfpt-svg1"><use href="#i-save"/></svg>
-        <span data-i18n="fan.save_preset_title">Save Custom Preset</span>
+        <span data-i18n="fan.save_preset_title">Save custom preset</span>
       </span>
       <div class="os-window-controls">
         <button class="win-btn close-btn" id="fan-preset-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -1243,7 +1243,7 @@
     </div>
     <div class="smart-modal-body fpm-col">
       <div>
-        <label class="fpm-xs-bold-muted" for="fan-preset-name-input" data-i18n="fan.preset_name_label">Preset Name</label>
+        <label class="fpm-xs-bold-muted" for="fan-preset-name-input" data-i18n="fan.preset_name_label">Preset name</label>
         <input type="text" id="fan-preset-name-input" class="fan-preset-input" placeholder="e.g. Silent Curve, Heavy Load, Render Rig" data-i18n-placeholder="ui.e_g_silent_curve_heavy" maxlength="40" autocomplete="off" />
       </div>
       <div class="fpm-xs-muted" data-i18n="fan.save_preset_hint">
@@ -1251,9 +1251,8 @@
       </div>
       <div class="fpm-row-box">
         <button id="fan-preset-cancel-btn" type="button" class="btn-pill-toggle is-small" data-i18n="fan.cancel">Cancel</button>
-        <button id="fan-preset-submit-btn" type="button" class="btn-pill-toggle is-primary is-small fpm-x-3" style="display: inline-flex;" data-i18n="fan.save_preset_btn">
-          <svg class="ic fpm-size"><use href="#i-save"/></svg>
-          <span data-i18n="fan.save_preset_btn">Save Preset</span>
+        <button id="fan-preset-submit-btn" type="button" class="btn-pill-toggle is-primary is-small fpm-x-3" style="display: inline-flex;" data-i18n="fan.save_preset_btn">Save preset<svg class="ic fpm-size"><use href="#i-save"/></svg>
+          <span data-i18n="fan.save_preset_btn">Save preset</span>
         </button>
       </div>
     </div>
@@ -1266,7 +1265,7 @@
     <div class="smart-modal-header fpd-x" id="fan-preset-delete-header">
       <span class="smart-modal-title fpd-x-2" id="fan-delete-title" style="display: flex;">
         <svg class="ic ixfdt-svg1"><use href="#i-trash"/></svg>
-        <span data-i18n="fan.delete_preset_title">Delete Fan Preset</span>
+        <span data-i18n="fan.delete_preset_title">Delete fan preset</span>
       </span>
       <div class="os-window-controls">
         <button class="win-btn close-btn" id="fan-delete-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -1279,9 +1278,8 @@
       <div class="fpd-xs-muted" data-i18n="fan.delete_preset_warning">This action cannot be undone.</div>
       <div class="fpd-row-box">
         <button id="fan-delete-cancel-btn" type="button" class="btn-pill-toggle is-small" data-i18n="fan.cancel">Cancel</button>
-        <button id="fan-delete-confirm-btn" type="button" class="btn-pill-toggle is-danger is-small fpd-x-3" style="display: inline-flex;" data-i18n="fan.delete_preset_btn">
-          <svg class="ic fpd-size"><use href="#i-trash"/></svg>
-          <span data-i18n="fan.delete_preset_btn">Delete Preset</span>
+        <button id="fan-delete-confirm-btn" type="button" class="btn-pill-toggle is-danger is-small fpd-x-3" style="display: inline-flex;" data-i18n="fan.delete_preset_btn">Delete preset<svg class="ic fpd-size"><use href="#i-trash"/></svg>
+          <span data-i18n="fan.delete_preset_btn">Delete preset</span>
         </button>
       </div>
     </div>
@@ -1292,7 +1290,7 @@
   <div class="smart-modal-window ixswm-div1">
     <div class="smart-modal-header ixswm-div2">
       <span class="smart-modal-title swz-x" id="setup-wizard-title">
-        <span class="swz-fs18">⚡</span> <span data-i18n="setup.title">Kiboto Setup Wizard</span>
+        <span class="swz-fs18">⚡</span> <span data-i18n="setup.title">Kiboto setup wizard</span>
       </span>
       <div class="os-window-controls">
         <button class="win-btn close-btn" id="setup-wizard-close" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -1406,8 +1404,8 @@
       </div>
 
       <div class="swz-row-box">
-        <button id="setup-wizard-skip" class="btn-cancel swz-xs" data-i18n="setup.remind_later">Remind Me Later</button>
-        <button id="setup-wizard-submit" class="btn-pill-toggle is-primary" data-i18n="setup.submit">Complete Setup & Save</button>
+        <button id="setup-wizard-skip" class="btn-cancel swz-xs" data-i18n="setup.remind_later">Remind me later</button>
+        <button id="setup-wizard-submit" class="btn-pill-toggle is-primary" data-i18n="setup.submit">Complete setup & save</button>
       </div>
     </div>
   </div>
@@ -1427,7 +1425,7 @@
 <div id="folder-browser-modal" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="folder-browser-title">
   <div class="smart-modal-window fbm-size">
     <div class="smart-modal-header">
-      <div class="smart-modal-title" id="folder-browser-title"><svg class="ic ic-sm fbm-x"><use href="#i-storage"/></svg> <span data-i18n="modal.fb_title">Select Destination Folder</span></div>
+      <div class="smart-modal-title" id="folder-browser-title"><svg class="ic ic-sm fbm-x"><use href="#i-storage"/></svg> <span data-i18n="modal.fb_title">Select destination folder</span></div>
       <div class="os-window-controls">
         <button class="win-btn min-btn" id="fb-min" title="Minimize" data-i18n-title="window.minimize" aria-label="Minimize" data-i18n-aria-label="window.minimize"></button>
         <button class="win-btn max-btn" id="fb-max" title="Maximize" data-i18n-title="ui.maximize" aria-label="Maximize" data-i18n-aria-label="ui.maximize"></button>
@@ -1453,7 +1451,7 @@
       
       <div class="fbm-row-2">
         <button id="fb-cancel" class="btn-pill-toggle" data-i18n="modal.fb_cancel">Cancel</button>
-        <button id="fb-select" class="btn-save-preset fbm-x-3"><span aria-hidden="true">💾</span> <span data-i18n="modal.fb_select">Select Current Folder</span></button>
+        <button id="fb-select" class="btn-save-preset fbm-x-3"><span aria-hidden="true">💾</span> <span data-i18n="modal.fb_select">Select current folder</span></button>
       </div>
     </div>
   </div>
@@ -1896,7 +1894,7 @@
     <div class="smart-modal-header os-window-header ncr-x" id="cloud-remote-window-header">
       <span class="smart-modal-title os-window-title ncr-x-2" id="modal-remote-title" style="display: flex;">
         <svg class="ic ixmrt-svg1"><use href="#i-cloud"/></svg>
-        <span data-i18n="ix.connect_new_cloud_remote_storage">Connect New Cloud / Remote Storage</span>
+        <span data-i18n="ix.connect_new_cloud_remote_storage">Connect new cloud / remote storage</span>
       </span>
       <div class="os-window-controls ncr-row">
         <button class="win-btn min-btn" id="modal-remote-min-btn" title="Minimize" data-i18n-title="window.minimize" aria-label="Minimize" data-i18n-aria-label="window.minimize"></button>
@@ -1943,7 +1941,7 @@
         <button type="button" id="new-remote-test-btn" class="btn-cloud-test">
           <span><span aria-hidden="true">⚡</span> <span data-i18n="ix.test_connection">Test Connection</span></span>
         </button>
-        <button type="submit" id="new-remote-submit-btn" class="btn-cloud-submit" data-i18n="ui.save_connect_remote">Save & Connect Remote</button>
+        <button type="submit" id="new-remote-submit-btn" class="btn-cloud-submit" data-i18n="ui.save_connect_remote">Save & connect remote</button>
       </div>
     </form>
   </div>
@@ -1955,7 +1953,7 @@
     <div class="smart-modal-header mor-x">
       <span class="smart-modal-title mor-x-2" id="modal-media-org-title" style="display: flex;">
         <span class="mor-fs15">🎬</span>
-        <span data-i18n="media.title">Media Organizer & Renamer</span>
+        <span data-i18n="media.title">Media organizer & renamer</span>
       </span>
       <div class="os-window-controls">
         <button class="win-btn close-btn" id="modal-media-org-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -1968,11 +1966,11 @@
 
       <div class="mor-grid">
         <div>
-          <label class="mor-xs-bold-muted" for="media-org-source-input" data-i18n="media.source_dir">Source Folder (Downloads)</label>
+          <label class="mor-xs-bold-muted" for="media-org-source-input" data-i18n="media.source_dir">Source folder (downloads)</label>
           <input type="text" id="media-org-source-input" class="tz-select-input mor-xs-strong-box" placeholder="/mnt/user/downloads" />
         </div>
         <div>
-          <label class="mor-xs-bold-muted" for="media-org-dest-input" data-i18n="media.dest_dir">Destination Folder (Media)</label>
+          <label class="mor-xs-bold-muted" for="media-org-dest-input" data-i18n="media.dest_dir">Destination folder (media)</label>
           <input type="text" id="media-org-dest-input" class="tz-select-input mor-xs-strong-box" placeholder="/mnt/user/media" />
         </div>
       </div>
@@ -1981,13 +1979,13 @@
         <div class="mor-row-2">
           <label class="mor-xs-bold-muted-2" for="media-org-mode-select" data-i18n="ix.operation_mode">Operation Mode:</label>
           <select id="media-org-mode-select" class="tz-select-input mor-xs-strong-box-2">
-            <option value="hardlink" selected data-i18n="media.mode_hardlink">Hardlink (Fastest, 0 MB Disk Used)</option>
-            <option value="move" data-i18n="media.mode_move">Move Files</option>
-            <option value="copy" data-i18n="media.mode_copy">Copy Files</option>
+            <option value="hardlink" selected data-i18n="media.mode_hardlink">Hardlink (fastest, 0 MB disk used)</option>
+            <option value="move" data-i18n="media.mode_move">Move files</option>
+            <option value="copy" data-i18n="media.mode_copy">Copy files</option>
           </select>
         </div>
         <button type="button" id="btn-media-org-preview" class="btn-pill-toggle">
-          🔍 <span data-i18n="media.preview_btn">Scan & Preview Diff</span>
+          🔍 <span data-i18n="media.preview_btn">Scan & preview diff</span>
         </button>
       </div>
 
@@ -1998,7 +1996,7 @@
 
       <div class="mor-row-3">
         <button type="button" id="modal-media-org-cancel-btn" class="btn-pill-toggle is-small" data-i18n="common.cancel">Cancel</button>
-        <button type="button" class="media-org-apply-btn" id="btn-media-org-apply" disabled data-i18n="media.apply_btn">Execute Reorganization</button>
+        <button type="button" class="media-org-apply-btn" id="btn-media-org-apply" disabled data-i18n="media.apply_btn">Execute reorganization</button>
       </div>
     </div>
   </div>
@@ -2014,55 +2012,55 @@
 <div id="desktop-context-menu" class="desktop-context-menu" role="menu" aria-label="Desktop Context Menu" data-i18n-aria-label="ui.desktop_context_menu" style="display: none;">
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="add-shortcut">
     <span class="context-menu-icon">➕</span>
-    <span class="context-menu-label" data-i18n="ix.add_desktop_shortcut">Add Desktop Shortcut…</span>
+    <span class="context-menu-label" data-i18n="ix.add_desktop_shortcut">Add desktop shortcut…</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="add-widget">
     <span class="context-menu-icon">🧩</span>
-    <span class="context-menu-label" data-i18n="ctx.add_widget">Add Widget…</span>
+    <span class="context-menu-label" data-i18n="ctx.add_widget">Add widget…</span>
   </div>
   <div class="context-menu-divider" role="separator"></div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="align-grid">
     <span class="context-menu-icon">📐</span>
-    <span class="context-menu-label" data-i18n="desktop.align_grid">Align to Grid</span>
+    <span class="context-menu-label" data-i18n="desktop.align_grid">Align to grid</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="sort-name">
     <span class="context-menu-icon">🔤</span>
-    <span class="context-menu-label" data-i18n="desktop.sort_name">Sort by Name</span>
+    <span class="context-menu-label" data-i18n="desktop.sort_name">Sort by name</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="refresh-desktop">
     <span class="context-menu-icon">🔄</span>
-    <span class="context-menu-label" data-i18n="ix.refresh_desktop">Refresh Desktop</span>
+    <span class="context-menu-label" data-i18n="ix.refresh_desktop">Refresh desktop</span>
   </div>
   <div class="context-menu-divider" role="separator"></div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="wallpaper">
     <span class="context-menu-icon">🖼️</span>
-    <span class="context-menu-label" data-i18n="ctx.wallpaper">Change Wallpaper & Style…</span>
+    <span class="context-menu-label" data-i18n="ctx.wallpaper">Change wallpaper & style…</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="theme">
     <span class="context-menu-icon">🎨</span>
-    <span class="context-menu-label" data-i18n="ctx.theme">Desktop Theme & Colors…</span>
+    <span class="context-menu-label" data-i18n="ctx.theme">Desktop theme & colors…</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="glass">
     <span class="context-menu-icon">🪟</span>
-    <span class="context-menu-label" data-i18n="ctx.glass">Glass & Visual Effects…</span>
+    <span class="context-menu-label" data-i18n="ctx.glass">Glass & visual effects…</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="dock">
     <span class="context-menu-icon">📊</span>
-    <span class="context-menu-label" data-i18n="ctx.dock">Dock & Desktop Settings…</span>
+    <span class="context-menu-label" data-i18n="ctx.dock">Dock & desktop settings…</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="screensaver">
     <span class="context-menu-icon">🖥️</span>
-    <span class="context-menu-label" data-i18n="ctx.screensaver">Screensaver Settings…</span>
+    <span class="context-menu-label" data-i18n="ctx.screensaver">Screensaver settings…</span>
   </div>
   <div class="context-menu-divider" role="separator"></div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="spotlight">
     <span class="context-menu-icon">⚡</span>
-    <span class="context-menu-label" data-i18n="ix.command_palette">Command Palette</span>
+    <span class="context-menu-label" data-i18n="ix.command_palette">Command palette</span>
     <kbd class="dcm-xs-box">⌘K</kbd>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="fullscreen">
     <span class="context-menu-icon">⛶</span>
-    <span class="context-menu-label" data-i18n="ctx.fullscreen">Toggle Fullscreen</span>
+    <span class="context-menu-label" data-i18n="ctx.fullscreen">Toggle fullscreen</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="activity">
     <span class="context-menu-icon">📈</span>
@@ -2071,7 +2069,7 @@
   <div class="context-menu-divider" role="separator"></div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="lock">
     <span class="context-menu-icon">🔒</span>
-    <span class="context-menu-label" data-i18n="ctx.lock">Lock Workspace</span>
+    <span class="context-menu-label" data-i18n="ctx.lock">Lock workspace</span>
   </div>
 </div>
 
@@ -2079,30 +2077,30 @@
 <div id="widget-context-menu" class="desktop-context-menu widget-context-menu" role="menu" aria-label="Widget Context Menu" data-i18n-aria-label="ui.widget_context_menu" style="display: none;">
   <div class="context-menu-item danger" role="menuitem" tabindex="0" data-action="remove-widget" id="ctx-remove-widget-item">
     <span class="context-menu-icon">🗑️</span>
-    <span class="context-menu-label" id="ctx-remove-widget-label" data-i18n="ctx.remove_widget">Remove Widget</span>
+    <span class="context-menu-label" id="ctx-remove-widget-label" data-i18n="ctx.remove_widget">Remove widget</span>
   </div>
   <div class="context-menu-divider" role="separator"></div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="add-widget">
     <span class="context-menu-icon">🧩</span>
-    <span class="context-menu-label" data-i18n="ctx.add_widget">Add Widget…</span>
+    <span class="context-menu-label" data-i18n="ctx.add_widget">Add widget…</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="widget-settings">
     <span class="context-menu-icon">⚙️</span>
-    <span class="context-menu-label" data-i18n="ctx.widget_settings">Widget Settings…</span>
+    <span class="context-menu-label" data-i18n="ctx.widget_settings">Widget settings…</span>
   </div>
   <div class="context-menu-divider" role="separator"></div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="wallpaper">
     <span class="context-menu-icon">🖼️</span>
-    <span class="context-menu-label" data-i18n="ctx.wallpaper">Change Wallpaper & Style…</span>
+    <span class="context-menu-label" data-i18n="ctx.wallpaper">Change wallpaper & style…</span>
   </div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="theme">
     <span class="context-menu-icon">🎨</span>
-    <span class="context-menu-label" data-i18n="ctx.theme">Desktop Theme & Colors…</span>
+    <span class="context-menu-label" data-i18n="ctx.theme">Desktop theme & colors…</span>
   </div>
   <div class="context-menu-divider" role="separator"></div>
   <div class="context-menu-item" role="menuitem" tabindex="0" data-action="spotlight">
     <span class="context-menu-icon">⚡</span>
-    <span class="context-menu-label" data-i18n="ix.command_palette">Command Palette</span>
+    <span class="context-menu-label" data-i18n="ix.command_palette">Command palette</span>
     <kbd class="wcm-xs-box">⌘K</kbd>
   </div>
 </div>

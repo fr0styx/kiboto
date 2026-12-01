@@ -62,6 +62,7 @@ What the words mean:
 | --- | --- | --- | --- |
 | File Explorer, previews and share links | Yes | Yes | Yes |
 | Apps from the catalog (Docker) | Yes | Yes | Yes |
+| App updates: told daily, by themselves if chosen, with a way back<br><sub>Once a day each app's new version is told about once, or installed by itself where the app is set to; nothing installs by itself unless chosen. A whole-app update makes a copy of the app's folders first, and the version before stays for 7 days so the app can go back.</sub> | Yes | Yes | Yes |
 | App catalog outcome bundles (Photos, Cinema, Drive, Home PC Backups)<br><sub>Curated one-click starter collections in the App Catalog (Replace Google Photos, Home Cinema, Private Drive, Protect Every Home PC).</sub> | Yes | Yes | Yes |
 | Automatic single sign-in (OIDC) for catalog apps via Pocket ID<br><sub>Automatically registers OIDC clients and injects sign-in configuration for supported catalog apps (Immich, Jellyfin, Nextcloud, OpenCloud) when Pocket ID is installed.</sub> | Yes | Yes | Yes |
 | Virtual machines<br><sub>Not in the smaller -core image.</sub> | Yes | Yes | Yes |
@@ -79,7 +80,7 @@ What the words mean:
 | | Companion, beside a NAS system | Companion, on plain Linux | Kiboto OS |
 | --- | --- | --- | --- |
 | Kiboto updates with a way back<br><sub>Kiboto OS follows the Stable and Beta channels; the container can also follow Edge.</sub> | Yes | Yes | Yes |
-| System updates: kernel, ZFS, Docker<br><sub>Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. ZFS and Docker move to versions a release was tested with.</sub> | Your NAS system does this | Your NAS system does this | Yes |
+| System updates: kernel, ZFS, Docker<br><sub>Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. A switch on the Updates card turns this off, after a question. ZFS and Docker move to versions a release was tested with.</sub> | Your NAS system does this | Your NAS system does this | Yes |
 | Network settings<br><sub>Kiboto OS changes the address, IPv6, further routes, the DNS servers, VLANs, the packet size, a bond of ports and the bridge for virtual machines, each with a way back, and Wake-on-LAN.</sub> | View only | View only | Partly |
 | Network diagnostics: NIC error counters, ping, and DNS lookup<br><sub>Shows per-interface link speed, MTU, RX/TX traffic, and error/drop counters from sysfs, plus bounded ping and DNS latency checks from the NAS.</sub> | Yes | Yes | Yes |
 | Open listening TCP/UDP ports and process audit<br><sub>Lists open listening TCP and UDP ports with bind address, exposure scope (all interfaces vs. loopback), and owning process via ss (through the host door on Kiboto OS).</sub> | Yes | Yes | Yes |

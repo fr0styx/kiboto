@@ -96,7 +96,7 @@ export async function openAppDeployModal(appId) {
               <span class="dkd-fs13-bold-strong" id="adm-title">${t('catalog.install_app', 'Install an app')}</span>
             </div>
             <div class="os-window-controls dkd-row-2">
-              <button class="win-btn min-btn" id="adm-min-btn" title="${t('ui.minimize_to_dock', 'Minimize to Dock')}" data-i18n-title="ui.minimize_to_dock" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
+              <button class="win-btn min-btn" id="adm-min-btn" title="${t('ui.minimize_to_dock', 'Minimize to dock')}" data-i18n-title="ui.minimize_to_dock" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
               <button class="win-btn close-btn" id="adm-close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
             </div>
           </div>
@@ -820,7 +820,7 @@ export async function openAppDeployModal(appId) {
         progressSpinner.textContent = '❌';
         progressSpinner.style.animation = 'none';
       }
-      if (progressTitle) progressTitle.textContent = t('ui.deployment_failed', 'Deployment Failed');
+      if (progressTitle) progressTitle.textContent = t('ui.deployment_failed', 'Deployment failed');
       if (progressStatus) progressStatus.dataset.tone = 'crit';
       if (progressPct) progressPct.dataset.tone = 'crit';
 

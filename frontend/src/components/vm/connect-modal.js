@@ -149,7 +149,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
               </div>
             </div>
             <button class="btn-console-act btn-connect-copy-ssh" ${ip ? '' : `disabled title="${escapeHtml(t('vm.why_no_ip', 'Waiting for the VM to get a network address'))}" data-i18n-title="vm.why_no_ip"`} style="padding: 4px 10px; font-size: var(--kb-fs-xs); ${ip ? '' : 'opacity: 0.5; cursor: not-allowed;'}">
-              ${ico('📋')} ${t('vm.copy_ssh', 'Copy SSH Command')}
+              ${ico('📋')} ${t('vm.copy_ssh', 'Copy SSH command')}
             </button>
           </div>
           <div style="display: flex; align-items: center; justify-content: space-between; background: var(--kb-shade-35); padding: 6px 10px; border-radius: 4px; font-family: monospace; font-size: var(--kb-fs-xs); color: ${ip ? '#34d399' : 'var(--muted)'};">
@@ -163,7 +163,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
             <div class="vmk-row">
               <span class="vmk-fs14">🪟</span>
               <div>
-                <div class="vmk-xs-bold-strong">${t('vm.rdp', 'Remote Desktop (RDP)')}</div>
+                <div class="vmk-xs-bold-strong">${t('vm.rdp', 'Remote desktop (RDP)')}</div>
                 <div class="vmk-xs-muted" translate="no">Microsoft Remote Desktop, Remmina, FreeRDP</div>
               </div>
             </div>

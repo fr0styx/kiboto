@@ -40,7 +40,7 @@ describe('Settings sweep words (18 Nov)', () => {
     expect(upsStateWord({ available: true, on_battery: true })).toBe('On battery');
     expect(upsStateWord({ available: false })).toBe('Offline');
     expect(upsStateWord(null)).toBe('Offline');
-    expect(upsStateWord({ available: true }, true)).toBe('Permission Required');
+    expect(upsStateWord({ available: true }, true)).toBe('Permission required');
     await setLanguage('de');
     expect(upsStateWord({ available: true, on_battery: true })).toBe('Im Akkubetrieb');
   });

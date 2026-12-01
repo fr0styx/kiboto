@@ -426,16 +426,16 @@ describe('UPS Power Flow Digital Twin & Drawer Controls', () => {
       available: true,
       permission_error: true,
       permission_detail: 'Docker lacks permission to open /dev/hidraw0. Add device_cgroup_rules or privileged: true.',
-      status: 'Permission Required',
+      status: 'Permission required',
       model: 'WalleCube (Smart UPS W180)',
       on_battery: false,
     };
 
     renderUpsTelemetry(ups);
 
-    expect(document.getElementById('mgmt-ups-status').textContent).toBe('Permission Required');
+    expect(document.getElementById('mgmt-ups-status').textContent).toBe('Permission required');
     expect(document.getElementById('mgmt-ups-status').style.color).toContain('eb5757');
-    expect(document.getElementById('mgmt-hub-ups-pill').textContent).toBe('Perm Req');
+    expect(document.getElementById('mgmt-hub-ups-pill').textContent).toBe('Perm req');
 
     const permBanner = document.getElementById('ups-permission-banner');
     expect(permBanner.style.display).toBe('flex');

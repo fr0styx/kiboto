@@ -5,7 +5,7 @@
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { showToast, showConfirmToast } from '../toast.js';
+import { showToast, showConfirmToast, showBottomSheet } from '../toast.js';
 import { conditionOf } from './app-condition.js';
 import { followJob } from './stack-apply.js';
 
@@ -99,6 +99,22 @@ export function appUpdateInfo(app, cache) {
   return { has_update: has };
 }
 
+/** What an app does with a new version (E2), from its parts' choices in the update check: any part
+ * "off" leaves it alone, all parts "auto" installs it, else it tells. */
+export function appUpdateChoice(app, cache) {
+  const known = cache?.containers || {};
+  const chosen = app.parts.map((p) => (known[p.name] || known[p.id])?.update_policy || 'notify');
+  if (chosen.includes('off')) return 'off';
+  return chosen.length && chosen.every((c) => c === 'auto') ? 'auto' : 'notify';
+}
+
+/** The words of each choice. */
+export function updateChoiceWord(choice) {
+  if (choice === 'auto') return t('aupd.auto', 'Install them by themselves');
+  if (choice === 'off') return t('aupd.off', "Don't look for them");
+  return t('aupd.notify', 'Tell me about them');
+}
+
 /** The ids of the containers behind a list of rows (app rows stand for their parts). */
 export function partIds(rows) {
   return rows.flatMap((c) => (isAppRow(c) ? c.parts.map((p) => p.id) : [c.id])).filter(Boolean);
@@ -111,7 +127,7 @@ export function partIds(rows) {
  * @param {(action: string) => unknown} run
  * @param {(part: any) => unknown} openPart
  */
-export function appMenu(app, hasUpdate, run, openPart) {
+export function appMenu(app, hasUpdate, run, openPart, extra = {}) {
   const items = [];
   if (app.condition === 'paused')
     items.push({ icon: '▶', label: t('appmenu.resume', 'Resume'), onClick: () => run('unpause') });
@@ -120,6 +136,17 @@ export function appMenu(app, hasUpdate, run, openPart) {
     items.push({ icon: '⏹', label: t('appmenu.stop', 'Stop'), onClick: () => run('stop') });
   } else items.push({ icon: '▶', label: t('appmenu.start', 'Start'), onClick: () => run('start') });
   if (hasUpdate) items.push({ icon: '⬆️', label: t('appmenu.update', 'Update'), onClick: () => run('update') });
+  if (extra.wayBack)
+    items.push({
+      icon: '↩️',
+      label: t('appmenu.go_back', 'Go back to the version before'),
+      onClick: () => run('go-back'),
+    });
+  items.push({
+    icon: '🔔',
+    label: t('appmenu.updates', 'New versions: {choice}', { choice: updateChoiceWord(extra.choice || 'notify') }),
+    onClick: () => run('updates'),
+  });
   items.push({ icon: '💾', label: t('appmenu.backup', 'Back up now'), onClick: () => run('backup') });
   for (const part of app.parts) {
     items.push({
@@ -143,7 +170,7 @@ export function doneSaid(action, name) {
 /**
  * Does one action on a whole app and says how it went.
  * @param {any} app
- * @param {string} action start | stop | restart | unpause | update | backup | remove
+ * @param {string} action start | stop | restart | unpause | update | backup | remove | updates | go-back
  * @param {{ reload?: () => unknown, follow?: typeof followJob }} [opts]
  */
 export async function runAppAction(app, action, opts = {}) {
@@ -152,6 +179,29 @@ export async function runAppAction(app, action, opts = {}) {
   const name = app.name;
   const enc = encodeURIComponent(app.stack);
   try {
+    if (action === 'updates') return chooseUpdates(app, reload);
+    if (action === 'go-back') {
+      const res = await api.post(`/api/docker/apps/${enc}/go-back`);
+      if (res?.stuck?.length)
+        showToast(
+          t('approw.went_back_stuck', 'Some parts of {name} could not go back: {parts}', {
+            name,
+            parts: res.stuck.join(', '),
+          }),
+          'error'
+        );
+      else
+        showToast(
+          t(
+            'approw.went_back',
+            '{name} runs the version from before its update again. It now tells you about new versions instead of installing them.',
+            { name }
+          ),
+          'success'
+        );
+      await reload();
+      return !res?.stuck?.length;
+    }
     if (action === 'backup') {
       showToast(t('approw.backing_up', 'Backing up {name}…', { name }), 'info');
       const res = await api.post(`/api/docker/stacks/${enc}/backup`);
@@ -210,6 +260,44 @@ export async function runAppAction(app, action, opts = {}) {
     showToast(t('approw.failed', '{name}: {error}', { name, error: /** @type {Error} */ (err).message }), 'error');
     return false;
   }
+}
+
+/** The three choices for an app's new versions (E2); the choice is kept for each of its parts. */
+export function chooseUpdates(app, reload = () => {}) {
+  const pick = async (choice) => {
+    const policies = Object.fromEntries(app.parts.map((p) => [p.name, choice]));
+    try {
+      await api.post('/api/docker/updates/policies', { policies });
+      showToast(t('aupd.saved', '{name}: {choice}.', { name: app.name, choice: updateChoiceWord(choice) }), 'success');
+      await reload();
+    } catch (err) {
+      showToast(
+        t('approw.failed', '{name}: {error}', { name: app.name, error: /** @type {Error} */ (err).message }),
+        'error'
+      );
+    }
+  };
+  return showBottomSheet(
+    /** @type {any} */ ({
+      title: t('aupd.title', 'New versions of {name}', { name: app.name }),
+      items: ['notify', 'auto', 'off'].map((choice) => ({
+        label: updateChoiceWord(choice),
+        onClick: () => pick(choice),
+      })),
+    })
+  );
+}
+
+/** Asks before going back to the version before the last update (E3), then does it. */
+export function askGoBack(app, reload) {
+  showConfirmToast(
+    t('approw.go_back_title', 'Put “{name}” back on the version before its update?', { name: app.name }),
+    t(
+      'approw.go_back_msg',
+      'Its parts run the version they ran before the last update again; what it saved since stays. A copy of its folders from before the update is under Backup, App backups.'
+    ),
+    () => runAppAction(app, 'go-back', { reload })
+  );
 }
 
 /** Asks before an update, then runs it. */

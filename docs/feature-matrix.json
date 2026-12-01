@@ -280,6 +280,13 @@
           "os": "yes"
         },
         {
+          "name": "App updates: told daily, by themselves if chosen, with a way back",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Once a day each app's new version is told about once, or installed by itself where the app is set to; nothing installs by itself unless chosen. A whole-app update makes a copy of the app's folders first, and the version before stays for 7 days so the app can go back."
+        },
+        {
           "id": "consumer_bundles",
           "name": "App catalog outcome bundles (Photos, Cinema, Drive, Home PC Backups)",
           "beside": "yes",
@@ -376,7 +383,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. ZFS and Docker move to versions a release was tested with."
+          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. A switch on the Updates card turns this off, after a question. ZFS and Docker move to versions a release was tested with."
         },
         {
           "id": "network",

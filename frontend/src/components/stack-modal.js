@@ -32,7 +32,7 @@ export function initStackModal() {
         <div id="stack-inspector-header" class="smart-modal-header stk-x" style="display: flex;">
           <div class="stk-row">
             <span class="stk-fs16">📁</span>
-            <span class="stk-fs135-bold-strong" id="stack-header-title">${t('stk.title', 'Stack Inspector')}</span>
+            <span class="stk-fs135-bold-strong" id="stack-header-title">${t('stk.title', 'Stack inspector')}</span>
             <span id="stack-header-origin" class="ci-badge" style="font-size: var(--kb-fs-xs); padding: 2px 7px; font-weight: 700;">${t('stk.badge', 'Compose stack')}</span>
             <span id="stack-header-status" class="ci-state-pill" style="display: none;"></span>
           </div>
@@ -119,7 +119,7 @@ export function initStackModal() {
 
   // Register with DockManager
   if (DockManager && typeof DockManager.register === 'function') {
-    DockManager.register('stack-inspector', overlay, '#i-grid', t('stk.title', 'Stack Inspector'), true);
+    DockManager.register('stack-inspector', overlay, '#i-grid', t('stk.title', 'Stack inspector'), true);
   }
 
   win.addEventListener('mousedown', () => bringToFront(win));
@@ -294,7 +294,7 @@ export async function openStackModal(stackName, initialYaml = null) {
     const originPill = document.getElementById('stack-header-origin');
     if (originPill) originPill.textContent = t('stk.from_ai', 'AI template');
     const pathLabel = document.getElementById('stack-path-label');
-    if (pathLabel) pathLabel.textContent = t('ui.ready_to_deploy_via_compose', 'Ready to Deploy via Compose Engine');
+    if (pathLabel) pathLabel.textContent = t('ui.ready_to_deploy_via_compose', 'Ready to deploy via Compose engine');
     const composeEd = /** @type {HTMLTextAreaElement} */ (document.getElementById('stack-compose-editor'));
     if (composeEd) composeEd.value = initialYaml;
     const envEd = /** @type {HTMLTextAreaElement} */ (document.getElementById('stack-env-editor'));

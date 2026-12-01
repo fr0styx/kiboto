@@ -11,6 +11,8 @@
  "alert.app_restarting.title": "{name} se reinicia una y otra vez",
  "alert.app_unhealthy.msg": "La app {name} no pasa su comprobación de estado. Su registro está en la página Apps.",
  "alert.app_unhealthy.title": "{name} no pasa su comprobación de estado",
+ "alert.app_updates.msg": "Hay versiones nuevas para: {names}. Actualízalas en Apps o deja que una app se actualice sola.",
+ "alert.app_updates.title": "Versiones nuevas de tus apps",
  "alert.backup_failed.msg": "La copia «{name}» falló: {error}",
  "alert.backup_failed.title": "Copia fallida: {name}",
  "alert.backup_ok.msg": "La copia «{name}» terminó sin errores.",

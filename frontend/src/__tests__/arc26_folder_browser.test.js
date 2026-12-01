@@ -219,7 +219,7 @@ describe('folder picker', () => {
     request.mockRejectedValueOnce(new Error('down'));
     name.value = 'z';
     $('fb-create-folder').click();
-    await vi.waitFor(() => expect(name.placeholder).toBe('Network Error'));
+    await vi.waitFor(() => expect(name.placeholder).toBe('Network error'));
 
     await setLanguage('de');
     request.mockResolvedValueOnce(reply({ error: 'Voll' }, false, 507));

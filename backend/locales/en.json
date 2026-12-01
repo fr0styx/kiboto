@@ -11,6 +11,8 @@
  "alert.app_restarting.title": "{name} keeps restarting",
  "alert.app_unhealthy.msg": "The app {name} fails its health check. Its log is on the Apps page.",
  "alert.app_unhealthy.title": "{name} fails its health check",
+ "alert.app_updates.msg": "New versions are ready for: {names}. Update them under Apps, or let an app update by itself.",
+ "alert.app_updates.title": "New versions of your apps",
  "alert.backup_failed.msg": "The backup “{name}” failed: {error}",
  "alert.backup_failed.title": "Backup failed: {name}",
  "alert.backup_ok.msg": "The backup “{name}” finished without errors.",

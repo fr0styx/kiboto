@@ -11,6 +11,8 @@
  "alert.app_restarting.title": "{name} 不断重启",
  "alert.app_unhealthy.msg": "应用 {name} 未通过健康检查。可在“应用”页面查看它的日志。",
  "alert.app_unhealthy.title": "{name} 未通过健康检查",
+ "alert.app_updates.msg": "以下应用有新版本：{names}。请在“应用”中更新，或让应用自动更新。",
+ "alert.app_updates.title": "你的应用有新版本",
  "alert.backup_failed.msg": "备份“{name}”失败：{error}",
  "alert.backup_failed.title": "备份失败：{name}",
  "alert.backup_ok.msg": "备份“{name}”已完成，没有出错。",

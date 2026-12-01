@@ -289,12 +289,12 @@ export function applyLcdTheme(themeName, customAccent = null, textClarity = null
   });
 
   if ($('lbl-module-storage'))
-    $('lbl-module-storage').textContent = t('settings.mod_storage', 'Storage (Donut & Capacity)');
-  if ($('lbl-module-cpu')) $('lbl-module-cpu').textContent = t('settings.mod_cpu', 'CPU Gauge');
-  if ($('lbl-module-fans')) $('lbl-module-fans').textContent = t('settings.mod_fans', 'Fans & Uptime');
+    $('lbl-module-storage').textContent = t('settings.mod_storage', 'Storage (donut & capacity)');
+  if ($('lbl-module-cpu')) $('lbl-module-cpu').textContent = t('settings.mod_cpu', 'CPU gauge');
+  if ($('lbl-module-fans')) $('lbl-module-fans').textContent = t('settings.mod_fans', 'Fans & uptime');
   if ($('lbl-module-disks'))
     $('lbl-module-disks').textContent = t('settings.mod_disks', 'Drives tray (system, data, cache)');
-  if ($('lbl-module-net')) $('lbl-module-net').textContent = t('settings.mod_net', 'Network Throughput');
+  if ($('lbl-module-net')) $('lbl-module-net').textContent = t('settings.mod_net', 'Network throughput');
 
   const stageGlow = $('virtual-chassis-lightbar');
   if (stageGlow) {

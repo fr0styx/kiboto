@@ -146,7 +146,7 @@ export function renderNetworkMapSvg(layout, highlight = null) {
     })
     .join('');
 
-  return `<svg class="nm-svg" viewBox="0 0 ${layout.width} ${layout.height}" width="100%" style="display:block; min-width:520px;" role="img" aria-label="${escapeHtml(t('cw.netmap_title', 'Container Network Map'))}" data-i18n-aria-label="cw.netmap_title">${edges}${nets}${ctrs}</svg>`;
+  return `<svg class="nm-svg" viewBox="0 0 ${layout.width} ${layout.height}" width="100%" style="display:block; min-width:520px;" role="img" aria-label="${escapeHtml(t('cw.netmap_title', 'Container network map'))}" data-i18n-aria-label="cw.netmap_title">${edges}${nets}${ctrs}</svg>`;
 }
 
 function ensureOverlay() {
@@ -161,7 +161,7 @@ function ensureOverlay() {
       <div class="smart-modal-header" style="display:flex; justify-content:space-between; align-items:center;">
         <div style="display:flex; align-items:center; gap:8px;">
           <span style="font-size:16px;">🕸️</span>
-          <span style="font-weight:700; color:var(--kb-text-strong); font-size:13.5px;" data-i18n="cw.netmap_title">${escapeHtml(t('cw.netmap_title', 'Container Network Map'))}</span>
+          <span style="font-weight:700; color:var(--kb-text-strong); font-size:13.5px;" data-i18n="cw.netmap_title">Container network map</span>
           <span id="netmap-summary" style="font-size:var(--kb-fs-xs); color:var(--muted);"></span>
         </div>
         <div class="os-window-controls">

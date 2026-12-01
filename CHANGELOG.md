@@ -132,6 +132,14 @@ Kiboto OS: you are told when Debian's daily security fixes fail to install, and 
 
 Add your own app: paste a link to a Compose file, an Unraid template or a CasaOS or Umbrel app; it joins the catalog as not reviewed and can be removed again.
 
+Apps: each app can tell you about new versions (the default), install them by itself, or not look; a daily check does what each app chose.
+
+App updates keep a copy of the app's folders first and keep the version before for 7 days: "Go back to the version before" in the app's menu.
+
+Kiboto OS: a switch on the Updates card turns Debian's own installs of security fixes on or off.
+
+Labels across the apps and windows are in sentence case.
+
 ## v2.1.0 (2026-11-29)
 
 ### Consumer App Bundles, Multi-Vendor Local AI, Encrypted ZFS & Resilient Kiboto OS

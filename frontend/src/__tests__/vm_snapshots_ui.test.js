@@ -161,7 +161,7 @@ describe('VM Snapshots & Hyper-Backup UI Modal', () => {
     expect(btnManage.classList.contains('btn-vm-action')).toBe(true);
     expect(btnManage.classList.contains('btn-vm-snapshots')).toBe(true);
     expect(btnManage.querySelector('svg')).not.toBeNull();
-    expect(btnManage.textContent).toContain('Manage Snapshots');
+    expect(btnManage.textContent).toContain('Manage snapshots');
 
     // Click Manage Snapshots
     btnManage.click();

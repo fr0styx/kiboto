@@ -139,7 +139,7 @@ export async function openBlockRaidDmDialog() {
           </div>`;
 
     dlg.innerHTML = html`<h2 id="brdm-title" class="drive-guide-title">
-        ${t('brdm.title', 'Software RAID & Device-Mapper')}
+        ${t('brdm.title', 'Software RAID & device-mapper')}
       </h2>
       <p class="dr-intro">
         ${t('brdm.intro', 'Inspect Linux MDADM software RAID arrays, rebuild progress, and active LUKS, LVM, or multipath Device-Mapper layers without waking drives.')}

@@ -1,0 +1,125 @@
+"""An app's way back to the version before its last update (E3).
+
+After an update the old containers stay, stopped and renamed, for WAY_BACK_DAYS: go_back puts them
+back (and sets the app to tell about new versions, so the next day does not update it again), and
+when the days are over expire removes them. put_back and drop_old do the container work, also for
+a whole-app update that fails half way (whole_app).
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import time
+from typing import Any
+
+from backend.config import DATA_DIR
+from backend.fsutil import atomic_write_json, json_locked, read_json
+
+logger = logging.getLogger(__name__)
+
+WAY_BACK_DAYS = 7
+WAY_BACK_FILE = os.path.join(DATA_DIR, "app_way_back.json")
+_FAILS = (ValueError, OSError, RuntimeError, KeyError, TypeError)
+
+
+def put_back(done: list[dict[str, Any]]) -> list[str]:
+    """Puts the parts already updated back on their old containers (kept stopped and renamed),
+    the last updated first. Returns the names that could not be put back."""
+    from backend.services.container_mutator import docker_request
+    from backend.services.docker_updates import mark_update_pending
+
+    stuck: list[str] = []
+    for res in reversed(done):
+        name = str(res.get("target_name") or "")
+        try:
+            docker_request("DELETE", f"/containers/{res['new_id']}?v=false&force=true")
+            st, _ = docker_request("POST", f"/containers/{res['old_id']}/rename?name={name}")
+            if st != 204:
+                raise RuntimeError(f"rename answered {st}")
+            st, _ = docker_request("POST", f"/containers/{res['old_id']}/start")
+            if st not in (204, 304):
+                raise RuntimeError(f"start answered {st}")
+            mark_update_pending(name)
+        except _FAILS as e:
+            logger.error("[Apps] Could not put %s back on its old version: %s", name, e)
+            stuck.append(name)
+    return stuck
+
+
+def drop_old(done: list[dict[str, Any]]) -> None:
+    """The whole app runs its new versions: the old containers kept for going back can go."""
+    from backend.services.container_mutator import docker_request
+
+    for res in done:
+        try:
+            docker_request("DELETE", f"/containers/{res['old_id']}?v=false&force=true")
+        except _FAILS as e:
+            logger.warning("[Apps] Old container %s left behind: %s", res.get("backup_name"), e)
+
+
+def _part(res: dict[str, Any]) -> dict[str, str]:
+    return {k: str(res.get(k) or "") for k in ("target_name", "old_id", "new_id", "backup_name")}
+
+
+@json_locked(lambda *a, **k: WAY_BACK_FILE)
+def remember_way_back(app: str, done: list[dict[str, Any]], backup_id: str = "", now: float | None = None) -> None:
+    """After an update: the old containers of `app` are kept for WAY_BACK_DAYS."""
+    parts = [_part(r) for r in done if r.get("old_id") and r.get("new_id")]
+    if not parts:
+        return
+    at = time.time() if now is None else now
+    records = read_json(WAY_BACK_FILE, {}) or {}
+    records[app] = {"at": at, "until": at + WAY_BACK_DAYS * 86400, "parts": parts, "backup_id": backup_id}
+    atomic_write_json(WAY_BACK_FILE, records)
+
+
+def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
+    """The apps that can go back to the version before, with until when and the copy made first."""
+    at = time.time() if now is None else now
+    records = read_json(WAY_BACK_FILE, {}) or {}
+    return {
+        app: {
+            "until": r.get("until", 0),
+            "backup_id": r.get("backup_id", ""),
+            "parts": [p["target_name"] for p in r.get("parts", [])],
+        }
+        for app, r in records.items()
+        if isinstance(r, dict) and r.get("until", 0) > at
+    }
+
+
+@json_locked(lambda *a, **k: WAY_BACK_FILE)
+def go_back(app: str, now: float | None = None) -> dict[str, Any]:
+    """Puts `app` back on the containers it ran before its last update. The app is set to tell about
+    new versions, not to install them, so the next daily look does not update it again."""
+    from backend.services.docker_updates import set_container_update_policy
+
+    at = time.time() if now is None else now
+    records = read_json(WAY_BACK_FILE, {}) or {}
+    record = records.get(app)
+    if not isinstance(record, dict) or record.get("until", 0) <= at:
+        raise ValueError(f"{app} has no version before its last update to go back to.")
+    parts = record.get("parts") or []
+    stuck = put_back(parts)
+    for p in parts:
+        if p["target_name"] not in stuck:
+            set_container_update_policy(p["target_name"], "notify")
+    records.pop(app, None)
+    atomic_write_json(WAY_BACK_FILE, records)
+    return {"app": app, "stuck": stuck, "backup_id": record.get("backup_id", "")}
+
+
+@json_locked(lambda *a, **k: WAY_BACK_FILE)
+def expire(now: float | None = None) -> list[str]:
+    """The ways back older than WAY_BACK_DAYS: their old containers go. Returns the apps."""
+    at = time.time() if now is None else now
+    records = read_json(WAY_BACK_FILE, {}) or {}
+    gone = [app for app, r in records.items() if not isinstance(r, dict) or r.get("until", 0) <= at]
+    for app in gone:
+        record = records.pop(app)
+        if isinstance(record, dict):
+            drop_old(record.get("parts") or [])
+    if gone:
+        atomic_write_json(WAY_BACK_FILE, records)
+    return gone

@@ -429,7 +429,7 @@ export function renderAiLlmRecommendations(recData = {}, activeModel = '') {
       const mId = btn.dataset.modelId;
       const mName = btn.dataset.modelName || mId;
       if (!mId) return;
-      const confirmTitle = t('ai.remove_model_title', 'Remove Model from Catalog');
+      const confirmTitle = t('ai.remove_model_title', 'Remove model from catalog');
       const confirmMsg = t(
         'ai.remove_model_confirm',
         `Are you sure you want to remove model "${mName}" from your Kib catalog?`
@@ -1479,7 +1479,7 @@ export function initAiKnowledgeEngine() {
       syncBtn.disabled = true;
       const origHtml = syncBtn.innerHTML;
       syncBtn.innerHTML =
-        '<span aria-hidden="true">⏳</span> <span>' + escapeHtml(t('ait.syncing', 'Syncing Shares…')) + '</span>';
+        '<span aria-hidden="true">⏳</span> <span>' + escapeHtml(t('ait.syncing', 'Syncing shares…')) + '</span>';
       try {
         await syncAiWatchedFolders(respect, true);
       } finally {
@@ -2385,7 +2385,7 @@ export async function fetchAndRenderAiStatus() {
         <div>• <strong>${t('ait.deferred', 'Deferred Standby Queue:')}</strong> ${t('ait.deferred_detail', '{count, plural, one {# path} other {# paths}} waiting for drive wake', { count: defCount })}${defDetail}</div>
         <div class="aik-row-5">
           <span>• <strong>${t('ait.footprint', 'NVMe Index Footprint:')}</strong> ${sizeKb} KB (<code>${escapeHtml(stats.db_path || '/app/data/rag_index.db')}</code>)</span>
-          ${totalFiles > 0 || totalChunks > 0 ? `<button type="button" id="btn-ai-flush-index-link" class="btn-pill-toggle is-danger is-small" title="${t('ui.flush_existing_rag_index_vector', 'Delete what AI search has learned and start again')}" data-i18n-title="ui.flush_existing_rag_index_vector"><span aria-hidden="true">🗑️</span> <span>${escapeHtml(t('aic.flush', 'Flush & Start Fresh'))}</span></button>` : ''}
+          ${totalFiles > 0 || totalChunks > 0 ? `<button type="button" id="btn-ai-flush-index-link" class="btn-pill-toggle is-danger is-small" title="${t('ui.flush_existing_rag_index_vector', 'Delete what AI search has learned and start again')}" data-i18n-title="ui.flush_existing_rag_index_vector"><span aria-hidden="true">🗑️</span> <span>${escapeHtml(t('aic.flush', 'Flush & start fresh'))}</span></button>` : ''}
         </div>
       `;
       const flushLink = dbSummary.querySelector('#btn-ai-flush-index-link');
@@ -2613,7 +2613,7 @@ export async function runAiRagAsk(rawQuestion, options = {}) {
         <div class="airg-row">
           <div class="airg-row-2">
             <span class="airg-fs15">🧠</span>
-            <span class="airg-xs-bold-strong">${t('aiq.synthesis', 'Kib Grounded Synthesis')}</span>
+            <span class="airg-xs-bold-strong">${t('aiq.synthesis', 'Kib grounded synthesis')}</span>
             <span class="ai-llm-proof-badge" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; border-radius: 999px; background: rgba(var(--c-primary-rgb), 0.16); border: 1px solid rgba(var(--c-primary-rgb), 0.45); color: var(--kb-text-accent);" title="${escapeHtml(llmTel.runtime_mode || 'No AI model (built-in tools only)')}">🤖 ${escapeHtml(activeLlmId)}</span>
           </div>
           <div class="airg-row-xs-muted">
@@ -2623,7 +2623,7 @@ export async function runAiRagAsk(rawQuestion, options = {}) {
             <span>•</span>
             <span>${res.elapsed_ms || llmTel.elapsed_ms || 0} ms</span>
             <span>•</span>
-            <span style="color: var(--lt-t-6ee7b7ff, #6ee7b7);">💤 ${t('aiq.standby_safe', 'Standby Safe')}</span>
+            <span style="color: var(--lt-t-6ee7b7ff, #6ee7b7);">💤 ${t('aiq.standby_safe', 'Standby safe')}</span>
             <button type="button" class="btn-ai-dismiss-synthesis btn-pill-toggle is-small airg-x-2" title="${t('ui.hide_synthesis_card', 'Hide synthesis card')}" data-i18n-title="ui.hide_synthesis_card">✕</button>
           </div>
         </div>
@@ -2680,7 +2680,7 @@ export async function runAiRagAsk(rawQuestion, options = {}) {
   } finally {
     if (askBtn) {
       askBtn.disabled = false;
-      askBtn.innerHTML = `<span aria-hidden="true">✨</span> <span data-i18n="ai.ask_btn">${escapeHtml(t('ai.ask_btn', 'Search & Ask'))}</span>`;
+      askBtn.innerHTML = `<span aria-hidden="true">✨</span> <span data-i18n="ai.ask_btn">Search &amp; ask</span>`;
     }
   }
 }
@@ -2771,16 +2771,16 @@ export function renderAiPreviewInspector(item) {
     <div class="aik-col-xs-soft">
       <div><strong class="aik-muted">${t('aiq.location', 'Location:')}</strong> <code class="aik-xs-accent">${escapeHtml(fPath)}</code></div>
       ${(item.also_at || []).length ? `<div class="ai-also-at"><strong>${escapeHtml(t('ai.also_at', 'The same file is also at:'))}</strong> ${item.also_at.map((p) => `<code>${escapeHtml(p)}</code>`).join(', ')}</div>` : ''}
-      <div><strong class="aik-muted">${t('aiq.match_mode', 'Match Mode:')}</strong> <span style="color:var(--lt-t-6ee7b7ff, #6ee7b7);">${escapeHtml(item.match_reason || t('aiq.semantic', 'Semantic Vector'))}</span></div>
+      <div><strong class="aik-muted">${t('aiq.match_mode', 'Match Mode:')}</strong> <span style="color:var(--lt-t-6ee7b7ff, #6ee7b7);">${escapeHtml(item.match_reason || t('aiq.semantic', 'Semantic vector'))}</span></div>
       ${item.excerpt ? `<div class="aik-xs-box">${escapeHtml(item.excerpt)}</div>` : ''}
     </div>
     <!-- 5 Official Kib File Actions (#apps/kib/search) -->
     <div class="aik-grid">
       <button type="button" id="btn-ai-inspector-open" class="btn-pill-toggle" style="background: rgba(51,205,184,0.22); border: 1px solid rgba(51,205,184,0.5); color: var(--kb-text-strong);">
-        👁️ ${t('aiq.open_file', 'Open File')}
+        👁️ ${t('aiq.open_file', 'Open file')}
       </button>
       <button type="button" id="btn-ai-inspector-location" class="btn-pill-toggle" style="background: rgba(51,205,184,0.18); border: 1px solid rgba(51,205,184,0.45); color: var(--lt-t-6ee7b7ff, #6ee7b7);" title="${t('ui.open_parent_folder_in_file', 'Open parent folder in File Manager')}" data-i18n-title="ui.open_parent_folder_in_file">
-        📂 ${t('aiq.open_location', 'Open Location')}
+        📂 ${t('aiq.open_location', 'Open location')}
       </button>
       <button type="button" id="btn-ai-inspector-download" class="btn-pill-toggle">
         ⬇️ ${t('aiq.download', 'Download')}
@@ -2789,7 +2789,7 @@ export function renderAiPreviewInspector(item) {
         ${isFav ? `⭐ ${t('aiq.favorited', 'Favorited')}` : `☆ ${t('aiq.favorite', 'Favorite')}`}
       </button>
       <button type="button" id="btn-ai-inspector-share" class="btn-pill-toggle aik-x">
-        🔗 ${t('aiq.share', 'Share File Path / Link')}
+        🔗 ${t('aiq.share', 'Share file path / link')}
       </button>
     </div>
   `;
@@ -2984,7 +2984,7 @@ export function renderAiRagInitialEmptyState() {
     grid.innerHTML = `
       <div class="ai-rag-initial-placeholder" style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--muted, #95a8ab);">
         <div class="aik-fs32">🔍</div>
-        <div class="aik-fs14-semi" data-i18n="ai.search_placeholder_prompt">${escapeHtml(t('ai.search_placeholder_prompt', 'Search Your NAS Knowledge & Media'))}</div>
+        <div class="aik-fs14-semi" data-i18n="ai.search_placeholder_prompt">Search your NAS knowledge &amp; media</div>
         <div style="font-size: var(--kb-fs-xs); color: var(--muted, #95a8ab); max-width: 480px; margin: 0 auto; line-height: 1.5;" data-i18n="ai.search_placeholder_sub">${escapeHtml(t('ai.search_placeholder_sub', 'Type a query above to search documents, recipes, photos, or audio, or ask Kib a question. Results will appear here once you search.'))}</div>
       </div>
     `;
@@ -3105,8 +3105,8 @@ export async function runAiVisualSearch(rawQuery = null) {
               () =>
                 `<strong>${escapeHtml(q || _aiSelectedColor || _aiSelectedScene || t('aiq.current_filter', 'current filter'))}</strong>`
             )
-            .replace('\u0002', () => `<strong>${escapeHtml(t('aiq.sync_shares', 'Sync Shares'))}</strong>`)
-            .replace('\u0003', () => `<em>⚙️ ${escapeHtml(t('aiq.ai_config', 'AI Configuration'))}</em>`)}
+            .replace('\u0002', () => `<strong>${escapeHtml(t('aiq.sync_shares', 'Sync shares'))}</strong>`)
+            .replace('\u0003', () => `<em>⚙️ ${escapeHtml(t('aiq.ai_config', 'AI configuration'))}</em>`)}
         </div>
       `;
       return res;
@@ -3795,7 +3795,7 @@ export async function renameAiConversation(convId, customTitle = null) {
   }
 
   showPromptToast(
-    t('ai.rename_chat', 'Rename Chat'),
+    t('ai.rename_chat', 'Rename chat'),
     t('ai.rename_chat_prompt', 'Enter a new title for this conversation:'),
     currentTitle,
     async (val) => {
@@ -3815,7 +3815,7 @@ export async function deleteAiConversation(convId) {
   if (!targetId) return;
 
   showConfirmToast(
-    t('ai.delete_chat', 'Delete Conversation'),
+    t('ai.delete_chat', 'Delete chat'),
     t('ai.confirm_delete_chat', 'Are you sure you want to delete this conversation?'),
     async () => {
       try {
@@ -3845,7 +3845,7 @@ export async function deleteAiConversation(convId) {
 
 export async function clearAllAiConversations() {
   showConfirmToast(
-    t('ai.clear_all', 'Clear All Conversations'),
+    t('ai.clear_all', 'Clear all'),
     t('ai.confirm_clear_all', 'Are you sure you want to delete all conversation history?'),
     async () => {
       try {
@@ -4089,7 +4089,7 @@ export function _formatChatMarkdown(rawText, sources = null) {
     thoughtHtml = `
       <details class="ai-thought-disclosure" style="margin: 4px 0 10px; border-radius: 8px; background: rgba(var(--c-primary-rgb), 0.08); border: 1px solid rgba(var(--c-primary-rgb), 0.28); padding: 7px 10px; font-size: var(--kb-fs-xs);">
         <summary class="aimd-row-bold">
-          <span>🧠 ${t('aiq.thoughts', 'Thought Process')}</span>
+          <span>🧠 ${t('aiq.thoughts', 'Thought process')}</span>
           <span class="aimd-xs-muted">${t('aiq.thoughts_hint', '(click to view chain of thought)')}</span>
         </summary>
         <div style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(var(--c-primary-rgb), 0.2); color: var(--kb-text-soft); font-size: var(--kb-fs-xs); line-height: 1.5; font-style: italic;">
@@ -4130,7 +4130,7 @@ export function _formatChatMarkdown(rawText, sources = null) {
         (item.code.includes('image:') || item.code.includes('build:') || item.code.includes('ports:')));
 
     const deployBtnHtml = isComposeYaml
-      ? `<button type="button" class="btn-deploy-stack-code" data-action="deploy-compose-code" style="background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 4px; color: var(--lt-t-6ee7b7ff, #6ee7b7); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin-right: 6px;">🚀 ${t('aiq.deploy', 'Deploy Stack')}</button>`
+      ? `<button type="button" class="btn-deploy-stack-code" data-action="deploy-compose-code" style="background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(52, 211, 153, 0.45); border-radius: 4px; color: var(--lt-t-6ee7b7ff, #6ee7b7); font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; margin-right: 6px;">🚀 ${t('aiq.deploy', 'Deploy stack')}</button>`
       : '';
 
     return `<div class="ai-chat-code-block" style="margin: 8px 0; border-radius: 8px; background: var(--lt-b-050b0ce0, rgba(5, 11, 12, 0.88)); border: 1px solid rgba(79, 216, 196, 0.3); overflow: hidden;">
@@ -4586,7 +4586,7 @@ export async function sendAiChatMessage(rawMessage = null) {
                     'margin: 4px 0 10px; border-radius: 8px; background: rgba(var(--c-primary-rgb), 0.08); border: 1px solid rgba(var(--c-primary-rgb), 0.28); padding: 7px 10px; font-size: var(--kb-fs-xs);';
                   thoughtDetailsEl.innerHTML = `
                     <summary class="aik-row-bold">
-                      <span>🧠 ${t('aiq.thoughts', 'Thought Process')}</span>
+                      <span>🧠 ${t('aiq.thoughts', 'Thought process')}</span>
                       <span class="aik-xs-muted-4">${t('aiq.thoughts_live', '(reasoning in real time…)')}</span>
                     </summary>
                     <div class="ai-thought-content" style="margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(var(--c-primary-rgb), 0.2); color: var(--kb-text-soft); font-size: var(--kb-fs-xs); line-height: 1.5; font-style: italic;"></div>

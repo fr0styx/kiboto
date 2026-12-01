@@ -265,8 +265,8 @@ export function initDraggableDesktopIcons() {
             : ''
         }
         <div class="cxm-sep"></div>
-        <div class="ctx-item" id="ctx-align-grid">📐 ${t('desktop.align_grid', 'Align to Grid')}</div>
-        <div class="ctx-item" id="ctx-sort-name">🔤 ${t('desktop.sort_name', 'Sort by Name')}</div>
+        <div class="ctx-item" id="ctx-align-grid">📐 ${t('desktop.align_grid', 'Align to grid')}</div>
+        <div class="ctx-item" id="ctx-sort-name">🔤 ${t('desktop.sort_name', 'Sort by name')}</div>
         ${
           isCustom
             ? `
@@ -347,11 +347,11 @@ export function initDraggableDesktopIcons() {
       </div>
       <div class="ctx-item" id="ctx-add-widget">
         <span class="cxm-ico">🧩</span>
-        <span>${escapeHtml(t('ctx.add_widget', 'Add Widget…'))}</span>
+        <span>${escapeHtml(t('ctx.add_widget', 'Add widget…'))}</span>
       </div>
       <div class="cxm-sep"></div>
-      <div class="ctx-item" id="ctx-align-grid">📐 ${t('desktop.align_grid', 'Align to Grid')}</div>
-      <div class="ctx-item" id="ctx-sort-name">🔤 ${t('desktop.sort_name', 'Sort by Name')}</div>
+      <div class="ctx-item" id="ctx-align-grid">📐 ${t('desktop.align_grid', 'Align to grid')}</div>
+      <div class="ctx-item" id="ctx-sort-name">🔤 ${t('desktop.sort_name', 'Sort by name')}</div>
       <div class="cxm-sep"></div>
       <div class="ctx-item" id="ctx-refresh-telemetry">
         <span class="cxm-ico">🔄</span>

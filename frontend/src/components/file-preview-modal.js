@@ -198,16 +198,16 @@ export async function openFilePreviewModal(path, name, aiMeta = null, fileList =
         </div>
         <div class="quicklook-toolbar" id="quicklook-toolbar">
           <div class="quicklook-btn-group" id="quicklook-image-tools" style="display:none;">
-            <button type="button" class="quicklook-btn" id="ql-zoom-out" title="${t('preview.zoom_out', 'Zoom Out (-)')}" data-i18n-title="preview.zoom_out" aria-label="${t('preview.zoom_out', 'Zoom Out (-)')}" data-i18n-aria-label="preview.zoom_out">${ICONS.zoomOut}</button>
+            <button type="button" class="quicklook-btn" id="ql-zoom-out" title="${t('preview.zoom_out', 'Zoom out')}" data-i18n-title="preview.zoom_out" aria-label="${t('preview.zoom_out', 'Zoom out')}" data-i18n-aria-label="preview.zoom_out">${ICONS.zoomOut}</button>
             <span class="quicklook-zoom-pill" id="quicklook-zoom-pill" title="${t('preview.fit', 'Fit to screen')}" data-i18n-title="preview.fit">${t('preview.fit', 'Fit')}</span>
             <button type="button" class="quicklook-btn" id="ql-zoom-in" title="${t('preview.zoom_in', 'Zoom In (+)')}" data-i18n-title="preview.zoom_in" aria-label="${t('preview.zoom_in', 'Zoom In (+)')}" data-i18n-aria-label="preview.zoom_in">${ICONS.zoomIn}</button>
             <button type="button" class="quicklook-btn" id="ql-actual-size" title="${t('preview.actual_size', '100%')}" data-i18n-title="preview.actual_size" aria-label="1:1 (${t('preview.actual_size', '100%')})">1:1</button>
-            <button type="button" class="quicklook-btn" id="ql-rotate-ccw" title="${t('preview.rotate_ccw', 'Rotate 90° Left')}" data-i18n-title="preview.rotate_ccw" aria-label="${t('preview.rotate_ccw', 'Rotate 90° Left')}" data-i18n-aria-label="preview.rotate_ccw">${ICONS.rotateLeft}</button>
-            <button type="button" class="quicklook-btn" id="ql-rotate-cw" title="${t('preview.rotate_cw', 'Rotate 90° Right (R)')}" data-i18n-title="preview.rotate_cw" aria-label="${t('preview.rotate_cw', 'Rotate 90° Right (R)')}" data-i18n-aria-label="preview.rotate_cw">${ICONS.rotateRight}</button>
-            <button type="button" class="quicklook-btn" id="ql-flip-h" title="${t('preview.flip', 'Flip Horizontally')}" data-i18n-title="preview.flip" aria-label="${t('preview.flip', 'Flip Horizontally')}" data-i18n-aria-label="preview.flip">${ICONS.flip}</button>
+            <button type="button" class="quicklook-btn" id="ql-rotate-ccw" title="${t('preview.rotate_ccw', 'Rotate 90° counter-clockwise')}" data-i18n-title="preview.rotate_ccw" aria-label="${t('preview.rotate_ccw', 'Rotate 90° counter-clockwise')}" data-i18n-aria-label="preview.rotate_ccw">${ICONS.rotateLeft}</button>
+            <button type="button" class="quicklook-btn" id="ql-rotate-cw" title="${t('preview.rotate_cw', 'Rotate 90° clockwise')}" data-i18n-title="preview.rotate_cw" aria-label="${t('preview.rotate_cw', 'Rotate 90° clockwise')}" data-i18n-aria-label="preview.rotate_cw">${ICONS.rotateRight}</button>
+            <button type="button" class="quicklook-btn" id="ql-flip-h" title="${t('preview.flip', 'Flip horizontally')}" data-i18n-title="preview.flip" aria-label="${t('preview.flip', 'Flip horizontally')}" data-i18n-aria-label="preview.flip">${ICONS.flip}</button>
           </div>
           <div class="quicklook-btn-group">
-            <button type="button" class="quicklook-btn" id="ql-info-toggle" style="display:none;" title="${t('preview.info', 'Photo Details & EXIF (I)')}" data-i18n-title="preview.info" aria-label="${t('preview.info', 'Photo Details & EXIF (I)')}" data-i18n-aria-label="preview.info">${ICONS.info}</button>
+            <button type="button" class="quicklook-btn" id="ql-info-toggle" style="display:none;" title="${t('preview.info', 'Photo details & EXIF')}" data-i18n-title="preview.info" aria-label="${t('preview.info', 'Photo details & EXIF')}" data-i18n-aria-label="preview.info">${ICONS.info}</button>
             <button type="button" class="quicklook-btn" id="ql-filmstrip-toggle" style="display:none;" title="${t('preview.filmstrip', 'Toggle Filmstrip')}" data-i18n-title="preview.filmstrip" aria-label="${t('preview.filmstrip', 'Toggle Filmstrip')}" data-i18n-aria-label="preview.filmstrip">${ICONS.filmstrip}</button>
             <button type="button" class="quicklook-btn" id="quicklook-copy-btn" title="${t('preview.copy', 'Copy image')}" aria-label="${t('preview.copy', 'Copy image')}">${ICONS.copy}</button>
             <button type="button" class="quicklook-btn" id="ql-download-btn" title="${t('preview.download', 'Download')}" data-i18n-title="preview.download" aria-label="${t('preview.download', 'Download')}" data-i18n-aria-label="preview.download">${ICONS.download}</button>
@@ -215,7 +215,7 @@ export async function openFilePreviewModal(path, name, aiMeta = null, fileList =
           </div>
         </div>
         <button type="button" class="quicklook-toolbar-more" id="quicklook-toolbar-more" hidden title="${t('preview.more_tools', 'More tools')}" data-i18n-title="preview.more_tools" aria-label="${t('preview.more_tools', 'More tools')}" data-i18n-aria-label="preview.more_tools"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>
-        <button type="button" class="quicklook-close-btn" id="quicklook-close-btn" title="${t('preview.close', 'Close (Esc)')}" data-i18n-title="preview.close" aria-label="${t('preview.close', 'Close (Esc)')}" data-i18n-aria-label="preview.close">${ICONS.close}</button>
+        <button type="button" class="quicklook-close-btn" id="quicklook-close-btn" title="${t('preview.close', 'Close (esc)')}" data-i18n-title="preview.close" aria-label="${t('preview.close', 'Close (esc)')}" data-i18n-aria-label="preview.close">${ICONS.close}</button>
       </div>
       <div class="quicklook-body" id="quicklook-body">
         <div class="qlv-col-muted">
@@ -225,8 +225,8 @@ export async function openFilePreviewModal(path, name, aiMeta = null, fileList =
       </div>
       <div class="quicklook-inspector" id="quicklook-inspector">
         <div class="quicklook-inspector-header">
-          <span>ℹ️ ${escapeHtml(t('preview.info', 'Photo Details & EXIF'))}</span>
-          <button type="button" class="quicklook-close-btn" id="ql-inspector-close" style="padding:2px 6px;" aria-label="${t('preview.close', 'Close (Esc)')}" data-i18n-aria-label="preview.close">${ICONS.close}</button>
+          <span>ℹ️ ${escapeHtml(t('preview.info', 'Photo details & EXIF'))}</span>
+          <button type="button" class="quicklook-close-btn" id="ql-inspector-close" style="padding:2px 6px;" aria-label="${t('preview.close', 'Close (esc)')}" data-i18n-aria-label="preview.close">${ICONS.close}</button>
         </div>
         <div class="quicklook-inspector-content" id="quicklook-inspector-content"></div>
       </div>
@@ -931,7 +931,7 @@ function toggleMaximize() {
   modal.classList.toggle('maximized', _isMaximized);
   if (maxBtn) {
     maxBtn.innerHTML = _isMaximized ? ICONS.restore : ICONS.maximize;
-    maxBtn.title = _isMaximized ? t('preview.restore', 'Exit Fullscreen') : t('preview.maximize', 'Fullscreen');
+    maxBtn.title = _isMaximized ? t('preview.restore', 'Exit fullscreen') : t('preview.maximize', 'Fullscreen');
   }
 }
 
@@ -1037,7 +1037,7 @@ function updateInspectorContent(meta) {
   const camera =
     exif.camera || exif.lens
       ? `<div class="quicklook-camera-card">
-        <div class="quicklook-section-title">📷 ${escapeHtml(t('preview.camera', 'Camera & Lens'))}</div>
+        <div class="quicklook-section-title">📷 ${escapeHtml(t('preview.camera', 'Camera & lens'))}</div>
         ${exif.camera ? `<div class="quicklook-camera-name">${escapeHtml(exif.camera)}</div>` : ''}
         ${exif.lens ? `<div class="quicklook-camera-lens">${escapeHtml(exif.lens)}</div>` : ''}
         ${exif.lens_spec && exif.lens_spec !== exif.lens ? `<div class="quicklook-camera-spec">${escapeHtml(exif.lens_spec)}</div>` : ''}
@@ -1112,7 +1112,7 @@ function updateInspectorContent(meta) {
     .join(' · ');
   const stars = exif.rating ? '★'.repeat(exif.rating) + '☆'.repeat(5 - exif.rating) : '';
   const file = inspectorSection(
-    t('preview.specs', 'File Specifications'),
+    t('preview.specs', 'File specifications'),
     inspectorRow(t('preview.dimensions', 'Dimensions'), meta.dimensions || '—') +
       inspectorRow(t('preview.resolution', 'Resolution'), meta.megapixels) +
       inspectorRow(t('preview.file_size', 'File size'), formatSize(meta.size || 0)) +
@@ -1124,7 +1124,7 @@ function updateInspectorContent(meta) {
 
   // Who and what made it
   const author = inspectorSection(
-    t('preview.author', 'Author & Device'),
+    t('preview.author', 'Author & device'),
     inspectorRow(t('preview.artist', 'Artist'), exif.artist) +
       inspectorRow(t('preview.copyright', 'Copyright'), exif.copyright) +
       inspectorRow(t('preview.software', 'Software'), exif.software) +
@@ -1142,7 +1142,7 @@ function updateInspectorContent(meta) {
     <section class="quicklook-section">
       <div class="quicklook-section-title">${escapeHtml(t('preview.file_path', 'File path'))}</div>
       <div class="quicklook-path-box">${escapeHtml(meta.path || '')}</div>
-      <button type="button" class="btn-pill-toggle quicklook-copy-path" id="ql-copy-path-btn">📋 ${escapeHtml(t('preview.copy_path', 'Copy Path'))}</button>
+      <button type="button" class="btn-pill-toggle quicklook-copy-path" id="ql-copy-path-btn">📋 ${escapeHtml(t('preview.copy_path', 'Copy path'))}</button>
     </section>
   `;
 
@@ -1308,14 +1308,14 @@ function renderVideoPlayer(container, streamUrl, meta) {
 
           <!-- Right Controls -->
           <div class="quicklook-video-ctrl-group">
-            <button type="button" class="quicklook-vctrl-pill" id="ql-video-speed-btn" title="${escapeHtml(t('video.speed', 'Playback Speed'))}" data-i18n-title="video.speed">1x</button>
+            <button type="button" class="quicklook-vctrl-pill" id="ql-video-speed-btn" title="${escapeHtml(t('video.speed', 'Playback speed'))}" data-i18n-title="video.speed">1x</button>
             <button type="button" class="quicklook-vctrl-btn" id="ql-video-loop-btn" title="${escapeHtml(t('video.loop', 'Loop'))}" data-i18n-title="video.loop" aria-label="${escapeHtml(t('video.loop', 'Loop'))}" data-i18n-aria-label="video.loop">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
             </button>
             ${
               isPipSupported
                 ? `
-            <button type="button" class="quicklook-vctrl-btn" id="ql-video-pip-btn" title="${escapeHtml(t('video.pip', 'Picture in Picture'))} (P)">
+            <button type="button" class="quicklook-vctrl-btn" id="ql-video-pip-btn" title="${escapeHtml(t('video.pip', 'Picture in picture'))} (P)">
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><rect width="7" height="5" x="12" y="12" rx="1"/></svg>
             </button>`
                 : ''

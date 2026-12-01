@@ -277,10 +277,10 @@ export class FileManagerWindow {
                 <button class="fm-tool-btn fm-fwd-btn" title="${t('fm.forward', 'Forward')}" data-i18n-title="fm.forward" aria-label="${t('fm.forward', 'Forward')}" data-i18n-aria-label="fm.forward" disabled>
                   <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="9 18 15 12 9 6"></polyline></svg>
                 </button>
-                <button id="fm-up-btn" class="fm-tool-btn fm-up-btn" title="${t('fm.go_up', 'Go Up')}" data-i18n-title="fm.go_up" aria-label="${t('fm.go_up', 'Go Up')}" data-i18n-aria-label="fm.go_up">
+                <button id="fm-up-btn" class="fm-tool-btn fm-up-btn" title="${t('fm.go_up', 'Go up')}" data-i18n-title="fm.go_up" aria-label="${t('fm.go_up', 'Go up')}" data-i18n-aria-label="fm.go_up">
                   <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
                 </button>
-                <button type="button" class="fm-tool-btn fm-locations-btn" title="${t('fm.quick_locations', 'Quick Locations')}" data-i18n-title="fm.quick_locations" aria-label="${t('fm.quick_locations', 'Quick Locations')}" data-i18n-aria-label="fm.quick_locations" aria-haspopup="menu" aria-expanded="false">📍</button>
+                <button type="button" class="fm-tool-btn fm-locations-btn" title="${t('fm.quick_locations', 'Quick locations')}" data-i18n-title="fm.quick_locations" aria-label="${t('fm.quick_locations', 'Quick locations')}" data-i18n-aria-label="fm.quick_locations" aria-haspopup="menu" aria-expanded="false">📍</button>
               </div>
               <div class="fm-path-container fmx-row-2">
                 <input type="text" id="fm-path-input" class="fm-path-input fmx-size" aria-label="${escapeHtml(t('fm.path_input_label', 'Folder path'))}" data-i18n-aria-label="fm.path_input_label" spellcheck="false" list="fm-path-list" />
@@ -293,28 +293,28 @@ export class FileManagerWindow {
               <div class="fm-search-wrap fmx-row-3">
                 <input type="text" class="fm-search-input fmx-xs-box" placeholder="${t('fm.search_placeholder', 'Search…')}" />
                 <svg class="fmx-muted" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                <button type="button" class="fm-tool-btn fm-ai-search-toggle fmx-xs-box-2" title="${t('ui.toggle_kib_semantic_visual_rag', 'Turn AI search on or off (it never wakes sleeping drives)')}" data-i18n-title="ui.toggle_kib_semantic_visual_rag" aria-label="${t('ui.ai_semantic_search', 'AI Semantic Search')}" data-i18n-aria-label="ui.ai_semantic_search">✨ AI</button>
+                <button type="button" class="fm-tool-btn fm-ai-search-toggle fmx-xs-box-2" title="${t('ui.toggle_kib_semantic_visual_rag', 'Turn AI search on or off (it never wakes sleeping drives)')}" data-i18n-title="ui.toggle_kib_semantic_visual_rag" aria-label="${t('ui.ai_semantic_search', 'AI semantic search')}" data-i18n-aria-label="ui.ai_semantic_search">✨ AI</button>
               </div>
               <button class="fm-tool-btn fm-upload-btn" title="${t('fm.sheet_upload', 'Upload files')}" data-i18n-title="fm.sheet_upload" aria-label="${t('fm.sheet_upload', 'Upload files')}" data-i18n-aria-label="fm.sheet_upload">
                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
               </button>
-              <button id="fm-new-folder-btn" class="fm-tool-btn fm-new-folder-btn" title="${t('fm.new_folder', 'New Folder')}" data-i18n-title="fm.new_folder" aria-label="${t('fm.new_folder', 'New Folder')}" data-i18n-aria-label="fm.new_folder">
+              <button id="fm-new-folder-btn" class="fm-tool-btn fm-new-folder-btn" title="${t('fm.new_folder', 'New folder')}" data-i18n-title="fm.new_folder" aria-label="${t('fm.new_folder', 'New folder')}" data-i18n-aria-label="fm.new_folder">
                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
               </button>
               <button id="fm-new-window-btn" class="fm-tool-btn fm-new-win-btn" title="${t('fm.new_window', 'New Window (Ctrl+N)')}" data-i18n-title="fm.new_window" aria-label="${t('dock.new_fm_window', 'New Window')}" data-i18n-aria-label="dock.new_fm_window">
                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="14" height="14" rx="2" ry="2"></rect><line x1="21" y1="9" x2="21" y2="15"></line><line x1="18" y1="12" x2="24" y2="12"></line></svg>
               </button>
-              <button id="fm-organize-btn" class="fm-tool-btn fm-organize-btn" title="${t('fm.organize_media', 'Organize Media')}" data-i18n-title="fm.organize_media" aria-label="${t('fm.organize_media', 'Organize Media')}" data-i18n-aria-label="fm.organize_media">
+              <button id="fm-organize-btn" class="fm-tool-btn fm-organize-btn" title="${t('fm.organize_media', 'Organize media')}" data-i18n-title="fm.organize_media" aria-label="${t('fm.organize_media', 'Organize media')}" data-i18n-aria-label="fm.organize_media">
                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
               </button>
               <div class="fm-view-mode-group">
-                <button id="fm-btn-view-list" class="fm-tool-btn fm-btn-view-list ${this.viewMode === 'list' ? 'active' : ''}" title="${t('fm.view_list', 'List View')}" data-i18n-title="fm.view_list" aria-label="${t('fm.view_list', 'List View')}" data-i18n-aria-label="fm.view_list">
+                <button id="fm-btn-view-list" class="fm-tool-btn fm-btn-view-list ${this.viewMode === 'list' ? 'active' : ''}" title="${t('fm.view_list', 'List view')}" data-i18n-title="fm.view_list" aria-label="${t('fm.view_list', 'List view')}" data-i18n-aria-label="fm.view_list">
                   <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
                 </button>
-                <button id="fm-btn-view-compact" class="fm-tool-btn fm-btn-view-compact ${this.viewMode === 'compact' ? 'active' : ''}" title="${t('fm.view_compact', 'Compact View')}" data-i18n-title="fm.view_compact" aria-label="${t('fm.view_compact', 'Compact View')}" data-i18n-aria-label="fm.view_compact">
+                <button id="fm-btn-view-compact" class="fm-tool-btn fm-btn-view-compact ${this.viewMode === 'compact' ? 'active' : ''}" title="${t('fm.view_compact', 'Compact view')}" data-i18n-title="fm.view_compact" aria-label="${t('fm.view_compact', 'Compact view')}" data-i18n-aria-label="fm.view_compact">
                   <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
                 </button>
-                <button id="fm-btn-view-icon" class="fm-tool-btn fm-btn-view-icon ${this.viewMode === 'icon' ? 'active' : ''}" title="${t('fm.view_icon', 'Icon View')}" data-i18n-title="fm.view_icon" aria-label="${t('fm.view_icon', 'Icon View')}" data-i18n-aria-label="fm.view_icon">
+                <button id="fm-btn-view-icon" class="fm-tool-btn fm-btn-view-icon ${this.viewMode === 'icon' ? 'active' : ''}" title="${t('fm.view_icon', 'Icon view')}" data-i18n-title="fm.view_icon" aria-label="${t('fm.view_icon', 'Icon view')}" data-i18n-aria-label="fm.view_icon">
                   <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
                 </button>
                 <button class="fm-tool-btn fm-btn-hidden ${this.showHidden ? 'active' : ''}" aria-pressed="${this.showHidden ? 'true' : 'false'}" title="${t('fm.show_hidden', 'Show hidden files')}" data-i18n-title="fm.show_hidden" aria-label="${t('fm.show_hidden', 'Show hidden files')}" data-i18n-aria-label="fm.show_hidden">
@@ -322,11 +322,11 @@ export class FileManagerWindow {
                 </button>
               </div>
               <div class="fm-aux-tool-group fmx-row-4">
-                <button type="button" id="fm-btn-transfers" class="fm-tool-btn fm-btn-transfers-toggle" title="${t('fm.transfers', 'Transfers')}" data-i18n-title="fm.transfers" aria-label="${t('transfers.title', 'Transfers')}" data-i18n-aria-label="transfers.title">
+                <button type="button" id="fm-btn-transfers" class="fm-tool-btn fm-btn-transfers-toggle" title="${t('fm.transfers', 'Background transfers')}" data-i18n-title="fm.transfers" aria-label="${t('transfers.title', 'Transfers')}" data-i18n-aria-label="transfers.title">
                   <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="8 17 12 21 16 17"></polyline><line x1="12" y1="12" x2="12" y2="21"></line><path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"></path></svg>
                   <span class="fm-transfers-count-badge" style="display: none; background: #0a7a70; color: #fff; font-size: var(--kb-fs-xs); font-weight: 700; padding: 1px 4px; border-radius: 6px; margin-left: 2px;">0</span>
                 </button>
-                <button type="button" id="fm-btn-inspector" class="fm-tool-btn fm-btn-inspector-toggle" title="${t('fm.inspector_toggle', 'Toggle Inspector')}" data-i18n-title="fm.inspector_toggle" aria-label="${t('fm.inspector_toggle', 'Toggle Inspector')}" data-i18n-aria-label="fm.inspector_toggle">
+                <button type="button" id="fm-btn-inspector" class="fm-tool-btn fm-btn-inspector-toggle" title="${t('fm.inspector_toggle', 'Toggle inspector')}" data-i18n-title="fm.inspector_toggle" aria-label="${t('fm.inspector_toggle', 'Toggle inspector')}" data-i18n-aria-label="fm.inspector_toggle">
                   <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
                 </button>
               </div>
@@ -339,7 +339,7 @@ export class FileManagerWindow {
                 <div class="fm-main-pane fmx-col-2">
                   ${selectionBarHtml(true)}
                   <div class="fm-header-row">
-                    <div class="fm-col fm-col-check"><input type="checkbox" id="fm-select-all-checkbox" class="fm-checkbox fm-select-all-checkbox" title="${t('ui.select_all', 'Select All')}" data-i18n-title="ui.select_all" /></div>
+                    <div class="fm-col fm-col-check"><input type="checkbox" id="fm-select-all-checkbox" class="fm-checkbox fm-select-all-checkbox" title="${t('ui.select_all', 'Select all')}" data-i18n-title="ui.select_all" /></div>
                     <div class="fm-col fm-col-name" data-sort="name"><span class="fm-col-label" data-i18n="fm.col_name">${t('fm.col_name', 'Name')}</span><span class="fm-sort-icon"></span></div>
                     <div class="fm-col fm-col-type" data-sort="type"><span class="fm-col-label" data-i18n="fm.col_type">${t('fm.col_type', 'Type')}</span><span class="fm-sort-icon"></span></div>
                     <div class="fm-col fm-col-size" data-sort="size"><span class="fm-col-label" data-i18n="fm.col_size">${t('fm.col_size', 'Size')}</span><span class="fm-sort-icon"></span></div>
@@ -362,7 +362,7 @@ export class FileManagerWindow {
                 </div>
               </div>
               <input type="file" class="fm-file-upload-input" multiple style="display: none;" />
-              <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick Actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick Actions')}" data-i18n-aria-label="ui.quick_actions" style="display: none;">+</button>
+              <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick actions')}" data-i18n-aria-label="ui.quick_actions" style="display: none;">+</button>
             </div>
           </div>
         `;
@@ -394,10 +394,10 @@ export class FileManagerWindow {
               <button class="fm-tool-btn fm-fwd-btn" title="${t('fm.forward', 'Forward')}" data-i18n-title="fm.forward" aria-label="${t('fm.forward', 'Forward')}" data-i18n-aria-label="fm.forward" disabled>
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="9 18 15 12 9 6"></polyline></svg>
               </button>
-              <button class="fm-tool-btn fm-up-btn" title="${t('fm.go_up', 'Go Up')}" data-i18n-title="fm.go_up" aria-label="${t('fm.go_up', 'Go Up')}" data-i18n-aria-label="fm.go_up">
+              <button class="fm-tool-btn fm-up-btn" title="${t('fm.go_up', 'Go up')}" data-i18n-title="fm.go_up" aria-label="${t('fm.go_up', 'Go up')}" data-i18n-aria-label="fm.go_up">
                 <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
               </button>
-              <button type="button" class="fm-tool-btn fm-locations-btn" title="${t('fm.quick_locations', 'Quick Locations')}" data-i18n-title="fm.quick_locations" aria-label="${t('fm.quick_locations', 'Quick Locations')}" data-i18n-aria-label="fm.quick_locations" aria-haspopup="menu" aria-expanded="false">📍</button>
+              <button type="button" class="fm-tool-btn fm-locations-btn" title="${t('fm.quick_locations', 'Quick locations')}" data-i18n-title="fm.quick_locations" aria-label="${t('fm.quick_locations', 'Quick locations')}" data-i18n-aria-label="fm.quick_locations" aria-haspopup="menu" aria-expanded="false">📍</button>
             </div>
             <div class="fm-path-container fmx-row-2">
               <input type="text" class="fm-path-input fmx-size" aria-label="${escapeHtml(t('fm.path_input_label', 'Folder path'))}" data-i18n-aria-label="fm.path_input_label" spellcheck="false" list="${this.id}-path-list" />
@@ -410,28 +410,28 @@ export class FileManagerWindow {
             <div class="fm-search-wrap fmx-row-3">
               <input type="text" class="fm-search-input fmx-xs-box" placeholder="${t('fm.search_placeholder', 'Search…')}" />
               <svg class="fmx-muted" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-              <button type="button" class="fm-tool-btn fm-ai-search-toggle fmx-xs-box-2" title="${t('ui.toggle_kib_semantic_visual_rag', 'Turn AI search on or off (it never wakes sleeping drives)')}" data-i18n-title="ui.toggle_kib_semantic_visual_rag" aria-label="${t('ui.ai_semantic_search', 'AI Semantic Search')}" data-i18n-aria-label="ui.ai_semantic_search">✨ AI</button>
+              <button type="button" class="fm-tool-btn fm-ai-search-toggle fmx-xs-box-2" title="${t('ui.toggle_kib_semantic_visual_rag', 'Turn AI search on or off (it never wakes sleeping drives)')}" data-i18n-title="ui.toggle_kib_semantic_visual_rag" aria-label="${t('ui.ai_semantic_search', 'AI semantic search')}" data-i18n-aria-label="ui.ai_semantic_search">✨ AI</button>
             </div>
             <button class="fm-tool-btn fm-upload-btn" title="${t('fm.sheet_upload', 'Upload files')}" data-i18n-title="fm.sheet_upload" aria-label="${t('fm.sheet_upload', 'Upload files')}" data-i18n-aria-label="fm.sheet_upload">
               <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
             </button>
-            <button class="fm-tool-btn fm-new-folder-btn" title="${t('fm.new_folder', 'New Folder')}" data-i18n-title="fm.new_folder" aria-label="${t('fm.new_folder', 'New Folder')}" data-i18n-aria-label="fm.new_folder">
+            <button class="fm-tool-btn fm-new-folder-btn" title="${t('fm.new_folder', 'New folder')}" data-i18n-title="fm.new_folder" aria-label="${t('fm.new_folder', 'New folder')}" data-i18n-aria-label="fm.new_folder">
               <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
             </button>
             <button class="fm-tool-btn fm-new-win-btn" title="${t('fm.new_window', 'New Window (Ctrl+N)')}" data-i18n-title="fm.new_window" aria-label="${t('dock.new_fm_window', 'New Window')}" data-i18n-aria-label="dock.new_fm_window">
               <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="14" height="14" rx="2" ry="2"></rect><line x1="21" y1="9" x2="21" y2="15"></line><line x1="18" y1="12" x2="24" y2="12"></line></svg>
             </button>
-            <button class="fm-tool-btn fm-organize-btn" title="${t('fm.organize_media', 'Organize Media')}" data-i18n-title="fm.organize_media" aria-label="${t('fm.organize_media', 'Organize Media')}" data-i18n-aria-label="fm.organize_media">
+            <button class="fm-tool-btn fm-organize-btn" title="${t('fm.organize_media', 'Organize media')}" data-i18n-title="fm.organize_media" aria-label="${t('fm.organize_media', 'Organize media')}" data-i18n-aria-label="fm.organize_media">
               <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
             </button>
             <div class="fm-view-mode-group">
-              <button class="fm-tool-btn fm-btn-view-list ${this.viewMode === 'list' ? 'active' : ''}" title="${t('fm.view_list', 'List View')}" data-i18n-title="fm.view_list" aria-label="${t('fm.view_list', 'List View')}" data-i18n-aria-label="fm.view_list">
+              <button class="fm-tool-btn fm-btn-view-list ${this.viewMode === 'list' ? 'active' : ''}" title="${t('fm.view_list', 'List view')}" data-i18n-title="fm.view_list" aria-label="${t('fm.view_list', 'List view')}" data-i18n-aria-label="fm.view_list">
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
               </button>
-              <button class="fm-tool-btn fm-btn-view-compact ${this.viewMode === 'compact' ? 'active' : ''}" title="${t('fm.view_compact', 'Compact View')}" data-i18n-title="fm.view_compact" aria-label="${t('fm.view_compact', 'Compact View')}" data-i18n-aria-label="fm.view_compact">
+              <button class="fm-tool-btn fm-btn-view-compact ${this.viewMode === 'compact' ? 'active' : ''}" title="${t('fm.view_compact', 'Compact view')}" data-i18n-title="fm.view_compact" aria-label="${t('fm.view_compact', 'Compact view')}" data-i18n-aria-label="fm.view_compact">
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
               </button>
-              <button class="fm-tool-btn fm-btn-view-icon ${this.viewMode === 'icon' ? 'active' : ''}" title="${t('fm.view_icon', 'Icon View')}" data-i18n-title="fm.view_icon" aria-label="${t('fm.view_icon', 'Icon View')}" data-i18n-aria-label="fm.view_icon">
+              <button class="fm-tool-btn fm-btn-view-icon ${this.viewMode === 'icon' ? 'active' : ''}" title="${t('fm.view_icon', 'Icon view')}" data-i18n-title="fm.view_icon" aria-label="${t('fm.view_icon', 'Icon view')}" data-i18n-aria-label="fm.view_icon">
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
               </button>
               <button class="fm-tool-btn fm-btn-hidden ${this.showHidden ? 'active' : ''}" aria-pressed="${this.showHidden ? 'true' : 'false'}" title="${t('fm.show_hidden', 'Show hidden files')}" data-i18n-title="fm.show_hidden" aria-label="${t('fm.show_hidden', 'Show hidden files')}" data-i18n-aria-label="fm.show_hidden">
@@ -439,11 +439,11 @@ export class FileManagerWindow {
               </button>
             </div>
             <div class="fm-aux-tool-group fmx-row-4">
-              <button type="button" class="fm-tool-btn fm-btn-transfers-toggle" title="${t('fm.transfers', 'Transfers')}" data-i18n-title="fm.transfers" aria-label="${t('transfers.title', 'Transfers')}" data-i18n-aria-label="transfers.title">
+              <button type="button" class="fm-tool-btn fm-btn-transfers-toggle" title="${t('fm.transfers', 'Background transfers')}" data-i18n-title="fm.transfers" aria-label="${t('transfers.title', 'Transfers')}" data-i18n-aria-label="transfers.title">
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="8 17 12 21 16 17"></polyline><line x1="12" y1="12" x2="12" y2="21"></line><path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"></path></svg>
                 <span class="fm-transfers-count-badge" style="display: none; background: #0a7a70; color: #fff; font-size: var(--kb-fs-xs); font-weight: 700; padding: 1px 4px; border-radius: 6px; margin-left: 2px;">0</span>
               </button>
-              <button type="button" class="fm-tool-btn fm-btn-inspector-toggle" title="${t('fm.inspector_toggle', 'Toggle Inspector')}" data-i18n-title="fm.inspector_toggle" aria-label="${t('fm.inspector_toggle', 'Toggle Inspector')}" data-i18n-aria-label="fm.inspector_toggle">
+              <button type="button" class="fm-tool-btn fm-btn-inspector-toggle" title="${t('fm.inspector_toggle', 'Toggle inspector')}" data-i18n-title="fm.inspector_toggle" aria-label="${t('fm.inspector_toggle', 'Toggle inspector')}" data-i18n-aria-label="fm.inspector_toggle">
                 <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
               </button>
             </div>
@@ -456,7 +456,7 @@ export class FileManagerWindow {
               <div class="fm-main-pane fmx-col-2">
                   ${selectionBarHtml(false)}
                 <div class="fm-header-row">
-                  <div class="fm-col fm-col-check"><input type="checkbox" class="fm-checkbox fm-select-all-checkbox" title="${t('ui.select_all', 'Select All')}" data-i18n-title="ui.select_all" /></div>
+                  <div class="fm-col fm-col-check"><input type="checkbox" class="fm-checkbox fm-select-all-checkbox" title="${t('ui.select_all', 'Select all')}" data-i18n-title="ui.select_all" /></div>
                   <div class="fm-col fm-col-name" data-sort="name"><span class="fm-col-label" data-i18n="fm.col_name">${t('fm.col_name', 'Name')}</span><span class="fm-sort-icon"></span></div>
                   <div class="fm-col fm-col-type" data-sort="type"><span class="fm-col-label" data-i18n="fm.col_type">${t('fm.col_type', 'Type')}</span><span class="fm-sort-icon"></span></div>
                   <div class="fm-col fm-col-size" data-sort="size"><span class="fm-col-label" data-i18n="fm.col_size">${t('fm.col_size', 'Size')}</span><span class="fm-sort-icon"></span></div>
@@ -479,7 +479,7 @@ export class FileManagerWindow {
               </div>
             </div>
             <input type="file" class="fm-file-upload-input" multiple style="display: none;" />
-            <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick Actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick Actions')}" data-i18n-aria-label="ui.quick_actions" style="display: none;">+</button>
+            <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick actions')}" data-i18n-aria-label="ui.quick_actions" style="display: none;">+</button>
           </div>
         </div>
       `;
@@ -494,9 +494,9 @@ export class FileManagerWindow {
           navGrp.insertAdjacentHTML(
             'beforeend',
             '<button type="button" class="fm-tool-btn fm-locations-btn" title="' +
-              t('fm.quick_locations', 'Quick Locations') +
+              t('fm.quick_locations', 'Quick locations') +
               '" aria-label="' +
-              t('fm.quick_locations', 'Quick Locations') +
+              t('fm.quick_locations', 'Quick locations') +
               '" aria-haspopup="menu" aria-expanded="false">📍</button>'
           );
         }
@@ -535,9 +535,9 @@ export class FileManagerWindow {
           contentEl.insertAdjacentHTML(
             'beforeend',
             '<button type="button" class="fm-mobile-fab" title="' +
-              t('ui.quick_actions', 'Quick Actions') +
+              t('ui.quick_actions', 'Quick actions') +
               '" aria-label="' +
-              t('ui.quick_actions', 'Quick Actions') +
+              t('ui.quick_actions', 'Quick actions') +
               '" style="display: none;">+</button>'
           );
         }
@@ -800,11 +800,11 @@ export class FileManagerWindow {
       const home = fmHome();
       const onUnraid = home === '/mnt/user';
       const places = [
-        { icon: '📁', name: t('fm.loc_user_shares', 'User Shares'), path: home },
+        { icon: '📁', name: t('fm.loc_user_shares', 'User shares'), path: home },
         ...(onUnraid
           ? [
               { icon: '⚙️', name: t('fm.loc_appdata', 'AppData'), path: '/mnt/user/appdata' },
-              { icon: '💾', name: t('fm.loc_boot', 'Boot Flash'), path: '/boot' },
+              { icon: '💾', name: t('fm.loc_boot', 'Boot flash'), path: '/boot' },
             ]
           : []),
         { icon: '☁️', name: t('fm.loc_remotes', 'Cloud Remotes'), path: '/mnt/remotes' },
@@ -832,7 +832,7 @@ export class FileManagerWindow {
       const isPhone = isCompact();
       if (isPhone) {
         showBottomSheet({
-          title: t('fm.quick_locations', 'Quick Locations'),
+          title: t('fm.quick_locations', 'Quick locations'),
           subtitle: t('fm.sheet_in', 'In {path}', { path: this.currentPath }),
           items: places.map((pl) => ({
             icon: pl.icon,
@@ -863,7 +863,7 @@ export class FileManagerWindow {
     this.mobileFab?.addEventListener('click', (e) => {
       e.stopPropagation();
       const fabItems = [
-        { icon: '📁', label: t('fm.new_folder', 'New Folder'), onClick: () => this.newFolderBtn?.click() },
+        { icon: '📁', label: t('fm.new_folder', 'New folder'), onClick: () => this.newFolderBtn?.click() },
         { icon: '⬆️', label: t('fm.sheet_upload', 'Upload files'), onClick: () => this.uploadInput?.click() },
       ];
       if (_clipboard && _clipboard.items && _clipboard.items.length > 0) {
@@ -881,7 +881,7 @@ export class FileManagerWindow {
         });
       }
       fabItems.push(
-        { icon: '🎬', label: t('fm.organize_media', 'Organize Media'), onClick: () => this.organizeBtn?.click() },
+        { icon: '🎬', label: t('fm.organize_media', 'Organize media'), onClick: () => this.organizeBtn?.click() },
         { icon: '🔄', label: t('fm.refresh', 'Refresh'), onClick: () => this.loadPath(this.currentPath) }
       );
       showBottomSheet({
@@ -935,7 +935,7 @@ export class FileManagerWindow {
     // New folder button
     this.newFolderBtn?.addEventListener('click', () => {
       const promptMsg = t('fm.prompt_new_folder', 'Enter new folder name:');
-      showPromptToast(t('fm.new_folder', 'New Folder'), promptMsg, '', (name) => {
+      showPromptToast(t('fm.new_folder', 'New folder'), promptMsg, '', (name) => {
         if (name) {
           api
             .post('/api/mkdir', { path: this.currentPath + '/' + name })
@@ -2137,7 +2137,7 @@ export class FileManagerWindow {
     menu.id = 'fm-locations-menu';
     menu.className = 'fm-loc-menu';
     menu.setAttribute('role', 'menu');
-    menu.setAttribute('aria-label', t('fm.quick_locations', 'Quick Locations'));
+    menu.setAttribute('aria-label', t('fm.quick_locations', 'Quick locations'));
     menu.setAttribute('data-i18n-aria-label', 'fm.quick_locations');
     // Only the closest place is the current one (/mnt/user/appdata, not also /mnt/user)
     const currentPath = closestPath(
@@ -2598,10 +2598,10 @@ export class FileManagerWindow {
           <div class="fm-card-actions">
             ${this._inBin ? binRowActions(escPath) : ''}${!this._inBin && !file.is_dir && file.name !== '..' && isImage ? `<button class="fm-act-btn" data-act="preview" data-path="${escPath}" title="${t('ui.preview', 'Preview')}" data-i18n-title="ui.preview">👁️</button>` : ''}
             ${!this._inBin && !file.is_dir && file.name !== '..' ? `<button class="fm-act-btn" data-act="download" data-path="${escPath}" title="${t('preview.download', 'Download')}" data-i18n-title="preview.download">⬇️</button>` : ''}
-            ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="share" data-path="${escPath}" title="${t('ui.share_via_link', 'Share via Link')}" data-i18n-title="ui.share_via_link">🔗</button>` : ''}
+            ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="share" data-path="${escPath}" title="${t('ui.share_via_link', 'Share via link')}" data-i18n-title="ui.share_via_link">🔗</button>` : ''}
             ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="rename" data-path="${escPath}" title="${t('mgmt.wallpaper_rename', 'Rename')}" data-i18n-title="mgmt.wallpaper_rename">✏️</button>` : ''}
             ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="delete" data-path="${escPath}" title="${t('vm.delete', 'Delete')}" data-i18n-title="vm.delete">🗑️</button>` : ''}
-            ${file.name !== '..' ? `<button class="fm-act-btn fm-act-more-sheet" data-act="more-sheet" data-path="${escPath}" title="${t('ui.more_actions', 'More Actions')}" data-i18n-title="ui.more_actions" style="display:none;">···</button>` : ''}
+            ${file.name !== '..' ? `<button class="fm-act-btn fm-act-more-sheet" data-act="more-sheet" data-path="${escPath}" title="${t('ui.more_actions', 'More actions')}" data-i18n-title="ui.more_actions" style="display:none;">···</button>` : ''}
           </div>
         </div>`;
 
@@ -2695,10 +2695,10 @@ export class FileManagerWindow {
         <div class="fm-col fm-col-actions">
           ${this._inBin ? binRowActions(escPath) : ''}${!this._inBin && !file.is_dir && file.name !== '..' && isImage ? `<button class="fm-act-btn" data-act="preview" data-path="${escPath}" title="${t('ui.preview', 'Preview')}" data-i18n-title="ui.preview">👁️</button>` : ''}
           ${!this._inBin && !file.is_dir && file.name !== '..' ? `<button class="fm-act-btn" data-act="download" data-path="${escPath}" title="${t('preview.download', 'Download')}" data-i18n-title="preview.download">⬇️</button>` : ''}
-          ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="share" data-path="${escPath}" title="${t('ui.share_via_link', 'Share via Link')}" data-i18n-title="ui.share_via_link">🔗</button>` : ''}
+          ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="share" data-path="${escPath}" title="${t('ui.share_via_link', 'Share via link')}" data-i18n-title="ui.share_via_link">🔗</button>` : ''}
           ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="rename" data-path="${escPath}" title="${t('mgmt.wallpaper_rename', 'Rename')}" data-i18n-title="mgmt.wallpaper_rename">✏️</button>` : ''}
           ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="delete" data-path="${escPath}" title="${t('vm.delete', 'Delete')}" data-i18n-title="vm.delete">🗑️</button>` : ''}
-          ${file.name !== '..' ? `<button class="fm-act-btn fm-act-more-sheet" data-act="more-sheet" data-path="${escPath}" title="${t('ui.more_actions', 'More Actions')}" data-i18n-title="ui.more_actions" aria-label="${t('ui.more_actions', 'More Actions')}" data-i18n-aria-label="ui.more_actions">···</button>` : ''}
+          ${file.name !== '..' ? `<button class="fm-act-btn fm-act-more-sheet" data-act="more-sheet" data-path="${escPath}" title="${t('ui.more_actions', 'More actions')}" data-i18n-title="ui.more_actions" aria-label="${t('ui.more_actions', 'More actions')}" data-i18n-aria-label="ui.more_actions">···</button>` : ''}
         </div>
       `;
       row.querySelectorAll(':scope > .fm-col').forEach((cell) => cell.setAttribute('role', 'gridcell'));
@@ -2784,7 +2784,7 @@ export class FileManagerWindow {
         },
         {
           icon: '✏️',
-          label: t('fm.rename_title', 'Rename Item'),
+          label: t('fm.rename_title', 'Rename item'),
           onClick: () => this.handleAction('rename', path, oldName),
         },
         {
@@ -2835,7 +2835,7 @@ export class FileManagerWindow {
       this.askDelete([path]);
     } else if (act === 'rename') {
       showPromptToast(
-        t('fm.rename_title', 'Rename Item'),
+        t('fm.rename_title', 'Rename item'),
         t('fm.prompt_rename', 'Enter new name:'),
         oldName,
         async (newName) => {
@@ -4103,7 +4103,7 @@ export function showCollisionModal({ sources, destinationDir, action, conflicts,
     <div class="fm-collision-dialog glassmorphic-card fmx-x-3">
       <div class="fmx-row-7">
         <h3 class="fmx-row-fs16-bold-strong">
-          <span aria-hidden="true">⚠️</span> <span>${escapeHtml(t('fm.collision_title', 'File & Directory Conflict'))}</span>
+          <span aria-hidden="true">⚠️</span> <span>${escapeHtml(t('fm.collision_title', 'File & directory conflict'))}</span>
         </h3>
         <button id="fm-collision-close" class="modal-close-btn" style="background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 4px;" title="${escapeHtml(t('common.close', 'Close'))}" data-i18n-title="common.close">✕</button>
       </div>
@@ -4137,7 +4137,7 @@ export function showCollisionModal({ sources, destinationDir, action, conflicts,
         ${
           !hasDir
             ? `
-          <button id="fm-collision-keep-both" class="btn-pill-toggle fmx-box-2">${escapeHtml(t('fm.keep_both', 'Keep Both'))}</button>
+          <button id="fm-collision-keep-both" class="btn-pill-toggle fmx-box-2">${escapeHtml(t('fm.keep_both', 'Keep both'))}</button>
         `
             : ''
         }
@@ -4326,7 +4326,7 @@ export function openMediaOrganizerModal(initialPath = '') {
         }
       } finally {
         btnPreview.disabled = false;
-        setIconLabel(btnPreview, '🔍', t('media.preview_btn', 'Scan & Preview Diff'));
+        setIconLabel(btnPreview, '🔍', t('media.preview_btn', 'Scan & preview diff'));
       }
     };
   }
@@ -4362,7 +4362,7 @@ export function openMediaOrganizerModal(initialPath = '') {
         );
       } finally {
         btnApply.disabled = false;
-        btnApply.textContent = t('media.apply_btn', 'Execute Reorganization');
+        btnApply.textContent = t('media.apply_btn', 'Execute reorganization');
       }
     };
   }
@@ -4426,7 +4426,7 @@ export function openShareLinkModal(path, fileName, anchorEl = null) {
         <div class="fmx-row-12">
           <button id="fm-share-mine" class="btn-pill-toggle is-ghost">${t('links.see_mine', 'See my links')}</button>
           <button id="fm-share-cancel" class="btn-pill-toggle">${t('common.cancel', 'Cancel')}</button>
-          <button id="fm-share-submit" class="btn-pill-toggle active is-primary"><span aria-hidden="true">✨</span> ${escapeHtml(t('ui.generate_share_link', 'Generate Share Link'))}</button>
+          <button id="fm-share-submit" class="btn-pill-toggle active is-primary"><span aria-hidden="true">✨</span> ${escapeHtml(t('ui.generate_share_link', 'Generate share link'))}</button>
         </div>
       </div>
 
@@ -4556,7 +4556,7 @@ export function openShareLinkModal(path, fileName, anchorEl = null) {
           'error'
         );
         submitBtn.disabled = false;
-        setIconLabel(submitBtn, '✨', t('ui.generate_share_link', 'Generate Share Link'));
+        setIconLabel(submitBtn, '✨', t('ui.generate_share_link', 'Generate share link'));
       }
     };
   }

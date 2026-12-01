@@ -67,7 +67,7 @@ function renderList(rows) {
   }
   return rows.map((r) => {
     const indent = r.depth > 0 ? `${'└ '.repeat(Math.min(r.depth, 4))}` : '';
-    const media = r.type === 'disk' ? (r.rotational ? t('btop.hdd', 'HDD') : t('btop.ssd', 'SSD/Flash')) : r.type;
+    const media = r.type === 'disk' ? (r.rotational ? t('btop.hdd', 'HDD') : t('btop.ssd', 'SSD/flash')) : r.type;
     const meta = [
       media,
       formatBytes(Number(r.size_bytes || 0)),

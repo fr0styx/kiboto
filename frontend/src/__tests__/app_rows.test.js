@@ -87,9 +87,17 @@ describe('one row per app', () => {
     const run = vi.fn();
     const openPart = vi.fn();
     const up = appMenu(appOf('immich', [part('db', 'running', { service: 'database' })]), true, run, openPart);
-    expect(up.map((i) => i.label)).toEqual(['Restart', 'Stop', 'Update', 'Back up now', 'Part: database', 'Remove']);
+    expect(up.map((i) => i.label)).toEqual([
+      'Restart',
+      'Stop',
+      'Update',
+      'New versions: Tell me about them',
+      'Back up now',
+      'Part: database',
+      'Remove',
+    ]);
     up.forEach((i) => i.onClick());
-    expect(run.mock.calls.map((c) => c[0])).toEqual(['restart', 'stop', 'update', 'backup', 'remove']);
+    expect(run.mock.calls.map((c) => c[0])).toEqual(['restart', 'stop', 'update', 'updates', 'backup', 'remove']);
     expect(openPart).toHaveBeenCalledTimes(1);
     const down = appMenu(appOf('s', [part('a', 'exited')]), false, run, openPart);
     expect(down[0].label).toBe('Start');

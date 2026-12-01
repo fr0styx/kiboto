@@ -435,7 +435,7 @@ export class FmSidebarTree {
           <div class="fm-tree-item fm-fav-item ${this.fm.currentPath === f.path ? 'active' : ''}${f.available === false ? ' is-missing' : ''}" data-path="${escapeHtml(f.path)}" title="${escapeHtml(f.available === false ? t('fm.fav_missing', 'This folder is no longer available') : f.path)}">
             <span class="fm-tree-icon" aria-hidden="true">⭐</span>
             <span class="fm-tree-label" role="button" tabindex="0"${this.fm.currentPath === f.path ? ' aria-current="true"' : ''}>${escapeHtml(f.name)}</span>
-            <button type="button" class="fm-fav-remove" data-fav-remove="${escapeHtml(f.path)}" title="${escapeHtml(t('fm.fav_remove', 'Remove from Favorites'))}" data-i18n-title="fm.fav_remove" aria-label="${escapeHtml(t('fm.fav_remove', 'Remove from Favorites'))}: ${escapeHtml(f.name)}">✕</button>
+            <button type="button" class="fm-fav-remove" data-fav-remove="${escapeHtml(f.path)}" title="${escapeHtml(t('fm.fav_remove', 'Remove from favorites'))}" data-i18n-title="fm.fav_remove" aria-label="${escapeHtml(t('fm.fav_remove', 'Remove from favorites'))}: ${escapeHtml(f.name)}">✕</button>
           </div>`
           )
           .join('')}
@@ -845,7 +845,7 @@ export class FmInspector {
           }
 
           <button type="button" id="fm-insp-apply-perms-btn" class="btn-pill-toggle active" ${isGuarded ? `disabled title="${escapeHtml(t('fm.why_guarded', 'System folder: its permissions are protected'))}" data-i18n-title="fm.why_guarded"` : ''} style="width: 100%; font-size: var(--kb-fs-xs); font-weight: 700; padding: 6px 12px; background: #0a7a70; color: #fff;">
-            ${escapeHtml(t('ui.apply_permissions', 'Apply Permissions'))}
+            ${escapeHtml(t('ui.apply_permissions', 'Apply permissions'))}
           </button>
 
           ${
@@ -980,7 +980,7 @@ export class FmInspector {
             applyBtn.textContent = t('ui.applied', 'Applied ✓');
             setTimeout(() => {
               applyBtn.disabled = false;
-              applyBtn.textContent = t('ui.apply_permissions', 'Apply Permissions');
+              applyBtn.textContent = t('ui.apply_permissions', 'Apply permissions');
             }, 1400);
           } catch (err) {
             showToast(
@@ -988,7 +988,7 @@ export class FmInspector {
               'error'
             );
             applyBtn.disabled = false;
-            applyBtn.textContent = t('ui.apply_permissions', 'Apply Permissions');
+            applyBtn.textContent = t('ui.apply_permissions', 'Apply permissions');
           }
         });
       }
@@ -1049,7 +1049,7 @@ export class FmInspector {
       `
           : `
         <div class="fm-inspector-section fmh-x-6">
-          <div class="fmh-xs-semi-muted">${escapeHtml(t('fm.folder_size', 'Size and contents'))}</div>
+          <div class="fmh-xs-semi-muted">${escapeHtml(t('fm.folder_size', 'Folder size'))}</div>
           <button type="button" id="fm-btn-calc-folder-sz" class="btn-pill-toggle is-block">${escapeHtml(t('fm.count', 'Count'))}</button>
           <div class="fmh-xs-2" id="fm-insp-folder-sz-res" style="display: none;"></div>
         </div>
@@ -1258,8 +1258,8 @@ export class FmContextMenu {
           ? t('fm.fav_remove_here', 'Remove this folder from Favorites')
           : t('fm.fav_add_here', 'Add this folder to Favorites')
         : on
-          ? t('fm.fav_remove', 'Remove from Favorites')
-          : t('fm.fav_add', 'Add to Favorites');
+          ? t('fm.fav_remove', 'Remove from favorites')
+          : t('fm.fav_add', 'Add to favorites');
       return it(here ? 'fav-toggle-here' : 'fav-toggle', on ? '☆' : '⭐', label);
     };
     // every label in the person's language, keys as their keyboard has them (NUX-7)
@@ -1286,7 +1286,7 @@ export class FmContextMenu {
         one &&
           (isDir || /\.zip$/i.test(fileItem.name)) &&
           it('photo-import', '🏠', t('fm.ctx_photo_import', 'Bring photos home…')),
-        one && isDir && it('icloud-photos', '☁️', t('fm.ctx_icloud_photos', 'Download from iCloud Photos…')),
+        one && isDir && it('icloud-photos', '☁️', t('fm.ctx_icloud_photos', 'Download from iCloud photos…')),
         one && it('share', '🔗', t('fm.ctx_share', 'Share a link…')),
         one && !inBin && fileItem.name !== '..' && it('label', '🏷️', t('fm.ctx_label', 'Label…')),
         one && !isDir && it('checksum', '🛡️', t('fm.ctx_checksum', 'Show its SHA-256 checksum')),

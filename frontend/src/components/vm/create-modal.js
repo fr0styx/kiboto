@@ -115,7 +115,7 @@ export function openVmCreateModal() {
           <div class="vmc-row-box">
             <label class="vmc-row-xs-muted-2">
               <input type="checkbox" id="vm-override-toggle" />
-              <span data-i18n="vm.advanced_override">${t('vm.advanced_override', 'Advanced Override (Bypass Headroom)')}</span>
+              <span data-i18n="vm.advanced_override">Advanced override</span>
             </label>
             <span class="kb-note--warn" id="vm-override-pill" style="display: none; font-size: var(--kb-fs-xs); padding: 2px 6px; color: var(--kb-text-warn);">
               ${ico('⚡')} ${t('vmd.bypassed', 'NAS reserve ignored')}
@@ -190,21 +190,21 @@ export function openVmCreateModal() {
         <!-- Firmware & Boot Architecture -->
         <div data-vm-step="3" class="vmc-box">
           <div class="vmc-x">
-            <div class="vmc-xs-bold-strong" data-i18n="vm.firmware_title">${t('vm.firmware_title', 'Firmware & Boot Architecture')}</div>
+            <div class="vmc-xs-bold-strong" data-i18n="vm.firmware_title">Firmware &amp; boot architecture</div>
             <div class="vmc-xs-muted" data-i18n="vm.firmware_desc">${t('vm.firmware_desc', 'Select hypervisor firmware initialization and virtual hardware security.')}</div>
           </div>
           <div class="vm-firmware-group">
             <label class="firmware-label">
               <div class="vmc-row-bold">
                 <input type="radio" name="vm-create-firmware" value="seabios" checked />
-                <span data-i18n="vm.firmware_seabios">${t('vm.firmware_seabios', 'SeaBIOS (Legacy BIOS)')}</span>
+                <span data-i18n="vm.firmware_seabios">SeaBIOS (legacy BIOS)</span>
               </div>
               <div class="firmware-label-sub">${t('vmd.bios_sub', 'MBR partitions, older Linux and Windows 7/10')}</div>
             </label>
             <label class="firmware-label">
               <div class="vmc-row-bold">
                 <input type="radio" name="vm-create-firmware" value="uefi" />
-                <span data-i18n="vm.firmware_uefi">${t('vm.firmware_uefi', 'OVMF / UEFI (Modern / Win 11)')}</span>
+                <span data-i18n="vm.firmware_uefi">OVMF / UEFI (modern / win 11)</span>
               </div>
               <div class="firmware-label-sub">${t('vmd.uefi_sub', '64-bit UEFI, saved settings, Secure Boot')}</div>
             </label>
@@ -260,7 +260,7 @@ export function openVmCreateModal() {
         <div data-vm-step="3" class="vmc-box">
           <div class="vmc-row-4">
             <div>
-              <span class="vmc-xs-bold-strong" data-i18n="vm.video_title">${t('vm.video_title', 'Display & Video Adapter')}</span>
+              <span class="vmc-xs-bold-strong" data-i18n="vm.video_title">Display &amp; video adapter</span>
               <div class="vmc-xs-muted">${t('vmd.video_desc2', 'Virtual graphics card and video acceleration')}</div>
             </div>
           </div>
@@ -281,7 +281,7 @@ export function openVmCreateModal() {
         <div data-vm-step="3" class="vm-config-card vmc-box-2">
           <div class="vmc-row-6">
             <div>
-              <div class="vmc-xs-bold-strong" data-i18n="vm.usb_title">${t('vm.usb_title', 'Host USB Device Passthrough')}</div>
+              <div class="vmc-xs-bold-strong" data-i18n="vm.usb_title">Host USB device passthrough</div>
               <div class="vmc-xs-muted" data-i18n="vm.usb_desc">${t('vm.usb_desc', 'Attach physical host USB peripherals directly into the guest VM.')}</div>
             </div>
             <button type="button" id="btn-create-toggle-custom-usb" class="btn-pill-toggle vmc-x-3" data-i18n="vm.usb_custom_btn">
@@ -295,7 +295,7 @@ export function openVmCreateModal() {
               <option value="">${t('vmd.usb_scanning', 'Looking for USB devices…')}</option>
             </select>
             <button type="button" id="btn-create-add-usb-device" class="btn-attach-usb">
-              ${t('vm.usb_add_btn', '+ Attach Device')}
+              ${t('vm.usb_add_btn', '+ Attach device')}
             </button>
           </div>
 
@@ -548,7 +548,7 @@ export function openVmCreateModal() {
       row.className = 'secondary-disk-row';
       row.style.cssText = 'display: flex; gap: 6px; align-items: center;';
       row.innerHTML = `
-        <input type="text" class="disk-name vmc-xs-strong-box-grow" placeholder="${t('ui.disk_name', 'Disk Name')}" value="data-disk-${idx}" />
+        <input type="text" class="disk-name vmc-xs-strong-box-grow" placeholder="${t('ui.disk_name', 'Disk name')}" value="data-disk-${idx}" />
         <input type="number" class="disk-size vmc-xs-strong-box-4" min="5" max="4000" placeholder="${t('ui.size_gb', 'Size (GB)')}" value="50" />
         <select class="disk-bus" style="width: 80px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
           <option value="virtio">virtio</option>

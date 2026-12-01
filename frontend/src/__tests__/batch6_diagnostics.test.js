@@ -45,7 +45,7 @@ describe('Batch 6: Observability, Structured Logging & Diagnostics Export', () =
       const text = document.getElementById('btn-download-diagnostics-text');
       expect(btn.disabled).toBe(true);
       expect(icon.textContent).toBe('⏳');
-      expect(text.textContent).toBe('Generating Archive…');
+      expect(text.textContent).toBe('Generating archive…');
       return mockFilename;
     });
 

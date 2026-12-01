@@ -65,7 +65,7 @@ export function initSpotlight() {
 
   const overlayHtml = `
     <div id="spotlight-palette-overlay" style="display:none;">
-      <div id="spotlight-palette-window" role="dialog" aria-modal="true" data-i18n-aria-label="ui.command_palette" aria-label="${t('ui.command_palette', 'Command Palette')}">
+      <div id="spotlight-palette-window" role="dialog" aria-modal="true" data-i18n-aria-label="ui.command_palette" aria-label="${t('ui.command_palette', 'Command palette')}">
         <div class="spotlight-search-bar">
           <span class="spotlight-search-icon" aria-hidden="true">🔍</span>
           <input type="text" id="spotlight-input" role="combobox" aria-expanded="false" aria-controls="spotlight-results" aria-autocomplete="list" aria-label="${t('spotlight.label', 'Search apps, folders and actions')}" data-i18n-aria-label="spotlight.label" data-i18n-placeholder="spotlight.label" placeholder="${t('spotlight.label', 'Search apps, folders and actions')}" autocomplete="off" spellcheck="false">
@@ -77,7 +77,7 @@ export function initSpotlight() {
             <span><kbd class="spotlight-kbd-badge">↑</kbd> <kbd class="spotlight-kbd-badge">↓</kbd> <span data-i18n="sp.nav">${t('sp.nav', 'Navigate')}</span></span>
             <span><kbd class="spotlight-kbd-badge">↵</kbd> <span data-i18n="sp.select">${t('sp.select', 'Select')}</span></span>
           </div>
-          <span data-i18n="sp.brand">${t('sp.brand', 'Kiboto Spotlight')}</span>
+          <span data-i18n="sp.brand">Kiboto spotlight</span>
         </div>
       </div>
     </div>
@@ -199,7 +199,7 @@ function _buildDefaultSpotlightItems() {
     },
     {
       id: 'app-catalog',
-      title: t('sp.catalog', 'App Catalog'),
+      title: t('sp.catalog', 'App catalog'),
       subtitle: t('sp.catalog_sub', 'Tested apps that install in one click'),
       icon: '📦',
       category: 'app',

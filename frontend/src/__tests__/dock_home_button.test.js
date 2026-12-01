@@ -29,7 +29,7 @@ describe('Dock Home button', () => {
       '<div id="os-dock-container" class="os-dock-container dock-pos-bottom"><div id="os-dock" class="os-dock active"></div></div>';
     const { DockManager } = await import('../components/dock.js');
     DockManager.windows = {};
-    DockManager.register('stack-inspector', mk('stack-inspector'), '#i-grid', 'Stack Inspector', true);
+    DockManager.register('stack-inspector', mk('stack-inspector'), '#i-grid', 'Stack inspector', true);
     DockManager.register('container-inspector', mk('container-inspector'), '#i-chip', 'Container details', true);
     DockManager.register('vm', mk('vm'), 'screen', 'Virtual Machines');
     const home = () => document.querySelector('#os-dock .dock-item[aria-label="Dashboard Home"]').click();
@@ -50,7 +50,7 @@ describe('Dock Home button', () => {
     const { closeStackModal } = await import('../components/stack-modal.js');
     DockManager.windows = {};
     const overlay = mk('stack-inspector-overlay');
-    DockManager.register('stack-inspector', overlay, '#i-grid', 'Stack Inspector');
+    DockManager.register('stack-inspector', overlay, '#i-grid', 'Stack inspector');
     expect(DockManager.windows['stack-inspector'].closed).toBe(false);
     closeStackModal();
     expect(DockManager.windows['stack-inspector'].closed).toBe(true);
@@ -64,7 +64,7 @@ describe('Dock Home button', () => {
       '<div id="os-dock-container" class="os-dock-container dock-pos-bottom"><div id="os-dock" class="os-dock active"></div></div>';
     const { DockManager } = await import('../components/dock.js');
     DockManager.windows = {};
-    DockManager.register('stack-inspector', mk('stack-inspector'), '#i-grid', 'Stack Inspector', true);
+    DockManager.register('stack-inspector', mk('stack-inspector'), '#i-grid', 'Stack inspector', true);
     DockManager.register('vm', mk('vm'), 'screen', 'Virtual Machines');
     DockManager.minimize('vm');
     const home = document.querySelector('#os-dock .dock-item[aria-label="Dashboard Home"]');

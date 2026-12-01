@@ -299,7 +299,7 @@ describe('Sprint 4: Remote & Cloud Storage Subsystem (Frontend)', () => {
     maxBtn.click();
     expect(winEl.dataset.maximized).toBe('false');
 
-    // Test "Test Connection" button
+    // Test "Test connection" button
     const testBtn = document.getElementById('new-remote-test-btn');
     textarea.value = '{"access_token":"mock"}';
     testBtn.click();
@@ -541,7 +541,7 @@ describe('Sprint 4: Remote & Cloud Storage Subsystem (Frontend)', () => {
     await new Promise((r) => setTimeout(r, 20));
 
     expect(testBtn.classList.contains('tested-green')).toBe(true);
-    expect(testBtn.textContent).toContain('Connection Successful');
+    expect(testBtn.textContent).toContain('Connection successful');
     expect(testResult.style.display).toBe('block');
     expect(testResult.textContent).toContain('Connection works.');
 

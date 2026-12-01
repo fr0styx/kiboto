@@ -18,7 +18,7 @@ describe('diagnostics and AI category words (NUX-20)', () => {
       'Memory',
       'Storage',
       '0 Pools',
-      'Docker Fleet',
+      'Docker fleet',
       'Virtual Machines',
       'Headroom: Safe',
     ])

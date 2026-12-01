@@ -74,9 +74,9 @@ function buildDiskRowInner(d) {
     </td>
     <td style="text-align:right;">
       <div style="display:inline-flex; gap:6px; align-items:center;">
-        <button class="btn-pill-toggle btn-locate-row is-small" data-dev="${devName}" title="${t('ui.locate_drive_blink_bay_led', 'Locate Drive (Blink Bay LED)')}" data-i18n-title="ui.locate_drive_blink_bay_led"><span aria-hidden="true">⚡</span> ${t('dkx.locate', 'Locate')}</button>
+        <button class="btn-pill-toggle btn-locate-row is-small" data-dev="${devName}" title="${t('ui.locate_drive_blink_bay_led', 'Locate drive (blink bay LED)')}" data-i18n-title="ui.locate_drive_blink_bay_led"><span aria-hidden="true">⚡</span> ${t('dkx.locate', 'Locate')}</button>
         <button class="btn-pill-toggle btn-smart-row is-small" data-dev="${devName}" title="${t('ui.view_s_m_a_r', 'View S.M.A.R.T. Diagnostics')}" data-i18n-title="ui.view_s_m_a_r">📊 S.M.A.R.T.</button>
-        <button type="button" class="btn-pill-toggle btn-disk-more-sheet is-small" data-dev="${devName}" title="${t('ui.more_actions', 'More Actions')}" data-i18n-title="ui.more_actions" style="display: none;">···</button>
+        <button type="button" class="btn-pill-toggle btn-disk-more-sheet is-small" data-dev="${devName}" title="${t('ui.more_actions', 'More actions')}" data-i18n-title="ui.more_actions" style="display: none;">···</button>
       </div>
     </td>
   `;
@@ -154,7 +154,7 @@ function bindDiskTableEvents(tbody) {
           },
           {
             icon: '⚡',
-            label: t('ui.locate_drive_blink_bay_led', 'Locate Drive (Blink Bay LED)'),
+            label: t('ui.locate_drive_blink_bay_led', 'Locate drive (blink bay LED)'),
             onClick: () => row?.querySelector('.btn-locate-row')?.click(),
           },
         ],

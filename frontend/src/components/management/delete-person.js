@@ -75,7 +75,7 @@ export async function askDeletePerson(user, run) {
       () => run(choice),
       null,
       {
-        okText: t('users.delete_user', 'Delete User'),
+        okText: t('users.delete_user', 'Delete user'),
         destructive: true,
         typeToConfirm: user.username,
       }

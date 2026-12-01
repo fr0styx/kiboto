@@ -15,7 +15,7 @@ describe('showPromptToast - Glassmorphic Prompt & Multiline Modal', () => {
     const onConfirm = vi.fn();
     const onCancel = vi.fn();
 
-    showPromptToast('Rename Item', 'Enter a new name for this item:', 'file.txt', onConfirm, onCancel, {
+    showPromptToast('Rename item', 'Enter a new name for this item:', 'file.txt', onConfirm, onCancel, {
       icon: '🏷️',
       okText: 'Save',
       cancelText: 'Abort',
@@ -28,7 +28,7 @@ describe('showPromptToast - Glassmorphic Prompt & Multiline Modal', () => {
     expect(backdrop).not.toBeNull();
 
     expect(modal.dataset.mode).toBe('prompt');
-    expect(modal.textContent).toContain('Rename Item');
+    expect(modal.textContent).toContain('Rename item');
     expect(modal.textContent).toContain('🏷️');
     expect(modal.textContent).toContain('Enter a new name for this item:');
 
@@ -46,7 +46,7 @@ describe('showPromptToast - Glassmorphic Prompt & Multiline Modal', () => {
 
   it('renders multiline textarea when inputType is textarea', () => {
     const onConfirm = vi.fn();
-    showPromptToast('Paste Text to Guest VM', 'Enter text string to paste:', 'echo "hello"', onConfirm, null, {
+    showPromptToast('Paste text to guest VM', 'Enter text string to paste:', 'echo "hello"', onConfirm, null, {
       inputType: 'textarea',
       icon: '📋',
       okText: '📋 Paste into VM',

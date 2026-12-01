@@ -111,6 +111,7 @@ ACTIONS: dict[str, str] = {
     "hardware.helper": "Move the fan and button hardware access into {target}, a small container with no network that alone opens /dev/mem. The next update takes that access away from Kiboto itself",
     "network.snmp": "Let monitoring tools read how the NAS is doing over SNMP v3 on {target}. Only someone with the user name and both passwords gets an answer",
     "system.host_set": "Bring the kernel, ZFS and Docker of {target} to the versions this Kiboto was tested with. Apps keep running; a new kernel takes effect at the next restart",
+    "system.security_off": "Stop installing Debian's security fixes by themselves on {target}. The kernel and Docker are held again, and keeping the machine safe is left to you",
     "system.new_recovery_key": "Make a new recovery key for {target}. The recovery key you wrote down before stops working",
     "system.ssh_passwords_on": "Let a password sign in to {target} over SSH again, root's too. Anyone on the network who knows or guesses a password can then try it",
     "system.ssh_on": "Let people sign in to the command line of {target} over the network (SSH). Anyone with an account on the machine and its password or key gets in",

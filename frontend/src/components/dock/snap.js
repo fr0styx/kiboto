@@ -43,7 +43,7 @@ export function getSnapGeometry(snapZone) {
         top: topInset,
         width: halfW,
         height: halfH,
-        label: t('snap.top_left', 'Top Left (1/4)'),
+        label: t('snap.top_left', 'Top left (1/4)'),
       };
     case 'top-right':
       return {
@@ -51,7 +51,7 @@ export function getSnapGeometry(snapZone) {
         top: topInset,
         width: halfW,
         height: halfH,
-        label: t('snap.top_right', 'Top Right (1/4)'),
+        label: t('snap.top_right', 'Top right (1/4)'),
       };
     case 'bottom-left':
       return {
@@ -59,7 +59,7 @@ export function getSnapGeometry(snapZone) {
         top: topInset + halfH + 8,
         width: halfW,
         height: halfH,
-        label: t('snap.bottom_left', 'Bottom Left (1/4)'),
+        label: t('snap.bottom_left', 'Bottom left (1/4)'),
       };
     case 'bottom-right':
       return {
@@ -67,7 +67,7 @@ export function getSnapGeometry(snapZone) {
         top: topInset + halfH + 8,
         width: halfW,
         height: halfH,
-        label: t('snap.bottom_right', 'Bottom Right (1/4)'),
+        label: t('snap.bottom_right', 'Bottom right (1/4)'),
       };
     case 'left':
       return {
@@ -75,7 +75,7 @@ export function getSnapGeometry(snapZone) {
         top: topInset,
         width: halfW,
         height: availH,
-        label: t('snap.left_half', 'Left Half (1/2)'),
+        label: t('snap.left_half', 'Left half (1/2)'),
       };
     case 'right':
       return {
@@ -83,7 +83,7 @@ export function getSnapGeometry(snapZone) {
         top: topInset,
         width: halfW,
         height: availH,
-        label: t('snap.right_half', 'Right Half (1/2)'),
+        label: t('snap.right_half', 'Right half (1/2)'),
       };
     case 'maximize':
       return {
@@ -91,7 +91,7 @@ export function getSnapGeometry(snapZone) {
         top: topInset,
         width: availW,
         height: availH,
-        label: t('snap.full', 'Maximize (Full)'),
+        label: t('snap.full', 'Maximize (full)'),
       };
     default:
       return null;

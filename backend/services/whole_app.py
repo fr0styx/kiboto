@@ -9,6 +9,8 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+from backend.services.app_way_back import put_back
+
 _FAILS = (ValueError, OSError, RuntimeError, KeyError, TypeError)
 
 
@@ -55,41 +57,6 @@ def parts_with_updates(stack: str) -> list[str]:
     return out
 
 
-def _go_back(done: list[dict[str, Any]]) -> list[str]:
-    """Puts the parts already updated back on their old containers (kept stopped and renamed),
-    the last updated first. Returns the names that could not be put back."""
-    from backend.services.container_mutator import docker_request
-    from backend.services.docker_updates import mark_update_pending
-
-    stuck: list[str] = []
-    for res in reversed(done):
-        name = str(res.get("target_name") or "")
-        try:
-            docker_request("DELETE", f"/containers/{res['new_id']}?v=false&force=true")
-            st, _ = docker_request("POST", f"/containers/{res['old_id']}/rename?name={name}")
-            if st != 204:
-                raise RuntimeError(f"rename answered {st}")
-            st, _ = docker_request("POST", f"/containers/{res['old_id']}/start")
-            if st not in (204, 304):
-                raise RuntimeError(f"start answered {st}")
-            mark_update_pending(name)
-        except _FAILS as e:
-            logger.error("[Apps] Could not put %s back on its old version: %s", name, e)
-            stuck.append(name)
-    return stuck
-
-
-def _drop_old(done: list[dict[str, Any]]) -> None:
-    """The whole app runs its new versions: the old containers kept for going back can go."""
-    from backend.services.container_mutator import docker_request
-
-    for res in done:
-        try:
-            docker_request("DELETE", f"/containers/{res['old_id']}?v=false&force=true")
-        except _FAILS as e:
-            logger.warning("[Apps] Old container %s left behind: %s", res.get("backup_name"), e)
-
-
 def _tell_not_updated(job_id: str, stack: str, name: str, reason: str, done: list[dict[str, Any]]) -> None:
     """A part failed: the parts already updated go back, the job and the activity log say so,
     in the reader's language (the English stays for the log file)."""
@@ -102,7 +69,7 @@ def _tell_not_updated(job_id: str, stack: str, name: str, reason: str, done: lis
         job_manager.update(
             job_id, detail="Going back to the old versions", detail_id="jobs.d.app_going_back", detail_params={}
         )
-        stuck = _go_back(done)
+        stuck = put_back(done)
         if stuck:
             error += f" Could not put back: {', '.join(stuck)}."
             key, params = "app_update_stuck", {**params, "stuck": ", ".join(stuck)}
@@ -116,7 +83,9 @@ def _tell_not_updated(job_id: str, stack: str, name: str, reason: str, done: lis
 def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
     """Updates every part of an app that has a newer image, one after the other in start order,
     as a job. Each part must keep running on its new version; a part that fails stops the rest and
-    the parts already updated go back to their old versions, so the app never runs half updated."""
+    the parts already updated go back to their old versions, so the app never runs half updated.
+    A copy of the app's folders is made first (E3: no copy, no update), and after the update the
+    old containers stay for app_way_back.WAY_BACK_DAYS so the app can go back to the version before."""
     from backend.services.docker_updates import update_single_container
     from backend.services.jobs import job_manager
     from backend.state import add_event, event_text
@@ -133,6 +102,15 @@ def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
     )
 
     def run() -> None:
+        from backend.services import app_way_back
+        from backend.services.app_backup import create_stack_backup
+
+        job_manager.update(job.id, detail="Keeping a copy first", detail_id="jobs.d.app_copy_first", detail_params={})
+        try:
+            backup = create_stack_backup(stack, reason="before-update")
+        except _FAILS as e:
+            _tell_not_updated(job.id, stack, stack, f"a copy of it could not be made first ({e})".rstrip("."), [])
+            return
         done: list[dict[str, Any]] = []
         for i, name in enumerate(parts):
             job_manager.update(
@@ -147,7 +125,7 @@ def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
             except _FAILS as e:
                 _tell_not_updated(job.id, stack, name, str(e).rstrip("."), done)
                 return
-        _drop_old(done)
+        app_way_back.remember_way_back(stack, done, str((backup or {}).get("id") or ""))
         add_event(
             "success",
             "App updated",

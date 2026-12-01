@@ -14,9 +14,9 @@ describe('confirm dialog (UX-5, UX-6)', () => {
   afterEach(() => vi.useRealTimers());
 
   it('names the action on its button and is red only when destructive', () => {
-    expect(confirmButtonFor('Delete User', '')).toEqual({ label: 'Delete User', destructive: true });
+    expect(confirmButtonFor('Delete user', '')).toEqual({ label: 'Delete user', destructive: true });
     expect(confirmButtonFor('Restart Samba', '')).toEqual({ label: 'Restart Samba', destructive: false });
-    expect(confirmButtonFor('Confirm Action', 'Delete snapshot x?')).toEqual({ label: 'Continue', destructive: true });
+    expect(confirmButtonFor('Confirm action', 'Delete snapshot x?')).toEqual({ label: 'Continue', destructive: true });
     expect(confirmButtonFor('Benutzer löschen', '')).toMatchObject({ destructive: true });
     expect(confirmButtonFor('Apply', '', { okText: 'Save', destructive: false })).toEqual({
       label: 'Save',
@@ -47,7 +47,7 @@ describe('confirm dialog (UX-5, UX-6)', () => {
 
   it('asks to type the name before a big delete', () => {
     const onConfirm = vi.fn();
-    showConfirmToast('Remove Share', 'The share goes away.', onConfirm, null, {
+    showConfirmToast('Remove share', 'The share goes away.', onConfirm, null, {
       typeToConfirm: 'media',
       destructive: true,
     });
@@ -68,7 +68,7 @@ describe('confirm dialog (UX-5, UX-6)', () => {
   });
 
   it('drops the name field for the next, ordinary confirm', () => {
-    showConfirmToast('Remove Share', 'x', vi.fn(), null, { typeToConfirm: 'media' });
+    showConfirmToast('Remove share', 'x', vi.fn(), null, { typeToConfirm: 'media' });
     key('Escape');
     showConfirmToast('Restart Samba', 'y', vi.fn());
     expect(document.getElementById('confirm-toast-type-input')).toBeNull();

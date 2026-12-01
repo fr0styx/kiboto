@@ -77,7 +77,7 @@ describe('one delete, one question (SET-05)', () => {
 
   it('the row button and the Delete key ask the same question', () => {
     const page = src('components/file-manager.js');
-    expect(page).not.toContain("t('common.confirm', 'Confirm Action'), confirmMsg");
+    expect(page).not.toContain("t('common.confirm', 'Confirm action'), confirmMsg");
     expect(page).toContain("this.bulkDeleteBtn?.addEventListener('click', () => this.bulkDelete());");
     expect(page).toContain('this.askDelete([path]);');
   });

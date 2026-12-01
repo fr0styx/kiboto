@@ -172,9 +172,9 @@ export async function fetchAndRenderReplication() {
             <td>${j.retention_count || 14} snaps</td>
             <td><span class="mgmt-app-pill ${j.last_status === 'error' ? 'text-crit' : j.last_status === 'success' ? 'text-emerald' : 'text-muted'}" title="${escapeHtml(j.last_error || '')}">${escapeHtml(j.last_status || 'idle')}</span>${replError(j)}</td>
             <td class="nw-x-2">
-              <button class="btn-pill-toggle btn-run-repl is-small nw-x-3" data-id="${escapeHtml(j.id)}" title="${t('ui.execute_replication_now', 'Execute Replication Now')}" data-i18n-title="ui.execute_replication_now">${ico('▶')} ${t('ci.run', 'Run')}</button>
+              <button class="btn-pill-toggle btn-run-repl is-small nw-x-3" data-id="${escapeHtml(j.id)}" title="${t('ui.execute_replication_now', 'Execute replication now')}" data-i18n-title="ui.execute_replication_now">${ico('▶')} ${t('ci.run', 'Run')}</button>
               ${CHANGED_HOST === j.last_error_key ? `<button class="btn-pill-toggle btn-forget-host is-small nw-x-3" data-id="${escapeHtml(j.id)}">${t('net.repl_forget_key', 'Forget its old key')}</button>` : ''}
-              <button class="btn-pill-toggle btn-del-repl is-danger is-small" data-id="${escapeHtml(j.id)}" title="${t('ui.delete_pipeline', 'Delete Pipeline')}" data-i18n-title="ui.delete_pipeline">🗑️</button>
+              <button class="btn-pill-toggle btn-del-repl is-danger is-small" data-id="${escapeHtml(j.id)}" title="${t('ui.delete_pipeline', 'Delete pipeline')}" data-i18n-title="ui.delete_pipeline">🗑️</button>
             </td>
           </tr>
         `;
@@ -210,7 +210,7 @@ export async function fetchAndRenderReplication() {
         btn.addEventListener('click', () => {
           const id = btn.dataset.id;
           showConfirmToast(
-            t('storage.delete_repl_title', 'Delete Replication Pipeline'),
+            t('storage.delete_repl_title', 'Delete replication pipeline'),
             `Delete replication pipeline '${id}'?`,
             async () => {
               try {
@@ -709,7 +709,7 @@ async function loadNetworkTopology() {
                   <svg class="ic nw-size"><use href="#i-chip"/></svg>
                   ${escapeHtml(net.name)}
                   <span class="network-docker-driver">${escapeHtml(net.driver)}</span>
-                  ${net.is_custom ? `<button class="net-docker-delete-btn" data-net-id="${escapeHtml(net.id)}" data-net-name="${escapeHtml(net.name)}" title="${t('ui.delete_network', 'Delete Network')}" data-i18n-title="ui.delete_network">🗑</button>` : ''}
+                  ${net.is_custom ? `<button class="net-docker-delete-btn" data-net-id="${escapeHtml(net.id)}" data-net-name="${escapeHtml(net.name)}" title="${t('ui.delete_network', 'Delete network')}" data-i18n-title="ui.delete_network">🗑</button>` : ''}
                 </div>
                 <div class="network-docker-cidr">
                   ${net.subnet ? `${t('net.subnet', 'Subnet:')} <strong>${escapeHtml(net.subnet)}</strong>` : ''}
@@ -911,7 +911,7 @@ export async function openNetworkPortModal(ifaceName) {
   const save = document.getElementById('net-port-cfg-save-btn');
   const wiring = canChange('mtu') || canChange('speed') || canChange('wake_on_lan');
   if (save)
-    save.textContent = wiring ? t('net.save_port_cfg', 'Save & Apply') : t('net.save_nickname', 'Save nickname');
+    save.textContent = wiring ? t('net.save_port_cfg', 'Save & apply') : t('net.save_nickname', 'Save nickname');
 }
 
 export function closeNetworkPortModal() {
@@ -965,7 +965,7 @@ export async function saveNetworkPortConfig() {
       saveBtn.disabled = false;
       saveBtn.textContent =
         canChange('mtu') || canChange('speed') || canChange('wake_on_lan')
-          ? t('net.save_port_cfg', 'Save & Apply')
+          ? t('net.save_port_cfg', 'Save & apply')
           : t('net.save_nickname', 'Save nickname');
     }
   }
@@ -1027,7 +1027,7 @@ export async function submitDockerNetworkCreate() {
   } finally {
     if (submitBtn) {
       submitBtn.disabled = false;
-      submitBtn.textContent = t('net.create_btn', '+ Create Network');
+      submitBtn.textContent = t('net.create_btn', '+ Create network');
     }
   }
 }
@@ -1273,7 +1273,7 @@ export async function saveBondConfig() {
   } finally {
     if (saveBtn) {
       saveBtn.disabled = false;
-      saveBtn.textContent = t('net.save_bond_btn', 'Save Bonding Config');
+      saveBtn.textContent = t('net.save_bond_btn', 'Save bonding config');
     }
   }
 }
@@ -1397,7 +1397,7 @@ export async function saveBridgeConfig() {
   } finally {
     if (saveBtn) {
       saveBtn.disabled = false;
-      saveBtn.textContent = t('net.save_bridge_btn', 'Save Bridge Config');
+      saveBtn.textContent = t('net.save_bridge_btn', 'Save bridge config');
     }
   }
 }
@@ -1488,7 +1488,7 @@ export async function submitCreateVlan() {
 
 export async function deleteVlanSubinterface(vlanName) {
   showConfirmToast(
-    t('net.delete_vlan_title', 'Delete VLAN Sub-Interface'),
+    t('net.delete_vlan_title', 'Delete VLAN sub-interface'),
     `${t('net.delete_vlan_confirm', 'Are you sure you want to delete VLAN sub-interface')} "${vlanName}"?`,
     async () => {
       try {

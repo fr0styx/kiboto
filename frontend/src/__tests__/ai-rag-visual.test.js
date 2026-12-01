@@ -164,7 +164,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     expect(container.innerHTML).toContain('Nonnas Crispy Garlic Olive Oil Pasta');
     expect(container.innerHTML).toContain('400g spaghetti');
     expect(container.innerHTML).toContain('garlic_pasta.md');
-    expect(container.innerHTML).toContain('Standby Safe');
+    expect(container.innerHTML).toContain('Standby safe');
   });
 
   it('executes visual & color photo search and binds swatch/scene filters', async () => {
@@ -490,7 +490,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     if (removePromise) await removePromise;
 
     expect(confirmSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Remove Model'),
+      expect.stringContaining('Remove model'),
       expect.stringContaining('from your Kib catalog'),
       expect.any(Function)
     );
@@ -555,7 +555,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     const inspector = document.getElementById('ai-preview-inspector-pane');
     expect(inspector.style.display).toBe('block');
     expect(inspector.innerHTML).toContain('red_ferrari_beach.jpg');
-    expect(inspector.innerHTML).toContain('Open Location');
+    expect(inspector.innerHTML).toContain('Open location');
     expect(inspector.innerHTML).toContain('⭐ Favorited');
   });
 
@@ -770,7 +770,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
 
     // Verify thinking disclosure rendered
     expect(chatList.innerHTML).toContain('ai-thought-disclosure');
-    expect(chatList.innerHTML).toContain('Thought Process');
+    expect(chatList.innerHTML).toContain('Thought process');
     expect(chatList.innerHTML).toContain('Analyzing request and computing solution…');
 
     // Verify code block formatted with language and copy button
@@ -808,7 +808,7 @@ describe('Kib — Multi-Modal Local RAG & Visual Search Frontend Suite', () => {
     renderAiRagInitialEmptyState();
     const grid = document.getElementById('ai-visual-results-grid');
     expect(grid.innerHTML).toContain('ai-rag-initial-placeholder');
-    expect(grid.innerHTML).toContain('Search Your NAS Knowledge');
+    expect(grid.innerHTML).toContain('Search your NAS knowledge');
     expect(document.getElementById('ai-rag-answer-card').style.display).toBe('none');
     expect(document.getElementById('ai-preview-inspector-pane').style.display).toBe('none');
 

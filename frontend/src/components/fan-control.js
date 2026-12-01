@@ -750,7 +750,7 @@ export function initFanControl() {
       const data = await api.get('/api/fans/presets');
       const presets = data.presets || {};
       const currentVal = presetSelect.value;
-      presetSelect.innerHTML = `<option value="">${t('fan.select_preset', '-- Select Preset --')}</option>`;
+      presetSelect.innerHTML = `<option value="">${t('fan.select_preset', '-- Select preset --')}</option>`;
       Object.keys(presets)
         .sort()
         .forEach((name) => {
@@ -1050,7 +1050,7 @@ export function initAcousticCalibration() {
         badge.textContent = t('fan.sweep_running', 'Running');
         badge.dataset.tone = 'plain';
       }
-      if (statusEl) statusEl.textContent = t('settings.sweep_running', 'Sweep Running…');
+      if (statusEl) statusEl.textContent = t('settings.sweep_running', 'Sweep running…');
       if (stepEl)
         stepEl.textContent = t('fan.step', 'Step {step}/{total} ({pwm} PWM)', {
           step: data.step || 0,
@@ -1073,7 +1073,7 @@ export function initAcousticCalibration() {
       }
       if (statusEl) {
         statusEl.textContent = data.completed_at
-          ? t('settings.sweep_complete', 'Calibration Complete')
+          ? t('settings.sweep_complete', 'Calibration complete')
           : t('fan.idle', 'Idle');
       }
       if (stepEl && data.completed_at) {
@@ -1083,7 +1083,7 @@ export function initAcousticCalibration() {
       }
       if (wasRunning && data.completed_at) {
         wasRunning = false;
-        showToast(t('settings.sweep_complete', 'Calibration Complete'), 'success');
+        showToast(t('settings.sweep_complete', 'Calibration complete'), 'success');
       }
     }
   }

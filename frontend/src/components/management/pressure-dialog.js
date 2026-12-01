@@ -96,7 +96,7 @@ export async function openPressureDialog() {
           ${
             data.psi_supported
               ? html`<div class="cpool-box">
-                  <p><strong>${t('rp.psi_heading', 'Contention / Stall Pressure (PSI)')}</strong></p>
+                  <p><strong>${t('rp.psi_heading', 'Contention / stall pressure (PSI)')}</strong></p>
                   <p class="cpool-xs-bold-muted">${t('rp.psi_cpu', 'CPU wait: {vals}', { vals: formatPsiRow(psi.cpu) })}</p>
                   <p class="cpool-xs-bold-muted">${t('rp.psi_mem', 'Memory wait: {vals}', { vals: formatPsiRow(psi.memory) })}</p>
                   <p class="cpool-xs-bold-muted">${t('rp.psi_io', 'Disk I/O wait: {vals}', { vals: formatPsiRow(psi.io) })}</p>

@@ -25,7 +25,17 @@ import '../styles/containers-lazy.css'; // the window's own sheet loads with thi
 import { makeDraggable, bringToFront } from './dock.js';
 import { openContainerInspector, openContainerDeleteModal } from './container-modal.js';
 import { openStackModal, openStackPickerModal } from './stack-modal.js';
-import { appMenu, appUpdateInfo, askAppUpdate, isAppRow, mergeApps, partIds, runAppAction } from './app-rows.js';
+import {
+  appMenu,
+  appUpdateChoice,
+  appUpdateInfo,
+  askAppUpdate,
+  askGoBack,
+  isAppRow,
+  mergeApps,
+  partIds,
+  runAppAction,
+} from './app-rows.js';
 import { openNetworkMap } from './container-network-map.js';
 import { watchSideScroll } from '../side-scroll.js';
 import { appsDockerNetsHtml, installAppsDockerNets } from './apps-docker-nets.js';
@@ -49,6 +59,8 @@ let containersWindow = null;
 let _cwContainersList = [];
 let _cwDockerState = null; // {available, answering, as_of, stale}: whether the list can be trusted
 let _cwUpdatesCache = null;
+/** E3: the apps whose last update can be undone, fetched with the list so the menu opens at once */
+let _cwWayBack = {};
 let _cwFilter = 'all';
 let _cwSearchQuery = '';
 let _cwSortCol = null;
@@ -128,11 +140,11 @@ export function initContainersManager() {
               <button id="btn-cw-update-all" class="btn-pill-toggle" style="display: none; color: var(--kb-text-warn); border-color: rgba(251,191,36,0.4); background: rgba(251,191,36,0.12);" title="${t('ui.update_all_containers_with_available', 'Update all containers with available image updates')}" data-i18n-title="ui.update_all_containers_with_available">
                 <span aria-hidden="true">↑</span> <span>${t('cw.update_all', 'Update all')} (<span id="cw-updates-count-badge">0</span>)</span>
               </button>
-              <button id="btn-cw-stacks" class="btn-pill-toggle" title="${t('ui.manage_docker_compose_stacks', 'Manage Docker Compose Stacks')}" data-i18n-title="ui.manage_docker_compose_stacks" style="color: var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4));">
+              <button id="btn-cw-stacks" class="btn-pill-toggle" title="${t('ui.manage_docker_compose_stacks', 'Manage Docker Compose stacks')}" data-i18n-title="ui.manage_docker_compose_stacks" style="color: var(--lt-ink-brand, var(--accent-cyan-hi, #4fd8c4));">
                 <span aria-hidden="true">📁</span> <span>${t('cw.stacks', 'Compose stacks')}</span>
               </button>
-              <button id="btn-cw-netmap" class="btn-pill-toggle" title="${t('cw.netmap_title', 'Container Network Map')}" data-i18n-title="cw.netmap_title">
-                <span aria-hidden="true">🕸️</span> <span data-i18n="cw.netmap_btn">${t('cw.netmap_btn', 'Network Map')}</span>
+              <button id="btn-cw-netmap" class="btn-pill-toggle" title="${t('cw.netmap_title', 'Container network map')}" data-i18n-title="cw.netmap_title">
+                <span aria-hidden="true">🕸️</span> <span data-i18n="cw.netmap_btn">Network map</span>
               </button>
               <button id="btn-cw-prune" class="btn-pill-toggle" title="${t('ui.clean_up_unused_container_images', 'Clean up unused container images, stopped containers, and volumes')}" data-i18n-title="ui.clean_up_unused_container_images">
                 <span aria-hidden="true">🧹</span> <span>${t('cw.prune', 'Clean up')}</span>
@@ -167,11 +179,11 @@ export function initContainersManager() {
               <thead>
                 <tr>
                   <th class="cw-sortable-th" data-sort-col="name" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_name', 'Click to sort by Name')}" data-i18n-title="ui.click_to_sort_by_name">
-                    <input type="checkbox" id="cw-docker-select-all" title="${t('ui.select_all_containers', 'Select All Containers')}" data-i18n-title="ui.select_all_containers" style="margin: 0 6px 0 0; cursor: pointer; accent-color: var(--brand, #33cdb8); vertical-align: middle;">
+                    <input type="checkbox" id="cw-docker-select-all" title="${t('ui.select_all_containers', 'Select all containers')}" data-i18n-title="ui.select_all_containers" style="margin: 0 6px 0 0; cursor: pointer; accent-color: var(--brand, #33cdb8); vertical-align: middle;">
                     <span data-i18n="mgmt.tbl_name">${t('mgmt.tbl_name', 'Name')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
-                  <th class="cw-sortable-th" data-sort-col="stack" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_stack', 'Click to sort by Stack / Type')}" data-i18n-title="ui.click_to_sort_by_stack">
-                    <span data-i18n="mgmt.tbl_stack">${t('mgmt.tbl_stack', 'Stack / Type')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
+                  <th class="cw-sortable-th" data-sort-col="stack" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_stack', 'Click to sort by stack / type')}" data-i18n-title="ui.click_to_sort_by_stack">
+                    <span data-i18n="mgmt.tbl_stack">Stack / type</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
                   <th class="cw-sortable-th" data-sort-col="hardware" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_hardware', 'Click to sort by Hardware')}" data-i18n-title="ui.click_to_sort_by_hardware">
                     <span data-i18n="mgmt.tbl_hardware">${t('mgmt.tbl_hardware', 'Hardware')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
@@ -179,11 +191,11 @@ export function initContainersManager() {
                   <th class="cw-sortable-th" data-sort-col="cpu" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_cpu', 'Click to sort by CPU / RAM')}" data-i18n-title="ui.click_to_sort_by_cpu">
                     <span data-i18n="mgmt.tbl_telemetry">${t('mgmt.tbl_telemetry', 'CPU / RAM')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
-                  <th class="cw-sortable-th" data-sort-col="ports" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_ports', 'Click to sort by Ports & Web UI')}" data-i18n-title="ui.click_to_sort_by_ports">
-                    <span data-i18n="mgmt.tbl_ports">${t('mgmt.tbl_ports', 'Ports & Web UI')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
+                  <th class="cw-sortable-th" data-sort-col="ports" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_ports', 'Click to sort by ports & web UI')}" data-i18n-title="ui.click_to_sort_by_ports">
+                    <span data-i18n="mgmt.tbl_ports">Ports &amp; web UI</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
-                  <th class="cw-sortable-th" data-sort-col="status" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_status', 'Click to sort by Status & Uptime')}" data-i18n-title="ui.click_to_sort_by_status">
-                    <span data-i18n="mgmt.tbl_uptime">${t('mgmt.tbl_uptime', 'Status & Uptime')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
+                  <th class="cw-sortable-th" data-sort-col="status" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_status', 'Click to sort by status & uptime')}" data-i18n-title="ui.click_to_sort_by_status">
+                    <span data-i18n="mgmt.tbl_uptime">Status &amp; uptime</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
                   <th class="cw-th-open"><span class="sr-only">${t('apps.open', 'Open')}</span></th>
                   <th class="cwm-x-3" data-i18n="mgmt.tbl_actions">${t('mgmt.tbl_actions', 'Actions')}</th>
@@ -750,6 +762,12 @@ export async function loadContainersData(isBackground = false) {
     ]);
     _cwContainersList = Array.isArray(list) ? list : [];
     _cwDockerState = docker && typeof docker === 'object' ? docker : null;
+    api
+      .get('/api/docker/apps/way-back')
+      .then((back) => {
+        _cwWayBack = back?.apps || {};
+      })
+      .catch(() => {});
     renderContainersWindowTable(_cwContainersList);
     renderAppsSummary();
   } catch (err) {
@@ -1274,9 +1292,17 @@ function onAppRowAct(app, act) {
   if (act === 'update-single') return askAppUpdate(app, reload);
   if (act === 'delete') return runAppAction(app, 'remove', { reload });
   if (['start', 'stop', 'restart', 'unpause', 'backup'].includes(act)) return runAppAction(app, act, { reload });
-  const run = (action) => (action === 'update' ? askAppUpdate(app, reload) : runAppAction(app, action, { reload }));
+  const run = (action) => {
+    if (action === 'update') return askAppUpdate(app, reload);
+    if (action === 'go-back') return askGoBack(app, reload);
+    return runAppAction(app, action, { reload });
+  };
   const openPart = (part) => openContainerInspector(part.id, part.name, 'overview');
-  return showBottomSheet(/** @type {any} */ ({ title: app.name, items: appMenu(app, hasUpdate, run, openPart) }));
+  // E3: whether the last update can be undone; E2: what the app does with new versions
+  const extra = { wayBack: Boolean(_cwWayBack[app.stack]), choice: appUpdateChoice(app, _cwUpdatesCache) };
+  return showBottomSheet(
+    /** @type {any} */ ({ title: app.name, items: appMenu(app, hasUpdate, run, openPart, extra) })
+  );
 }
 
 function createCwContainerRow(c, currentHost) {
@@ -1371,7 +1397,7 @@ function bindCwTableEvents(tbody) {
           },
           {
             icon: '✏️',
-            label: t('docker.edit', 'Edit Configuration'),
+            label: t('docker.edit', 'Edit configuration'),
             onClick: () => openContainerInspector(cid, cname, 'edit'),
           },
         ];

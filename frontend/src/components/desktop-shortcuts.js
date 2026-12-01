@@ -19,7 +19,7 @@ export const SYSTEM_SHORTCUTS = [
     id: 'containers-desktop-icon',
     name: 'Containers',
     get title() {
-      return t('dsc.containers', 'Apps & Containers');
+      return t('dsc.containers', 'Apps & containers');
     },
     desc: 'Manage Docker containers, Compose stacks, app catalog, and live container terminal.',
     icon: '#i-chip',
@@ -33,7 +33,7 @@ export const SYSTEM_SHORTCUTS = [
     id: 'storage-desktop-icon',
     name: 'Storage & Pools',
     get title() {
-      return t('dsc.storage', 'Storage & Chassis');
+      return t('dsc.storage', 'Storage & chassis');
     },
     desc: 'Drive bays, storage pools, shares and cloud storage.',
     icon: '#i-storage',
@@ -47,7 +47,7 @@ export const SYSTEM_SHORTCUTS = [
     id: 'network-desktop-icon',
     name: 'Network & Switch',
     get title() {
-      return t('dsc.network', 'Network & Virtual Switch');
+      return t('dsc.network', 'Network & virtual switch');
     },
     desc: 'Visual hardware switch faceplate, link negotiation, host bridges, and Docker network topology.',
     icon: '#i-net',
@@ -61,7 +61,7 @@ export const SYSTEM_SHORTCUTS = [
     id: 'activity-desktop-icon',
     name: 'Activity Monitor',
     get title() {
-      return t('dsc.activity', 'Activity & Telemetry');
+      return t('dsc.activity', 'Activity & telemetry');
     },
     desc: 'Real-time CPU, RAM, disk thermals, and system telemetry historical trends.',
     icon: '#i-bolt',
@@ -75,7 +75,7 @@ export const SYSTEM_SHORTCUTS = [
     id: 'hardware-desktop-icon',
     name: 'Hardware & Fans',
     get title() {
-      return t('dsc.hardware', 'Hardware & Acoustic Profiles');
+      return t('dsc.hardware', 'Hardware & acoustic profiles');
     },
     desc: 'Acoustic profiles, custom zero-RPM fan curves, and host subsystems.',
     icon: '#i-fan',
@@ -101,7 +101,7 @@ export const SYSTEM_SHORTCUTS = [
     id: 'settings-desktop-icon',
     name: 'System Settings',
     get title() {
-      return t('dsc.system', 'System & Security');
+      return t('dsc.system', 'System & security');
     },
     desc: 'User accounts, RBAC, API tokens, master credentials, configuration backups, and updates.',
     icon: '#i-users',
@@ -114,7 +114,7 @@ export const SYSTEM_SHORTCUTS = [
     id: 'notifications-desktop-icon',
     name: 'Notifications',
     get title() {
-      return t('dsc.alerts', 'Notifications & Alerts');
+      return t('dsc.alerts', 'Notifications & alerts');
     },
     desc: 'Configure Discord, Telegram, Email, ntfy alerting channels and event rules.',
     icon: '#i-bell',

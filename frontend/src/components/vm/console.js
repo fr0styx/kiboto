@@ -909,11 +909,11 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
             <button class="btn-console-act" id="btn-vnc-softkbd" title="${t('vm.soft_kbd', 'Keyboard')}" data-i18n-title="vm.soft_kbd">
               <span>⌨️ ${t('vm.soft_kbd', 'Keyboard')}</span>
             </button>
-            <button class="btn-console-act" id="btn-vnc-cad" title="${t('ui.send_ctrl_alt_del', 'Send Ctrl+Alt+Del')}" data-i18n-title="ui.send_ctrl_alt_del">
+            <button class="btn-console-act" id="btn-vnc-cad" title="${t('ui.send_ctrl_alt_del', 'Send ctrl+alt+del')}" data-i18n-title="ui.send_ctrl_alt_del">
               <span translate="no">Ctrl+Alt+Del</span>
             </button>
             <div class="dropdown-sendkey-wrap" style="position: relative;">
-              <button class="btn-console-act" id="btn-vnc-keys" title="${t('ui.send_special_key', 'Send Special Key')}" data-i18n-title="ui.send_special_key">
+              <button class="btn-console-act" id="btn-vnc-keys" title="${t('ui.send_special_key', 'Send special key')}" data-i18n-title="ui.send_special_key">
                 <span>${t('vcon.send_key', 'Send key')} ${ico('▾')}</span>
               </button>
               <div id="menu-vnc-keys" class="vnc-keys-menu" style="display: none;">
@@ -927,13 +927,13 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
             <button class="btn-console-act" id="btn-vnc-clipboard" title="${t('ui.paste_text_to_guest', 'Paste text to guest')}" data-i18n-title="ui.paste_text_to_guest">
               <span>${ico('📋')} ${t('vcon.paste', 'Paste text')}</span>
             </button>
-            <button class="btn-console-act" id="btn-vnc-popout" title="${t('vm.popout', 'Separate Window')}" data-i18n-title="vm.popout">
-              <span>↗ ${t('vm.popout', 'Separate Window')}</span>
+            <button class="btn-console-act" id="btn-vnc-popout" title="${t('vm.popout', 'Separate window')}" data-i18n-title="vm.popout">
+              <span>↗ ${t('vm.popout', 'Separate window')}</span>
             </button>
             <button class="btn-console-act" id="btn-vnc-reconnect" title="${t('ui.reconnect_stream', 'Reconnect stream')}" data-i18n-title="ui.reconnect_stream">
               <span>${ico('↻')} ${t('vcon.reconnect', 'Reconnect')}</span>
             </button>
-            <button class="btn-console-act" id="btn-vnc-fullscreen" title="${t('ctx.fullscreen', 'Toggle Fullscreen')}" data-i18n-title="ctx.fullscreen">
+            <button class="btn-console-act" id="btn-vnc-fullscreen" title="${t('ctx.fullscreen', 'Toggle fullscreen')}" data-i18n-title="ctx.fullscreen">
               <span>${ico('⛶')} ${t('vcon.fullscreen', 'Full screen')}</span>
             </button>
           </div>
@@ -1163,7 +1163,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
         const isMobile = isCompact();
         if (isMobile) {
           showBottomSheet({
-            title: t('ui.send_special_key', 'Send Special Key'),
+            title: t('ui.send_special_key', 'Send special key'),
             subtitle: consoleWin._vmName || vmName,
             items: [
               {
@@ -1338,7 +1338,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
           await pasteTextToGuestConsole(text);
         } else {
           showPromptToast(
-            t('vm.paste_modal_title', 'Paste Text to Guest VM'),
+            t('vm.paste_modal_title', 'Paste text to guest VM'),
             t('vm.paste_modal_desc', 'Enter or paste the text string to send to the virtual machine console:'),
             '',
             async (val) => {

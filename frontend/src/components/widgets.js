@@ -268,7 +268,7 @@ export function applyWidgetConfig() {
     if (!wAiAccel.dataset.boundClick) {
       wAiAccel.dataset.boundClick = '1';
       wAiAccel.style.cursor = 'pointer';
-      wAiAccel.title = t('ui.click_to_open_ai_knowledge', 'Click to open AI Knowledge & Search');
+      wAiAccel.title = t('ui.click_to_open_ai_knowledge', 'Click to open AI knowledge & search');
       wAiAccel.setAttribute('data-i18n-title', 'ui.click_to_open_ai_knowledge');
       wAiAccel.setAttribute('role', 'button');
       wAiAccel.setAttribute('tabindex', '0');
@@ -508,7 +508,7 @@ export function applyWidgetConfig() {
     if (!wDriveTemp.dataset.boundClick) {
       wDriveTemp.dataset.boundClick = '1';
       wDriveTemp.style.cursor = 'pointer';
-      wDriveTemp.title = t('ui.click_to_open_storage_disks', 'Click to open Storage & Disks');
+      wDriveTemp.title = t('ui.click_to_open_storage_disks', 'Click to open storage & disks');
       wDriveTemp.setAttribute('data-i18n-title', 'ui.click_to_open_storage_disks');
       wDriveTemp.setAttribute('role', 'button');
       wDriveTemp.setAttribute('tabindex', '0');
@@ -540,7 +540,7 @@ export function applyWidgetConfig() {
     if (!wNetDial.dataset.boundClick) {
       wNetDial.dataset.boundClick = '1';
       wNetDial.style.cursor = 'pointer';
-      wNetDial.title = t('ui.click_to_open_network_cockpit', 'Click to open Network Cockpit');
+      wNetDial.title = t('ui.click_to_open_network_cockpit', 'Click to open network cockpit');
       wNetDial.setAttribute('data-i18n-title', 'ui.click_to_open_network_cockpit');
       wNetDial.setAttribute('role', 'button');
       wNetDial.setAttribute('tabindex', '0');
@@ -572,7 +572,7 @@ export function applyWidgetConfig() {
     if (!wUpsGauge.dataset.boundClick) {
       wUpsGauge.dataset.boundClick = '1';
       wUpsGauge.style.cursor = 'pointer';
-      wUpsGauge.title = t('ui.click_to_open_power_battery', 'Click to open Power & Battery Cockpit');
+      wUpsGauge.title = t('ui.click_to_open_power_battery', 'Open Power');
       wUpsGauge.setAttribute('data-i18n-title', 'ui.click_to_open_power_battery');
       wUpsGauge.setAttribute('role', 'button');
       wUpsGauge.setAttribute('tabindex', '0');
@@ -848,7 +848,7 @@ export function updateClock() {
       tzBadge.title = t('w.tz_title', 'Time zone: {tz} ({abbr}). Click to change it.', { tz, abbr: tzAbbr || city });
     } else {
       tzBadge.textContent = format === '12' ? '12H' : '24H';
-      tzBadge.title = t('ui.local_timezone_click_to_change', 'Local Timezone - Click to change');
+      tzBadge.title = t('ui.local_timezone_click_to_change', 'Local timezone - click to change');
     }
   }
 }
@@ -1426,18 +1426,18 @@ export function renderCalendar() {
    Weather Widget Logic
    ========================================================================= */
 export function getWeatherInfo(code) {
-  if (code === 0) return { icon: '☀️', desc: t('weather.clear', 'Clear Sky') };
-  if (code === 1) return { icon: '🌤️', desc: t('weather.mainly_clear', 'Mainly Clear') };
-  if (code === 2) return { icon: '⛅', desc: t('weather.partly_cloudy', 'Partly Cloudy') };
+  if (code === 0) return { icon: '☀️', desc: t('weather.clear', 'Clear sky') };
+  if (code === 1) return { icon: '🌤️', desc: t('weather.mainly_clear', 'Mainly clear') };
+  if (code === 2) return { icon: '⛅', desc: t('weather.partly_cloudy', 'Partly cloudy') };
   if (code === 3) return { icon: '☁️', desc: t('weather.overcast', 'Overcast') };
   if (code === 45 || code === 48) return { icon: '🌫️', desc: t('weather.fog', 'Foggy') };
   if (code >= 51 && code <= 55) return { icon: '🌦️', desc: t('weather.drizzle', 'Drizzle') };
   if (code >= 61 && code <= 65) return { icon: '🌧️', desc: t('weather.rain', 'Rain') };
   if (code >= 71 && code <= 77) return { icon: '🌨️', desc: t('weather.snow', 'Snow') };
   if (code >= 80 && code <= 82) return { icon: '🌧️', desc: t('weather.showers', 'Showers') };
-  if (code >= 85 && code <= 86) return { icon: '🌨️', desc: t('weather.snow_showers', 'Snow Showers') };
+  if (code >= 85 && code <= 86) return { icon: '🌨️', desc: t('weather.snow_showers', 'Snow showers') };
   if (code >= 95) return { icon: '⛈️', desc: t('weather.thunderstorm', 'Thunderstorm') };
-  return { icon: '⛅', desc: t('weather.partly_cloudy', 'Partly Cloudy') };
+  return { icon: '⛅', desc: t('weather.partly_cloudy', 'Partly cloudy') };
 }
 
 let _lastWeather = null;
@@ -2335,7 +2335,7 @@ export function initWidgets() {
       if (wUpsGauge && !wUpsGauge.dataset.boundClick) {
         wUpsGauge.dataset.boundClick = '1';
         wUpsGauge.style.cursor = 'pointer';
-        wUpsGauge.title = t('ui.click_to_open_power_battery', 'Click to open Power & Battery Cockpit');
+        wUpsGauge.title = t('ui.click_to_open_power_battery', 'Open Power');
         wUpsGauge.setAttribute('data-i18n-title', 'ui.click_to_open_power_battery');
         wUpsGauge.addEventListener('click', (e) => {
           if (
@@ -2399,7 +2399,7 @@ export function initWidgets() {
           npuState.textContent = t('ui.active_3w', 'Active');
           npuState.className = 'ai-metric-pill active-npu';
         } else {
-          npuState.textContent = t('ui.d3_sleep', 'D3 Sleep');
+          npuState.textContent = t('ui.d3_sleep', 'D3 sleep');
           npuState.className = 'ai-metric-pill sleep';
         }
       }
@@ -2464,7 +2464,7 @@ export function initWidgets() {
         if (nUtil > 0 || (stats.ai_active && stats.ai_accelerator === 'npu')) {
           aiEngineStatus.innerHTML =
             '<span class="ai-status-dot active"></span> <strong style="color:var(--lt-ink-brand, var(--brand, #33cdb8));">' +
-            escapeHtml(t('wai.npu_active', 'Intel AI Boost NPU Active')) +
+            escapeHtml(t('wai.npu_active', 'Intel AI Boost NPU active')) +
             '</strong>';
         } else if (
           gUtil > 0 ||
@@ -2482,7 +2482,7 @@ export function initWidgets() {
         } else {
           aiEngineStatus.innerHTML =
             '<span class="ai-status-dot standby"></span> <span>' +
-            escapeHtml(t('wai.neural_ready', 'Neural Engine Ready')) +
+            escapeHtml(t('wai.neural_ready', 'Neural engine ready')) +
             '</span>';
         }
       }
@@ -3372,7 +3372,7 @@ export function renderDayAgenda(dateKey) {
                 ${isSynced ? `<span class="cag-badge-warn">${escapeHtml(item.feed_name || 'Synced')}</span>` : `<span class="cag-badge">${escapeHtml(category)}</span>`}
                 ${
                   !isSynced
-                    ? `<button type="button" class="btn-cal-delete-note btn-icon cag-del" title="${t('ui.delete_note', 'Delete Note')}" data-i18n-title="ui.delete_note">🗑️</button>`
+                    ? `<button type="button" class="btn-cal-delete-note btn-icon cag-del" title="${t('ui.delete_note', 'Delete note')}" data-i18n-title="ui.delete_note">🗑️</button>`
                     : ''
                 }
               </div>
@@ -3418,7 +3418,7 @@ export function renderFeedsList() {
             <div class="cfl-sub">${escapeHtml(feedMeta(feed))}</div>
           </div>
         </div>
-        <button type="button" class="btn-cal-delete-feed btn-icon cfl-del" title="${t('ui.delete_feed', 'Delete Feed')}" data-i18n-title="ui.delete_feed">🗑️</button>
+        <button type="button" class="btn-cal-delete-feed btn-icon cfl-del" title="${t('ui.delete_feed', 'Delete feed')}" data-i18n-title="ui.delete_feed">🗑️</button>
       </div>
     `;
   });
@@ -3691,7 +3691,7 @@ export function setupCalendarModalEvents() {
         );
       } finally {
         submitFeedBtn.disabled = false;
-        submitFeedBtn.textContent = t('ui.connect_sync', 'Connect & Sync');
+        submitFeedBtn.textContent = t('ui.connect_sync', 'Connect & sync');
       }
     });
   }

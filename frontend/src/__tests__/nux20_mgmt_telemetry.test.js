@@ -44,12 +44,12 @@ describe('Mission Control telemetry words (NUX-20)', () => {
     expect(text('mgmt-generic-cpu')).toBe('Not reported');
     expect(text('mgmt-gpu-line')).toBe('No graphics chip found');
     expect(text('mgmt-npu-status-badge')).toBe('NPU off');
-    expect(text('mgmt-npu-name')).toBe('No NPU Detected');
+    expect(text('mgmt-npu-name')).toBe('No NPU detected');
     expect(text('mgmt-npu-driver')).toBe('Driver: none');
     expect(text('mgmt-npu-node')).toBe('No node');
-    expect(text('mgmt-npu-clock')).toBe('Dynamic Clock');
-    expect(text('mgmt-npu-accel')).toBe('AI Acceleration Ready');
-    expect(text('mgmt-npu-frameworks-list')).toBe('CPU Fallback');
+    expect(text('mgmt-npu-clock')).toBe('Dynamic clock');
+    expect(text('mgmt-npu-accel')).toBe('AI acceleration ready');
+    expect(text('mgmt-npu-frameworks-list')).toBe('CPU fallback');
     expect(text('mgmt-hub-storage-pill')).toBe('1 Drive');
     expect(text('mgmt-sidebar-storage-badge')).toBe('1 Drive');
     expect(text('mgmt-hub-vms-pill')).toBe('0 Running');

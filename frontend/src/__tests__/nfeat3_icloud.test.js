@@ -1,4 +1,4 @@
-/** NFEAT-3 / D14: the "Download from iCloud Photos" dialog. */
+/** NFEAT-3 / D14: the "Download from iCloud photos" dialog. */
 import { describe, it, expect, vi, afterEach } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn(), showPromptToast: vi.fn() }));

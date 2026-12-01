@@ -179,7 +179,7 @@ export function showWidgetContextMenu(x, y, widgetEl, widgetKey) {
   const removeLabel = document.getElementById('ctx-remove-widget-label');
   if (removeLabel) {
     const displayName = getWidgetDisplayName(_activeContextWidgetKey);
-    const baseRemove = t('ctx.remove_widget', 'Remove Widget');
+    const baseRemove = t('ctx.remove_widget', 'Remove widget');
     removeLabel.textContent = `${baseRemove} (${displayName})`;
   }
 

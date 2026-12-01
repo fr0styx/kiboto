@@ -351,7 +351,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
             </div>
           </button>
           <div class="bay-footer">
-            <button class="bay-locate-btn" data-dev="${devName}" title="${t('ui.locate_drive_blink_bay_led', 'Locate Drive (Blink Bay LED)')}" data-i18n-title="ui.locate_drive_blink_bay_led" aria-label="${escapeHtml(`${t('chassis.find_drive', 'Find this drive')} (${t('chassis.bay_n', 'Bay {n}', { n: slotNum })})`)}">
+            <button class="bay-locate-btn" data-dev="${devName}" title="${t('ui.locate_drive_blink_bay_led', 'Locate drive (blink bay LED)')}" data-i18n-title="ui.locate_drive_blink_bay_led" aria-label="${escapeHtml(`${t('chassis.find_drive', 'Find this drive')} (${t('chassis.bay_n', 'Bay {n}', { n: slotNum })})`)}">
               <svg class="locate-icon" viewBox="0 0 24 24" width="12" height="12"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" fill="currentColor"/></svg>
               <span>${t('chassis.find_drive', 'Find this drive')}</span>
             </button>
@@ -412,7 +412,7 @@ export function renderChassisTwin(container, disks = [], options = {}) {
           <div class="chassis-screw-head"></div>
           <div class="chassis-brand-mark">${escapeHtml(chassisModel)}</div>
           <div class="chassis-top-actions">
-            <button class="chassis-config-btn" id="chassis-open-slots-btn" data-advanced-only title="${t('ui.configure_chassis_bays_profile', 'Configure Chassis Bays & Profile')}" data-i18n-title="ui.configure_chassis_bays_profile">
+            <button class="chassis-config-btn" id="chassis-open-slots-btn" data-advanced-only title="${t('ui.configure_chassis_bays_profile', 'Configure chassis bays & profile')}" data-i18n-title="ui.configure_chassis_bays_profile">
               <svg viewBox="0 0 24 24" width="12" height="12"><path d="M12 15a3 3 0 100-6 3 3 0 000 6z" fill="currentColor"/><path fill-rule="evenodd" d="M1.323 11.447C2.811 6.976 7.028 3.75 12.001 3.75c4.97 0 9.185 3.223 10.675 7.69.12.362.12.752 0 1.113-1.487 4.471-5.705 7.697-10.677 7.697-4.97 0-9.186-3.223-10.675-7.69a1.762 1.762 0 010-1.113zM17.25 12a5.25 5.25 0 11-10.5 0 5.25 5.25 0 0110.5 0z" clip-rule="evenodd" fill="currentColor"/></svg>
               <span>${t('chassis.slots_mapping', 'Which drive is in which bay')}</span>
             </button>
@@ -802,7 +802,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
         </div>
         <div class="topo-disk-sub">
           <span class="topo-disk-size">${formatBytes(m.size_bytes)}</span>
-          <span class="topo-disk-io" title="${t('ui.disk_i_o_reads_writes', 'Disk I/O Reads & Writes')}" data-i18n-title="ui.disk_i_o_reads_writes">R: ${readsStr} · W: ${writesStr}</span>
+          <span class="topo-disk-io" title="${t('ui.disk_i_o_reads_writes', 'Disk I/O reads & writes')}" data-i18n-title="ui.disk_i_o_reads_writes">R: ${readsStr} · W: ${writesStr}</span>
         </div>
         <div class="topo-disk-actions">
           <button class="btn-locate-topo" data-dev="${escapeHtml(m.device || m.name)}" title="${t('ui.blink_drive_activity_led', 'Blink drive activity LED')}" data-i18n-title="ui.blink_drive_activity_led">
@@ -1075,7 +1075,7 @@ function bindTopologyTreeEvents(tree, container) {
       e.stopPropagation();
       const pid = exportBtn.dataset.poolId;
       showConfirmToast(
-        t('chassis.eject_pool', 'Safely Eject Pool'),
+        t('chassis.eject_pool', 'Safely eject pool'),
         t(
           'chassis.eject_pool_msg',
           'Write everything to the disks and detach pool "{pool}"? Make sure no file copies are running.',
@@ -1113,11 +1113,11 @@ function bindTopologyTreeEvents(tree, container) {
             }
           } finally {
             exportBtn.disabled = false;
-            setIconLabel(exportBtn, '⏏️', t('ui.safely_eject', 'Safely Eject'));
+            setIconLabel(exportBtn, '⏏️', t('ui.safely_eject', 'Safely eject'));
           }
         },
         null,
-        { okText: t('ui.safely_eject', 'Safely Eject'), cancelText: t('common.cancel', 'Cancel') }
+        { okText: t('ui.safely_eject', 'Safely eject'), cancelText: t('common.cancel', 'Cancel') }
       );
       return;
     }
@@ -1247,7 +1247,7 @@ export async function importFoundPool(container, importBtn) {
   const body = { pool_id: pid, fs_type: importBtn.dataset.fsType || 'zfs', guid: importBtn.dataset.guid || '' };
   const reset = () => {
     importBtn.disabled = false;
-    setIconLabel(importBtn, '📥', t('ui.import_pool', 'Import Pool'));
+    setIconLabel(importBtn, '📥', t('ui.import_pool', 'Import pool'));
   };
   const run = async (force) => {
     importBtn.disabled = true;
@@ -1380,7 +1380,7 @@ export function buildSftpCardHtml(sftpStatus, usersCount = 0, sampleUser = '') {
         <div class="webdav-qc-item">
           <div class="webdav-qc-label">
             <span>${ico('💻')} ${t('chassis.qc_terminal', 'Terminal / OpenSSH')}</span>
-            <button class="btn-qc-copy" data-copy="${escapeHtml(terminalCmd)}" title="${t('ui.copy_cli_command', 'Copy CLI Command')}" data-i18n-title="ui.copy_cli_command">${ico('📋')} ${t('chassis.copy', 'Copy')}</button>
+            <button class="btn-qc-copy" data-copy="${escapeHtml(terminalCmd)}" title="${t('ui.copy_cli_command', 'Copy CLI command')}" data-i18n-title="ui.copy_cli_command">${ico('📋')} ${t('chassis.copy', 'Copy')}</button>
           </div>
           <div class="webdav-qc-code">
             <span>${escapeHtml(terminalCmd)}</span>
@@ -1390,7 +1390,7 @@ export function buildSftpCardHtml(sftpStatus, usersCount = 0, sampleUser = '') {
         <div class="webdav-qc-item">
           <div class="webdav-qc-label">
             <span>${ico('📁')} ${t('chassis.qc_filezilla', 'FileZilla / WinSCP')}</span>
-            <button class="btn-qc-copy" data-copy="${escapeHtml(filezillaHint)}" title="${t('ui.copy_connection_info', 'Copy Connection Info')}" data-i18n-title="ui.copy_connection_info">${ico('📋')} ${t('chassis.copy', 'Copy')}</button>
+            <button class="btn-qc-copy" data-copy="${escapeHtml(filezillaHint)}" title="${t('ui.copy_connection_info', 'Copy connection info')}" data-i18n-title="ui.copy_connection_info">${ico('📋')} ${t('chassis.copy', 'Copy')}</button>
           </div>
           <div class="webdav-qc-code">
             <span>${escapeHtml(filezillaHint)}</span>
@@ -1400,7 +1400,7 @@ export function buildSftpCardHtml(sftpStatus, usersCount = 0, sampleUser = '') {
         <div class="webdav-qc-item">
           <div class="webdav-qc-label">
             <span>${ico('📜')} ${t('chassis.qc_sshfs', 'SSHFS mount (Linux/macOS)')}</span>
-            <button class="btn-qc-copy" data-copy="${escapeHtml(sshfsCmd)}" title="${t('ui.copy_sshfs_mount_command', 'Copy SSHFS Mount Command')}" data-i18n-title="ui.copy_sshfs_mount_command">${ico('📋')} ${t('chassis.copy', 'Copy')}</button>
+            <button class="btn-qc-copy" data-copy="${escapeHtml(sshfsCmd)}" title="${t('ui.copy_sshfs_mount_command', 'Copy SSHFS mount command')}" data-i18n-title="ui.copy_sshfs_mount_command">${ico('📋')} ${t('chassis.copy', 'Copy')}</button>
           </div>
           <div class="webdav-qc-code">
             <span>${escapeHtml(sshfsCmd)}</span>
@@ -1857,7 +1857,7 @@ function bindSharesGridEvents(grid, container) {
       e.stopPropagation();
       const sName = delBtn.dataset.shareName;
       showConfirmToast(
-        t('shares.remove_share', 'Remove Share'),
+        t('shares.remove_share', 'Remove share'),
         t(
           'chassis.remove_share_files_stay',
           'Stop sharing "{name}"? The folder and its files stay where they are, in Files; only the network sharing ends.',
@@ -2095,7 +2095,7 @@ export function buildWebdavCardHtml(webdavStatus) {
           <button class="btn-pill-toggle" id="btn-webdav-toggle">
             ${isRunning ? t('chassis.stop', 'Stop') : t('chassis.start', 'Start')}
           </button>
-          <button class="btn-pill-toggle" id="btn-webdav-restart" title="${t('ui.restart_webdav_server', 'Restart WebDAV Server')}" data-i18n-title="ui.restart_webdav_server">
+          <button class="btn-pill-toggle" id="btn-webdav-restart" title="${t('ui.restart_webdav_server', 'Restart WebDAV server')}" data-i18n-title="ui.restart_webdav_server">
             ${ico('↺')} ${t('chassis.restart', 'Restart')}
           </button>
           <button class="btn-pill-toggle" id="btn-webdav-config-open" title="${t('ui.configure_webdav_settings', 'Configure WebDAV settings')}" data-i18n-title="ui.configure_webdav_settings">
@@ -2146,7 +2146,7 @@ export function buildWebdavCardHtml(webdavStatus) {
         <div class="webdav-qc-item">
           <div class="webdav-qc-label">
             <span>${ico('🌐')} ${t('chassis.qc_proxy', 'Through Kiboto (reverse proxy)')}</span>
-            <button class="btn-qc-copy" data-copy="${escapeHtml(proxyUrl)}" title="${t('ui.copy_proxy_url', 'Copy Proxy URL')}" data-i18n-title="ui.copy_proxy_url">${ico('📋')} ${t('chassis.copy', 'Copy')}</button>
+            <button class="btn-qc-copy" data-copy="${escapeHtml(proxyUrl)}" title="${t('ui.copy_proxy_url', 'Copy proxy URL')}" data-i18n-title="ui.copy_proxy_url">${ico('📋')} ${t('chassis.copy', 'Copy')}</button>
           </div>
           <div class="webdav-qc-code">
             <span>${escapeHtml(proxyUrl)}</span>
@@ -2412,7 +2412,7 @@ export async function fetchAndRenderRemoteStorage(container) {
         e.stopPropagation();
         const name = btn.dataset.name;
         showConfirmToast(
-          t('remotes.delete_confirm_title', 'Delete Cloud Remote'),
+          t('remotes.delete_confirm_title', 'Delete cloud remote'),
           t(
             'remotes.delete_confirm_msg',
             `Are you sure you want to remove remote '${name}'? This will unmount the filesystem and delete its stored credentials.`
@@ -2430,7 +2430,7 @@ export async function fetchAndRenderRemoteStorage(container) {
           },
           null,
           {
-            okText: t('remotes.delete_btn', 'Delete Remote'),
+            okText: t('remotes.delete_btn', 'Delete remote'),
             cancelText: t('common.cancel', 'Cancel'),
             icon: '🗑️',
           }
@@ -2754,7 +2754,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
                   </div>
                   <div class="cv-row-xs-semi">
                     <span>${ico('📱')} ${t('chassis.qr_scan', 'Scan with your phone or tablet camera to sign in')}</span>
-                    <button type="button" id="btn-oauth-qr" class="btn-pill-toggle is-small" title="${t('ui.refresh_qr_code', 'Refresh QR Code')}" data-i18n-title="ui.refresh_qr_code">${ico('🔄')} ${t('common.refresh', 'Refresh')}</button>
+                    <button type="button" id="btn-oauth-qr" class="btn-pill-toggle is-small" title="${t('ui.refresh_qr_code', 'Refresh QR code')}" data-i18n-title="ui.refresh_qr_code">${ico('🔄')} ${t('common.refresh', 'Refresh')}</button>
                   </div>
                 </div>
               </div>
@@ -3292,7 +3292,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
 
         testBtn.disabled = true;
         testBtn.classList.remove('tested-green');
-        testBtn.innerHTML = `<span><span aria-hidden="true">⏳</span> ${t('remotes.test_btn_testing', 'Testing Connection…')}</span>`;
+        testBtn.innerHTML = `<span><span aria-hidden="true">⏳</span> ${t('remotes.test_btn_testing', 'Testing connection…')}</span>`;
         showNote(testResult, 'info', '🔄', '', t('chassis.testing', 'Checking the sign-in details and connecting…'));
 
         try {
@@ -3303,7 +3303,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
 
           if (res && res.success) {
             testBtn.classList.add('tested-green');
-            testBtn.innerHTML = `<span><span aria-hidden="true">✅</span> ${t('remotes.test_btn_success', 'Connection Successful')}</span>`;
+            testBtn.innerHTML = `<span><span aria-hidden="true">✅</span> ${t('remotes.test_btn_success', 'Connection successful')}</span>`;
             showToast(
               t('remotes.test_success', 'Connection test successful! Valid credentials and remote accessible.'),
               'ok'
@@ -3434,7 +3434,7 @@ export async function openNewCloudRemoteModal(onSuccess) {
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = t('ui.save_connect_remote', 'Save & Connect Remote');
+            submitBtn.textContent = t('ui.save_connect_remote', 'Save & connect remote');
           }
         }
       };
@@ -3690,7 +3690,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Provision Storage Pool'));
+          setIconLabel(submitBtn, '🚀', t('ui.provision_storage_pool', 'Provision storage pool'));
         }
       }
     };
@@ -3876,7 +3876,7 @@ export function openCreateNetworkShareModal(onSuccess) {
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          setIconLabel(submitBtn, '📁', t('ui.provision_share', 'Provision Share'));
+          setIconLabel(submitBtn, '📁', t('ui.provision_share', 'Provision share'));
         }
       }
     };
@@ -3980,7 +3980,7 @@ export function openRenameStoragePoolModal(poolId, currentName, onSuccess) {
       } finally {
         if (submitBtn) {
           submitBtn.disabled = false;
-          setIconLabel(submitBtn, '✏️', t('ui.apply_rename', 'Apply Rename'));
+          setIconLabel(submitBtn, '✏️', t('ui.apply_rename', 'Apply rename'));
         }
       }
     };

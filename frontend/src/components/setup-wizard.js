@@ -482,7 +482,7 @@ export function initSetupWizard() {
         setErr(err.message || 'Failed to update password. Check current password.');
         stepper.show(2);
       } finally {
-        btnSubmit.textContent = t('setup.submit', 'Complete Setup & Save');
+        btnSubmit.textContent = t('setup.submit', 'Complete setup & save');
         btnSubmit.disabled = false;
       }
     });
@@ -683,7 +683,7 @@ export function openSetupWizard(stats = null, forced = false) {
         hwLeds.style.color = 'var(--ok2)';
       } else {
         hwLeds.textContent = t('setup.hw_leds_none', 'None found');
-        hwLeds.title = t('ui.ws2812b_controller_not_detected', 'WS2812B Controller Not Detected');
+        hwLeds.title = t('ui.ws2812b_controller_not_detected', 'WS2812B controller not detected');
         hwLeds.style.color = 'var(--muted)';
       }
     }
@@ -697,7 +697,7 @@ export function openSetupWizard(stats = null, forced = false) {
         ups && (ups.status === 'OL' || ups.status === 'online' || (ups.battery_charge && ups.battery_charge > 0));
       if (isOnline) {
         upsBadge.style.background = 'var(--ok2, #4ade80)';
-        upsText.textContent = `${t('setup.ups_detected', 'UPS Online & Monitored')} (${ups.model || ups.ups_name || 'NUT'}) - ${ups.battery_charge || 100}%`;
+        upsText.textContent = `${t('setup.ups_detected', 'UPS online & monitored')} (${ups.model || ups.ups_name || 'NUT'}) - ${ups.battery_charge || 100}%`;
         upsText.style.color = 'var(--ok2, #4ade80)';
       } else {
         upsBadge.style.background = 'var(--muted, #6c8084)';

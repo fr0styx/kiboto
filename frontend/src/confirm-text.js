@@ -222,6 +222,11 @@ const ACTIONS = {
     'Bring the kernel, ZFS and Docker of {target} to the versions this Kiboto was tested with? Apps keep running; a new kernel takes effect at the next restart.',
     false,
   ],
+  'system.security_off': [
+    'Turn off',
+    "Stop installing Debian's security fixes by themselves on {target}? The kernel and Docker are held again, and keeping the machine safe is left to you.",
+    false,
+  ],
   'system.new_recovery_key': [
     'Make a new key',
     'Make a new recovery key for {target}? The recovery key you wrote down before stops working.',

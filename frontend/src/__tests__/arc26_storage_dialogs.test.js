@@ -45,9 +45,9 @@ describe('storage pool dialogs', () => {
   it('ejects a pool, and offers to force it when the pool is busy', async () => {
     box.querySelector('.btn-pool-export').click();
     const [title, msg, onOk, , opts] = lastConfirm();
-    expect(title).toBe('Safely Eject Pool');
+    expect(title).toBe('Safely eject pool');
     expect(msg).toContain('detach pool "tank"');
-    expect(opts.okText).toBe('Safely Eject');
+    expect(opts.okText).toBe('Safely eject');
     const post = vi.spyOn(api, 'post').mockResolvedValueOnce({});
     await onOk();
     expect(lastToast()).toEqual(['Pool "tank" was ejected. You can unplug it now.', 'success']);

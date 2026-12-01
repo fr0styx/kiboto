@@ -4,8 +4,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 let state;
 let answer;
 const posts = [];
+const puts = [];
 vi.mock('../api.js', () => ({
   api: {
+    put: async (url, body) => {
+      puts.push([url, body]);
+      if (answer instanceof Error || (answer && answer.error)) throw answer;
+      return answer;
+    },
     get: async () => {
       if (state instanceof Error) throw state;
       return state;
@@ -156,5 +162,31 @@ describe('a failed daily install of security fixes (B6a)', () => {
     expect(hostSetStatus({ security: { on: true, failed: false }, restart_needed: true })).toContain(
       'Restart this machine'
     );
+  });
+});
+
+describe('the security fixes switch (B6d)', () => {
+  it('shows the choice and sends the other one; a cancelled question changes nothing', async () => {
+    puts.length = 0;
+    state = { ...state, security: { on: true } };
+    answer = { ...state, security: { on: false } };
+    await renderHostSetCard();
+    const sw = /** @type {HTMLButtonElement} */ (el('hset-security'));
+    expect(sw.getAttribute('aria-pressed')).toBe('true');
+    expect(el('hset-security-label').textContent).toContain("Install Debian's security fixes by themselves");
+    sw.click();
+    await flush();
+    expect(puts).toEqual([['/api/system/host-set/security', { on: false }]]);
+    expect(el('hset-security').getAttribute('aria-pressed')).toBe('false');
+    answer = { error: 'cancelled' };
+    /** @type {HTMLButtonElement} */ (el('hset-security')).click();
+    await flush();
+    expect(el('hset-error').hidden).toBe(true);
+    expect(el('hset-security').disabled).toBe(false);
+  });
+
+  it('is not there where the server says nothing about security fixes', async () => {
+    await renderHostSetCard();
+    expect(el('hset-security')).toBeNull();
   });
 });

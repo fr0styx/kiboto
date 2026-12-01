@@ -83,7 +83,7 @@ export async function renderShareFolders(mount, appId, onChange) {
     const go = el('button', {
       type: 'button',
       className: 'btn-pill-toggle is-small',
-      textContent: t('catalog.sf_open_shares', 'Open Shares'),
+      textContent: t('catalog.sf_open_shares', 'Open shares'),
     });
     go.addEventListener('click', () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-storage-shares'));
     mount.append(go);

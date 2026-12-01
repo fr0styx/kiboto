@@ -264,7 +264,7 @@ describe('Kib Conversation History & Dual-Pane UI Suite', () => {
     const msgList = document.getElementById('ai-chat-messages-list');
     const deployBtn = msgList.querySelector('.btn-deploy-stack-code');
     expect(deployBtn).not.toBeNull();
-    expect(deployBtn.textContent).toContain('Deploy Stack');
+    expect(deployBtn.textContent).toContain('Deploy stack');
 
     // Trigger deployment
     managementModule.deployComposeStackSnippet(yamlSnippet.replace(/```yaml\n|```/g, ''));

@@ -171,16 +171,16 @@ describe('AI settings words (NUX-20)', () => {
       'Location:',
       'Match Mode:',
       'Keyword',
-      'Open File',
-      'Open Location',
+      'Open file',
+      'Open location',
       'Download',
       '⭐ Favorited',
-      'Share File Path / Link',
+      'Share file path / link',
     ])
       expect(pane).toContain(w);
     renderAiPreviewInspector({ file_id: 2, file_path: '/mnt/user/b.jpg' });
     pane = byId('ai-preview-inspector-pane').textContent;
-    expect(pane).toContain('Semantic Vector');
+    expect(pane).toContain('Semantic vector');
     expect(pane).toContain('☆ Favorite');
   });
 
@@ -197,7 +197,7 @@ describe('AI settings words (NUX-20)', () => {
     for (const w of ['Parsed Visual Intent:', 'Color:', 'red', 'Scene:', 'beach', 'Mode:']) expect(banner).toContain(w);
     expect(banner).not.toContain('Wakeups'); // a fixed promise nothing measured (SET-15, AI 2)
     expect(byId('ai-visual-results-grid').textContent.trim()).toBe(
-      'No matching files found for red beach. Click Sync Shares above or configure folders in the ⚙️ AI Configuration tab.'
+      'No matching files found for red beach. Click Sync shares above or configure folders in the ⚙️ AI configuration tab.'
     );
     post.mockResolvedValueOnce({ results: [], parsed_intent: {} });
     await runAiVisualSearch('cat');

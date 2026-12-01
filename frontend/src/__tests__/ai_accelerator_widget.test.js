@@ -94,7 +94,7 @@ describe('AI Accelerator Desktop Widget (NPU + GPU Real-Time Gauges)', () => {
     expect(gpuState.classList.contains('active-gpu')).toBe(true);
 
     expect(aiBadge.textContent).toBe('DUAL RUN');
-    expect(engineStatus.innerHTML).toContain('Intel AI Boost NPU Active');
+    expect(engineStatus.innerHTML).toContain('Intel AI Boost NPU active');
   });
 
   it('shows the measured GPU load (no invented figure) while the clock is boosted', async () => {
@@ -164,7 +164,7 @@ describe('AI Accelerator Desktop Widget (NPU + GPU Real-Time Gauges)', () => {
     expect(npuState.textContent).toBe('Active');
     expect(npuState.classList.contains('active-npu')).toBe(true);
     expect(aiBadge.textContent).toBe('NPU RUN');
-    expect(engineStatus.innerHTML).toContain('Intel AI Boost NPU Active');
+    expect(engineStatus.innerHTML).toContain('Intel AI Boost NPU active');
   });
 
   it('contains multilingual translations across all 5 supported languages', () => {

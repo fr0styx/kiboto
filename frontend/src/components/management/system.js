@@ -82,7 +82,7 @@ export function whereItRuns(about) {
   if (about?.edition === 'os') return t('sysu.kiboto_os', 'Kiboto OS');
   if (about?.edition === 'companion' || about?.containerized)
     return t('sysu.companion', 'Kiboto Companion (container)');
-  return t('sysu.native', 'Native Host');
+  return t('sysu.native', 'Native host');
 }
 
 /** The words for a container started from the image's old name, or "" for any other install. */
@@ -444,7 +444,7 @@ export async function applySystemUpdate() {
   const targetTag = _lastUpdateData?.latest_tag || _lastUpdateData?.latest_version || 'latest';
 
   showConfirmToast(
-    t('updates.confirm_title', 'Apply System Update'),
+    t('updates.confirm_title', 'Confirm system update'),
     t(
       'updates.confirm_msg',
       `Update Kiboto to ${targetTag} now? The container will pull the updated image and restart. Your data and settings are safely preserved.`
@@ -452,7 +452,7 @@ export async function applySystemUpdate() {
     async () => {
       if (applyBtn) applyBtn.disabled = true;
       if (progressOverlay) progressOverlay.style.display = 'block';
-      if (progressTitle) progressTitle.textContent = t('updates.installing', 'Downloading & Applying Update…');
+      if (progressTitle) progressTitle.textContent = t('updates.installing', 'Downloading & applying update…');
       if (progressDesc)
         progressDesc.textContent = t(
           'ui.pulling_container_image_layers_from',
@@ -464,7 +464,7 @@ export async function applySystemUpdate() {
         showToast(t('updates.started', 'The update has started. Kiboto reconnects when it is back.'), 'info');
 
         if (res && res.auto_restarting === false) {
-          if (progressTitle) setIconLabel(progressTitle, '📦', t('ui.image_pulled', 'Image Pulled'));
+          if (progressTitle) setIconLabel(progressTitle, '📦', t('ui.image_pulled', 'Image pulled'));
           if (progressDesc) {
             progressDesc.innerHTML = `${escapeHtml(t('updates.image_downloaded', 'The new version is downloaded.'))}<br><br><span style="color:var(--lt-ink-brand, var(--brand, #33cdb8));font-weight:600;">${escapeHtml(t('sysu.restart_to_finish', 'Please restart the container in Unraid or Docker to finalize.'))}</span>`;
           }
@@ -526,7 +526,7 @@ export async function downloadDiagnosticsBundle() {
 
   if (btn) btn.disabled = true;
   if (btnIcon) btnIcon.textContent = '⏳';
-  if (btnText) btnText.textContent = t('diagnostics.generating', 'Generating Archive…');
+  if (btnText) btnText.textContent = t('diagnostics.generating', 'Generating archive…');
 
   showToast(t('diagnostics.toast_generating', 'Generating diagnostics bundle (scrubbing secrets)…'), 'info');
 
@@ -679,7 +679,7 @@ export function openDiagnosticsPreviewModal(data) {
         <div style="font-size:var(--kb-fs-xs); color:${(storage.degraded_disks?.length || 0) > 0 ? 'var(--crit)' : 'var(--muted)'}; margin-top:1px;">${escapeHtml(t('sys.drives_standby', '{count, plural, one {# drive} other {# drives}} ({standby} asleep)', { count: storage.disks_count || 0, standby: storage.standby_count || 0 }))}</div>
       </div>
       <div class="syj-box">
-        <div class="syj-xs-bold-muted">${t('dgx.docker', 'Docker Fleet')}</div>
+        <div class="syj-xs-bold-muted">${t('dgx.docker', 'Docker fleet')}</div>
         <div class="syj-xs-bold-strong">${docker.running || 0} / ${docker.total || 0} Running</div>
         <div style="font-size:var(--kb-fs-xs); color:${(docker.restarting || 0) > 0 ? 'var(--crit)' : 'var(--muted)'}; margin-top:1px;">${escapeHtml(t('sys.restarting_dead', '{restarting} restarting, {dead} failed', { restarting: docker.restarting || 0, dead: docker.dead || 0 }))}</div>
       </div>
@@ -707,7 +707,7 @@ export async function previewDiagnosticsSummary() {
   try {
     if (btn) {
       btn.disabled = true;
-      btn.innerHTML = `<span class="ci-spinner" style="display:inline-block; width:12px; height:12px; border:2px solid var(--lt-r-ffffff4c, rgba(255,255,255,0.3)); border-top-color:#fff; border-radius:50%; animation:spin 0.8s linear infinite;"></span> <span>${t('diagnostics.loading_preview', 'Loading Preview…')}</span>`;
+      btn.innerHTML = `<span class="ci-spinner" style="display:inline-block; width:12px; height:12px; border:2px solid var(--lt-r-ffffff4c, rgba(255,255,255,0.3)); border-top-color:#fff; border-radius:50%; animation:spin 0.8s linear infinite;"></span> <span>${t('diagnostics.loading_preview', 'Loading preview…')}</span>`;
     }
     const data = await api.get('/api/system/diagnostics-summary');
     openDiagnosticsPreviewModal(data);

@@ -396,6 +396,7 @@ def _run_watchers(now: float) -> None:
     _maybe_sweep_bins(now)
     _maybe_warn_quotas(now)
     _maybe_watch_security(now)
+    _maybe_check_app_updates(now)
 
 
 BIN_SWEEP_EVERY_SECS = 86400
@@ -422,6 +423,31 @@ def _maybe_sweep_bins(now: float) -> None:
             _BIN_SWEEP["running"] = False
 
     threading.Thread(target=run, daemon=True, name="recycle-bin-sweep").start()
+
+
+APP_UPDATES_EVERY_SECS = 86400
+_APP_UPDATES = {"at": 0.0, "running": False}
+
+
+def _maybe_check_app_updates(now: float) -> None:
+    """Once a day, in a thread of its own (it asks each image's registry): new versions of the apps
+    are told about or installed, each app as chosen, and ways back past their days go (E2, E3)."""
+    if _APP_UPDATES["running"] or now - _APP_UPDATES["at"] < APP_UPDATES_EVERY_SECS:
+        return
+    _APP_UPDATES["at"], _APP_UPDATES["running"] = now, True
+
+    def run() -> None:
+        try:
+            from backend.services import app_updates, app_way_back
+
+            app_way_back.expire()
+            app_updates.daily()
+        except (OSError, ValueError, RuntimeError):
+            logger.debug("[Scheduler] app update check failed", exc_info=True)
+        finally:
+            _APP_UPDATES["running"] = False
+
+    threading.Thread(target=run, daemon=True, name="app-updates").start()
 
 
 SECURITY_WATCH_EVERY_SECS = 3600

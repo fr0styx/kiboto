@@ -32,15 +32,15 @@ describe('UPS panel words (NUX-20)', () => {
 
   it('names each UPS state', () => {
     renderUpsTelemetry({ permission_error: true });
-    expect(byId('mgmt-hub-ups-pill').textContent).toBe('Perm Req');
-    expect(byId('mgmt-ups-status').textContent).toBe('Permission Required');
+    expect(byId('mgmt-hub-ups-pill').textContent).toBe('Perm req');
+    expect(byId('mgmt-ups-status').textContent).toBe('Permission required');
 
     renderUpsTelemetry({ available: true, on_battery: true, time_left_min: 12 });
     expect(byId('mgmt-hub-ups-pill').textContent).toBe('Active');
     expect(byId('mgmt-ups-status').textContent).toBe('On battery'); // it said ONLINE while on battery
     expect(byId('mgmt-ups-model').textContent).toBe('Generic UPS');
     expect(byId('mgmt-ups-policy').textContent).toBe('Runtime < 5m');
-    expect(byId('ups-twin-grid-status').textContent).toBe('AC Mains Disconnected');
+    expect(byId('ups-twin-grid-status').textContent).toBe('AC mains disconnected');
     expect(byId('ups-emergency-countdown').textContent).toBe('~12m remaining');
 
     renderUpsTelemetry({ available: false, on_battery: true });
@@ -116,6 +116,6 @@ describe('UPS panel words (NUX-20)', () => {
       'Kiboto acts as if the power went out for 15 seconds and checks who would switch the NAS off. Nothing is switched off and no app is closed.'
     );
     byId('btn-run-ups-selftest').click();
-    expect(showConfirmToast.mock.calls.at(-1)[4]).toMatchObject({ okText: '🔋 Run Self-Test', cancelText: 'Cancel' });
+    expect(showConfirmToast.mock.calls.at(-1)[4]).toMatchObject({ okText: '🔋 Run self-test', cancelText: 'Cancel' });
   });
 });

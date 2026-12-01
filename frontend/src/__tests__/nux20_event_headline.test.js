@@ -7,7 +7,7 @@ describe('event detail headline (NUX-20)', () => {
     document.body.innerHTML =
       '<div id="event-detail-modal-overlay"><div class="smart-modal-window"><h3 id="event-detail-event-title"></h3></div></div>';
     openEventDetailModal({ ts: 1700000000 });
-    expect(document.getElementById('event-detail-event-title').textContent).toBe('System Notification');
+    expect(document.getElementById('event-detail-event-title').textContent).toBe('System notification');
     openEventDetailModal({ ts: 1700000000, title: 'Disk 3 is hot' });
     expect(document.getElementById('event-detail-event-title').textContent).toBe('Disk 3 is hot');
   });

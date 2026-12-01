@@ -5,14 +5,14 @@
    "top": 48,
    "width": 504,
    "height": 644,
-   "label": "Left Half (1/2)"
+   "label": "Left half (1/2)"
   },
   "right": {
    "left": 520,
    "top": 48,
    "width": 504,
    "height": 644,
-   "label": "Right Half (1/2)"
+   "label": "Right half (1/2)"
   },
   "top": null,
   "bottom": null,
@@ -21,35 +21,35 @@
    "top": 48,
    "width": 504,
    "height": 318,
-   "label": "Top Left (1/4)"
+   "label": "Top left (1/4)"
   },
   "top-right": {
    "left": 520,
    "top": 48,
    "width": 504,
    "height": 318,
-   "label": "Top Right (1/4)"
+   "label": "Top right (1/4)"
   },
   "bottom-left": {
    "left": 8,
    "top": 374,
    "width": 504,
    "height": 318,
-   "label": "Bottom Left (1/4)"
+   "label": "Bottom left (1/4)"
   },
   "bottom-right": {
    "left": 520,
    "top": 374,
    "width": 504,
    "height": 318,
-   "label": "Bottom Right (1/4)"
+   "label": "Bottom right (1/4)"
   },
   "maximize": {
    "left": 8,
    "top": 48,
    "width": 1008,
    "height": 644,
-   "label": "Maximize (Full)"
+   "label": "Maximize (full)"
   },
   "center": null,
   "nonsense": null

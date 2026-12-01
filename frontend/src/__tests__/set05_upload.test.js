@@ -200,7 +200,7 @@ describe('uploads into the File Explorer (SET-05)', () => {
     expect(dialog.textContent).toContain('already in “Docs”');
     expect([...dialog.querySelectorAll('[data-choice]')].map((b) => b.textContent)).toEqual([
       'Skip',
-      'Keep Both',
+      'Keep both',
       'Replace',
     ]);
     expect(document.activeElement.dataset.choice).toBe('keep_both');

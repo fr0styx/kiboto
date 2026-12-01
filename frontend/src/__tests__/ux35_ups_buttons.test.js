@@ -43,9 +43,9 @@ describe('UPS drawer buttons (UX-35)', () => {
       else post.mockResolvedValueOnce(outcome);
       btn.click();
       await vi.advanceTimersByTimeAsync(50);
-      expect(btn.textContent).not.toBe('🔌 Test Connection');
+      expect(btn.textContent).not.toBe('🔌 Test connection');
       await vi.advanceTimersByTimeAsync(3000);
-      expect(btn.textContent).toBe('🔌 Test Connection');
+      expect(btn.textContent).toBe('🔌 Test connection');
       expect(icon(btn)).toBe('🔌');
     }
   });

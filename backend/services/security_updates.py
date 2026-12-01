@@ -9,6 +9,7 @@ KIBOTO_SECURITY_UPDATES=0 turns it off.
 
 `keep_current` runs as root at every start of the host door, from the running release's files."""
 
+import json
 import os
 import subprocess
 from collections.abc import Callable
@@ -33,10 +34,41 @@ OFF_TEXT = (
 Run = Callable[..., tuple[int, str]]
 
 
+def _choice_file() -> str:
+    from backend import config
+
+    return os.path.join(config.DATA_DIR, "security_updates_choice.json")
+
+
 def on() -> bool:
+    """The switch on the Updates card (B6d) when it was used, else KIBOTO_SECURITY_UPDATES."""
+    try:
+        with open(_choice_file(), encoding="utf-8") as f:
+            choice = json.load(f)
+    except (OSError, ValueError):
+        choice = None  # never set from the page: the setting decides
+    if isinstance(choice, dict) and isinstance(choice.get("on"), bool):
+        return choice["on"]
     from backend.config import SETTINGS
 
     return bool(getattr(SETTINGS, "security_updates", True))
+
+
+def apply_here() -> list[str]:
+    """Puts the current choice in place now (root): apt's setting and the kernel and Docker holds."""
+    from backend.services import native_update
+
+    return keep_current(os.path.join(native_update.PREFIX, "current"))
+
+
+def set_choice(value: bool) -> list[str]:
+    """The Updates card's switch (B6d): kept in the data folder, where on() reads it, and put in place
+    at once by the host door. Returns what changed."""
+    from backend import door
+    from backend.fsutil import atomic_write_json
+
+    atomic_write_json(_choice_file(), {"on": bool(value)})
+    return list(door.via("packages.security", apply_here) or [])
 
 
 def _run(cmd: list[str], timeout: float = 300) -> tuple[int, str]:

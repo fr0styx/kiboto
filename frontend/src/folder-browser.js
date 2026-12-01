@@ -305,7 +305,7 @@ window.addEventListener('DOMContentLoaded', () => {
         }
       } catch (e) {
         fbNewFolderName.value = '';
-        fbNewFolderName.placeholder = t('ui.network_error', 'Network Error');
+        fbNewFolderName.placeholder = t('ui.network_error', 'Network error');
       } finally {
         fbCreateFolderBtn.textContent = t('modal.fb_create', '+ Create');
       }

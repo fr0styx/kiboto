@@ -102,6 +102,16 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     <ul class="pcopy-list" aria-labelledby="hset-title">
       ${rows(st)}
     </ul>
+    ${
+      st.security
+        ? html`<div class="kb-row mw-between hset-security">
+            <span id="hset-security-label">${t('hset.security_switch', "Install Debian's security fixes by themselves")}</span>
+            <button type="button" class="btn-pill-toggle${st.security.on ? ' active' : ''}" id="hset-security" aria-pressed="${st.security.on ? 'true' : 'false'}" aria-labelledby="hset-security-label hset-security">
+              ${st.security.on ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off')}
+            </button>
+          </div>`
+        : ''
+    }
     <div class="ddns-actions">
       <button type="button" class="btn-pill-toggle" id="hset-check">${t('hset.check', 'Check Debian')}</button>
       ${
@@ -128,6 +138,19 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     }
   };
   $('hset-check').addEventListener('click', () => send('/api/system/host-set/check', $('hset-check')));
+  // B6d: the setting KIBOTO_SECURITY_UPDATES, as a switch; turning it off asks first (the server's confirmation)
+  $('hset-security')?.addEventListener('click', async () => {
+    const button = $('hset-security');
+    button.disabled = true;
+    try {
+      await renderHostSetCard(mount, await api.put('/api/system/host-set/security', { on: !st.security.on }));
+    } catch (e) {
+      button.disabled = false;
+      if (/** @type {any} */ (e)?.error === 'cancelled') return;
+      $('hset-error').textContent = e instanceof Error ? e.message : String(e);
+      $('hset-error').hidden = false;
+    }
+  });
   $('hset-apply')?.addEventListener('click', () => send('/api/system/host-set/apply', $('hset-apply')));
   return st;
 }

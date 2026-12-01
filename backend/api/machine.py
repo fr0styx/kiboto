@@ -214,6 +214,25 @@ async def apply_host_set(
     return await asyncio.to_thread(host_set.status)
 
 
+class SecurityUpdatesChoice(BaseModel):
+    on: bool
+
+
+@router.put("/system/host-set/security", dependencies=[Depends(require_scope("system:config"))])
+async def set_security_updates(
+    req: SecurityUpdatesChoice, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Debian's security fixes by themselves, on or off (B6d). Turning them off is confirmed first."""
+    from backend.services import host_set, security_updates
+
+    if not machine_key.active():
+        raise HTTPException(status_code=404, detail="Not found")
+    if not req.on:
+        confirm_or_raise(request, principal, "system.security_off", host_basics.host_name())
+    await asyncio.to_thread(security_updates.set_choice, req.on)
+    return await asyncio.to_thread(host_set.status)
+
+
 class NtpServersUpdate(BaseModel):
     servers: list[str] = Field(default_factory=list, max_length=6)
 

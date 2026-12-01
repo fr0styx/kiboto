@@ -98,7 +98,7 @@ export function askNameTaken(name, dir) {
         <label class="fmx-row-xs-muted"><input type="checkbox" class="fm-upload-for-rest" /> <span>${escapeHtml(t('fm.upload_for_rest', 'Do the same for the rest of this upload'))}</span></label>
         <div class="fmx-row-9">
           <button type="button" class="btn-pill-toggle fmx-box-2" data-choice="skip">${escapeHtml(t('fm.skip', 'Skip'))}</button>
-          <button type="button" class="btn-pill-toggle is-primary" data-choice="keep_both">${escapeHtml(t('fm.keep_both', 'Keep Both'))}</button>
+          <button type="button" class="btn-pill-toggle is-primary" data-choice="keep_both">${escapeHtml(t('fm.keep_both', 'Keep both'))}</button>
           <button type="button" class="btn-pill-toggle is-danger" data-choice="replace">${escapeHtml(t('fm.upload_replace', 'Replace'))}</button>
         </div>
       </div>`;

@@ -182,8 +182,11 @@ def test_a_failed_backup_removes_nothing(app, monkeypatch):
     assert removed == []
 
 
-def test_update_runs_part_by_part_as_a_job(app, monkeypatch):
+def test_update_runs_part_by_part_as_a_job(app, monkeypatch, tmp_path):
+    from backend.services import app_way_back
     from backend.services.jobs import job_manager
+
+    monkeypatch.setattr(app_way_back, "WAY_BACK_FILE", str(tmp_path / "way_back.json"))
 
     monkeypatch.setattr(
         "backend.services.docker_updates.check_all_container_updates",
@@ -214,11 +217,10 @@ def test_update_runs_part_by_part_as_a_job(app, monkeypatch):
     res = whole_app.start_app_update("shop", owner="admin")
     assert res["status"] == "started" and res["parts"] == ["shop-db-1", "shop-web-1"]
     assert finished.wait(5) and seen["status"] == "done" and updated == ["shop-db-1", "shop-web-1"]
-    # the old containers kept for going back are removed once the whole app runs
-    assert calls == [
-        ("DELETE", "/containers/old-shop-db-1?v=false&force=true"),
-        ("DELETE", "/containers/old-shop-web-1?v=false&force=true"),
-    ]
+    # E3: the old containers stay for the way back, with the copy made before the update
+    assert calls == []
+    back = app_way_back.way_back()["shop"]
+    assert back["parts"] == ["shop-db-1", "shop-web-1"] and back["backup_id"].startswith("abk_shop_")
 
     finished.clear()
     calls.clear()
@@ -301,3 +303,33 @@ def test_remove_needs_a_confirmation(client, auth_headers, monkeypatch):
     monkeypatch.setattr(whole_app, "remove_app", lambda n, k=True: removed.append(n) or {"success": True})
     r = client.delete("/api/docker/stacks/shop", headers=auth_headers)
     assert r.status_code == 428 and r.json()["action"] == "docker.stack.remove" and not removed
+
+
+def test_no_copy_no_update(app, monkeypatch):
+    """E3: when the copy of the app's folders cannot be made first, nothing is updated."""
+    from backend.services.jobs import job_manager
+
+    monkeypatch.setattr(
+        "backend.services.docker_updates.check_all_container_updates",
+        lambda force=False: {"containers": {"shop-web-1": {"has_update": True}}},
+    )
+
+    def no_room(stack, reason="on-demand"):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(app_backup, "create_stack_backup", no_room)
+    updated = []
+    monkeypatch.setattr(
+        "backend.services.docker_updates.update_single_container", lambda n, keep_backup=False: updated.append(n)
+    )
+    finished = threading.Event()
+    seen = {}
+
+    def finish(jid, status="done", error=None, **kw):
+        seen.update(status=status, error=error)
+        finished.set()
+
+    monkeypatch.setattr(job_manager, "finish", finish)
+    whole_app.start_app_update("shop")
+    assert finished.wait(5) and seen["status"] == "error" and updated == []
+    assert "a copy of it could not be made first" in seen["error"]

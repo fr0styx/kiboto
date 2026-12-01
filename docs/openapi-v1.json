@@ -36771,6 +36771,19 @@
     "title": "SecurityUpdateRequest",
     "type": "object"
    },
+   "SecurityUpdatesChoice": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "SecurityUpdatesChoice",
+    "type": "object"
+   },
    "SelectWallpaperResponse": {
     "additionalProperties": true,
     "description": "POST /wallpapers/select",
@@ -49578,6 +49591,90 @@
      "containers:read",
      "containers:manage",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/way-back": {
+   "get": {
+    "description": "The apps whose last update can be undone, and until when (E3).",
+    "operationId": "get_docker_apps_way_back_api_v1_docker_apps_way_back_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Docker Apps Way Back Api V1 Docker Apps Way Back Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Docker Apps Way Back",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{app_name}/go-back": {
+   "post": {
+    "description": "Puts an app back on the version it ran before its last update; it is then set to tell about\nnew versions instead of installing them (E3).",
+    "operationId": "post_docker_app_go_back_api_v1_docker_apps__app_name__go_back_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_name",
+      "required": true,
+      "schema": {
+       "title": "App Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Docker App Go Back Api V1 Docker Apps  App Name  Go Back Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Docker App Go Back",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
     ]
    }
   },
@@ -75140,6 +75237,52 @@
      }
     },
     "summary": "Check Host Set",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/host-set/security": {
+   "put": {
+    "description": "Debian's security fixes by themselves, on or off (B6d). Turning them off is confirmed first.",
+    "operationId": "set_security_updates_api_v1_system_host_set_security_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SecurityUpdatesChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Security Updates Api V1 System Host Set Security Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set Security Updates",
     "tags": [
      "System"
     ],

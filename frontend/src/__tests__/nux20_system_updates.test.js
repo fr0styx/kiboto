@@ -57,7 +57,7 @@ describe('updates panel words (NUX-20)', () => {
     serve({ version: '1.0.0' }, { channel: 'stable', update_available: true, latest_version: '1.1.0' });
     await fetchAndRenderSystemAbout(false, 'stable');
     expect(text('about-chassis-model')).toBe('Standard / DIY');
-    expect(text('about-runtime-env')).toBe('Native Host (Python 3.12)');
+    expect(text('about-runtime-env')).toBe('Native host (Python 3.12)');
     expect(text('update-status-title')).toBe('Update Available: v1.1.0');
     expect(text('update-release-title')).toMatch(/^Release/);
     expect(text('update-release-notes')).toBe('No release notes provided.');
@@ -73,7 +73,7 @@ describe('updates panel words (NUX-20)', () => {
     expect(text('about-runtime-env')).toBe('Kiboto Companion (container) (Python 3.12)');
     serve({ edition: 'other', python_version: '3.12' }, { channel: 'stable', update_available: false });
     await fetchAndRenderSystemAbout(false, 'stable');
-    expect(text('about-runtime-env')).toBe('Native Host (Python 3.12)');
+    expect(text('about-runtime-env')).toBe('Native host (Python 3.12)');
   });
 
   it('describes a tagged release, an up-to-date edge build and a failed check', async () => {

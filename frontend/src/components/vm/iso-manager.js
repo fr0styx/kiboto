@@ -353,7 +353,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
     xhr.onload = async () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         if (progBar) progBar.style.width = '100%';
-        if (progRate) progRate.textContent = t('ui.upload_complete', 'Upload Complete');
+        if (progRate) progRate.textContent = t('ui.upload_complete', 'Upload complete');
         showToast(
           t('toast.iso_uploaded_successfully_to_mnt_user', "ISO '{name}' uploaded successfully to /mnt/user/isos", {
             name: file.name,
@@ -377,7 +377,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
 
     xhr.onerror = () => {
       showToast(t('toast.network_error_while_uploading_iso', 'Network error while uploading ISO'), 'error');
-      if (progRate) progRate.textContent = t('ui.network_error', 'Network Error');
+      if (progRate) progRate.textContent = t('ui.network_error', 'Network error');
     };
 
     xhr.open('POST', '/api/vms/isos/upload');
@@ -431,7 +431,7 @@ export async function openIsoManagerModal(initialTab = 'catalog') {
           const path = btn.dataset.path;
           const name = btn.dataset.name;
           showConfirmToast(
-            t('vms.delete_iso_title', 'Delete ISO Image'),
+            t('vms.delete_iso_title', 'Delete ISO image'),
             t('viso.delete_q', 'Delete “{name}” from storage? This can’t be undone.', { name }),
             async () => {
               try {

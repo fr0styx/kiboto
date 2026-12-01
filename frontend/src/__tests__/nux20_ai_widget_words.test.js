@@ -22,12 +22,12 @@ describe('AI accelerator widget words (NUX-20)', () => {
       [
         { npu: { present: true, util_pct: 50 }, gpu: { present: true, util_pct: 30 } },
         'DUAL RUN',
-        'Intel AI Boost NPU Active',
+        'Intel AI Boost NPU active',
       ],
-      [{ npu: { present: true, util_pct: 50 }, gpu: { present: false } }, 'NPU RUN', 'Intel AI Boost NPU Active'],
+      [{ npu: { present: true, util_pct: 50 }, gpu: { present: false } }, 'NPU RUN', 'Intel AI Boost NPU active'],
       [{ npu: { present: false }, gpu: { present: true, util_pct: 30 } }, 'GPU RUN', 'GPU active'],
       [{ npu: { present: true }, gpu: { present: true } }, 'NPU + GPU', 'NPU and GPU ready'],
-      [{ npu: { present: false }, gpu: { present: false } }, 'CPU ONLY', 'Neural Engine Ready'],
+      [{ npu: { present: false }, gpu: { present: false } }, 'CPU ONLY', 'Neural engine ready'],
     ];
     for (const [stats, b, e] of cases) {
       KibotoEventBus.emit('stats:updated', stats);

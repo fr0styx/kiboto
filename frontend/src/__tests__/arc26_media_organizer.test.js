@@ -74,7 +74,7 @@ describe('media organizer', () => {
     expect(wrap).toContain('2 files to sort:');
     expect(wrap).toContain('TV show · S02E05');
     expect(wrap).toContain('Movie (2020)');
-    expect(byId('btn-media-org-preview').textContent).toBe('🔍 Scan & Preview Diff');
+    expect(byId('btn-media-org-preview').textContent).toBe('🔍 Scan & preview diff');
     expect(byId('btn-media-org-apply').disabled).toBe(false);
 
     post.mockResolvedValueOnce({ processed: 2 });
@@ -83,7 +83,7 @@ describe('media organizer', () => {
     expect(byId('btn-media-org-apply').textContent).toBe('⏳ Organizing…');
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Media sorted: 2 files.', 'success'));
     expect(post.mock.calls.at(-1)[1]).toMatchObject({ action: 'move', hardlink: false });
-    expect(byId('btn-media-org-apply').textContent).toBe('Execute Reorganization');
+    expect(byId('btn-media-org-apply').textContent).toBe('Execute reorganization');
   });
 
   it('says when there is nothing to sort, and when it fails, in German too', async () => {

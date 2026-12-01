@@ -1122,7 +1122,7 @@ function renderPortsTab(details) {
             setIconLabel(
               applyPortsBtn,
               '🚀',
-              t('ui.recreate_container_with_new_ports', 'Recreate Container with New Ports')
+              t('ui.recreate_container_with_new_ports', 'Recreate container with new ports')
             );
           }
         },
@@ -1988,7 +1988,7 @@ async function renderContainerEditTab(cid) {
         });
 
         saveBtn.disabled = true;
-        setIconLabel(saveBtn, '⏳', t('ui.recreating_container_2', 'Recreating Container…'));
+        setIconLabel(saveBtn, '⏳', t('ui.recreating_container_2', 'Recreating container…'));
         statusMsg.style.display = 'block';
         statusMsg.dataset.tone = 'ok';
         statusMsg.textContent = t(
@@ -2039,7 +2039,7 @@ async function renderContainerEditTab(cid) {
           showToast(t('toast.recreation_failed', 'Recreation failed: {error}', { error: err.message }), 'error');
         } finally {
           saveBtn.disabled = false;
-          setIconLabel(saveBtn, '💾', t('ui.save_recreate_container', 'Save & Recreate Container'));
+          setIconLabel(saveBtn, '💾', t('ui.save_recreate_container', 'Save & recreate container'));
         }
       },
       null,

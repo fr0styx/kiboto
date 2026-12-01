@@ -8,7 +8,7 @@ vi.mock('../api.js', () => ({ api: apiMock }));
 const SAMPLE_BUNDLES = [
   {
     id: 'replace_google_photos',
-    title: 'Replace Google Photos',
+    title: 'Replace Google photos',
     summary: 'Automatic phone photo backup.',
     apps: ['immich'],
     recommended_share: 'Photos',
@@ -19,7 +19,7 @@ const SAMPLE_BUNDLES = [
   },
   {
     id: 'home_cinema',
-    title: 'Home Cinema',
+    title: 'Home cinema',
     summary: 'Stream movies with hardware transcoding.',
     apps: ['jellyfin'],
     recommended_share: 'Media',
@@ -30,7 +30,7 @@ const SAMPLE_BUNDLES = [
   },
   {
     id: 'private_drive',
-    title: 'Private Drive',
+    title: 'Private drive',
     summary: 'Sync documents across devices.',
     apps: ['nextcloud', 'syncthing'],
     recommended_share: 'Documents',
@@ -41,7 +41,7 @@ const SAMPLE_BUNDLES = [
   },
   {
     id: 'protect_home_pcs',
-    title: 'Protect Every Home PC',
+    title: 'Protect every home PC',
     summary: 'Time Machine + UrBackup.',
     apps: ['urbackup'],
     recommended_share: 'Backups',

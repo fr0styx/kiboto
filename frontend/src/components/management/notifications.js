@@ -372,7 +372,7 @@ export function openChannelConfigModal(channel) {
         </div>
       </div>
       <label class="ntf-row-xs-strong">
-        <input type="checkbox" id="cfg-smtp-tls" ${cfg.smtp_tls !== false ? 'checked' : ''}> ${t('ntf.tls', 'Use TLS / STARTTLS Encryption')}
+        <input type="checkbox" id="cfg-smtp-tls" ${cfg.smtp_tls !== false ? 'checked' : ''}> ${t('ntf.tls', 'Use TLS / STARTTLS encryption')}
       </label>
     `;
   } else if (channel === 'ntfy') {

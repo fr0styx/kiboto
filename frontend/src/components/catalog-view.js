@@ -89,7 +89,7 @@ export function catalogChipsHtml(apps, activeCat, chipClass, allCountId = '') {
   for (const app of apps || []) counts[app.category || 'other'] = (counts[app.category || 'other'] || 0) + 1;
   const chip = (id, label, n) =>
     `<button type="button" class="btn-pill-toggle ${chipClass} cat-chip${id === activeCat ? ' active' : ''}" data-cat="${id}" aria-pressed="${id === activeCat}">${escapeHtml(label)}<span class="cat-chip-count"${id === 'all' && allCountId ? ` id="${allCountId}"` : ''}>${n}</span></button>`;
-  const parts = [chip('all', t('catalog.cat_all', 'All Apps'), (apps || []).length)];
+  const parts = [chip('all', t('catalog.cat_all', 'All apps'), (apps || []).length)];
   for (const [id] of CATALOG_CATEGORIES) {
     if (counts[id]) parts.push(chip(id, categoryLabel(id), counts[id]));
   }

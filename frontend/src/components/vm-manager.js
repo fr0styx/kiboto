@@ -134,13 +134,13 @@ export function initVmManager() {
             <!-- Memory Budget Card -->
             <div class="vmm-box-2">
               <div class="vmm-row-xs">
-                <span class="vmm-semi-muted" data-i18n="vm.host_reserve">${t('vm.host_reserve', 'Host Memory Reserve')} ${t('vmm.reserve_pct', '(10% of memory)')}</span>
+                <span class="vmm-semi-muted" data-i18n="vm.host_reserve">Host memory reserve</span>
                 <span class="vmm-bold-accent" id="vm-headroom-text">--</span>
               </div>
               <div class="vmm-box-3" id="vm-memory-segments" style="display: flex;">
                 <div id="vm-seg-running" style="width: 0%; background: #33cdb8; transition: width 0.3s;" title="${t('ui.running_vms', 'Running VMs')}" data-i18n-title="ui.running_vms"></div>
-                <div id="vm-seg-reserve" style="width: 10%; background: #f59e0b; transition: width 0.3s;" title="${t('ui.host_reserve_protected', 'Host Reserve (Protected)')}" data-i18n-title="ui.host_reserve_protected"></div>
-                <div id="vm-seg-headroom" style="width: 0%; background: #10b981; transition: width 0.3s;" title="${t('ui.available_safe_headroom', 'Available Safe Headroom')}" data-i18n-title="ui.available_safe_headroom"></div>
+                <div id="vm-seg-reserve" style="width: 10%; background: #f59e0b; transition: width 0.3s;" title="${t('ui.host_reserve_protected', 'Host reserve (protected)')}" data-i18n-title="ui.host_reserve_protected"></div>
+                <div id="vm-seg-headroom" style="width: 0%; background: #10b981; transition: width 0.3s;" title="${t('ui.available_safe_headroom', 'Available safe headroom')}" data-i18n-title="ui.available_safe_headroom"></div>
               </div>
               <div class="vmm-row-xs-muted">
                 <span>${t('vmm.total_host', 'Total memory:')} <strong class="vmm-strong" id="vm-total-ram">--</strong></span>
@@ -316,7 +316,7 @@ function renderTelemetry(tel) {
     kvmBadge.onclick = null;
     kvmBadge.dataset.tone = 'warn';
   } else if (kvmBadge && tel.kvm) {
-    kvmBadge.innerHTML = `<span aria-hidden="true">⚡</span> <span>${escapeHtml(kvmWords(tel.kvm))}</span> <span class="vmm-xs" title="${t('ui.view_kvm_diagnostics_fix', 'View KVM Diagnostics & Fix')}" data-i18n-title="ui.view_kvm_diagnostics_fix">ℹ️</span>`;
+    kvmBadge.innerHTML = `<span aria-hidden="true">⚡</span> <span>${escapeHtml(kvmWords(tel.kvm))}</span> <span class="vmm-xs" title="${t('ui.view_kvm_diagnostics_fix', 'View KVM diagnostics & fix')}" data-i18n-title="ui.view_kvm_diagnostics_fix">ℹ️</span>`;
     kvmBadge.style.cursor = 'pointer';
     kvmBadge.onclick = () => openKvmDiagnosticsModal(tel.kvm);
     if (tel.kvm.state === 'active') {
@@ -582,7 +582,7 @@ function buildVmCardHtml(vm, vms) {
               ${
                 vm.ip_address
                   ? `<span class="vmm-row-accent"><span>${escapeHtml(t('vmm.address', 'Address {ip}', { ip: vm.ip_address }))}</span>
-                <button class="btn-copy-ssh-cmd vmm-row-muted-box" data-cmd="${escapeHtml(vm.ip_address)}" title="${escapeHtml(t('vm.copy_ip', 'Copy IP Address'))}" data-i18n-title="vm.copy_ip">
+                <button class="btn-copy-ssh-cmd vmm-row-muted-box" data-cmd="${escapeHtml(vm.ip_address)}" title="${escapeHtml(t('vm.copy_ip', 'Copy IP address'))}" data-i18n-title="vm.copy_ip">
                   <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
                 </button></span>`
                   : `<span class="vmm-xs-muted">${escapeHtml(t('vm.why_no_ip', 'Waiting for the VM to get a network address'))}</span>`
@@ -605,7 +605,7 @@ function buildVmCardHtml(vm, vms) {
                 <button class="btn-join-gui kb-note--warn" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; color: var(--kb-text-warn);">
                   ${t('vmm.open_console', 'Open console')} ${ico('🖥️')}
                 </button>
-                <button class="btn-join-separate kb-note--warn" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui" title="${t('vm.open_separate', 'Open in Separate Window')}" data-i18n-title="vm.open_separate" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer; color: var(--kb-text-warn);">
+                <button class="btn-join-separate kb-note--warn" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui" title="${t('vm.open_separate', 'Open in separate window')}" data-i18n-title="vm.open_separate" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer; color: var(--kb-text-warn);">
                   ↗
                 </button>
               </div>
@@ -632,27 +632,27 @@ function buildVmCardHtml(vm, vms) {
                   <span class="vmm-xs-accent" translate="no">noVNC</span>
                 </div>
                 <div class="join-popover-item btn-join-separate" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui">
-                  <span>↗ ${t('vm.open_separate', 'Open in Separate Window')}</span>
+                  <span>↗ ${t('vm.open_separate', 'Open in separate window')}</span>
                   <span class="vmm-xs-accent">${t('vmm.pop_out', 'Pop out')}</span>
                 </div>
                 <div class="join-popover-item btn-join-console" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}">
-                  <span>📟 ${t('vm.open_serial', 'Open Serial Terminal (TTY)')}</span>
+                  <span>📟 ${t('vm.open_serial', 'Open serial terminal (TTY)')}</span>
                   <span class="vmm-xs-ok" translate="no">TTY / CLI</span>
                 </div>
                 <div class="join-popover-item btn-join-web" data-ip="${escapeHtml(vm.ip_address)}">
-                  <span>🌐 ${t('vm.open_web', 'Open Web UI (HTTP)')}</span>
+                  <span>🌐 ${t('vm.open_web', 'Open web UI (HTTP)')}</span>
                   <span style="font-size: var(--kb-fs-xs);">http://${escapeHtml(vm.ip_address)}</span>
                 </div>
                 <div class="join-popover-item btn-join-rdp" data-ip="${escapeHtml(vm.ip_address)}">
-                  <span>🪟 ${t('vm.rdp', 'Remote Desktop (RDP)')}</span>
+                  <span>🪟 ${t('vm.rdp', 'Remote desktop (RDP)')}</span>
                   <span class="vmm-xs-accent">${escapeHtml(vm.ip_address)}:3389</span>
                 </div>
                 <div class="join-popover-item btn-join-ssh" data-ip="${escapeHtml(vm.ip_address)}">
-                  <span>💻 ${t('vm.copy_ssh', 'Copy SSH Command')}</span>
+                  <span>💻 ${t('vm.copy_ssh', 'Copy SSH command')}</span>
                   <span class="vmm-xs-accent-mono">${escapeHtml(sshCmd)}</span>
                 </div>
                 <div class="join-popover-item btn-join-ip" data-ip="${escapeHtml(vm.ip_address)}">
-                  <span>📋 ${t('vm.copy_ip', 'Copy IP Address')}</span>
+                  <span>📋 ${t('vm.copy_ip', 'Copy IP address')}</span>
                   <span class="vmm-xs-accent-mono">${escapeHtml(vm.ip_address)}</span>
                 </div>
                 <div class="join-popover-item btn-join-details vmm-accent-box" data-id="${vm.id}">
@@ -673,7 +673,7 @@ function buildVmCardHtml(vm, vms) {
                 <button class="btn-join-gui" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 8px; cursor: pointer; color: var(--kb-text-accent);">
                   ${t('vmm.open_console', 'Open console')} ${ico('🖥️')}
                 </button>
-                <button class="btn-join-separate" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui" title="${t('vm.open_separate', 'Open in Separate Window')}" data-i18n-title="vm.open_separate" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer; color: var(--kb-text-accent);">
+                <button class="btn-join-separate" data-id="${vm.id}" data-name="${escapeHtml(vm.name)}" data-mode="gui" title="${t('vm.open_separate', 'Open in separate window')}" data-i18n-title="vm.open_separate" style="font-size: var(--kb-fs-xs); font-weight: 700; padding: 2px 6px; cursor: pointer; color: var(--kb-text-accent);">
                   ↗
                 </button>
               </div>
@@ -692,7 +692,7 @@ function buildVmCardHtml(vm, vms) {
               <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               <span>${t('vm.start', 'Start')}</span>
             </button>
-            <button class="btn-vm-action btn-vm-edit" data-id="${vm.id}" title="${t('ui.edit_vm_configuration', 'Edit VM Configuration')}" data-i18n-title="ui.edit_vm_configuration">
+            <button class="btn-vm-action btn-vm-edit" data-id="${vm.id}" title="${t('ui.edit_vm_configuration', 'Edit VM configuration')}" data-i18n-title="ui.edit_vm_configuration">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               <span>${t('vmm.edit', 'Edit')}</span>
             </button>
@@ -718,7 +718,7 @@ function buildVmCardHtml(vm, vms) {
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
               <span>${t('vmm.restart', 'Restart')}</span>
             </button>
-            <button class="btn-vm-action btn-vm-acpi vmm-grow-2" data-id="${vm.id}" data-act="stop" title="${t('ui.acpi_shutdown_graceful_power_off', 'ACPI Shutdown (Graceful Power Off)')}" data-i18n-title="ui.acpi_shutdown_graceful_power_off">
+            <button class="btn-vm-action btn-vm-acpi vmm-grow-2" data-id="${vm.id}" data-act="stop" title="${t('ui.acpi_shutdown_graceful_power_off', 'ACPI shutdown (graceful power off)')}" data-i18n-title="ui.acpi_shutdown_graceful_power_off">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
               <span>${t('vmm.shutdown', 'Shut down')}</span>
             </button>
@@ -734,7 +734,7 @@ function buildVmCardHtml(vm, vms) {
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
               <span>${t('vm.console', 'Console')}</span>
             </button>
-            <button class="btn-vm-action btn-vm-edit" data-id="${vm.id}" title="${t('ui.edit_vm_configuration', 'Edit VM Configuration')}" data-i18n-title="ui.edit_vm_configuration">
+            <button class="btn-vm-action btn-vm-edit" data-id="${vm.id}" title="${t('ui.edit_vm_configuration', 'Edit VM configuration')}" data-i18n-title="ui.edit_vm_configuration">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               <span>${t('vmm.edit', 'Edit')}</span>
             </button>
@@ -752,7 +752,7 @@ function buildVmCardHtml(vm, vms) {
               <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               <span>${t('vm.resume', 'Resume')}</span>
             </button>
-            <button class="btn-vm-action btn-vm-acpi vmm-grow-2" data-id="${vm.id}" data-act="stop" title="${t('ui.acpi_shutdown', 'ACPI Shutdown')}" data-i18n-title="ui.acpi_shutdown">
+            <button class="btn-vm-action btn-vm-acpi vmm-grow-2" data-id="${vm.id}" data-act="stop" title="${t('ui.acpi_shutdown', 'ACPI shutdown')}" data-i18n-title="ui.acpi_shutdown">
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
               <span>${t('vmm.shutdown', 'Shut down')}</span>
             </button>
@@ -760,7 +760,7 @@ function buildVmCardHtml(vm, vms) {
               <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
               <span>${t('vmm.force_stop', 'Turn off now')}</span>
             </button>
-            <button class="btn-vm-action btn-vm-edit" data-id="${vm.id}" title="${t('ui.edit_vm_configuration', 'Edit VM Configuration')}" data-i18n-title="ui.edit_vm_configuration">
+            <button class="btn-vm-action btn-vm-edit" data-id="${vm.id}" title="${t('ui.edit_vm_configuration', 'Edit VM configuration')}" data-i18n-title="ui.edit_vm_configuration">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
               <span>${t('vmm.edit', 'Edit')}</span>
             </button>
@@ -771,7 +771,7 @@ function buildVmCardHtml(vm, vms) {
           `
               : ''
           }
-          <button type="button" class="btn-vm-more-sheet" data-id="${vm.id}" title="${t('ui.more_actions', 'More Actions')}" data-i18n-title="ui.more_actions" style="display: none;">···</button>
+          <button type="button" class="btn-vm-more-sheet" data-id="${vm.id}" title="${t('ui.more_actions', 'More actions')}" data-i18n-title="ui.more_actions" style="display: none;">···</button>
         </div>
       </div>
     `;

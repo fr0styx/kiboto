@@ -440,7 +440,7 @@ export function updateManagementTelemetry(stats) {
         npuBadge.dataset.state = 'off';
       }
     }
-    if (npuNameEl) npuNameEl.textContent = stats.npu.model || t('mgx.no_npu', 'No NPU Detected');
+    if (npuNameEl) npuNameEl.textContent = stats.npu.model || t('mgx.no_npu', 'No NPU detected');
     if (npuDriverEl)
       npuDriverEl.textContent = t('mgx.driver', 'Driver: {name}', { name: stats.npu.driver || t('mgx.none', 'none') });
     if (npuNodeEl) {
@@ -449,16 +449,16 @@ export function updateManagementTelemetry(stats) {
     }
     if (npuClockEl) {
       const maxF = stats.npu.max_freq_mhz || 0;
-      npuClockEl.textContent = maxF > 0 ? `${maxF} MHz` : t('mgx.dynamic_clock', 'Dynamic Clock');
+      npuClockEl.textContent = maxF > 0 ? `${maxF} MHz` : t('mgx.dynamic_clock', 'Dynamic clock');
     }
-    if (npuAccelEl) npuAccelEl.textContent = stats.npu.acceleration || t('mgx.ai_ready', 'AI Acceleration Ready');
+    if (npuAccelEl) npuAccelEl.textContent = stats.npu.acceleration || t('mgx.ai_ready', 'AI acceleration ready');
     if (npuFrameworksEl && Array.isArray(stats.npu.frameworks)) {
       if (stats.npu.frameworks.length > 0) {
         npuFrameworksEl.innerHTML = stats.npu.frameworks
           .map((f) => `<span class="gpu-codec-tag" translate="no">${escapeHtml(f)}</span>`)
           .join('');
       } else {
-        npuFrameworksEl.innerHTML = `<span class="gpu-codec-tag mgx-muted-box">${t('mgx.cpu_fallback', 'CPU Fallback')}</span>`;
+        npuFrameworksEl.innerHTML = `<span class="gpu-codec-tag mgx-muted-box">${t('mgx.cpu_fallback', 'CPU fallback')}</span>`;
       }
     }
   }
@@ -1974,7 +1974,7 @@ export function initManagement() {
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = t('ui.save_pipeline', 'Save Pipeline');
+            submitBtn.textContent = t('ui.save_pipeline', 'Save pipeline');
           }
         }
       });

@@ -20,9 +20,9 @@ describe('the catalog opens in the Apps window (SET-25, Apps finding 14)', () =>
     document.body.innerHTML = '';
     initSpotlight();
     openSpotlight();
-    filterSpotlightResults('App Catalog');
+    filterSpotlightResults('App catalog');
     const item = [...document.querySelectorAll('.spotlight-result-item')].find((e) =>
-      e.textContent?.includes('App Catalog')
+      e.textContent?.includes('App catalog')
     );
     expect(item).toBeTruthy();
     /** @type {HTMLElement} */ (item).click();

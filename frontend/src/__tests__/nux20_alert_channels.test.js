@@ -45,7 +45,7 @@ describe('alert channel words (NUX-20)', () => {
         'Paste the Webhook URL created in your Discord channel settings -> Integrations.',
       ],
       telegram: ['Telegram bot token', 'Telegram chat ID', 'Obtained from @userinfobot'],
-      email: ['SMTP server', 'SMTP user', 'SMTP password', 'From address', 'Send to', 'Use TLS / STARTTLS Encryption'],
+      email: ['SMTP server', 'SMTP user', 'SMTP password', 'From address', 'Send to', 'Use TLS / STARTTLS encryption'],
       ntfy: ['ntfy server URL', 'Topic', 'Access token (optional)'],
       webhook: ['Webhook URL', 'Receives POST requests with JSON payload'],
       apprise_raw: ['Apprise target URLs (one per line)', 'Apprise supports 100+ notification targets.'],

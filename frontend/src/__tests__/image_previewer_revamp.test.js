@@ -207,7 +207,7 @@ describe('Revamped Image Previewer & Multi-Image Gallery Suite', () => {
 
     maxBtn.click();
     expect(dialog.classList.contains('maximized')).toBe(true);
-    expect(maxBtn.title).toMatch(/Exit Fullscreen/);
+    expect(maxBtn.title).toMatch(/Exit fullscreen/);
     expect(maxBtn.querySelector('svg')).not.toBeNull();
 
     maxBtn.click();

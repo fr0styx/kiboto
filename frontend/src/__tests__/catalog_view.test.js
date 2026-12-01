@@ -63,9 +63,9 @@ describe('catalog view', () => {
       b.classList.contains('active'),
     ]);
     expect(chips).toEqual([
-      ['all', 'All Apps4', false],
+      ['all', 'All apps4', false],
       ['photos', 'Photos1', false],
-      ['network', 'Network & Security2', true],
+      ['network', 'Network & security2', true],
       ['utilities', 'Utilities1', false],
     ]);
     expect(div.querySelector('#catalog-all-count').textContent).toBe('4');

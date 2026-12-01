@@ -11,6 +11,8 @@
  "alert.app_restarting.title": "{name} redémarre sans cesse",
  "alert.app_unhealthy.msg": "L'app {name} échoue à son contrôle d'état. Son journal est sur la page Apps.",
  "alert.app_unhealthy.title": "{name} échoue à son contrôle d'état",
+ "alert.app_updates.msg": "De nouvelles versions sont prêtes pour : {names}. Mettez-les à jour dans Apps, ou laissez une app se mettre à jour d'elle-même.",
+ "alert.app_updates.title": "Nouvelles versions de vos apps",
  "alert.backup_failed.msg": "La sauvegarde « {name} » a échoué : {error}",
  "alert.backup_failed.title": "Échec de la sauvegarde : {name}",
  "alert.backup_ok.msg": "La sauvegarde « {name} » s’est terminée sans erreur.",

@@ -216,7 +216,7 @@ export function initSettings() {
       targetId = activeBtn ? activeBtn.dataset.tab : 'tab-layout';
     }
     if (targetId === 'tab-layout') {
-      if (dynamicTitle) dynamicTitle.textContent = t('settings.tab_layout_title', 'Dashboard Layout');
+      if (dynamicTitle) dynamicTitle.textContent = t('settings.tab_layout_title', 'Dashboard layout');
       if (dynamicDesc)
         dynamicDesc.textContent = t(
           'settings.tab_layout_desc',
@@ -827,7 +827,7 @@ export function initSettings() {
           'sec.disable_admin_confirm',
           "Turn off the default 'admin' account? Another administrator account then manages this server. If you are signed in as 'admin', you are signed out."
         );
-        showConfirmToast(t('common.confirm', 'Confirm Action'), confirmMsg, async () => {
+        showConfirmToast(t('common.confirm', 'Confirm action'), confirmMsg, async () => {
           try {
             const res = await api.post('/api/users/admin/disable', {});
             showToast(t('sec.disable_admin_success', 'Default admin account has been disabled.'), 'success');
@@ -2008,7 +2008,7 @@ export function initSystemTab() {
       if (!passphrase) return;
       try {
         btnDownload.disabled = true;
-        btnDownload.innerHTML = `<span class="spinner-inline"></span> ${t('settings.generating_backup', 'Generating Backup…')}`;
+        btnDownload.innerHTML = `<span class="spinner-inline"></span> ${t('settings.generating_backup', 'Generating backup…')}`;
 
         // 1. Gather all client settings from localStorage and sync to server
         const prefs = gatherClientPreferences();
@@ -2082,7 +2082,7 @@ export function initSystemTab() {
         }
       }
       showConfirmToast(
-        t('settings.restore_confirm_title', 'Restore Configuration'),
+        t('settings.restore_confirm_title', 'Restore configuration'),
         t(
           'settings.restore_confirm_desc',
           'Are you sure you want to restore this configuration? This will restore all hardware settings, fan curves, layouts, widgets, and themes, and reload the interface.'

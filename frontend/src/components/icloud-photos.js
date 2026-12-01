@@ -24,7 +24,7 @@ function shell(body) {
   modal.innerHTML = `
     <div class="smart-modal-window phi-window" role="dialog" aria-labelledby="ic-title" data-dock-icon="#i-image">
       <div class="smart-modal-header">
-        <span class="smart-modal-title" id="ic-title"><span aria-hidden="true">☁️</span> ${escapeHtml(t('ic.title', 'Download from iCloud Photos'))}</span>
+        <span class="smart-modal-title" id="ic-title"><span aria-hidden="true">☁️</span> ${escapeHtml(t('ic.title', 'Download from iCloud photos'))}</span>
         <div class="os-window-controls">
           <button type="button" id="ic-close" class="win-btn close-btn" title="${escapeHtml(t('diagnostics.close_btn', 'Close'))}" data-i18n-title="diagnostics.close_btn" aria-label="${escapeHtml(t('diagnostics.close_btn', 'Close'))}" data-i18n-aria-label="diagnostics.close_btn"></button>
         </div>

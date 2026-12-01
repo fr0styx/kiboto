@@ -733,6 +733,27 @@ async def post_docker_app_update(stack_name: str, principal: AuthenticatedPrinci
         raise ApiError(400, str(e), "app_refused", text=getattr(e, "text", None)) from e
 
 
+@router.get("/docker/apps/way-back", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
+async def get_docker_apps_way_back() -> dict[str, Any]:
+    """The apps whose last update can be undone, and until when (E3)."""
+    from backend.services.app_way_back import way_back
+
+    return {"apps": await asyncio.to_thread(way_back)}
+
+
+@router.post("/docker/apps/{app_name}/go-back", dependencies=[Depends(require_scope("containers:manage"))])
+async def post_docker_app_go_back(app_name: str) -> dict[str, Any]:
+    """Puts an app back on the version it ran before its last update; it is then set to tell about
+    new versions instead of installing them (E3)."""
+    _app_name_ok(app_name)
+    from backend.services.app_way_back import go_back
+
+    try:
+        return await asyncio.to_thread(go_back, app_name)
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+
 @router.delete(
     "/docker/stacks/{stack_name}",
     dependencies=[

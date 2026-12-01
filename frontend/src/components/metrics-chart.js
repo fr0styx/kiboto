@@ -251,7 +251,7 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
         beginAtZero: true,
         title: {
           display: true,
-          text: t('mch.util_temp', 'Utilization (%) / Temp (°C)'),
+          text: t('mch.util_temp', 'Utilization (%) / temp (°C)'),
           font: { size: 11 },
           color: colors.muted,
         },
@@ -260,7 +260,7 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
 
     if (_metricsGroup === 'system') {
       datasets.push({
-        label: t('mch.cpu_temp', 'CPU Temp (°C)'),
+        label: t('mch.cpu_temp', 'CPU temp (°C)'),
         data: data.map((d) => d.cpu_temp),
         borderColor: '#f87171',
         backgroundColor: 'rgba(248, 113, 113, 0.12)',
@@ -271,7 +271,7 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
         pointHoverRadius: 4,
       });
       datasets.push({
-        label: t('mch.cpu_util', 'CPU Util (%)'),
+        label: t('mch.cpu_util', 'CPU util (%)'),
         data: data.map((d) => d.cpu_util),
         borderColor: '#4fd8c4',
         backgroundColor: 'rgba(79, 216, 196, 0.08)',
@@ -398,7 +398,7 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
     } else {
       // 'all' view: CPU, RAM, Disk Temps (clean single 0-100 scale, no conflicting fan RPM axis)
       datasets.push({
-        label: t('mch.cpu_temp', 'CPU Temp (°C)'),
+        label: t('mch.cpu_temp', 'CPU temp (°C)'),
         data: data.map((d) => d.cpu_temp),
         borderColor: '#f87171',
         backgroundColor: 'rgba(248, 113, 113, 0.1)',
@@ -409,7 +409,7 @@ export async function fetchAndRenderMetrics(skipFetch = false) {
         pointHoverRadius: 4,
       });
       datasets.push({
-        label: t('mch.cpu_util', 'CPU Util (%)'),
+        label: t('mch.cpu_util', 'CPU util (%)'),
         data: data.map((d) => d.cpu_util),
         borderColor: '#4fd8c4',
         borderWidth: 1.5,

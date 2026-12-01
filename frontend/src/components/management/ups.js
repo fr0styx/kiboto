@@ -18,7 +18,7 @@ import { isAdministrator } from '../../admin-only.js';
 /** The UPS's state in words (sweep, 18 Nov: "ONLINE" stayed English in every language). */
 export function upsStateWord(ups, permissionError = false) {
   const u = ups || {};
-  if (permissionError) return t('upx.perm', 'Permission Required');
+  if (permissionError) return t('upx.perm', 'Permission required');
   if (!u.available) return t('upx.offline', 'Offline');
   return u.on_battery ? t('upx.state_battery', 'On battery') : t('upx.state_mains', 'On mains power');
 }
@@ -31,7 +31,7 @@ export function renderUpsTelemetry(ups) {
   const state = upsState(ups);
   const icon = { cut: '⚡ ', look: '⚠ ', unreadable: '! ' }[state] || '';
   const upsVal = isPermErr
-    ? t('upx.perm_short', 'Perm Req')
+    ? t('upx.perm_short', 'Perm req')
     : ups.battery_charge_pct != null
       ? `${icon}${ups.battery_charge_pct}%`
       : ups.available
@@ -141,7 +141,7 @@ export function renderUpsTelemetry(ups) {
   if (twinGridStatus) {
     // only what the UPS reported: "120V / 60Hz Nominal" was shown with no reading at all (SET-15, B5)
     twinGridStatus.textContent = ups.on_battery
-      ? t('upx.mains_off', 'AC Mains Disconnected')
+      ? t('upx.mains_off', 'AC mains disconnected')
       : ups.line_freq_hz
         ? t('upx.hz', '{hz} Hz Nominal', { hz: ups.line_freq_hz })
         : ups.available && ups.line_volts != null
@@ -431,7 +431,7 @@ export function updateUpsConnCardState(mode, upsData) {
       const toggleText = toggleBtn.querySelector('#ups-toggle-params-text');
       if (toggleText) {
         toggleText.textContent = connCard.dataset.manuallyExpanded
-          ? t('mgmt.ups_hide_params', 'Hide Connection Parameters')
+          ? t('mgmt.ups_hide_params', 'Hide connection parameters')
           : t('mgmt.ups_show_params', 'Show the connection settings');
       }
     }
@@ -652,7 +652,7 @@ export async function loadUpsConfigToDrawer() {
       if (policyBody && isPolicyCollapsed) {
         policyBody.style.display = 'none';
         if (policySummary) policySummary.style.display = 'flex';
-        if (toggleText) toggleText.textContent = t('mgmt.ups_expand_policy', 'Configure Policy');
+        if (toggleText) toggleText.textContent = t('mgmt.ups_expand_policy', 'Configure policy');
       }
     } catch (_) {}
     updateUpsPolicySliders(policy);
@@ -778,7 +778,7 @@ export function initUpsDrawerControls() {
     if (isCollapsed) {
       policyBody.style.display = 'flex';
       if (policySummary) policySummary.style.display = 'none';
-      if (toggleText) toggleText.textContent = t('mgmt.ups_collapse_policy', 'Collapse Policy');
+      if (toggleText) toggleText.textContent = t('mgmt.ups_collapse_policy', 'Collapse policy');
       try {
         localStorage.setItem('kiboto_ups_policy_collapsed', '0');
       } catch (_) {}
@@ -786,7 +786,7 @@ export function initUpsDrawerControls() {
       policyBody.style.display = 'none';
       if (policySummary) policySummary.style.display = 'flex';
       updateUpsPolicySummary();
-      if (toggleText) toggleText.textContent = t('mgmt.ups_expand_policy', 'Configure Policy');
+      if (toggleText) toggleText.textContent = t('mgmt.ups_expand_policy', 'Configure policy');
       try {
         localStorage.setItem('kiboto_ups_policy_collapsed', '1');
       } catch (_) {}
@@ -973,7 +973,7 @@ export function initUpsDrawerControls() {
         );
         btnTest.textContent = t('ui.connected', '✓ Connected');
         setTimeout(() => {
-          setIconLabel(btnTest, '🔌', t('mgmt.ups_btn_test_conn', 'Test Connection'));
+          setIconLabel(btnTest, '🔌', t('mgmt.ups_btn_test_conn', 'Test connection'));
         }, 3000);
       } else {
         showToast(
@@ -982,14 +982,14 @@ export function initUpsDrawerControls() {
         );
         btnTest.textContent = t('ui.failed', '✗ Failed');
         setTimeout(() => {
-          setIconLabel(btnTest, '🔌', t('mgmt.ups_btn_test_conn', 'Test Connection'));
+          setIconLabel(btnTest, '🔌', t('mgmt.ups_btn_test_conn', 'Test connection'));
         }, 3000);
       }
     } catch (err) {
       showToast(t('toast.connection_test_error', 'Connection test error: {error}', { error: err.message }), 'error');
       btnTest.textContent = t('ui.error_2', '✗ Error');
       setTimeout(() => {
-        setIconLabel(btnTest, '🔌', t('mgmt.ups_btn_test_conn', 'Test Connection'));
+        setIconLabel(btnTest, '🔌', t('mgmt.ups_btn_test_conn', 'Test connection'));
       }, 3000);
     } finally {
       btnTest.disabled = false;
@@ -1023,7 +1023,7 @@ export function initUpsDrawerControls() {
         }
       },
       null,
-      { okText: `🔋 ${t('upx.self_test', 'Run Self-Test')}`, cancelText: t('common.cancel', 'Cancel') }
+      { okText: `🔋 ${t('upx.self_test', 'Run self-test')}`, cancelText: t('common.cancel', 'Cancel') }
     );
   });
 

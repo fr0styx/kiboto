@@ -195,7 +195,7 @@ export function openVmEditModal(vmId, vmObj = null) {
           </div>
           <button type="button" id="vm-edit-open-snapshots" class="btn-vm-action btn-vm-snapshots vme-xs-bold" style="display: inline-flex;">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-            <span>${t('vm.manage_snapshots', 'Manage Snapshots')}</span>
+            <span>${t('vm.manage_snapshots', 'Manage snapshots')}</span>
           </button>
         </div>
 
@@ -268,21 +268,21 @@ export function openVmEditModal(vmId, vmObj = null) {
         <!-- Firmware & Boot Architecture -->
         <div class="vme-box">
           <div class="vme-x-2">
-            <div class="vme-xs-bold-strong" data-i18n="vm.firmware_title">${t('vm.firmware_title', 'Firmware & Boot Architecture')}</div>
+            <div class="vme-xs-bold-strong" data-i18n="vm.firmware_title">Firmware &amp; boot architecture</div>
             <div class="vme-xs-muted-3" data-i18n="vm.firmware_desc">${t('vm.firmware_desc', 'Select hypervisor firmware initialization and virtual hardware security.')}</div>
           </div>
           <div class="vm-firmware-group">
             <label class="firmware-label">
               <div class="vme-row-bold">
                 <input type="radio" name="vm-edit-firmware" value="seabios" ${targetFirmware === 'seabios' ? 'checked' : ''} />
-                <span data-i18n="vm.firmware_seabios">${t('vm.firmware_seabios', 'SeaBIOS (Legacy BIOS)')}</span>
+                <span data-i18n="vm.firmware_seabios">SeaBIOS (legacy BIOS)</span>
               </div>
               <div class="firmware-label-sub">${t('vmd.bios_sub', 'MBR partitions, older Linux and Windows 7/10')}</div>
             </label>
             <label class="firmware-label">
               <div class="vme-row-bold">
                 <input type="radio" name="vm-edit-firmware" value="uefi" ${targetFirmware === 'uefi' ? 'checked' : ''} />
-                <span data-i18n="vm.firmware_uefi">${t('vm.firmware_uefi', 'OVMF / UEFI (Modern / Win 11)')}</span>
+                <span data-i18n="vm.firmware_uefi">OVMF / UEFI (modern / win 11)</span>
               </div>
               <div class="firmware-label-sub">${t('vmd.uefi_sub', '64-bit UEFI, saved settings, Secure Boot')}</div>
             </label>
@@ -302,7 +302,7 @@ export function openVmEditModal(vmId, vmObj = null) {
         <div class="vme-box">
           <div class="vme-row-4">
             <div>
-              <div class="vme-xs-bold-strong" data-i18n="vm.video_title">${t('vm.video_title', 'Display & Video Adapter')}</div>
+              <div class="vme-xs-bold-strong" data-i18n="vm.video_title">Display &amp; video adapter</div>
               <div class="vme-xs-muted-3">${t('vmd.video_desc', 'Choose the virtual graphics card, or a text console only')}</div>
             </div>
           </div>
@@ -318,7 +318,7 @@ export function openVmEditModal(vmId, vmObj = null) {
         <div class="vm-config-card vme-box-2">
           <div class="vme-row-6">
             <div>
-              <div class="vme-xs-bold-strong" data-i18n="vm.usb_title">${t('vm.usb_title', 'Host USB Device Passthrough')}</div>
+              <div class="vme-xs-bold-strong" data-i18n="vm.usb_title">Host USB device passthrough</div>
               <div class="vme-xs-muted-3" data-i18n="vm.usb_desc">${t('vm.usb_desc', 'Attach physical host USB peripherals directly into the guest VM.')}</div>
             </div>
             <button type="button" id="btn-edit-toggle-custom-usb" class="btn-pill-toggle vme-x-3" data-i18n="vm.usb_custom_btn">
@@ -332,7 +332,7 @@ export function openVmEditModal(vmId, vmObj = null) {
               <option value="">${t('vmd.usb_scanning', 'Looking for USB devices…')}</option>
             </select>
             <button type="button" id="btn-edit-add-usb-device" class="btn-attach-usb">
-              ${t('vm.usb_add_btn', '+ Attach Device')}
+              ${t('vm.usb_add_btn', '+ Attach device')}
             </button>
           </div>
 
@@ -354,7 +354,7 @@ export function openVmEditModal(vmId, vmObj = null) {
              decision 7); shown only for a machine that already has a device, so it can be removed -->
         <div class="vm-config-card vm-pci-card vme-box-2"${currentPciDevices.length ? '' : ' hidden'}>
           <div class="vme-x-2">
-            <div class="vme-xs-bold-strong" data-i18n="vm.pci_title">${t('vm.pci_title', 'PCI / GPU Passthrough (VFIO)')}</div>
+            <div class="vme-xs-bold-strong" data-i18n="vm.pci_title">PCI / GPU passthrough (VFIO)</div>
             <div class="vme-xs-muted-3" data-i18n="vm.pci_desc">${t('vm.pci_desc', 'Give the VM exclusive use of a host PCI device such as a GPU. The device must be bound to the vfio-pci driver on the host.')}</div>
           </div>
           <div class="vme-x-5" id="vm-edit-pci-list" style="display: flex;"></div>
@@ -401,7 +401,7 @@ export function openVmEditModal(vmId, vmObj = null) {
           ${t('common.cancel', 'Cancel')}
         </button>
         <button id="vm-edit-submit" class="btn-console-act is-primary" style="padding: 6px 18px; font-weight: 700;">
-          ${t('ui.save_configuration', 'Save Configuration')}
+          ${t('ui.save_configuration', 'Save configuration')}
         </button>
       </div>
     </div>
@@ -652,7 +652,7 @@ export function openVmEditModal(vmId, vmObj = null) {
       row.className = 'secondary-disk-row';
       row.style.cssText = 'display: flex; gap: 6px; align-items: center;';
       row.innerHTML = `
-      <input type="text" class="disk-name vme-xs-strong-box-grow" placeholder="${t('ui.disk_name', 'Disk Name')}" value="${escapeHtml(disk.name || `data-disk-${idx}`)}" />
+      <input type="text" class="disk-name vme-xs-strong-box-grow" placeholder="${t('ui.disk_name', 'Disk name')}" value="${escapeHtml(disk.name || `data-disk-${idx}`)}" />
       <input type="number" class="disk-size vme-xs-strong-box-4" min="5" max="4000" placeholder="${t('ui.size_gb', 'Size (GB)')}" value="${disk.size_gb || 50}" />
       <select class="disk-bus" style="width: 80px; padding: 6px 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-strong);">
         <option value="virtio" ${disk.bus === 'virtio' ? 'selected' : ''}>virtio</option>
@@ -1019,7 +1019,7 @@ export function openVmEditModal(vmId, vmObj = null) {
         } finally {
           if (submitBtn) {
             submitBtn.disabled = false;
-            submitBtn.textContent = t('ui.save_configuration', 'Save Configuration');
+            submitBtn.textContent = t('ui.save_configuration', 'Save configuration');
           }
         }
       };

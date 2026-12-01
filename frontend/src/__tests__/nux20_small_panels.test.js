@@ -14,14 +14,14 @@ describe('small panels (NUX-20)', () => {
   it('titles every system shortcut', () => {
     const titles = SYSTEM_SHORTCUTS.map((s) => s.title);
     for (const w of [
-      'Apps & Containers',
-      'Storage & Chassis',
-      'Network & Virtual Switch',
-      'Activity & Telemetry',
-      'Hardware & Acoustic Profiles',
+      'Apps & containers',
+      'Storage & chassis',
+      'Network & virtual switch',
+      'Activity & telemetry',
+      'Hardware & acoustic profiles',
       'Power',
-      'System & Security',
-      'Notifications & Alerts',
+      'System & security',
+      'Notifications & alerts',
     ]) {
       expect(titles).toContain(w);
     }

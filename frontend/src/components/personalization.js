@@ -48,15 +48,15 @@ export function initPersonalization() {
             </button>
             <button class="personalization-nav-item" data-tab="theme">
               <span class="p-nav-icon">🎨</span>
-              <span class="p-nav-text" data-i18n="mgmt.subtab_theme">${t('mgmt.subtab_theme', 'Color Theme')}</span>
+              <span class="p-nav-text" data-i18n="mgmt.subtab_theme">Desktop theme</span>
             </button>
             <button class="personalization-nav-item" data-tab="glass">
               <span class="p-nav-icon">✨</span>
-              <span class="p-nav-text" data-i18n="mgmt.subtab_glass">${t('mgmt.subtab_glass', 'Glass & Layout')}</span>
+              <span class="p-nav-text" data-i18n="mgmt.subtab_glass">Glass &amp; effects</span>
             </button>
             <button class="personalization-nav-item" data-tab="dock">
               <span class="p-nav-icon">⚓</span>
-              <span class="p-nav-text" data-i18n="mgmt.subtab_dock">${t('mgmt.subtab_dock', 'Dock & Taskbar')}</span>
+              <span class="p-nav-text" data-i18n="mgmt.subtab_dock">Dock &amp; desktop</span>
             </button>
             <button class="personalization-nav-item" data-tab="screensaver">
               <span class="p-nav-icon">🌙</span>
@@ -68,7 +68,7 @@ export function initPersonalization() {
             </button>
             <button class="personalization-nav-item" data-tab="console">
               <span class="p-nav-icon">📟</span>
-              <span class="p-nav-text" data-i18n="settings.tab_layout_title">${t('settings.tab_layout_title', 'Console Layout & Theme')}</span>
+              <span class="p-nav-text" data-i18n="settings.tab_layout_title">Dashboard layout</span>
             </button>
           </div>
 

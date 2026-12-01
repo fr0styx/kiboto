@@ -63,7 +63,7 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
       <!-- Unified Desktop Context Menu -->
       <div id="desktop-context-menu" class="desktop-context-menu" style="display:none; position:fixed;">
         <div class="context-menu-item" data-action="add-shortcut">Add Desktop Shortcut…</div>
-        <div class="context-menu-item" data-action="add-widget">Add Widget…</div>
+        <div class="context-menu-item" data-action="add-widget">Add widget…</div>
         <div class="context-menu-item" data-action="align-grid">Align to Grid</div>
         <div class="context-menu-item" data-action="sort-name">Sort by Name</div>
         <div class="context-menu-item" data-action="wallpaper">Change Wallpaper & Style…</div>
@@ -74,7 +74,7 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
         <div class="context-menu-item danger" data-action="remove-widget" id="ctx-remove-widget-item">
           <span id="ctx-remove-widget-label">Remove Widget</span>
         </div>
-        <div class="context-menu-item" data-action="add-widget">Add Widget…</div>
+        <div class="context-menu-item" data-action="add-widget">Add widget…</div>
         <div class="context-menu-item" data-action="widget-settings">Widget Settings…</div>
         <div class="context-menu-item" data-action="wallpaper">Change Wallpaper & Style…</div>
       </div>
@@ -130,7 +130,7 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
       expect(iconCtxMenu.style.display).toBe('block');
       expect(desktopCtxMenu.style.display).toBe('none');
       expect(iconCtxMenu.innerHTML).toContain('Mission Control');
-      expect(iconCtxMenu.innerHTML).toContain('Align to Grid');
+      expect(iconCtxMenu.innerHTML).toContain('Align to grid');
     });
 
     it('clicking outside dismisses context menus cleanly', () => {
@@ -278,7 +278,7 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
 
       const addWidgetItem = desktopMenu.querySelector('[data-action="add-widget"]');
       expect(addWidgetItem).not.toBeNull();
-      expect(addWidgetItem.textContent).toContain('Add Widget');
+      expect(addWidgetItem.textContent).toContain('Add widget');
 
       // Clicking Add Widget calls openWidgetSettings
       const openSettingsSpy = vi.fn();
@@ -424,7 +424,7 @@ describe('Desktop Shortcuts & Unified Context Menu Integration', () => {
 
       const fallbackAddWidget = document.getElementById('ctx-add-widget');
       expect(fallbackAddWidget).not.toBeNull();
-      expect(fallbackAddWidget.textContent).toContain('Add Widget');
+      expect(fallbackAddWidget.textContent).toContain('Add widget');
 
       const openSettingsSpy = vi.fn();
       window.openWidgetSettings = openSettingsSpy;

@@ -188,7 +188,7 @@ describe('detail windows (modals.js)', () => {
     expect(byId('event-detail-reltime').textContent).toBe('Just now');
     modals.openEventDetailModal({ ts: now - 120 });
     expect(byId('event-detail-reltime').textContent).toBe('2 minutes ago');
-    expect(byId('event-detail-event-title').textContent).toBe('System Notification');
+    expect(byId('event-detail-event-title').textContent).toBe('System notification');
     expect(byId('event-detail-event-message').textContent).toBe('--');
     modals.openEventDetailModal({ ts: now - 7200 });
     expect(byId('event-detail-reltime').textContent).toBe('2 hours ago');
@@ -209,7 +209,7 @@ describe('detail windows (modals.js)', () => {
     expect(byId('event-detail-copy-text').textContent).toBe('Copied!');
     expect(showToast).toHaveBeenCalledWith('Event details copied to clipboard', 'info');
     await vi.advanceTimersByTimeAsync(2000);
-    expect(byId('event-detail-copy-text').textContent).toBe('Copy Details');
+    expect(byId('event-detail-copy-text').textContent).toBe('Copy details');
 
     modals.openEventDetailModal({ title: 'Plain', level: 'info' });
     copyText.mockRejectedValueOnce(new Error('denied'));

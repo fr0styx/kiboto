@@ -98,7 +98,7 @@ function renderPingCard(pingResult) {
         <span class="nd-kpi-val">${avgVal}</span>
       </div>
       <div class="nd-kpi">
-        <span class="nd-kpi-label">${t('nd.kpi_minmax', 'Min / Max')}</span>
+        <span class="nd-kpi-label">${t('nd.kpi_minmax', 'Min / max')}</span>
         <span class="nd-kpi-val">${minMaxVal}</span>
       </div>
       <div class="nd-kpi">

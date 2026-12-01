@@ -481,6 +481,10 @@ def _packages(name: str) -> Callable[[], Any]:
             except OSError as e:
                 logger.warning("[Door] the hook that keeps copies of the system could not be written: %s", e)
             return native_update.add_missing_tools(current)
+        if name == "security":
+            from backend.services import security_updates
+
+            return security_updates.apply_here()  # the Updates card's switch, put in place now (B6d)
         return host_set.check() if name == "check" else host_set.start()
 
     return run
@@ -1132,6 +1136,7 @@ OPERATIONS: dict[str, Operation] = {
     "console.refresh": Operation(_console_refresh, {}),
     "packages.check": Operation(_packages("check"), {}),
     "packages.host_set": Operation(_packages("host_set"), {}),
+    "packages.security": Operation(_packages("security"), {}),
     "disks.smartctl": Operation(_smartctl, {"args": LIST, "limit": (int, float)}, max_len=64),
     "smart.self_test": Operation(_self_test, {"dev_name": TEXT, "action": TEXT}, max_len=32),
     "drives.sleep_after": Operation(_sleep_after, {"minutes": NUMBER}),

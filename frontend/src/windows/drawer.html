@@ -2,14 +2,14 @@
   <div class="drawer-header">
     <div>
       <div class="drawer-sub"><span id="drawer-nas-name">NAS</span> • <span id="drawer-sub-badge" data-i18n="settings.drawer_badge">Beta</span></div>
-      <h2 class="drawer-title" id="drawer-dynamic-title" data-i18n="settings.tab_layout_title">Dashboard Layout</h2>
+      <h2 class="drawer-title" id="drawer-dynamic-title" data-i18n="settings.tab_layout_title">Dashboard layout</h2>
       <p class="drawer-subdesc" id="drawer-dynamic-desc" data-i18n="settings.tab_layout_desc">Configure dashboard sizes, visibility, and layout presets.</p>
     </div>
     <button id="drawer-close-btn" class="btn-icon" title="Close" aria-label="Close" data-i18n-title="dg.close" data-i18n-aria-label="dg.close"><span aria-hidden="true">✕</span></button>
   </div>
 
   <div class="drawer-tabs-nav">
-    <button class="drawer-tab-btn active" data-tab="tab-layout" data-i18n="settings.tab_layout">Dashboard Layout</button>
+    <button class="drawer-tab-btn active" data-tab="tab-layout" data-i18n="settings.tab_layout">Dashboard layout</button>
     <button class="drawer-tab-btn" data-tab="tab-led" data-i18n="settings.tab_led">LED Strip bar</button>
     <button class="drawer-tab-btn" data-tab="tab-fans" data-i18n="settings.tab_fans">Fans</button>
     <button class="drawer-tab-btn" data-tab="tab-buttons" data-i18n="settings.tab_buttons">Copy Button</button>
@@ -18,7 +18,7 @@
   <div id="drawer-tabs-container">
   <div id="tab-layout" class="drawer-tab-content active">
     <div class="tab-sub-header">
-      <span class="sub-title" data-i18n="settings.section_arrangement">Layout Section Arrangement</span>
+      <span class="sub-title" data-i18n="settings.section_arrangement">Layout section arrangement</span>
       <button id="layout-cards-lock-btn" data-sample class="btn-lock-toggle" title="Lock or Unlock Section Order" data-i18n-title="ui.lock_or_unlock_section_order">🔒 Locked</button>
     </div>
 
@@ -79,7 +79,7 @@
 
       <div class="draggable-card drawer-card" data-layout-card-id="sec-clock">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-clock"/></svg><span data-i18n="settings.clock_tz_title">Clock & Timezone</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <svg class="ic ic-sm drw-x-2"><use href="#i-clock"/></svg><span data-i18n="settings.clock_tz_title">Clock & timezone</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
         </div>
         <div class="card-instruction" data-i18n="settings.clock_one_place">The time zone and the 12- or 24-hour clock are set in one place, for the desktop, this screen and the server.</div>
         <div class="clock-one-place">
@@ -105,7 +105,7 @@
         <div class="schedule-controls-row drw-row-4">
           <div class="drw-row-3">
             <label class="switch"><input type="checkbox" id="screen-night-toggle" aria-label="Night mode" data-i18n-aria-label="a11y.screen_night_mode"><span class="toggle-slider"></span></label>
-            <span class="drw-xs-bold" data-i18n="settings.night_dimming">Night Dimming</span>
+            <span class="drw-xs-bold" data-i18n="settings.night_dimming">Night dimming</span>
           </div>
           <div class="drw-row-xs">
             <input type="time" id="screen-night-start" aria-label="Night starts at" data-i18n-aria-label="a11y.night_start" value="23:00" class="tz-text-input drw-size">
@@ -121,7 +121,7 @@
             <span class="drw-xs-bold" data-i18n="settings.autocycle">Cycle through the pages</span>
           </div>
           <select id="screen-carousel-select" aria-label="LCD page rotation" data-i18n-aria-label="a11y.lcd_page_rotation" class="tz-select-input drw-size-3">
-            <option value="0" data-i18n="settings.autocycle_off">Off (Manual / Button)</option>
+            <option value="0" data-i18n="settings.autocycle_off">Off (manual / button)</option>
             <option value="5" data-i18n="settings.autocycle_5">Every 5 seconds</option>
             <option value="10" data-i18n="settings.autocycle_10">Every 10 seconds</option>
             <option value="15" data-i18n="settings.autocycle_15">Every 15 seconds</option>
@@ -132,7 +132,7 @@
 
       <div class="draggable-card drawer-card" data-layout-card-id="sec-presets">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.presets_title">Preset Layouts</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.presets_title">Preset layouts</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <span id="preset-state-badge" class="preset-state-badge" data-sample>DEFAULT ENGAGED</span>
         </div>
         <div class="card-instruction" data-i18n="settings.presets_desc">1-click dashboard module arrangements.</div>
@@ -140,28 +140,28 @@
           <button class="preset-btn-card active" data-preset="default">
             <span class="preset-icon">🗂️</span>
             <div class="preset-info">
-              <span class="preset-name" data-i18n="settings.preset_default">Default (All Active)</span>
-              <span class="preset-desc" data-i18n="settings.preset_default_desc">Storage, CPU, RAM, Fans, Net, Disks</span>
+              <span class="preset-name" data-i18n="settings.preset_default">Default (all active)</span>
+              <span class="preset-desc" data-i18n="settings.preset_default_desc">Storage, CPU, RAM, fans, net, disks</span>
             </div>
           </button>
           <button class="preset-btn-card" data-preset="thermal">
             <span class="preset-icon">🌡️</span>
             <div class="preset-info">
-              <span class="preset-name" data-i18n="settings.preset_thermal">Thermal Focus</span>
+              <span class="preset-name" data-i18n="settings.preset_thermal">Thermal focus</span>
               <span class="preset-desc" data-i18n="settings.preset_thermal_desc">Processor, fans and drives only</span>
             </div>
           </button>
           <button class="preset-btn-card" data-preset="storage">
             <span class="preset-icon">💾</span>
             <div class="preset-info">
-              <span class="preset-name" data-i18n="settings.preset_storage">Storage Heavy</span>
+              <span class="preset-name" data-i18n="settings.preset_storage">Storage heavy</span>
               <span class="preset-desc" data-i18n="settings.preset_storage_desc">Array capacity & Drives</span>
             </div>
           </button>
           <button class="preset-btn-card" data-preset="disks-only">
             <span class="preset-icon">💽</span>
             <div class="preset-info">
-              <span class="preset-name" data-i18n="settings.preset_disks">Disks Only</span>
+              <span class="preset-name" data-i18n="settings.preset_disks">Disks only</span>
               <span class="preset-desc" data-i18n="settings.preset_disks_desc">Full screen storage expanse</span>
             </div>
           </button>
@@ -183,7 +183,7 @@
           <div class="dash-module-item" data-metric-target="metric-storage">
             <div class="dash-item-info">
               <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-storage" data-i18n="settings.mod_storage">Storage (Donut & Capacity)</span>
+                <span class="dash-item-title" id="lbl-module-storage" data-i18n="settings.mod_storage">Storage (donut & capacity)</span>
                 <span class="dash-live-badge" id="telemetry-badge-storage">--</span>
               </div>
             </div>
@@ -197,7 +197,7 @@
           <div class="dash-module-item" data-metric-target="metric-cpu">
             <div class="dash-item-info">
               <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-cpu" data-i18n="settings.mod_cpu">CPU Gauge</span>
+                <span class="dash-item-title" id="lbl-module-cpu" data-i18n="settings.mod_cpu">CPU gauge</span>
                 <span class="dash-live-badge" id="telemetry-badge-cpu">--</span>
               </div>
             </div>
@@ -211,7 +211,7 @@
           <div class="dash-module-item" data-metric-target="metric-mem">
             <div class="dash-item-info">
               <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-mem" data-i18n="settings.mod_mem">Memory Gauge</span>
+                <span class="dash-item-title" id="lbl-module-mem" data-i18n="settings.mod_mem">Memory gauge</span>
                 <span class="dash-live-badge" id="telemetry-badge-mem">--</span>
               </div>
             </div>
@@ -225,7 +225,7 @@
           <div class="dash-module-item" data-metric-target="metric-fans">
             <div class="dash-item-info">
               <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-fans" data-i18n="settings.mod_fans">Fans & Uptime</span>
+                <span class="dash-item-title" id="lbl-module-fans" data-i18n="settings.mod_fans">Fans & uptime</span>
                 <span class="dash-live-badge" id="telemetry-badge-fans">--</span>
               </div>
             </div>
@@ -239,7 +239,7 @@
           <div class="dash-module-item" data-metric-target="metric-net">
             <div class="dash-item-info">
               <div class="dash-item-title-row">
-                <span class="dash-item-title" id="lbl-module-net" data-i18n="settings.mod_net">Network Throughput</span>
+                <span class="dash-item-title" id="lbl-module-net" data-i18n="settings.mod_net">Network throughput</span>
                 <span class="dash-live-badge" id="telemetry-badge-net">--</span>
               </div>
             </div>
@@ -315,12 +315,12 @@
       </div>
 
       <div class="draggable-card drawer-card" data-card-id="card-profiles">
-        <div class="card-headline"><span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.lighting_profiles">Lighting Profiles</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span></div>
+        <div class="card-headline"><span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.lighting_profiles">Lighting profiles</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span></div>
         <div class="card-instruction" data-i18n="settings.lighting_profiles_desc">1-click quick hardware presets.</div>
         <div class="profiles-grid">
-          <button class="profile-pill" data-profile="clean" data-i18n="dr.clean_teal">Clean (Teal)</button>
+          <button class="profile-pill" data-profile="clean" data-i18n="dr.clean_teal">Clean (teal)</button>
           <button class="profile-pill" data-profile="cyberpunk" translate="no">Cyberpunk</button>
-          <button class="profile-pill" data-profile="stealth" data-i18n="dr.stealth_night">Stealth Night</button>
+          <button class="profile-pill" data-profile="stealth" data-i18n="dr.stealth_night">Stealth night</button>
           <button class="profile-pill" data-profile="rainbow" data-i18n="dr.spectrum">Spectrum</button>
         </div>
       </div>
@@ -350,7 +350,7 @@
 
       <div class="draggable-card drawer-card" id="primary-color-card" data-card-id="card-color1">
         <div class="card-headline">
-          <span class="card-head-title" id="color1-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.primary_color">Primary Color</span></span>
+          <span class="card-head-title" id="color1-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.primary_color">Primary color</span></span>
           <button id="btn-toggle-led" class="btn-pill-toggle" data-i18n="settings.turn_off">Turn Off</button>
         </div>
         <div class="card-instruction" data-i18n="settings.primary_color_desc">Select illumination preset or pick a custom hex color.</div>
@@ -372,7 +372,7 @@
       </div>
 
       <div class="draggable-card drawer-card" id="secondary-color-card" data-card-id="card-color2" style="display: none;">
-        <div class="card-headline"><span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.secondary_color">Secondary Color (Gradient End)</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span></div>
+        <div class="card-headline"><span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.secondary_color">Secondary color (gradient end)</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span></div>
         <div class="card-instruction" data-i18n="settings.secondary_color_desc">Select the target tone that the primary color transitions toward.</div>
         <div class="drw-row-3" id="led-blend-row"><label class="switch"><input type="checkbox" id="led-blend-toggle" aria-label="Blend into this color" data-i18n-aria-label="led.blend"><span class="toggle-slider"></span></label><span class="drw-xs-bold" data-i18n="led.blend">Blend into this color</span></div>
         <div class="color-grid">
@@ -396,7 +396,7 @@
 
   <div id="tab-fans" class="drawer-tab-content">
     <div class="tab-sub-header">
-      <span class="sub-title" data-i18n="dr.fan_control_cards">Fan Control Cards</span>
+      <span class="sub-title" data-i18n="dr.fan_control_cards">Fan control cards</span>
       <button id="fan-cards-lock-btn" data-sample class="btn-lock-toggle" title="Lock or Unlock Card Order" data-i18n-title="ui.lock_or_unlock_card_order">🔒 Locked</button>
     </div>
 
@@ -474,7 +474,7 @@
 
       <div class="draggable-card drawer-card" data-fan-card-id="fan-card-profiles">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.cooling_duty_profiles">Cooling Duty Profiles</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.cooling_duty_profiles">Cooling duty profiles</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
         </div>
         <div class="card-instruction" data-i18n="fan.modes_desc">Quiet, Balanced and Performance follow the hottest drive; Custom follows your own curve. With fan stop on, the fans stop while every drive sleeps.</div>
         <div class="profiles-grid drw-x-8">
@@ -488,17 +488,17 @@
           <div class="fan-presets-header">
             <span class="fan-presets-title">
               <svg class="ic ic-xs"><use href="#i-sliders"/></svg>
-              <span data-i18n="fan.presets_title">Custom Presets</span>
+              <span data-i18n="fan.presets_title">Custom presets</span>
             </span>
             <button id="btn-save-fan-preset" class="btn-fan-action btn-fan-save" type="button" title="Save current curve as preset" data-i18n-title="ui.save_current_curve_as_preset">
               <svg class="ic ic-xs"><use href="#i-save"/></svg>
-              <span data-i18n="fan.save_preset">Save Preset</span>
+              <span data-i18n="fan.save_preset">Save preset</span>
             </button>
           </div>
           <div class="fan-presets-controls">
             <div class="fan-preset-select-wrap">
               <select id="fan-preset-select" class="tz-select-input fan-preset-select" aria-label="Saved curves" data-i18n-aria-label="fan.presets_label">
-                <option value="" data-i18n="fan.select_preset">-- Select Preset --</option>
+                <option value="" data-i18n="fan.select_preset">-- Select preset --</option>
               </select>
             </div>
             <button id="btn-apply-fan-preset" class="btn-fan-action btn-fan-apply" type="button" disabled title="Apply selected preset" data-i18n-title="ui.apply_selected_preset">
@@ -518,7 +518,7 @@
         <summary data-i18n="hw.fans_advanced">Advanced: the curve, the processor fan, a fixed speed and the noise test</summary>
       <div class="draggable-card drawer-card" data-fan-card-id="fan-card-curve">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.fan_curve_title">Dynamic Fan Curve • Thermal Map</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.fan_curve_title">Dynamic fan curve • thermal map</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <span class="suite-badge" id="hysteresis-badge" data-sample>Ready</span>
         </div>
         <div class="card-instruction" id="curve-filter-instruction" data-sample>Displaying all thermal zones. Click a zone tachometer above or below to isolate.</div>
@@ -586,7 +586,7 @@
             <div class="legend-item" id="leg-item-z1"><span class="legend-dot" style="background:#6b8e23;"></span> <span data-i18n="dr.zone_1">Zone 1</span></div>
             <div class="legend-item" id="leg-item-z2"><span class="legend-dot" style="background:#38a2ff;"></span> <span data-i18n="dr.zone_2">Zone 2</span></div>
             <div class="legend-item" id="leg-item-cpu"><span class="legend-dot" style="background:#ffaa00;"></span> CPU</div>
-            <button class="btn-reset-curve-view" id="btn-reset-curve" style="display: none;"><span aria-hidden="true">↺</span> <span data-i18n="fan.show_all_zones">Show All Zones</span></button>
+            <button class="btn-reset-curve-view" id="btn-reset-curve" style="display: none;"><span aria-hidden="true">↺</span> <span data-i18n="fan.show_all_zones">Show all zones</span></button>
             <div class="drw-row-3">
               <span id="fan-curve-range-val" class="suite-badge" title="Dynamic Fan Ramp Range" data-i18n-title="ui.dynamic_fan_ramp_range" data-sample>Ramp: 37°C – 50°C</span>
               <div class="drw-xs-bold-ok" id="curve-readout-text" data-sample>Active Mapping</div>
@@ -600,7 +600,7 @@
 
       <div class="draggable-card drawer-card" data-fan-card-id="fan-card-cpu-toggle">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.control_cpu_fan">Control CPU Fan</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.control_cpu_fan">Control CPU fan</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <label class="switch">
             <input type="checkbox" id="cpu-fan-toggle" aria-label="Let Kiboto control the processor fan" data-i18n-aria-label="fan.cpu_toggle_label">
             <span class="toggle-slider"></span>
@@ -610,7 +610,7 @@
           When enabled, applies software thermal curve with a 30-second anti-flutter hold timer.
         </div>
         <div class="slider-row drw-row-5">
-          <label for="cpu-hold-slider" class="slider-label drw-xs-bold-2" data-i18n="settings.cpu_hold_label">Anti-Flutter Hold Delay</label>
+          <label for="cpu-hold-slider" class="slider-label drw-xs-bold-2" data-i18n="settings.cpu_hold_label">Anti-flutter hold delay</label>
           <span class="drw-xs-bold-ok-mono" id="cpu-hold-val-display">30s</span>
         </div>
         <div class="slider-row drw-x-7">
@@ -620,7 +620,7 @@
 
       <div class="draggable-card drawer-card" id="manual-pwm-card" data-fan-card-id="fan-card-override">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.manual_pwm_override">Manual PWM Override</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.manual_pwm_override">Manual PWM override</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <span id="fan-pwm-val-display" class="card-head-val" data-sample>Auto Curve</span>
         </div>
         <div class="card-instruction" data-i18n="settings.manual_pwm_desc">Directly commands pwmX_enable = 1 and sets duty cycles 0-183.</div>
@@ -631,7 +631,7 @@
 
       <div class="draggable-card drawer-card" id="fan-card-acoustic" data-fan-card-id="fan-card-acoustic">
         <div class="card-headline">
-          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.acoustic_calibration_title">Acoustic Resonance Calibration</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
+          <span class="card-head-title"><span class="drag-handle" title="Drag to reorder" data-i18n-title="ui.drag_to_reorder">⋮⋮</span> <span data-i18n="settings.acoustic_calibration_title">Acoustic resonance calibration</span><button class="btn-minimize" title="Minimize/Expand" data-i18n-title="ui.minimize_expand" aria-label="Minimize/Expand card" data-i18n-aria-label="ui.minimize_expand_card">▼</button></span>
           <span id="acoustic-sweep-badge" class="suite-badge" data-i18n="fan.ready">Ready</span>
         </div>
         <div class="card-instruction" data-i18n="settings.acoustic_calibration_desc">
@@ -643,7 +643,7 @@
             <div class="drw-row-9">
               <button id="btn-start-acoustic-sweep" class="btn-fan-action btn-fan-apply drw-xs" type="button">
                 <svg class="ic ic-xs"><use href="#i-bolt"/></svg>
-                <span data-i18n="settings.start_acoustic_sweep">Start Sweep</span>
+                <span data-i18n="settings.start_acoustic_sweep">Start sweep</span>
               </button>
               <button id="btn-stop-acoustic-sweep" class="btn-fan-action btn-fan-delete drw-xs" type="button" style="display: none;">
                 <svg class="ic ic-xs"><use href="#i-cross"/></svg>
@@ -690,7 +690,7 @@
 
   <div id="tab-buttons" class="drawer-tab-content">
     <div class="tab-sub-header">
-      <span class="sub-title" data-i18n="settings.chassis_hw_bindings">Chassis Hardware Bindings</span>
+      <span class="sub-title" data-i18n="settings.chassis_hw_bindings">Chassis hardware bindings</span>
       <button id="btn-cards-lock-btn" data-sample class="btn-lock-toggle" title="Lock or Unlock Section Order" data-i18n-title="ui.lock_or_unlock_section_order">🔒 Locked</button>
     </div>
     
@@ -715,7 +715,7 @@
               <div class="drw-row-11">
                 <span id="media-slot-info-badge" class="suite-badge drw-xs-2" data-sample>Slots empty</span>
                 <button id="btn-media-rescan" type="button" class="btn-pill-toggle is-small drw-x-11" title="Rescan and re-detect inserted cards" data-i18n-title="ui.rescan_and_re_detect_inserted"><span aria-hidden="true">🔄</span> <span data-i18n="ui.scan">Scan</span></button>
-                <button id="btn-media-copy-now" type="button" class="btn-pill-toggle is-small" title="Copy the inserted card now" data-i18n-title="ui.start_media_ingest_now_from" style="margin: 0;"><span aria-hidden="true">▶</span> <span data-i18n="media.copy_now">Copy Now</span></button>
+                <button id="btn-media-copy-now" type="button" class="btn-pill-toggle is-small" title="Copy the inserted card now" data-i18n-title="ui.start_media_ingest_now_from" style="margin: 0;"><span aria-hidden="true">▶</span> <span data-i18n="media.copy_now">Copy now</span></button>
                 <button id="btn-media-eject" type="button" class="btn-pill-toggle is-danger is-small drw-x-11" title="Safely unmount and eject card" data-i18n-title="ui.safely_unmount_and_eject_card"><span aria-hidden="true">⏏</span> <span data-i18n="media.eject_btn">Eject</span></button>
               </div>
             </div>

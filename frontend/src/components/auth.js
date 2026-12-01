@@ -163,7 +163,7 @@ export function initAuth() {
         codeInput.maxLength = 6;
         btnToggleRecovery.textContent = t('ui.use_8_character_recovery_code', 'Use 8-character recovery code');
       } else {
-        codeInput.placeholder = t('ui.8_char_recovery_code_xxxx', '8-Char Recovery Code (xxxx-xxxx)');
+        codeInput.placeholder = t('ui.8_char_recovery_code_xxxx', '8-Char recovery code (xxxx-xxxx)');
         codeInput.maxLength = 10;
         btnToggleRecovery.textContent = t('ui.use_6_digit_authenticator_code', 'Use 6-digit authenticator code');
       }
