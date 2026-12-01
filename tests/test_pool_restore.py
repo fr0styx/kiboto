@@ -146,6 +146,7 @@ def restorable(box, monkeypatch, tmp_path):
 
 def test_the_recovery_key_of_the_install_that_wrote_it_brings_the_settings_back(restorable):
     recovery, calls, data = restorable
+    (data / (pool_copy.ADOPT_FLAG + pool_copy.STARTED)).write_text("an earlier restore's")
     done = pool_copy.restore(f"{THEIRS}-media", recovery.lower().replace("-", " "))
     assert done == {"restored": 38, "name": "attic", "pool": "media"}
     blob, passphrase, snapshot, staged = calls["archive"]
@@ -236,6 +237,10 @@ def test_restored_zfs_pools_are_taken_from_the_system_that_is_gone_once(tmp_path
     (tmp_path / pool_registry.ADOPT_FLAG).write_text(THEIRS)
     assert pool_registry.bring_back_all(run) == {"tank": ""}
     assert [c for c in seen if c[:2] == ["zpool", "import"]][-1] == ["zpool", "import", "-f", "42"]
+    # the pools unit runs before Kiboto: the mark stays until Kiboto has started with it (.started)
+    assert os.path.exists(tmp_path / pool_registry.ADOPT_FLAG)
+    (tmp_path / (pool_registry.ADOPT_FLAG + pool_copy.STARTED)).write_text("1")
+    assert pool_registry.bring_back_all(run) == {"tank": ""}
     assert not os.path.exists(tmp_path / pool_registry.ADOPT_FLAG)  # once
     assert pool_registry.ADOPT_FLAG == pool_copy.ADOPT_FLAG
 

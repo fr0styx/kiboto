@@ -300,11 +300,8 @@ class _Zfs:
                 f"{self.tgt} already exists without this job's last snapshot, so it is not overwritten: "
                 "pick a new target dataset, or remove that one"
             )
-        kids = [
-            n
-            for n in _run(["zfs", "list", "-H", "-r", "-d", "1", "-o", "name", "--", self.src]).split()
-            if n != self.src
-        ]
+        listed = _run(["zfs", "list", "-H", "-r", "-d", "1", "-o", "name", "--", self.src]).splitlines()
+        kids = [n for n in (line.strip() for line in listed) if n and n != self.src]  # names may hold spaces
         if kids:
             # each shared folder (and each private folder under homes) is a dataset of its own: a
             # copy of this one held empty folders where they were, and every run said it worked (B3-4)
@@ -424,15 +421,32 @@ class _Btrfs:
         send = ["btrfs", "send", *(["-p", os.path.join(self.snapdir, str(base))] if has_base else []), "--", path]
         return _pipe(send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps"))
 
-    def _nested(self) -> list[str]:
-        """The subvolumes below the source, this job's own snapshots left aside ([] when btrfs
-        can't say: a plain folder copies whole)."""
-        try:
-            out = _run(["btrfs", "subvolume", "list", "-o", self.src])
-        except ReplicationError:
-            return []
-        paths = [line.split(" path ", 1)[1].strip() for line in out.splitlines() if " path " in line]
-        return [p for p in paths if ".kiboto-repl" not in p.split("/")]
+    def _nested(self, depth: int = 2) -> list[str]:
+        """The subvolumes inside the source, two folders deep (where shares and private folders
+        are), this job's own snapshots left aside. A btrfs subvolume's top folder is inode 256;
+        `btrfs subvolume list -o` lists by the subvolume a path is in, so a plain folder at the top
+        of a pool was refused for the pool's own subvolumes beside it."""
+        found: list[str] = []
+
+        def look(folder: str, left: int) -> None:
+            try:
+                entries = list(os.scandir(folder))
+            except OSError:
+                return
+            for e in entries:
+                if e.name == ".kiboto-repl" or not e.is_dir(follow_symlinks=False):
+                    continue
+                try:
+                    if e.inode() == 256:
+                        found.append(e.path)
+                        continue
+                except OSError:
+                    continue
+                if left > 1:
+                    look(e.path, left - 1)
+
+        look(self.src, depth)
+        return found
 
     def copies(self) -> list[str]:
         """This job's copies on the replica, newest first."""

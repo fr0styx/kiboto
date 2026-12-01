@@ -275,3 +275,52 @@ def test_a_usb_device_made_again_keeps_its_entry_through_a_udev_rule(tmp_path):
     assert rules.read_text().count("ACTION==") == 2  # the earlier device stays
     assert vp.keep_usb_rule([("zz", "1"), ('1"; rm', "x")], "kiboto", "/usr/bin/setfacl", str(rules), run) is False
     assert vp.keep_usb_rule([("1a86", "7523")], "kiboto", "/s", str(tmp_path / "none" / "x.rules"), run) is False
+
+
+def test_the_port_under_the_vm_bridge_and_a_zfs_pool_with_no_record_are_refused(roots, monkeypatch, tmp_path):
+    """Review: the default route on Kiboto's bridge hid its port; a pool imported read-only has no members."""
+    from backend.hardware.pal import pool_registry
+
+    sys_root, _dev_root = roots
+    _pci(sys_root, "0000:03:00.0", "0x020000", 21)
+    _pci(sys_root, "0000:02:00.0", "0x010601", 20)
+    nic = os.path.join(sys_root, "class", "net", "enp3s0")
+    os.makedirs(nic)
+    os.symlink(os.path.join(sys_root, "devices", "pci0000:00", "0000:03:00.0"), os.path.join(nic, "device"))
+    os.makedirs(os.path.join(sys_root, "class", "net", "br0", "brif"))
+    os.symlink(nic, os.path.join(sys_root, "class", "net", "br0", "brif", "enp3s0"))
+    drive = os.path.join(sys_root, "devices", "pci0000:00", "0000:02:00.0", "ata3", "block", "sdc")
+    os.makedirs(drive)
+    os.symlink(drive, os.path.join(sys_root, "class", "block", "sdc"))
+    dev = tmp_path / "sdc"
+    dev.write_text("")
+    monkeypatch.setattr(pool_registry, "load", lambda: [{"name": "tank", "members": []}])
+
+    def run(cmd, timeout=30):
+        out = {
+            "findmnt": "/dev/sda2[/@rootfs]\n" if cmd[1:2] == ["-no"] else "",
+            "ip": "default via 192.0.2.1 dev br0 proto dhcp\n",
+            "zpool": f"  pool: tank\n config:\n\t{dev}  ONLINE 0 0 0\n",
+        }.get(cmd[0], "")
+        return subprocess.CompletedProcess(cmd, 0, out, "")
+
+    assert vp.check_pci("0000:03:00.0", sys_root, run) == "network"
+    assert vp.check_pci("0000:02:00.0", sys_root, run) == "pool_disk"
+    assert vp._ports_under("nope", sys_root) == ["nope"] and vp._ports_under("a/b", sys_root) == []
+
+
+def test_a_usb_disk_is_handed_over_but_never_kept_in_the_replug_rule(roots, monkeypatch):
+    """Review: a second enclosure of the same model (a pool's) would have got the entry by itself."""
+    sys_root, dev_root = roots
+    _usb(sys_root, dev_root, "1-2", "152d", "0578", 1, 4)
+    _w(os.path.join(sys_root, "bus", "usb", "devices", "1-2", "1-2:1.0", "bInterfaceClass"), "08\n")
+    _usb(sys_root, dev_root, "1-3", "10c4", "ea60", 1, 5)
+    kept = []
+    monkeypatch.setattr(vp, "SYS", sys_root)
+    monkeypatch.setattr(vp, "keep_usb_rule", lambda ids, user, setfacl, run=None: kept.append(ids))
+    out = vp.grant_here(
+        ["152d:0578", "10c4:ea60", "dead:beef"], [], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=_runner()
+    )
+    assert len(out["usb"]) == 2  # both handed over now
+    assert kept == [[("10c4", "ea60")]]  # only the stick that is not a disk, and not one that is not plugged in
+    assert 'ATTR{bDeviceClass}!="09"' in vp.usb_rule_text([("10c4", "ea60")], "kiboto", "/usr/bin/setfacl")

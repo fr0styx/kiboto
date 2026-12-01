@@ -86,26 +86,37 @@ def test_a_zfs_source_with_datasets_of_its_own_is_refused(monkeypatch):
 
 
 def test_a_btrfs_source_with_subvolumes_of_its_own_is_refused(monkeypatch, tmp_path):
+    """A subvolume's top folder is inode 256; a plain folder beside the pool's subvolumes copies."""
     from types import SimpleNamespace
 
     import pytest
 
     job = {"id": "abcdef1234", "source_pool": "p", "target_pool": "/backup", "target_dataset": "nas"}
-    out = {"v": "ID 257 gen 9 top level 5 path @shares\nID 300 gen 9 top level 5 path .kiboto-repl/abcdef12/x\n"}
 
-    def run(argv, timeout=600):
-        if argv[:3] == ["btrfs", "subvolume", "list"]:
-            if out["v"] is None:
-                raise replication_engine.ReplicationError("not btrfs")
-            return out["v"]
-        return ""
+    def entry(path, inode, is_dir=True):
+        return SimpleNamespace(
+            name=path.rsplit("/", 1)[-1], path=path, is_dir=lambda follow_symlinks=True: is_dir, inode=lambda: inode
+        )
 
-    monkeypatch.setattr(replication_engine, "_run", run)
+    tree = {"value": {}}
+
+    def scandir(folder):
+        if folder not in tree["value"]:
+            raise FileNotFoundError(folder)
+        return tree["value"][folder]
+
+    monkeypatch.setattr(replication_engine.os, "scandir", scandir)
+    monkeypatch.setattr(replication_engine, "_run", lambda argv, timeout=600: "")
     monkeypatch.setattr(replication_engine, "_pipe", lambda send, recv, limit=None: 7)
     engine = replication_engine._Btrfs(job, _Side(), SimpleNamespace(get_pool_path=lambda pid: str(tmp_path)))
+    src = engine.src
+    tree["value"] = {
+        src: [entry(f"{src}/docs", 300), entry(f"{src}/.kiboto-repl", 256), entry(f"{src}/a.txt", 301, is_dir=False)],
+        f"{src}/docs": [entry(f"{src}/docs/photos", 256)],
+    }
     with pytest.raises(replication_engine.ReplicationError, match="1 subvolume"):
         engine.replicate("kiboto-repl-abcdef12-1")
-    out["v"] = "ID 300 gen 9 top level 5 path .kiboto-repl/abcdef12/x\n"  # only this job's own snapshots
+    tree["value"] = {src: [entry(f"{src}/docs", 300)], f"{src}/docs": []}  # a plain folder: copied
     assert engine.replicate("kiboto-repl-abcdef12-2") == 7
-    out["v"] = None  # btrfs can't say: a plain folder copies whole
+    tree["value"] = {}  # unreadable: nothing found, copied as before
     assert engine._nested() == []

@@ -2020,6 +2020,7 @@ async def get_previous_versions():
 class RevertSystemUpdateRequest(BaseModel):
     snapshot_id: str
     current_password: str
+    anyway: bool = False  # go back although work is running (a job stuck after a broken update)
 
 
 @router.post(
@@ -2047,10 +2048,14 @@ async def post_revert_system_update(
     # going back restarts Kiboto and its root service, as an update does: a backup, restore or
     # replication running then was cut off without a word (A11). `kiboto revert` at the console
     # goes back regardless.
-    busy = await asyncio.to_thread(busy_work)
-    if busy:
-        from backend.errors import ApiError
+    from backend.errors import ApiError
+    from backend.errors import said as _said
+    from backend.services.boot_environments import FROM_COPY_SAID, running_from_copy
 
+    if await asyncio.to_thread(running_from_copy):  # a revert made in a copy is gone at the next start
+        raise ApiError(409, FROM_COPY_SAID[0], "from_copy", text=_said(FROM_COPY_SAID[1]))
+    busy = [] if req.anyway else await asyncio.to_thread(busy_work)
+    if busy:
         raise ApiError(409, "Still running: " + "; ".join(busy[:8]) + ".", "busy_jobs")
     if not match["image_available"]:
         raise HTTPException(status_code=409, detail="The previous image is no longer on this host.")

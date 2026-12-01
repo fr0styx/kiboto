@@ -968,9 +968,11 @@ def back_latest(data_dir: str, prefix: str = PREFIX, run: Any = None) -> int:
     """At the console: back to the version before the last update, with its data, the way the
     page's Revert goes (that goes through the root service, which a broken update may lack)."""
     from backend import config
-    from backend.services.data_snapshot import list_snapshots
 
-    snap = next((s for s in list_snapshots(data_dir) if s.get("kind") == "update"), None)
+    # the same versions the page offers: never the release running now (after a rolled-back update,
+    # or a revert, the newest snapshot names it, and its data from before would replace today's),
+    # and only one whose release folder is still here
+    snap = next((v for v in versions_to_go_back_to(data_dir, prefix) if v["image_available"]), None)
     if not snap:
         print("There is no version from before an update to go back to.")
         return 1
@@ -979,7 +981,7 @@ def back_latest(data_dir: str, prefix: str = PREFIX, run: Any = None) -> int:
     except UpdateFailed as e:
         print(f"Going back could not start: {e}")
         return 1
-    print(f"Going back to {snap.get('from_release') or snap['id']}: Kiboto restarts in a moment.")
+    print(f"Going back to {snap['version']}: Kiboto restarts in a moment.")
     return 0
 
 

@@ -6,6 +6,7 @@
 set -eu
 DATA=/var/lib/kiboto
 CODE=/opt/kiboto/current
+ETC_ENV=/etc/kiboto/kiboto.env
 usage() { echo "Usage: kiboto reset-admin [--user NAME] [--clear-2fa] | kiboto revert | kiboto update-status" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || { echo "Run this as root: sudo kiboto $*" >&2; exit 1; }
 [ $# -gt 0 ] || usage
@@ -22,6 +23,8 @@ fi
 cd "$CODE"
 # the page's Revert goes through Kiboto's root service: after an update that broke it, this is the way back
 if [ "$cmd" = revert ]; then
+  # the service's own settings (its port above all, which the restart is checked on)
+  if [ -f "$ETC_ENV" ]; then set -a; . "$ETC_ENV"; set +a; fi
   exec env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.services.native_update back-latest "$DATA"
 fi
 if [ "$cmd" = update-status ]; then

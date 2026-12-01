@@ -133,3 +133,23 @@ def test_going_back_waits_for_work_that_a_restart_would_cut_off(client, auth_hea
     body = {"snapshot_id": prev[0]["id"], "current_password": "admin"}
     r = client.post("/api/system/updates/revert", json=body, headers=auth_headers)
     assert r.status_code == 409 and "Backing up Photos" in r.text
+
+
+def test_going_back_can_be_asked_anyway_and_never_from_a_copy(client, auth_headers, monkeypatch, tmp_path):
+    """Review: a job stuck after a broken update blocked Revert for good; from a boot copy it vanished."""
+    from backend.api import system
+    from backend.services import boot_environments
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    data_snapshot.take_snapshot(
+        str(tmp_path), "from-1.9.2", extra={"from_version": "1.9.2", "from_image": "sha256:old"}
+    )
+    monkeypatch.setattr("backend.services.container_mutator._docker_request", FakeDocker(image_present=True))
+    monkeypatch.setattr(self_updater, "spawn_self_updater", lambda *a, **k: True)
+    monkeypatch.setattr(system, "busy_work", lambda: ["Backing up Photos"])
+    prev = client.get("/api/system/updates/previous", headers=auth_headers).json()["previous"]
+    body = {"snapshot_id": prev[0]["id"], "current_password": "admin", "anyway": True}
+    assert client.post("/api/system/updates/revert", json=body, headers=auth_headers).status_code == 200
+    monkeypatch.setattr(boot_environments, "running_from_copy", lambda: True)
+    r = client.post("/api/system/updates/revert", json=body, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.system_from_copy"

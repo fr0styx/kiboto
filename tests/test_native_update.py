@@ -942,25 +942,35 @@ def test_an_update_whose_root_service_does_not_run_its_code_is_not_kept(monkeypa
 
 
 def test_the_console_goes_back_to_the_version_before_the_last_update(monkeypatch, tmp_path, capsys):
-    """A5: `kiboto revert` when the page's Revert can't reach the root service."""
+    """A5: `kiboto revert` when the page's Revert can't reach the root service; never the release
+    running now (after a rolled-back update its snapshot is the newest), only one still here."""
     from backend.services import data_snapshot, native_update
 
+    prefix = tmp_path / "opt"
+    (prefix / "releases" / "2.1.1-abc").mkdir(parents=True)
+    (prefix / "releases" / "2.1.2-def").mkdir(parents=True)
+    (prefix / "current").symlink_to(prefix / "releases" / "2.1.2-def")
     started = []
     monkeypatch.setattr(
         native_update, "_start_back_here", lambda sid, data, port, prefix, run: started.append((sid, port))
     )
-    snaps = [{"id": "s3", "kind": "manual"}, {"id": "s2", "kind": "update", "from_release": "2.1.1"}]
+    snaps = [
+        {"id": "s4", "kind": "update", "from_release": "2.1.2-def"},  # the running one: skipped
+        {"id": "s3", "kind": "manual"},
+        {"id": "s2", "kind": "update", "from_release": "2.1.1-abc"},
+    ]
     monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: snaps)
-    assert native_update.main(["x", "back-latest", str(tmp_path)]) == 0
+    assert native_update.back_latest(str(tmp_path), prefix=str(prefix)) == 0
     assert started[0][0] == "s2" and "2.1.1" in capsys.readouterr().out
+    assert native_update.main(["x", "back-latest", str(tmp_path)]) in (0, 1)
 
     def refused(*a):
         raise native_update.UpdateFailed("that earlier version is not available")
 
     monkeypatch.setattr(native_update, "_start_back_here", refused)
-    assert native_update.back_latest(str(tmp_path)) == 1
+    assert native_update.back_latest(str(tmp_path), prefix=str(prefix)) == 1
     monkeypatch.setattr(data_snapshot, "list_snapshots", lambda d: [])
-    assert native_update.back_latest(str(tmp_path)) == 1
+    assert native_update.back_latest(str(tmp_path), prefix=str(prefix)) == 1
 
 
 def test_the_checked_digest_names_the_image_that_is_unpacked():

@@ -150,6 +150,12 @@ Going back to the version before an update waits while a backup, restore or repl
 
 SFTP: an account with several folders sees each of them, and a read-only account can sign in and only read.
 
+Virtual machines: the USB re-plug rule never covers disks or hubs; passthrough also refuses the port under Kiboto's network bridge and controllers of pools imported without a record.
+
+Replication copies a plain folder at a pool's top again; `kiboto revert` never goes back to the release running now.
+
+Going back to an earlier version can be asked anyway while work runs, and is refused while running from a boot copy.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

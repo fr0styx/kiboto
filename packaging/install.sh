@@ -532,7 +532,11 @@ uninstall() {
   rm -f /etc/kernel/postinst.d/zzz-kiboto-zfs /etc/kernel/header_postinst.d/zzz-kiboto-zfs
   rm -f /etc/default/grub.d/90-kiboto.cfg /etc/grub.d/42_kiboto_boot_envs
   if command -v update-grub >/dev/null 2>&1; then update-grub >/dev/null 2>&1 || true; fi
-  rm -f /etc/sudoers.d/kiboto-admin /etc/ssh/sshd_config.d/kiboto.conf /etc/ssh/sshd_config.d/00-kiboto-sign-in.conf
+  rm -f /etc/sudoers.d/kiboto-admin /etc/ssh/sshd_config.d/kiboto.conf /etc/issue.d/kiboto-secure-boot.issue
+  if [ -f /etc/ssh/sshd_config.d/00-kiboto-sign-in.conf ]; then
+    rm -f /etc/ssh/sshd_config.d/00-kiboto-sign-in.conf
+    say "SSH takes passwords again, as Debian's own settings say (Kiboto had turned them off)."
+  fi
   systemctl reload ssh 2>/dev/null || true
   rm -f /etc/udev/rules.d/71-kiboto-vm-usb.rules
   # Debian's own Samba settings back in place of the pointer to Kiboto's

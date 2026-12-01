@@ -11,6 +11,7 @@ A pool gets a new copy at most once a day, and never while its drives are asleep
 keeps the copy it has. A copy that another install left on a pool is not written over. It is
 moved aside, into .kiboto/earlier/<its id>/, where it stays until someone removes it."""
 
+import contextlib
 import hashlib
 import json
 import os
@@ -457,6 +458,8 @@ def restore(key: str, typed_recovery_key: str) -> dict[str, Any]:
     first_run.clear()  # the settings coming back have their own people and passwords
     if os.path.exists(config.initial_password_file()):
         os.remove(config.initial_password_file())
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(os.path.join(DATA_DIR, ADOPT_FLAG + STARTED))  # an earlier restore's: this one runs too
     with open(os.path.join(DATA_DIR, ADOPT_FLAG), "w", encoding="utf-8") as f:
         f.write(note.get("install", ""))
     logger.warning(

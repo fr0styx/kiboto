@@ -46,7 +46,14 @@ def _write(path: str, text: str) -> None:
         f.write(text)
 
 
-def usb_nodes(vid: str, pid: str, sys_root: str = SYS, dev_root: str = DEV) -> list[str]:
+def _is_storage(device_dir: str) -> bool:
+    """A USB device with a mass-storage interface (a disk, an enclosure, a stick)."""
+    return any(_read(f).lower() == "08" for f in glob.glob(os.path.join(device_dir, "*:*", "bInterfaceClass")))
+
+
+def usb_nodes(
+    vid: str, pid: str, sys_root: str = SYS, dev_root: str = DEV, storage: list[str] | None = None
+) -> list[str]:
     """The device nodes of every plugged-in USB device with that vendor and product; never a hub."""
     vid, pid = vid.lower().removeprefix("0x"), pid.lower().removeprefix("0x")
     if not (_HEX4.match(vid) and _HEX4.match(pid)):
@@ -59,6 +66,8 @@ def usb_nodes(vid: str, pid: str, sys_root: str = SYS, dev_root: str = DEV) -> l
             continue
         if _read(os.path.join(d, "bDeviceClass")).lower() == "09":
             continue  # a hub: everything behind it would go with it
+        if storage is not None and _is_storage(d):
+            storage.append(f"{vid}:{pid}")
         try:
             bus, num = int(_read(os.path.join(d, "busnum"))), int(_read(os.path.join(d, "devnum")))
         except ValueError:
@@ -84,16 +93,23 @@ def system_disk_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
     return block_slots([disk], sys_root) if disk else set()
 
 
-def pool_disk_slots(sys_root: str = SYS) -> set[str]:
+def pool_disk_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
     """The PCI devices the storage pools' drives hang off (C3-3): handed to a machine, the pool's
-    drives vanish from the host mid-write and the pool is suspended."""
+    drives vanish from the host mid-write and the pool is suspended. The recorded members, and what
+    is live now: every imported ZFS pool's drives (a pool imported read-only, or by ZFS's own cache,
+    has no members recorded) and every pool mounted under the storage folders."""
     from backend.hardware.pal import pool_registry
 
-    names = []
-    for row in pool_registry.load():
-        for member in row.get("members") or []:
-            if isinstance(member, str) and os.path.isabs(member) and os.path.exists(member):
-                names.append(os.path.basename(os.path.realpath(member)))
+    paths = [m for row in pool_registry.load() for m in (row.get("members") or []) if isinstance(m, str)]
+    done = (run or _run)(["zpool", "status", "-P"], timeout=20)
+    # each drive line of the config, by its full path (-P): /dev/disk/by-id/…, /dev/sdX, or a file
+    paths += re.findall(r"(?m)^\s+(/\S+)\s", done.stdout or "") if done.returncode == 0 else []
+    mounts = (run or _run)(["findmnt", "-rno", "SOURCE,TARGET"], timeout=10)
+    for line in (mounts.stdout or "").splitlines() if mounts.returncode == 0 else []:
+        source, _, target = line.partition(" ")
+        if source.startswith("/dev/") and target.startswith(("/mnt/", "/srv/")):
+            paths.append(source.split("[")[0])
+    names = [os.path.basename(os.path.realpath(p)) for p in paths if os.path.isabs(p) and os.path.exists(p)]
     return block_slots(names, sys_root)
 
 
@@ -105,10 +121,27 @@ def network_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
     for words in (done.stdout or "").split("\n"):
         parts = words.split()
         dev = parts[parts.index("dev") + 1] if "dev" in parts[:-1] else ""
-        if dev:
-            real = os.path.realpath(os.path.join(sys_root, "class", "net", dev, "device"))
+        for port in _ports_under(dev, sys_root) if dev else []:
+            real = os.path.realpath(os.path.join(sys_root, "class", "net", port, "device"))
             found |= set(re.findall(r"([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])", real))
     return found
+
+
+def _ports_under(dev: str, sys_root: str = SYS, seen: set[str] | None = None) -> list[str]:
+    """The physical ports under a network device: itself, or what a bridge (brif), a bond (slaves)
+    or a VLAN (lower_*) is made of. The default route is on Kiboto's own VM bridge when one exists,
+    and a bridge has no PCI device of its own (the port under it was offered)."""
+    seen = seen if seen is not None else set()
+    if dev in seen or len(seen) > 32 or "/" in dev:
+        return []
+    seen.add(dev)
+    base = os.path.join(sys_root, "class", "net", dev)
+    under = [os.path.basename(p) for p in glob.glob(os.path.join(base, "brif", "*"))]
+    under += _read(os.path.join(base, "bonding", "slaves")).split()
+    under += [os.path.basename(p)[len("lower_") :] for p in glob.glob(os.path.join(base, "lower_*"))]
+    if not under:
+        return [dev]
+    return [port for u in under for port in _ports_under(u, sys_root, seen)]
 
 
 def block_slots(disks: list[str], sys_root: str = SYS) -> set[str]:
@@ -150,7 +183,7 @@ def check_pci(slot: str, sys_root: str = SYS, run: Run | None = None) -> str:
     }
     if any(m in disk and not _is_bridge(sys_root, m) for m in members):
         return "system_disk"
-    for why, slots in (("pool_disk", pool_disk_slots(sys_root)), ("network", network_slots(sys_root, run))):
+    for why, slots in (("pool_disk", pool_disk_slots(sys_root, run)), ("network", network_slots(sys_root, run))):
         if any(m in slots and not _is_bridge(sys_root, m) for m in members | {slot}):
             return why
     if any(
@@ -195,7 +228,7 @@ def usb_rule_text(ids: list[tuple[str, str]], user: str, setfacl: str) -> str:
         ):
             lines.append(
                 f'ACTION=="add", SUBSYSTEM=="usb", ENV{{DEVTYPE}}=="usb_device", ATTR{{idVendor}}=="{v}", '
-                f'ATTR{{idProduct}}=="{p}", RUN+="{setfacl} -m u:{user}:rw $devnode"\n'
+                f'ATTR{{idProduct}}=="{p}", ATTR{{bDeviceClass}}!="09", RUN+="{setfacl} -m u:{user}:rw $devnode"\n'
             )
     return "".join(lines)
 
@@ -249,10 +282,15 @@ def grant_here(
     ids = []
     for item in usb[:16]:
         vid, _, pid = str(item).partition(":")
-        ids.append((vid, pid))
-        for node in usb_nodes(vid, pid, sys_root, dev_root):
+        storage: list[str] = []
+        nodes = usb_nodes(vid, pid, sys_root, dev_root, storage)
+        for node in nodes:
             if run([setfacl, "-m", f"u:{user}:rw", node]).returncode == 0:
                 granted["usb"].append(node)
+        # kept for a re-plug only when it was granted now and is not a disk: the rule stays, and a
+        # second enclosure of the same model holding a pool must never get the entry by itself
+        if nodes and not storage:
+            ids.append((vid, pid))
     if ids and sys_root == SYS:
         keep_usb_rule(ids, user, setfacl, run=run)
     if slots:

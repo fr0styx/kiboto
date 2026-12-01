@@ -397,8 +397,10 @@ def bring_back_all(run: Runner) -> dict[str, str]:
             no_debian_scrub(row, run)  # pools made before 2.1.2 too
     # the mark stays until every pool came back: one failed start (the door not there yet, a drive
     # not powered) must not leave a restored pool refused as "in use from another system"
-    # a LUKS pool waiting for its key is no failed start (B3-7: it kept the mark forever)
-    if adopting and not any(why and why != LUKS_LOCKED for why in done.values()):
+    # a LUKS pool waiting for its key is no failed start (B3-7: it kept the mark forever). The mark
+    # goes only once Kiboto has started with it (.started): this runs as the pools unit, before
+    # Kiboto, which drops the old install's index and starts the apps on seeing the mark
+    if adopting and os.path.exists(flag + ".started") and not any(why and why != LUKS_LOCKED for why in done.values()):
         os.remove(flag)
         with contextlib.suppress(OSError):
             os.remove(flag + ".started")

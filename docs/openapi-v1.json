@@ -35827,6 +35827,11 @@
    },
    "RevertSystemUpdateRequest": {
     "properties": {
+     "anyway": {
+      "default": false,
+      "title": "Anyway",
+      "type": "boolean"
+     },
      "current_password": {
       "title": "Current Password",
       "type": "string"

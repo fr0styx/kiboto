@@ -1015,8 +1015,10 @@ async def put_ssh_admin(
         note("success")
         return done
     except ValueError as e:
+        note("failure", "refused")
         raise ApiError(422, str(e), "ssh_key", text=getattr(e, "text", None)) from e
     except RuntimeError as e:
+        note("failure", "not_set")
         raise ApiError(409, str(e), "ssh_admin") from e
 
 

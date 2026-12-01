@@ -67,4 +67,8 @@ def test_the_adopt_mark_stays_until_every_pool_is_back(tmp_path, monkeypatch):
     assert os.path.exists(flag)  # tank failed: the mark stays for the next start
     pool_registry.bring_back_all(lambda *a: (0, "", ""))
     assert seen == [("tank", True), ("media", True), ("tank", True), ("media", True)]
-    assert not os.path.exists(flag)
+    assert os.path.exists(flag)  # every pool is back, but Kiboto has not started with the mark yet
+    started = tmp_path / (pool_registry.ADOPT_FLAG + ".started")
+    started.write_text("")
+    pool_registry.bring_back_all(lambda *a: (0, "", ""))
+    assert not os.path.exists(flag) and not os.path.exists(started)
