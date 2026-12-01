@@ -135,6 +135,8 @@
       if (sRadius) document.documentElement.style.setProperty('--window-radius', sRadius);
       var sGlow = localStorage.getItem('kiboto_window_glow');
       if (sGlow === 'false') document.documentElement.style.setProperty('--window-glow-enabled', '0');
+      // Solid (Eco): on <html> until <body> exists; the first-load script moves it to <body>
+      if (localStorage.getItem('kiboto_eco_mode') === 'true') document.documentElement.setAttribute('data-performance-mode', 'eco');
     } catch (e) {}
 
     // Pre-initialize Mission Control active section and subpanes from localStorage to eliminate any jump/flicker to HUB on refresh

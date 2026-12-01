@@ -114,7 +114,23 @@ export function loadWallpapers() {
   return _loadPromise;
 }
 
+/**
+ * The Solid window look (Eco) as chosen, from the first paint on. It was put back only when the
+ * Appearance pane first opened, so after a refresh the windows were see-through until then. The
+ * page's first script sets it on <html> (there is no <body> yet); here it moves to <body>, where the
+ * Appearance pane and the theme import read and change it.
+ */
+export function restoreSolidLook() {
+  let eco = false;
+  try {
+    eco = localStorage.getItem('kiboto_eco_mode') === 'true';
+  } catch {}
+  document.documentElement.removeAttribute('data-performance-mode');
+  if (eco) document.body.setAttribute('data-performance-mode', 'eco');
+}
+
 export function initWallpapers() {
+  restoreSolidLook();
   loadWallpapers(); // applies the active wallpaper right away
   onManagementDom(() => import('./wallpaper-pane.js').then((pane) => pane.initWallpaperPane()), 'mgmt-sec-wallpaper');
 }

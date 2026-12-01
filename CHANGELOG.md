@@ -82,6 +82,8 @@ Apps: a stack's band runs across every column, not just Name.
 
 Kib: a web answer is no longer overruled by its own earlier answers in the chat, and subtitles found in your files are not taken as real-world facts.
 
+The Solid window look stays solid after the page is refreshed; windows came back see-through until Appearance was opened.
+
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 
