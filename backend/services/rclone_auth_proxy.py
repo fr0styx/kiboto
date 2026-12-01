@@ -89,6 +89,21 @@ def sign_in_ways(argv: list[str]) -> tuple[bool, bool]:
     return bool(cfg.get("allow_password_auth", True)), bool(cfg.get("allow_pubkey_auth", True))
 
 
+def combine_upstreams(shares: list[str]) -> str:
+    """rclone's combine upstreams for these share folders: "Name=/path" each, quoted (a name may hold
+    spaces); a share whose name or path holds a quote or a line break is left out, and two of the same
+    name keep the first."""
+    seen: set[str] = set()
+    parts = []
+    for path in shares:
+        name = os.path.basename(path.rstrip("/"))
+        if not name or name in seen or any(c in path for c in '"\n\r=') or not os.path.isdir(path):
+            continue
+        seen.add(name)
+        parts.append(f'"{name}={path}"')
+    return " ".join(parts)
+
+
 def main():
     try:
         raw = sys.stdin.read()
@@ -116,6 +131,7 @@ def main():
     is_admin = False
     is_read_only = False
     target_root = None
+    upstreams = ""  # an account with several folders: rclone's combine backend, one folder each
 
     # 1. Check dedicated SFTP User Store (data/sftp/users.json)
     sftp_users_file = os.path.join(getattr(config, "DATA_DIR", "/app/data"), "sftp", "users.json")
@@ -148,24 +164,12 @@ def main():
                             if len(shares) == 1:
                                 target_root = shares[0]
                             elif len(shares) > 1:
-                                # outside the data folder: the chroot holds only links to the shares
-                                user_chroot = os.path.join(
-                                    tempfile.gettempdir(), "kiboto-sftp-chroot", username.lower()
-                                )
-                                os.makedirs(user_chroot, mode=0o700, exist_ok=True)
-                                for entry in os.listdir(user_chroot):
-                                    link_p = os.path.join(user_chroot, entry)
-                                    if os.path.islink(link_p) or os.path.isfile(link_p):
-                                        with contextlib.suppress(OSError):
-                                            os.unlink(link_p)
-                                for s in shares:
-                                    target_s = s if os.path.isabs(s) else os.path.join(pool_path, s)
-                                    share_name = os.path.basename(s.rstrip("/\\"))
-                                    if os.path.exists(target_s):
-                                        link_target = os.path.join(user_chroot, share_name)
-                                        with contextlib.suppress(OSError):
-                                            os.symlink(target_s, link_target)
-                                target_root = user_chroot
+                                # a folder of links to the shares showed empty: rclone's local
+                                # backend skips links (C3-6). Each share is an upstream of combine.
+                                upstreams = combine_upstreams(shares)
+                                if not upstreams:
+                                    authenticated = False
+                                    break
                             else:
                                 from backend import places  # where Kiboto OS keeps homes (C3-7)
 
@@ -207,6 +211,16 @@ def main():
         sys.exit(1)
     login_lockout.clear(lock_key)
 
+    if upstreams:
+        if is_read_only:
+            # rclone has no read-only switch for a backend here, and combine can't hold read-only
+            # unions: a read-only account gets one folder (it could not sign in at all before)
+            print("A read-only account is given one folder only", file=sys.stderr)
+            sys.exit(1)
+        sys.stdout.write(json.dumps({"type": "combine", "upstreams": upstreams, "_root": ""}))
+        sys.stdout.flush()
+        sys.exit(0)
+
     # 4. Resolve root path safely: never the data folder or a folder holding it (SEC-20)
     root = target_root or pool_path
     with contextlib.suppress(OSError):
@@ -220,13 +234,14 @@ def main():
         login_lockout.register_failure(lock_key)
         sys.exit(1)
 
-    # 5. Output rclone backend configuration
-    backend_config = {
-        "type": "local",
-        "_root": root,
-    }
+    # 5. Output rclone backend configuration. rclone's proxy knows no "_read_only" (a true there
+    # refused the sign-in, text was ignored): a read-only account gets a union whose only folder is
+    # read-only (one folder twice: a union needs two), which lists and reads and refuses every write
+    backend_config: dict[str, object] = {"type": "local", "_root": root}
     if is_read_only:
-        backend_config["_read_only"] = True
+        if '"' in root:
+            sys.exit(1)
+        backend_config = {"type": "union", "upstreams": f'"{root}:ro" "{root}:ro"', "_root": "/"}
     sys.stdout.write(json.dumps(backend_config))
     sys.stdout.flush()
     sys.exit(0)

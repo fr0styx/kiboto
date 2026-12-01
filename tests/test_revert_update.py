@@ -117,3 +117,19 @@ def test_revert_api_needs_password_and_a_present_image(client, auth_headers, tok
     assert spawned and spawned[0][0] == "sha256:old" and spawned[0][3] == prev[0]["id"]
     bad = {"snapshot_id": "../../etc", "current_password": "admin"}
     assert client.post("/api/system/updates/revert", json=bad, headers=auth_headers).status_code == 404
+
+
+def test_going_back_waits_for_work_that_a_restart_would_cut_off(client, auth_headers, monkeypatch, tmp_path):
+    """A11: a backup, restore or replication running was cut off by a Revert without a word."""
+    from backend.api import system
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    data_snapshot.take_snapshot(
+        str(tmp_path), "from-1.9.2", extra={"from_version": "1.9.2", "from_image": "sha256:old"}
+    )
+    monkeypatch.setattr("backend.services.container_mutator._docker_request", FakeDocker(image_present=True))
+    monkeypatch.setattr(system, "busy_work", lambda: ["Backing up Photos"])
+    prev = client.get("/api/system/updates/previous", headers=auth_headers).json()["previous"]
+    body = {"snapshot_id": prev[0]["id"], "current_password": "admin"}
+    r = client.post("/api/system/updates/revert", json=body, headers=auth_headers)
+    assert r.status_code == 409 and "Backing up Photos" in r.text

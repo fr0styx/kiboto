@@ -142,6 +142,12 @@ Kiboto OS: uninstalling removes Kiboto's apt pin and hooks, start-menu entries, 
 
 Kiboto OS: an app's image download stops before it fills the system disk.
 
+Kiboto OS: when Secure Boot is turned on after the install, the machine's key is asked for at the next start, so ZFS pools come back.
+
+Going back to the version before an update waits while a backup, restore or replication runs.
+
+SFTP: an account with several folders sees each of them, and a read-only account can sign in and only read.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

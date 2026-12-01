@@ -54,6 +54,8 @@ def settle(run: Run) -> bool:
     loads for the pools that come back next. True when that happened in this start. `run` is the
     boot unit's own way to run a command (pools_at_boot), so this module starts no program itself."""
     if not waiting():
+        if on() and os.path.exists(KEY):
+            start_enrolling(run)  # turned on after the install: nothing asked for the key (A6)
         return False
     code, said = run(["mokutil", "--test-key", KEY])
     if "already enrolled" not in said:
@@ -69,6 +71,40 @@ def settle(run: Run) -> bool:
             os.remove(path)
     run(["modprobe", "zfs"])
     print("Secure Boot: the firmware knows this machine's key; ZFS loads", flush=True)
+    return True
+
+
+ISSUE_TEXT = """
+  Kiboto: one step left for Secure Boot, at this screen.
+  Restart this machine. When a blue screen asks to "Perform MOK management",
+  press a key, choose "Enroll MOK", then "Continue", then "Yes", type {code}
+  and choose "Reboot". Storage pools are ready after that.
+
+"""
+
+
+def start_enrolling(run: Run) -> bool:
+    """Secure Boot turned on after the install (a firmware reset to its defaults, a new board): ZFS is
+    signed with a key the firmware never learned, so every ZFS pool was missing while the page said
+    "on" and nothing asked for the key (A6). As the installer does: a new one-time code, the key
+    queued under it, the note on the console; the page then says "waiting". True when queued."""
+    import secrets
+
+    _code, said = run(["mokutil", "--test-key", KEY])
+    if "already enrolled" in said or "not enrolled" not in said:
+        return False  # known to the firmware, or mokutil can't say
+    code = f"{secrets.randbelow(10**8):08d}"
+    os.makedirs(os.path.dirname(CODE), exist_ok=True)
+    fd = os.open(CODE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(code + "\n")
+    if not queue_again(run):
+        os.remove(CODE)
+        return False
+    os.makedirs(os.path.dirname(ISSUE), exist_ok=True)
+    with open(ISSUE, "w", encoding="utf-8") as f:
+        f.write(ISSUE_TEXT.format(code=code))
+    print("Secure Boot is on and does not know this machine's key yet: it is asked for at the next start", flush=True)
     return True
 
 

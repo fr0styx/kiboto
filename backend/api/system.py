@@ -2044,6 +2044,14 @@ async def post_revert_system_update(
     match = next((p for p in await asyncio.to_thread(_previous_versions) if p["id"] == req.snapshot_id), None)
     if not match:
         raise HTTPException(status_code=404, detail="That previous version is not available.")
+    # going back restarts Kiboto and its root service, as an update does: a backup, restore or
+    # replication running then was cut off without a word (A11). `kiboto revert` at the console
+    # goes back regardless.
+    busy = await asyncio.to_thread(busy_work)
+    if busy:
+        from backend.errors import ApiError
+
+        raise ApiError(409, "Still running: " + "; ".join(busy[:8]) + ".", "busy_jobs")
     if not match["image_available"]:
         raise HTTPException(status_code=409, detail="The previous image is no longer on this host.")
     from backend import runtime

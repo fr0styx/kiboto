@@ -229,14 +229,27 @@ def test_sftp_auth_proxy_chroot_and_exact_key(tmp_path):
         capture_output=True,
         text=True,
     )
-    assert proc_ok.returncode == 0
-    resp = json.loads(proc_ok.stdout)
-    assert resp.get("type") == "local"
-    assert resp.get("_read_only") is True
-    # Crucial security check: root must NOT be pool_dir
-    assert resp.get("_root") != str(pool_dir)
-    assert "kiboto-sftp-chroot" in resp.get("_root")
-    # Verify symlinks inside chroot
-    chroot_entries = os.listdir(resp.get("_root"))
-    assert "media" in chroot_entries
-    assert "backups" in chroot_entries
+    # read-only with two folders: rclone can't make that read-only (no read-only key in its proxy, and
+    # combine can't hold read-only unions), so it is refused rather than given write access
+    assert proc_ok.returncode != 0
+
+    def sign_in(read_only, shares):
+        users_data[0].update(read_only=read_only, shares=shares)
+        with open(sftp_dir / "users.json", "w", encoding="utf-8") as f:
+            json.dump(users_data, f)
+        proc = subprocess.run(
+            [sys.executable, script_path],
+            input=json.dumps({"user": "sftpuser", "public_key": users_data[0]["pubkey"]}),
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        return proc.returncode, json.loads(proc.stdout) if proc.returncode == 0 else {}
+
+    # read-only with one folder: a union whose folder is read-only (lists and reads, refuses writes)
+    code, resp = sign_in(True, [str(share1)])
+    assert code == 0 and resp == {"type": "union", "upstreams": f'"{share1}:ro" "{share1}:ro"', "_root": "/"}
+    # two folders, writable: combine, one folder each (C3-6: links in a folder showed empty)
+    code, resp = sign_in(False, [str(share1), str(share2)])
+    assert code == 0 and resp.get("type") == "combine" and resp.get("_root") == ""
+    assert f'"media={share1}"' in resp["upstreams"] and f'"backups={share2}"' in resp["upstreams"]

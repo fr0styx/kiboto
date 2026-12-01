@@ -188,3 +188,39 @@ def test_the_boot_unit_may_run_what_settling_the_key_needs(monkeypatch):
         assert pools_at_boot._run(cmd)[0] == 0
     assert ran == [["mokutil", "--test-key", secure_boot.KEY], ["modprobe", "zfs"]]
     assert pools_at_boot._run(["rm", "-rf", "/"])[0] == 126  # still nothing off the list
+
+
+def test_secure_boot_turned_on_after_the_install_asks_for_the_key(tmp_path, monkeypatch):
+    """A6: a firmware reset turned Secure Boot on; ZFS did not load, the page said "on", nothing asked."""
+    code = tmp_path / "etc" / "secure-boot-code"
+    issue = tmp_path / "issue.d" / "kiboto-secure-boot.issue"
+    key = tmp_path / "mok.pub"
+    key.write_text("key")
+    monkeypatch.setattr(secure_boot, "CODE", str(code))
+    monkeypatch.setattr(secure_boot, "HASH", str(tmp_path / "secure-boot.hash"))
+    monkeypatch.setattr(secure_boot, "ISSUE", str(issue))
+    monkeypatch.setattr(secure_boot, "KEY", str(key))
+    monkeypatch.setattr(secure_boot, "on", lambda efivars=None: True)
+    answer = {"test": "not enrolled", "import": 0}
+
+    def run(cmd):
+        if cmd[:2] == ["mokutil", "--test-key"]:
+            return 1, answer["test"]
+        if cmd[:2] == ["mokutil", "--list-new"]:
+            return 1, "MokNew is empty"
+        if cmd[1].startswith("--generate-hash="):
+            return 0, "$6$salt$hashed"
+        if cmd[:2] == ["mokutil", "--import"]:
+            return answer["import"], ""
+        return 0, ""
+
+    assert secure_boot.settle(run) is False
+    written = code.read_text().strip()
+    assert len(written) == 8 and written.isdigit() and written in issue.read_text()
+    assert secure_boot.status() == "waiting"
+    code.unlink()
+    issue.unlink()
+    answer["import"] = 1  # the firmware refused it: no code is left saying "waiting"
+    assert secure_boot.start_enrolling(run) is False and not code.exists() and not issue.exists()
+    answer["test"] = "SHA1 already enrolled"
+    assert secure_boot.start_enrolling(run) is False and not code.exists()

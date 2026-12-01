@@ -92,16 +92,39 @@ def test_an_account_already_pointing_at_the_data_folder_is_refused_at_sign_in(po
     assert code == 0 and cfg["_root"] == os.path.realpath(os.path.join(pool["pool"], "photos"))
 
 
-def test_several_shares_are_linked_from_outside_the_data_folder(pool, monkeypatch, capsys):
+def test_several_shares_are_combined_and_the_data_folder_left_out(pool, monkeypatch, capsys):
+    """C3-6: a folder of links to the shares showed empty, as rclone's local backend skips links."""
     (Path := __import__("pathlib").Path)(pool["pool"], "music").mkdir()
+    Path(pool["pool"], "My Films").mkdir()
     pw = hash_password("correct horse")
-    _store(pool, [{"username": "aunt", "password": pw, "shares": ["photos", "music", pool["data"]], "enabled": True}])
+    shares = ["photos", "music", "My Films", pool["data"]]
+    _store(pool, [{"username": "aunt", "password": pw, "shares": shares, "enabled": True}])
     code, cfg = _sign_in(monkeypatch, capsys, "aunt", "correct horse")
-    assert code == 0
-    root = cfg["_root"]
-    assert not root.startswith(os.path.realpath(pool["data"]))
-    assert sorted(os.listdir(root)) == ["music", "photos"]  # the data folder was dropped, the rest linked
-    assert Path(root, "photos").resolve() == Path(pool["pool"], "photos").resolve()
+    assert code == 0 and cfg["type"] == "combine" and cfg["_root"] == ""
+    parts = cfg["upstreams"].split('" "')
+    names = sorted(p.strip('"').split("=", 1)[0] for p in parts)
+    assert names == ["My Films", "music", "photos"]  # the data folder was dropped
+    assert all(not p.strip('"').split("=", 1)[1].startswith(os.path.realpath(pool["data"])) for p in parts)
+
+
+def test_combine_upstreams_leave_out_what_they_cannot_name(tmp_path):
+    from backend.services.rclone_auth_proxy import combine_upstreams
+
+    for name in ("a", 'q"x', "b"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "a").mkdir()
+    got = combine_upstreams(
+        [
+            str(tmp_path / "a"),
+            str(tmp_path / 'q"x'),
+            str(tmp_path / "other" / "a"),
+            str(tmp_path / "b"),
+            str(tmp_path / "none"),
+        ]
+    )
+    assert got == f'"a={tmp_path}/a" "b={tmp_path}/b"'
+    assert combine_upstreams([]) == ""
 
 
 def test_smb_shares_cannot_be_the_data_folder_and_hide_it_when_they_hold_it(pool):
@@ -115,3 +138,33 @@ def test_smb_shares_cannot_be_the_data_folder_and_hide_it_when_they_hold_it(pool
     # a share of the whole pool hides the install folder (and with it the data folder)
     assert samba_engine.protected_veto_names(pool["pool"]) == ["kiboto-toolkit"]
     assert samba_engine.protected_veto_names(os.path.join(pool["pool"], "photos")) == []
+
+
+def test_a_read_only_account_reads_its_folder_and_writes_nothing(pool, monkeypatch, capsys):
+    """rclone's proxy has no "_read_only": true refused the sign-in, text was ignored (writable)."""
+    from pathlib import Path
+
+    Path(pool["pool"], "music").mkdir()
+    pw = hash_password("correct horse")
+    photos = os.path.join(pool["pool"], "photos")
+    _store(pool, [{"username": "aunt", "password": pw, "shares": ["photos"], "read_only": True, "enabled": True}])
+    code, cfg = _sign_in(monkeypatch, capsys, "aunt", "correct horse")
+    real = os.path.realpath(photos)
+    assert code == 0 and cfg["type"] == "union" and cfg["_root"] == "/"
+    assert cfg["upstreams"] in (f'"{photos}:ro" "{photos}:ro"', f'"{real}:ro" "{real}:ro"')
+    _store(
+        pool, [{"username": "aunt", "password": pw, "shares": ["photos", "music"], "read_only": True, "enabled": True}]
+    )
+    code, cfg = _sign_in(monkeypatch, capsys, "aunt", "correct horse")
+    assert code == 1 and cfg is None  # several folders can't be made read-only: refused, never writable
+
+
+def test_an_account_whose_folders_cannot_be_combined_is_refused(pool, monkeypatch, capsys):
+    from backend.services import rclone_auth_proxy as proxy
+
+    (__import__("pathlib").Path)(pool["pool"], "music").mkdir()
+    pw = hash_password("correct horse")
+    _store(pool, [{"username": "aunt", "password": pw, "shares": ["photos", "music"], "enabled": True}])
+    monkeypatch.setattr(proxy, "combine_upstreams", lambda shares: "")
+    code, cfg = _sign_in(monkeypatch, capsys, "aunt", "correct horse")
+    assert code == 1 and cfg is None
