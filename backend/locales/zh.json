@@ -84,6 +84,8 @@
  "alert.quota_near.title": "{name} 的空间已用 {pct}%",
  "alert.rebuild_done.msg": "{pool} 的新硬盘已写满数据：存储池重新拥有副本。现在可以取出旧硬盘。",
  "alert.rebuild_done.title": "硬盘已更换",
+ "alert.replication_back.msg": "来自副本机的“{name}”副本位于 {path}，在原文件夹旁边。",
+ "alert.replication_back.title": "副本已取回：{name}",
  "alert.replication_failed.msg": "{error}",
  "alert.replication_failed.title": "复制到另一台 NAS 失败：{name}",
  "alert.replication_ok.msg": "“{name}”已复制到另一台服务器。",

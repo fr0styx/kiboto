@@ -174,6 +174,7 @@ export async function fetchAndRenderReplication() {
             <td class="nw-x-2">
               <button class="btn-pill-toggle btn-run-repl is-small nw-x-3" data-id="${escapeHtml(j.id)}" title="${t('ui.execute_replication_now', 'Execute replication now')}" data-i18n-title="ui.execute_replication_now">${ico('▶')} ${t('ci.run', 'Run')}</button>
               ${CHANGED_HOST === j.last_error_key ? `<button class="btn-pill-toggle btn-forget-host is-small nw-x-3" data-id="${escapeHtml(j.id)}">${t('net.repl_forget_key', 'Forget its old key')}</button>` : ''}
+              ${j.last_success ? `<button class="btn-pill-toggle btn-back-repl is-small nw-x-3" data-id="${escapeHtml(j.id)}" data-name="${escapeHtml(j.name || j.id)}">${t('repl.back_btn', 'Bring back…')}</button>` : ''}
               <button class="btn-pill-toggle btn-del-repl is-danger is-small" data-id="${escapeHtml(j.id)}" title="${t('ui.delete_pipeline', 'Delete pipeline')}" data-i18n-title="ui.delete_pipeline">🗑️</button>
             </td>
           </tr>
@@ -200,6 +201,12 @@ export async function fetchAndRenderReplication() {
             setIconLabel(btn, '▶', t('ui.run', 'Run'));
           }
         });
+      });
+
+      tbody.querySelectorAll('.btn-back-repl').forEach((btn) => {
+        btn.addEventListener('click', () =>
+          import('./repl-bring-back.js').then((m) => m.openBringBack(btn.dataset.id || '', btn.dataset.name || ''))
+        );
       });
 
       tbody.querySelectorAll('.btn-forget-host').forEach((btn) => {

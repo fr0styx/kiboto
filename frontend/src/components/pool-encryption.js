@@ -233,15 +233,15 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
             ? strictPcr7
               ? t(
                   'pe.status_auto_pcr7_on',
-                  'This pool is encrypted with AES-256-GCM and auto-unlocks with Strict Secure Boot lock (TPM PCR 7).'
+                  'This pool is encrypted with AES-256 and auto-unlocks with Strict Secure Boot lock (TPM PCR 7).'
                 )
               : t(
                   'pe.status_auto_on',
-                  'This pool is encrypted with AES-256-GCM and unlocks automatically at boot using this machine’s sealed key.'
+                  'This pool is encrypted with AES-256 and unlocks automatically at boot using this machine’s sealed key.'
                 )
             : t(
                 'pe.status_auto_off',
-                'This pool is encrypted with AES-256-GCM. Auto-unlock is off, so the recovery key is required after each restart.'
+                'This pool is encrypted with AES-256. Auto-unlock is off, so the recovery key is required after each restart.'
               )
         }
       </p>

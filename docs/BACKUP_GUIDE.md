@@ -172,9 +172,12 @@ to every device.
   freezes writes before it reaches the rest.
 - Send a copy off the box: an **off-site backup** (Backup → Off-site) to another NAS or a
   cloud remote, and save its recovery key outside the NAS.
-- Where Kiboto manages the pools itself (ZettOS, plain Linux), **replication** (Storage →
+- Where Kiboto manages the pools itself (Kiboto OS, plain Linux, ZettOS), **replication** (Storage →
   Replication) copies a ZFS dataset or btrfs subvolume as snapshots to another pool or over
   SSH, sending only what changed. The copy is read-only and keeps the job's last snapshots.
+  **Bring back…** on a job lists the copies on the replica; the one you choose comes back to
+  this machine as a new folder beside the original (`<name>.restored-<time>`), so neither the
+  original nor the replica is changed. Move what you need from there, or make it a shared folder.
   On TrueNAS use its own Replication Tasks; on Unraid use an off-site backup.
 
 

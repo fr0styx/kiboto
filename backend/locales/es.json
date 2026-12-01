@@ -84,6 +84,8 @@
  "alert.quota_near.title": "El espacio de {name} está al {pct} %",
  "alert.rebuild_done.msg": "La unidad nueva de {pool} está llena: el pool vuelve a tener sus copias. Ya puedes sacar la unidad vieja.",
  "alert.rebuild_done.title": "Unidad sustituida",
+ "alert.replication_back.msg": "La copia de «{name}» de la réplica está en {path}, junto al original.",
+ "alert.replication_back.title": "Copia recuperada: {name}",
  "alert.replication_failed.msg": "{error}",
  "alert.replication_failed.title": "La copia a otro NAS ha fallado: {name}",
  "alert.replication_ok.msg": "«{name}» se copió al otro servidor.",

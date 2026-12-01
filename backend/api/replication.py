@@ -95,6 +95,33 @@ def run_replication_job(job_id: str) -> dict[str, Any]:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
 
+class BringBackRequest(BaseModel):
+    snapshot: str = Field(..., min_length=1, max_length=256, pattern=r"^[A-Za-z0-9_.:@-]+$")
+
+
+@router.get("/jobs/{job_id}/copies", dependencies=[Depends(require_scope("storage:admin"))])
+def list_replica_copies(job_id: str) -> dict[str, Any]:
+    """The job's copies on its replica, newest first, to bring one back (B11)."""
+    _available()
+    try:
+        return {"copies": get_replication_engine().list_copies(job_id)}
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Replication job not found") from None
+    except (ValueError, RuntimeError, OSError) as e:
+        raise HTTPException(status_code=502, detail=f"The replica could not be read: {e}") from e
+
+
+@router.post("/jobs/{job_id}/bring-back", dependencies=[Depends(require_scope("storage:admin"))])
+def bring_back_replica_copy(job_id: str, req: BringBackRequest) -> dict[str, Any]:
+    """One copy back on this machine, as a new folder beside the source: the source and the
+    replica stay as they are (B11). Runs in the background; the Jobs centre follows it."""
+    _available()
+    try:
+        return get_replication_engine().bring_back_async(job_id, req.snapshot)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Replication job not found") from None
+
+
 @router.post(
     "/jobs/{job_id}/forget-host-key",
     dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("replication.forget_host"))],

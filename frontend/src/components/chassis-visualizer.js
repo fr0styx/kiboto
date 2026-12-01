@@ -3511,11 +3511,13 @@ export async function openCreateStoragePoolModal(onSuccess) {
   const encBox = document.getElementById('create-pool-encryption-box');
   const encCheck = /** @type {HTMLInputElement | null} */ (document.getElementById('create-pool-encrypt'));
   const autoCheck = /** @type {HTMLInputElement | null} */ (document.getElementById('create-pool-auto-unlock'));
+  // ZFS encrypts itself; btrfs and ext4 go on encrypted (LUKS) drives (B16)
+  const encryptable = () => ['zfs', 'btrfs', 'ext4'].includes(fsSelect?.value || 'btrfs');
   const syncEncControls = () => {
-    const isZfs = (fsSelect?.value || 'btrfs') === 'zfs';
-    if (encBox) encBox.hidden = !isZfs;
-    if (!isZfs && encCheck) encCheck.checked = false;
-    if (autoCheck) autoCheck.disabled = !(isZfs && encCheck?.checked);
+    const can = encryptable();
+    if (encBox) encBox.hidden = !can;
+    if (!can && encCheck) encCheck.checked = false;
+    if (autoCheck) autoCheck.disabled = !(can && encCheck?.checked);
   };
   if (encCheck) encCheck.onchange = syncEncControls;
   const updateProfiles = () => {
@@ -3645,7 +3647,7 @@ export async function openCreateStoragePoolModal(onSuccess) {
         submitBtn.textContent = t('ui.provisioning', 'Provisioning…');
       }
 
-      const encrypt = fsType === 'zfs' && Boolean(encCheck?.checked);
+      const encrypt = ['zfs', 'btrfs', 'ext4'].includes(fsType) && Boolean(encCheck?.checked);
       const body = {
         name,
         fs_type: fsType,
@@ -3997,7 +3999,7 @@ export function openRenameStoragePoolModal(poolId, currentName, onSuccess) {
   }
 }
 
-/** Encryption status pill for an encrypted ZFS pool card. */
+/** Encryption status pill for an encrypted pool card (ZFS, or btrfs/ext4 on LUKS drives). */
 export function encryptionBadgeHtml(pool) {
   if (!pool || !pool.encrypted) return '';
   if (pool.locked) {
@@ -4006,7 +4008,7 @@ export function encryptionBadgeHtml(pool) {
   return `<span class="topo-parity-badge">${escapeHtml(t('pe.badge_encrypted', 'Encrypted'))}</span>`;
 }
 
-/** Unlock or Encryption management button for an encrypted ZFS pool card. */
+/** Unlock or Encryption management button for an encrypted pool card. */
 export function encryptionButtonHtml(pool, isObserver = false) {
   if (!pool || !pool.encrypted || isObserver) return '';
   const name = escapeHtml(poolName(pool.name) || pool.id);

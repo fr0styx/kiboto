@@ -119,6 +119,9 @@ def used_drives(run: Run, at_least: int = 0) -> list[dict[str, Any]]:
     devices = _tree(run)
     zfs_paths, busy_names = _in_use_names(run)
     mounted_uuids = {n.get("uuid") for d in devices for n in _walk(d) if n.get("mountpoint") and n.get("uuid")}
+    from backend.hardware.pal import pool_registry
+
+    mounted_uuids |= pool_registry.luks_uuids()  # a locked encrypted pool's drives are in use too
     found = []
     for d in devices:
         nodes = _walk(d)
@@ -330,6 +333,10 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
         "drives": [],
         "progress": {"running": False, "percent": None},
     }
+    from backend.hardware.pal import pool_registry
+
+    if pool_registry.on_luks(pool.id):  # the new drive would hold plain data among encrypted ones (B16)
+        return {**base, "why": "no_copy"}
     info = _drive_info(run)
     md = _md_device(pool)
     if md:

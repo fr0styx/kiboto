@@ -22,9 +22,10 @@ What it can do today, beside what Kiboto Companion (the container) can do, is in
 8. [The firewall](#the-firewall)
 9. [Updates](#updates)
 10. [Starting from before an update](#starting-from-before-an-update)
-11. [Locking encrypted pools to Secure Boot (PCR 7)](#locking-encrypted-pools-to-secure-boot-pcr-7)
-12. [A new system disk](#a-new-system-disk)
-13. [Taking it off again](#taking-it-off-again)
+11. [Encrypted pools](#encrypted-pools)
+12. [Locking encrypted pools to Secure Boot (PCR 7)](#locking-encrypted-pools-to-secure-boot-pcr-7)
+13. [A new system disk](#a-new-system-disk)
+14. [Taking it off again](#taking-it-off-again)
 
 Already running Kiboto Companion? [CHOOSE_AND_MOVE.md](CHOOSE_AND_MOVE.md) says how to move, with your pools
 and a settings backup.
@@ -92,7 +93,9 @@ beside `install.sh`, while Kiboto OS is in beta on the
 
 Root may sign in over SSH with that password until the first sign-in to Kiboto's page. That turns
 password sign-in over SSH off; keys put on the image still sign in, and Network, This machine has
-the switch to turn passwords back on. The firewall starts on: devices at home reach everything,
+the switch to turn passwords back on. **SSH keys** on the same card puts your public keys on an
+administrator account of their own, `kibadmin` (no password, may use `sudo`), never on root's;
+saving them asks for your password and your second sign-in step again. The firewall starts on: devices at home reach everything,
 the outside reaches nothing until you tick it (see [the firewall](#the-firewall)).
 
 To build the image yourself: `sh packaging/image/build-image.sh debian-13-netinst.iso <kiboto
@@ -150,7 +153,8 @@ Write down the recovery key under Settings, Security: with it a new system disk 
 encrypted AI chats and search index again.
 
 Locked out of the administrator account (a forgotten password, a lost phone for two-factor
-sign-in)? At the machine's console or over SSH as root:
+sign-in)? At the machine's console, over SSH as root (with a password or a key put on the image),
+or as `kibadmin` with a key:
 
     sudo kiboto reset-admin                 # the only administrator
     sudo kiboto reset-admin --user anna     # one of several
@@ -276,6 +280,18 @@ asked at every start, at the machine's own screen.
 The install image needs a network connection: the first start downloads Debian's packages, the
 signature checker and Kiboto itself. An installer that works without internet is planned.
 
+## Encrypted pools
+
+A new pool can be encrypted whatever it is made of. A ZFS pool uses ZFS's own encryption; a btrfs
+or ext4 pool is made on LUKS2-encrypted drives. Either way the key is one recovery key, shown once
+when the pool is made, and with automatic unlock on, the machine opens the pool at start with a key
+sealed to it. Without Kiboto, any Linux opens such a pool with the recovery key: `zpool import` and
+`zfs load-key` for ZFS, `cryptsetup open /dev/sdX name` on each drive for btrfs and ext4. Changing
+the recovery key of a btrfs or ext4 pool needs automatic unlock on, since its drives take a new key
+only with the current one. For now an encrypted btrfs or ext4 pool takes no added or replacement
+drive, and it can't be renamed, ejected or disconnected (lock it instead); a mirror still opens and
+mounts with one drive gone.
+
 ## Locking encrypted pools to Secure Boot (PCR 7)
 
 Encrypted ZFS pools can unlock by themselves at start with the machine's TPM 2.0 chip. Under
@@ -301,8 +317,10 @@ What does not come back that way yet:
 
 - A settings copy on an encrypted pool is not found, since the pool stays locked while setup looks.
   Keep a settings backup (Backup → Kiboto's settings) somewhere else too.
-- Data an app keeps in a Docker named volume (some Compose files do; an app from Kiboto's catalog
-  keeps its data in its folder on a pool). Back those apps up before, from inside the app.
+- Data an app keeps in a Docker named volume made before 1 Dec 2026. Since then, a Compose file's
+  named volumes keep their files in the app's own folder on its pool (`<app folder>/volumes`), so
+  snapshots, app backups and a new system disk keep them; a volume that was there already stays
+  where Docker keeps it. Back those older apps up before, from inside the app.
 
 ## Taking it off again
 

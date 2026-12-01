@@ -908,6 +908,24 @@ def _vm_grant_devices(usb: list[Any], pci: list[Any]) -> dict[str, list[str]]:
     return vm_passthrough.grant_here([str(u) for u in usb], [str(p) for p in pci])
 
 
+def _ssh_admin(name: str) -> Callable[..., Any]:
+    def run(**kw: Any) -> Any:
+        from backend.services import ssh_admin
+
+        return getattr(ssh_admin, name)(**kw)
+
+    return run
+
+
+def _replication(name: str) -> Callable[..., Any]:
+    def run(**kw: Any) -> Any:
+        from backend.services import replication_engine
+
+        return getattr(replication_engine, name)(**kw)
+
+    return run
+
+
 OPERATIONS: dict[str, Operation] = {
     "door.ping": Operation(lambda: "pong", {}),
     "door.version": Operation(lambda: LOADED, {}),
@@ -921,6 +939,9 @@ OPERATIONS: dict[str, Operation] = {
     "host.kernel_diag": Operation(_host_kernel_diag, {"include_warnings": ON, "limit": NUMBER}, max_len=64),
     "host.set_ssh": Operation(_host("set_ssh"), {"on": ON}),
     "host.ssh_passwords": Operation(_host("set_ssh_passwords"), {"on": ON}),
+    # an administrator's SSH keys, on an account of their own (A9): ssh_admin checks every key
+    "host.ssh_admin_status": Operation(_ssh_admin("status_here"), {}),
+    "host.ssh_admin_keys": Operation(_ssh_admin("set_keys_here"), {"lines": LIST}),
     # the network's settings, each tried with the machine's own way back (hardware/net/managed.py,
     # which checks every value); the trial's state is in the data folder, where the page reads it
     "network.try_address": Operation(_net("start_trial"), {"changes": MAP}),
@@ -1121,6 +1142,8 @@ OPERATIONS: dict[str, Operation] = {
     "iscsi.remove_file": Operation(_iscsi("remove_file_here"), {"path": TEXT}, max_len=4096),
     "replication.run": Operation(_replicate, {"job": MAP}, max_len=512),
     "replication.key": Operation(_replication_key, {}),
+    "replication.copies": Operation(_replication("copies_here"), {"job": MAP}, max_len=512),
+    "replication.bring_back": Operation(_replication("bring_back_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),
     "replication.forget_host": Operation(_forget_replication_host, {"host": TEXT, "port": NUMBER}, max_len=256),
     "button.wait": Operation(_button_wait, {"seconds": NUMBER}),
     "merge.add": Operation(

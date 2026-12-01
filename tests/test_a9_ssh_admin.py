@@ -1,0 +1,110 @@
+"""A9: SSH keys go on an administrator account of their own (kibadmin), never root's; saving them
+asks for the password and the second sign-in step again."""
+
+import os
+import pwd
+from types import SimpleNamespace
+
+import pytest
+
+from backend import runtime
+from backend.services import ssh_admin
+
+KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKG6+X2gtHXmtlZGvjnELmxq3CJOuJaueYcoMbJUPX2d me@laptop"
+
+
+def test_a_public_key_is_checked_and_its_fingerprint_read():
+    k = ssh_admin.parse_key(KEY)
+    assert k["type"] == "ssh-ed25519" and k["comment"] == "me@laptop" and k["fingerprint"].startswith("SHA256:")
+    for bad in (
+        "",
+        "hello",
+        'command="rm -rf /" ' + KEY,  # options are refused: plain keys only
+        "ssh-ed25519 notbase64!!",
+        "ssh-rsa " + KEY.split()[1],  # the blob says ed25519
+        KEY + " bad;comment",
+    ):
+        with pytest.raises(ValueError):
+            ssh_admin.parse_key(bad)
+    with pytest.raises(ValueError):
+        ssh_admin.parse_keys([KEY] * 21)
+
+
+def test_the_account_is_made_once_with_no_password_and_exactly_these_keys(tmp_path, monkeypatch):
+    home = tmp_path / "kibadmin"
+    made = {"home": ""}
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(ssh_admin, "_home", lambda user=ssh_admin.USER: made["home"])
+    me = os.getuid(), os.getgid()
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=me[0], pw_gid=me[1], pw_dir=str(home)))
+    monkeypatch.setattr(ssh_admin, "SUDOERS", str(tmp_path / "sudoers"))
+    calls = []
+
+    def do(cmd, timeout=30):
+        calls.append(cmd)
+        if cmd[0] == "useradd":
+            home.mkdir()
+            made["home"] = str(home)
+        return 0, ""
+
+    out = ssh_admin.set_keys_here([KEY, ""], do)
+    assert (
+        calls[0][:2] == ["useradd", "--create-home"]
+        and "sudo" in calls[0]
+        and ["passwd", "--lock", "kibadmin"] in calls
+    )
+    assert [k["comment"] for k in out["keys"]] == ["me@laptop"]
+    auth = home / ".ssh" / "authorized_keys"
+    assert oct(auth.stat().st_mode & 0o777) == "0o600" and oct((home / ".ssh").stat().st_mode & 0o777) == "0o700"
+    assert (tmp_path / "sudoers").read_text() == "kibadmin ALL=(ALL) NOPASSWD:ALL\n"
+    calls.clear()
+    out = ssh_admin.set_keys_here([], do)  # no keys: nobody signs in as it
+    assert out["keys"] == [] and not any(c[0] == "useradd" for c in calls) and auth.read_text() == ""
+
+
+def test_a_link_left_in_the_home_is_not_followed(tmp_path, monkeypatch):
+    home = tmp_path / "kibadmin"
+    (home / ".ssh").mkdir(parents=True)
+    target = tmp_path / "elsewhere"
+    target.write_text("keep me")
+    os.symlink(target, home / ".ssh" / "authorized_keys.kiboto-new")
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(ssh_admin, "_home", lambda user=ssh_admin.USER: str(home))
+    me = os.getuid(), os.getgid()
+    monkeypatch.setattr(pwd, "getpwnam", lambda name: SimpleNamespace(pw_uid=me[0], pw_gid=me[1], pw_dir=str(home)))
+    monkeypatch.setattr(ssh_admin, "SUDOERS", str(tmp_path / "sudoers"))
+    with pytest.raises(OSError):
+        ssh_admin.set_keys_here([KEY], lambda cmd, timeout=30: (0, ""))
+    assert target.read_text() == "keep me"
+
+
+def test_off_kiboto_os_nothing_is_written():
+    with pytest.raises(ValueError):
+        ssh_admin.set_keys_here([KEY], lambda cmd, timeout=30: (0, ""))
+
+
+def test_the_door_knows_both_operations():
+    from backend.services import host_door
+
+    assert set(host_door.OPERATIONS["host.ssh_admin_keys"].args) == {"lines"}
+    assert host_door.OPERATIONS["host.ssh_admin_status"].args == {}
+
+
+def test_saving_asks_for_the_password_again(monkeypatch, client, auth_headers):
+    saved = []
+    monkeypatch.setattr(ssh_admin, "set_keys", lambda lines: saved.append(lines) or {"keys": []})
+    monkeypatch.setattr(ssh_admin, "status", lambda: {"user": "kibadmin", "account": False, "keys": []})
+    url = "/api/system/machine/ssh-admin"
+    assert client.get(url, headers=auth_headers).json()["user"] == "kibadmin"
+    bad = client.put(url, json={"keys": [KEY], "current_password": "wrong-password-x"}, headers=auth_headers)
+    assert bad.status_code == 403 and saved == []
+    good = client.put(url, json={"keys": [KEY], "current_password": "admin"}, headers=auth_headers)
+    assert good.status_code == 200 and saved == [[KEY]]
+
+
+def test_a_bad_key_is_refused_before_the_root_service_hears_of_it(monkeypatch):
+    from backend import door
+
+    monkeypatch.setattr(door, "via", lambda *a, **k: pytest.fail("reached the root service"))
+    with pytest.raises(ValueError):
+        ssh_admin.set_keys(["nonsense"])

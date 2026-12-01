@@ -84,6 +84,8 @@
  "alert.quota_near.title": "Der Speicherplatz von {name} ist zu {pct} % belegt",
  "alert.rebuild_done.msg": "Das neue Laufwerk von {pool} ist befüllt: Der Pool hat wieder seine Kopien. Das alte Laufwerk kann jetzt heraus.",
  "alert.rebuild_done.title": "Laufwerk ersetzt",
+ "alert.replication_back.msg": "Die Kopie von „{name}“ aus dem Replikat liegt in {path}, neben dem Original.",
+ "alert.replication_back.title": "Kopie zurückgeholt: {name}",
  "alert.replication_failed.msg": "{error}",
  "alert.replication_failed.title": "Kopie auf ein anderes NAS fehlgeschlagen: {name}",
  "alert.replication_ok.msg": "„{name}“ wurde auf den anderen Server kopiert.",

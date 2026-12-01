@@ -15,6 +15,7 @@ Safe by design:
 """
 
 import collections
+import contextlib
 import os
 import re
 import shlex
@@ -141,6 +142,14 @@ def _run(cmd: list[str], timeout: int = 600) -> str:
         lines = (res.stderr or res.stdout or f"exit {res.returncode}").strip().splitlines()
         raise ReplicationError(lines[-1][:300] if lines else f"exit {res.returncode}")
     return res.stdout
+
+
+def _ok(argv: list[str]) -> bool:
+    try:
+        _run(argv, timeout=60)
+        return True
+    except ReplicationError:
+        return False
 
 
 class _Side:
@@ -296,6 +305,22 @@ class _Zfs:
         recv = ["zfs", "receive", "-u", *([] if exists else ["-o", "readonly=on"]), "--", self.tgt]
         return _pipe(send, self.side.cmd(recv), self.job.get("bandwidth_limit_kbps"))
 
+    def copies(self) -> list[str]:
+        """This job's copies on the replica, newest first."""
+        return sorted(self._snaps(self.tgt, True), reverse=True)
+
+    def bring_back(self, snap: str, name: str) -> str:
+        """The replica's copy `snap`, received beside the source as a dataset of its own named
+        `name`: never over the source or anything else (no receive -F). Returns its folder."""
+        parent = self.src.rsplit("/", 1)[0] if "/" in self.src else self.src
+        dest = f"{parent}/{name}"
+        if _ok(["zfs", "list", "-H", "-o", "name", "--", dest]):
+            raise ReplicationError(f"{dest} already exists, so it is not overwritten")
+        send = self.side.cmd(["zfs", "send", "--", f"{self.tgt}@{snap}"])
+        _pipe(send, ["zfs", "receive", "-u", "--", dest], self.job.get("bandwidth_limit_kbps"))
+        _run(["zfs", "mount", "--", dest])
+        return _run(["zfs", "get", "-H", "-o", "value", "mountpoint", "--", dest]).strip()
+
     def prune(self, keep: int, newest: str) -> int:
         n = 0
         for name in _prune(self._snaps(self.src, False), keep, newest):
@@ -379,6 +404,34 @@ class _Btrfs:
         send = ["btrfs", "send", *(["-p", os.path.join(self.snapdir, str(base))] if has_base else []), "--", path]
         return _pipe(send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps"))
 
+    def copies(self) -> list[str]:
+        """This job's copies on the replica, newest first."""
+        return sorted(self._remote(), reverse=True)
+
+    def bring_back(self, snap: str, name: str) -> str:
+        """The replica's copy `snap`, received into a folder of the pool's own, then made a
+        writable subvolume beside the source (inside the pool) named `name`. Returns its folder."""
+        pool = os.path.dirname(os.path.dirname(self.snapdir))  # <pool>/.kiboto-repl/<id>
+        parent = os.path.dirname(self.src.rstrip("/")) if self.job.get("source_dataset") else pool
+        dest = os.path.join(parent, name)
+        _within(dest, pool)
+        if os.path.lexists(dest):
+            raise ReplicationError(f"{dest} already exists, so it is not overwritten")
+        stage = os.path.join(os.path.dirname(self.snapdir), "restore-" + _stamp())
+        os.makedirs(stage)
+        got = os.path.join(stage, snap)
+        try:
+            send = self.side.cmd(["btrfs", "send", "--", os.path.join(self.tgt, snap)])
+            _pipe(send, ["btrfs", "receive", "--", stage], self.job.get("bandwidth_limit_kbps"))
+            _run(["btrfs", "subvolume", "snapshot", "--", got, dest])
+        finally:
+            if os.path.isdir(got):  # the received copy goes, whether or not it was made writable
+                with contextlib.suppress(ReplicationError):
+                    _run(["btrfs", "subvolume", "delete", "--", got])
+            if os.path.isdir(stage) and not os.listdir(stage):
+                os.rmdir(stage)
+        return dest
+
     def prune(self, keep: int, newest: str) -> int:
         n = 0
         for name in _prune(self._local(), keep, newest):
@@ -418,6 +471,73 @@ def replicate(job: dict[str, Any], adapter: Any = None, key: str = "") -> dict[s
     except ReplicationError as err:  # the copy is made; old snapshots go next time
         logger.warning(f"[Replication] Pruning {job.get('name')} failed: {err}")
     return {"snapshot": snap, "bytes": sent, "pruned": pruned, "fs": kind}
+
+
+def _engine(job: dict[str, Any], adapter: Any, key: str) -> Any:
+    validate(job)
+    side = _Side(job, key)
+    kind = _fs_type(adapter, str(job["source_pool"]))
+    return _Zfs(job, side) if kind == "zfs" else _Btrfs(job, side, adapter)
+
+
+def restored_name(job: dict[str, Any], now: float | None = None) -> str:
+    """The new folder a copy comes back as: beside the source, never over it."""
+    base = os.path.basename(str(job.get("source_dataset") or job.get("source_pool") or "copy").rstrip("/")) or "copy"
+    return f"{base}.restored-{time.strftime('%Y%m%d-%H%M%S', time.localtime(time.time() if now is None else now))}"
+
+
+def copies(job: dict[str, Any], adapter: Any = None, key: str = "") -> list[str]:
+    """This job's copies on the replica, newest first (B11)."""
+    if adapter is None:
+        from backend.hardware.pal_storage import get_storage_platform
+
+        adapter = get_storage_platform()
+    return _engine(job, adapter, key).copies()
+
+
+def bring_back(job: dict[str, Any], snapshot: str, adapter: Any = None, key: str = "") -> dict[str, Any]:
+    """One of the replica's copies, back on this machine as a new folder beside the source (B11):
+    the source and the replica are left as they are. Returns where it is."""
+    if adapter is None:
+        from backend.hardware.pal_storage import get_storage_platform
+
+        adapter = get_storage_platform()
+    engine = _engine(job, adapter, key)
+    if not isinstance(snapshot, str) or snapshot not in engine.copies():
+        raise ValueError("That copy is not on the replica.")
+    path = engine.bring_back(snapshot, restored_name(job))
+    return {"snapshot": snapshot, "path": path}
+
+
+def _door_checked(job: Any) -> tuple[Any, str]:
+    """The checks of run_here, for the other operations on a job's replica: the adapter, and the
+    door's own key for another machine ("" for this one)."""
+    if not isinstance(job, dict):
+        raise ValueError("That is not a replication job.")
+    validate(job)
+    from backend.hardware.pal_storage import get_storage_platform
+
+    adapter = get_storage_platform()
+    known = {p.id for p in adapter.list_pools()}
+    remote = job.get("target_type", "local") != "local"
+    if job["source_pool"] not in known or (not remote and job["target_pool"] not in known):
+        raise ValueError("The source or the target is not one of this machine's pools.")
+    if remote:
+        key_here()
+        return adapter, KEY
+    return adapter, ""
+
+
+def copies_here(job: dict[str, Any]) -> list[str]:
+    """The host door's operation: the job's copies on its replica."""
+    adapter, key = _door_checked(job)
+    return copies(job, adapter, key)
+
+
+def bring_back_here(job: dict[str, Any], snapshot: str) -> dict[str, Any]:
+    """The host door's operation: one copy back beside the source."""
+    adapter, key = _door_checked(job)
+    return bring_back(job, snapshot, adapter, key)
 
 
 def run_here(job: dict[str, Any]) -> dict[str, Any]:
@@ -662,6 +782,63 @@ class ReplicationEngine:
         logger.info("[Replication] %s: sent %s bytes as %s", name, res["bytes"], res["snapshot"])
         _finished("replication_ok", f"Replication finished: {name}", f"“{name}” was copied to the other server.", name)
 
+    def list_copies(self, job_id: str) -> list[str]:
+        """The job's copies on its replica, newest first (B11)."""
+        job = self.get_job(job_id)
+        if not job:
+            raise KeyError(job_id)
+        from backend import door, runtime
+
+        if runtime.without_root():
+            return list(door.via("replication.copies", copies_here, job=job) or [])
+        return copies(job)
+
+    def bring_back_async(self, job_id: str, snapshot: str) -> dict[str, Any]:
+        """Brings one copy back beside the source in the background, followed in the Jobs centre."""
+        job = self.get_job(job_id)
+        if not job:
+            raise KeyError(job_id)
+        key = f"back-{job_id}"
+        with self._lock:
+            if self.is_running(job_id) or self.is_running(key):
+                return {"status": "already_running", "job_id": job_id}
+            t = threading.Thread(
+                target=self._bring_back, args=(job, snapshot), daemon=True, name=f"Repl-back-{job_id[:8]}"
+            )
+            self._running_jobs[key] = t
+            t.start()
+        return {"status": "started", "job_id": job_id}
+
+    def _bring_back(self, job: dict[str, Any], snapshot: str) -> None:
+        name = job.get("name") or job.get("id")
+        from backend.services.jobs import job_manager
+
+        run = job_manager.register(
+            "replication", f"Bringing back {name}", title_id="jobs.t.repl_back", title_params={"name": name}
+        )
+        try:
+            from backend import door, runtime
+
+            if runtime.without_root():
+                res = door.via("replication.bring_back", bring_back_here, job=job, snapshot=snapshot)
+            else:
+                res = bring_back(job, snapshot)
+        except (ReplicationError, ValueError, RuntimeError, OSError) as e:
+            err = str(e)[:300]
+            logger.error("[Replication] Bringing back %s failed: %s", name, err)
+            job_manager.finish(run.id, "error", err)
+            _notify(f"Bringing back failed: {name}", err, "warning", str(job.get("id")), str(name))
+            return
+        job_manager.finish(run.id)
+        logger.info("[Replication] %s: copy %s is back in %s", name, snapshot, res["path"])
+        _finished(
+            "replication_back",
+            f"Copy brought back: {name}",
+            f"The copy of “{name}” from the replica is in {res['path']}, beside the original.",
+            str(name),
+            path=res["path"],
+        )
+
     def due(self, job: dict[str, Any], now: float) -> bool:
         interval = INTERVALS.get(str(job.get("schedule") or ""))
         if not interval or self.is_running(str(job.get("id"))):
@@ -687,13 +864,18 @@ class ReplicationEngine:
         return started
 
 
-def _finished(alert: str, title: str, message: str, name: str) -> None:
+def _finished(alert: str, title: str, message: str, name: str, **params: Any) -> None:
     """A finished run as an entry in the event log; nothing is sent (SET-13)."""
     try:
         from backend.services.notifications import alert_text, send_notification
 
         send_notification(
-            title, message, level="info", event_type="backup", text=alert_text(alert, name=name), deliver=False
+            title,
+            message,
+            level="info",
+            event_type="backup",
+            text=alert_text(alert, name=name, **params),
+            deliver=False,
         )
     except (ImportError, OSError, ValueError, RuntimeError, TypeError):
         logger.debug("[Replication] The finished run was not logged", exc_info=True)

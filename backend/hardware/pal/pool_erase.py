@@ -117,6 +117,15 @@ def emptied_disks(devices: list[str], run: Run) -> list[str]:
     return disks
 
 
+def _luks_disks(row: dict[str, Any]) -> list[str]:
+    """A LUKS pool's drives, found by their containers' UUIDs on disk now (never the record's names)."""
+    if not row.get("luks"):
+        return []
+    from backend.hardware.pal import pool_luks
+
+    return pool_luks.devices(row)
+
+
 def plan(pool: Any, run: Run) -> dict[str, Any]:
     """What would be erased, every drive confirmed on disk; raises EraseRefused otherwise."""
     kind = kind_of(pool)
@@ -131,6 +140,9 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
     stray = [d["device"] for d in drives if d["label"] != pid]
     if stray:
         raise EraseRefused(f"{', '.join(stray)} could not be confirmed as part of {pool.name}, so nothing is erased.")
+    from backend.hardware.pal import pool_registry
+
+    row = pool_registry.find(str(pool.id)) or {}
     return {
         "pool": str(pool.id),
         "name": str(pool.name),
@@ -139,6 +151,9 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
         "drives": [d["device"] for d in drives],
         "whole_disks": emptied_disks(devices, run) if kind == "zfs" else [],
         "mountpoint": getattr(pool, "mountpoint", "") or "",
+        # btrfs or ext4 on LUKS drives (B16): the containers under the drives above
+        "luks": list(row.get("luks") or []),
+        "luks_disks": _luks_disks(row),
     }
 
 
@@ -168,4 +183,15 @@ def execute(p: dict[str, Any], run: Run) -> list[str]:
         erased.append(dev)
     for disk in p.get("whole_disks") or []:  # after its partitions: the table that named them
         run(["wipefs", "-a", disk])
+    if p.get("luks"):
+        # the containers are closed, then their key slots destroyed: what is left can't be read
+        from backend.hardware.pal import pool_luks
+
+        pool_luks.close_all({"name": p["pool"], "luks": p["luks"]}, run)
+        for disk in p.get("luks_disks") or []:
+            run(["cryptsetup", "erase", "--batch-mode", disk])
+            code, out, err = run(["wipefs", "-a", disk])
+            if code != 0:
+                raise EraseRefused(f"{disk} was not erased: {(err or out).strip()[:200]}")
+            erased.append(disk)
     return erased

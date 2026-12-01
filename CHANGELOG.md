@@ -44,6 +44,14 @@ Kiboto OS: the machine's own network, time and power settings go with the settin
 
 A CUPS app in the catalog shares a USB or network printer with every computer and phone at home.
 
+Kiboto OS: btrfs and ext4 pools can be encrypted too, with the same recovery key and automatic unlock as a ZFS pool.
+
+Replication: Bring back… returns one of the replica's copies as a new folder beside the original.
+
+Kiboto OS: the named volumes of a Compose app keep their files in the app's folder on its pool, so snapshots and backups keep them.
+
+Kiboto OS: SSH keys go on an administrator account of their own, never on root's; saving them asks for your password and second sign-in step again.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.

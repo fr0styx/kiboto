@@ -1,0 +1,149 @@
+"""LUKS2 under btrfs and ext4 pools (B16), keyed like an encrypted ZFS pool.
+
+Each drive of the pool is a LUKS2 container opened as /dev/mapper/kb-<pool>-<n>; btrfs or ext4 is
+made on those. The key is the pool's 120-bit recovery key (pool_encryption), fed on stdin without
+a line end, so on any Linux `cryptsetup open /dev/sdX name` and typing the recovery key opens a
+drive. With automatic unlock on, the key is sealed to the machine as for ZFS, and the drives are
+opened at start before the pool is mounted. The record keeps each container's LUKS UUID, so the
+drives are found again whatever their names.
+
+Everything here runs as root (the host door on Kiboto OS)."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import re
+import secrets
+import shutil
+from collections.abc import Callable
+from typing import Any
+
+from backend.hardware.pal import pool_rules
+
+MAPPER_DIR = "/dev/mapper"
+BY_UUID = "/dev/disk/by-uuid"
+RUN_DIR = "/run/kiboto"
+_UUID = re.compile(r"^[0-9a-fA-F-]{36}$")
+Run = Callable[..., tuple[int, str, str]]
+
+
+def available() -> bool:
+    return bool(shutil.which("cryptsetup"))
+
+
+def mapper_name(pool: str, n: int) -> str:
+    pool_rules.pool_id(pool)
+    return f"kb-{pool}-{int(n)}"
+
+
+def mapped(pool: str, n: int) -> str:
+    return os.path.join(MAPPER_DIR, mapper_name(pool, n))
+
+
+def uuids(row: dict[str, Any]) -> list[str]:
+    """The record's LUKS UUIDs, checked (they reach commands run as root)."""
+    found = row.get("luks") or []
+    if not isinstance(found, list) or not all(isinstance(u, str) and _UUID.fullmatch(u) for u in found):
+        raise ValueError("The pool's record of its encrypted drives is not one Kiboto wrote.")
+    return found
+
+
+def is_open(row: dict[str, Any]) -> bool:
+    """Every drive here is open (a drive that is gone counts as neither: a mirror opens without it)."""
+    present = [n for n, u in enumerate(uuids(row)) if os.path.exists(os.path.join(BY_UUID, u))]
+    return bool(present) and all(os.path.exists(mapped(row["name"], n)) for n in present)
+
+
+def devices(row: dict[str, Any]) -> list[str]:
+    """The drives that hold the pool's containers now, found by their LUKS UUIDs (never by the names
+    the record kept, which may belong to other drives today)."""
+    return [os.path.realpath(os.path.join(BY_UUID, u)) for u in uuids(row) if os.path.exists(os.path.join(BY_UUID, u))]
+
+
+def _fail(what: str, code: int, out: str, err: str) -> None:
+    if code != 0:
+        raise RuntimeError(f"{what} failed ({code}): {(err or out or 'no output')[:300]}")
+
+
+def format_drives(pool: str, disks: list[str], key: str, do: Run) -> tuple[list[str], list[str]]:
+    """Makes each drive a LUKS2 container keyed by `key` and opens it. Returns the opened devices
+    and their LUKS UUIDs. A failure closes what was opened."""
+    if not available():
+        raise ValueError("cryptsetup is not installed, so this pool can't be encrypted here.")
+    devices, ids = [], []
+    try:
+        for n, disk in enumerate(disks):
+            _fail(
+                "cryptsetup luksFormat",
+                *do(["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--key-file=-", disk], feed=key),
+            )
+            code, out, err = do(["cryptsetup", "luksUUID", disk])
+            _fail("cryptsetup luksUUID", code, out, err)
+            ids.append(out.strip())
+            _fail("cryptsetup open", *do(["cryptsetup", "open", "--key-file=-", disk, mapper_name(pool, n)], feed=key))
+            devices.append(mapped(pool, n))
+    except (RuntimeError, ValueError):
+        for n in range(len(devices)):
+            do(["cryptsetup", "close", mapper_name(pool, n)])
+        raise
+    return devices, ids
+
+
+def check_key(row: dict[str, Any], key: str, do: Run) -> bool:
+    """Whether `key` opens the pool's first drive (nothing is opened)."""
+    first = uuids(row)[0]
+    code, _, _ = do(["cryptsetup", "open", "--test-passphrase", "--key-file=-", os.path.join(BY_UUID, first)], feed=key)
+    return code == 0
+
+
+def open_all(row: dict[str, Any], key: str, do: Run) -> None:
+    """Opens each drive that is here and not open yet; a drive that is gone is left out, so a mirror
+    still opens without it. Raises ValueError for a key that does not fit."""
+    present = 0
+    for n, u in enumerate(uuids(row)):
+        if not os.path.exists(os.path.join(BY_UUID, u)):
+            continue
+        present += 1
+        if os.path.exists(mapped(row["name"], n)):
+            continue
+        code, out, err = do(
+            ["cryptsetup", "open", "--key-file=-", os.path.join(BY_UUID, u), mapper_name(row["name"], n)], feed=key
+        )
+        if code == 2 or "No key available" in (err or out):
+            raise ValueError("That recovery key did not unlock this pool.")
+        _fail("cryptsetup open", code, out, err)
+    if not present:
+        raise RuntimeError("None of the pool's drives is here.")
+
+
+def close_all(row: dict[str, Any], do: Run) -> None:
+    for n in range(len(uuids(row))):
+        if os.path.exists(mapped(row["name"], n)):
+            _fail("cryptsetup close", *do(["cryptsetup", "close", mapper_name(row["name"], n)]))
+
+
+def remove_key(row: dict[str, Any], old: str, do: Run) -> None:
+    """Takes `old` off every drive; run only once the new key is added and kept."""
+    for dev in [os.path.join(BY_UUID, u) for u in uuids(row)]:
+        _fail("cryptsetup luksRemoveKey", *do(["cryptsetup", "luksRemoveKey", "--key-file=-", dev], feed=old))
+
+
+def change_key(row: dict[str, Any], old: str, new: str, do: Run, remove_old: bool = True) -> None:
+    """Every drive takes `new` in place of `old`: the new key is added to every drive first, and the
+    old one removed only once all have it, so a stop half-way leaves every drive opening with the
+    old key still. The new key waits in a file of root's own in /run (memory only) while cryptsetup
+    reads it, and is removed after."""
+    os.makedirs(RUN_DIR, mode=0o700, exist_ok=True)
+    path = os.path.join(RUN_DIR, f"newkey-{secrets.token_hex(8)}")
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(new)
+        for dev in [os.path.join(BY_UUID, u) for u in uuids(row)]:
+            _fail("cryptsetup luksAddKey", *do(["cryptsetup", "luksAddKey", "--key-file=-", dev, path], feed=old))
+        if remove_old:
+            remove_key(row, old, do)
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(path)

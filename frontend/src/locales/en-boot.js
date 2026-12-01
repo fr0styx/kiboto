@@ -617,6 +617,7 @@ export default {
   "srv.snmp_port": "Choose a port between 1 and 65535 (SNMP uses 161).",
   "srv.snmp_same_passwords": "Use two different passwords for authentication and encryption.",
   "srv.snmp_user": "Use up to 32 letters, digits, dots, hyphens or underscores for the user name.",
+  "srv.ssh_admin_reauth": "The password or the code is not right.",
   "srv.tiering_bad_days": "The number of days must be between 7 and {value}.",
   "srv.tiering_busy": "Files are being moved already. Try again when that has finished.",
   "srv.tiering_merge_failed": "The folder could not be shown on two pools, and was put back as it was.",

@@ -155,9 +155,6 @@ def test_generic_linux_create_encrypted_zfs_pool(key_dir, tmp_path, monkeypatch)
     monkeypatch.setattr(generic_linux.pool_registry, "record", lambda *a, **k: None)
     monkeypatch.setattr(pe, "seal_key", lambda name, key, do=None: "chip")
 
-    with pytest.raises(ValueError, match="ZFS pools only"):
-        adapter._create_pool_here("b1", "btrfs", "single", ["sdb"], "", encrypt=True)
-
     made = adapter._create_pool_here("vault", "zfs", "single", ["sdb"], "", encrypt=True, auto_unlock=True)
     assert made["encrypted"] is True and made["auto_unlock"] is True and made["sealed_to"] == "chip"
     assert machine_key.tidy(made["recovery_key"]) == made["recovery_key"]

@@ -104,6 +104,35 @@ def zfs_encryption_status(pool_id: str, do: Run | None = None) -> tuple[bool, bo
     return encrypted, encrypted and kstat == "unavailable"
 
 
+def _luks_row(pool_id: str) -> dict[str, Any] | None:
+    """The record of a btrfs or ext4 pool on encrypted drives (B16), else None."""
+    from backend.hardware.pal import pool_registry
+
+    row = pool_registry.find(pool_id)
+    return row if row and row.get("luks") else None
+
+
+def encryption_status(pool_id: str, do: Run | None = None) -> tuple[bool, bool]:
+    """(encrypted, locked) for a ZFS pool or one on LUKS drives: locked until opened and mounted."""
+    row = _luks_row(pool_id)
+    if row is None:
+        return zfs_encryption_status(pool_id, do=do)
+    from backend.hardware.pal import pool_luks
+
+    return True, not (pool_luks.is_open(row) and os.path.ismount(row["mountpoint"]))
+
+
+def _luks_unlock(row: dict[str, Any], key: str, do: Run) -> None:
+    """Opens the pool's drives with the key, then mounts it as at start."""
+    from backend.hardware.pal import pool_luks, pool_registry
+
+    do(["udevadm", "settle", "--timeout=10"])  # at start the drives' /dev/disk/by-uuid links may still come
+    pool_luks.open_all(row, key, do)
+    why = pool_registry.bring_back(row, lambda cmd: do(cmd))
+    if why:
+        raise RuntimeError(f"Pool {row['name']} was unlocked but not mounted: {why[:200]}")
+
+
 def _pcr7_marker_path(pool_id: str) -> str:
     return cred_path(pool_id) + ".pcr7"
 
@@ -199,15 +228,21 @@ def unlock_pool_here(
     use_saved: bool = False,
     do: Run | None = None,
 ) -> dict[str, Any]:
-    """Loads a ZFS pool's encryption key, mounts its datasets, and optionally seals the key for boot."""
+    """Loads a ZFS pool's encryption key (or opens a LUKS pool's drives), mounts it, and optionally
+    seals the key for boot."""
     pool_rules.pool_id(pool_id)
     do = do or machine_key.run
-    encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    encrypted, locked = encryption_status(pool_id, do=do)
     if not encrypted:
         raise ValueError(f"Pool {pool_id} is not encrypted.")
     if not locked:
         return {"status": "already_unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id)}
     key = unseal_key(pool_id, do=do) if use_saved else normalize_key(recovery_key)
+    row = _luks_row(pool_id)
+    if row is not None:
+        _luks_unlock(row, key, do)
+        sealed = seal_key(pool_id, key, do=do) if remember and not use_saved else ""
+        return {"status": "unlocked", "pool_id": pool_id, "auto_unlock": has_saved_key(pool_id), "sealed_to": sealed}
     code, out, err = do(["zfs", "load-key", pool_id], feed=key + "\n")
     if code != 0:
         msg = (err or out or "zfs load-key failed").strip()
@@ -229,14 +264,26 @@ def unlock_pool_here(
 
 
 def lock_pool_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
-    """Unmounts a ZFS encrypted pool and unloads its encryption key from memory."""
+    """Unmounts an encrypted pool and unloads its key from memory (ZFS), or closes its drives (LUKS)."""
     pool_rules.pool_id(pool_id)
     do = do or machine_key.run
-    encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    encrypted, locked = encryption_status(pool_id, do=do)
     if not encrypted:
         raise ValueError(f"Pool {pool_id} is not encrypted.")
     if locked:
         return {"status": "already_locked", "pool_id": pool_id}
+    row = _luks_row(pool_id)
+    if row is not None:
+        from backend.hardware.pal import pool_luks, pool_registry
+
+        u_code, u_out, u_err = do(["umount", row["mountpoint"]])
+        if u_code != 0:
+            raise RuntimeError(
+                f"Pool {pool_id} could not be unmounted (files or apps may still be using it): {(u_err or u_out)[:200]}"
+            )
+        pool_registry.protect(row["mountpoint"], lambda cmd: do(cmd))
+        pool_luks.close_all(row, do)
+        return {"status": "locked", "pool_id": pool_id}
     u_code, u_out, u_err = do(["zfs", "unmount", pool_id])
     if u_code != 0:
         raise RuntimeError(
@@ -249,15 +296,36 @@ def lock_pool_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
 
 
 def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
-    """Generates a new 120-bit recovery key, applies `zfs change-key`, and updates TPM auto-unlock."""
+    """Generates a new 120-bit recovery key, applies `zfs change-key` (or changes every LUKS drive's
+    key), and updates TPM auto-unlock."""
     pool_rules.pool_id(pool_id)
     do = do or machine_key.run
-    encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    encrypted, locked = encryption_status(pool_id, do=do)
     if not encrypted:
         raise ValueError(f"Pool {pool_id} is not encrypted.")
     if locked:
         raise ValueError(f"Unlock pool {pool_id} before rotating its recovery key.")
     new_key = machine_key.new_recovery_key()
+    row = _luks_row(pool_id)
+    if row is not None:
+        # a LUKS drive takes a new key only from one that opens it: the key sealed for automatic unlock
+        if not has_saved_key(pool_id):
+            raise ValueError("Turn on automatic unlock first: the drives take a new key only with the current one.")
+        from backend.hardware.pal import pool_luks
+
+        old_key = unseal_key(pool_id, do=do)
+        # the new key is added and sealed before the old one goes: a stop half-way leaves the old one
+        # opening the drives (and sealed), never a key nobody was shown
+        pool_luks.change_key(row, old_key, new_key, do, remove_old=False)
+        sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
+        pool_luks.remove_key(row, old_key, do)
+        return {
+            "status": "rotated",
+            "pool_id": pool_id,
+            "recovery_key": new_key,
+            "auto_unlock": True,
+            "sealed_to": sealed_to,
+        }
     code, out, err = do(
         ["zfs", "change-key", "-o", "keyformat=passphrase", "-o", "keylocation=prompt", pool_id],
         feed=f"{new_key}\n{new_key}\n",
@@ -284,10 +352,10 @@ def set_auto_unlock_here(
     strict_pcr7: bool = False,
     recovery_key_confirmed: bool = False,
 ) -> dict[str, Any]:
-    """Turns TPM/machine auto-unlock on or off for an encrypted ZFS pool."""
+    """Turns TPM/machine auto-unlock on or off for an encrypted pool."""
     pool_rules.pool_id(pool_id)
     do = do or machine_key.run
-    encrypted, locked = zfs_encryption_status(pool_id, do=do)
+    encrypted, locked = encryption_status(pool_id, do=do)
     if not encrypted:
         raise ValueError(f"Pool {pool_id} is not encrypted.")
     if not enabled:
@@ -304,6 +372,12 @@ def set_auto_unlock_here(
         sealed_to = seal_key(pool_id, key, do=do, strict_pcr7=bool(strict_pcr7))
         return {"pool_id": pool_id, "auto_unlock": True, "sealed_to": sealed_to, "strict_pcr7": bool(strict_pcr7)}
     key = normalize_key(recovery_key)
+    luks = _luks_row(pool_id)
+    if luks is not None and not locked:
+        from backend.hardware.pal import pool_luks
+
+        if not pool_luks.check_key(luks, key, do):  # never seal a key that would not open the drives
+            raise ValueError("That recovery key did not unlock this pool.")
     if locked:
         res = unlock_pool_here(pool_id, recovery_key=key, remember=True, use_saved=False, do=do)
         if strict_pcr7:
@@ -319,7 +393,7 @@ def unlock_at_boot(pool_id: str, do: Run | None = None) -> str:
     Returns '' when unlocked or not encrypted, or a short reason when still locked."""
     do = do or machine_key.run
     try:
-        encrypted, locked = zfs_encryption_status(pool_id, do=do)
+        encrypted, locked = encryption_status(pool_id, do=do)
     except (ValueError, RuntimeError) as e:
         return str(e)
     if not encrypted or not locked:
@@ -340,7 +414,7 @@ def unlock_all_at_boot(rows: list[dict[str, Any]] | None = None, do: Run | None 
 
     out: dict[str, str] = {}
     for row in rows if rows is not None else pool_registry.load():
-        if row.get("ejected") or row.get("fs_type") != "zfs":
+        if row.get("ejected") or (row.get("fs_type") != "zfs" and not row.get("luks")):
             continue
         name = str(row.get("name") or "")
         if name:

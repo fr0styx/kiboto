@@ -396,7 +396,13 @@ def build(compose_yaml: str, env_text: str | None, project: str, base: str) -> d
             body["Healthcheck"] = hc
         body["Labels"][HASH_LABEL] = fingerprint(body)
         out.append({"name": name, "container": cname, "body": body, "healthcheck": bool(hc and hc["Test"] != ["NONE"])})
-    return {"project": project, "network": default_net, "volumes": list(named_vols), "services": out}
+    return {
+        "project": project,
+        "network": default_net,
+        "volumes": list(named_vols),
+        "volume_dir": volume_dir(base),
+        "services": out,
+    }
 
 
 # ---------------------------------------------------------------- what would change
@@ -470,6 +476,37 @@ class Docker:
         self.pull = pull
 
 
+VOLUME_LABEL = "kiboto.volume.folder"
+
+
+def volume_dir(base: str) -> str:
+    """Where named volumes keep their files (C2): on Kiboto OS a folder of the app's own on its
+    pool (<app folder>/volumes), so pool snapshots, backups and a new system disk keep them; Docker's
+    own folder on the system disk kept them before. "" elsewhere, or for an app folder that is on
+    the system disk itself."""
+    from backend import runtime
+    from backend.hardware.pal import system_disk
+
+    if not base or not os.path.isabs(base) or base == "/" or not runtime.managed_host():
+        return ""
+    return "" if system_disk.on_it(base) else os.path.join(base, "volumes")
+
+
+def _volume_body(built: dict[str, Any], v: str) -> dict[str, Any]:
+    """The create request of one named volume: a plain local volume, or one whose files are in a
+    folder of the app's (a local volume bound to it: Docker still fills it from the image at first
+    use, as it does a volume of its own)."""
+    labels = {"com.docker.compose.project": built["project"], "com.docker.compose.volume": v}
+    body: dict[str, Any] = {"Name": f"{built['project']}_{v}", "Labels": labels}
+    if built.get("volume_dir"):
+        folder = os.path.join(built["volume_dir"], re.sub(r"[^A-Za-z0-9_.-]", "_", v))
+        os.makedirs(folder, exist_ok=True)
+        body["Driver"] = "local"
+        body["DriverOpts"] = {"type": "none", "o": "bind", "device": folder}
+        labels[VOLUME_LABEL] = folder
+    return body
+
+
 def _ensure_network(docker: Docker, built: dict[str, Any]) -> None:
     st, _ = docker.request("GET", f"/networks/{built['network']}")
     if st != 200:
@@ -482,15 +519,8 @@ def _ensure_network(docker: Docker, built: dict[str, Any]) -> None:
     for v in built["volumes"]:
         name = f"{built['project']}_{v}"
         st, _ = docker.request("GET", f"/volumes/{name}")
-        if st != 200:
-            st, resp = docker.request(
-                "POST",
-                "/volumes/create",
-                body={
-                    "Name": name,
-                    "Labels": {"com.docker.compose.project": built["project"], "com.docker.compose.volume": v},
-                },
-            )
+        if st != 200:  # a volume that is there already keeps its files where they are
+            st, resp = docker.request("POST", "/volumes/create", body=_volume_body(built, v))
             if st not in (200, 201):
                 raise ComposeError(f"The volume {name} could not be made: {resp}")
 

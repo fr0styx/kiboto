@@ -207,6 +207,12 @@ def _rate_limited(remaining: int):
     )
 
 
+# shared with the other routes that ask for the password again (machine.py: SSH keys, A9)
+lockout_remaining = _lockout_remaining
+register_failure = _register_failure
+rate_limited = _rate_limited
+
+
 def _persist_security() -> None:
     # No password hash here any more (ARC-9): the admin account in users.db is the only copy.
     atomic_write_json(config.SECURITY_FILE, {"username": config.ADMIN_USERNAME, "email": config.ADMIN_EMAIL})

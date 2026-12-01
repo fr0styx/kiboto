@@ -927,6 +927,59 @@ async def cancel_start_from_copy_once():
     return await asyncio.to_thread(boot_environments.boot_environment_status)
 
 
+class SshAdminKeysRequest(BaseModel):
+    keys: list[str] = Field(default_factory=list, max_length=20, description="Public SSH keys, one per item")
+    current_password: str = Field(..., min_length=1, max_length=256)
+    mfa_code: str = Field(default="", max_length=32, description="The second sign-in step, when the account has one")
+
+
+@router.get("/system/machine/ssh-admin", dependencies=[Depends(require_scope("system:config"))])
+async def get_ssh_admin() -> dict[str, Any]:
+    """The administrator account for SSH keys (A9): whether it is there, and its keys' fingerprints."""
+    from backend.services import ssh_admin
+
+    return await asyncio.to_thread(ssh_admin.status)
+
+
+@router.put("/system/machine/ssh-admin", dependencies=[Depends(require_scope("system:config"))])
+async def put_ssh_admin(
+    req: SshAdminKeysRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> Any:
+    """Sets the keys that sign in over SSH as the administrator account (A9). The person's password
+    and, when their account has it, their second sign-in step are asked again: a key is a shell on
+    the machine, so a page session alone is not enough."""
+    from backend.api.auth import lockout_remaining, rate_limited, register_failure
+    from backend.passwords import verify_password
+    from backend.services import ssh_admin
+    from backend.totp import verify_totp_code
+    from backend.users_db import consume_user_recovery_code, get_user_by_id, get_user_mfa
+
+    user = get_user_by_id(principal.user_id) if principal and principal.user_id else None
+    if not user:
+        raise HTTPException(status_code=403, detail="Sign in again first.")
+    lock_key = f"ssh-admin:{user['id']}"
+    wait = lockout_remaining(lock_key)
+    if wait > 0:
+        return rate_limited(wait)
+    ok = await asyncio.to_thread(verify_password, req.current_password, user.get("password_hash", ""))
+    mfa = get_user_mfa(user["id"]) or {}
+    if ok and mfa.get("mfa_secret"):
+        code = req.mfa_code.strip()
+        ok = bool(code) and (
+            verify_totp_code(mfa["mfa_secret"], code, user_id=user["id"])
+            or consume_user_recovery_code(user["id"], code)
+        )
+    if not ok:
+        register_failure(lock_key, is_ip=False)
+        raise ApiError(403, "The password or the code is not right.", "reauth_failed", text=said("ssh_admin_reauth"))
+    try:
+        return await asyncio.to_thread(ssh_admin.set_keys, req.keys)
+    except ValueError as e:
+        raise ApiError(422, str(e), "ssh_key", text=getattr(e, "text", None)) from e
+    except RuntimeError as e:
+        raise ApiError(409, str(e), "ssh_admin") from e
+
+
 class RestoredSettingsRequest(BaseModel):
     kinds: list[str] = Field(..., min_length=1, max_length=4, description="network, ntp, arc_max, power_profile")
 

@@ -1801,6 +1801,22 @@
     "title": "BridgeConfigUpdateRequest",
     "type": "object"
    },
+   "BringBackRequest": {
+    "properties": {
+     "snapshot": {
+      "maxLength": 256,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9_.:@-]+$",
+      "title": "Snapshot",
+      "type": "string"
+     }
+    },
+    "required": [
+     "snapshot"
+    ],
+    "title": "BringBackRequest",
+    "type": "object"
+   },
    "BrowseResponse": {
     "additionalProperties": true,
     "description": "GET /browse",
@@ -37277,6 +37293,37 @@
      }
     },
     "title": "SnmpIn",
+    "type": "object"
+   },
+   "SshAdminKeysRequest": {
+    "properties": {
+     "current_password": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "keys": {
+      "description": "Public SSH keys, one per item",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 20,
+      "title": "Keys",
+      "type": "array"
+     },
+     "mfa_code": {
+      "default": "",
+      "description": "The second sign-in step, when the account has one",
+      "maxLength": 32,
+      "title": "Mfa Code",
+      "type": "string"
+     }
+    },
+    "required": [
+     "current_password"
+    ],
+    "title": "SshAdminKeysRequest",
     "type": "object"
    },
    "StackActionRequest": {
@@ -73786,6 +73833,116 @@
     ]
    }
   },
+  "/api/v1/storage/replication/jobs/{job_id}/bring-back": {
+   "post": {
+    "description": "One copy back on this machine, as a new folder beside the source: the source and the\nreplica stay as they are (B11). Runs in the background; the Jobs centre follows it.",
+    "operationId": "bring_back_replica_copy_api_v1_storage_replication_jobs__job_id__bring_back_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BringBackRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Bring Back Replica Copy Api V1 Storage Replication Jobs  Job Id  Bring Back Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Bring Back Replica Copy",
+    "tags": [
+     "Storage Replication"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/replication/jobs/{job_id}/copies": {
+   "get": {
+    "description": "The job's copies on its replica, newest first, to bring one back (B11).",
+    "operationId": "list_replica_copies_api_v1_storage_replication_jobs__job_id__copies_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Replica Copies Api V1 Storage Replication Jobs  Job Id  Copies Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "List Replica Copies",
+    "tags": [
+     "Storage Replication"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/storage/replication/jobs/{job_id}/forget-host-key": {
    "post": {
     "description": "The other machine was reinstalled: the identity Kiboto remembered for it is forgotten, and the\nnext run trusts the one it shows then.",
@@ -77400,6 +77557,87 @@
     "tags": [
      "System"
     ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/ssh-admin": {
+   "get": {
+    "description": "The administrator account for SSH keys (A9): whether it is there, and its keys' fingerprints.",
+    "operationId": "get_ssh_admin_api_v1_system_machine_ssh_admin_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Ssh Admin Api V1 System Machine Ssh Admin Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Ssh Admin",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Sets the keys that sign in over SSH as the administrator account (A9). The person's password\nand, when their account has it, their second sign-in step are asked again: a key is a shell on\nthe machine, so a page session alone is not enough.",
+    "operationId": "put_ssh_admin_api_v1_system_machine_ssh_admin_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SshAdminKeysRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Put Ssh Admin Api V1 System Machine Ssh Admin Put"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Put Ssh Admin",
+    "tags": [
+     "System"
+    ],
+    "x-rate-limit": {
+     "description": "A wrong password or second-step code locks SSH key changes for this account for a while."
+    },
     "x-required-scopes": [
      "system:config"
     ]

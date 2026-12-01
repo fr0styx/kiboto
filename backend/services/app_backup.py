@@ -16,6 +16,7 @@ import shutil
 import tarfile
 import time
 import uuid
+from collections.abc import Callable
 from typing import Any, Optional
 
 from backend.config import DATA_DIR, POOL_PATH, logger
@@ -239,16 +240,38 @@ def resume_left_paused() -> list[str]:
     return done
 
 
-def _sort_mounts(inspects: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """The folders worth keeping of one or more containers (each once), and those left out with why."""
+def volume_folder(name: str) -> str:
+    """The folder a named volume keeps its files in, when it is one of an app's own (C2: a local
+    volume bound to a folder); "" for a volume of Docker's own."""
+    if not name:
+        return ""
+    st, vol = _docker_request("GET", f"/volumes/{name}")
+    if st != 200 or not isinstance(vol, dict):
+        return ""
+    opts = vol.get("Options") or {}
+    return str(opts.get("device") or "") if "bind" in str(opts.get("o") or "") else ""
+
+
+def _sort_mounts(
+    inspects: list[dict[str, Any]], folder_of: Callable[[str], str] | None = None
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The folders worth keeping of one or more containers (each once), and those left out with why.
+    A named volume whose files are in a folder of the app's counts as that folder (C2)."""
     appdata_mounts: list[dict[str, Any]] = []
     skipped_mounts: list[dict[str, Any]] = []
     seen: set[str] = set()
+    folder_of = folder_of or volume_folder
     for inspect_data in inspects:
         for m in inspect_data.get("Mounts", []) or []:
             src = m.get("Source", "")
             dst = m.get("Destination", "")
-            if m.get("Type", "") != "bind" or not src or src in seen:
+            if m.get("Type", "") == "volume":
+                src = folder_of(str(m.get("Name") or ""))
+                if not src:
+                    continue  # Docker's own volume: not a folder a backup can read
+            elif m.get("Type", "") != "bind":
+                continue
+            if not src or src in seen:
                 continue
             seen.add(src)
             if any(src == p or src.startswith(p + "/") for p in SYSTEM_MOUNT_PREFIXES):

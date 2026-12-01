@@ -255,6 +255,7 @@
     "_make_share_dir": "(self, full_path: str) -> str",
     "_mark_away": "(shares: list[NetworkShare]) -> list[NetworkShare]",
     "_must": "(self, cmd: list[str], what: str, feed: str | None = None) -> str",
+    "_must_luks": "(self, cmd: list[str], what: str, name: str, luks: list[str]) -> str",
     "_nested_subvolumes": "(self, path: str) -> bool",
     "_no_merged_folder": "(self, pool: StoragePool) -> None",
     "_not_on_the_system_disk": "(full_path: str) -> str",

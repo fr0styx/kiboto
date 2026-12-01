@@ -67,6 +67,11 @@ def unsafe(row: dict[str, Any]) -> str:
         for opt in filter(None, str(row.get("options") or "").split(",")):
             if not _OPTION.fullmatch(opt) or opt in _UNSAFE_OPTIONS:
                 return f"its mount option {opt!r} is not one Kiboto uses"
+    luks = row.get("luks")
+    if luks is not None and (
+        not isinstance(luks, list) or not all(isinstance(u, str) and _UUID.fullmatch(u) for u in luks)
+    ):
+        return "its encrypted drives are not named as Kiboto names them"
     return ""
 
 
@@ -129,8 +134,10 @@ def record(
     mountpoint: str,
     options: str = "",
     origin: str = "created",
+    luks: list[str] | None = None,
 ) -> dict[str, Any]:
-    """Writes a pool down, in place of an older record of the same name."""
+    """Writes a pool down, in place of an older record of the same name. `luks`: the LUKS UUIDs of
+    its drives, for btrfs or ext4 on encrypted drives (B16)."""
     row = {
         "name": name,
         "fs_type": fs_type,
@@ -143,8 +150,21 @@ def record(
         "ejected": False,
         "recorded_at": time.time(),
     }
+    if luks:
+        row["luks"] = list(luks)
     _save([r for r in load() if r["name"] != name] + [row])
     return row
+
+
+def on_luks(pool_id: str) -> bool:
+    """Whether the record says this pool stands on LUKS drives (B16)."""
+    row = find(str(pool_id or ""))
+    return bool(row and row.get("luks"))
+
+
+def luks_uuids() -> set[str]:
+    """The LUKS UUIDs of every recorded pool: a closed container of one is not an unused drive."""
+    return {u for r in load() for u in (r.get("luks") or []) if isinstance(u, str)}
 
 
 def forget(name: str) -> bool:
@@ -290,6 +310,9 @@ def unprotect(mountpoint: str, run: Runner) -> None:
         run(["chattr", "-i", mountpoint])
 
 
+LUKS_LOCKED = "locked (encrypted)"  # a pool on LUKS drives waiting for its key: not a failure (B16)
+
+
 def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
     """Imports or mounts one recorded pool. "" when it is there afterwards, else why not. `force`
     takes a ZFS pool that another system used last: right after that system's settings were restored."""
@@ -317,6 +340,11 @@ def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
     except OSError as e:
         return str(e)
     protect(mp, run)
+    if row.get("luks"):
+        from backend.hardware.pal import pool_luks
+
+        if not pool_luks.is_open(row):  # opened with its key first (pool_encryption at start, or Unlock)
+            return LUKS_LOCKED
     if row["fs_type"] == "btrfs":
         run(["btrfs", "device", "scan"])  # all drives of a pool must be known before it mounts
     cmd = ["mount"] + (["-o", row["options"]] if row.get("options") else []) + [f"UUID={row['uuid']}", mp]

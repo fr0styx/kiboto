@@ -141,6 +141,10 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
     """What "Add a drive" offers for a pool: the ways it can grow, the empty drives, and copying that runs now."""
     fs = str(getattr(pool, "fs_type", "") or "")
     base: dict[str, Any] = {"pool": pool.id, "fs": fs, "ways": [], "drives": [], "why": "", "progress": {}}
+    from backend.hardware.pal import pool_registry
+
+    if pool_registry.on_luks(pool.id):  # a new drive would hold plain data among encrypted ones (B16)
+        return {**base, "why": "cannot_grow", "progress": {"running": False, "percent": None}}
     if fs == "zfs":
         ways, progress, why = _zfs_ways(pool, run)
     elif fs == "btrfs":

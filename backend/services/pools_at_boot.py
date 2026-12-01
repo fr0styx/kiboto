@@ -66,7 +66,8 @@ def main() -> int:
     web_user.let_into_pools()  # a pool made or imported since Kiboto took its own user, too
     for name, why in done.items():
         print(f"{name}: {'there' if not why else 'NOT there: ' + why}")
-    return 1 if any(done.values()) else 0
+    # a pool on LUKS drives waiting for its key is not a failure (unlock_all_at_boot opened those it could)
+    return 1 if any(why and why != pool_registry.LUKS_LOCKED for why in done.values()) else 0
 
 
 if __name__ == "__main__":

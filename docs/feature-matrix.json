@@ -50,11 +50,11 @@
         },
         {
           "id": "pool_encryption",
-          "name": "Encrypted ZFS storage pools (TPM auto-unlock + recovery key)",
+          "name": "Encrypted storage pools (TPM auto-unlock + recovery key)",
           "beside": "host",
           "linux": "partly",
           "os": "check",
-          "note": "New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot (including opt-in Strict Secure Boot PCR 7 sealing after recovery-key confirmation), with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key. Tried on a virtual machine with a virtual TPM, not yet on real hardware."
+          "note": "New ZFS pools can use OpenZFS native AES-256-GCM encryption with a one-time 120-bit recovery key and optional TPM 2.0 auto-unlock at boot (including opt-in Strict Secure Boot PCR 7 sealing after recovery-key confirmation), with Storage UI and API actions to lock, unlock, toggle auto-unlock, and rotate the recovery key. New btrfs and ext4 pools go on LUKS2-encrypted drives with the same recovery key and automatic unlock (any Linux opens a drive with `cryptsetup open` and the recovery key). Tried on a virtual machine with a virtual TPM, not yet on real hardware."
         },
         {
           "id": "zfs_aux_vdevs",
@@ -268,7 +268,7 @@
           "beside": "host",
           "linux": "yes",
           "os": "yes",
-          "note": "On Kiboto OS a copy to another machine signs in with a key of its own, shown when you make the job. When that machine is reinstalled, the job offers to forget its old identity."
+          "note": "On Kiboto OS a copy to another machine signs in with a key of its own, shown when you make the job. When that machine is reinstalled, the job offers to forget its old identity. Bring back… returns one of the replica's copies as a new folder beside the original."
         }
       ]
     },

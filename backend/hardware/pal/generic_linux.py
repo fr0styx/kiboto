@@ -387,6 +387,13 @@ def _samba_share_config_cls() -> Any:
     return cls
 
 
+def _not_for_luks(pool_id: str, what: str) -> None:
+    """A btrfs or ext4 pool on LUKS drives is not renamed, ejected or disconnected yet: its drives are
+    opened under its name, and it could not be found again while closed (B16). Lock it instead."""
+    if pool_registry.on_luks(pool_id):
+        raise RuntimeError(f"An encrypted btrfs or ext4 pool can't be {what} yet; lock it instead.")
+
+
 class GenericLinuxStorageAdapter(StoragePlatformAdapter):
     """
     Generic Linux Storage Platform Adapter.
@@ -849,6 +856,13 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             members=members,
             parity_protected=protected,
         )
+        if row.get("luks"):  # btrfs or ext4 on LUKS (B16): locked until its drives are opened
+            from backend.hardware.pal import pool_encryption
+
+            pool.encrypted, pool.locked = True, not there
+            pool.auto_unlock = bool(pool_encryption.key_status(row["name"]).get("auto_unlock"))
+            if not there and members and all(m.status != "MISSING" for m in members):
+                pool.status = "ONLINE"  # its drives are all here: it waits for its key, as a locked ZFS pool
         if not there:
             return pool
         try:
@@ -1105,6 +1119,18 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 logger.debug(f"[PAL] Error listing generic shares: {e}")
         return list(shares_map.values())
 
+    def _must_luks(self, cmd: list[str], what: str, name: str, luks: list[str]) -> str:
+        """_must, closing the pool's freshly made LUKS containers when the step fails (else a retry
+        finds the drives in use until the next restart)."""
+        try:
+            return self._must(cmd, what)
+        except RuntimeError:
+            if luks:
+                from backend.hardware.pal import pool_luks
+
+                pool_luks.close_all({"name": name, "luks": luks}, self._run_cmd)
+            raise
+
     def _must(self, cmd: list[str], what: str, feed: str | None = None) -> str:
         """Runs a step of pool creation; a failure stops it with the tool's own message."""
         code, out, err = self._run_cmd(cmd) if feed is None else self._run_cmd(cmd, feed=feed)
@@ -1168,11 +1194,19 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         else:
             pool_registry.protect(target_mount, self._run_cmd)
 
-        if encrypt and fs_lower != "zfs":
-            raise ValueError("Pool encryption is supported for ZFS pools only.")
-
         recovery_key = ""
         sealed_to = ""
+        luks: list[str] = []
+        if encrypt and fs_lower != "zfs":
+            # btrfs and ext4 go on LUKS2 containers keyed by the same kind of recovery key (B16)
+            from backend import machine_key
+            from backend.hardware.pal import pool_luks
+
+            recovery_key = machine_key.new_recovery_key()
+            resolved_disks_raw = list(resolved_disks)
+            resolved_disks, luks = pool_luks.format_drives(name, resolved_disks_raw, recovery_key, self._run_cmd)
+        else:
+            resolved_disks_raw = list(resolved_disks)
         if fs_lower == "zfs":
             # ashift=12 (4Kn/512e modern sector alignment), zstd compression, posixacl, xattr=sa
             vdev_type = "" if profile_lower == "single" else profile_lower
@@ -1218,29 +1252,34 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
         elif fs_lower == "btrfs":
             cmd = ["mkfs.btrfs", "-f", "-L", name, "-m", profile_lower, "-d", profile_lower] + resolved_disks
-            self._must(cmd, "mkfs.btrfs")
+            self._must_luks(cmd, "mkfs.btrfs", name, luks)
 
             # Mount with modern zstd compression and fast noatime
             mount_cmd = ["mount", "-o", BTRFS_MOUNT_OPTIONS, resolved_disks[0], target_mount]
-            self._must(mount_cmd, "mount")
+            self._must_luks(mount_cmd, "mount", name, luks)
 
             # Create default subvolumes for shares and snapshots
             self._run_cmd(["btrfs", "subvolume", "create", os.path.join(target_mount, "@shares")])
             self._run_cmd(["btrfs", "subvolume", "create", os.path.join(target_mount, "@snapshots")])
 
         elif fs_lower == "ext4":
-            self._must(["mkfs.ext4", "-F", "-L", name, resolved_disks[0]], "mkfs.ext4")
-            self._must(["mount", resolved_disks[0], target_mount], "mount")
+            self._must_luks(["mkfs.ext4", "-F", "-L", name, resolved_disks[0]], "mkfs.ext4", name, luks)
+            self._must_luks(["mount", resolved_disks[0], target_mount], "mount", name, luks)
 
         pool_registry.record(
             name,
             fs_lower,
             profile_lower,
             pool_registry.read_uuid(fs_lower, name, resolved_disks[0], self._run_cmd),
-            resolved_disks,
+            resolved_disks_raw,
             target_mount,
             options=BTRFS_MOUNT_OPTIONS if fs_lower == "btrfs" else "",
+            luks=luks,
         )
+        if luks and auto_unlock:
+            from backend.hardware.pal import pool_encryption
+
+            sealed_to = pool_encryption.seal_key(name, recovery_key)
         out: dict[str, Any] = {
             "status": "provisioned",
             "name": name,
@@ -1264,6 +1303,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
     def _rename_pool_here(self, pool_id: str, new_name: str) -> dict[str, Any]:
         """rename_pool's own work, in this process."""
+        _not_for_luks(pool_id, "renamed")
         res = self._rename_pool(pool_id, new_name)
         if res.get("status") == "renamed":
             old_n, new_n = str(res.get("pool_id") or pool_id), str(res.get("name") or new_name).strip()
@@ -1358,6 +1398,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
     def _destroy_pool_here(self, pool_id: str) -> dict[str, Any]:
         """destroy_pool's own work, in this process."""
+        _not_for_luks(pool_id, "disconnected")
         pool = self.resolve_pool(pool_id)
         self._no_merged_folder(pool)
         if pool.fs_type == "zfs":
@@ -1507,6 +1548,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
     def _export_pool_here(self, pool_id: str, force: bool = False) -> dict[str, Any]:
         """export_pool's own work, in this process."""
+        _not_for_luks(pool_id, "ejected")
         pool = self.resolve_pool(pool_id)
         self._no_merged_folder(pool)
         pool_id = pool.id

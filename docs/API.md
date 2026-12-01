@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-942 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+946 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -873,6 +873,8 @@ request and response schemas.
 | `POST` | `/api/v1/storage/replication/jobs` | `storage:admin` | Create Replication Job |
 | `DELETE` | `/api/v1/storage/replication/jobs/{job_id}` | `storage:admin` | Delete Replication Job |
 | `GET` | `/api/v1/storage/replication/jobs/{job_id}` | `storage:read` | Get Replication Job |
+| `POST` | `/api/v1/storage/replication/jobs/{job_id}/bring-back` | `storage:admin` | One copy back on this machine, as a new folder beside the source: the source and the replica stay as they are (B11) |
+| `GET` | `/api/v1/storage/replication/jobs/{job_id}/copies` | `storage:admin` | The job's copies on its replica, newest first, to bring one back (B11) |
 | `POST` | `/api/v1/storage/replication/jobs/{job_id}/forget-host-key` | `storage:admin` | The other machine was reinstalled: the identity Kiboto remembered for it is forgotten, and the next run trusts the one it shows then |
 | `POST` | `/api/v1/storage/replication/jobs/{job_id}/run` | `storage:admin` | Run Replication Job |
 | `GET` | `/api/v1/storage/replication/key` | `storage:admin` | The public key a copy to another machine signs in with: added to that machine's user |
@@ -1009,6 +1011,8 @@ request and response schemas.
 | `GET` | `/api/v1/system/machine/services` | `system:config` | Returns live systemd status of core NAS services on Kiboto OS |
 | `GET` | `/api/v1/system/machine/services/{service_id}/logs` | `system:config` | Returns recent journalctl log lines for an allowlisted core NAS service on Kiboto OS |
 | `POST` | `/api/v1/system/machine/services/{service_id}/restart` | `system:config` | Restarts a safe allowlisted core NAS service on Kiboto OS through the host door |
+| `GET` | `/api/v1/system/machine/ssh-admin` | `system:config` | The administrator account for SSH keys (A9): whether it is there, and its keys' fingerprints |
+| `PUT` | `/api/v1/system/machine/ssh-admin` | `system:config` ⏱ | Sets the keys that sign in over SSH as the administrator account (A9) |
 | `GET` | `/api/v1/system/machine/sysctl` | any of `system:view`, `system:config` | Returns curated Linux kernel sysctl parameters (memory, network, inotify, kernel) with NAS advisories |
 | `GET` | `/api/v1/system/machine/thermal-zones` | any of `system:view`, `system:config` | Returns Linux sysfs thermal zones, trip points, and cooling device throttling state |
 | `GET` | `/api/v1/system/machine/timers` | any of `system:view`, `system:config` | Returns scheduled systemd maintenance timers (next/last run times and activated units) |
