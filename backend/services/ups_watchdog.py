@@ -25,6 +25,7 @@ from backend.db import log_ups_event
 from backend.errors import said
 from backend.hardware import ups_state
 from backend.hardware.ups import load_ups_config, read_ups_status
+from backend.services.nut_server import clear_fsd as nut_clear_fsd
 from backend.services.nut_server import forced_shutdown as nut_forced_shutdown
 from backend.settings import test_mode
 from backend.state import Z_STATE, add_event, event_text
@@ -640,6 +641,9 @@ def check_ups_power_watchdog(ups_data: dict[str, Any], now: float):
                 logger.warning("[UPS] mains is back, but the host shutdown has started: nothing is restarted")
                 return
             _failsafe_engaged = False
+            # the PCs that share this UPS were told to shut down; with the NAS staying up, a PC that
+            # comes back must not be told again (B11: the flag was never lowered)
+            _step("let the PCs that share this UPS stay up", nut_clear_fsd)
             restart_stopped_apps()
         resume_copy_after_outage()
 

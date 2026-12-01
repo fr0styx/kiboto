@@ -72,8 +72,6 @@
 #cloud-remote-window #new-remote-form .ixnrf-div1 { padding-top: 4px; } /* over .remote-form-section:not(:first-child) */
 #new-remote-auto-mount { width: 16px; height: 16px; accent-color: var(--ok2, #22c55e); }
 #new-remote-error-box { padding: 10px 14px; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 6px; color: var(--kb-text-crit); font-size: var(--kb-fs-xs); line-height: 1.45; }
-#modal-sideload-app .ixmsa-div1 { max-width: 580px; width: 92%; box-shadow: 0 25px 60px rgba(0,0,0,0.9), 0 0 30px rgba(var(--c-primary-rgb), 0.15); border: 1px solid var(--kb-line-12); }
-#btn-sideload-inspect { align-self: flex-start; background: rgba(var(--c-primary-rgb), 0.15); color: var(--kb-text-accent); border: 1px solid rgba(var(--c-primary-rgb), 0.3); }
 #modal-media-organizer .ixmmo-div1 { max-width: 780px; width: 94%; box-shadow: 0 25px 60px rgba(0,0,0,0.9), 0 0 30px rgba(var(--c-primary-rgb), 0.15); border: 1px solid var(--kb-line-12); }
 #btn-media-org-preview { background: rgba(var(--c-primary-rgb), 0.15); color: var(--kb-text-accent); border: 1px solid rgba(var(--c-primary-rgb), 0.3); }
 #btn-media-org-apply { padding: 7px 18px; font-size: var(--kb-fs-xs); font-weight: 700; background: #10b981; opacity: 0.5; border: none; color: #fff; border-radius: 6px; cursor: not-allowed; }

@@ -1949,53 +1949,6 @@
   </div>
 </div>
 
-<!-- Sideload App Package Modal -->
-<div id="modal-sideload-app" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-sideload-title" style="display: none;">
-  <div class="smart-modal-window ixmsa-div1">
-    <div class="smart-modal-header dsl-x">
-      <span class="smart-modal-title dsl-x-2" id="modal-sideload-title" style="display: flex;">
-        <span class="dsl-fs15">📥</span>
-        <span data-i18n="catalog.sideload_title">Sideload App Package</span>
-      </span>
-      <div class="os-window-controls">
-        <button class="win-btn close-btn" id="modal-sideload-close-btn" title="Close" data-i18n-title="diagnostics.close_btn" aria-label="Close" data-i18n-aria-label="diagnostics.close_btn"></button>
-      </div>
-    </div>
-    <div class="smart-modal-body dsl-col">
-      <div class="dsl-xs-muted" data-i18n="catalog.sideload_desc">
-        Import container templates or Compose stacks directly from a GitHub/raw URL or paste raw manifest.
-      </div>
-
-      <div class="dsl-row-box">
-        <button type="button" class="btn-pill-toggle active" id="sideload-tab-url">URL</button>
-        <button type="button" class="btn-pill-toggle" id="sideload-tab-paste" data-i18n="ix.yaml_json">YAML / JSON</button>
-      </div>
-
-      <div id="sideload-input-url-wrap">
-        <label class="dsl-xs-bold-muted" for="sideload-url-input" data-i18n="catalog.sideload_url_label">Manifest or Compose URL</label>
-        <input type="url" id="sideload-url-input" class="tz-select-input dsl-xs-strong-box" placeholder="https://raw.githubusercontent.com/.../docker-compose.yml" />
-      </div>
-
-      <div id="sideload-input-paste-wrap" style="display: none;">
-        <label class="dsl-xs-bold-muted" for="sideload-content-input" data-i18n="catalog.sideload_yaml_label">Or Paste YAML / JSON</label>
-        <textarea id="sideload-content-input" rows="7" class="tz-select-input dsl-xs-strong-mono-box" placeholder="services:&#10;  app:&#10;    image: alpine:latest&#10;    ports:&#10;      - '8080:80'" data-sample></textarea>
-      </div>
-
-      <button type="button" id="btn-sideload-inspect" class="btn-pill-toggle">
-        🔍 <span data-i18n="catalog.sideload_inspect_btn">Inspect & Validate</span>
-      </button>
-
-      <!-- Inspection Security & Summary Box -->
-      <div class="dsl-box" id="sideload-inspect-result" style="display: none;"></div>
-
-      <div class="dsl-row">
-        <button type="button" id="modal-sideload-cancel-btn" class="btn-pill-toggle is-small" data-i18n="ix.cancel">Cancel</button>
-        <button type="button" id="btn-sideload-confirm" disabled class="btn-pill-toggle is-primary is-small dsl-x-3" data-i18n="catalog.sideload_install_btn">Sideload & Save App</button>
-      </div>
-    </div>
-  </div>
-</div>
-
 <!-- Media Organizer & Renamer Modal -->
 <div id="modal-media-organizer" class="smart-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-media-org-title" style="display: none;">
   <div class="smart-modal-window ixmmo-div1">

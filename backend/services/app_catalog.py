@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from backend import legacy_names
 from backend.config import DATA_DIR, docker_sock, logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, json_locked, read_json
 from backend.hardware.docker_stats import UnixHTTPConnection
 from backend.ignored_errors import ignored
 from backend.services.catalog_templates import CURATED_APP_CATALOG
@@ -622,7 +622,7 @@ def sideload_app_manifest(
         "source_id": "community" if origin else "sideload",
         "source_name": f"Community: {origin}, untested" if origin else "Sideloaded",
         "origin": origin,
-        "untested": bool(origin),
+        "untested": True,  # Kiboto has reviewed no app added from a link or a file (E7)
         "type": "compose" if is_compose else "standalone",
         "sideloaded_at": time.time(),
         "security_rating": security_rating,
@@ -641,6 +641,18 @@ def sideload_app_manifest(
         "security_rating": security_rating,
         "security_flags": security_flags,
     }
+
+
+@json_locked(lambda *a, **k: SIDELOADED_APPS_FILE)
+def remove_sideloaded_app(app_id: str) -> bool:
+    """Takes an app that was added from a link out of the catalog (E7). Built-in apps and apps of a
+    source are not in this list, so they are never removed here. An installed copy keeps running."""
+    items = get_sideloaded_apps()
+    kept = [a for a in items if a.get("id") != app_id]
+    if len(kept) == len(items):
+        return False
+    save_sideloaded_apps(kept)
+    return True
 
 
 def import_template(text: str, extra: dict[str, str] | None = None) -> dict[str, Any]:

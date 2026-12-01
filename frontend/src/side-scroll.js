@@ -56,8 +56,10 @@ export function watchSideScroll(row) {
   };
 }
 
-/** The rows and boxes in Settings that scroll sideways on a narrow screen. */
-export const SIDE_SCROLLERS = '.mgmt-inner-tabs, .srep-box, .srep-box-2, #network-vlan-table-wrap, [data-side-scroll]';
+/** The rows and boxes in Settings that scroll sideways on a narrow screen; the wide tables too (U7: a
+ * phone showed a table cut off at its right edge with nothing saying it went on). */
+export const SIDE_SCROLLERS =
+  '.mgmt-inner-tabs, .srep-box, .srep-box-2, #network-vlan-table-wrap, .kb-datatable-wrap, .users-table-wrap, [data-side-scroll]';
 
 /** Watches every such row inside `root`, also those drawn later. Returns a function that stops looking for new ones. */
 export function watchSideScrollIn(root, selector = SIDE_SCROLLERS) {

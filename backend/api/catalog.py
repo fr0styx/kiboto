@@ -4,7 +4,7 @@ import json
 import re
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -214,6 +214,19 @@ async def post_docker_catalog_sideload(req: AppSideloadRequest):
     except Exception as e:
         logger.error(f"[AppCatalog] Failed to sideload manifest: {e}")
         raise HTTPException(status_code=500, detail=str(e)) from e
+
+
+@router.delete(
+    "/docker/catalog/sideload/{app_id}",
+    dependencies=[Depends(require_scope("containers:manage"))],
+)
+async def delete_docker_catalog_sideload(app_id: str = Path(..., min_length=1, max_length=120)):
+    """Takes an app added from a link out of the catalog; an installed copy keeps running (E7)."""
+    from backend.services.app_catalog import remove_sideloaded_app
+
+    if not await asyncio.to_thread(remove_sideloaded_app, app_id):
+        raise HTTPException(status_code=404, detail="That app was not added from a link.")
+    return {"removed": True}
 
 
 @router.get(

@@ -74,13 +74,10 @@ describe('disks for other computers', () => {
     expect(iscsiStatus(view({ running: false, why: 'down' }))).toMatch(/Port 3260 may be in use/);
   });
 
-  it('says it is not on Kiboto OS yet, and the switch cannot be pressed', async () => {
-    const notYet = view({ enabled: false, running: false, disks: [], why: 'not_yet' });
-    expect(iscsiStatus(notYet)).toBe('This is not available on Kiboto OS yet.');
-    vi.spyOn(api, 'get').mockResolvedValue(notYet);
-    await renderIscsiCard();
-    expect(card().querySelector('#iscsi-status').textContent).toBe('This is not available on Kiboto OS yet.');
-    expect(card().querySelector('#iscsi-toggle').disabled).toBe(true);
+  it('says when the service could not be started, not that the port may be in use (B11)', () => {
+    expect(iscsiStatus(view({ running: false, why: 'start' }))).toBe(
+      'Not running: the iSCSI service could not be started.'
+    );
   });
 
   it('leaves the switch usable everywhere else', async () => {

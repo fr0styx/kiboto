@@ -124,6 +124,10 @@
 .own-app-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--muted); }
 .own-app-field input, .own-app-field textarea, .own-app-env textarea { font-family: var(--font-mono, monospace); font-size: var(--kb-fs-xs); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; box-sizing: border-box; width: 100%; }
 .own-app-env summary { cursor: pointer; font-size: var(--kb-fs-xs); min-height: 32px; }
+.own-app-link summary { cursor: pointer; font-size: var(--kb-fs-xs); min-height: 32px; }
+.own-app-link-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.own-app-link-row input { flex: 1 1 220px; font-family: var(--font-mono, monospace); font-size: var(--kb-fs-xs); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; min-height: 36px; box-sizing: border-box; }
+.catalog-remove-link { margin-inline-start: 6px; }
 .own-app-actions { display: flex; justify-content: flex-end; gap: 8px; }
 /* Container logs: one line style; errors in the shared red */
 .cm-log-line { white-space: pre-wrap; word-break: break-all; margin-bottom: 2px; color: var(--kb-text-soft); }

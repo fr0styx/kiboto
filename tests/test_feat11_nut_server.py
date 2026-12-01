@@ -255,3 +255,37 @@ def test_a_pc_that_drops_the_line_is_let_go(cfg):
     w = Writer()
     asyncio.run(ns.NutServer()._client(Reader(), w, {**cfg, "networks": ["127.0.0.0/8"]}, lambda: ON_MAINS))
     assert w.closed and not ns._LOGINS
+
+
+def test_the_flag_is_lowered_when_power_comes_back_and_the_nas_stays_up(monkeypatch):
+    """B11: the PCs were told to shut down; when mains came back before the NAS went down, the flag
+    stayed up, and a PC that reconnected was told to shut down again."""
+    from backend.services import nut_server as ns
+    from backend.services import ups_watchdog as wd
+
+    ns._FSD.set()
+    monkeypatch.setattr(wd, "_outage_start_ts", 1000.0)
+    monkeypatch.setattr(wd, "_outage_is_drill", True)  # nothing written to the history
+    monkeypatch.setattr(wd, "_host_shutdown_started", False)
+    monkeypatch.setattr(wd, "_failsafe_engaged", True)
+    monkeypatch.setattr(wd, "restart_stopped_apps", lambda: None)
+    monkeypatch.setattr(wd, "resume_copy_after_outage", lambda: False)
+    monkeypatch.setattr(wd, "is_simulation_active", lambda: False)
+    wd.check_ups_power_watchdog({"available": True, "status": "OL", "battery_charge_pct": 90}, 1100.0)
+    assert not ns._FSD.is_set()
+    assert wd._failsafe_engaged is False
+
+
+def test_the_flag_stays_up_once_the_nas_is_going_down(monkeypatch):
+    from backend.services import nut_server as ns
+    from backend.services import ups_watchdog as wd
+
+    ns._FSD.set()
+    monkeypatch.setattr(wd, "_outage_start_ts", 1000.0)
+    monkeypatch.setattr(wd, "_outage_is_drill", True)
+    monkeypatch.setattr(wd, "_host_shutdown_started", True)
+    monkeypatch.setattr(wd, "resume_copy_after_outage", lambda: False)
+    monkeypatch.setattr(wd, "is_simulation_active", lambda: False)
+    wd.check_ups_power_watchdog({"available": True, "status": "OL", "battery_charge_pct": 90}, 1100.0)
+    assert ns._FSD.is_set()
+    ns.clear_fsd()

@@ -1,9 +1,9 @@
 {
   "important": 3381,
   "buttonClasses": 76,
-  "inlineStyles": 1066,
+  "inlineStyles": 1062,
   "emojiIcons": 2,
-  "colours": 2594,
+  "colours": 2593,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -155,7 +155,7 @@
     "frontend/src/styles/59-icons.css": 6,
     "frontend/src/styles/60-mgmt-window.css": 4,
     "frontend/src/styles/62-drive-health.css": 5,
-    "frontend/src/styles/65-index-markup.css": 50,
+    "frontend/src/styles/65-index-markup.css": 49,
     "frontend/src/styles/77-mc-lists.css": 8,
     "frontend/src/styles/78-storage-analyzer.css": 12,
     "frontend/src/styles/80-public-apps.css": 1,

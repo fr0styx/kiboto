@@ -72,6 +72,10 @@ Boot copies dialog: the "started from a copy" line is a notice, not an error; pl
 
 VM snapshot schedule: if it can't be read, it says so instead of offering defaults that Save would write over it.
 
+UPS: after power came back before the NAS shut down, the PCs sharing the UPS were no longer told to shut down again.
+
+On phones, wide tables show that they scroll sideways.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
@@ -125,6 +129,8 @@ Storage limits: at 90% of a person's limit, the person and the administrators ar
 Locked out of the administrator account? `sudo kiboto reset-admin` on Kiboto OS (or `docker exec -it kiboto python -m backend.reset_admin`) prints a one-time password; --clear-2fa also turns off two-factor sign-in.
 
 Kiboto OS: you are told when Debian's daily security fixes fail to install, and when a restart would finish them; Kiboto still never restarts by itself.
+
+Add your own app: paste a link to a Compose file, an Unraid template or a CasaOS or Umbrel app; it joins the catalog as not reviewed and can be removed again.
 
 ## v2.1.0 (2026-11-29)
 

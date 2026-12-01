@@ -190,4 +190,5 @@ def test_sideloading_a_template_marks_it_untested(store):
 
 def test_a_plain_compose_sideload_is_unchanged(store):
     app = app_catalog.sideload_app_manifest(manifest_content=PLAIN)["app"]
-    assert app["untested"] is False and app["source_name"] == "Sideloaded"
+    # E7: Kiboto has reviewed no app added from a link or a file, a plain Compose file included
+    assert app["untested"] is True and app["source_name"] == "Sideloaded"

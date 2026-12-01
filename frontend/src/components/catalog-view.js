@@ -168,6 +168,11 @@ export function catalogCardHtml(app, { installed = false, openUrl = '' } = {}) {
             ? `<a class="btn-pill-toggle catalog-open" href="${escapeHtml(openUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('apps.open', 'Open'))}</a>`
             : `<button type="button" class="btn-pill-toggle btn-deploy-app catalog-deploy" data-appid="${escapeHtml(app.id)}">${escapeHtml(installed ? t('catalog.install_again', 'Install again') : t('catalog.install', 'Install'))}</button>`
         }
+        ${
+          app.source_id === 'sideload' || app.source_id === 'community'
+            ? `<button type="button" class="btn-pill-toggle is-small catalog-remove-link" data-appid="${escapeHtml(app.id)}" aria-label="${escapeHtml(t('catalog.remove_link_named', 'Take {name} out of the catalog', { name: app.name }))}">${escapeHtml(t('catalog.remove_link', 'Remove'))}</button>`
+            : ''
+        }
       </div>
     </div>`;
 }

@@ -141,3 +141,16 @@ describe('a row that scrolls sideways', () => {
     expect(other.dataset.more).toBe('end');
   });
 });
+
+describe('wide tables say they go on (U7)', () => {
+  it('the table boxes of Settings are watched like the rows of buttons', async () => {
+    const { SIDE_SCROLLERS, watchSideScrollIn } = await import('../side-scroll.js');
+    expect(SIDE_SCROLLERS).toContain('.kb-datatable-wrap');
+    expect(SIDE_SCROLLERS).toContain('.users-table-wrap');
+    document.body.innerHTML =
+      '<div id="root"><div class="kb-datatable-wrap"><table></table></div><div class="users-table-wrap"></div></div>';
+    watchSideScrollIn(document.getElementById('root'));
+    expect(document.querySelector('.kb-datatable-wrap')?.getAttribute('data-side-watch')).toBe('1');
+    expect(document.querySelector('.users-table-wrap')?.getAttribute('data-side-watch')).toBe('1');
+  });
+});

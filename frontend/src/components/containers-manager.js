@@ -845,6 +845,22 @@ export function renderCwCatalogGrid() {
       }
     });
   });
+  // E7: an app added from a link can leave the catalog again; an installed copy keeps running
+  grid.querySelectorAll('.catalog-remove-link').forEach((btn) => {
+    btn.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const id = /** @type {HTMLElement} */ (btn).dataset.appid || '';
+      try {
+        await api.delete(`/api/docker/catalog/sideload/${encodeURIComponent(id)}`);
+        _cwCatalogApps = _cwCatalogApps.filter((a) => a.id !== id);
+        renderCwCatalogGrid();
+        showToast(t('catalog.removed_link', 'Taken out of the catalog. An installed copy keeps running.'), 'success');
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : String(err), 'error');
+      }
+    });
+  });
 }
 
 function updateCwUpdatesUI(count) {

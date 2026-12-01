@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-925 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+926 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -198,6 +198,7 @@ request and response schemas.
 | `POST` | `/api/v1/docker/catalog/office-suite/family` | `containers:manage` | Adds Calendar and Contacts to an office suite installed before they were part of it |
 | `GET` | `/api/v1/docker/catalog/office-suite/family/profile` | any of `users:read`, `containers:read` | The family calendar and contacts as a profile an iPhone or iPad installs (NFEAT-7) |
 | `POST` | `/api/v1/docker/catalog/sideload` | `containers:manage` | Sideloads an application from a URL (e.g |
+| `DELETE` | `/api/v1/docker/catalog/sideload/{app_id}` | `containers:manage` | Takes an app added from a link out of the catalog; an installed copy keeps running (E7) |
 | `GET` | `/api/v1/docker/catalog/sources` | any of `containers:read`, `containers:manage` | Get Docker Catalog Sources |
 | `POST` | `/api/v1/docker/catalog/sources` | `containers:manage` | Post Docker Catalog Sources |
 | `DELETE` | `/api/v1/docker/catalog/sources/{source_id}` | `containers:manage` | Delete Docker Catalog Source |

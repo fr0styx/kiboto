@@ -20,7 +20,6 @@ const el = (tag, props = {}, ...kids) => {
 
 /** The status line: off, answering, waiting for a first disk, or not running. */
 export function iscsiStatus(v) {
-  if (v?.why === 'not_yet') return t('srv.os_not_yet', 'This is not available on Kiboto OS yet.');
   if (!v || !v.enabled) return t('iscsi.st_off', 'Off.');
   if (!(v.disks || []).length) return t('iscsi.st_nodisk', 'On. Add a disk to start the service.');
   if (v.running) return t('iscsi.st_on', 'Answers on port {port}.', { port: v.port });
@@ -28,6 +27,7 @@ export function iscsiStatus(v) {
     return t('iscsi.st_engine', 'Not running: Kiboto cannot reach the app engine on this system to start the service.');
   if (v.why === 'folder')
     return t('iscsi.st_folder', "Not running: a disk's folder is not one the service can be given.");
+  if (v.why === 'start') return t('iscsi.st_start', 'Not running: the iSCSI service could not be started.');
   return t('iscsi.st_down', 'Not running. Port {port} may be in use by another program on this NAS.', { port: v.port });
 }
 
@@ -211,7 +211,6 @@ function draw() {
     textContent: on ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off'),
   });
   toggle.setAttribute('aria-pressed', on ? 'true' : 'false');
-  toggle.disabled = _view.why === 'not_yet';
   toggle.setAttribute('aria-labelledby', 'iscsi-title iscsi-toggle');
   const parts = [
     el(

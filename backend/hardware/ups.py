@@ -65,9 +65,6 @@ DEFAULT_UPS_CONFIG: dict[str, Any] = {
     "runtime_threshold_min": 5,
     "container_shutdown_timeout_sec": 30,
     "poweroff_ups": False,
-    "notify_on_battery": True,
-    "notify_on_restore": True,
-    "notify_on_low_battery": True,
 }
 
 KNOWN_UPS_VENDORS = {

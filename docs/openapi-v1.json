@@ -49852,6 +49852,54 @@
     ]
    }
   },
+  "/api/v1/docker/catalog/sideload/{app_id}": {
+   "delete": {
+    "description": "Takes an app added from a link out of the catalog; an installed copy keeps running (E7).",
+    "operationId": "delete_docker_catalog_sideload_api_v1_docker_catalog_sideload__app_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_id",
+      "required": true,
+      "schema": {
+       "maxLength": 120,
+       "minLength": 1,
+       "title": "App Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Docker Catalog Sideload",
+    "tags": [
+     "Docker App Catalog"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
   "/api/v1/docker/catalog/sources": {
    "get": {
     "operationId": "get_docker_catalog_sources_api_v1_docker_catalog_sources_get",
