@@ -30,6 +30,10 @@ Kiboto OS: start from a copy of the system kept before an update for the next st
 
 Private folders have their own Recycle Bin, also for deletes over SMB, and the ransomware guard watches inside them.
 
+Every release is published as the latest once its install check passes, without a beta wait.
+
+Kiboto OS install image: the installer asks for your keyboard layout.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.

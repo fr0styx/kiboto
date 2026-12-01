@@ -1,11 +1,11 @@
 name: Promote release
 
-# OPS-07: a version tag publishes :beta (ci.yml). After a 3-day soak this moves :latest,
-# :stable and MAJOR.MINOR (and the -core variants) to that same signed image and marks the
-# GitHub release as the latest. Nothing is rebuilt: stable users get exactly what beta ran.
-#
-# COMP-10: Stable is a weekly train. The schedule promotes only on Tuesdays (UTC), taking the
-# newest beta that has soaked by then. A run by hand works any day.
+# OPS-07: a version tag publishes :beta (ci.yml), and the release job then starts this workflow
+# for that version at once: it installs the release's install image for real, moves :latest,
+# :stable and MAJOR.MINOR (and the -core variants) to that same signed image and marks the GitHub
+# release as the latest. Nothing is rebuilt. Since 1 Dec 2026 every release is the latest as soon
+# as these checks pass (the owner's choice): there is no soak and no weekly train any more. The
+# daily schedule promotes a release whose own run did not finish.
 #
 # Stop a promotion: set the repository variable HOLD_RELEASES (Settings > Secrets and
 #   variables > Actions > Variables) to the version, e.g. v1.9.3, or to "all".
@@ -36,7 +36,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SOAK_DAYS: "3"
+  SOAK_DAYS: "0"
   IMAGE: ghcr.io/fr0styx/kiboto
   OLD_IMAGE: ghcr.io/fr0styx/zettnas-toolkit  # until 2.2: installs made before the rebrand pull this name
 
@@ -54,15 +54,6 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
-          # Weekly train (COMP-10): a scheduled run promotes only on Tuesdays.
-          today=${TRAIN_TODAY:-$(date -u +%F)}
-          train_day() { [ "$(date -u -d "$1" +%u)" = 2 ]; }
-          if [ "${EVENT:-}" = "schedule" ] && ! train_day "$today"; then
-            next=""
-            for i in $(seq 1 7); do d=$(date -u -d "$today + $i day" +%F); if train_day "$d"; then next=$d; break; fi; done
-            echo "Not a train day; the next stable train is $next." | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "go=false" >> "$GITHUB_OUTPUT"; exit 0
-          fi
           releases=$(gh api "repos/${{ github.repository }}/releases?per_page=50")
           held() { for h in $(echo "${HOLD:-}" | tr ',' ' '); do [ "$h" = "all" ] || [ "$h" = "$1" ] && return 0; done; return 1; }
           age_of() { echo $(( ( $(date +%s) - $(date -d "$1" +%s) ) / 86400 )); }

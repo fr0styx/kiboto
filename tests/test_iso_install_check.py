@@ -62,3 +62,36 @@ def test_stable_waits_for_an_install_from_the_releases_image():
     assert 'KB_ISO_FROM="$GITHUB_WORKSPACE/release"' in step["run"] and "iso_install_check.sh" in step["run"]
     release = next(s for s in wf["jobs"]["promote"]["steps"] if s.get("name") == "Checkout the release")
     assert release["with"]["ref"] == "${{ steps.pick.outputs.tag }}" and release["with"]["path"] == "release"
+
+
+def test_a_releases_tree_gets_everything_the_image_build_reads(tmp_path):
+    """v2.1.1's promotion stopped at "can't cd to .../brand": the copy of the release's installer
+    files left out the branding (and the encrypted entry's answers) that build-image.sh reads."""
+    import subprocess
+
+    with open(SCRIPT, encoding="utf-8") as f:
+        text = f.read()
+    start = text.index('if [ -n "${KB_ISO_FROM:-}" ]; then')
+    block = text[start : text.index("\nfi\n", start) + 4]
+    here, rel, work = tmp_path / "here", tmp_path / "release", tmp_path / "work"
+    for base in (here, rel):
+        (base / "packaging" / "image").mkdir(parents=True)
+    (here / "scripts").mkdir()
+    (here / "packaging" / "image" / "build-image.sh").write_text("tools")
+    for f in ("preseed.cfg", "preseed-mirror-luks.cfg", "late.sh", "NOTICE.txt"):
+        (here / "packaging" / "image" / f).write_text("main")
+    (here / "packaging" / "brand").mkdir()
+    (here / "packaging" / "brand" / "banner.png").write_text("main")
+    (rel / "packaging" / "install.sh").write_text("release")
+    for f in ("preseed.cfg", "late.sh", "NOTICE.txt"):  # an older release: no encrypted entry, no branding
+        (rel / "packaging" / "image" / f).write_text("release")
+    env = {"HERE": str(here), "WORK": str(work), "KB_ISO_FROM": str(rel), "PATH": "/usr/bin:/bin"}
+    subprocess.run(["sh", "-c", "say() { :; }\n" + block], env=env, check=True)
+    src = work / "src" / "packaging"
+    assert (src / "image" / "preseed.cfg").read_text() == "release"
+    assert (src / "image" / "preseed-mirror-luks.cfg").read_text() == "main"
+    assert (src / "brand" / "banner.png").read_text() == "main"
+    (rel / "packaging" / "brand").mkdir()
+    (rel / "packaging" / "brand" / "banner.png").write_text("release")
+    subprocess.run(["sh", "-c", "say() { :; }\n" + block], env=env, check=True)
+    assert (src / "brand" / "banner.png").read_text() == "release"  # the release's own when it has them

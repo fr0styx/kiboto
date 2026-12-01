@@ -1,18 +1,17 @@
 # Releasing Kiboto
 
-Every release spends three days on the **beta** channel before it reaches **stable**
-(OPS-07). Stable users get exactly the image beta users ran: promotion moves tags to the
-same signed digest, it never rebuilds.
-
-**Stable is a weekly train** (COMP-10): every Tuesday the newest beta that has had its three
-days becomes Stable, so stable users get at most one update a week with one set of dated
-notes. Security fixes don't wait for the train (see below).
+**Every release is the latest as soon as its checks pass** (since 1 Dec 2026; before, a release
+spent three days on beta and Stable was a weekly train). The release job starts the **Promote
+release** workflow for its own version: it installs Kiboto OS from the release's install image in
+a fresh virtual machine, verifies the image signature and moves `:latest`, `:stable` and `:2.0` to
+the same signed digest (it never rebuilds), then marks the GitHub release as the latest. Until
+that run finishes, the release is a pre-release on the beta channel.
 
 | Image tag | What it is | Who gets it |
 |---|---|---|
 | `:edge`, `:main` | every commit on `main` that passes CI | `UPDATE_CHANNEL=edge` |
 | `:beta`, `:2.0.7` | the newest version tag, from the moment CI passes | `UPDATE_CHANNEL=beta` |
-| `:latest`, `:stable`, `:2.0` | the newest release that finished its soak | `UPDATE_CHANNEL=stable` (default) and Compose files that pin `:latest` |
+| `:latest`, `:stable`, `:2.0` | the newest release whose promotion passed | `UPDATE_CHANNEL=stable` (default) and Compose files that pin `:latest` |
 
 Each tag also exists with `-core` for the core image.
 
@@ -45,11 +44,11 @@ Each tag also exists with `-core` for the core image.
    take main builds).
 3. Run the beta on a real server (Mission Control → Settings → About & Updates → Beta, or
    `UPDATE_CHANNEL=beta`).
-4. Every Tuesday (06:00 UTC), the **Promote release** workflow takes the
-   newest release that is at least three days old, verifies its image signature, moves
-   `:latest`, `:stable` and `:2.0` to it, and marks the GitHub release as the latest, so the
-   app's Stable channel offers it. On other days the scheduled run only names the next train
-   date in its summary. It warns when nothing has reached Stable for 21 days.
+4. The release job's last step starts **Promote release** for the new version. It installs the
+   release's install image for real, verifies the image signature, moves `:latest`, `:stable` and
+   `:2.0` to it, and marks the GitHub release as the latest, so the app's Stable channel offers it.
+   The daily scheduled run promotes the newest release whose own run did not finish (GitHub starts
+   it hours after 06:00 UTC). It warns when nothing has reached Stable for 21 days.
 
 ## The lowest version Kiboto OS installs
 
@@ -106,7 +105,9 @@ variants (no suffix and `-core`).
 Machines that already updated stay on the bad version until the fixed one reaches their channel.
 Revert, in the app, takes one back to the version it had before the last update.
 
-## Skipping the wait (security fixes)
+## Promoting by hand
 
-Actions > **Promote release** > Run workflow: enter the version and tick **skip_soak**. The
-same checks run (signature, hold), just without the three days.
+Actions > **Promote release** > Run workflow: enter the version (tick **skip_soak**; there is no
+soak any more, the switch stays for older runs). The same checks run: the install from the
+release's image, the signature and the hold. Use it when a release's own promotion failed and the
+cause is fixed on main (the workflow uses main's tools with the release's own files).

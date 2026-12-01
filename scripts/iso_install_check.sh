@@ -55,7 +55,8 @@ ssh-keygen -q -t ed25519 -N "" -C kb-iso-check -f "$KEY"
 # root's password: random, made for this run and never shown (Debian's installer wants one; a key signs in)
 crypted=$(head -c 24 /dev/urandom | base64 | openssl passwd -6 -stdin)
 cat > "$WORK/answers.cfg" <<ANSWERS
-# For this check only: the system disk, yes to writing it, and root's password (random, hashed)
+# For this check only: the keyboard, the system disk, yes to writing it, and root's password (random, hashed)
+d-i keyboard-configuration/xkb-keymap select us
 d-i partman-auto/disk string /dev/vda
 d-i partman/confirm boolean true
 d-i partman/confirm_nooverwrite boolean true
@@ -77,7 +78,14 @@ if [ -n "${KB_ISO_FROM:-}" ]; then
   cp -r "$HERE/scripts" "$SRC/"
   cp "$HERE/packaging/image/build-image.sh" "$SRC/packaging/image/"
   cp "$KB_ISO_FROM/packaging/install.sh" "$SRC/packaging/"
-  for f in preseed.cfg late.sh NOTICE.txt; do cp "$KB_ISO_FROM/packaging/image/$f" "$SRC/packaging/image/"; done
+  # everything build-image.sh reads: the release's own where it has it, else this checkout's (the
+  # branding and the encrypted entry came later; v2.1.1's promotion stopped on the missing branding)
+  for f in preseed.cfg preseed-mirror-luks.cfg late.sh NOTICE.txt; do
+    if [ -f "$KB_ISO_FROM/packaging/image/$f" ]; then from=$KB_ISO_FROM; else from=$HERE; fi
+    cp "$from/packaging/image/$f" "$SRC/packaging/image/"
+  done
+  if [ -d "$KB_ISO_FROM/packaging/brand" ]; then from=$KB_ISO_FROM; else from=$HERE; fi
+  cp -r "$from/packaging/brand" "$SRC/packaging/"
   say "  the install script and the installer's files of $KB_ISO_FROM"
 fi
 if command -v xorriso >/dev/null && command -v gpg >/dev/null; then

@@ -82,8 +82,9 @@ beside `install.sh`, while Kiboto OS is in beta on the
    that, and About in Kiboto says when the step is still open.
 4. Start the machine from the stick (the firmware's boot menu, often F12, F11 or Esc at power-on).
    "Install Kiboto" is chosen after ten seconds.
-5. Debian's own installer asks two things only: which disk becomes the system disk (it shows them
-   with size and model, then asks before writing) and a root password. No other disk is touched.
+5. Debian's own installer asks three things only: your keyboard (so the passwords you type next are
+   the ones you mean), which disk becomes the system disk (it shows them with size and model, then
+   asks before writing) and a root password. No other disk is touched.
 6. When the machine starts again, Kiboto installs itself (about ten minutes, most of it building
    ZFS) and the screen shows the code for the first sign-in.
    If it stops, for example without a network, the screen says why. Put it right and restart the

@@ -79,11 +79,18 @@ def test_version_tags_publish_beta_not_latest():
     assert "prerelease: true" in ci
 
 
-def test_promotion_waits_seven_days_honours_holds_and_can_be_skipped():
+def test_every_release_is_promoted_at_once_after_its_checks():
     wf = yaml.safe_load((ROOT / ".github" / "workflows" / "promote.yml").read_text())
     on = wf.get("on") or wf.get(True)
     assert "schedule" in on and "skip_soak" in on["workflow_dispatch"]["inputs"]
-    assert wf["env"]["SOAK_DAYS"] == "3"
+    assert wf["env"]["SOAK_DAYS"] == "0"  # no soak since 1 Dec 2026: every release is the latest
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    release = ci[ci.index("create-release:") :]
+    assert (
+        'gh workflow run promote.yml --repo "$GITHUB_REPOSITORY" -f version="$GITHUB_REF_NAME" -f skip_soak=true'
+        in release
+    )
+    assert "actions: write" in release[: release.index("steps:")]
     steps = "\n".join(str(s.get("run", "")) for s in wf["jobs"]["promote"]["steps"])
     assert "HOLD" in steps and "cosign verify" in steps
     assert ':latest${suffix}" -t "$image:stable${suffix}' in steps

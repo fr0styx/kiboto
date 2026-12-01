@@ -81,37 +81,25 @@ def test_manual_security_promotion_skips_the_soak(tmp_path):
     assert out["go"] == "true" and out["tag"] == "v1.9.4"
 
 
-# --- the weekly train (COMP-10) ---
+# --- no weekly train since 1 Dec 2026: the schedule promotes any day ---
 
 READY = [_rel("v1.9.5", 9), _rel("v1.9.3", 40, pre=False)]
 
 
-@pytest.mark.parametrize("today", ["2026-11-03", "2026-11-10", "2026-11-24"])  # Tuesdays
-def test_the_schedule_promotes_every_tuesday(tmp_path, today):
-    out, _ = _pick(tmp_path, READY, event="schedule", today=today)
-    assert out["go"] == "true" and out["tag"] == "v1.9.5"
-
-
-def test_three_days_on_beta_is_enough(tmp_path):
-    out, _ = _pick(tmp_path, [_rel("v1.9.6", 3), _rel("v1.9.3", 40, pre=False)], event="schedule", today="2026-11-10")
-    assert out["go"] == "true" and out["tag"] == "v1.9.6"
-    out, _ = _pick(
-        tmp_path / "b", [_rel("v1.9.6", 2), _rel("v1.9.3", 40, pre=False)], event="schedule", today="2026-11-10"
-    )
-    assert out["go"] == "false"
-
-
-@pytest.mark.parametrize("today", ["2026-11-04", "2026-11-09", "2026-12-07"])
-def test_the_schedule_waits_for_the_train_on_other_days(tmp_path, today):
+@pytest.mark.parametrize("today", ["2026-11-03", "2026-11-04", "2026-12-07"])
+def test_the_schedule_promotes_on_any_day(tmp_path, today):
     out, stdout = _pick(tmp_path, READY, event="schedule", today=today)
-    assert out["go"] == "false" and "next stable train" in stdout
+    assert out["go"] == "true" and out["tag"] == "v1.9.5" and "train" not in stdout
 
 
-def test_the_next_train_is_named(tmp_path):
-    _, stdout = _pick(tmp_path, READY, event="schedule", today="2026-11-04")
-    assert "2026-11-10" in stdout
-
-
-def test_a_run_by_hand_is_not_held_for_the_train(tmp_path):
+def test_a_run_by_hand_promotes_too(tmp_path):
     out, _ = _pick(tmp_path, READY, event="workflow_dispatch", today="2026-11-11")
     assert out["go"] == "true" and out["tag"] == "v1.9.5"
+
+
+def test_the_workflow_has_no_soak_and_no_train():
+    with open(WF, encoding="utf-8") as f:
+        wf = yaml.safe_load(f)
+    assert wf["env"]["SOAK_DAYS"] == "0"
+    script = next(s for s in wf["jobs"]["promote"]["steps"] if s.get("id") == "pick")["run"]
+    assert "train_day" not in script and "TRAIN_TODAY" not in script

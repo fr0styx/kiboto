@@ -1150,6 +1150,7 @@ jobs:
     permissions:
       contents: write # create the GitHub release
       id-token: write # sign the release's checksums keyless (Sigstore), as the images are
+      actions: write # start the promotion that makes the release the latest
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -1209,7 +1210,8 @@ jobs:
           fail_on_unmatched_files: true
           generate_release_notes: true
           draft: false
-          # Beta until the promote workflow publishes it as :latest after the 3-day soak (OPS-07)
+          # A pre-release until the promote workflow, started below, has installed its image for
+          # real and moved :latest to it (OPS-07); then it is the latest release
           prerelease: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1239,3 +1241,10 @@ jobs:
           done
           echo "::error title=No install image::The release $GITHUB_REF_NAME has no $iso, so Kiboto OS cannot be installed from it. Run this job again: it builds the image and attaches it."
           exit 1
+
+      # Every release is the latest once its own checks pass (since 1 Dec 2026): no soak, no
+      # weekly train. The promotion installs the release's image for real before it moves :latest.
+      - name: Make it the latest release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run promote.yml --repo "$GITHUB_REPOSITORY" -f version="$GITHUB_REF_NAME" -f skip_soak=true

@@ -152,5 +152,6 @@ def test_ci_jobs_get_least_privilege():
     # the update test starts with the run and reads the run's own build job and digest artifact
     assert jobs["update-test"]["permissions"] == {"contents": "read", "packages": "read", "actions": "read"}
     assert jobs["publish"]["permissions"] == {"contents": "read", "packages": "write", "id-token": "write"}
-    # id-token: the release signs its checksums keyless, as publish signs the images
-    assert jobs["create-release"]["permissions"] == {"contents": "write", "id-token": "write"}
+    # id-token: the release signs its checksums keyless, as publish signs the images; actions: it
+    # starts the promotion that makes it the latest release (every release is, since 1 Dec 2026)
+    assert jobs["create-release"]["permissions"] == {"contents": "write", "id-token": "write", "actions": "write"}

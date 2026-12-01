@@ -25,8 +25,11 @@ def _answers():
     return out
 
 
-def test_the_two_questions_are_left_to_the_person():
+def test_the_three_questions_are_left_to_the_person():
     said = _answers()
+    # the keyboard: a password typed on a German or French keyboard came out wrong on a fixed US one
+    assert "keyboard-configuration/xkb-keymap" not in said
+    assert "keyboard-configuration/xkb-keymap" not in _read("preseed-mirror-luks.cfg")
     # which disk becomes the system disk, and whether to write to it: asked every time
     assert "partman-auto/disk" not in said and "partman/confirm" not in said
     assert "partman/confirm_nooverwrite" not in said  # the confirmation for an empty disk is asked too
@@ -40,7 +43,6 @@ def test_everything_else_is_answered():
     said = _answers()
     for question in (
         "debian-installer/locale",
-        "keyboard-configuration/xkb-keymap",
         "netcfg/get_hostname",
         "mirror/http/hostname",
         "apt-setup/contrib",
@@ -235,3 +237,12 @@ def test_the_check_comes_before_anything_is_unpacked():
     assert "tags/v[0-9][^/]*$" in step and "KIBOTO_ACCEPT_MAIN_BUILDS:-0" in step
     assert "--certificate-oidc-issuer https://token.actions.githubusercontent.com" in step
     assert len(set(sh.split("COSIGN_SHA256_AMD64=")[1][:64])) > 4  # a real checksum, written in
+
+
+def test_the_automated_checks_answer_the_keyboard():
+    """CI's install check builds the image with its own answers: without the keyboard one it would
+    wait at the question."""
+    from pathlib import Path
+
+    check = (Path(__file__).resolve().parents[1] / "scripts" / "iso_install_check.sh").read_text()
+    assert "d-i keyboard-configuration/xkb-keymap select us" in check
