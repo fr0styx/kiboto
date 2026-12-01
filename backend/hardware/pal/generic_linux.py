@@ -1201,6 +1201,10 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                 "xattr=sa",
                 "-O",
                 "atime=off",
+                # Debian's own cron scrubs every pool monthly unless told not to: scrubs run when
+                # chosen on the Protection page (B5)
+                "-O",
+                f"{pool_registry.DEBIAN_SCRUB}=disable",
                 *enc_args,
                 "-m",
                 target_mount,

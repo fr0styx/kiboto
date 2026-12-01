@@ -226,6 +226,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "login_people_list": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "merged_folders": {
    "beside": "host",
    "linux": "yes",

@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import require_confirmation
-from backend.services import ip_block, mfa_policy
+from backend.services import ip_block, login_chooser, mfa_policy
 from backend.services.ransomware_guard import get_guard
 
 router = APIRouter(prefix="/security", tags=["Security"])
@@ -24,6 +24,10 @@ class GuardSettings(BaseModel):
 
 class MfaPolicyIn(BaseModel):
     required_roles: list[str] = Field(default_factory=list, max_length=64)
+
+
+class LoginChooserChoice(BaseModel):
+    on: bool
 
 
 class BlockRequest(BaseModel):
@@ -179,3 +183,16 @@ def put_mfa_policy(
         details={"required_roles": roles},
     )
     return _mfa_policy_view()
+
+
+@router.get("/login-chooser", dependencies=[Depends(require_scope("system:config"))])
+def get_login_chooser() -> dict[str, Any]:
+    """Whether the sign-in page lists the people (D10)."""
+    return {"on": login_chooser.on()}
+
+
+@router.put("/login-chooser", dependencies=[Depends(require_scope("system:config"))])
+def put_login_chooser(req: LoginChooserChoice) -> dict[str, Any]:
+    """The switch under Security: off by default, since the list shows every account's name to anyone
+    who can open the sign-in page (D10)."""
+    return {"on": login_chooser.set_choice(req.on)}

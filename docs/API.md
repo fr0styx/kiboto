@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-934 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+936 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -715,6 +715,8 @@ request and response schemas.
 | `GET` | `/api/v1/security/ip-blocks` | `system:config` | List Ip Blocks |
 | `POST` | `/api/v1/security/ip-blocks` | `system:config` | Add Ip Block |
 | `DELETE` | `/api/v1/security/ip-blocks/{ip}` | `system:config` | Remove Ip Block |
+| `GET` | `/api/v1/security/login-chooser` | `system:config` | Whether the sign-in page lists the people (D10) |
+| `PUT` | `/api/v1/security/login-chooser` | `system:config` | The switch under Security: off by default, since the list shows every account's name to anyone who can open the sign-in page (D10) |
 | `GET` | `/api/v1/security/malware-scan` | `system:config` | Whether ClamAV runs and answers, its signatures, what it scans, counts and the quarantine |
 | `PUT` | `/api/v1/security/malware-scan` | `system:config` | Turns the scan on (confirmed first: 428 until then; starts ClamAV) or off, and chooses what it scans |
 | `DELETE` | `/api/v1/security/malware-scan/quarantine/{qid}` | `system:config` | Deletes a quarantined file for good (confirmed first) |

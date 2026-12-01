@@ -332,6 +332,25 @@ def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
     return "" if code == 0 else (err or out or "mount failed").strip()
 
 
+DEBIAN_SCRUB = "org.debian:periodic-scrub"
+
+
+def no_debian_scrub(row: dict[str, Any], run: Runner) -> bool:
+    """Debian's zfsutils-linux cron scrubs every pool on the second Sunday of each month unless the
+    pool's root dataset says `org.debian:periodic-scrub=disable`, while Kiboto showed scrubs off and a
+    scrub keeps drives awake for hours (B5). Kiboto's scrubs are the ones chosen on the Protection
+    page. True when the property was set now."""
+    if row.get("fs_type") != "zfs":
+        return False
+    code, out, _ = run(["zfs", "get", "-H", "-o", "value", DEBIAN_SCRUB, row["name"]])
+    if code != 0 or out.strip() == "disable":
+        return False
+    code, _, err = run(["zfs", "set", f"{DEBIAN_SCRUB}=disable", row["name"]])
+    if code != 0:
+        logger.info("[Storage] Debian's monthly scrub could not be turned off on %s: %s", row["name"], err)
+    return code == 0
+
+
 def bring_back_all(run: Runner) -> dict[str, str]:
     """At start: every expected pool that is not there is imported or mounted. {name: "" or why not}."""
     done: dict[str, str] = {}
@@ -346,6 +365,7 @@ def bring_back_all(run: Runner) -> dict[str, str]:
             logger.error("[Storage] Pool %s is not there and could not be brought back: %s", row["name"], why)
         else:
             logger.info("[Storage] Pool %s is there", row["name"])
+            no_debian_scrub(row, run)  # pools made before 2.1.2 too
     # the mark stays until every pool came back: one failed start (the door not there yet, a drive
     # not powered) must not leave a restored pool refused as "in use from another system"
     if adopting and not any(done.values()):

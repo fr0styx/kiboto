@@ -26507,6 +26507,19 @@
     "title": "LockPresetsResponsePresetsItem",
     "type": "object"
    },
+   "LoginChooserChoice": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "LoginChooserChoice",
+    "type": "object"
+   },
    "LoginIn": {
     "properties": {
      "credential": {
@@ -69154,6 +69167,83 @@
      }
     },
     "summary": "Remove Ip Block",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/security/login-chooser": {
+   "get": {
+    "description": "Whether the sign-in page lists the people (D10).",
+    "operationId": "get_login_chooser_api_v1_security_login_chooser_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Login Chooser Api V1 Security Login Chooser Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Login Chooser",
+    "tags": [
+     "Security"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "The switch under Security: off by default, since the list shows every account's name to anyone\nwho can open the sign-in page (D10).",
+    "operationId": "put_login_chooser_api_v1_security_login_chooser_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LoginChooserChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Login Chooser Api V1 Security Login Chooser Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Login Chooser",
     "tags": [
      "Security"
     ],

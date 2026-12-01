@@ -494,3 +494,27 @@ def test_a_new_zfs_pools_folder_is_locked_before_zfs_mounts_over_it(nas, tools, 
     chattr = tools.ran.index(["chattr", "+i", mp])
     create = next(i for i, c in enumerate(tools.ran) if c[:2] == ["zpool", "create"])
     assert chattr < create
+
+
+# ---- B5: Debian's own monthly scrub
+def test_debians_monthly_scrub_is_turned_off_once_on_each_zfs_pool_at_start(tmp_path, tools):
+    _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42")
+    _row(tmp_path, name="media")  # btrfs: Debian's cron is for ZFS only
+    tools.answers["zpool get"] = (0, "42", "")
+    tools.answers["findmnt"] = (0, "u-1", "")
+    tools.answers["zfs get -H -o value org.debian:periodic-scrub"] = (0, "-\n", "")
+    assert reg.bring_back_all(tools) == {"tank": "", "media": ""}
+    assert tools.did("zfs set") == [["zfs", "set", "org.debian:periodic-scrub=disable", "tank"]]
+    tools.answers["zfs get -H -o value org.debian:periodic-scrub"] = (0, "disable\n", "")
+    reg.bring_back_all(tools)
+    assert len(tools.did("zfs set")) == 1  # already off: nothing written
+
+
+def test_a_new_zfs_pool_is_made_with_debians_scrub_off(nas, tools, tmp_path):
+    (tmp_path / "pools").mkdir()
+    a = tmp_path / "drive-a"
+    a.write_text("")
+    tools.answers["zpool get"] = (0, "42", "")
+    nas.create_pool("tank", "zfs", "single", [str(a)], str(tmp_path / "pools" / "tank"))
+    create = next(c for c in tools.ran if c[:2] == ["zpool", "create"])
+    assert create[create.index("org.debian:periodic-scrub=disable") - 1] == "-O"

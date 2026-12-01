@@ -589,6 +589,14 @@
           "note": "Shows currently active host TTY/SSH login sessions and recent accepted or failed SSH authentication attempts from the systemd journal through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware."
         },
         {
+          "id": "login_people_list",
+          "name": "People to pick on the sign-in page",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "A switch under Security, off by default, shows each person's name on the sign-in page to pick instead of typing it; anyone who can open the sign-in page then sees every name. No roles or two-step state are shown."
+        },
+        {
           "id": "kernel_diagnostics",
           "name": "Kernel hardware error log (dmesg) and BIOS/UEFI firmware info",
           "beside": "view",

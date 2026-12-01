@@ -232,7 +232,7 @@ def test_restored_zfs_pools_are_taken_from_the_system_that_is_gone_once(tmp_path
     assert ["zpool", "import", "-f", "42"] not in seen
     (tmp_path / pool_registry.ADOPT_FLAG).write_text(THEIRS)
     assert pool_registry.bring_back_all(run) == {"tank": ""}
-    assert seen[-1] == ["zpool", "import", "-f", "42"]
+    assert [c for c in seen if c[:2] == ["zpool", "import"]][-1] == ["zpool", "import", "-f", "42"]
     assert not os.path.exists(tmp_path / pool_registry.ADOPT_FLAG)  # once
     assert pool_registry.ADOPT_FLAG == pool_copy.ADOPT_FLAG
 

@@ -186,6 +186,8 @@ sessions and API tokens end, and the security log records the reset.
   Debian, and you can install your own packages.
 - While a pool is missing, or an encrypted ZFS pool is locked, its empty folder under `/mnt/storage`
   cannot be written to, so nothing fills the system disk in its place.
+- Debian's own monthly ZFS scrub (`/etc/cron.d/zfsutils-linux`) is turned off on Kiboto's pools
+  (`org.debian:periodic-scrub=disable`): scrubs run when you choose them on the Protection page.
 - `/etc/samba/smb.conf` is replaced by a line that points at Kiboto's own settings; the file Debian
   shipped is kept beside it as `smb.conf.debian`.
 - The key that encrypts the AI chats and search index is made at the first start and sealed to the

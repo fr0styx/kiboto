@@ -16,6 +16,10 @@ Alerts when Kiboto's root service stops, when a virtual machine stops by itself 
 
 Dynamic DNS also points at this machine's IPv6 address; Kib knows whether it runs on Kiboto OS.
 
+Kiboto OS: Debian's own monthly ZFS scrub is turned off on Kiboto's pools; scrubs run when chosen on the Protection page.
+
+Security: a switch to show the people on the sign-in page (off by default).
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.

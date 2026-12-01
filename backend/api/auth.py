@@ -1150,7 +1150,9 @@ def list_public_users():
     Off by default: anyone who can reach the login page could otherwise list every
     account name. Even when on, roles and 2FA status are not disclosed.
     """
-    if not getattr(config, "LOGIN_USER_CHOOSER", False):
+    from backend.services import login_chooser
+
+    if not login_chooser.on():
         return []
     try:
         users = list_users()
