@@ -123,7 +123,8 @@ def rclone_command(internal: int, cache_dir: str) -> list[str]:
         "--cache-dir",
         cache_dir,
         "--auth-proxy",
-        auth_proxy_command(os.path.join(SCRIPT_DIR, "rclone_auth_proxy.py")),
+        # "sftp": the proxy then follows SFTP's own sign-in setting (passwords, keys or both)
+        auth_proxy_command(os.path.join(SCRIPT_DIR, "rclone_auth_proxy.py")) + " sftp",
         *protected_rclone_excludes(POOL_PATH),
     ]
 

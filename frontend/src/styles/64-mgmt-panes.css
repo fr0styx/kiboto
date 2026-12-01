@@ -646,6 +646,14 @@
 #modal-sftp-users .sftp-fs15 { font-size: 15px; }
 #modal-sftp-users .sftp-col { display: flex; flex-direction: column; gap: 14px; padding: 20px; }
 #modal-sftp-users .sftp-row-box { display: flex; justify-content: space-between; align-items: center; background: var(--kb-glaze-3); border: 1px solid var(--kb-line-8); border-radius: 6px; padding: 10px 14px; }
+/* E11: port and the ways to sign in, folded under the status */
+#modal-sftp-users .sftp-settings { border: 1px solid var(--kb-line-8); border-radius: 6px; padding: 8px 14px; }
+#modal-sftp-users .sftp-settings > summary { cursor: pointer; font-weight: 600; padding: 2px 0; }
+#modal-sftp-users .sftp-set-form { display: flex; flex-direction: column; gap: 10px; padding: 10px 0 4px; }
+#modal-sftp-users .sftp-set-port { display: flex; align-items: center; gap: 10px; }
+#modal-sftp-users .sftp-set-port input { width: 110px; }
+#modal-sftp-users .sftp-set-check { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+#modal-sftp-users .sftp-set-actions { display: flex; justify-content: flex-end; }
 #modal-sftp-users .sftp-xs-bold { font-size: var(--kb-fs-xs); font-weight: 700; }
 #modal-sftp-users .sftp-xs-muted { font-size: var(--kb-fs-xs); color: var(--muted); }
 #modal-sftp-users .sftp-row-xs-box { background: var(--kb-shade-25); border: 1px dashed var(--kb-line-15); border-radius: 6px; padding: 8px 12px; font-size: var(--kb-fs-xs); display: flex; justify-content: space-between; align-items: center; }

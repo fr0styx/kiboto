@@ -36104,42 +36104,46 @@
     "title": "RunNowResponse",
     "type": "object"
    },
-   "SFTPConfig": {
+   "SFTPSettings": {
+    "description": "What people set in the SFTP dialog (E11): the port and the ways to sign in.",
     "properties": {
      "allow_password_auth": {
-      "default": true,
-      "title": "Allow Password Auth",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allow Password Auth"
      },
      "allow_pubkey_auth": {
-      "default": true,
-      "title": "Allow Pubkey Auth",
-      "type": "boolean"
-     },
-     "banner": {
-      "default": "Welcome to Kiboto Secure SFTP Storage",
-      "title": "Banner",
-      "type": "string"
-     },
-     "chroot_enabled": {
-      "default": true,
-      "title": "Chroot Enabled",
-      "type": "boolean"
-     },
-     "enabled": {
-      "default": false,
-      "title": "Enabled",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Allow Pubkey Auth"
      },
      "port": {
-      "default": 2222,
-      "maximum": 65535.0,
-      "minimum": 1024.0,
-      "title": "Port",
-      "type": "integer"
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1024.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Port"
      }
     },
-    "title": "SFTPConfig",
+    "title": "SFTPSettings",
     "type": "object"
    },
    "SFTPStatus": {
@@ -66771,6 +66775,56 @@
     ]
    }
   },
+  "/api/v1/push/devices/{device_id}": {
+   "delete": {
+    "description": "Stops notifications to one of your devices (a lost phone, an old browser).",
+    "operationId": "remove_device_api_v1_push_devices__device_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "device_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Device Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "boolean"
+         },
+         "title": "Response Remove Device Api V1 Push Devices  Device Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Device",
+    "tags": [
+     "Push notifications"
+    ]
+   }
+  },
   "/api/v1/push/subscribe": {
    "post": {
     "operationId": "subscribe_api_v1_push_subscribe_post",
@@ -69287,14 +69341,42 @@
    }
   },
   "/api/v1/sftp/config": {
+   "get": {
+    "description": "The port and the ways to sign in.",
+    "operationId": "get_sftp_config_api_v1_sftp_config_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Sftp Config",
+    "tags": [
+     "SFTP File Sharing"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "storage:admin"
+    ]
+   },
    "post": {
-    "description": "Updates global SFTP configuration (port, authentication modes, chroot).",
+    "description": "Saves the port and the ways to sign in. At least one way stays on, or nobody could sign in.\nA server that is on starts again: on the new port, and without the sign-ins rclone keeps.",
     "operationId": "update_sftp_config_api_v1_sftp_config_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/SFTPConfig"
+        "$ref": "#/components/schemas/SFTPSettings"
        }
       }
      },

@@ -87,3 +87,20 @@ def test_api_subscribe_and_key(client, auth_headers, store):
     assert client.post("/api/push/unsubscribe", json={"endpoint": sub["endpoint"]}, headers=auth_headers).json()[
         "removed"
     ]
+
+
+def test_devices_have_an_id_and_can_be_removed_only_by_their_owner(client, auth_headers, store):
+    """E12: the list names each device by a short id (never the endpoint, which works like a password)
+    and a device can be removed by it; another person's id is not found."""
+    _, _, sub = _browser()
+    assert client.post("/api/push/subscribe", json=sub, headers=auth_headers).status_code == 200
+    dev = client.get("/api/push/devices", headers=auth_headers).json()[0]
+    assert dev["id"] == wp.device_id(sub["endpoint"]) and len(dev["id"]) == 16
+    assert sub["endpoint"] not in str(dev)
+    wp.subscribe("someone-else", {**sub, "endpoint": sub["endpoint"] + "-other"})
+    other = wp.device_id(sub["endpoint"] + "-other")
+    assert client.delete(f"/api/push/devices/{other}", headers=auth_headers).status_code == 404
+    assert client.delete("/api/push/devices/not-an-id", headers=auth_headers).status_code in (400, 422)
+    assert client.delete(f"/api/push/devices/{dev['id']}", headers=auth_headers).json() == {"removed": True}
+    assert client.get("/api/push/devices", headers=auth_headers).json() == []
+    assert [s["user"] for s in wp.subscriptions()] == ["someone-else"]

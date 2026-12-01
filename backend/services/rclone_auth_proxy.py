@@ -73,6 +73,22 @@ def key_data(key: str) -> str:
     return blob if blob.startswith("AAAA") else ""
 
 
+def sign_in_ways(argv: list[str]) -> tuple[bool, bool]:
+    """(passwords, keys) this sign-in may use. The SFTP front passes "sftp" (E11): then SFTP's own
+    setting decides, so passwords can be turned off and only keys sign in. WebDAV takes both."""
+    if "sftp" not in argv[1:]:
+        return True, True
+    path = os.path.join(getattr(config, "DATA_DIR", "/app/data"), "sftp", "config.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            cfg = json.load(f)
+    except (OSError, ValueError):
+        return True, True  # never saved: the defaults, both on
+    if not isinstance(cfg, dict):
+        return True, True
+    return bool(cfg.get("allow_password_auth", True)), bool(cfg.get("allow_pubkey_auth", True))
+
+
 def main():
     try:
         raw = sys.stdin.read()
@@ -83,8 +99,9 @@ def main():
         sys.exit(1)
 
     username = str(req.get("user") or "").strip()
-    password = str(req.get("pass") or "")
-    public_key = str(req.get("public_key") or "").strip()
+    passwords_ok, keys_ok = sign_in_ways(sys.argv)
+    password = str(req.get("pass") or "") if passwords_ok else ""
+    public_key = str(req.get("public_key") or "").strip() if keys_ok else ""
 
     if not username:
         sys.exit(1)

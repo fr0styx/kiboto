@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-923 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+925 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -588,6 +588,7 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/push/devices` | signed in | Devices |
+| `DELETE` | `/api/v1/push/devices/{device_id}` | signed in | Stops notifications to one of your devices (a lost phone, an old browser) |
 | `POST` | `/api/v1/push/subscribe` | signed in | Subscribe |
 | `POST` | `/api/v1/push/test` | any of `system:config`, `users:read`, `system:view` | Test Push |
 | `POST` | `/api/v1/push/unsubscribe` | signed in | Unsubscribe |
@@ -665,7 +666,8 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/sftp/config` | any of `shares:manage`, `storage:admin` | Updates global SFTP configuration (port, authentication modes, chroot) |
+| `GET` | `/api/v1/sftp/config` | any of `shares:manage`, `storage:admin` | The port and the ways to sign in |
+| `POST` | `/api/v1/sftp/config` | any of `shares:manage`, `storage:admin` | Saves the port and the ways to sign in |
 | `GET` | `/api/v1/sftp/status` | any of `shares:manage`, `storage:read`, `system:view` | Returns operational status, port, sidecar state, and quick-connect info for SFTP |
 | `POST` | `/api/v1/sftp/toggle` | any of `shares:manage`, `storage:admin` | Enables or disables the inbound SFTP service |
 | `GET` | `/api/v1/sftp/users` | any of `shares:manage`, `storage:admin` | Lists configured SFTP users, authorized shares, and access levels |

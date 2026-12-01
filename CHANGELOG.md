@@ -62,6 +62,8 @@ Window glass: the tab strip at the top of settings pages, "Show advanced tools" 
 
 Activity history on a phone reaches down to the bottom tabs instead of stopping halfway.
 
+SFTP: the password and key settings were saved but not followed; the dialog showed port 2222 whatever the port was.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
@@ -105,6 +107,10 @@ Appearance -> Desktop: the dock, screen saver and widgets settings in plain word
 Front screen: Kib can play when Kiboto starts and stops; at start-up he waits until Kiboto is ready, then finishes.
 
 Backups: "Recent runs" under the scheduled settings backups shows each run, its result with the reason, and how long it took.
+
+Notifications: see the devices that get your notifications and remove one, such as a lost phone.
+
+SFTP: set the port and whether people sign in with a password, a key or both; with passwords off, only keys sign in.
 
 ## v2.1.0 (2026-11-29)
 

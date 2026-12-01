@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import require_scope
 from backend.errors import ApiError, SaidError
-from backend.services.sftp_engine import SFTPConfig, SFTPStatus, SFTPUser, get_sftp_engine
+from backend.services.sftp_engine import SFTPStatus, SFTPUser, get_sftp_engine
 
 logger = logging.getLogger("Kiboto.SFTPApi")
 
@@ -60,16 +60,50 @@ async def toggle_sftp(req: SFTPToggleRequest):
         return await asyncio.to_thread(engine.stop)
 
 
+class SFTPSettings(BaseModel):
+    """What people set in the SFTP dialog (E11): the port and the ways to sign in."""
+
+    port: int | None = Field(None, ge=1024, le=65535)
+    allow_password_auth: bool | None = None
+    allow_pubkey_auth: bool | None = None
+
+
+SETTINGS_SHOWN = (
+    "port",
+    "allow_password_auth",
+    "allow_pubkey_auth",
+)
+
+
+def _settings(cfg: dict[str, Any]) -> dict[str, Any]:
+    return {name: cfg.get(name) for name in SETTINGS_SHOWN}
+
+
+@router.get(
+    "/sftp/config",
+    dependencies=[Depends(require_scope("shares:manage", "storage:admin"))],
+)
+async def get_sftp_config():
+    """The port and the ways to sign in."""
+    engine = get_sftp_engine()
+    return _settings(await asyncio.to_thread(engine.get_config))
+
+
 @router.post(
     "/sftp/config",
     dependencies=[Depends(require_scope("shares:manage", "storage:admin"))],
 )
-async def update_sftp_config(req: SFTPConfig):
-    """Updates global SFTP configuration (port, authentication modes, chroot)."""
+async def update_sftp_config(req: SFTPSettings):
+    """Saves the port and the ways to sign in. At least one way stays on, or nobody could sign in.
+    A server that is on starts again: on the new port, and without the sign-ins rclone keeps."""
     engine = get_sftp_engine()
-    updates = req.model_dump(exclude_unset=True)
+    updates = req.model_dump(exclude_none=True)
+    merged = {**await asyncio.to_thread(engine.get_config), **updates}
+    if not merged.get("allow_password_auth") and not merged.get("allow_pubkey_auth"):
+        raise HTTPException(status_code=400, detail="Keep passwords or keys on: with both off, nobody could sign in.")
     cfg = await asyncio.to_thread(engine.save_config, updates)
-    return {"status": "ok", "config": cfg}
+    restarted = await asyncio.to_thread(engine.forget_sign_ins)
+    return {"status": "ok", "config": _settings(cfg), "restarted": restarted}
 
 
 @router.get(

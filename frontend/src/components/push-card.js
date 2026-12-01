@@ -5,6 +5,7 @@ import { api } from '../api.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
+import { formatDate } from '../format.js';
 
 export function pushSupport(win = window) {
   const nav = win.navigator;
@@ -18,6 +19,98 @@ export function pushSupport(win = window) {
 export function keyBytes(b64url) {
   const s = (b64url + '='.repeat((4 - (b64url.length % 4)) % 4)).replace(/-/g, '+').replace(/_/g, '/');
   return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+
+/** A device as people know it, from the browser's user agent: "Chrome on Android". */
+export function deviceName(ua) {
+  const s = String(ua || '');
+  const os = /Android/.test(s)
+    ? 'Android'
+    : /iPhone|iPad|iPod/.test(s)
+      ? 'iOS'
+      : /Windows/.test(s)
+        ? 'Windows'
+        : /Mac OS X|Macintosh/.test(s)
+          ? 'macOS'
+          : /CrOS/.test(s)
+            ? 'ChromeOS'
+            : /Linux/.test(s)
+              ? 'Linux'
+              : '';
+  const browser = /Edg\//.test(s)
+    ? 'Edge'
+    : /OPR\/|Opera/.test(s)
+      ? 'Opera'
+      : /SamsungBrowser/.test(s)
+        ? 'Samsung Internet'
+        : /Firefox\/|FxiOS/.test(s)
+          ? 'Firefox'
+          : /Chrome\/|CriOS/.test(s)
+            ? 'Chrome'
+            : /Safari\//.test(s)
+              ? 'Safari'
+              : '';
+  if (browser && os) return t('push.device_name', '{browser} on {os}', { browser, os });
+  return browser || os || t('push.device_unknown', 'A browser');
+}
+
+/** The id the server gives a subscription (the first 16 hex digits of its endpoint's SHA-256). Web Crypto
+ * is there only on a secure page, as push subscriptions are, so a page that has one can always work it out. */
+export async function deviceIdOf(endpoint) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .slice(0, 16);
+}
+
+/** Your devices that get notifications, each with a way to stop them there (a lost phone, an old browser). */
+export async function renderPushDevices(host, sub) {
+  const devices = await api.get('/api/push/devices').catch(() => null);
+  if (!Array.isArray(devices) || !devices.length) return;
+  const mine = sub ? await deviceIdOf(sub.endpoint).catch(() => '') : '';
+  const box = Object.assign(document.createElement('div'), { className: 'push-devices' });
+  const head = Object.assign(document.createElement('div'), {
+    className: 'kb-sub push-devices-head',
+    textContent: t('push.devices_title', 'Your devices with notifications'),
+  });
+  const list = Object.assign(document.createElement('ul'), { className: 'push-device-list' });
+  for (const d of devices) {
+    const li = Object.assign(document.createElement('li'), { className: 'push-device' });
+    const name = Object.assign(document.createElement('span'), { className: 'push-device-name' });
+    name.textContent = deviceName(d.ua);
+    const meta = Object.assign(document.createElement('span'), { className: 'kb-sub' });
+    meta.textContent = t('push.since', 'Since {date}', { date: formatDate(Number(d.created) * 1000) });
+    li.append(name);
+    if (d.id === mine) {
+      li.append(
+        Object.assign(document.createElement('span'), {
+          className: 'kb-tag kb-tag--ok',
+          textContent: t('push.this_device', 'This device'),
+        })
+      );
+    }
+    li.append(meta);
+    const remove = Object.assign(document.createElement('button'), {
+      type: 'button',
+      className: 'btn-pill-toggle is-small',
+      textContent: t('push.remove', 'Remove'),
+    });
+    remove.setAttribute('aria-label', `${t('push.remove', 'Remove')}: ${name.textContent}`);
+    remove.addEventListener('click', async () => {
+      try {
+        if (d.id === mine) await disablePush();
+        else await api.delete(`/api/push/devices/${encodeURIComponent(d.id)}`);
+        showToast(t('push.removed', 'Notifications to that device are off.'), 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+      renderPushCard();
+    });
+    li.append(remove);
+    list.append(li);
+  }
+  box.append(head, list);
+  host.append(box);
 }
 
 async function currentSubscription() {
@@ -59,6 +152,7 @@ export async function renderPushCard() {
             'On iPhone and iPad, add Kiboto to the home screen first (Share → Add to Home Screen), open it from there, then turn this on.'
           )
         : t('push.unsupported', 'This browser cannot receive notifications.');
+    await renderPushDevices(host, null); // a lost phone can still be removed from here
     return;
   }
   desc.textContent = t(
@@ -103,4 +197,5 @@ export async function renderPushCard() {
     row.append(test);
   }
   host.append(row);
+  await renderPushDevices(host, sub);
 }

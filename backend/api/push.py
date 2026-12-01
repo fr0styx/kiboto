@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
@@ -47,9 +47,25 @@ def unsubscribe(req: Unsubscribe, principal: AuthenticatedPrincipal = Depends(ge
 @router.get("/devices")
 def devices(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> list[dict[str, Any]]:
     return [
-        {"ua": s["ua"], "created": s["created"], "endpoint_host": s["endpoint"].split("/")[2]}
+        {
+            "id": web_push.device_id(s["endpoint"]),
+            "ua": s["ua"],
+            "created": s["created"],
+            "endpoint_host": s["endpoint"].split("/")[2],
+        }
         for s in web_push.subscriptions(principal.username)
     ]
+
+
+@router.delete("/devices/{device_id}")
+def remove_device(
+    device_id: str = Path(..., pattern=r"^[0-9a-f]{16}$"),
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, bool]:
+    """Stops notifications to one of your devices (a lost phone, an old browser)."""
+    if not web_push.remove_device(device_id, principal.username):
+        raise HTTPException(status_code=404, detail="That device was not found among yours.")
+    return {"removed": True}
 
 
 @router.post("/test", dependencies=[Depends(require_scope("system:config", "users:read", "system:view"))])

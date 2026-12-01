@@ -52,7 +52,8 @@ def test_rclone_listens_behind_the_public_ports():
     cmd = sftp_front.rclone_command(12222, "/tmp/cache")
     assert cmd[cmd.index("--addr") + 1] == "127.0.0.1:12222"
     # run by Python: the script has no execute bit in the image
-    assert cmd[cmd.index("--auth-proxy") + 1] == f"{sys.executable} {sftp_front.SCRIPT_DIR}/rclone_auth_proxy.py"
+    # "sftp": the proxy then follows SFTP's own sign-in setting (E11)
+    assert cmd[cmd.index("--auth-proxy") + 1] == f"{sys.executable} {sftp_front.SCRIPT_DIR}/rclone_auth_proxy.py sftp"
 
 
 def test_the_webdav_port_refuses_blocked_addresses(blocks, rclone):

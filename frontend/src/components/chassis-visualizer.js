@@ -14,6 +14,7 @@ import { makeDraggable, bringToFront, DockManager } from './dock.js';
 import { formatBytes as formatSize, formatFixed } from '../format.js';
 import { emptyStateHtml } from './empty-state.js';
 import { setIconLabel } from '../ui/primitives.js';
+import { installSftpSettings, portLine } from './sftp-settings.js';
 
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
@@ -1916,6 +1917,8 @@ export async function openSftpUsersModal(onSuccess) {
       ]);
 
       const isRunning = Boolean(status?.running);
+      const line = modal.querySelector('#sftp-port-line');
+      if (line) line.textContent = portLine(status?.port || 2222);
       if (statusText) {
         statusText.innerHTML = isRunning
           ? `<span style="color:var(--ok2, #22c55e);">● ${t('chassis.running', 'Running')}</span> ${t('chassis.on_port', 'on port {port}', { port: status?.port || 2222 })}`
@@ -2051,6 +2054,7 @@ export async function openSftpUsersModal(onSuccess) {
     };
   }
 
+  installSftpSettings(modal, refreshSftpUI);
   modal.style.display = 'flex';
   modal.classList.add('open');
   await refreshSftpUI();

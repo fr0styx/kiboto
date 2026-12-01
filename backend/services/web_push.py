@@ -12,6 +12,7 @@ service reports as gone (404/410) are dropped.
 """
 
 import base64
+import hashlib
 import json
 import os
 import threading
@@ -130,6 +131,20 @@ def unsubscribe(endpoint: str, username: str | None = None) -> bool:
             del subs[endpoint]
             _save_subs(subs)
             return True
+    return False
+
+
+def device_id(endpoint: str) -> str:
+    """A short name for a subscription the app can show and send back: the endpoint itself works like a
+    password for pushing to that device, so it never leaves the server."""
+    return hashlib.sha256(endpoint.encode()).hexdigest()[:16]
+
+
+def remove_device(dev_id: str, username: str) -> bool:
+    """Removes one of this person's subscriptions by its device_id; someone else's is never found."""
+    for s in subscriptions(username):
+        if device_id(s["endpoint"]) == dev_id:
+            return unsubscribe(s["endpoint"], username)
     return False
 
 
