@@ -26,6 +26,10 @@ Get apps: a switch for the community catalog (about 800 apps not reviewed by Kib
 
 Drive Health: a long self-test missed because a drive slept runs once the drive is awake, never waking it.
 
+Kiboto OS: start from a copy of the system kept before an update for the next start only, from Settings, This machine.
+
+Private folders have their own Recycle Bin, also for deletes over SMB, and the ransomware guard watches inside them.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.

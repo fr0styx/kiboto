@@ -7,6 +7,7 @@ import { formatDateTime } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { serverSaid } from '../../server-text.js';
+import { showDangerConfirm, showToast } from '../../toast.js';
 
 const DLG_ID = 'machine-boot-envs-dialog';
 
@@ -74,16 +75,42 @@ export function renderBootEnvironmentsBox(env) {
       ${t('hbe.snaps_none', 'No copy yet: the first is kept before the next update.')}
     </p>`;
   } else {
-    list = snaps.map(
-      (s) => html`<div class="cpool-box">
+    // "Start from this copy once" (A4): only where the start menu lists the copies, and not while
+    // running from one
+    const canChoose = raw === 'btrfs' && env.menu_entries !== false && !env.started_from;
+    list = snaps.map((s) => {
+      const chosen = env.start_once && env.start_once === s.name;
+      let action = null;
+      if (chosen) {
+        action = html`<button type="button" class="btn-pill-toggle is-small" data-hbe-cancel-once>
+          ${t('hbe.once_cancel', 'Cancel')}
+        </button>`;
+      } else if (canChoose && !env.start_once) {
+        action = html`<button type="button" class="btn-pill-toggle is-small" data-hbe-once="${s.name}">
+          ${t('hbe.once_start', 'Start from this copy once')}
+        </button>`;
+      }
+      return html`<div class="cpool-box hbe-copy">
         <p><strong>${copyTitle(s)}</strong> · ${when(s.made_at, s.created)}</p>
-      </div>`
-    );
+        ${chosen ? html`<p class="hbe-once-chosen">${t('hbe.once_chosen', 'Chosen for the next start')}</p>` : null}
+        ${action}
+      </div>`;
+    });
   }
+  const once = snaps.find((s) => env.start_once && s.name === env.start_once);
+  const onceNote = once
+    ? html`<p class="hbe-notice" role="status" id="hbe-once-note">
+        ${t(
+          'hbe.once_note',
+          'The next start runs the copy made {when}; the start after it, the current system again. Kiboto does not restart the machine: restart it when you are ready.',
+          { when: when(once.made_at, once.created) }
+        )}
+      </p>`
+    : '';
   return html`<div class="cpool-box" id="hbt-boot-envs-box">
       <div class="kb-bundle-pills">${badges}</div>
     </div>
-    ${from}${note}${list}`;
+    ${from}${onceNote}${note}${list}`;
 }
 
 /** Opens the dialog of copies kept before updates. */
@@ -143,6 +170,51 @@ export async function openBootEnvironmentsDialog() {
 
   dlg.querySelector('#hbe-refresh')?.addEventListener('click', () => {
     load();
+  });
+
+  const show = (env) => {
+    const body = dlg.querySelector('#hbe-body');
+    if (body) body.innerHTML = renderBootEnvironmentsBox(env);
+  };
+  dlg.addEventListener('click', (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const start = target?.closest('[data-hbe-once]');
+    if (start) {
+      const name = start.getAttribute('data-hbe-once') || '';
+      showDangerConfirm(
+        t('hbe.once_confirm_title', 'Start from this copy once?'),
+        t(
+          'hbe.once_confirm',
+          "The next start runs the system as it was then: Debian's packages, Kiboto and its settings. Apps keep their current data. What you change while it runs is not kept when the current system starts again. Kiboto does not restart the machine; restart it when you are ready."
+        ),
+        async () => {
+          try {
+            show(await api.post('/api/system/machine/boot-environments/start-once', { name }));
+            showToast(t('hbe.once_set', 'Chosen. Restart the machine when you are ready.'), 'success');
+          } catch (err) {
+            showToast(
+              t('hbe.once_failed', "Couldn't choose it: {why}", { why: serverSaid(err?.body, err?.message || '') }),
+              'error'
+            );
+          }
+        }
+      );
+      return;
+    }
+    if (target?.closest('[data-hbe-cancel-once]')) {
+      api
+        .delete('/api/system/machine/boot-environments/start-once')
+        .then((env) => {
+          show(env);
+          showToast(t('hbe.once_cancelled', 'The next start is the current system.'), 'success');
+        })
+        .catch((err) =>
+          showToast(
+            t('hbe.once_failed', "Couldn't choose it: {why}", { why: serverSaid(err?.body, err?.message || '') }),
+            'error'
+          )
+        );
+    }
   });
 
   if (typeof dlg.showModal === 'function') dlg.showModal();

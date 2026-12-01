@@ -145,3 +145,7 @@ def test_samba_offers_private_folders(family, tmp_path, monkeypatch):
     eng.generate_and_save_conf()
     conf = (tmp_path / "smb.conf").read_text()
     assert "[homes]" in conf and "valid users = %S" in conf
+    homes = conf[conf.index("[homes]") :].split("\n\n", 1)[0]
+    # what a person deletes over SMB goes to their own folder's Recycle Bin (B8)
+    assert "vfs objects = catia fruit streams_xattr recycle" in homes
+    assert "recycle:repository = .RecycleBin/files" in homes and "recycle:exclude_dir = .RecycleBin" in homes

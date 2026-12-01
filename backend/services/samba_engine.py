@@ -68,6 +68,18 @@ def shadow_settings(share_name: str, share_path: str) -> tuple[str, str] | None:
     return (snapdir, f"{share_name}@auto-%Y%m%d-%H%M") if snapdir else None
 
 
+# Samba's recycle module: what is deleted over SMB goes to the folder's .RecycleBin/files (REL-15)
+RECYCLE_LINES = [
+    "   recycle:repository = .RecycleBin/files",
+    "   recycle:keeptree = no",
+    "   recycle:versions = yes",
+    "   recycle:touch_mtime = yes",
+    "   recycle:directory_mode = 0770",
+    "   recycle:exclude = *.tmp,~$*,.~lock.*",
+    "   recycle:exclude_dir = .RecycleBin",
+]
+
+
 class SambaShareConfig(BaseModel):
     name: str
     path: str
@@ -605,6 +617,10 @@ class SambaEngine:
                         # (the web page) can still open what a person saves over the network
                         f"   create mask = {'0660' if ours else '0600'}",
                         f"   directory mask = {'0770' if ours else '0700'}",
+                        # what a person deletes over SMB goes to their own folder's Recycle Bin,
+                        # as on the shared folders (B8); emptied by the same daily sweep
+                        "   vfs objects = catia fruit streams_xattr recycle",
+                        *RECYCLE_LINES,
                         "",
                     ]
                 )
@@ -670,15 +686,7 @@ class SambaEngine:
 
             if share.recycle_bin:
                 vfs.append("recycle")
-                conf_lines += [
-                    "   recycle:repository = .RecycleBin/files",
-                    "   recycle:keeptree = no",
-                    "   recycle:versions = yes",
-                    "   recycle:touch_mtime = yes",
-                    "   recycle:directory_mode = 0770",
-                    "   recycle:exclude = *.tmp,~$*,.~lock.*",
-                    "   recycle:exclude_dir = .RecycleBin",
-                ]
+                conf_lines += RECYCLE_LINES
             if len(vfs) > 3:
                 conf_lines.append("   vfs objects = " + " ".join(vfs))
 

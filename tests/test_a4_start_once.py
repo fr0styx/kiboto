@@ -1,0 +1,185 @@
+"""A4: "Start from this copy once": the choice is kept on the FAT EFI partition, where GRUB can write
+(grub-reboot sticks forever on btrfs); GRUB clears it before it starts the copy."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from backend.errors import SaidError
+from backend.services import boot_environments as be
+
+NAME = "@kiboto-pre-2.1.1-20261130-1200"
+LAYOUT = {
+    "root_fs": "btrfs",
+    "root_source": "/dev/vda2",
+    "root_subvol": "@rootfs",
+    "menu_entries": True,
+    "supports_boot_envs": True,
+    "started_from_copy": False,
+}
+
+
+@pytest.fixture
+def machine(tmp_path):
+    esp, data, top = tmp_path / "efi", tmp_path / "data", tmp_path / "top"
+    esp.mkdir()
+    data.mkdir()
+    (top / "@rootfs" / "boot").mkdir(parents=True)
+    copy = top / NAME
+    (copy / "boot").mkdir(parents=True)
+    (copy / "etc" / "kiboto").mkdir(parents=True)
+    (copy / "boot" / "vmlinuz-6.12.57+deb13-amd64").write_text("k")
+    (copy / "boot" / "initrd.img-6.12.57+deb13-amd64").write_text("i")
+    mark = {"name": NAME, "made_at": 1796040000.0, "kind": "kiboto", "before": "2.1.1"}
+    (copy / be.MARK).write_text(json.dumps(mark))
+    (data / be.STATUS_NAME).write_text(json.dumps({"copies": [mark]}))
+    env: dict[str, str] = {}
+    calls: list[list[str]] = []
+
+    def run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(cmd)
+        out = ""
+        if cmd[0] == "findmnt":
+            out = "ABCD-1234\n"
+        elif cmd[0] == "blkid":
+            out = "abcd\n"
+        elif cmd[0].endswith("grub-editenv"):
+            path, action = cmd[1], cmd[2]
+            if action == "create":
+                Path(path).write_text("# GRUB Environment Block\n")
+            elif action == "set":
+                k, _, v = cmd[3].partition("=")
+                env[k] = v
+            elif action == "unset":
+                env.pop(cmd[3], None)
+            elif action == "list":
+                out = "".join(f"{k}={v}\n" for k, v in env.items())
+        return subprocess.CompletedProcess(cmd, 0, stdout=out, stderr="")
+
+    return {
+        "esp": esp,
+        "data": data,
+        "top": top,
+        "env": env,
+        "calls": calls,
+        "run": run,
+        "grub": tmp_path / "42_kiboto",
+    }
+
+
+def _start(m, name=NAME, layout=LAYOUT):
+    return be.start_once(
+        name,
+        layout=layout,
+        run_fn=m["run"],
+        esp=str(m["esp"]),
+        top=str(m["top"]),
+        grub_script_path=str(m["grub"]),
+        data_dir=str(m["data"]),
+    )
+
+
+def test_the_choice_is_written_where_grub_can_clear_it(machine):
+    assert _start(machine) == {"ok": True, "once": NAME}
+    assert machine["env"] == {be.ONCE_VAR: f"kiboto-be-{NAME}"}
+    script = machine["grub"].read_text()
+    assert be.ONCE_MARK in script and "search --no-floppy --fs-uuid --set=kbesp ABCD-1234" in script
+    assert 'set default="kiboto-boot-envs>${kiboto_once}"' in script and "save_env -f" in script
+    assert ["update-grub"] in machine["calls"]  # a menu written before this existed is written again
+    assert be.once_choice(machine["run"], esp=str(machine["esp"])) == NAME
+    # the web side reads root's note, and a note from before this start was used then
+    assert be.noted_once(str(machine["data"]), booted_at=0) == NAME
+    assert be.noted_once(str(machine["data"]), booted_at=4e9) == ""
+
+
+def test_the_menu_is_not_rewritten_when_it_already_knows(machine):
+    machine["grub"].write_text(f"#!/bin/sh\n{be.ONCE_MARK}\n")
+    _start(machine)
+    assert ["update-grub"] not in machine["calls"]
+
+
+def test_cancel_takes_the_choice_back(machine):
+    _start(machine)
+    assert be.cancel_once(machine["run"], esp=str(machine["esp"]), data_dir=str(machine["data"])) == {
+        "ok": True,
+        "once": "",
+    }
+    assert machine["env"] == {} and be.noted_once(str(machine["data"]), booted_at=0) == ""
+
+
+@pytest.mark.parametrize(
+    "layout,name,key",
+    [
+        ({**LAYOUT, "root_fs": "ext4"}, NAME, "srv.boot_once_no_menu"),
+        ({**LAYOUT, "menu_entries": False}, NAME, "srv.boot_once_no_menu"),
+        ({**LAYOUT, "started_from_copy": True}, NAME, "srv.boot_once_in_copy"),
+        (LAYOUT, "@kiboto-pre-gone-1", "srv.boot_once_unknown"),
+    ],
+)
+def test_refusals_say_why(machine, layout, name, key):
+    with pytest.raises(SaidError) as e:
+        _start(machine, name=name, layout=layout)
+    assert e.value.text["msg_key"] == key and machine["env"] == {}
+
+
+def test_no_efi_partition_no_choice(machine):
+    real = machine["run"]
+    machine["run"] = lambda cmd: subprocess.CompletedProcess(cmd, 0, "", "") if cmd[0] == "findmnt" else real(cmd)
+    with pytest.raises(SaidError) as e:
+        _start(machine)
+    assert e.value.text["msg_key"] == "srv.boot_once_no_esp"
+
+
+def test_the_grub_block_needs_a_real_partition_id():
+    copies = []
+    assert be.ONCE_MARK not in be.grub_script("/nowhere", "abcd", copies, "ABCD-1234")  # no copies: no menu at all
+    assert be.once_block("ABCD-1234").count("kiboto_once") >= 4
+
+
+def test_the_door_has_both_operations():
+    from backend.services import host_door
+
+    assert {"boot.start_once", "boot.cancel_once"} <= set(host_door.OPERATIONS)
+    assert set(host_door.OPERATIONS["boot.start_once"].args) == {"name"}
+
+
+def test_the_routes_choose_cancel_and_refuse(client, auth_headers, monkeypatch):
+    from backend import door, machine_key
+
+    monkeypatch.setattr(machine_key, "active", lambda: True)
+    asked = []
+
+    def via(op, here, **args):
+        asked.append((op, args))
+        if args.get("name") == "@kiboto-pre-gone-1":
+            raise SaidError("There is no such copy.", "boot_once_unknown")
+        return {"ok": True}
+
+    monkeypatch.setattr(door, "via", via)
+    monkeypatch.setattr(be, "boot_environment_status", lambda **k: {"root_fs": "btrfs", "start_once": NAME})
+    h = auth_headers
+    r = client.post("/api/system/machine/boot-environments/start-once", json={"name": NAME}, headers=h)
+    assert r.status_code == 200 and r.json()["start_once"] == NAME and asked[-1] == ("boot.start_once", {"name": NAME})
+    r = client.post("/api/system/machine/boot-environments/start-once", json={"name": "@kiboto-pre-gone-1"}, headers=h)
+    assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.boot_once_unknown"
+    bad = client.post("/api/system/machine/boot-environments/start-once", json={"name": "../etc"}, headers=h)
+    assert bad.status_code == 422  # only a copy's name gets as far as the root service
+    r = client.delete("/api/system/machine/boot-environments/start-once", headers=h)
+    assert r.status_code == 200 and asked[-1] == ("boot.cancel_once", {})
+    monkeypatch.setattr(machine_key, "active", lambda: False)  # not Kiboto OS
+    assert (
+        client.post("/api/system/machine/boot-environments/start-once", json={"name": NAME}, headers=h).status_code
+        == 404
+    )
+    assert client.delete("/api/system/machine/boot-environments/start-once", headers=h).status_code == 404
+
+
+def test_the_start_time_is_read_where_proc_is(tmp_path):
+    stat = tmp_path / "stat"
+    stat.write_text("cpu 1 2 3\nbtime 1796135201\n")
+    assert be._booted_at(str(stat)) == 1796135201.0
+    assert be._booted_at(str(tmp_path / "none")) == 0.0

@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from backend import machine_key
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
+from backend.errors import ApiError
 from backend.services import host_basics
 
 router = APIRouter(tags=["System"])
@@ -870,6 +871,38 @@ async def get_machine_boot_environments():
     """Return OS root resilience status (mirror/LUKS/filesystem) and pre-upgrade boot snapshots."""
     from backend.services import boot_environments
 
+    return await asyncio.to_thread(boot_environments.boot_environment_status)
+
+
+class StartOnceRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=96, pattern=r"^@kiboto-pre-[A-Za-z0-9._-]+$")
+
+
+@router.post("/system/machine/boot-environments/start-once", dependencies=[Depends(require_scope("system:config"))])
+async def start_from_copy_once(req: StartOnceRequest):
+    """The next start runs this copy kept before an update, the one after it the usual system (A4).
+    Kiboto never restarts the machine: the person does, when ready."""
+    from backend import door
+    from backend.services import boot_environments
+
+    if not machine_key.active():
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        await asyncio.to_thread(door.via, "boot.start_once", boot_environments.start_once, name=req.name)
+    except ValueError as e:
+        raise ApiError(409, str(e), "boot_once", text=getattr(e, "text", None)) from e
+    return await asyncio.to_thread(boot_environments.boot_environment_status)
+
+
+@router.delete("/system/machine/boot-environments/start-once", dependencies=[Depends(require_scope("system:config"))])
+async def cancel_start_from_copy_once():
+    """The next start is the usual system after all (A4)."""
+    from backend import door
+    from backend.services import boot_environments
+
+    if not machine_key.active():
+        raise HTTPException(status_code=404, detail="Not found")
+    await asyncio.to_thread(door.via, "boot.cancel_once", boot_environments.cancel_once)
     return await asyncio.to_thread(boot_environments.boot_environment_status)
 
 

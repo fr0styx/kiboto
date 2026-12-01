@@ -37590,6 +37590,22 @@
     "title": "StartOauthSessionResponse",
     "type": "object"
    },
+   "StartOnceRequest": {
+    "properties": {
+     "name": {
+      "maxLength": 96,
+      "minLength": 1,
+      "pattern": "^@kiboto-pre-[A-Za-z0-9._-]+$",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "StartOnceRequest",
+    "type": "object"
+   },
    "StartVmResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/start",
@@ -75910,6 +75926,75 @@
     ],
     "x-required-scopes": [
      "system:view",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/system/machine/boot-environments/start-once": {
+   "delete": {
+    "description": "The next start is the usual system after all (A4).",
+    "operationId": "cancel_start_from_copy_once_api_v1_system_machine_boot_environments_start_once_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Cancel Start From Copy Once",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "The next start runs this copy kept before an update, the one after it the usual system (A4).\nKiboto never restarts the machine: the person does, when ready.",
+    "operationId": "start_from_copy_once_api_v1_system_machine_boot_environments_start_once_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartOnceRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Start From Copy Once",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
      "system:config"
     ]
    }

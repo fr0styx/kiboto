@@ -25,6 +25,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import HOST_PROC, logger
+from backend.errors import SaidError
 
 BOOT_ENV_PREFIX = "kiboto-pre-"
 MAX_BOOT_ENVS = 5
@@ -35,6 +36,13 @@ APT_HOOK = "/etc/apt/apt.conf.d/51kiboto-boot-env"
 MARK = "etc/kiboto/boot-env.json"  # inside each copy: what it is, for the copy once started
 STATUS_NAME = "boot-environments.json"
 OFFLINE_CACHE_DIR = "/var/cache/kiboto/offline"
+# "Start from this copy once" (A4): GRUB can't write its environment on btrfs (grub-reboot sticks
+# forever there), but it can on the FAT EFI partition: the choice lives in a file of its own there,
+# and GRUB clears it before it starts the copy, so the start after that is the usual system again
+ESP = "/boot/efi"
+ONCE_ENV = "EFI/kiboto/grubenv"
+ONCE_VAR = "kiboto_once"
+ONCE_MARK = "# kiboto: start once"
 _SAFE_TAG_RE = re.compile(r"^[a-zA-Z0-9._-]{1,48}$")
 Run = Callable[[list[str]], subprocess.CompletedProcess[str]]
 
@@ -219,7 +227,27 @@ def _label(copy: dict[str, Any]) -> str:
     return f"Before package updates ({when})"
 
 
-def grub_script(top: str, uuid: str, copies: list[dict[str, Any]]) -> str:
+def once_block(esp_uuid: str) -> str:
+    """GRUB reads the one-time choice from the EFI partition, makes it the default and clears it
+    before starting it (save_env works on FAT)."""
+    env = f"($kbesp)/{ONCE_ENV}"
+    return (
+        f"{ONCE_MARK}\n"
+        "insmod fat\n"
+        f"if search --no-floppy --fs-uuid --set=kbesp {esp_uuid}; then\n"
+        f"  if [ -f {env} ]; then\n"
+        f"    load_env -f {env} {ONCE_VAR}\n"
+        f'    if [ -n "${{{ONCE_VAR}}}" ]; then\n'
+        f'      set default="kiboto-boot-envs>${{{ONCE_VAR}}}"\n'
+        f"      set {ONCE_VAR}=\n"
+        f"      save_env -f {env} {ONCE_VAR}\n"
+        "    fi\n"
+        "  fi\n"
+        "fi\n"
+    )
+
+
+def grub_script(top: str, uuid: str, copies: list[dict[str, Any]], esp_uuid: str = "") -> str:
     """The /etc/grub.d script that lists the copies (a fixed menu, written again with every change)."""
     entries = []
     for c in copies:
@@ -237,6 +265,8 @@ def grub_script(top: str, uuid: str, copies: list[dict[str, Any]]) -> str:
     body = ""
     if entries:
         body = "submenu 'Kiboto: start from before an update' --id kiboto-boot-envs {\n" + "".join(entries) + "}\n"
+        if esp_uuid and re.fullmatch(r"[0-9A-Fa-f-]{4,36}", esp_uuid):
+            body += once_block(esp_uuid)
     return (
         "#!/bin/sh\n# Written by Kiboto: the copies of the system kept before updates.\ncat <<'EOF'\n" + body + "EOF\n"
     )
@@ -300,7 +330,7 @@ def _btrfs_copy(
         kept = _copies(top)
         if layout.get("menu_entries"):
             uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(layout["root_source"])]).stdout or "").strip()
-            _write(grub_script_path, grub_script(top, uuid, kept), 0o755)
+            _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
         return {"ok": True, "name": name, "fs": "btrfs", "pruned": pruned, "kept": kept}
     finally:
         runner(["umount", top])
@@ -340,13 +370,142 @@ def create_pre_upgrade_snapshot(
     return res
 
 
-def save_list(data_dir: str, kept: list[dict[str, Any]]) -> None:
-    """The list the web process shows (it cannot open the disk's top level itself)."""
-    rows = [{"name": c["name"], "made_at": c["made_at"], "before": c["before"], "kind": c["kind"]} for c in kept]
+def esp_uuid(runner: Run, esp: str = ESP) -> str:
+    """The EFI partition's id, "" when there is none mounted (a machine started the old way)."""
     try:
-        _write(os.path.join(data_dir, STATUS_NAME), json.dumps({"copies": rows}, indent=1))
+        return (runner(["findmnt", "-no", "UUID", "-M", esp]).stdout or "").strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def _editenv(runner: Run, env: str, *args: str) -> subprocess.CompletedProcess[str]:
+    editenv = shutil.which("grub-editenv") or "/usr/bin/grub-editenv"
+    return runner([editenv, env, *args])
+
+
+def once_choice(runner: Run | None = None, esp: str = ESP) -> str:
+    """The copy chosen for the next start only ("" when none)."""
+    env = os.path.join(esp, ONCE_ENV)
+    if not os.path.isfile(env):
+        return ""
+    out = _editenv(runner or _default_run, env, "list").stdout or ""
+    m = re.search(rf"^{ONCE_VAR}=kiboto-be-(@{re.escape(BOOT_ENV_PREFIX)}[A-Za-z0-9._-]+)$", out, re.M)
+    return m.group(1) if m else ""
+
+
+def start_once(
+    name: str,
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    esp: str = ESP,
+    top: str = TOP,
+    grub_script_path: str = GRUB_SCRIPT,
+    data_dir: str = "",
+) -> dict[str, Any]:
+    """Root: the next start runs `name`, a copy kept before an update; the one after it the usual
+    system. Nothing restarts here: the person restarts when they are ready."""
+    info = detect_root_layout() if layout is None else layout
+    runner = run_fn or _default_run
+    if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
+        raise SaidError("This system disk keeps no copies the start menu can start.", "boot_once_no_menu")
+    if info.get("started_from_copy"):
+        raise SaidError(
+            "This start is from a copy already. Restart to return to the current system first.", "boot_once_in_copy"
+        )
+    known = [c["name"] for c in list_boot_environments(layout=info, run_fn=runner, data_dir=data_dir)]
+    if name not in known:
+        raise SaidError("There is no such copy.", "boot_once_unknown")
+    uuid = esp_uuid(runner, esp)
+    if not uuid:
+        raise SaidError("This machine has no EFI partition to keep the choice on.", "boot_once_no_esp")
+    env = os.path.join(esp, ONCE_ENV)
+    if not os.path.isfile(env):
+        os.makedirs(os.path.dirname(env), exist_ok=True)
+        _editenv(runner, env, "create")
+    if ONCE_MARK not in _read_first(grub_script_path):  # a menu written before this existed
+        root = str(info["root_source"])
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", root, top])
+        try:
+            disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
+            _write(grub_script_path, grub_script(top, disk, _copies(top), uuid), 0o755)
+        finally:
+            runner(["umount", top])
+        runner(["update-grub"])
+    res = _editenv(runner, env, "set", f"{ONCE_VAR}=kiboto-be-{name}")
+    if res.returncode != 0:
+        why = (res.stderr or res.stdout or "").strip()[:200]
+        raise SaidError(f"The choice could not be saved: {why}", "boot_once_not_saved", why=why)
+    rows = list_boot_environments(layout=info, run_fn=runner, data_dir=data_dir)
+    save_list(data_dir, rows, once={"name": name, "at": time.time()})
+    return {"ok": True, "once": name}
+
+
+def cancel_once(run_fn: Run | None = None, esp: str = ESP, data_dir: str = "") -> dict[str, Any]:
+    """Root: the next start is the usual system after all."""
+    env = os.path.join(esp, ONCE_ENV)
+    if os.path.isfile(env):
+        _editenv(run_fn or _default_run, env, "unset", ONCE_VAR)
+    status = _read_status(data_dir)
+    if status.get("once"):
+        status.pop("once")
+        _write(_status_file(data_dir), json.dumps(status, indent=1))
+    return {"ok": True, "once": ""}
+
+
+def _status_file(data_dir: str) -> str:
+    if not data_dir:
+        from backend.config import DATA_DIR as data_dir
+    return os.path.join(data_dir, STATUS_NAME)
+
+
+def _read_status(data_dir: str) -> dict[str, Any]:
+    try:
+        with open(_status_file(data_dir), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def save_list(data_dir: str, kept: list[dict[str, Any]], once: dict[str, Any] | None = None) -> None:
+    """The list the web process shows (it cannot open the disk's top level, nor the EFI partition
+    where the one-time choice is: that is noted here too)."""
+    rows = [{"name": c["name"], "made_at": c["made_at"], "before": c["before"], "kind": c["kind"]} for c in kept]
+    data: dict[str, Any] = {"copies": rows}
+    keep_once = _read_status(data_dir).get("once") if once is None else once
+    if keep_once:
+        data["once"] = keep_once
+    try:
+        _write(_status_file(data_dir), json.dumps(data, indent=1))
     except OSError:
         logger.warning("[Boot envs] the list of copies could not be written", exc_info=True)
+
+
+def _booted_at(stat_path: str = "") -> float:
+    """When this machine started. HOST_PROC is the container's view of the host and is not there on
+    Kiboto OS itself, where /proc is the machine's own (seen on the test machine: 0 made every note
+    look unused)."""
+    for path in (stat_path,) if stat_path else (os.path.join(HOST_PROC, "stat"), "/proc/stat"):
+        try:
+            with open(path, encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("btime "):
+                        return float(line.split()[1])
+        except (OSError, ValueError, IndexError):
+            continue
+    return 0.0
+
+
+def noted_once(data_dir: str = "", booted_at: float | None = None) -> str:
+    """The web side's view of the one-time choice: noted by root, and not yet used (GRUB clears the
+    real one at the next start; a note older than this start was used then)."""
+    once = _read_status(data_dir).get("once")
+    if not isinstance(once, dict) or not once.get("name"):
+        return ""
+    boot = _booted_at() if booted_at is None else booted_at
+    return str(once["name"]) if float(once.get("at") or 0) > boot else ""
 
 
 def before_update(target_version: str, data_dir: str) -> dict[str, Any]:
@@ -461,6 +620,7 @@ def boot_environment_status(
         "max_boot_envs": MAX_BOOT_ENVS,
         "snapshots": snaps,
         "started_from": started_from(info),
+        "start_once": noted_once(data_dir) if info.get("menu_entries") else "",
         "offline_cache_present": os.path.isdir(offline_cache_dir),
     }
 

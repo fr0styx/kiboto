@@ -160,6 +160,19 @@ _IN_CLOEXEC = 0o2000000
 _IN_CANARY_MASK = 0x00000002 | 0x00000004 | 0x00000400 | 0x00000800  # MODIFY|ATTRIB|DELETE_SELF|MOVE_SELF
 
 
+def _private_folders() -> list[str]:
+    """Each person's private folder (B8): their SMB share is that folder alone, so a guard file at the
+    top of the homes folder was never reached by what encrypts their files."""
+    from backend import places
+
+    homes = places.homes_root()
+    try:
+        with os.scandir(homes) as it:
+            return [e.path for e in it if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")]
+    except OSError:
+        return []
+
+
 class _CanaryInotify:
     """Zero-dependency Linux inotify watcher for placed canary files (graceful no-op elsewhere)."""
 
@@ -373,6 +386,7 @@ class RansomwareGuard:
             ]
         except OSError:
             logger.debug("ransomware_guard: pool folder unreadable", exc_info=True)
+        roots += _private_folders()
         return sorted({os.path.normpath(r) for r in roots if os.path.isdir(r)})
 
     def place_canaries(self, roots: list[str] | None = None) -> int:

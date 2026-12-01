@@ -177,7 +177,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "On Kiboto OS each person's folder belongs to their own account: shut to everyone else, open to them in the page and over the network, and its storage limit holds over the network too (ZFS and btrfs). At 90% of the limit the person and the administrators are told, at most once a day and never by waking a sleeping disk."
+          "note": "On Kiboto OS each person's folder belongs to their own account: shut to everyone else, open to them in the page and over the network, and its storage limit holds over the network too (ZFS and btrfs). At 90% of the limit the person and the administrators are told, at most once a day and never by waking a sleeping disk. Each folder has its own Recycle Bin, for deletes in the page and over SMB, emptied like the shared folders' bins, and the ransomware guard watches inside it."
         },
         {
           "id": "usb",
@@ -562,7 +562,7 @@
           "beside": "no",
           "linux": "view",
           "os": "yes",
-          "note": "The install image formats the system disk as btrfs. Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware."
+          "note": "The install image formats the system disk as btrfs. Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. A copy can also be chosen for the next start only from Settings, This machine; the start after it is the current system again."
         },
         {
           "id": "host_failed_units",

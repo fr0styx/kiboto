@@ -61,14 +61,39 @@ def grace_start(now: float | None = None) -> float:
         return float(data["grace_start"])
 
 
+def _homes() -> str:
+    from backend import places
+
+    return os.path.realpath(places.homes_root())
+
+
+def home_bins() -> list[str]:
+    """Each person's own bin, in their private folder (B8): where Samba's recycle module puts what
+    they delete over SMB, and what the File Explorer uses inside their folder."""
+    homes = _homes()
+    try:
+        with os.scandir(homes) as it:
+            return [
+                os.path.join(e.path, BIN) for e in it if e.is_dir(follow_symlinks=False) and not e.name.startswith(".")
+            ]
+    except OSError:
+        return []
+
+
 def bin_for(path: str) -> str | None:
-    """The Recycle Bin for `path`: its share's, or the root's for an item at the top. None
-    outside the storage roots or inside a bin already."""
+    """The Recycle Bin for `path`: its share's, or the root's for an item at the top; inside a
+    person's private folder, that folder's own (B8: a bin shared by every home sat beside them).
+    None outside the storage roots or inside a bin already."""
     real = os.path.realpath(path)
     from backend.services import encrypted_index
 
     if real.startswith(encrypted_index.ROOT + "/"):
         return encrypted_index.bin_for(real)  # inside the folder, so it stays encrypted (FEAT-13)
+    homes = _homes()
+    if real.startswith(homes + "/"):
+        parts = real[len(homes) :].strip("/").split("/")
+        if len(parts) > 1:
+            return None if BIN in parts else os.path.join(homes, parts[0], BIN)
     root = root_for(real, config.ALLOWED_BROWSE_ROOTS)
     rel = real[len(root) :].strip("/") if root else ""
     if not root or not rel or BIN in rel.split("/"):
@@ -128,6 +153,7 @@ def all_bins() -> list[str]:
         except OSError:
             logger.debug(f"[Recycle Bin] {root} unreadable", exc_info=True)
         found += [c for c in candidates if os.path.isdir(c) and plain_bin(c)]
+    found += [c for c in home_bins() if c not in found and os.path.isdir(c) and plain_bin(c)]
     for known in _index().get("bins") or {}:
         if known not in found and os.path.isdir(known) and plain_bin(known):
             found.append(known)
@@ -347,6 +373,7 @@ def sweep(share_folders: list[str] | None = None) -> int:
     is never woken; it is emptied on a later day. Returns how many items went."""
     bins = set(_index().get("bins") or {})
     bins.update(os.path.join(folder, BIN) for folder in share_folders or [] if folder)
+    bins.update(home_bins())  # what people delete over SMB in their own folders (B8)
     removed = 0
     for recycle_dir in sorted(bins):
         if asleep(recycle_dir):

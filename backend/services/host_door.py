@@ -873,6 +873,20 @@ def _firewall_apply(st: dict[str, Any]) -> None:
 LOADED = door.version()  # the code this door started with; Kiboto compares the files of now with it
 TEXT, ON, MAYBE_TEXT, MAP, NUMBER, LIST = (str,), (bool,), (str, type(None)), (dict,), (int,), (list,)
 LAST_UID = 60000  # Kiboto's account numbers: smb_accounts.FIRST_UID up to here
+
+
+def _boot_start_once(name: str) -> dict[str, Any]:
+    from backend.services import boot_environments
+
+    return boot_environments.start_once(name, data_dir=DATA_DIR)
+
+
+def _boot_cancel_once() -> dict[str, Any]:
+    from backend.services import boot_environments
+
+    return boot_environments.cancel_once(data_dir=DATA_DIR)
+
+
 OPERATIONS: dict[str, Operation] = {
     "door.ping": Operation(lambda: "pong", {}),
     "door.version": Operation(lambda: LOADED, {}),
@@ -1146,6 +1160,9 @@ OPERATIONS: dict[str, Operation] = {
     "storage.share_folder": Operation(
         _storage("make_share_folder", _share_folder), {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096
     ),
+    # "Start from this copy once" (A4): the choice is written for GRUB, nothing restarts here
+    "boot.start_once": Operation(_boot_start_once, {"name": TEXT}, max_len=96),
+    "boot.cancel_once": Operation(_boot_cancel_once, {}),
 }
 
 
