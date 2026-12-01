@@ -1163,7 +1163,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             os.makedirs(target_mount, exist_ok=True)
         except OSError as e:
             logger.warning(f"[PAL] Could not pre-create target mount dir {target_mount}: {e}")
-        if fs_lower != "zfs":  # ZFS makes and mounts its own folder
+        if fs_lower == "zfs":  # ZFS mounts over its folder: unwritable whenever the pool is not there
+            pool_registry.protect_zfs_folder(target_mount, self._run_cmd, self._pool_path)
+        else:
             pool_registry.protect(target_mount, self._run_cmd)
 
         if encrypt and fs_lower != "zfs":
@@ -1364,7 +1366,9 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if code != 0:
             raise RuntimeError(f"{pool.name} could not be disconnected: {(err or out or 'it is in use').strip()}")
         pool_registry.set_ejected(pool.id, True)
-        if pool.fs_type != "zfs" and pool.mountpoint:
+        if pool.fs_type == "zfs":
+            pool_registry.protect_zfs(pool_registry.find(pool.id), self._run_cmd, self._pool_path)
+        elif pool.mountpoint:
             pool_registry.protect(pool.mountpoint, self._run_cmd)
         return {"status": "disconnected", "pool_id": pool.id, "mountpoint": pool.mountpoint}
 
@@ -1533,6 +1537,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             if c_exp != 0:
                 raise RuntimeError(f"Failed to export zpool '{pool_id}': {err_exp or 'busy or in use'}")
             fs_type = "zfs"
+            pool_registry.protect_zfs(pool_registry.find(pool_id), self._run_cmd, self._pool_path)
         else:
             um_cmd = ["umount", "-f", target_mount] if force else ["umount", target_mount]
             c_um, _, err_um = self._run_cmd(um_cmd)

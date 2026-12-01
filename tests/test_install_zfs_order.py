@@ -68,3 +68,15 @@ def test_apt_waits_for_debians_own_jobs_and_apt_mark_tries_again():
     body = _packages()
     assert "apt-get install" not in body and "apt-get update -qq" not in body and "apt_mark hold $HELD" in body
     assert 'until apt-mark "$@" >/dev/null 2>&1; do' in TEXT
+
+
+def test_the_event_daemon_comes_at_the_tools_version_and_never_stops_the_install():
+    """B7: hot spares need zfs-zed, which zfsutils-linux only recommends. A run over an older install
+    has the tools held below Debian's newest: an unpinned zfs-zed would ask for the newest tools and
+    stop the script (set -eu) half way."""
+    body = _packages()
+    block = body[body.index('if [ -n "$(missing zfs-zed)" ]') : body.index("if ! modprobe zfs")]
+    assert "dpkg-query -W -f='${Version}' zfsutils-linux" in block
+    assert '"zfs-zed=$zv"' in block and "--allow-change-held-packages" in block
+    assert "|| say " in block  # a failure is said, never fatal
+    assert body.index("for pkg in zfs-dkms zfsutils-linux") < body.index("missing zfs-zed")

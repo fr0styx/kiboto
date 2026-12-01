@@ -1996,66 +1996,46 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   white-space: pre;
 }
 
-/* Virtual Machine Manager Window - Solid, Premium Opaque Surface */
-#vm-manager-window.vm-manager-window,
+/* Virtual Machine Manager window: the glass of every window (.os-window), so it follows the
+   see-through and blur chosen in Appearance, and Eco, true black and reduced transparency (their
+   !important rules lost to an ID selector with a solid colour here) */
 .vm-manager-window {
   display: flex;
   flex-direction: column;
-  background: var(--lt-b-101e21ff, #101e21) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
-  backdrop-filter: blur(28px) saturate(140%) !important;
-  border: 1px solid var(--kb-line-12) !important;
-  box-shadow: 0 25px 65px rgba(0, 0, 0, 0.92) !important;
 }
 
 #vm-manager-window .os-window-header {
-  background: var(--lt-b-15272bff, #15272b) !important;
-  border-bottom: 1px solid var(--kb-line-8) !important;
+  background: transparent; /* the window's glass shows through, as in Settings */
+  border-bottom: 1px solid var(--kb-line-8);
 }
 
 #vm-manager-window .vm-telemetry-header {
-  background: var(--lt-b-112023ff, #112023) !important;
   border-bottom: 1px solid var(--kb-line-8) !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 12px !important;
 }
 
-#vm-manager-window .vm-content-body {
-  background: var(--lt-b-0c1618ff, #0c1618) !important;
-}
 
 
 
 
 
-
-/* Dedicated Containers & Services Window - Solid, Premium Opaque Glass Surface */
-#containers-manager-window.containers-manager-window,
+/* The Apps and Kib windows: the glass of every window, like the VM window above */
 .containers-manager-window,
 .os-window.kib-window {
   display: flex;
-  flex-direction: column;
-  background: var(--lt-b-101e21ff, #101e21) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
-  backdrop-filter: blur(28px) saturate(140%) !important;
-  border: 1px solid var(--kb-line-12) !important;
-  box-shadow: 0 25px 65px rgba(0, 0, 0, 0.92) !important;
+  flex-direction: column; /* edge and shadow: those of every window (.os-window) */
 }
 
 #containers-manager-window .os-window-header,
 .kib-window .os-window-header {
-  background: var(--lt-b-15272bff, #15272b) !important;
-  border-bottom: 1px solid var(--kb-line-8) !important;
+  background: transparent;
+  border-bottom: 1px solid var(--kb-line-8);
 }
 
 #containers-manager-window .containers-telemetry-header {
-  background: var(--lt-b-112023ff, #112023) !important;
-  border-bottom: 1px solid var(--kb-line-8) !important;
-}
-
-#containers-manager-window .containers-content-body {
-  background: var(--lt-b-0c1618ff, #0c1618) !important;
+  border-bottom: 1px solid var(--kb-line-8);
 }
 
 

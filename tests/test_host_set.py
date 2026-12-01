@@ -13,6 +13,7 @@ TESTED = {
     "linux-headers-amd64": "6.12.117-1",
     "zfs-dkms": "2.4.4-1~bpo13+1",
     "zfsutils-linux": "2.4.4-1~bpo13+1",
+    "zfs-zed": "2.4.4-1~bpo13+1",
     "docker.io": "26.1.5+dfsg1-9+deb13u1+b1",
 }
 
@@ -251,7 +252,7 @@ def test_with_debians_security_fixes_the_kernel_follows_debian(managed, monkeypa
     assert st["security"]["on"] is True
     assert host_set.apply(m)["result"] == "nothing"
     assert not any(c[:2] == ["apt-mark", "hold"] and "docker.io" in c for c in m.seen)  # never held again
-    assert host_set.held() == ["zfs-dkms", "zfsutils-linux"]  # what a move holds: neither kernel nor Docker
+    assert host_set.held() == ["zfs-dkms", "zfsutils-linux", "zfs-zed"]  # what a move holds: neither kernel nor Docker
 
 
 def test_the_kernel_follows_debian_unless_the_setting_says_no(monkeypatch):
@@ -259,6 +260,33 @@ def test_the_kernel_follows_debian_unless_the_setting_says_no(monkeypatch):
 
     from backend import config
 
-    assert host_set.kernel_follows_debian() is True and host_set.held() == ["zfs-dkms", "zfsutils-linux"]
+    assert host_set.kernel_follows_debian() is True and host_set.held() == ["zfs-dkms", "zfsutils-linux", "zfs-zed"]
     monkeypatch.setattr(config, "SETTINGS", dataclasses.replace(config.SETTINGS, security_updates=False))
     assert host_set.kernel_follows_debian() is False and host_set.held() == list(host_set.PACKAGES)
+
+
+OLD_ZFS = {**TESTED, "zfs-dkms": "2.4.3-1~bpo13+1", "zfsutils-linux": "2.4.3-1~bpo13+1"}
+
+
+def test_an_install_without_the_event_daemon_gets_it_with_the_tools(managed):
+    """B7: an install made before 2.1.2 has no zfs-zed, and Debian keeps only the newest version, so the
+    one at its old tools' version can't be had: the move to the tested tools brings it along."""
+    old = {k: v for k, v in OLD_ZFS.items() if k != "zfs-zed"}
+    m = Machine(old, offered=TESTED, available={p: [TESTED[p]] for p in ("zfs-dkms", "zfsutils-linux", "zfs-zed")})
+    result = host_set.apply(m)
+    assert result["result"] == "moved" and result["moved"] == ["zfs-dkms", "zfsutils-linux", "zfs-zed"]
+    assert m.installed["zfs-zed"] == TESTED["zfs-zed"]
+    assert ["apt-mark", "hold", *host_set.PACKAGES] in m.seen
+
+
+def test_only_installed_packages_are_held_again(managed):
+    """A hold on a package that is not installed makes its later install refuse."""
+    old = {k: v for k, v in OLD_ZFS.items() if k != "zfs-zed"}
+    m = Machine(
+        old, offered=TESTED, available={"zfs-dkms": [TESTED["zfs-dkms"]], "zfsutils-linux": [TESTED["zfsutils-linux"]]}
+    )
+    m.available["zfs-zed"] = ["2.9.9"]  # the tested one is not on offer: it stays out
+    result = host_set.apply(m)
+    assert "zfs-zed" not in result["moved"]
+    holds = [c for c in m.seen if c[:2] == ["apt-mark", "hold"]]
+    assert holds and all("zfs-zed" not in c for c in holds)

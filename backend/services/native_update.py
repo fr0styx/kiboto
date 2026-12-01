@@ -179,10 +179,11 @@ def tools_of(rel: str) -> list[str]:
 
 def add_missing_tools(rel: str, run: Any = None) -> list[str]:
     """A newer version can need a package an install made by an older one does not have (hdparm, for
-    drive sleep, came with 2.0.6). What is missing is installed from Debian before the switch; when
-    that fails the update goes on, and what needs the package says it can't be used. Returns what was
-    missing."""
+    drive sleep, came with 2.0.6; ZFS's event daemon, add_zfs_events, with 2.1.2). What is missing is
+    installed from Debian before the switch; when that fails the update goes on, and what needs the
+    package says it can't be used. Returns what was missing (of TOOLS)."""
     run = run or _run
+    add_zfs_events(run)
     missing = []
     for pkg in tools_of(rel):
         code, said = run(["dpkg-query", "-W", "-f=${Status}", pkg], timeout=20)
@@ -201,6 +202,37 @@ def add_missing_tools(rel: str, run: Any = None) -> list[str]:
     else:
         logger.info("[Update] installed what this version needs from Debian: %s", " ".join(missing))
     return missing
+
+
+ZED = "zfs-zed"
+_DEB_VERSION = re.compile(r"^[0-9][0-9A-Za-z.+~:-]{0,63}$")
+
+
+def add_zfs_events(run: Any = None) -> bool:
+    """ZFS's event daemon (zfs-zed) starts a hot spare when a drive fails. zfsutils-linux only
+    recommends it, and installs made before 2.1.2 left recommends out, so their hot spares never took
+    over. It is installed at exactly the installed ZFS tools' version and held with them, so it can
+    never pull ZFS past the version Kiboto tested. True when it was installed now."""
+    run = run or _run
+    code, said = run(["dpkg-query", "-W", "-f=${Status} ${Version}", "zfsutils-linux"], timeout=20)
+    if code != 0 or "ok installed" not in said:
+        return False  # no ZFS on this machine
+    version = said.split()[-1]
+    code, has = run(["dpkg-query", "-W", "-f=${Status}", ZED], timeout=20)
+    if (code == 0 and "ok installed" in has) or not _DEB_VERSION.match(version):
+        return False
+    env = {**os.environ, "DEBIAN_FRONTEND": "noninteractive"}
+    # exactly the tools' version, so passing a hold (a host-set move may have held it unborn) is safe
+    apt = ["apt-get", "install", "-y", "-qq", "--no-install-recommends", "--allow-change-held-packages"]
+    code, said = run([*apt, f"{ZED}={version}"], timeout=600, env=env)
+    if code != 0:
+        # Debian's archive keeps only the newest point release: an older held ZFS then waits for
+        # Updates to move it to the tested version, which brings zfs-zed along (host_set.apply)
+        logger.warning("[Update] ZFS's event daemon could not be installed, so hot spares wait: %s", said)
+        return False
+    run(["apt-mark", "hold", ZED], timeout=60)
+    logger.info("[Update] installed ZFS's event daemon %s (hot spares)", version)
+    return True
 
 
 APT_PIN = "/etc/apt/preferences.d/kiboto-debian13.pref"

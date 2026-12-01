@@ -499,7 +499,7 @@ class Dpkg(Runs):
             if self.apt_fails:
                 self.apt_fails -= 1
                 return 100, "E: Unable to locate package"
-            self.installed.update(c for c in cmd[5:])
+            self.installed.update(c for c in cmd[5:] if not c.startswith("--"))
         return 0, ""
 
 
@@ -865,3 +865,54 @@ def test_packages_for_another_python_or_place_are_never_copied(tmp_path, monkeyp
     good = f"/opt/kiboto/venv/lib/{here}/site-packages"
     assert nu._site_from_image("c1", good, str(rel), str(tmp_path), failing) is False  # pip makes it then
     assert ran == []
+
+
+class Zed(Dpkg):
+    """dpkg-query answers with a version for the ZFS tools."""
+
+    def __init__(self, installed, zfs="2.3.9-0+deb13u1", apt_fails=0):
+        super().__init__(installed, apt_fails)
+        self.zfs = zfs
+
+    def __call__(self, cmd, timeout=60, cwd=None, env=None):
+        if cmd[0] == "dpkg-query" and cmd[-1] == "zfsutils-linux" and self.zfs:
+            self.ran.append(cmd)
+            return 0, f"install ok installed {self.zfs}"
+        return super().__call__(cmd, timeout, cwd, env)
+
+
+def test_zfs_event_daemon_comes_at_the_zfs_tools_version_and_is_held():
+    """B7: zfsutils-linux only recommends zfs-zed, so installs made with --no-install-recommends had no
+    event daemon and a hot spare never took over."""
+    run = Zed(set())
+    assert nu.add_zfs_events(run) is True
+    assert run.did("apt-get install") == [
+        [
+            "apt-get",
+            "install",
+            "-y",
+            "-qq",
+            "--no-install-recommends",
+            "--allow-change-held-packages",
+            "zfs-zed=2.3.9-0+deb13u1",
+        ]
+    ]
+    assert ["apt-mark", "hold", "zfs-zed"] in run.ran
+    run.installed.add("zfs-zed")
+    assert nu.add_zfs_events(run) is False and len(run.did("apt-get install")) == 1  # there now
+
+
+def test_no_event_daemon_without_zfs_or_with_a_strange_version_or_when_apt_fails():
+    run = Zed(set(), zfs="")
+    assert nu.add_zfs_events(run) is False and not run.did("apt-get install")
+    run = Zed(set(), zfs="2.3;reboot")
+    assert nu.add_zfs_events(run) is False and not run.did("apt-get install")
+    run = Zed(set(), apt_fails=1)
+    assert nu.add_zfs_events(run) is False and not any(c[:2] == ["apt-mark", "hold"] for c in run.ran)
+
+
+def test_missing_tools_also_bring_the_zfs_event_daemon(tmp_path):
+    rel = _with_install_sh(tmp_path)
+    run = Zed({"smartmontools", "hdparm", "nvme-cli", "samba", "python3-venv"})
+    assert nu.add_missing_tools(rel, run) == []  # TOOLS are all there; zfs-zed is not one of them
+    assert "zfs-zed=2.3.9-0+deb13u1" in run.installed

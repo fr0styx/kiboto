@@ -10,8 +10,8 @@
 # Debian keeps doing what it does: boot, drivers, and its own updates through apt, which stays yours
 # to use. Kiboto adds its service, the storage and sharing tools it drives, and Docker for apps.
 # Debian's security fixes are installed by themselves, the kernel included, and Kiboto never restarts
-# the machine for them. ZFS and Docker are held at the version Kiboto was tested with and move only with
-# a Kiboto update (`apt-mark showhold` lists them; `apt-mark unhold` gives them back).
+# the machine for them, nor Docker. ZFS is held at the version Kiboto was tested with and moves only with
+# a Kiboto update (`apt-mark showhold` lists it; `apt-mark unhold` gives it back).
 # Storage pools and what is on them are never touched by this script, in either direction.
 set -eu
 # Kiboto runs as its own user and reads what this script puts in place, whatever umask called it
@@ -23,7 +23,9 @@ KIBOTO_IMAGE=""
 PREFIX=/opt/kiboto
 DATA=/var/lib/kiboto
 ETC=/etc/kiboto
-HELD="zfs-dkms zfsutils-linux"
+# zfs-zed is ZFS's event daemon (it starts a hot spare when a drive fails), always at the version of
+# zfsutils-linux, so it is held with it
+HELD="zfs-dkms zfsutils-linux zfs-zed"
 # Docker follows Debian's security fixes since 2.1.1 (the host door unholds it on older installs)
 FOLLOWS="docker.io"
 # held by versions before 2.0.7, and again with KIBOTO_SECURITY_UPDATES=0: given back on uninstall
@@ -190,6 +192,15 @@ packages() {
     # shellcheck disable=SC2086
     apt_get install -y -qq --no-install-recommends $need >/dev/null
   done
+  # ZFS's event daemon starts a hot spare when a drive fails: zfsutils-linux only recommends it, so
+  # --no-install-recommends left it out. Exactly the tools' version (a run over an older install has
+  # them held below Debian's newest, which zfs-zed's own newest would need); without it Kiboto runs on
+  # and the next update or start tries again.
+  if [ -n "$(missing zfs-zed)" ]; then
+    zv=$(dpkg-query -W -f='${Version}' zfsutils-linux 2>/dev/null || true)
+    [ -n "$zv" ] && apt_get install -y -qq --no-install-recommends --allow-change-held-packages "zfs-zed=$zv" >/dev/null 2>&1 \
+      || say "ZFS's event daemon (hot spares) could not be installed now; Kiboto tries again at its next start."
+  fi
   if ! modprobe zfs 2>/dev/null; then
     secure_boot_on || die "ZFS was built but does not load on this kernel."
     secure_boot_key

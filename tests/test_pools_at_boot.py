@@ -63,7 +63,7 @@ def test_the_install_script_keeps_its_promises():
         assert said in sh
     # ZFS and Docker are held, and given back on uninstall with the kernel an older version held
     held = re.search(r'^HELD="(.*)"$', sh, re.M).group(1).split()
-    assert held == ["zfs-dkms", "zfsutils-linux"]  # Docker follows the security fixes (FOLLOWS)
+    assert held == ["zfs-dkms", "zfsutils-linux", "zfs-zed"]  # Docker follows the security fixes (FOLLOWS)
     assert re.search(r"^FOLLOWS=\"docker.io\"$", sh, re.M)
     assert "apt_mark hold $HELD" in sh and "apt-mark unhold $HELD $KERNEL $FOLLOWS" in sh
     assert 'KERNEL="linux-image-amd64 linux-headers-amd64"' in sh
@@ -133,7 +133,9 @@ def test_a_second_run_leaves_the_held_packages_as_they_are():
     step = sh[sh.index("packages() {") : sh.index("docker_setup() {")]
     # every install line takes only what is missing: none names a held package outright
     installs = [ln for ln in step.splitlines() if "apt_get install" in ln]
-    assert installs and all(("$need" in ln or '"$headers"' in ln) for ln in installs), installs
+    # zfs-zed comes only when missing, at exactly the installed tools' version: it moves nothing held
+    assert installs and all(("$need" in ln or '"$headers"' in ln or '"zfs-zed=$zv"' in ln) for ln in installs), installs
+    assert 'if [ -n "$(missing zfs-zed)" ]; then' in step
     assert 'headers="linux-headers-$(uname -r)"' in step  # ZFS is built for the kernel that runs
 
 

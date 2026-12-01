@@ -16,6 +16,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from backend import config
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json
 
@@ -258,6 +259,32 @@ def protect(mountpoint: str, run: Runner) -> None:
         logger.info("[Storage] %s could not be made unwritable while empty: %s", mountpoint, err)
 
 
+def protect_zfs_folder(mountpoint: str, run: Runner, root: str = "") -> None:
+    """protect() for the folder of a ZFS pool Kiboto makes. ZFS makes its own folder and mounts over
+    it, so the folder stayed writable on the system disk while the pool was away or locked, and apps
+    filled it (B3). Only a folder strictly inside the storage folder (`root`, POOL_PATH by default),
+    which itself must stay writable for the other pools' folders. A missing folder is made first:
+    else Docker makes it, writable, for an app."""
+    root = os.path.normpath(root or config.POOL_PATH or "/")
+    mp = os.path.normpath(mountpoint or "/")
+    if root == "/" or not mp.startswith(root + os.sep) or not os.path.isdir(os.path.dirname(mp)):
+        return
+    try:
+        os.makedirs(mp, exist_ok=True)
+    except OSError as e:
+        logger.info("[Storage] %s could not be made: %s", mp, e)
+        return
+    protect(mp, run)
+
+
+def protect_zfs(row: dict[str, Any] | None, run: Runner, root: str = "") -> None:
+    """protect_zfs_folder() for a recorded ZFS pool that Kiboto made. Not for a pool taken in: its root
+    may not mount (canmount=off) while its children need folders made inside this one."""
+    if not row or row.get("fs_type") != "zfs" or row.get("origin") == "imported":
+        return
+    protect_zfs_folder(row.get("mountpoint") or "", run, root)
+
+
 def unprotect(mountpoint: str, run: Runner) -> None:
     if os.path.isdir(mountpoint) and not os.path.ismount(mountpoint):
         run(["chattr", "-i", mountpoint])
@@ -270,14 +297,19 @@ def bring_back(row: dict[str, Any], run: Runner, force: bool = False) -> str:
     if why:
         return f"its record was changed outside Kiboto: {why}"
     if is_there(row, run):
+        # Debian's zfs-import-cache imports Kiboto's pools at boot: one that stays locked (encrypted,
+        # no automatic unlock) has its empty folder made unwritable here (nothing when it is mounted)
+        protect_zfs(row, run)
         return ""
     if not row.get("uuid"):
         return "its record has no id to find it by"
     if row["fs_type"] == "zfs":
+        protect_zfs(row, run)  # ZFS mounts over the unwritable folder like any mount
         code, out, err = run(["zpool", "import", row["uuid"]])
         if code != 0 and force and "another system" in (err + out):
             # the system that used it last is the one whose settings were just brought back here
             code, out, err = run(["zpool", "import", "-f", row["uuid"]])
+        protect_zfs(row, run)  # imported but locked (encrypted) or not mounted
         return "" if code == 0 else (err or out or "zpool import failed").strip()
     mp = row["mountpoint"]
     try:

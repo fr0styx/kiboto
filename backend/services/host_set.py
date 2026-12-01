@@ -1,10 +1,9 @@
 """The kernel, ZFS and Docker of a machine set up for Kiboto.
 
 Debian updates everything else through apt as on any Debian, and installs its security fixes by
-itself, the kernel included (security_updates; a kernel hook keeps the machine on the running kernel
-until ZFS is built for a new one). ZFS and Docker are held (packaging/install.sh), because a new ZFS
-may not build for the kernel, and a new Docker can change how apps run. With KIBOTO_SECURITY_UPDATES
-off the kernel is held too. Each Kiboto release carries the versions it was
+itself, the kernel and Docker included (security_updates; a kernel hook keeps the machine on the
+running kernel until ZFS is built for a new one). ZFS is held (packaging/install.sh), because a new ZFS
+may not build for the kernel. With the security fixes off the kernel and Docker are held too. Each Kiboto release carries the versions it was
 tested with (packaging/host-set.json). When the machine's versions differ and Debian offers exactly
 the tested ones, Updates offers to bring them there. Never past them: a version Debian offers that
 no release was tested with waits.
@@ -29,8 +28,11 @@ from backend import runtime
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
 
-PACKAGES = ("linux-image-amd64", "linux-headers-amd64", "zfs-dkms", "zfsutils-linux", "docker.io")
-GROUPS = {"kernel": PACKAGES[:2], "zfs": PACKAGES[2:4], "docker": PACKAGES[4:]}
+# zfs-zed (ZFS's event daemon, which starts hot spares) depends on zfsutils-linux at exactly its own
+# version, so it moves and is held with it
+PACKAGES = ("linux-image-amd64", "linux-headers-amd64", "zfs-dkms", "zfsutils-linux", "zfs-zed", "docker.io")
+ZED = "zfs-zed"
+GROUPS = {"kernel": PACKAGES[:2], "zfs": PACKAGES[2:5], "docker": PACKAGES[5:]}
 UNIT = "kiboto-host-set"
 REBOOT_FLAG = "/run/reboot-required"
 MODULES = "/lib/modules"
@@ -239,7 +241,11 @@ def apply(do: Run | None = None) -> dict[str, Any]:
     """The unit's work. Moves the held packages to the tested versions and holds them again."""
     do = do or run
     tested = tested_with()
-    moving = plan(versions(do), tested, lower(do), following())["move"]
+    found = versions(do)
+    moving = plan(found, tested, lower(do), following())["move"]
+    zed = found.get(ZED) or {}
+    if "zfsutils-linux" in moving and not zed.get("installed") and tested.get(ZED) in zed.get("available", []):
+        moving = [*moving, ZED]  # an install without the event daemon gets it with the tools it needs (B7)
     result: dict[str, Any] = {"at": time.time(), "moved": moving, "result": "nothing", "error": ""}
     if moving:
         do(["apt-mark", "unhold", *moving])
@@ -247,7 +253,10 @@ def apply(do: Run | None = None) -> dict[str, Any]:
             ["apt-get", "install", "-y", "-qq", "--no-install-recommends", *[f"{p}={tested[p]}" for p in moving]],
             timeout=3600,
         )
-        do(["apt-mark", "hold", *held()])  # held again whatever happened
+        there = {p for p, v in found.items() if v["installed"]} | set(moving)
+        # held again whatever happened; only what is installed (a hold on a package not installed
+        # would refuse its later install)
+        do(["apt-mark", "hold", *[p for p in held() if p in there]])
         if code != 0:
             result.update(result="failed", error=said.splitlines()[-1][:300] if said else "apt-get failed")
         else:

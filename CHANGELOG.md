@@ -34,6 +34,14 @@ Kiboto OS: the firewall is loaded as soon as the root service runs, not only onc
 
 Going back to the version before hands back to the running one if the older version does not start.
 
+Kiboto OS: ZFS hot spares take over when a drive fails (ZFS's event daemon is installed, held at the tested version).
+
+Kiboto OS: while a ZFS pool is missing or locked, its empty folder can't be written to, so apps don't fill the system disk.
+
+The virtual machine, Apps, Kib and ISO library windows follow the see-through setting chosen in Appearance.
+
+Settings, Virtual machines: the button that opens the VM window no longer runs past its edge.
+
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 

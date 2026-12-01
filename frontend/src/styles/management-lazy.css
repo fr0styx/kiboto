@@ -1667,3 +1667,7 @@ dialog.drive-guide::backdrop {
 #push-device-card .push-device .btn-pill-toggle {
   margin-inline-start: auto;
 }
+/* the list and the window button each take a whole row of the two-column grid: the button sat in the
+   second column, stretched to the list's height, its words running past its edge */
+#mgmt-vms-grid > .mgmt-vm-lines, #mgmt-vms-grid > #mgmt-vms-open-window { grid-column: 1 / -1; }
+#mgmt-vms-grid > #mgmt-vms-open-window { justify-self: start; align-self: start; max-width: 100%; white-space: normal; text-align: center; }

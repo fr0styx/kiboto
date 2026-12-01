@@ -88,9 +88,10 @@ What remains on such a machine:
   as root again (`python -m backend.services.web_user off` in `/opt/kiboto/current`); that choice
   is kept across updates. Anyone who takes over the web process can still ask the door for what
   the door allows, and for every file the user `kiboto` may open.
-- **Debian's packages are updated by Debian.** Kiboto holds the kernel, ZFS and Docker at the
-  versions it was tested with; everything else follows Debian's own security updates, which the
-  machine installs only when someone runs them.
+- **Debian's packages are updated by Debian.** Kiboto holds ZFS at the version it was tested with;
+  everything else, the kernel and Docker included, takes Debian's security fixes, which the machine
+  installs by itself every day (unless the switch on the Updates card turns that off; the kernel and
+  Docker are then held too). Debian's point releases come only when someone runs `apt`.
 - **Physical access is trusted.** Whoever is at the machine sees the first-time code until a
   password is chosen and can boot another system.
 

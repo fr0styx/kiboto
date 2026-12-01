@@ -56,7 +56,7 @@ work are welcome as an issue.
 - **Debian fixes the base, Kiboto fixes the app.** The kernel, the drivers and the system packages
   get their fixes from Debian, through `apt`: its security fixes are installed by themselves every
   day, the kernel included. Kiboto fixes Kiboto, its install script and how it drives the machine,
-  and holds ZFS and Docker at the versions it was tested with until a release moves them.
+  and holds ZFS at the version it was tested with until a release moves it.
 - **No response time while in beta.** Issues are read and fixed as time allows. Security reports
   follow [SECURITY.md](../SECURITY.md).
 - **The source of everything on the image.** The install image is Debian's own netinst image with
@@ -180,8 +180,12 @@ sessions and API tokens end, and the security log records the reset.
 - ZFS is Debian 13's own (2.3), and Kiboto makes ZFS pools limited to its features
   (`compatibility=openzfs-2.3-linux`), so a pool opens on any Debian 13 and on every later ZFS. A
   machine installed by an earlier version keeps the newer ZFS from Debian's backports.
-- ZFS and Docker are held at the versions Kiboto was tested with (`apt-mark showhold` lists them).
-  Everything else updates with `apt` as on any Debian, and you can install your own packages.
+- ZFS (its module, its tools and its event daemon `zfs-zed`, which starts a hot spare when a drive
+  fails) is held at the versions Kiboto was tested with (`apt-mark showhold` lists them). Docker and
+  the kernel take Debian's security fixes (see Updates). Everything else updates with `apt` as on any
+  Debian, and you can install your own packages.
+- While a pool is missing, or an encrypted ZFS pool is locked, its empty folder under `/mnt/storage`
+  cannot be written to, so nothing fills the system disk in its place.
 - `/etc/samba/smb.conf` is replaced by a line that points at Kiboto's own settings; the file Debian
   shipped is kept beside it as `smb.conf.debian`.
 - The key that encrypts the AI chats and search index is made at the first start and sealed to the
@@ -223,8 +227,8 @@ the router, or a network you share with people you do not know.
 Kiboto updates itself from the Updates page as it does elsewhere. A new version is put beside the
 running one and switched to; if it does not start, the machine goes back to the version before and
 says so. "Revert" goes back to the version before the last update, with the settings as they were
-then. ZFS and Docker move only when a Kiboto release was tested with newer ones: Updates then offers
-them. A version's Python packages come out of its own image, the one whose signature was checked, so
+then. ZFS (and the kernel and Docker while the automatic security fixes are off) moves only when a
+Kiboto release was tested with a newer version: Updates then offers it. A version's Python packages come out of its own image, the one whose signature was checked, so
 an update downloads nothing from the Python package index; only a version whose image has none for
 the machine's Python installs them with `pip`, from the hashes the version names.
 

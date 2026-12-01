@@ -415,3 +415,82 @@ def test_a_pool_mounted_with_the_hosts_drive_name_is_there_inside_a_container(tm
     said["SOURCE"] = "server:/export"
     monkeypatch.setattr(config, "HOST_DEV", "/host/dev")
     assert reg.is_there(plain, run) is False
+
+
+# ---- B3: a ZFS pool's folder while the pool is away
+@pytest.fixture
+def storage(tmp_path, monkeypatch):
+    root = tmp_path / "pools"
+    root.mkdir()
+    monkeypatch.setattr(reg.config, "POOL_PATH", str(root))
+    return root
+
+
+def test_a_zfs_folder_is_made_unwritable_before_and_after_the_import(tmp_path, tools, storage):
+    row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42")
+    tools.answers["zpool get"] = (1, "", "no such pool")
+    tools.answers["zpool import"] = (1, "", "no pools available to import")
+    assert "no pools available" in reg.bring_back(row, tools)
+    mp = row["mountpoint"]
+    assert os.path.isdir(mp)  # made, so Docker cannot make it writable for an app
+    assert tools.did("chattr") == [["chattr", "+i", mp], ["chattr", "+i", mp]]
+    assert tools.ran.index(["chattr", "+i", mp]) < tools.ran.index(["zpool", "import", "42"])
+
+
+def test_a_pool_imported_at_boot_but_locked_gets_its_folder_locked(tmp_path, tools, storage):
+    """Debian's zfs-import-cache imports Kiboto's pools before Kiboto starts: an encrypted one without
+    automatic unlock is there but not mounted, and its folder took writes."""
+    row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42")
+    tools.answers["zpool get"] = (0, "42", "")
+    assert reg.bring_back(row, tools) == ""
+    assert tools.did("chattr") == [["chattr", "+i", row["mountpoint"]]] and not tools.did("zpool import")
+
+
+def test_a_zfs_folder_with_files_or_a_mount_is_left_as_it_is(tmp_path, tools, storage):
+    row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42")
+    os.makedirs(row["mountpoint"])
+    (storage / "tank" / "left.txt").write_text("x")
+    tools.answers["zpool get"] = (1, "", "no such pool")
+    assert reg.bring_back(row, tools) == ""
+    assert not tools.did("chattr")
+
+
+def test_a_pool_taken_in_is_never_locked(tmp_path, tools, storage):
+    """Its root dataset may not mount (canmount=off) while children need folders made inside it."""
+    row = _row(tmp_path, name="tank", fs="zfs", profile="mirror", uuid="42", origin="imported")
+    tools.answers["zpool get"] = (1, "", "no such pool")
+    reg.bring_back(row, tools)
+    assert not tools.did("chattr")
+    reg.protect_zfs(None, tools)  # not recorded at all (a pool disconnected that Kiboto never knew)
+    assert not tools.did("chattr")
+
+
+@pytest.mark.parametrize("where", ["", "/", "/tank", "pools", "pools/../elsewhere/tank"])
+def test_only_a_folder_strictly_inside_the_storage_folder_is_locked(where, tmp_path, tools, storage):
+    """The storage folder itself must stay writable for the other pools' folders; a pool mounted
+    elsewhere (/tank, a USB disk) is not Kiboto's to lock."""
+    (tmp_path / "elsewhere").mkdir()
+    path = where if where.startswith("/") or not where else str(tmp_path / where)
+    reg.protect_zfs_folder(path, tools)
+    assert not tools.did("chattr")
+    reg.protect_zfs_folder(str(storage / "tank"), tools)
+    assert tools.did("chattr") == [["chattr", "+i", str(storage / "tank")]]
+
+
+def test_a_zfs_folder_whose_parent_is_gone_is_not_made(tools, storage):
+    reg.protect_zfs_folder(str(storage / "no" / "tank"), tools)
+    assert not (storage / "no").exists() and not tools.did("chattr")
+
+
+def test_a_new_zfs_pools_folder_is_locked_before_zfs_mounts_over_it(nas, tools, tmp_path):
+    """Locked while empty from the start: Debian imports the pool at boot before Kiboto runs, so a pool
+    that stays locked (encrypted) or away never had a writable folder to fill."""
+    (tmp_path / "pools").mkdir()
+    a = tmp_path / "drive-a"
+    a.write_text("")
+    mp = str(tmp_path / "pools" / "tank")
+    tools.answers["zpool get"] = (0, "42", "")
+    nas.create_pool("tank", "zfs", "single", [str(a)], mp)
+    chattr = tools.ran.index(["chattr", "+i", mp])
+    create = next(i for i, c in enumerate(tools.ran) if c[:2] == ["zpool", "create"])
+    assert chattr < create

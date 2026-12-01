@@ -8,7 +8,8 @@ apps fall back to the main storage folder on the system disk, and the next time 
 exists the folder is chosen again.
 
 A pool that is away does not make apps fall back: its empty mount folder cannot be written to
-(pool_registry.protect), so an app fails to start instead of filling the system disk."""
+(pool_registry.protect, and protect_zfs for ZFS since 2.1.2), so an app fails to start instead of
+filling the system disk."""
 
 import os
 
