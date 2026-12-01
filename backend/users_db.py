@@ -645,7 +645,34 @@ def checked_username(username: str) -> str:
         raise SaidError("Username must be between 2 and 32 characters.", "username_length")
     if unsafe_username(username_clean):
         raise SaidError("A username can't start with a dot or contain slashes.", "username_unsafe")
+    if machine_account(username_clean):
+        raise SaidError("That name belongs to one of the machine's own accounts. Choose another.", "username_machine")
     return username_clean
+
+
+# Kiboto OS: each person is also an account of the machine (samba_host.ensure_accounts). A person
+# named like one of the machine's own accounts replaced it: "sshd" stopped SSH, "backup" replaced
+# Debian's, and "kibadmin" took over the SSH admin account with its sudo rule (A10).
+MACHINE_NAMES = frozenset({"root", "kiboto", "kibadmin", "nobody"})
+FIRST_PERSON_UID = 20000  # the numbers Kiboto gives people (services/smb_accounts.FIRST_UID)
+
+
+def machine_account(name: str) -> bool:
+    """Whether `name` is one of the machine's own accounts on Kiboto OS: Kiboto's, or one already
+    there outside the numbers Kiboto gives people."""
+    from backend import runtime
+
+    if not runtime.managed_host():
+        return False
+    if name in MACHINE_NAMES:
+        return True
+    import pwd
+
+    try:
+        uid = pwd.getpwnam(name).pw_uid
+    except KeyError:
+        return False
+    return not FIRST_PERSON_UID <= uid < 60000
 
 
 def create_user(

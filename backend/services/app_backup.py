@@ -278,6 +278,11 @@ def _sort_mounts(
                 continue
             if any(src == p or src.startswith(p + "/") for p in BULK_STORAGE_PREFIXES):
                 skipped_mounts.append({"source": src, "destination": dst, "reason": "bulk_media_excluded"})
+            elif os.path.exists(src) and not _readable(src):
+                # Kiboto OS: a database's folder (uid 999, 0700) is not the web user's to read. It is
+                # named as left out, rather than the whole backup failing with a half-written file
+                # (B3-8): app updates and "keep a copy" wait on this backup
+                skipped_mounts.append({"source": src, "destination": dst, "reason": "not_readable_here"})
             elif os.path.exists(src):
                 appdata_mounts.append(
                     {
@@ -290,6 +295,16 @@ def _sort_mounts(
             else:
                 skipped_mounts.append({"source": src, "destination": dst, "reason": "host_path_not_found"})
     return appdata_mounts, skipped_mounts
+
+
+def _readable(src: str) -> bool:
+    return os.access(src, os.R_OK | (os.X_OK if os.path.isdir(src) else 0))
+
+
+def _drop_partial(path: str) -> None:
+    """An archive that could not be finished is not left behind as if it were a backup."""
+    with contextlib.suppress(OSError):
+        os.remove(path)
 
 
 def _add_bytes(tar: tarfile.TarFile, name: str, data: bytes) -> None:
@@ -374,6 +389,9 @@ def create_stack_backup(stack: str, reason: str = "on-demand") -> dict[str, Any]
                     tar.add(m["source"], arcname=m["archive_prefix"], recursive=True)
                 elif os.path.isfile(m["source"]):
                     tar.add(m["source"], arcname=f"{m['archive_prefix']}/{os.path.basename(m['source'])}")
+    except (OSError, tarfile.TarError, ValueError):
+        _drop_partial(archive_filepath)
+        raise
     finally:
         for cid in paused:
             _unpause_container(cid)
@@ -395,6 +413,7 @@ def create_stack_backup(stack: str, reason: str = "on-demand") -> dict[str, Any]
         "image": manifest["image"],
         "mounts_count": len(appdata_mounts),
         "mounts": appdata_mounts,
+        "skipped_mounts": skipped_mounts,
     }
     save_app_backup_record(record)
     logger.info("[App Backup] Archived the whole app '%s' (%d parts): %s", stack, len(names), archive_filename)
@@ -503,7 +522,13 @@ def create_app_backup(
                     tar.add(src_path, arcname=arc_prefix, recursive=True)
                 elif os.path.isfile(src_path):
                     tar.add(src_path, arcname=f"{arc_prefix}/{os.path.basename(src_path)}")
-
+    except (OSError, tarfile.TarError, ValueError):
+        _drop_partial(archive_filepath)
+        if was_paused:  # the container runs on, as the finally below does after a finished archive
+            with contextlib.suppress(Exception):
+                _unpause_container(cid)
+        raise
+    try:
         size_bytes = os.path.getsize(archive_filepath)
         size_human = _format_bytes(size_bytes)
 
@@ -522,6 +547,7 @@ def create_app_backup(
             "image": image,
             "mounts_count": len(appdata_mounts),
             "mounts": appdata_mounts,
+            "skipped_mounts": skipped_mounts,
         }
 
         save_app_backup_record(record)

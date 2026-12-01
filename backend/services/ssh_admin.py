@@ -134,6 +134,12 @@ def set_keys_here(lines: list[str], do: Run | None = None) -> dict[str, Any]:
     if not home:
         return status_here()
     pw = pwd.getpwnam(USER)
+    from backend.services.smb_accounts import FIRST_UID
+
+    if FIRST_UID <= pw.pw_uid < 60000 or str(getattr(pw, "pw_shell", "")).endswith("nologin"):
+        # a person's account of that name (made before such names were refused): never given keys
+        # and the sudo rule (A10)
+        raise ValueError(f"The account {USER} on this machine is a person's, not the SSH admin account.")
     ssh_dir = os.path.join(home, ".ssh")
     if os.path.islink(ssh_dir):
         os.remove(ssh_dir)

@@ -2020,6 +2020,7 @@ export default {
   "srv.share_bad_name": "Donnez un nom au dossier partagé : lettres, chiffres, points, tirets ou tirets bas (pas global, homes ni printers).",
   "srv.username_length": "Un nom d'utilisateur compte de 2 à 32 caractères.",
   "srv.username_unsafe": "Un nom d'utilisateur ne peut pas commencer par un point ni contenir de barres obliques.",
+  "srv.username_machine": "Ce nom appartient à l’un des comptes propres de la machine. Choisissez-en un autre.",
   "srv.snmp_port": "Choisissez un port entre 1 et 65535 (SNMP utilise 161).",
   "srv.snmp_user": "Utilisez jusqu'à 32 lettres, chiffres, points, tirets ou tirets bas pour le nom d'utilisateur.",
   "srv.snmp_authentication_short": "Le mot de passe d'authentification doit compter au moins {n, plural, one {# caractère} other {# caractères}}.",

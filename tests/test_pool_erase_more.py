@@ -132,3 +132,30 @@ def test_the_adapter_reports_the_cleared_drives(tmp_path, monkeypatch):
         "drives": ["/dev/sdb1"],
         "whole_disks": ["/dev/sdb"],
     }
+
+
+def test_a_luks_drive_is_erased_only_under_one_of_the_pools_open_containers(monkeypatch):
+    """B3-5: a UUID put in the web user's record (the system disk's container) is refused."""
+    from backend.hardware.pal import pool_erase, pool_luks
+
+    row = {"name": "vault", "luks": ["u1", "u2"]}
+    status = {
+        "/dev/mapper/kb-vault-0": "  type:    LUKS2\n  device:  /dev/sdb\n",
+        "/dev/mapper/kb-vault-1": "  type:    LUKS2\n  device:  /dev/sdc\n",
+    }
+
+    def run(cmd):
+        if cmd[:2] == ["cryptsetup", "status"]:
+            return (0, status[cmd[2]], "") if cmd[2] in status else (4, "", "not active")
+        return 0, "", ""
+
+    drives = ["/dev/mapper/kb-vault-0", "/dev/mapper/kb-vault-1"]
+    monkeypatch.setattr(pool_luks, "devices", lambda r: ["/dev/sdb", "/dev/sdc"])
+    assert pool_erase._luks_disks(row, drives, run) == ["/dev/sdb", "/dev/sdc"]
+    monkeypatch.setattr(pool_luks, "devices", lambda r: ["/dev/sdb", "/dev/nvme0n1p3"])  # the system disk's
+    with pytest.raises(pool_erase.EraseRefused, match="nvme0n1p3"):
+        pool_erase._luks_disks(row, drives, run)
+    monkeypatch.setattr(pool_luks, "devices", lambda r: ["/dev/sdb"])  # a UUID that names no drive now
+    with pytest.raises(pool_erase.EraseRefused):
+        pool_erase._luks_disks(row, drives, run)
+    assert pool_erase._luks_disks({"name": "tank"}, drives, run) == []

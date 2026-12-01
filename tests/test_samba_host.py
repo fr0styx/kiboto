@@ -54,9 +54,11 @@ def test_the_accounts_are_kept_in_kibotos_data_folder():
 
 def test_each_person_is_a_user_of_the_machine_with_their_own_number(tools):
     tools.answers["id -u ana"] = (0, "20001", "")  # right already
-    tools.answers["id -u ben"] = (0, "1001", "")  # an older one with another number
+    tools.answers["id -u ben"] = (0, "20009", "")  # an older one with another number
     tools.answers["id -u cleo"] = (1, "", "no such user")
-    samba_host.ensure_accounts({"ana": 20001, "ben": 20002, "cleo": 20003}, tools)
+    tools.answers["id -u backup"] = (0, "34", "")  # Debian's own account: never deleted (A10)
+    tools.answers["id -u kibadmin"] = (0, "20005", "")  # the SSH admin account's name
+    samba_host.ensure_accounts({"ana": 20001, "ben": 20002, "cleo": 20003, "backup": 20004, "kibadmin": 20006}, tools)
     assert tools.did("userdel") == [["userdel", "ben"]]
     made = tools.did("useradd")
     assert [c[-1] for c in made] == ["ben", "cleo"]

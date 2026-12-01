@@ -2020,6 +2020,7 @@ export default {
   "srv.share_bad_name": "Pon un nombre a la carpeta compartida: letras, dígitos, puntos, guiones o guiones bajos (no global, homes ni printers).",
   "srv.username_length": "Un nombre de usuario tiene de 2 a 32 caracteres.",
   "srv.username_unsafe": "Un nombre de usuario no puede empezar por un punto ni contener barras.",
+  "srv.username_machine": "Ese nombre pertenece a una de las cuentas propias del equipo. Elige otro.",
   "srv.snmp_port": "Elige un puerto entre 1 y 65535 (SNMP usa el 161).",
   "srv.snmp_user": "Usa hasta 32 letras, dígitos, puntos, guiones o guiones bajos para el nombre de usuario.",
   "srv.snmp_authentication_short": "La contraseña de autenticación necesita al menos {n, plural, one {# carácter} other {# caracteres}}.",

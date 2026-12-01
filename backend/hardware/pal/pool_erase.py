@@ -13,6 +13,7 @@ The danger is erasing a drive that is not in the pool, so nothing here guesses:
 drives (decision A): mkfs.btrfs, blkid and wipefs work on files.
 """
 
+import os
 import re
 from collections.abc import Callable
 from typing import Any
@@ -117,13 +118,35 @@ def emptied_disks(devices: list[str], run: Run) -> list[str]:
     return disks
 
 
-def _luks_disks(row: dict[str, Any]) -> list[str]:
-    """A LUKS pool's drives, found by their containers' UUIDs on disk now (never the record's names)."""
+def _backing(mapper: str, run: Run) -> str:
+    """The drive under an open LUKS container, as cryptsetup says ("" when it is not one)."""
+    code, out, _ = run(["cryptsetup", "status", mapper])
+    for line in out.splitlines() if code == 0 else []:
+        key, _, value = line.strip().partition(":")
+        if key.strip() == "device" and value.strip().startswith("/dev/"):
+            return os.path.realpath(value.strip())
+    return ""
+
+
+def _luks_disks(row: dict[str, Any], drives: list[str] | None = None, run: Run | None = None) -> list[str]:
+    """A LUKS pool's drives, found by their containers' UUIDs on disk now (never the record's names).
+    The record is the web user's file: a UUID put in it (the system disk's container) would have its
+    key slots destroyed (B3-5). A drive is taken only when one of the pool's confirmed containers is
+    open on it; any other refuses the erase."""
     if not row.get("luks"):
         return []
     from backend.hardware.pal import pool_luks
 
-    return pool_luks.devices(row)
+    disks = pool_luks.devices(row)
+    if drives is None or run is None:
+        return disks
+    under = {_backing(d, run) for d in drives} - {""}
+    stray = [d for d in disks if os.path.realpath(d) not in under]
+    if stray or len(disks) != len(row.get("luks") or []):
+        raise EraseRefused(
+            f"{', '.join(stray) or 'A drive of this pool'} could not be confirmed as part of this pool, so nothing is erased."
+        )
+    return disks
 
 
 def plan(pool: Any, run: Run) -> dict[str, Any]:
@@ -153,7 +176,7 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
         "mountpoint": getattr(pool, "mountpoint", "") or "",
         # btrfs or ext4 on LUKS drives (B16): the containers under the drives above
         "luks": list(row.get("luks") or []),
-        "luks_disks": _luks_disks(row),
+        "luks_disks": _luks_disks(row, [d["device"] for d in drives], run),
     }
 
 

@@ -108,3 +108,44 @@ def test_a_bad_key_is_refused_before_the_root_service_hears_of_it(monkeypatch):
     monkeypatch.setattr(door, "via", lambda *a, **k: pytest.fail("reached the root service"))
     with pytest.raises(ValueError):
         ssh_admin.set_keys(["nonsense"])
+
+
+def test_a_persons_account_named_kibadmin_gets_no_keys(monkeypatch, tmp_path):
+    """A10: a person named kibadmin (made before such names were refused) is not the admin account."""
+    import pwd
+
+    from backend import runtime
+    from backend.services import ssh_admin
+
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    monkeypatch.setattr(ssh_admin, "_home", lambda user=ssh_admin.USER: str(tmp_path))
+    for uid, shell in ((20005, "/bin/bash"), (1001, "/usr/sbin/nologin")):
+        monkeypatch.setattr(
+            pwd,
+            "getpwnam",
+            lambda name, u=uid, s=shell: SimpleNamespace(pw_uid=u, pw_gid=100, pw_dir=str(tmp_path), pw_shell=s),
+        )
+        with pytest.raises(ValueError, match="a person's"):
+            ssh_admin.set_keys_here([], do=lambda cmd: (0, ""))
+
+
+def test_names_of_the_machines_own_accounts_are_refused_on_kiboto_os(monkeypatch):
+    import pwd
+
+    from backend import runtime, users_db
+    from backend.errors import SaidError
+
+    def getpw(name):
+        if name in ("sshd", "backup", "ana2"):
+            return SimpleNamespace(pw_uid={"sshd": 105, "backup": 34, "ana2": 20002}[name])
+        raise KeyError(name)
+
+    monkeypatch.setattr(pwd, "getpwnam", getpw)
+    monkeypatch.setattr(runtime, "managed_host", lambda: True)
+    for name in ("sshd", "Backup", "kibadmin", "kiboto", "root"):
+        with pytest.raises(SaidError):
+            users_db.checked_username(name)
+    assert users_db.checked_username("ana2") == "ana2"  # a person's own account from before
+    assert users_db.checked_username("cleo") == "cleo"
+    monkeypatch.setattr(runtime, "managed_host", lambda: False)
+    assert users_db.checked_username("backup") == "backup"  # elsewhere the machine's accounts are not Kiboto's

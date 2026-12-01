@@ -146,11 +146,19 @@ def ensure_accounts(numbers: dict[str, int], do: Run | None = None) -> None:
     wanted = {name.lower(): want for name, want in numbers.items() if _account_ok(name)}
     to_create: list[tuple[str, int]] = []
     # First pass: remove any wanted account whose existing UID differs, freeing swapped/shifted UIDs.
+    from backend.services.smb_accounts import FIRST_UID
+
     for name, want in wanted.items():
         code, have, _ = do(["id", "-u", name])
         if code == 0 and have.strip() == str(want):
             continue
         if code == 0:
+            uid = int(have.strip()) if have.strip().isdigit() else None
+            if (uid is not None and not FIRST_UID <= uid < 60000) or name in ("kibadmin", "kiboto", "root"):
+                # one of the machine's own accounts (sshd, backup, kibadmin): never deleted for a
+                # person of the same name (A10); that person has no account of the machine
+                logger.warning("[Samba] %s is one of the machine's own accounts; the person keeps none", name)
+                continue
             do(["userdel", name])
         to_create.append((name, want))
     for name, want in to_create:

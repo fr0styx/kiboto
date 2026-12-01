@@ -2020,6 +2020,7 @@ export default {
   "srv.share_bad_name": "Give the shared folder a name: letters, digits, dots, hyphens or underscores (not global, homes or printers).",
   "srv.username_length": "A user name has 2 to 32 characters.",
   "srv.username_unsafe": "A user name can't start with a dot or contain slashes.",
+  "srv.username_machine": "That name belongs to one of the machine's own accounts. Choose another.",
   "srv.snmp_port": "Choose a port between 1 and 65535 (SNMP uses 161).",
   "srv.snmp_user": "Use up to 32 letters, digits, dots, hyphens or underscores for the user name.",
   "srv.snmp_authentication_short": "The authentication password needs at least {n, plural, one {# character} other {# characters}}.",

@@ -2020,6 +2020,7 @@ export default {
   "srv.share_bad_name": "请为共享文件夹命名：字母、数字、点、连字符或下划线（不能是 global、homes 或 printers）。",
   "srv.username_length": "用户名为 2 到 32 个字符。",
   "srv.username_unsafe": "用户名不能以点开头，也不能包含斜杠。",
+  "srv.username_machine": "这个名称属于本机自己的账户之一。请换一个。",
   "srv.snmp_port": "请选择 1 到 65535 之间的端口（SNMP 使用 161）。",
   "srv.snmp_user": "用户名请使用最多 32 个字母、数字、点、连字符或下划线。",
   "srv.snmp_authentication_short": "认证密码至少需要 {n, plural, other {# 个字符}}。",

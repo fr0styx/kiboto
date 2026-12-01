@@ -110,6 +110,8 @@ Kib no longer stops or restarts Kiboto's own containers, its AI model servers am
 
 Ransomware guard: ejecting or locking a pool, a pool not back at the start, or removing a person no longer freezes every shared folder.
 
+Kiboto OS: an app's backup no longer fails because of a folder Kiboto can't read (a database's own folder); that folder is named as left out, and app updates go ahead.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
@@ -117,6 +119,10 @@ Kiboto OS: root no longer writes through links in the web user's data folder (th
 Virtual machines: a machine's screen is served on a socket of its own, and on Kiboto OS a machine on private networking can no longer reach the NAS's own local services (other machines' screens among them).
 
 Kiboto OS: the root service reads and hands over files in the web user's folder more carefully (no links, no blocking files), and replication sees a freeze that started after the service did.
+
+Kiboto OS: a person can't be named like one of the machine's own accounts (sshd, backup, kibadmin and the like), and such an account is never replaced.
+
+Erasing an encrypted pool confirms each drive against the pool's open containers.
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people

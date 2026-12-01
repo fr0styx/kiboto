@@ -2020,6 +2020,7 @@ export default {
   "srv.share_bad_name": "Geben Sie dem freigegebenen Ordner einen Namen: Buchstaben, Ziffern, Punkte, Bindestriche oder Unterstriche (nicht global, homes oder printers).",
   "srv.username_length": "Ein Benutzername hat 2 bis 32 Zeichen.",
   "srv.username_unsafe": "Ein Benutzername darf nicht mit einem Punkt beginnen und keine Schrägstriche enthalten.",
+  "srv.username_machine": "Dieser Name gehört zu einem der eigenen Konten des Geräts. Bitte einen anderen wählen.",
   "srv.snmp_port": "Wählen Sie einen Port zwischen 1 und 65535 (SNMP nutzt 161).",
   "srv.snmp_user": "Verwenden Sie für den Benutzernamen bis zu 32 Buchstaben, Ziffern, Punkte, Bindestriche oder Unterstriche.",
   "srv.snmp_authentication_short": "Das Passwort für die Anmeldung braucht mindestens {n, plural, one {# Zeichen} other {# Zeichen}}.",

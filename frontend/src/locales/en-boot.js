@@ -625,6 +625,7 @@ export default {
   "srv.tiering_no_folder": "There is no such shared folder, or moving old files is not on for it.",
   "srv.tiering_no_slow": "Choose the slower pool this folder's old files move to.",
   "srv.username_length": "A user name has 2 to 32 characters.",
+  "srv.username_machine": "That name belongs to one of the machine's own accounts. Choose another.",
   "srv.username_unsafe": "A user name can't start with a dot or contain slashes.",
   "srv.vm_pci_bad_slot": "{slot} is not a PCI address.",
   "srv.vm_pci_bridge": "{slot} is a bridge: everything behind it would go with it.",

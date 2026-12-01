@@ -353,3 +353,51 @@ def test_restore_brings_a_removed_app_back(tmp_path, mock_container_inspect):
         applied.assert_not_called()
 
     assert app_backup._bring_back("x", "services: [", str(tmp_path))[0] == "bring_back_failed"
+
+
+def _run_backup(tmp_path, inspect, **patches):
+    backup_base = tmp_path / "backups"
+    backup_base.mkdir(exist_ok=True)
+    calls = []
+
+    def docker(method, path, **kwargs):
+        calls.append((method, path))
+        return (200, inspect) if method == "GET" else (200, {})
+
+    import contextlib
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(patch("backend.services.app_backup.get_app_backup_base_dir", return_value=str(backup_base)))
+        stack.enter_context(patch("backend.services.app_backup.APP_BACKUPS_REGISTRY_FILE", str(tmp_path / "reg.json")))
+        stack.enter_context(patch("backend.services.app_backup._docker_request", side_effect=docker))
+        for k, v in patches.items():
+            stack.enter_context(patch(f"backend.services.app_backup.{k}", v))
+        return create_app_backup("test-app", reason="on-demand"), backup_base, calls
+
+
+def test_a_folder_kiboto_cannot_read_is_left_out_and_named(tmp_path, mock_container_inspect):
+    """B3-8: a database's own folder (uid 999, 0700) failed the whole backup on Kiboto OS."""
+    db = tmp_path / "db"
+    db.mkdir()
+    mock_container_inspect["Mounts"][0]["Source"] = str(db)
+    record, _, calls = _run_backup(tmp_path, mock_container_inspect, _readable=lambda src: False)
+    assert record["mounts_count"] == 0
+    assert {"source": str(db), "destination": "/app/data", "reason": "not_readable_here"} in record["skipped_mounts"]
+    assert ("POST", f"/containers/{mock_container_inspect['Id']}/unpause") in calls
+
+
+def test_an_archive_that_fails_half_way_is_removed_and_the_app_runs_on(tmp_path, mock_container_inspect):
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "a").write_text("x")
+    mock_container_inspect["Mounts"][0]["Source"] = str(data)
+    real_add = tarfile.TarFile.add
+
+    def failing_add(self, name, *a, **k):
+        if name == str(data):
+            raise PermissionError(13, "Permission denied", str(data / "a"))
+        return real_add(self, name, *a, **k)
+
+    with patch.object(tarfile.TarFile, "add", failing_add), pytest.raises(PermissionError):
+        _run_backup(tmp_path, mock_container_inspect)
+    assert list((tmp_path / "backups").rglob("*.tar.gz")) == []
