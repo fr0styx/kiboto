@@ -375,7 +375,9 @@ def _btrfs_copy(
         os.makedirs(os.path.join(copy, "etc", "kiboto"), exist_ok=True)
         _write(os.path.join(copy, MARK), json.dumps({"name": name, "made_at": made, "kind": kind, "before": before}))
         pruned = []
-        once = str((_read_status("").get("once") or {}).get("name") or "")
+        # the copy chosen to start once is kept until that start; a choice noted before this start
+        # was used then (or GRUB cleared it) and keeps nothing any longer
+        once = noted_once("")
         for old in to_prune(_copies(top), once=once):
             runner([btrfs, "subvolume", "delete", os.path.join(top, old["name"])])
             pruned.append(old["name"])

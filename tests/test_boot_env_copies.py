@@ -273,3 +273,33 @@ def test_running_from_a_copy_is_asked_once(monkeypatch):
     monkeypatch.setattr(be, "_FROM_COPY", [])
     monkeypatch.setattr(be, "detect_root_layout", lambda: (_ for _ in ()).throw(OSError("no /proc")))
     assert be.running_from_copy() is False
+
+
+def _six_copies(tmp_path, monkeypatch, noted_at):
+    top = _disk(tmp_path)
+    layout = be.detect_root_layout(mounts_text=MOUNTS, mdstat_text="")
+    made = []
+    monkeypatch.setattr(be, "_booted_at", lambda: 5000.0)
+    for i in range(6):
+        if i == 5:  # the oldest copy was chosen to start once, at noted_at
+            monkeypatch.setattr(be, "_read_status", lambda d: {"once": {"name": made[0], "at": noted_at}})
+        res = be.create_pre_upgrade_snapshot(
+            f"2.1.{i}",
+            layout=layout,
+            run_fn=_runner(top, []),
+            now=1764471600.0 + i * 86400,
+            top=str(top),
+            grub_script_path=str(tmp_path / "g"),
+        )
+        made.append(res["name"])
+    return made, sorted(p.name for p in top.iterdir() if p.name.startswith("@kiboto-pre-"))
+
+
+def test_a_start_once_choice_from_before_this_start_keeps_nothing(tmp_path, monkeypatch):
+    made, left = _six_copies(tmp_path, monkeypatch, noted_at=100.0)  # noted before this start: used
+    assert made[0] not in left and len(left) == 5
+
+
+def test_a_start_once_choice_not_used_yet_keeps_its_copy(tmp_path, monkeypatch):
+    made, left = _six_copies(tmp_path, monkeypatch, noted_at=9000.0)  # noted since this start
+    assert made[0] in left and made[1] not in left

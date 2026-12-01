@@ -162,6 +162,8 @@ Replication: Bring back opens an encrypted copy with the pool's own key when the
 
 Kiboto OS: started from a copy of the system from before an update, Debian's security fixes wait for the restart into the current system, and the Updates card says so.
 
+Kiboto OS: a copy of the system chosen to start once is no longer kept after that start has been used.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
