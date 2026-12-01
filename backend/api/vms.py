@@ -42,7 +42,7 @@ router = APIRouter(prefix="/vms", tags=["Virtual Machines"])
 
 # Split into service modules (ARC-01); names stay importable from here.
 from backend.auth import session_cookie
-from backend.services import vm_guest, vm_host, vm_qemu, vm_store  # noqa: E402, F401
+from backend.services import vm_guest, vm_host, vm_passthrough, vm_qemu, vm_store, vm_unit  # noqa: E402, F401
 from backend.services.vm_guest import (  # noqa: E402, F401
     _VM_IP_BACKGROUND,
     _VM_IP_CACHE,
@@ -769,6 +769,9 @@ def get_host_iommu_groups():
 
     has_iommu = os.path.exists(iommu_path)
     groups = []
+    # on Kiboto OS the root service hands a device to vfio-pci as its machine starts (A6)
+    binds = vm_unit.in_units()
+    system_disk = vm_passthrough.system_disk_slots() if binds and has_iommu else set()
 
     if has_iommu:
         try:
@@ -802,6 +805,10 @@ def get_host_iommu_groups():
                             "slot": pci_slot,
                             "driver": (drv := vm_host._pci_device_driver(pci_slot)),
                             "vfio_ready": drv == "vfio-pci",
+                            "binds_at_start": binds
+                            and drv != "vfio-pci"
+                            and pci_slot not in system_disk
+                            and not dev_class.startswith(("0604", "0600")),
                             "vendor_id": vendor_id,
                             "device_id": device_id,
                             "class_code": dev_class,
@@ -819,7 +826,8 @@ def get_host_iommu_groups():
 
     return {
         "iommu_enabled": has_iommu and len(groups) > 0,
-        "vfio_available": vm_host._vfio_available(),
+        "vfio_available": vm_host._vfio_available() or binds,
+        "binds_at_start": binds,
         "total_groups": len(groups),
         "groups": groups,
     }

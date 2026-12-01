@@ -75632,6 +75632,39 @@
     ]
    }
   },
+  "/api/v1/system/host-set/debian": {
+   "post": {
+    "description": "Installs Debian's point releases that are waiting (A10): a copy of the system first, the held\npackages stay held, no restart. Confirmed first.",
+    "operationId": "install_debian_updates_api_v1_system_host_set_debian_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Install Debian Updates Api V1 System Host Set Debian Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Install Debian Updates",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/host-set/security": {
    "put": {
     "description": "Debian's security fixes by themselves, on or off (B6d). Turning them off is confirmed first.",

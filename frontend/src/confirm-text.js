@@ -222,6 +222,11 @@ const ACTIONS = {
     'Bring the kernel, ZFS and Docker of {target} to the versions this Kiboto was tested with? Apps keep running; a new kernel takes effect at the next restart.',
     false,
   ],
+  'system.debian_updates': [
+    'Install',
+    "Install Debian's waiting updates on {target}? A copy of the system is kept first, ZFS stays at its tested version, and Kiboto does not restart the machine.",
+    false,
+  ],
   'system.security_off': [
     'Turn off',
     "Stop installing Debian's security fixes by themselves on {target}? The kernel and Docker are held again, and keeping the machine safe is left to you.",

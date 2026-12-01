@@ -25,6 +25,7 @@
  "backend/main.py": 1,
  "backend/proc.py": 1,
  "backend/services/copy_engine.py": 7,
+ "backend/services/debian_updates.py": 1,
  "backend/services/encrypted_folders.py": 5,
  "backend/services/host_basics.py": 1,
  "backend/services/host_door.py": 3,
@@ -47,7 +48,9 @@
  "backend/services/user_scripts.py": 2,
  "backend/services/user_scripts_door.py": 1,
  "backend/services/user_spaces.py": 2,
- "backend/services/vm_qemu.py": 4,
+ "backend/services/vm_passthrough.py": 1,
+ "backend/services/vm_qemu.py": 2,
+ "backend/services/vm_unit.py": 1,
  "backend/services/web_user.py": 1,
  "backend/services/webdav_engine.py": 1
 }

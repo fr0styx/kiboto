@@ -360,6 +360,7 @@ def autostart_vms():
         from backend.api.vms import _get_qemu_vnc_port, _is_qemu_process_alive, _load_vms, _start_qemu
         from backend.services import vm_host, vm_qemu
 
+        vm_qemu.adopt_running()  # machines in their own units ran on while Kiboto was away (A15)
         vms = _load_vms()
         for vm in vms:
             vm_id = vm.get("id")
@@ -1057,7 +1058,7 @@ def machines_on_exit() -> None:
         try:
             from backend.services import vm_qemu
 
-            vm_qemu.shut_down_all(turn_off=False)
+            vm_qemu.shut_down_all(turn_off=False, keep_own_units=True)
         except (OSError, RuntimeError, ValueError) as e:
             logger.warning("[VMs] could not shut the virtual machines down: %s", e)
 

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-938 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+939 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -968,6 +968,7 @@ request and response schemas.
 | `GET` | `/api/v1/system/host-set` | `system:config` | The held packages: installed, offered by Debian and tested with this release; which can move now and which wait for a tested release |
 | `POST` | `/api/v1/system/host-set/apply` | `system:config` | Brings the held packages to the versions this release was tested with |
 | `POST` | `/api/v1/system/host-set/check` | `system:config` | Asks Debian what it offers now, then answers as GET does |
+| `POST` | `/api/v1/system/host-set/debian` | `system:config` | Installs Debian's point releases that are waiting (A10): a copy of the system first, the held packages stay held, no restart |
 | `PUT` | `/api/v1/system/host-set/security` | `system:config` | Debian's security fixes by themselves, on or off (B6d) |
 | `GET` | `/api/v1/system/machine` | `system:config` | On a machine set up for Kiboto: its name and time zone, whether its clock is set from the internet and whether SSH takes sign-ins |
 | `PUT` | `/api/v1/system/machine` | `system:config` | Turns SSH or setting the clock from the internet on or off |

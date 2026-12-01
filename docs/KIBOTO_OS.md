@@ -241,8 +241,10 @@ Kiboto never restarts the machine for them; Updates says when a restart finishes
 starts only once ZFS is built for it: until then a hook (`/etc/kernel/postinst.d/zzz-kiboto-zfs`)
 keeps GRUB on the kernel that runs now, and Updates says which kernel waits. The switch on the
 Updates card turns the automatic fixes off (the kernel is then held again); `KIBOTO_SECURITY_UPDATES=0`
-does the same where no choice was made on the card. Debian's point releases come when you update with
-`apt`, as on any Debian.
+does the same where no choice was made on the card. Debian's point releases (fixes to Samba, systemd,
+firmware and the rest that are not security fixes) are counted on the Updates card: **Install them**
+keeps a copy of the system first, leaves the held packages where they are, keeps configuration files
+you changed, and never restarts the machine. `apt` works as on any Debian too.
 
 The machine stays on Debian 13. Kiboto's Python environment, its root service and its updater are
 made for Debian 13's Python, and a move to Debian 14 would stop all three at once, with nothing left

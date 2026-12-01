@@ -34,6 +34,12 @@ Every release is published as the latest once its install check passes, without 
 
 Kiboto OS install image: the installer asks for your keyboard layout.
 
+Kiboto OS: each virtual machine runs as a service of its own, so Kiboto updates and restarts leave it running.
+
+Kiboto OS: USB and PCI devices are handed to a virtual machine as it starts; a hub, a bridge or the system disk's controller never is.
+
+Kiboto OS: Debian's other updates are counted on the Updates card and installed on a click, with a copy of the system first.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.

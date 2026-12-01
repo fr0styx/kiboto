@@ -320,7 +320,9 @@ def test_machines_are_asked_once_and_main_waits_for_them(monkeypatch):
     main.machines_on_exit()
     main.machines_on_exit()  # a second signal
     main._MACHINES_ON_EXIT.join(5)
-    assert calls == [{"turn_off": False}]  # asked and waited for, never killed: Kiboto's end does that
+    assert calls == [
+        {"turn_off": False, "keep_own_units": True}
+    ]  # asked and waited for, never killed: Kiboto's end does that
     monkeypatch.setattr(main.ZettServer, "__init__", lambda self, cfg: None)
     monkeypatch.setattr(main.ZettServer, "run", lambda self: None)
     main.main()  # returns: the thread is done

@@ -170,7 +170,19 @@ def status(do: Run | None = None) -> dict[str, Any]:
         "running": busy(do),
         "restart_needed": os.path.exists(REBOOT_FLAG),
         "last": last if isinstance(last, dict) else None,
+        "debian": _debian(do),
     }
+
+
+def _debian(do: Run) -> dict[str, Any]:
+    """Debian's point releases waiting (A10), for the same card."""
+    from backend.services import debian_updates
+
+    try:
+        return debian_updates.status(do)
+    except (OSError, ValueError) as e:
+        logger.warning("[HostSet] Debian's waiting updates could not be read: %s", e)
+        return {"managed": True, "count": 0, "error": str(e)[:200]}
 
 
 def check(do: Run | None = None) -> bool:
@@ -269,6 +281,9 @@ def apply(do: Run | None = None) -> dict[str, Any]:
             else:
                 result["result"] = "moved"
     atomic_write_json(_result_file(), result)
+    from backend.services.debian_updates import for_kiboto
+
+    for_kiboto(_result_file())  # written as root in its unit: Kiboto's user reads it for the card
     logger.info("[HostSet] %s: %s %s", result["result"], ", ".join(moving), result["error"])
     return result
 

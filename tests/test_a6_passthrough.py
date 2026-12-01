@@ -1,0 +1,208 @@
+"""A6: USB and PCI devices handed to a machine's own unit on Kiboto OS, never a hub, a bridge or
+the system disk's controller."""
+
+import os
+import pathlib
+import subprocess
+
+import pytest
+
+from backend.errors import SaidError
+from backend.services import vm_passthrough as vp
+from backend.services import vm_unit
+
+
+def _w(path, text=""):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+
+
+def _usb(sys_root, dev_root, name, vid, pid, bus, num, cls="00"):
+    d = os.path.join(sys_root, "bus", "usb", "devices", name)
+    for k, v in {
+        "idVendor": vid,
+        "idProduct": pid,
+        "busnum": str(bus),
+        "devnum": str(num),
+        "bDeviceClass": cls,
+    }.items():
+        _w(os.path.join(d, k), v + "\n")
+    _w(os.path.join(dev_root, "bus", "usb", f"{bus:03d}", f"{num:03d}"))
+
+
+def _pci(sys_root, slot, cls, group, driver=""):
+    real = os.path.join(sys_root, "devices", "pci0000:00", slot)
+    _w(os.path.join(real, "class"), cls + "\n")
+    _w(os.path.join(real, "driver_override"))
+    link = os.path.join(sys_root, "bus", "pci", "devices", slot)
+    os.makedirs(os.path.dirname(link), exist_ok=True)
+    os.symlink(real, link)
+    gdir = os.path.join(sys_root, "kernel", "iommu_groups", str(group))
+    os.makedirs(os.path.join(gdir, "devices"), exist_ok=True)
+    os.symlink(gdir, os.path.join(real, "iommu_group"))
+    os.symlink(real, os.path.join(gdir, "devices", slot))
+    if driver:
+        drv = os.path.join(sys_root, "bus", "pci", "drivers", driver)
+        _w(os.path.join(drv, "unbind"))
+        os.symlink(drv, os.path.join(real, "driver"))
+
+
+def _runner(source="/dev/sda2", ok=True):
+    calls = []
+
+    def run(cmd, timeout=30):
+        calls.append(cmd)
+        out = f"{source}[/@rootfs]\n" if cmd[0] == "findmnt" else ""
+        return subprocess.CompletedProcess(cmd, 0 if ok else 1, out, "")
+
+    run.calls = calls
+    return run
+
+
+@pytest.fixture
+def roots(tmp_path):
+    sys_root, dev_root = str(tmp_path / "sys"), str(tmp_path / "dev")
+    _w(os.path.join(sys_root, "bus", "pci", "drivers_probe"))
+    # the system disk sda2 hangs off the SATA controller 0000:00:17.0
+    sata = os.path.join(sys_root, "devices", "pci0000:00", "0000:00:17.0", "ata1", "block", "sda", "sda2")
+    os.makedirs(sata)
+    os.makedirs(os.path.join(sys_root, "class", "block"))
+    os.symlink(sata, os.path.join(sys_root, "class", "block", "sda2"))
+    return sys_root, dev_root
+
+
+def test_usb_nodes_match_vendor_and_product_never_a_hub(roots):
+    sys_root, dev_root = roots
+    _usb(sys_root, dev_root, "1-2", "0781", "5581", 1, 4)
+    _usb(sys_root, dev_root, "1-3", "0781", "5581", 1, 5, cls="09")  # same ids, but a hub
+    _usb(sys_root, dev_root, "1-4", "1234", "5678", 1, 6)
+    assert vp.usb_nodes("0x0781", "5581", sys_root, dev_root) == [os.path.join(dev_root, "bus/usb/001/004")]
+    assert vp.usb_nodes("zz", "5581", sys_root, dev_root) == []
+
+
+def test_grant_gives_the_user_each_usb_node(roots):
+    sys_root, dev_root = roots
+    _usb(sys_root, dev_root, "1-2", "0781", "5581", 1, 4)
+    run = _runner()
+    out = vp.grant_here(["0781:5581", "dead:beef"], [], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=run)
+    assert out == {"usb": [os.path.join(dev_root, "bus/usb/001/004")], "pci": []}
+    assert run.calls[-1][1:] == ["-m", "u:kiboto:rw", os.path.join(dev_root, "bus/usb/001/004")]
+
+
+def test_pci_device_goes_to_vfio_and_its_group_to_the_user(roots):
+    sys_root, dev_root = roots
+    _pci(sys_root, "0000:01:00.0", "0x030000", 12, driver="nouveau")
+    run = _runner()
+    out = vp.grant_here([], ["01:00.0"], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=run)
+    base = os.path.join(sys_root, "bus", "pci", "devices", "0000:01:00.0")
+    assert pathlib.Path(os.path.join(base, "driver_override")).read_text() == "vfio-pci"
+    assert pathlib.Path(os.path.join(sys_root, "bus/pci/drivers/nouveau/unbind")).read_text() == "0000:01:00.0"
+    assert pathlib.Path(os.path.join(sys_root, "bus/pci/drivers_probe")).read_text() == "0000:01:00.0"
+    assert ["modprobe", "vfio-pci"] in run.calls
+    assert out["pci"] == [os.path.join(dev_root, "vfio", "12")]
+
+
+def test_pci_already_on_vfio_is_left_bound(roots):
+    sys_root, dev_root = roots
+    _pci(sys_root, "0000:01:00.0", "0x030000", 12, driver="vfio-pci")
+    vp.grant_here([], ["0000:01:00.0"], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=_runner())
+    assert pathlib.Path(os.path.join(sys_root, "bus/pci/devices/0000:01:00.0/driver_override")).read_text() == ""
+
+
+@pytest.mark.parametrize(
+    ("slot", "cls", "key"),
+    [
+        ("0000:00:1c.0", "0x060400", "vm_pci_bridge"),
+        ("0000:00:00.0", "0x060000", "vm_pci_bridge"),
+        ("0000:00:17.0", "0x010601", "vm_pci_system_disk"),
+    ],
+)
+def test_refuses_bridges_and_the_system_disk(roots, slot, cls, key):
+    sys_root, dev_root = roots
+    _pci(sys_root, slot, cls, 3, driver="ahci")
+    with pytest.raises(SaidError) as e:
+        vp.grant_here([], [slot], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=_runner())
+    assert e.value.text["msg_key"] == f"srv.{key}"
+    assert pathlib.Path(os.path.join(sys_root, "bus/pci/devices", slot, "driver_override")).read_text() == ""
+
+
+def test_refuses_a_device_sharing_a_group_with_the_system_disk(roots):
+    sys_root, dev_root = roots
+    _pci(sys_root, "0000:00:17.0", "0x010601", 3, driver="ahci")
+    _pci(sys_root, "0000:00:17.1", "0x0c0330", 3, driver="xhci_hcd")
+    with pytest.raises(SaidError) as e:
+        vp.grant_here([], ["00:17.1"], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=_runner())
+    assert e.value.text["msg_key"] == "srv.vm_pci_system_disk"
+
+
+def test_encrypted_system_disk_is_followed_to_its_drive(roots):
+    sys_root, _ = roots
+    dm = os.path.join(sys_root, "devices", "virtual", "block", "dm-0")
+    os.makedirs(os.path.join(dm, "slaves"))
+    os.symlink(os.path.join(sys_root, "class", "block", "sda2"), os.path.join(dm, "slaves", "sda2"))
+    os.symlink(dm, os.path.join(sys_root, "class", "block", "dm-0"))
+    run = _runner(source="/dev/dm-0")
+    assert "0000:00:17.0" in vp.system_disk_slots(sys_root, run)
+
+
+def test_refuses_without_an_iommu_group_and_bad_addresses(roots):
+    sys_root, dev_root = roots
+    os.makedirs(os.path.join(sys_root, "bus", "pci", "devices", "0000:02:00.0"))
+    _w(os.path.join(sys_root, "bus", "pci", "devices", "0000:02:00.0", "class"), "0x020000")
+    with pytest.raises(SaidError) as e:
+        vp.grant_here([], ["02:00.0"], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=_runner())
+    assert e.value.text["msg_key"] == "srv.vm_pci_no_iommu"
+    for bad in ("../../x", "02:00.9", ""):
+        with pytest.raises(SaidError):
+            vp.full_slot(bad)
+    with pytest.raises(SaidError) as e:
+        vp.grant_here([], ["0000:09:00.0"], user="kiboto", sys_root=sys_root, dev_root=dev_root, run=_runner())
+    assert e.value.text["msg_key"] == "srv.vm_pci_no_device"
+
+
+def test_web_side_asks_the_door_only_when_there_are_devices(monkeypatch):
+    from backend import door
+
+    seen = []
+    monkeypatch.setattr(door, "via", lambda op, here, **a: seen.append((op, a)) or {"usb": [], "pci": []})
+    assert vp.grant({"usb_passthrough": [], "pci_passthrough": []}) == {"usb": [], "pci": []}
+    assert seen == []
+    vp.grant(
+        {
+            "usb_passthrough": [{"vendor_id": "0x0781", "product_id": "5581"}, "junk"],
+            "pci_passthrough": [{"slot": "01:00.0"}],
+        }
+    )
+    assert seen == [("vm.grant_devices", {"usb": ["0781:5581"], "pci": ["01:00.0"]})]
+
+
+def test_door_operation_is_known():
+    from backend.services import host_door
+
+    op = host_door.OPERATIONS["vm.grant_devices"]
+    assert set(op.args) == {"usb", "pci"}
+
+
+def test_unit_locks_memory_only_with_a_pci_device():
+    def run_with(argv):
+        calls = []
+
+        def run(cmd, timeout=30):
+            calls.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "123\n", "")
+
+        vm_unit.start_here(
+            "vm1",
+            argv,
+            "/v/qemu.log",
+            run=run,
+            user="kiboto",
+            here="/opt/kiboto/current",
+            find=lambda n: f"/usr/bin/{n}",
+        )
+        return next(c for c in calls if c[0] == "systemd-run")
+
+    qemu = "/usr/bin/qemu-system-x86_64"
+    assert "LimitMEMLOCK=infinity" in run_with([qemu, "-device", "vfio-pci,host=0000:01:00.0"])
+    assert "LimitMEMLOCK=infinity" not in run_with([qemu, "-device", "usb-host,vendorid=0x0781"])

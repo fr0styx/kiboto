@@ -746,7 +746,7 @@ export function openVmEditModal(vmId, vmObj = null) {
       }
       const selected = new Set(currentPciDevices.map((d) => d.slot));
       const rows = [];
-      if (data.vfio_available === false) {
+      if (data.vfio_available === false && !data.binds_at_start) {
         rows.push(
           pciNote(
             t(
@@ -772,13 +772,15 @@ export function openVmEditModal(vmId, vmObj = null) {
             .replace(/^0000:/, '')
             .toLowerCase();
           const kind = PCI_CLASS_LABELS[String(dev.class_code || '').slice(0, 4)] || 'PCI';
-          const ready = Boolean(dev.vfio_ready);
+          // on Kiboto OS a device is handed to vfio-pci as its machine starts
+          const ready = Boolean(dev.vfio_ready || dev.binds_at_start);
           const checked = selected.has(slot);
-          const driverText = ready
+          const driverName = dev.driver || t('vm.pci_no_driver', 'no driver');
+          const driverText = dev.vfio_ready
             ? 'vfio-pci'
-            : t('vm.pci_needs_vfio', 'On {driver}; bind to vfio-pci first', {
-                driver: dev.driver || t('vm.pci_no_driver', 'no driver'),
-              });
+            : dev.binds_at_start
+              ? t('vm.pci_binds_at_start', 'On {driver}; goes to the machine when it starts', { driver: driverName })
+              : t('vm.pci_needs_vfio', 'On {driver}; bind to vfio-pci first', { driver: driverName });
           rows.push(`
           <label class="vm-pci-row${ready ? '' : ' disabled'}" style="display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); padding: 4px 8px; border-radius: 4px; background: var(--kb-shade-20); cursor: ${ready || checked ? 'pointer' : 'not-allowed'}; opacity: ${ready || checked ? '1' : '0.6'};">
             <input type="checkbox" class="vm-pci-check" data-slot="${escapeHtml(slot)}" data-name="${escapeHtml(`${kind} ${dev.name || ''}`.trim())}" ${checked ? 'checked' : ''} ${ready || checked ? '' : 'disabled'} />

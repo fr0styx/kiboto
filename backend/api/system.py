@@ -985,12 +985,13 @@ def delete_token(token_id: str, principal: AuthenticatedPrincipal = Depends(get_
     raise HTTPException(status_code=404, detail="Token not found or unauthorized to revoke.")
 
 
-def machines_first(come_back: bool = True) -> None:
+def machines_first(come_back: bool = True, keep_own_units: bool = False) -> None:
     """Before Kiboto ends itself or the NAS: running virtual machines are asked to shut down and
-    waited for. With come_back they are started again at Kiboto's next start (SET-07)."""
+    waited for. With come_back they are started again at Kiboto's next start (SET-07);
+    keep_own_units leaves the machines in their own units running (A15: Kiboto's own update)."""
     from backend.services import vm_qemu
 
-    vm_qemu.machines_first(come_back)
+    vm_qemu.machines_first(come_back, keep_own_units)
 
 
 def trigger_power_action(action: str) -> bool:
@@ -1805,7 +1806,10 @@ def _image_version_label(image_ref: str) -> str:
 async def _apply_natively(target_img: str, version: str, channel: str, signature: Any) -> dict[str, Any]:
     from backend.services import native_update
 
-    await asyncio.to_thread(machines_first)  # virtual machines are shut down cleanly before the restart
+    # virtual machines are shut down cleanly before the restart; on Kiboto OS those in their own
+    # units run on through it (A15). Going back (start_back) still shuts them down: a version from
+    # before A15 would not find them again.
+    await asyncio.to_thread(machines_first, True, True)
     try:
         await asyncio.to_thread(native_update.start, target_img, version, config.DATA_DIR, config.PORT)
     except native_update.UpdateFailed as e:

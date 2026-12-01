@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from backend import machine_key
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
-from backend.errors import ApiError
+from backend.errors import ApiError, said
 from backend.services import host_basics
 
 router = APIRouter(tags=["System"])
@@ -212,6 +212,27 @@ async def apply_host_set(
     confirm_or_raise(request, principal, "system.host_set", host_basics.host_name())
     if not await asyncio.to_thread(host_set.start):
         raise HTTPException(status_code=409, detail="There is nothing to bring up to date, or it is already running.")
+    return await asyncio.to_thread(host_set.status)
+
+
+@router.post("/system/host-set/debian", dependencies=[Depends(require_scope("system:config"))])
+async def install_debian_updates(
+    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Installs Debian's point releases that are waiting (A10): a copy of the system first, the held
+    packages stay held, no restart. Confirmed first."""
+    from backend.services import debian_updates, host_set
+
+    if not machine_key.active():
+        raise HTTPException(status_code=404, detail="Not found")
+    confirm_or_raise(request, principal, "system.debian_updates", host_basics.host_name())
+    if not await asyncio.to_thread(debian_updates.start):
+        raise ApiError(
+            409,
+            "There is nothing to install, or it is already running.",
+            "debian_updates",
+            text=said("debian_updates_nothing"),
+        )
     return await asyncio.to_thread(host_set.status)
 
 

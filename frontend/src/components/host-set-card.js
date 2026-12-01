@@ -7,6 +7,7 @@
  * Kiboto is a guest the card stays hidden: the host updates itself.
  */
 import { api } from '../api.js';
+import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 
@@ -75,6 +76,33 @@ function rows(st) {
   });
 }
 
+/** Debian's point releases waiting (A10): what the card says about them. */
+export function debianLines(d) {
+  if (!d || !d.managed) return [];
+  const out = [];
+  if (d.running) out.push(t('hset.debian_running', "Installing Debian's updates…"));
+  else if (d.count > 0) out.push(t('hset.debian_waiting', '{n} updates from Debian waiting.', { n: d.count }));
+  else if (d.error)
+    out.push(t('hset.debian_error', 'Debian could not say what is waiting: {error}', { error: d.error }));
+  else out.push(t('hset.debian_none', 'Nothing from Debian is waiting.'));
+  if (d.removes?.length)
+    out.push(
+      t('hset.debian_removes', 'They would remove {names}: install them by hand with apt.', {
+        names: d.removes.slice(0, 5).join(', '),
+      })
+    );
+  const last = d.last;
+  if (last && last.result === 'installed') {
+    const when = last.at ? formatDateTime(new Date(last.at * 1000)) : '';
+    out.push(t('hset.debian_done', 'Installed {n} on {when}.', { n: last.count, when }));
+  } else if (last && last.result === 'failed') {
+    out.push(t('hset.debian_failed', 'The last install did not finish: {error}', { error: last.error || '' }));
+  }
+  if (d.restart_needed)
+    out.push(t('hset.debian_restart', 'A restart finishes them: Kiboto does not restart the machine.'));
+  return out;
+}
+
 /** Draws the card into mount and wires it; returns the state shown (null when there is none). */
 export async function renderHostSetCard(mount = document.getElementById('host-set-card'), shown = null) {
   if (!mount) return null;
@@ -112,8 +140,21 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
           </div>`
         : ''
     }
+    ${
+      st.debian?.managed
+        ? html`<div class="hset-debian" id="hset-debian">
+            <h4 class="account-h">${t('hset.debian_title', "Debian's other updates")}</h4>
+            ${debianLines(st.debian).map((line) => html`<p class="fw-why">${line}</p>`)}
+          </div>`
+        : ''
+    }
     <div class="ddns-actions">
       <button type="button" class="btn-pill-toggle" id="hset-check">${t('hset.check', 'Check Debian')}</button>
+      ${
+        st.debian?.managed && st.debian.count > 0 && !st.debian.running && !st.debian.removes?.length
+          ? html`<button type="button" class="btn-pill-toggle" id="hset-debian-install">${t('hset.debian_install', 'Install them')}</button>`
+          : ''
+      }
       ${
         canMove
           ? html`<button type="button" class="btn-pill-toggle is-primary" id="hset-apply">${t('hset.apply', 'Install the tested versions')}</button>`
@@ -152,5 +193,9 @@ export async function renderHostSetCard(mount = document.getElementById('host-se
     }
   });
   $('hset-apply')?.addEventListener('click', () => send('/api/system/host-set/apply', $('hset-apply')));
+  // A10: the server asks first (its confirmation), then a unit installs them; no restart
+  $('hset-debian-install')?.addEventListener('click', () =>
+    send('/api/system/host-set/debian', $('hset-debian-install'))
+  );
   return st;
 }

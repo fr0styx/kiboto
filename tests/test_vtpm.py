@@ -12,6 +12,7 @@ class FakeProc:
         self._sock = sock_path
         self.returncode = exit_code
         self.killed = False
+        self.pid = 4242
 
     def poll(self):
         if self._sock:

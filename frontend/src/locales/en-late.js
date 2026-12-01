@@ -272,6 +272,8 @@ export default {
   "confirm.storage_snapshot_restore.title": "Roll back",
   "confirm.system_apply_restore.msg": "Restart Kiboto now and apply the settings backup that is waiting? It replaces people, passwords, two-step sign-in, shares and cloud keys with the ones in it. What was changed since the backup was made is lost. Everyone signs in again.",
   "confirm.system_apply_restore.title": "Restart and apply",
+  "confirm.system_debian_updates.msg": "Install Debian's waiting updates on {target}? A copy of the system is kept first, ZFS stays at its tested version, and Kiboto does not restart the machine.",
+  "confirm.system_debian_updates.title": "Install",
   "confirm.system_host_set.msg": "Bring the kernel, ZFS and Docker of {target} to the versions this Kiboto was tested with? Apps keep running; a new kernel takes effect at the next restart.",
   "confirm.system_host_set.title": "Install",
   "confirm.system_new_recovery_key.msg": "Make a new recovery key for {target}? The recovery key you wrote down before stops working.",

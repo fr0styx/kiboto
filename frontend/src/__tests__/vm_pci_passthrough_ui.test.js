@@ -109,6 +109,48 @@ describe('PCI / GPU passthrough card', () => {
     expect(modal.querySelector('#vm-edit-pci-list .vm-pci-note.warn').textContent).toContain('/dev/vfio');
   });
 
+  it('on Kiboto OS lets a device on its own driver be chosen: it goes to the machine at start (A6)', async () => {
+    const groups = {
+      iommu_enabled: true,
+      vfio_available: true,
+      binds_at_start: true,
+      groups: [
+        {
+          group_id: 2,
+          devices: [
+            {
+              slot: '0000:00:02.0',
+              class_code: '030000',
+              name: 'iGPU',
+              driver: 'i915',
+              vfio_ready: false,
+              binds_at_start: true,
+            },
+          ],
+        },
+        {
+          group_id: 3,
+          devices: [
+            {
+              slot: '0000:00:17.0',
+              class_code: '010601',
+              name: 'SATA',
+              driver: 'ahci',
+              vfio_ready: false,
+              binds_at_start: false,
+            },
+          ],
+        },
+      ],
+    };
+    const modal = await openEdit(baseVm({ pci_passthrough: [{ slot: '00:17.0', name: 'x' }] }), groups);
+    const igpu = /** @type {HTMLInputElement} */ (modal.querySelector('.vm-pci-check[data-slot="00:02.0"]'));
+    expect(igpu.disabled).toBe(false);
+    expect(igpu.closest('label').textContent).toContain('goes to the machine when it starts');
+    const sata = modal.querySelector('.vm-pci-check[data-slot="00:17.0"]');
+    expect(sata.closest('label').textContent).toContain('bind to vfio-pci first');
+  });
+
   it('is hidden for a machine with no device, and shown for one that has a device (VMs decision 7)', async () => {
     let modal = await openEdit(baseVm());
     expect(/** @type {HTMLElement} */ (modal.querySelector('.vm-pci-card')).hidden).toBe(true);

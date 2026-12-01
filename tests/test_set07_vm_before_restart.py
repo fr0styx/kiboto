@@ -112,4 +112,9 @@ def test_the_power_and_update_routes_ask_the_machines_first(monkeypatch):
     monkeypatch.setattr(vm_qemu, "shut_down_all", lambda **kw: seen.append(kw))
     system_api.machines_first()
     system_api.machines_first(False)
-    assert seen == [{"come_back": True}, {"come_back": False}]
+    system_api.machines_first(True, True)
+    assert seen == [
+        {"come_back": True, "keep_own_units": False},
+        {"come_back": False, "keep_own_units": False},
+        {"come_back": True, "keep_own_units": True},
+    ]

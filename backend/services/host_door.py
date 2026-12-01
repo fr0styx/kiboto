@@ -887,6 +887,27 @@ def _boot_cancel_once() -> dict[str, Any]:
     return boot_environments.cancel_once(data_dir=DATA_DIR)
 
 
+def _debian_updates() -> bool:
+    """Debian's point releases, on a click (A10): a unit of its own installs them."""
+    from backend.services import debian_updates
+
+    return debian_updates._start_here()
+
+
+def _vm_run_unit(vm_id: str, argv: list[Any], tpm: bool) -> int:
+    from backend.services import vm_store, vm_unit
+
+    log = vm_store.vm_file(vm_id, "swtpm.log" if tpm else "qemu.log")
+    return vm_unit.start_here(vm_id, [str(a) for a in argv], log, tpm=bool(tpm))
+
+
+def _vm_grant_devices(usb: list[Any], pci: list[Any]) -> dict[str, list[str]]:
+    """A machine's USB and PCI devices for Kiboto's user, before it starts (A6)."""
+    from backend.services import vm_passthrough
+
+    return vm_passthrough.grant_here([str(u) for u in usb], [str(p) for p in pci])
+
+
 OPERATIONS: dict[str, Operation] = {
     "door.ping": Operation(lambda: "pong", {}),
     "door.version": Operation(lambda: LOADED, {}),
@@ -1145,12 +1166,16 @@ OPERATIONS: dict[str, Operation] = {
     "usb.eject": Operation(_usb("eject"), {"path": TEXT}, max_len=4096),
     "vm.tap": Operation(_vm_tap, {"name": TEXT, "bridge": TEXT}, max_len=32),
     "vm.tap_remove": Operation(_vm_tap_remove, {"name": TEXT}, max_len=32),
+    # A15: a machine (or its vTPM) in a unit of its own, as Kiboto's user; the log path is the door's
+    "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON}, max_len=64),
+    "vm.grant_devices": Operation(_vm_grant_devices, {"usb": LIST, "pci": LIST}, max_len=64),
     "firstrun.notice": Operation(_firstrun("notice"), {}),
     "firstrun.clear": Operation(_firstrun("clear"), {}),
     "console.refresh": Operation(_console_refresh, {}),
     "packages.check": Operation(_packages("check"), {}),
     "packages.host_set": Operation(_packages("host_set"), {}),
     "packages.security": Operation(_packages("security"), {}),
+    "packages.debian_updates": Operation(_debian_updates, {}),
     "disks.smartctl": Operation(_smartctl, {"args": LIST, "limit": (int, float)}, max_len=64),
     "smart.self_test": Operation(_self_test, {"dev_name": TEXT, "action": TEXT}, max_len=32),
     "drives.sleep_after": Operation(_sleep_after, {"minutes": NUMBER}),

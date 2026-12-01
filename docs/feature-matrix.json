@@ -322,7 +322,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Not in the smaller -core image."
+          "note": "Not in the smaller -core image. On Kiboto OS each machine runs as a service of its own, so a Kiboto update or restart leaves it running, and the USB and PCI devices chosen for it are handed over as it starts (never a hub, a bridge or the system disk's controller). Tried on a virtual machine; PCI devices not yet on real hardware."
         },
         {
           "id": "vm_live_snapshots",
@@ -405,7 +405,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. A switch on the Updates card turns this off, after a question. ZFS moves to the version a release was tested with (the kernel and Docker too while that switch is off)."
+          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. A switch on the Updates card turns this off, after a question. ZFS moves to the version a release was tested with (the kernel and Docker too while that switch is off). Debian's point releases (fixes that are not security fixes) are counted on the Updates card and installed on a click, with a copy of the system kept first."
         },
         {
           "id": "network",

@@ -19,6 +19,7 @@ import threading
 import time
 import urllib.request
 import uuid
+from collections.abc import Callable
 from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
@@ -30,7 +31,7 @@ from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
 from backend.fsutil import atomic_write_json, read_json, resolve_within
 from backend.ignored_errors import ignored
-from backend.services import pool_places, vm_guest, vm_host, vm_store
+from backend.services import pool_places, vm_guest, vm_host, vm_passthrough, vm_store, vm_unit
 from backend.services.vm_engine import QmpEngine
 from backend.settings import test_mode
 from backend.state import Z_STATE, add_event, event_text
@@ -84,6 +85,11 @@ def _is_qemu_process_alive(vm_id: str) -> bool:
         if pid:
             if _pid_is_machine(pid, vm_id):
                 return True
+            if entry.get("unit") and not entry.get("ended"):
+                # its watcher has not written down how it ended yet (A15): not stopped until then
+                gone = entry.setdefault("gone_at", time.monotonic())
+                if time.monotonic() - gone < UNIT_END_WAIT:
+                    return True
             vm_store._RUNNING_QEMU_PROCS.pop(vm_id, None)
             return False
 
@@ -193,18 +199,118 @@ def _drain_stderr(proc: subprocess.Popen, log_path: str, err_log_path: str, vm_i
                 lf.write(text)
                 lf.flush()
         proc.wait()
-        _door_tap_gone(vm_id)
-        rc = proc.returncode
-        if rc is not None:
-            vm_store._LAST_EXIT_CODES[vm_id] = rc
-        if rc not in (0, None, -signal.SIGTERM, -signal.SIGKILL):
-            err_msg = f"QEMU process exited abnormally with return code {rc}."
-            logger.warning(f"[VM-{vm_id}] {err_msg}")
-            with open(err_log_path, "w", encoding="utf-8") as ef:
-                ef.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {err_msg}\n")
-            vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
+        _after_end(vm_id, proc.returncode, err_log_path)
     except Exception:
         ignored("backend.api.vms._drain_stderr")
+
+
+def _after_end(vm_id: str, rc: int | None, err_log_path: str) -> None:
+    """What follows a machine's process ending, a child here or in its own unit (A15)."""
+    _door_tap_gone(vm_id)
+    if rc is not None:
+        vm_store._LAST_EXIT_CODES[vm_id] = rc
+    if rc not in (0, None, -signal.SIGTERM, -signal.SIGKILL):
+        err_msg = f"QEMU process exited abnormally with return code {rc}."
+        logger.warning(f"[VM-{vm_id}] {err_msg}")
+        with open(err_log_path, "w", encoding="utf-8") as ef:
+            ef.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {err_msg}\n")
+        vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
+
+
+def _unit_ended(vm_id: str, pid: int, rc: int | None, err_log_path: str) -> None:
+    """A machine in its own unit ended (A15). When it has been started again meanwhile, that new run
+    is left alone (its network stays); otherwise as for a child, and the end is written down before
+    the machine counts as stopped, so a crash is still told."""
+    entry = vm_store._RUNNING_QEMU_PROCS.get(vm_id)
+    if entry and entry.get("pid") and int(entry["pid"]) != int(pid):
+        return
+    _after_end(vm_id, rc, err_log_path)
+    if entry:
+        entry["ended"] = True
+
+
+UNIT_END_WAIT = 10.0  # how long a unit's machine counts as running after its process went, for the watcher
+
+
+def _spawn(vm_id: str, cmd: list[str], tpm: bool = False) -> tuple[subprocess.Popen | None, int]:
+    """(process, pid): a child of this process, or on Kiboto OS the machine's own unit (A15), which
+    Kiboto's restarts and updates leave running."""
+    if vm_unit.in_units():
+        return None, vm_unit.launch(vm_id, cmd, tpm=tpm)
+    proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL if tpm else subprocess.PIPE)
+    return proc, proc.pid
+
+
+def _ended_early(proc: subprocess.Popen | None, pid: int) -> bool:
+    if proc is not None:
+        return proc.poll() is not None
+    return not pid or not os.path.exists(f"/proc/{pid}")
+
+
+def _log_since(path: str, offset: int) -> str:
+    try:
+        with open(path, "rb") as f:
+            f.seek(offset)
+            return f.read(4000).decode("utf-8", errors="replace").strip()
+    except OSError:
+        return ""
+
+
+def in_own_unit(pid: int) -> bool:
+    """The machine runs in its own unit (A15), so Kiboto stopping leaves it running."""
+    try:
+        with open(f"/proc/{pid}/cgroup", encoding="utf-8") as f:
+            return "/kiboto-vm-" in f.read()
+    except OSError:
+        return False
+
+
+def _pid_file(vm_id: str) -> int:
+    """The machine's process from qemu.pid: before adopt_running has run (Kiboto stopping again
+    within seconds of its start), or when adopting failed."""
+    try:
+        with open(vm_store.vm_file(vm_id, "qemu.pid"), encoding="utf-8") as f:
+            pid = int(f.read().strip())
+    except (OSError, ValueError):
+        return 0
+    return pid if _pid_is_machine(pid, vm_id) else 0
+
+
+def adopt_running() -> list[str]:
+    """At Kiboto's start: machines still running in their own units since before (A15) are watched
+    again: their end, their monitor, their console port."""
+    adopted = []
+    vms = _load_vms()
+    for vm in vms:
+        vm_id = vm.get("id")
+        if not vm_id or vm_id in vm_store._RUNNING_QEMU_PROCS:
+            continue
+        try:
+            with open(vm_store.vm_file(vm_id, "qemu.pid"), encoding="utf-8") as f:
+                pid = int(f.read().strip())
+        except (OSError, ValueError):
+            continue
+        if not (_pid_is_machine(pid, vm_id) and in_own_unit(pid)):
+            continue
+        vm_store._RUNNING_QEMU_PROCS[vm_id] = {
+            "proc": None,
+            "pid": pid,
+            "unit": True,
+            "vnc_port": vm.get("vnc_port"),
+            "started_at": time.time(),
+        }
+        err_log = vm_store.vm_file(vm_id, "qemu_last_error.log")
+        vm_unit.watch(
+            vm_id,
+            pid,
+            vm_store.vm_file(vm_id, "qemu.log"),
+            lambda rc, v=vm_id, p=pid, e=err_log: _unit_ended(v, p, rc, e),
+        )
+        _QMP_ENGINE.watch(vm_id)
+        adopted.append(vm_id)
+    if adopted:
+        logger.info("[VMs] still running in their own units: %s", ", ".join(adopted))
+    return adopted
 
 
 def ended_unasked(vm: dict[str, Any], rc: int | None, asked: bool) -> bool:
@@ -413,22 +519,23 @@ def _prepare_vtpm(vm_id: str, vm_dir: str, wait_secs: float = 3.0) -> list[str]:
         "--terminate",
     ]
     try:
-        proc = subprocess.Popen(swtpm_cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        proc, tpm_pid = _spawn(vm_id, swtpm_cmd, tpm=True)  # its own unit too on Kiboto OS (A15)
     except Exception as ex:
         logger.warning("[VM-%s] Failed to spawn swtpm daemon: %s", vm_id, ex)
         return []
 
     deadline = time.monotonic() + wait_secs
     while not os.path.exists(tpm_sock):
-        if proc.poll() is not None:
-            logger.warning("[VM-%s] swtpm exited early (code %s); booting without vTPM.", vm_id, proc.returncode)
+        if _ended_early(proc, tpm_pid):
+            logger.warning("[VM-%s] swtpm exited early; booting without vTPM.", vm_id)
             return []
         if time.monotonic() >= deadline:
             logger.warning("[VM-%s] swtpm socket did not appear within %.0fs; booting without vTPM.", vm_id, wait_secs)
-            try:
-                proc.kill()
-            except Exception:
-                ignored("backend.api.vms._prepare_vtpm")
+            with contextlib.suppress(OSError):
+                if proc is not None:
+                    proc.kill()
+                elif tpm_pid:
+                    os.kill(tpm_pid, signal.SIGKILL)
             return []
         time.sleep(0.05)
 
@@ -624,6 +731,13 @@ def _build_qemu_cmd(
     c.extend(["-vnc", f"127.0.0.1:{vnc_display}", "-display", "none"])
     c.extend(["-chardev", f"socket,id=serial0,path={sock_path},server=on,wait=off", "-serial", "chardev:serial0"])
     c.extend(["-chardev", f"socket,id=qmp0,path={qmp_path},server=on,wait=off", "-mon", "chardev=qmp0,mode=control"])
+    if vm_unit.in_units():
+        # a second monitor for the unit's stop command (A15): QEMU takes one client per monitor,
+        # and Kiboto's own watcher holds the first, so the power button at shutdown never got through
+        stop_path = vm_unit.stop_socket(vm_id)
+        c.extend(
+            ["-chardev", f"socket,id=qmp1,path={stop_path},server=on,wait=off", "-mon", "chardev=qmp1,mode=control"]
+        )
     c.extend(
         [
             "-chardev",
@@ -698,6 +812,35 @@ def _prepare_qemu_primary_disk(
     return disk_path, None
 
 
+def _spawn_with_fallback(
+    vm_id: str, name: str, cmd: list[str], slirp_cmd: Callable[[], list[str]] | None, log_path: str
+) -> tuple[Any, int, str | None]:
+    """Starts the machine; with a bridge that fails, once more on the private network. (process,
+    pid, None) when it runs, else why it did not (its own error output)."""
+
+    def why(proc: Any, since: int) -> str:
+        if proc is not None:
+            _, err = proc.communicate()
+            return err.decode("utf-8", errors="replace").strip() if err else "process exited immediately"
+        return _log_since(log_path, since) or "process exited immediately"
+
+    since = os.path.getsize(log_path) if os.path.exists(log_path) else 0
+    proc, pid = _spawn(vm_id, cmd)
+    time.sleep(0.4)
+    if not _ended_early(proc, pid):
+        return proc, pid, None
+    err_msg = why(proc, since)
+    if slirp_cmd is not None:
+        logger.warning("Bridge network failed for VM '%s'. Retrying with user-mode SLIRP: %s", name, err_msg)
+        since = os.path.getsize(log_path) if os.path.exists(log_path) else 0
+        proc, pid = _spawn(vm_id, slirp_cmd())
+        time.sleep(0.4)
+        if not _ended_early(proc, pid):
+            return proc, pid, None
+        err_msg = why(proc, since) or err_msg
+    return proc, pid, err_msg
+
+
 def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
     vm_id = target_vm["id"]
     if _is_qemu_process_alive(vm_id):
@@ -721,6 +864,12 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
             f.write("99999")
         return True, None
 
+    if vm_unit.in_units():
+        # QEMU runs as Kiboto's user there: the root service hands it the chosen devices (A6)
+        try:
+            vm_passthrough.grant(target_vm)
+        except (ValueError, OSError, RuntimeError) as e:
+            return _record_qemu_start_error(vm_id, target_vm, err_log_path, str(e))
     pci_problem = vm_host._pci_passthrough_problem(target_vm)
     if pci_problem:
         logger.error("[VM-%s] %s", vm_id, pci_problem)
@@ -794,45 +943,39 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
     # a new run: how a run before it ended, or a stop asked of it, says nothing of this one
     vm_store._LAST_EXIT_CODES.pop(vm_id, None)
     vm_store._STOP_ASKED.discard(vm_id)
+
     try:
-        proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        time.sleep(0.4)
-        if proc.poll() is not None:
-            _, err = proc.communicate()
-            err_msg = err.decode("utf-8", errors="replace").strip() if err else "process exited immediately"
-
-            # Fallback to SLIRP if bridge failed
-            if use_bridge:
-                logger.warning(
-                    "Bridge network failed for VM '%s'. Retrying with user-mode SLIRP: %s", target_vm["name"], err_msg
-                )
-                cmd = _build_cmd(force_slirp=True)
-                proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-                time.sleep(0.4)
-                if proc.poll() is not None:
-                    _, err2 = proc.communicate()
-                    err_msg = err2.decode("utf-8", errors="replace").strip() if err2 else err_msg
-
-            if proc.poll() is not None:
-                return _record_qemu_start_error(vm_id, target_vm, err_log_path, err_msg, prefix="QEMU start failure:\n")
+        proc, pid, err_msg = _spawn_with_fallback(
+            vm_id,
+            str(target_vm["name"]),
+            cmd,
+            (lambda: _build_cmd(force_slirp=True)) if use_bridge else None,
+            full_log_path,
+        )
+        if err_msg is not None:
+            return _record_qemu_start_error(vm_id, target_vm, err_log_path, err_msg, prefix="QEMU start failure:\n")
 
         vm_store._RUNNING_QEMU_PROCS[vm_id] = {
             "proc": proc,
-            "pid": proc.pid,
+            "pid": pid,
+            "unit": proc is None,
             "vnc_port": vnc_port,
             "started_at": time.time(),
         }
         vm_store._LAST_QEMU_ERRORS.pop(vm_id, None)
         with open(os.path.join(vm_dir, "qemu.pid"), "w") as f:
-            f.write(str(proc.pid))
+            f.write(str(pid))
 
         if os.path.exists(err_log_path):
             with contextlib.suppress(OSError):
                 os.remove(err_log_path)
         target_vm["last_error"] = None
 
-        t = threading.Thread(target=_drain_stderr, args=(proc, full_log_path, err_log_path, vm_id), daemon=True)
-        t.start()
+        if proc is not None:
+            t = threading.Thread(target=_drain_stderr, args=(proc, full_log_path, err_log_path, vm_id), daemon=True)
+            t.start()
+        else:  # its own unit writes qemu.log itself; systemd says how it ended
+            vm_unit.watch(vm_id, pid, full_log_path, lambda rc: _unit_ended(vm_id, pid, rc, err_log_path))
         _QMP_ENGINE.watch(vm_id)
 
         return True, None
@@ -889,7 +1032,12 @@ def _forget_process(vm_id: str) -> None:
     """What a machine that is off leaves behind: the monitor connection and its sockets."""
     vm_guest._forget_vm_ip(vm_id)
     _QMP_ENGINE.close(vm_id)
-    for made in (f"/tmp/{vm_id}-serial.sock", f"/tmp/{vm_id}-qmp.sock", vm_guest._qga_socket_path(vm_id)):
+    for made in (
+        f"/tmp/{vm_id}-serial.sock",
+        f"/tmp/{vm_id}-qmp.sock",
+        vm_unit.stop_socket(vm_id),
+        vm_guest._qga_socket_path(vm_id),
+    ):
         s = os.path.normpath(made)
         if not s.startswith("/tmp/") or os.path.dirname(s) != "/tmp":
             continue  # an id is checked long before; a path that leaves /tmp is never a socket of ours
@@ -928,7 +1076,7 @@ async def async_stop_qemu(vm_id: str, force: bool = False):
 
 
 def shut_down_all(
-    wait_secs: float = SHUTDOWN_GRACE, come_back: bool = True, turn_off: bool = True
+    wait_secs: float = SHUTDOWN_GRACE, come_back: bool = True, turn_off: bool = True, keep_own_units: bool = False
 ) -> dict[str, list[str]]:
     """Asks every running machine to shut down and waits for them, before Kiboto restarts, updates
     or turns the NAS off. Nothing did: the machines were killed with Kiboto, and only those set to
@@ -941,6 +1089,14 @@ def shut_down_all(
     for vm in _load_vms():
         vm_id = vm.get("id")
         if not vm_id or vm.get("state") not in ALIVE_STATES or not _is_qemu_process_alive(vm_id):
+            continue
+        pid = (vm_store._RUNNING_QEMU_PROCS.get(vm_id) or {}).get("pid") or _pid_file(vm_id)
+        if keep_own_units and pid and in_own_unit(int(pid)):
+            # Kiboto stops for an update or a restart: a machine in its own unit runs on (A15). Marked
+            # to start again all the same: when the whole machine is shutting down, systemd stops the
+            # unit (cleanly), and the machine comes back after the restart as before
+            if come_back:
+                save_fields(vm_id, {"start_again": True})
             continue
         if vm.get("state") == "paused":
             _qmp_command(vm_id, "cont")  # a frozen machine hears nothing
@@ -982,11 +1138,12 @@ def shut_down_all(
     return done
 
 
-def machines_first(come_back: bool = True) -> None:
+def machines_first(come_back: bool = True, keep_own_units: bool = False) -> None:
     """shut_down_all() for the callers that go on whatever happens: an update, a restart, the
-    power buttons."""
+    power buttons. keep_own_units for Kiboto's own update on Kiboto OS: the machines in their own
+    units run on through it (A15)."""
     try:
-        shut_down_all(come_back=come_back)
+        shut_down_all(come_back=come_back, keep_own_units=keep_own_units)
     except (OSError, RuntimeError, ValueError) as e:
         logger.warning("[VMs] could not shut the virtual machines down first: %s", e)
 
