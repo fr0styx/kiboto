@@ -83,6 +83,7 @@ class ReplicationJob:
     last_success: float | None = None
     last_snapshot: str | None = None  # the snapshot both sides have: the next incremental base
     bytes_transferred: int = 0
+    copy_encryption: str | None = None  # "encrypted", "plain_of_encrypted" or "plain": the last copy (E2)
 
 
 def availability(adapter: Any = None) -> tuple[bool, str]:
@@ -131,9 +132,9 @@ def validate(job: dict[str, Any]) -> None:
         raise ValueError("The schedule is manual, hourly, daily or weekly.")
 
 
-def _run(cmd: list[str], timeout: int = 600) -> str:
+def _run(cmd: list[str], timeout: int = 600, feed: str | None = None) -> str:
     try:
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        res = subprocess.run(cmd, input=feed, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         raise ReplicationError(f"{cmd[0]} took too long") from None
     except OSError as err:
@@ -264,6 +265,9 @@ def _prune(names: list[str], keep: int, newest: str) -> list[str]:
 
 
 class _Zfs:
+    raw = False  # the last copy went raw: the replica keeps the source's encryption (E2)
+    source_encrypted = False
+
     def __init__(self, job: dict[str, Any], side: _Side):
         self.job, self.side = job, side
         self.src = "/".join(p for p in (job.get("source_pool"), job.get("source_dataset")) if p)
@@ -277,6 +281,14 @@ class _Zfs:
             return []
         tag = tag or _tag(self.job)
         return [n.split("@", 1)[1] for n in out.split() if "@" in n and n.split("@", 1)[1].startswith(tag)]
+
+    def _encrypted(self, dataset: str, remote: bool) -> bool:
+        argv = ["zfs", "get", "-H", "-o", "value", "encryption", "--", dataset]
+        try:
+            out = self.side.run(argv) if remote else _run(argv)
+        except ReplicationError:
+            return False
+        return out.strip() not in ("", "off", "-")
 
     def adopt_old_names(self) -> int:
         """This job's snapshots named before the rebrand take Kiboto's name: the target's first, so
@@ -309,8 +321,20 @@ class _Zfs:
                 f"{self.src} holds {len(kids)} dataset(s) of its own (shared or private folders), which a copy of it "
                 "would leave out: replicate each of them instead"
             )
+        # an encrypted pool is sent raw (zfs send -w): the replica stays encrypted, and bringing it
+        # back needs the pool's key (E2). A replica that was made plain before keeps going plain:
+        # a raw increment can't go onto it (a new target starts an encrypted one).
+        self.source_encrypted = self._encrypted(self.src, False)
+        self.raw = self.source_encrypted and (not has_base or self._encrypted(self.tgt, True))
         _run(["zfs", "snapshot", "--", f"{self.src}@{snap}"])
-        send = ["zfs", "send", *(["-i", f"@{base}"] if has_base else []), "--", f"{self.src}@{snap}"]
+        send = [
+            "zfs",
+            "send",
+            *(["-w"] if self.raw else []),
+            *(["-i", f"@{base}"] if has_base else []),
+            "--",
+            f"{self.src}@{snap}",
+        ]
         recv = ["zfs", "receive", "-u", *([] if exists else ["-o", "readonly=on"]), "--", self.tgt]
         return _pipe(send, self.side.cmd(recv), self.job.get("bandwidth_limit_kbps"))
 
@@ -325,10 +349,31 @@ class _Zfs:
         dest = f"{parent}/{name}"
         if _ok(["zfs", "list", "-H", "-o", "name", "--", dest]):
             raise ReplicationError(f"{dest} already exists, so it is not overwritten")
-        send = self.side.cmd(["zfs", "send", "--", f"{self.tgt}@{snap}"])
+        raw = self._encrypted(self.tgt, True)  # an encrypted replica comes back raw, still encrypted
+        send = self.side.cmd(["zfs", "send", *(["-w"] if raw else []), "--", f"{self.tgt}@{snap}"])
         _pipe(send, ["zfs", "receive", "-u", "--", dest], self.job.get("bandwidth_limit_kbps"))
+        if raw:
+            self._unlock(dest)
         _run(["zfs", "mount", "--", dest])
         return _run(["zfs", "get", "-H", "-o", "value", "mountpoint", "--", dest]).strip()
+
+    def _unlock(self, dest: str) -> None:
+        """A copy brought back raw keeps the key the pool had: opened with the pool's own key when
+        it unlocks by itself here; otherwise it stays locked, and the pool's recovery key opens it."""
+        from backend.hardware.pal import pool_encryption
+
+        pool = str(self.job.get("source_pool") or "")
+        if pool and pool_encryption.has_saved_key(pool):
+            try:
+                key = pool_encryption.unseal_key(pool)
+                _run(["zfs", "load-key", "-L", "prompt", "--", dest], feed=key + "\n")
+                return
+            except (ReplicationError, RuntimeError, ValueError, OSError) as e:
+                logger.warning("[Replication] the copy %s could not be opened with %s's key: %s", dest, pool, e)
+        raise ReplicationError(
+            f"The copy came back as {dest}, still encrypted: open it with {pool}'s recovery key "
+            f"(zfs load-key {dest}, then zfs mount {dest})"
+        )
 
     def prune(self, keep: int, newest: str) -> int:
         n = 0
@@ -349,6 +394,8 @@ def _within(path: str, root: str) -> None:
 
 
 class _Btrfs:
+    raw = False  # btrfs sends are never raw: a copy of a pool on LUKS lands unencrypted unless its target is
+
     def __init__(self, job: dict[str, Any], side: _Side, adapter: Any):
         self.job, self.side = job, side
         pool = adapter.get_pool_path(job["source_pool"])
@@ -518,7 +565,21 @@ def replicate(job: dict[str, Any], adapter: Any = None, key: str = "") -> dict[s
         pruned = 0 if frozen_on_disk() else engine.prune(int(job.get("retention_count") or 14), snap)
     except ReplicationError as err:  # the copy is made; old snapshots go next time
         logger.warning(f"[Replication] Pruning {job.get('name')} failed: {err}")
-    return {"snapshot": snap, "bytes": sent, "pruned": pruned, "fs": kind}
+    # whether the replica keeps the pool's encryption: raw ZFS sends do; btrfs (on LUKS or not) and a
+    # replica made plain before do not, and the job says so (E2)
+    from backend.hardware.pal import pool_registry
+
+    encrypted_source = bool(getattr(engine, "source_encrypted", False)) or pool_registry.on_luks(
+        str(job["source_pool"])
+    )
+    return {
+        "snapshot": snap,
+        "bytes": sent,
+        "pruned": pruned,
+        "fs": kind,
+        "encrypted_copy": bool(engine.raw),
+        "plain_copy_of_encrypted": encrypted_source and not engine.raw,
+    }
 
 
 def _engine(job: dict[str, Any], adapter: Any, key: str) -> Any:
@@ -557,6 +618,13 @@ def bring_back(job: dict[str, Any], snapshot: str, adapter: Any = None, key: str
         raise ValueError("That copy is not on the replica.")
     path = engine.bring_back(snapshot, restored_name(job))
     return {"snapshot": snapshot, "path": path}
+
+
+def copy_encryption(res: dict[str, Any]) -> str:
+    """What the job row says of a run's copy (E2); an older door's answer has neither key."""
+    if res.get("encrypted_copy"):
+        return "encrypted"
+    return "plain_of_encrypted" if res.get("plain_copy_of_encrypted") else "plain"
 
 
 def _door_checked(job: Any) -> tuple[Any, str]:
@@ -827,7 +895,12 @@ class ReplicationEngine:
             return
         job_manager.finish(run.id)
         self.update_job_status(
-            job_id, "success", bytes_transferred=res["bytes"], last_success=time.time(), last_snapshot=res["snapshot"]
+            job_id,
+            "success",
+            bytes_transferred=res["bytes"],
+            last_success=time.time(),
+            last_snapshot=res["snapshot"],
+            copy_encryption=copy_encryption(res),
         )
         logger.info("[Replication] %s: sent %s bytes as %s", name, res["bytes"], res["snapshot"])
         _finished("replication_ok", f"Replication finished: {name}", f"“{name}” was copied to the other server.", name)

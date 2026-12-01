@@ -6273,6 +6273,8 @@ export default {
   "net.repl_host_key_changed": "Kiboto ne reconnaît pas l’autre machine : son identité n’est pas celle que Kiboto avait retenue. Si cette machine a été réinstallée, oubliez son ancienne clé et relancez la copie. Sinon, quelqu’un s’est peut-être placé entre les deux.",
   "net.repl_forget_key": "Oublier son ancienne clé",
   "repl.back_btn": "Ramener…",
+  "repl.copy_encrypted": "La copie reste chiffrée avec la clé de ce pool",
+  "repl.copy_plain": "Ce pool est chiffré, mais pas sa copie",
   "repl.back_title": "Ramener une copie de {name}",
   "repl.back_why": "La copie revient dans un nouveau dossier à côté de l'original. L'original et les copies de la réplique ne changent pas.",
   "repl.back_pick": "Copie à ramener",

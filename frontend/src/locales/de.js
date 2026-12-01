@@ -6273,6 +6273,8 @@ export default {
   "net.repl_host_key_changed": "Kiboto erkennt den anderen Rechner nicht: Seine Identität ist nicht die, die Kiboto gespeichert hat. Wenn der Rechner neu installiert wurde, vergessen Sie seinen alten Schlüssel und starten Sie die Kopie erneut. Wenn nicht, könnte sich jemand dazwischengeschaltet haben.",
   "net.repl_forget_key": "Alten Schlüssel vergessen",
   "repl.back_btn": "Zurückholen…",
+  "repl.copy_encrypted": "Die Kopie bleibt mit dem Schlüssel dieses Pools verschlüsselt",
+  "repl.copy_plain": "Dieser Pool ist verschlüsselt, seine Kopie aber nicht",
   "repl.back_title": "Eine Kopie von {name} zurückholen",
   "repl.back_why": "Die Kopie kommt als neuer Ordner neben das Original zurück. Das Original und die Kopien auf dem Replikat bleiben unverändert.",
   "repl.back_pick": "Zurückzuholende Kopie",

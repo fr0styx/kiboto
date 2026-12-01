@@ -101,6 +101,17 @@ export function replError(j) {
   return `<div class="nw-xs text-muted">${escapeHtml(said)}</div>`;
 }
 
+/** Whether the last copy kept the pool's encryption (E2): an encrypted ZFS pool goes raw and its
+ * copy stays locked to the pool's key; a copy of a pool on LUKS (btrfs) lands unencrypted. */
+export function copyNote(j) {
+  if (j.last_status !== 'success') return '';
+  if (j.copy_encryption === 'encrypted')
+    return `<div class="nw-xs text-muted">${escapeHtml(t('repl.copy_encrypted', 'The copy stays encrypted with this pool’s key'))}</div>`;
+  if (j.copy_encryption === 'plain_of_encrypted')
+    return `<div class="nw-xs text-muted">${escapeHtml(t('repl.copy_plain', 'This pool is encrypted, but its copy is not'))}</div>`;
+  return '';
+}
+
 /**
  * The other machine of a copy was reinstalled: the key Kiboto remembered for it is forgotten (asked
  * first), and the next run trusts the one it shows then.
@@ -170,7 +181,7 @@ export async function fetchAndRenderReplication() {
             <td><span class="mgmt-app-pill nw-xs">${escapeHtml(j.schedule || 'manual')}</span></td>
             <td>${j.bandwidth_limit_kbps ? `${Math.round(j.bandwidth_limit_kbps / 1024)} MB/s` : 'Unlimited'}</td>
             <td>${j.retention_count || 14} snaps</td>
-            <td><span class="mgmt-app-pill ${j.last_status === 'error' ? 'text-crit' : j.last_status === 'success' ? 'text-emerald' : 'text-muted'}" title="${escapeHtml(j.last_error || '')}">${escapeHtml(j.last_status || 'idle')}</span>${replError(j)}</td>
+            <td><span class="mgmt-app-pill ${j.last_status === 'error' ? 'text-crit' : j.last_status === 'success' ? 'text-emerald' : 'text-muted'}" title="${escapeHtml(j.last_error || '')}">${escapeHtml(j.last_status || 'idle')}</span>${replError(j)}${copyNote(j)}</td>
             <td class="nw-x-2">
               <button class="btn-pill-toggle btn-run-repl is-small nw-x-3" data-id="${escapeHtml(j.id)}" title="${t('ui.execute_replication_now', 'Execute replication now')}" data-i18n-title="ui.execute_replication_now">${ico('▶')} ${t('ci.run', 'Run')}</button>
               ${CHANGED_HOST === j.last_error_key ? `<button class="btn-pill-toggle btn-forget-host is-small nw-x-3" data-id="${escapeHtml(j.id)}">${t('net.repl_forget_key', 'Forget its old key')}</button>` : ''}

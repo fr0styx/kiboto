@@ -6273,6 +6273,8 @@ export default {
   "net.repl_host_key_changed": "Kiboto does not recognise the other machine: its identity is not the one Kiboto remembered. If that machine was reinstalled, forget its old key and run the copy again. If not, someone may be in between.",
   "net.repl_forget_key": "Forget its old key",
   "repl.back_btn": "Bring back…",
+  "repl.copy_encrypted": "The copy stays encrypted with this pool’s key",
+  "repl.copy_plain": "This pool is encrypted, but its copy is not",
   "repl.back_title": "Bring back a copy of {name}",
   "repl.back_why": "The copy comes back as a new folder beside the original. The original and the copies on the replica are not changed.",
   "repl.back_pick": "Copy to bring back",

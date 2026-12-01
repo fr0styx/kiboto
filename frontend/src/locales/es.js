@@ -6273,6 +6273,8 @@ export default {
   "net.repl_host_key_changed": "Kiboto no reconoce el otro equipo: su identidad no es la que Kiboto recordaba. Si ese equipo se reinstaló, olvida su clave antigua y vuelve a ejecutar la copia. Si no, puede que alguien esté en medio.",
   "net.repl_forget_key": "Olvidar su clave antigua",
   "repl.back_btn": "Recuperar…",
+  "repl.copy_encrypted": "La copia sigue cifrada con la clave de este pool",
+  "repl.copy_plain": "Este pool está cifrado, pero su copia no",
   "repl.back_title": "Recuperar una copia de {name}",
   "repl.back_why": "La copia vuelve como una carpeta nueva junto al original. El original y las copias de la réplica no cambian.",
   "repl.back_pick": "Copia que recuperar",

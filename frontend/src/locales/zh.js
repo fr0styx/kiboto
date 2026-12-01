@@ -6273,6 +6273,8 @@ export default {
   "net.repl_host_key_changed": "Kiboto 认不出另一台机器：它的身份与 Kiboto 记住的不一致。如果那台机器重新安装过，请忘记它的旧密钥并重新运行复制；如果没有，可能有人在中间拦截。",
   "net.repl_forget_key": "忘记它的旧密钥",
   "repl.back_btn": "取回…",
+  "repl.copy_encrypted": "副本仍用此存储池的密钥加密",
+  "repl.copy_plain": "此存储池已加密，但其副本未加密",
   "repl.back_title": "取回 {name} 的副本",
   "repl.back_why": "副本会作为原文件夹旁边的新文件夹取回。原文件夹和副本机上的副本都不会改变。",
   "repl.back_pick": "要取回的副本",

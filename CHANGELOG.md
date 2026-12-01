@@ -158,6 +158,8 @@ Replication copies a plain folder at a pool's top again; `kiboto revert` never g
 
 Going back to an earlier version can be asked anyway while work runs, and is refused while running from a boot copy.
 
+Replication: Bring back opens an encrypted copy with the pool's own key when the pool unlocks by itself, or says how to open it with the recovery key.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
@@ -173,6 +175,8 @@ Erasing an encrypted pool confirms each drive against the pool's open containers
 Setting the SSH admin keys asks a passkey account for an authenticator code, and every try goes to the security log.
 
 Kiboto OS: an update unpacks exactly the image whose signature was checked.
+
+Replication: an encrypted ZFS pool is copied still encrypted, and a job says when its copy is not (a copy started plain, or a btrfs pool on encrypted drives).
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people

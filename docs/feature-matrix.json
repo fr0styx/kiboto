@@ -268,7 +268,7 @@
           "beside": "host",
           "linux": "yes",
           "os": "yes",
-          "note": "On Kiboto OS a copy to another machine signs in with a key of its own, shown when you make the job. When that machine is reinstalled, the job offers to forget its old identity. Bring back… returns one of the replica's copies as a new folder beside the original."
+          "note": "On Kiboto OS a copy to another machine signs in with a key of its own, shown when you make the job. When that machine is reinstalled, the job offers to forget its old identity. Bring back… returns one of the replica's copies as a new folder beside the original. An encrypted ZFS pool is copied still encrypted, and the job says when a copy is not."
         }
       ]
     },
