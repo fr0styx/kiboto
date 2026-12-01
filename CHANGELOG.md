@@ -2,145 +2,166 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
-## Unreleased
+## v2.1.1 (2026-12-01)
+### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 
-#### Fixes
+On Kiboto OS, settings in Kiboto's own data folder can no longer act with root's rights through
+the file server, NFS, cloud drives, off-site backups or replication, and the remote access guide
+puts only the family portal and share links on the internet. Rolling a share back to a snapshot,
+compression, ZFS history, memory cards and a removed person's folder work there again. The
+install image and the machine's start-up wear Kiboto's look, and new installs keep a copy of the
+system before each update to start from if one goes wrong. Replace a drive now shows each drive's
+model and serial, can erase a used drive first and repairs mdadm arrays too. Alerts tell you when
+an app crashes or keeps restarting, when Docker stops answering and when the data disk is nearly
+full. Apps can tell you about new versions, update by themselves or be left alone, and an
+update keeps a copy of the app's folders and the version before for 7 days. People can be put in
+groups that get a level on a shared folder at once. A locked-out administrator gets back in from
+the console, backup runs, SFTP settings and the devices that get notifications are shown, and you
+can add an app from a link. Activity, Power and every Settings page are easier to read, and the
+hardware history loads again after a restart.
 
-Firewall: apps in containers reach Kiboto again where the firewall is on (AI for apps, a tunnel app); other services of the machine stay closed to them.
+#### Before you upgrade
 
-VM snapshot schedules keep only as many automatic snapshots as set; older ones were never removed.
-
-Encrypted pools: a new recovery key or a renamed pool stays locked to Secure Boot (PCR 7) when that lock was on.
-
-Install image: the second menu entry is named for what it does (an encrypted system disk; it builds no mirror), and an image with an offline folder waits for the network as the install still needs it.
-
-Remote access guide: uses this Kiboto's own port.
-
-Ransomware guard: on a new install its guard files are really placed, in every share on a drive that is awake, and shares made later get one too; an install that was already in use keeps them off until turned on. Before, the guard showed them on while no share had one.
-
-The Hardware button in the top bar shows again with Advanced off.
-
-Install image: on UEFI machines without boot entries or with read-only firmware variables, the installer no longer stops to ask where to put GRUB.
-
-Kiboto OS: settings in Kiboto's own data folder can no longer act with root's rights through the file server, NFS, cloud drives, off-site backups or replication; the remote access guide puts only the family portal and share links on the internet, never Kiboto's own page.
-
-AI Chips shows the GPU's clock and load on newer Intel graphics (xe driver), and Kib names the device its model really runs on.
-
-Overview: the status heading opens the list of things to look at; no marks and no repeated words in each line.
-
-Turning off UPS notifications also silences "UPS on battery" and "critical battery".
-
-Kiboto OS: Docker gets Debian's security fixes like the rest of the system, and the machine keeps its address when the install moves the network to systemd-networkd.
-
-Power: the live picture of mains, UPS battery and this NAS comes first, with your UPS beside what happens in a power cut; changing the connection is one click away, and restart and shut down come last.
-
-Hardware history and drive test results load again after a restart: the start-up database check no longer removes the history database's working files while it is in use.
-
-Activity → History shows its entries as soon as it opens, and the list fills the window's height instead of stopping at five entries.
-
-Kiboto OS: rolling a share back to a snapshot, making a share snapshot-ready, changing a share's compression, reading a ZFS pool's history, ejecting and rescanning memory cards, and handling a removed person's folder work again, now done by the system helper.
-
-Network: the port list's column for TCP or UDP is called Type in English.
-
-Hardware: a section opened straight from a link stays open on a machine without that hardware; only its tab is left out.
-
-Cloud drives take only the kinds Kiboto offers, without settings that run programs; notification tests check their addresses and follow no redirect; unpacking a zip file never writes outside the folder it unpacks into.
-
-Recycle Bins that only Windows or a Mac fill over the network now empty too: once a day, on awake disks only, as when a bin is opened.
-
-Sign-in accounts, icon buttons and wallpaper actions work with the keyboard and screen readers; the signed-in devices list no longer shows a made-up address; German says Sie throughout.
-
-A restored file or folder that was root's takes the owner of the folder it is restored into, and no restored file keeps a set-user-id or set-group-id bit, however deep it is.
-
-Kib: with Web on, a general question is answered from the web first, not from a film's subtitles or other files that happen to mention it; your files are still searched first when the question is about them, and when the web finds nothing.
-
-Appearance: Glass and Soft windows are see-through again (the panels inside them were solid), Solid is fully opaque, the background blur no longer applies twice and its slider is finer at the low end, and Fine-tune sits inside the Windows card.
-
-Front screen: the Kiboto logo animation was a still picture; the bar now fills, the eyes blink and the dot hops.
-
-Window glass: the tab strip at the top of settings pages, "Show advanced tools" and the Hardware panel follow the transparency chosen in Appearance; the tab strip runs from the sidebar to the window edge.
-
-Activity history on a phone reaches down to the bottom tabs instead of stopping halfway.
-
-SFTP: the password and key settings were saved but not followed; the dialog showed port 2222 whatever the port was.
-
-Dashboard: a drive's health is said in words on its tile (Likely to fail, Problem, Needs a look), not only shown by colour.
-
-Firewall card: a refused tick no longer stays ticked, and focus stays where it was after each change.
-
-Boot copies dialog: the "started from a copy" line is a notice, not an error; plain names and full sentences.
-
-VM snapshot schedule: if it can't be read, it says so instead of offering defaults that Save would write over it.
-
-UPS: after power came back before the NAS shut down, the PCs sharing the UPS were no longer told to shut down again.
-
-On phones, wide tables show that they scroll sideways.
+- Nothing to do. From this release on, Kiboto OS installs no version older than 2.1.1 as an update,
+  because it fixes the system helper; starting the copy kept from before an update still works.
 
 #### New
 
-Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
+- Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
 
-Kiboto OS install image and start-up in Kiboto's look: the USB stick's menu is Kiboto's (Debian's own entries under More options), Debian's installer shows Kiboto's banner and colours, the installed machine's start menu says Kiboto OS, a splash with Kib's face shows the first setup's steps, and the console shows Kiboto's mark with the address, pools, updates and SSH, and the first sign-in code while it waits.
+- Kiboto OS install image and start-up in Kiboto's look: the USB stick's menu is Kiboto's (Debian's own entries under More options), Debian's installer shows Kiboto's banner and colours, the installed machine's start menu says Kiboto OS, a splash with Kib's face shows the first setup's steps, and the console shows Kiboto's mark with the address, pools, updates and SSH, and the first sign-in code while it waits.
 
-Alerts when an app crashes, keeps restarting or fails its health check, and when Docker stops answering (Notifications: An app crashes, keeps restarting or Docker stops answering).
+- Alerts when an app crashes, keeps restarting or fails its health check, and when Docker stops answering (Notifications: An app crashes, keeps restarting or Docker stops answering).
 
-An alert when the disk with Kiboto's data (the system disk on Kiboto OS) is almost full, and when there is room again.
+- An alert when the disk with Kiboto's data (the system disk on Kiboto OS) is almost full, and when there is room again.
 
-Replace a drive: each drive shows its model and serial number, a used drive can be erased first (after its serial number is typed), mdadm arrays can be repaired too, and a notification says when the new drive is filled.
+- Replace a drive: each drive shows its model and serial number, a used drive can be erased first (after its serial number is typed), mdadm arrays can be repaired too, and a notification says when the new drive is filled.
 
-Front screen: a start-up and shutdown animation, off by default: Kiboto's logo or your own from a GIF or animated PNG, with a preview and a button to play it on the screen.
+- Front screen: a start-up and shutdown animation, off by default: Kiboto's logo or your own from a GIF or animated PNG, with a preview and a button to play it on the screen.
 
 #### Changes
 
-Activity → Right now: the processor, memory, drives and load as figures at the top, running jobs and the busiest apps side by side with bars, and the chart under Over time with plain names and sentence case.
+- Activity → Right now: the processor, memory, drives and load as figures at the top, running jobs and the busiest apps side by side with bars, and the chart under Over time with plain names and sentence case.
 
-Shared folders: everything under the folder cards looks like them, with the small cards side by side, the new encrypted folder form in the app's own fields and one line per folder for moving old files to the slower drives.
+- Shared folders: everything under the folder cards looks like them, with the small cards side by side, the new encrypted folder form in the app's own fields and one line per folder for moving old files to the slower drives.
 
-Backups & Recovery: the forms for a new copy and a two-way sync line their fields up in a panel, the settings file has two ordinary buttons instead of two bars across the page, and the table of what protects your data looks like the app backups table.
+- Backups & Recovery: the forms for a new copy and a two-way sync line their fields up in a panel, the settings file has two ordinary buttons instead of two bars across the page, and the table of what protects your data looks like the app backups table.
 
-Settings: fields, checkboxes, boxes and links that act as buttons look the same on every page; the invite and My alerts forms line up their fields; Security's checks read in plain words, the roles for two-step sign-in sit in columns and the first setup is an ordinary button.
+- Settings: fields, checkboxes, boxes and links that act as buttons look the same on every page; the invite and My alerts forms line up their fields; Security's checks read in plain words, the roles for two-step sign-in sit in columns and the first setup is an ordinary button.
 
-The Front panel switches (light and screen) are on top of the Hardware page instead of under About; About & Updates speaks plainly (Updates, Check now, Diagnostics for support) and no longer offers to "Revert to vedge"; Network puts the speed test first and the tools for a closer look in a row of their own, and its port list reads in plain words.
+- The Front panel switches (light and screen) are on top of the Hardware page instead of under About; About & Updates speaks plainly (Updates, Check now, Diagnostics for support) and no longer offers to "Revert to vedge"; Network puts the speed test first and the tools for a closer look in a row of their own, and its port list reads in plain words.
 
-Hardware opens on an Overview of this NAS (processor, memory, mainboard, graphics, AI chip, drives and the front panel switches), with tabs like Activity's for Fans, Front screen, LED bar and Copy button that show only when that hardware is found; the fan readings are small cards with plain names.
+- Hardware opens on an Overview of this NAS (processor, memory, mainboard, graphics, AI chip, drives and the front panel switches), with tabs like Activity's for Fans, Front screen, LED bar and Copy button that show only when that hardware is found; the fan readings are small cards with plain names.
 
-Connections: single sign-on, directory sign-in, SNMP and the token form lay their fields out in columns at a readable width, every card has the same title size, and the tokens card says in plain words what a token is for.
+- Connections: single sign-on, directory sign-in, SNMP and the token form lay their fields out in columns at a readable width, every card has the same title size, and the tokens card says in plain words what a token is for.
 
-Hardware -> Fans: the hardware helper is a card of its own at the end of the tab and says plainly what it does; fan stop while the drives sleep is named so, with left and right fans spinning or stopped.
+- Hardware -> Fans: the hardware helper is a card of its own at the end of the tab and says plainly what it does; fan stop while the drives sleep is named so, with left and right fans spinning or stopped.
 
-Settings: every page in the current design. Inline colours, glows, capitals and monospace are gone (Kib's Advanced section most of all), states are drawn by the stylesheet, labels are in plain words in five languages, the bay map is readable, and the LED tab never opens onto an empty page.
+- Settings: every page in the current design. Inline colours, glows, capitals and monospace are gone (Kib's Advanced section most of all), states are drawn by the stylesheet, labels are in plain words in five languages, the bay map is readable, and the LED tab never opens onto an empty page.
 
-Dialogs and hardware cards in the current design: the app install dialog, the virtual machine window and dialogs, the container and stack dialogs and the fan, light bar and screen cards draw their states from the stylesheet, and their badges say Ready, Done or Waiting for the drives instead of capitals.
+- Dialogs and hardware cards in the current design: the app install dialog, the virtual machine window and dialogs, the container and stack dialogs and the fan, light bar and screen cards draw their states from the stylesheet, and their badges say Ready, Done or Waiting for the drives instead of capitals.
 
-About & Updates: the Kiboto card comes first with its technical details open; the diagnostics file also holds the app's own health, the last update, settings without secrets, backup jobs, the security check and whether update and app servers answer, with a README; the anonymous weekly report can now be turned on (off by default) and goes to kiboto.net.
+- About & Updates: the Kiboto card comes first with its technical details open; the diagnostics file also holds the app's own health, the last update, settings without secrets, backup jobs, the security check and whether update and app servers answer, with a README; the anonymous weekly report can now be turned on (off by default) and goes to kiboto.net.
 
-Appearance -> Desktop: the dock, screen saver and widgets settings in plain words and one layout; each section heading has its room, and the screen saver's first row is laid out properly again.
+- Appearance -> Desktop: the dock, screen saver and widgets settings in plain words and one layout; each section heading has its room, and the screen saver's first row is laid out properly again.
 
-Front screen: Kib can play when Kiboto starts and stops; at start-up he waits until Kiboto is ready, then finishes.
+- Front screen: Kib can play when Kiboto starts and stops; at start-up he waits until Kiboto is ready, then finishes.
 
-Backups: "Recent runs" under the scheduled settings backups shows each run, its result with the reason, and how long it took.
+- Backups: "Recent runs" under the scheduled settings backups shows each run, its result with the reason, and how long it took.
 
-Notifications: see the devices that get your notifications and remove one, such as a lost phone.
+- Notifications: see the devices that get your notifications and remove one, such as a lost phone.
 
-SFTP: set the port and whether people sign in with a password, a key or both; with passwords off, only keys sign in.
+- SFTP: set the port and whether people sign in with a password, a key or both; with passwords off, only keys sign in.
 
-Storage limits: at 90% of a person's limit, the person and the administrators are told, at most once a day and never by waking a sleeping disk.
+- Storage limits: at 90% of a person's limit, the person and the administrators are told, at most once a day and never by waking a sleeping disk.
 
-Locked out of the administrator account? `sudo kiboto reset-admin` on Kiboto OS (or `docker exec -it kiboto python -m backend.reset_admin`) prints a one-time password; --clear-2fa also turns off two-factor sign-in.
+- Locked out of the administrator account? `sudo kiboto reset-admin` on Kiboto OS (or `docker exec -it kiboto python -m backend.reset_admin`) prints a one-time password; --clear-2fa also turns off two-factor sign-in.
 
-Kiboto OS: you are told when Debian's daily security fixes fail to install, and when a restart would finish them; Kiboto still never restarts by itself.
+- Kiboto OS: you are told when Debian's daily security fixes fail to install, and when a restart would finish them; Kiboto still never restarts by itself.
 
-Add your own app: paste a link to a Compose file, an Unraid template or a CasaOS or Umbrel app; it joins the catalog as not reviewed and can be removed again.
+- Add your own app: paste a link to a Compose file, an Unraid template or a CasaOS or Umbrel app; it joins the catalog as not reviewed and can be removed again.
 
-Apps: each app can tell you about new versions (the default), install them by itself, or not look; a daily check does what each app chose.
+- Apps: each app can tell you about new versions (the default), install them by itself, or not look; a daily check does what each app chose.
 
-App updates keep a copy of the app's folders first and keep the version before for 7 days: "Go back to the version before" in the app's menu.
+- App updates keep a copy of the app's folders first and keep the version before for 7 days: "Go back to the version before" in the app's menu.
 
-Kiboto OS: a switch on the Updates card turns Debian's own installs of security fixes on or off.
+- Kiboto OS: a switch on the Updates card turns Debian's own installs of security fixes on or off.
 
-Labels across the apps and windows are in sentence case.
+- Labels across the apps and windows are in sentence case.
 
-People: groups such as family or office, each given a level on a shared folder at once; a person's own level still wins, and network shares follow.
+- People: groups such as family or office, each given a level on a shared folder at once; a person's own level still wins, and network shares follow.
+
+#### Fixes
+
+- Firewall: apps in containers reach Kiboto again where the firewall is on (AI for apps, a tunnel app); other services of the machine stay closed to them.
+
+- VM snapshot schedules keep only as many automatic snapshots as set; older ones were never removed.
+
+- Encrypted pools: a new recovery key or a renamed pool stays locked to Secure Boot (PCR 7) when that lock was on.
+
+- Install image: the second menu entry is named for what it does (an encrypted system disk; it builds no mirror), and an image with an offline folder waits for the network as the install still needs it.
+
+- Remote access guide: uses this Kiboto's own port.
+
+- Ransomware guard: on a new install its guard files are really placed, in every share on a drive that is awake, and shares made later get one too; an install that was already in use keeps them off until turned on. Before, the guard showed them on while no share had one.
+
+- The Hardware button in the top bar shows again with Advanced off.
+
+- Install image: on UEFI machines without boot entries or with read-only firmware variables, the installer no longer stops to ask where to put GRUB.
+
+- Kiboto OS: settings in Kiboto's own data folder can no longer act with root's rights through the file server, NFS, cloud drives, off-site backups or replication; the remote access guide puts only the family portal and share links on the internet, never Kiboto's own page.
+
+- AI Chips shows the GPU's clock and load on newer Intel graphics (xe driver), and Kib names the device its model really runs on.
+
+- Overview: the status heading opens the list of things to look at; no marks and no repeated words in each line.
+
+- Turning off UPS notifications also silences "UPS on battery" and "critical battery".
+
+- Kiboto OS: Docker gets Debian's security fixes like the rest of the system, and the machine keeps its address when the install moves the network to systemd-networkd.
+
+- Power: the live picture of mains, UPS battery and this NAS comes first, with your UPS beside what happens in a power cut; changing the connection is one click away, and restart and shut down come last.
+
+- Hardware history and drive test results load again after a restart: the start-up database check no longer removes the history database's working files while it is in use.
+
+- Activity → History shows its entries as soon as it opens, and the list fills the window's height instead of stopping at five entries.
+
+- Kiboto OS: rolling a share back to a snapshot, making a share snapshot-ready, changing a share's compression, reading a ZFS pool's history, ejecting and rescanning memory cards, and handling a removed person's folder work again, now done by the system helper.
+
+- Network: the port list's column for TCP or UDP is called Type in English.
+
+- Hardware: a section opened straight from a link stays open on a machine without that hardware; only its tab is left out.
+
+- Cloud drives take only the kinds Kiboto offers, without settings that run programs; notification tests check their addresses and follow no redirect; unpacking a zip file never writes outside the folder it unpacks into.
+
+- Recycle Bins that only Windows or a Mac fill over the network now empty too: once a day, on awake disks only, as when a bin is opened.
+
+- Sign-in accounts, icon buttons and wallpaper actions work with the keyboard and screen readers; the signed-in devices list no longer shows a made-up address; German says Sie throughout.
+
+- A restored file or folder that was root's takes the owner of the folder it is restored into, and no restored file keeps a set-user-id or set-group-id bit, however deep it is.
+
+- Kib: with Web on, a general question is answered from the web first, not from a film's subtitles or other files that happen to mention it; your files are still searched first when the question is about them, and when the web finds nothing.
+
+- Appearance: Glass and Soft windows are see-through again (the panels inside them were solid), Solid is fully opaque, the background blur no longer applies twice and its slider is finer at the low end, and Fine-tune sits inside the Windows card.
+
+- Front screen: the Kiboto logo animation was a still picture; the bar now fills, the eyes blink and the dot hops.
+
+- Window glass: the tab strip at the top of settings pages, "Show advanced tools" and the Hardware panel follow the transparency chosen in Appearance; the tab strip runs from the sidebar to the window edge.
+
+- Activity history on a phone reaches down to the bottom tabs instead of stopping halfway.
+
+- SFTP: the password and key settings were saved but not followed; the dialog showed port 2222 whatever the port was.
+
+- Dashboard: a drive's health is said in words on its tile (Likely to fail, Problem, Needs a look), not only shown by colour.
+
+- Firewall card: a refused tick no longer stays ticked, and focus stays where it was after each change.
+
+- Boot copies dialog: the "started from a copy" line is a notice, not an error; plain names and full sentences.
+
+- VM snapshot schedule: if it can't be read, it says so instead of offering defaults that Save would write over it.
+
+- UPS: after power came back before the NAS shut down, the PCs sharing the UPS were no longer told to shut down again.
+
+- On phones, wide tables show that they scroll sideways.
 
 ## v2.1.0 (2026-11-29)
 
