@@ -6,6 +6,7 @@ import { api } from '../../api.js';
 import { formatDateTime } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { serverSaid } from '../../server-text.js';
 
 const DLG_ID = 'machine-boot-envs-dialog';
 
@@ -14,16 +15,23 @@ function when(seconds, fallback) {
   return n ? formatDateTime(new Date(n * 1000), undefined, fallback || '') : fallback || '';
 }
 
+/** A filesystem by the name people know it by (U14): "btrfs" read as a typo, "zfs" as a code. */
+export function fsName(fs) {
+  const names = { btrfs: 'Btrfs', zfs: 'ZFS', xfs: 'XFS', ext4: 'ext4', ext3: 'ext3' };
+  return names[String(fs).toLowerCase()] || String(fs);
+}
+
 function copyTitle(s) {
   if (s.kind === 'kiboto' && s.before) return t('hbe.copy_kiboto', 'Before Kiboto {version}', { version: s.before });
   if (s.kind === 'apt') return t('hbe.copy_apt', 'Before package updates');
-  return String(s.name || '');
+  return t('hbe.copy_other', 'A copy of the system'); // its snapshot path says nothing to a person
 }
 
 /** The dialog's body: the system disk, whether this start is from a copy, and the copies kept. */
 export function renderBootEnvironmentsBox(env) {
   if (!env || typeof env !== 'object' || !env.root_fs) return '';
-  const fs = String(env.root_fs);
+  const raw = String(env.root_fs).toLowerCase();
+  const fs = fsName(raw);
   const badges = [
     html`<span class="kb-bundle-pill">${t('hbe.root_fs', 'System disk: {fs}', { fs })}</span>`,
     env.mirrored ? html`<span class="kb-bundle-pill kb-bundle-pill--ok">${t('hbe.mirrored', 'Mirrored')}</span>` : null,
@@ -35,14 +43,14 @@ export function renderBootEnvironmentsBox(env) {
       : null,
   ];
   const from = env.started_from
-    ? html`<p class="fw-error" role="status" id="hbe-started-from">
+    ? html`<p class="hbe-notice" role="status" id="hbe-started-from">
         ${t('hbe.started_from', 'This start is from the copy made {when}. Restart to return to the current system.', {
           when: when(env.started_from.made_at, env.started_from.name),
         })}
       </p>`
     : '';
   let note = '';
-  if (env.supports_boot_envs && fs === 'zfs') {
+  if (env.supports_boot_envs && raw === 'zfs') {
     note = html`<p class="cpool-xs-bold-muted">
       ${t('hbe.no_menu_zfs', 'ZFS system disk: the copies are kept as snapshots; the start menu does not list them.')}
     </p>`;
@@ -128,8 +136,11 @@ export async function openBootEnvironmentsDialog() {
       const env = await api.get('/api/system/machine/boot-environments');
       body.innerHTML = renderBootEnvironmentsBox(env);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      body.innerHTML = html`<p class="fw-error" role="alert">${msg}</p>`;
+      // what went wrong, in the reader's language when the server said how; never a bare code
+      const why = serverSaid(err?.body, err instanceof Error ? err.message : String(err));
+      body.innerHTML = html`<p class="fw-error" role="alert">
+        ${t('hbe.read_failed', "Couldn't read the copies: {why}", { why })}
+      </p>`;
     }
   };
 

@@ -42,7 +42,7 @@ What the words mean:
 | Active SMB sessions, open files, and client disconnect<br><sub>Shows connected SMB clients, protocol & encryption status, open shares, and open file locks via smbstatus --json, with verified per-session disconnect through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | Partly | Yes |
 | NFS shares | Your NAS system does this | No | Yes |
 | Active NFS clients and applied kernel exports<br><sub>Shows active NFSv4/v3 clients (/proc/fs/nfsd/clients, rmtab) with open state counts alongside live kernel exports (exportfs -v) through the host door on Kiboto OS. Tried on a virtual machine, not yet on real hardware.</sub> | Your NAS system does this | No | Yes |
-| A private folder for each person<br><sub>On Kiboto OS each person's folder belongs to their own account: shut to everyone else, open to them in the page and over the network, and its storage limit holds over the network too (ZFS and btrfs).</sub> | Yes | Yes | Yes |
+| A private folder for each person<br><sub>On Kiboto OS each person's folder belongs to their own account: shut to everyone else, open to them in the page and over the network, and its storage limit holds over the network too (ZFS and btrfs). At 90% of the limit the person and the administrators are told, at most once a day and never by waking a sleeping disk.</sub> | Yes | Yes | Yes |
 | USB drives: open and eject | Your NAS system does this | No | Yes |
 | Drive sleep | Your NAS system does this | No | Yes |
 | Drive Health: checks, warnings, history | Yes | Yes | Yes |
@@ -71,6 +71,7 @@ What the words mean:
 | Kib: answers from your own files, on your own hardware | Yes | Yes | Yes |
 | Local AI Pack: Intel OpenVINO, NVIDIA CUDA, AMD ROCm & vision/OCR<br><sub>Auto-detects Intel, NVIDIA, and AMD GPUs for local chat, embeddings, and OpenAI/OVMS-compatible multimodal vision and PDF OCR, with CPU fallback.</sub> | Yes | Yes | Yes |
 | People, roles and sign-in with a second step | Yes | Yes | Yes |
+| A locked-out administrator gets back in from the console<br><sub>A one-time password from the machine itself, never from the network: `sudo kiboto reset-admin` on Kiboto OS, `docker exec -it kiboto python -m backend.reset_admin` beside a NAS system or on plain Linux. Two-factor sign-in can be turned off with it (a lost phone); the security log records each reset.</sub> | Yes | Yes | Yes |
 | Ransomware guard: default inotify canaries and automatic SMB freeze<br><sub>Enabled by default on new installs using zero-wake Linux inotify canary watches, freezing writable SMB shares automatically on tamper detection.</sub> | Yes | Yes | Yes |
 
 ## The machine
@@ -78,7 +79,7 @@ What the words mean:
 | | Companion, beside a NAS system | Companion, on plain Linux | Kiboto OS |
 | --- | --- | --- | --- |
 | Kiboto updates with a way back<br><sub>Kiboto OS follows the Stable and Beta channels; the container can also follow Edge.</sub> | Yes | Yes | Yes |
-| System updates: kernel, ZFS, Docker<br><sub>Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them. ZFS and Docker move to versions a release was tested with.</sub> | Your NAS system does this | Your NAS system does this | Yes |
+| System updates: kernel, ZFS, Docker<br><sub>Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. ZFS and Docker move to versions a release was tested with.</sub> | Your NAS system does this | Your NAS system does this | Yes |
 | Network settings<br><sub>Kiboto OS changes the address, IPv6, further routes, the DNS servers, VLANs, the packet size, a bond of ports and the bridge for virtual machines, each with a way back, and Wake-on-LAN.</sub> | View only | View only | Partly |
 | Network diagnostics: NIC error counters, ping, and DNS lookup<br><sub>Shows per-interface link speed, MTU, RX/TX traffic, and error/drop counters from sysfs, plus bounded ping and DNS latency checks from the NAS.</sub> | Yes | Yes | Yes |
 | Open listening TCP/UDP ports and process audit<br><sub>Lists open listening TCP and UDP ports with bind address, exposure scope (all interfaces vs. loopback), and owning process via ss (through the host door on Kiboto OS).</sub> | Yes | Yes | Yes |

@@ -170,7 +170,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "On Kiboto OS each person's folder belongs to their own account: shut to everyone else, open to them in the page and over the network, and its storage limit holds over the network too (ZFS and btrfs)."
+          "note": "On Kiboto OS each person's folder belongs to their own account: shut to everyone else, open to them in the page and over the network, and its storage limit holds over the network too (ZFS and btrfs). At 90% of the limit the person and the administrators are told, at most once a day and never by waking a sleeping disk."
         },
         {
           "id": "usb",
@@ -344,6 +344,13 @@
           "os": "yes"
         },
         {
+          "name": "A locked-out administrator gets back in from the console",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "A one-time password from the machine itself, never from the network: `sudo kiboto reset-admin` on Kiboto OS, `docker exec -it kiboto python -m backend.reset_admin` beside a NAS system or on plain Linux. Two-factor sign-in can be turned off with it (a lost phone); the security log records each reset."
+        },
+        {
           "id": "ransomware_canaries",
           "name": "Ransomware guard: default inotify canaries and automatic SMB freeze",
           "beside": "yes",
@@ -369,7 +376,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them. ZFS and Docker move to versions a release was tested with."
+          "note": "Kiboto OS installs Debian's security fixes by itself, the kernel included, and never restarts the machine for them: it tells when a restart would finish them, and when a day's install failed. ZFS and Docker move to versions a release was tested with."
         },
         {
           "id": "network",

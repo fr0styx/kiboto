@@ -119,6 +119,37 @@ describe('firewall card (audit A13)', () => {
     expect(err.textContent).toBe('Firewall');
   });
 
+  it('keeps focus on the control that was used, and a refused tick does not stay ticked (U10)', async () => {
+    document.body.innerHTML = '<section id="firewall-card" hidden></section>';
+    let st = { enabled: true, outside: { ...NONE }, possible: true, why_not: '', rules: '' };
+    vi.spyOn(api, 'get').mockImplementation(async () => st);
+    const put = vi.spyOn(api, 'put').mockImplementation(async (_u, body) => {
+      st = { ...st, ...body, outside: { ...st.outside, ...body.outside } };
+      return st;
+    });
+    await renderFirewallCard();
+    const box = /** @type {HTMLElement} */ (document.getElementById('firewall-card'));
+    const tick = (id) => /** @type {HTMLInputElement} */ (box.querySelector(`[data-fw-svc="${id}"]`));
+    tick('smb').focus();
+    tick('smb').checked = true;
+    tick('smb').dispatchEvent(new Event('change'));
+    await flush();
+    expect(tick('smb').checked).toBe(true);
+    expect(document.activeElement).toBe(tick('smb')); // the card was drawn again; focus stayed
+    put.mockRejectedValueOnce(new Error('SSH from outside needs a key'));
+    tick('ssh').focus();
+    tick('ssh').checked = true;
+    tick('ssh').dispatchEvent(new Event('change'));
+    await flush();
+    expect(tick('ssh').checked).toBe(false); // refused: shown as the server holds it
+    expect(box.querySelector('#fw-error')?.textContent).toBe('SSH from outside needs a key');
+    expect(document.activeElement).toBe(tick('ssh'));
+    /** @type {HTMLButtonElement} */ (box.querySelector('#fw-toggle')).focus();
+    /** @type {HTMLButtonElement} */ (box.querySelector('#fw-toggle')).click();
+    await flush();
+    expect(document.activeElement?.id).toBe('fw-toggle');
+  });
+
   it('stays hidden for someone who may not see it', async () => {
     document.body.innerHTML = '<section id="firewall-card"></section>';
     vi.spyOn(api, 'get').mockRejectedValue(new Error('403'));

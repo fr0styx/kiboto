@@ -364,6 +364,8 @@ service() {
   [ -f "$ETC/kiboto.env" ] || printf '# Settings for Kiboto as a service, one NAME=value per line. Kept across updates.\n' > "$ETC/kiboto.env"
   date -u +%Y-%m-%dT%H:%M:%SZ > "$ETC/managed"
   install -m 644 "$src/packaging/kiboto.service" "$src/packaging/kiboto-pools.service" "$src/packaging/kiboto-door.service" /etc/systemd/system/
+  # the console commands (kiboto reset-admin), root only
+  install -m 755 "$src/packaging/kiboto-cli.sh" /usr/local/sbin/kiboto
   systemctl daemon-reload
   systemctl enable -q kiboto-pools.service kiboto-door.service kiboto.service
   # Kiboto stopped while the door starts: the door's unit hands the data folder to the user
@@ -498,6 +500,7 @@ uninstall() {
   must_be_this_machine
   systemctl disable -q --now kiboto.service kiboto-pools.service kiboto-door.service 2>/dev/null || true
   rm -f /etc/systemd/system/kiboto.service /etc/systemd/system/kiboto-pools.service /etc/systemd/system/kiboto-door.service
+  rm -f /usr/local/sbin/kiboto
   systemctl daemon-reload
   rm -rf "$PREFIX" "$ETC/managed"
   # shellcheck disable=SC2086

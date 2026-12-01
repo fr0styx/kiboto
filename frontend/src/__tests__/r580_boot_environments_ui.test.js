@@ -31,7 +31,7 @@ describe('Copies of the system kept before updates (boot environments dialog)', 
     const dlg = await openBootEnvironmentsDialog();
 
     expect(apiMock.get).toHaveBeenCalledWith('/api/system/machine/boot-environments');
-    expect(dlg.textContent).toContain('System disk: btrfs');
+    expect(dlg.textContent).toContain('System disk: Btrfs');
     expect(dlg.textContent).toContain('Mirrored');
     expect(dlg.textContent).toContain('Encrypted system disk');
     expect(dlg.textContent).toContain('Kiboto: start from before an update');
@@ -77,7 +77,7 @@ describe('Copies of the system kept before updates (boot environments dialog)', 
     const { openBootEnvironmentsDialog, renderBootEnvironmentsBox } =
       await import('../components/management/boot-envs-dialog.js');
     const dlg = await openBootEnvironmentsDialog();
-    expect(dlg.querySelector('[role="alert"]')?.textContent).toContain('host offline');
+    expect(dlg.querySelector('[role="alert"]')?.textContent).toContain("Couldn't read the copies: host offline");
     dlg.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(document.getElementById('machine-boot-envs-dialog')).toBeNull();
 
@@ -88,5 +88,24 @@ describe('Copies of the system kept before updates (boot environments dialog)', 
     expect(String(renderBootEnvironmentsBox({ root_fs: 'btrfs', supports_boot_envs: true, snapshots: [] }))).toContain(
       'the first is kept before the next update'
     );
+  });
+
+  it('names filesystems properly, gives a plain title to an unknown copy, and the copy notice is not an error (U14)', async () => {
+    const { renderBootEnvironmentsBox, fsName } = await import('../components/management/boot-envs-dialog.js');
+    expect([fsName('btrfs'), fsName('ZFS'), fsName('ext4'), fsName('f2fs')]).toEqual(['Btrfs', 'ZFS', 'ext4', 'f2fs']);
+    const box = document.createElement('div');
+    box.innerHTML = String(
+      renderBootEnvironmentsBox({
+        root_fs: 'btrfs',
+        supports_boot_envs: true,
+        snapshots: [{ name: '@snapshots/root-20261130', made_at: 1764471600 }],
+        started_from: { name: '@kiboto-pre-2.1.1-x', made_at: 1764471600 },
+      })
+    );
+    expect(box.textContent).toContain('A copy of the system');
+    expect(box.textContent).not.toContain('@snapshots/root-20261130');
+    const notice = box.querySelector('#hbe-started-from');
+    expect(notice?.classList.contains('hbe-notice')).toBe(true);
+    expect(notice?.classList.contains('fw-error')).toBe(false);
   });
 });

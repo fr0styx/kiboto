@@ -41,8 +41,8 @@ describe('snapshots and backups (NUX-20)', () => {
     const modal = document.getElementById('modal-vm-snapshots');
     const text = modal.textContent;
     for (const w of [
-      'Snapshots (QCOW2)',
-      'Backups (.tar.gz)',
+      'Snapshots',
+      'Full backups',
       'Snapshots of this VM',
       'New snapshot',
       'Taken',
@@ -54,7 +54,7 @@ describe('snapshots and backups (NUX-20)', () => {
       expect(text).toContain(w);
     }
     expect(modal.querySelector('#btn-cancel-take-snapshot').textContent).toBe('Cancel');
-    expect(modal.querySelector('#btn-submit-take-snapshot').textContent).toBe('Save Snapshot');
+    expect(modal.querySelector('#btn-submit-take-snapshot').textContent).toBe('Save the snapshot');
 
     modal.querySelector('.btn-snap-revert').click();
     expect(showConfirmToast.mock.calls.at(-1)[0]).toBe(
@@ -209,5 +209,22 @@ describe('ISO library (NUX-20)', () => {
     modal.querySelector(`.btn-dl-catalog[data-id="${first.id}"]`).click();
     await vi.advanceTimersByTimeAsync(0);
     expect(stat()).toBe('Error: no route');
+  });
+});
+
+describe('the snapshots dialog’s tabs are tabs (U6)', () => {
+  it('says which is chosen and moves with the arrow keys', async () => {
+    const { openVmSnapshotsModal } = await import('../components/vm/snapshots.js');
+    await openVmSnapshotsModal('vm-tabs', { id: 'vm-tabs', name: 'T', state: 'stopped' });
+    const snaps = /** @type {HTMLElement} */ (document.getElementById('tab-btn-snaps'));
+    const backups = /** @type {HTMLElement} */ (document.getElementById('tab-btn-backups'));
+    expect(snaps.closest('[role="tablist"]')).not.toBeNull();
+    expect(snaps.getAttribute('aria-selected')).toBe('true');
+    expect(document.getElementById('vm-pane-backups')?.getAttribute('role')).toBe('tabpanel');
+    snaps.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(backups.getAttribute('aria-selected')).toBe('true');
+    expect(snaps.getAttribute('aria-selected')).toBe('false');
+    expect(document.activeElement).toBe(backups);
+    expect(document.querySelector('#btn-take-snapshot span')?.textContent).toBe('Take a snapshot');
   });
 });

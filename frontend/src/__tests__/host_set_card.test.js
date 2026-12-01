@@ -143,3 +143,18 @@ describe('a kernel that takes Debian security fixes', () => {
     expect(el('hset-kernel').textContent).not.toContain('security');
   });
 });
+
+describe('a failed daily install of security fixes (B6a)', () => {
+  it('is what the card says, after a new kernel that waits for ZFS', async () => {
+    const { hostSetStatus } = await import('../components/host-set-card.js');
+    expect(hostSetStatus({ security: { on: true, failed: true }, restart_needed: true })).toContain(
+      "Debian's security fixes did not install at the last daily try"
+    );
+    expect(hostSetStatus({ security: { on: true, failed: true, kernel_without_zfs: '6.12.9' } })).toContain(
+      'ZFS is not built for the new kernel 6.12.9'
+    );
+    expect(hostSetStatus({ security: { on: true, failed: false }, restart_needed: true })).toContain(
+      'Restart this machine'
+    );
+  });
+});

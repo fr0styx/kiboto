@@ -83,23 +83,32 @@ export async function renderFirewallCard(mount = document.getElementById('firewa
   }
   mount.innerHTML = html(st);
   mount.hidden = false;
-  const err = /** @type {HTMLElement} */ (mount.querySelector('#fw-error'));
-  const send = async (enabled) => {
-    err.hidden = true;
+  // U10: the card is drawn again from what the server holds after every change, refused or not, so a
+  // refused tick does not stay ticked; focus goes back to the control that was used, not to the page.
+  const send = async (enabled, focus) => {
     const outside = {};
     mount.querySelectorAll('[data-fw-svc]').forEach((b) => {
       outside[/** @type {HTMLInputElement} */ (b).dataset.fwSvc] = /** @type {HTMLInputElement} */ (b).checked;
     });
+    let refused = '';
     try {
       await api.put('/api/security/firewall', { enabled, outside });
-      await renderFirewallCard(mount);
     } catch (e) {
       // a refusal comes in the reader's language where the server said how it was made
-      err.textContent = serverSaid(e?.body, e instanceof Error ? e.message : String(e));
+      refused = serverSaid(e?.body, e instanceof Error ? e.message : String(e));
+    }
+    await renderFirewallCard(mount);
+    const err = /** @type {HTMLElement | null} */ (mount.querySelector('#fw-error'));
+    if (refused && err) {
+      err.textContent = refused;
       err.hidden = false;
     }
+    /** @type {HTMLElement | null} */ (mount.querySelector(focus))?.focus();
   };
-  mount.querySelector('#fw-toggle')?.addEventListener('click', () => send(!st.enabled));
-  mount.querySelectorAll('.fw-set input').forEach((i) => i.addEventListener('change', () => send(st.enabled)));
+  mount.querySelector('#fw-toggle')?.addEventListener('click', () => send(!st.enabled, '#fw-toggle'));
+  mount.querySelectorAll('.fw-set input').forEach((i) => {
+    const id = /** @type {HTMLInputElement} */ (i).dataset.fwSvc;
+    i.addEventListener('change', () => send(st.enabled, `[data-fw-svc="${id}"]`));
+  });
   return st;
 }

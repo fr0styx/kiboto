@@ -210,6 +210,24 @@ export function driveChipTitle(d, isParity, isStandby, devPathName) {
   });
 }
 
+/** A drive's health in words (U13): the dot and the tile's colour alone left it to the eye, and a failing
+ * drive's warning to a tooltip. Empty for a healthy or sleeping drive: nothing extra on the tile. */
+export function driveHealthWord(d, lvl) {
+  if (lvl === 'standby') return '';
+  if (d.risk === 'high' || d.risk === 'critical') return t('dash.likely_to_fail', 'Likely to fail');
+  if (lvl === 'crit') return t('dash.health_crit', 'Problem');
+  if (lvl === 'warn') return t('dash.health_warn', 'Needs a look');
+  return '';
+}
+
+/** The tile's health line: the word when something is wrong, else "Healthy" for screen readers only. */
+export function healthLineHtml(d, lvl) {
+  const word = driveHealthWord(d, lvl);
+  if (word) return `<div class="disk-health disk-health-word ${'s-' + lvl}">${escapeHtml(word)}</div>`;
+  if (lvl === 'standby') return '';
+  return `<span class="disk-health sr-only">${escapeHtml(t('dash.health_ok', 'Healthy'))}</span>`;
+}
+
 export function diskTile(d) {
   const isStandby = Boolean(d.standby || d.health === 'standby');
   const isParity = Boolean(d.is_parity || d.role === 'parity');
@@ -242,9 +260,10 @@ export function diskTile(d) {
     (isStandby
       ? `<span class="standby-zzz" title="${t('dash.disk_asleep', 'Asleep (spun down)')}" data-i18n-title="dash.disk_asleep">zZz</span>`
       : `<span class="io-dot" title="${t('dash.disk_busy', 'Reading or writing')}" data-i18n-title="dash.disk_busy"></span>`) +
-    `<span class="hdot ${'dot-' + lvl}"></span>` +
+    `<span class="hdot ${'dot-' + lvl}" aria-hidden="true"></span>` +
     `</div></div>` +
     tempHtml +
+    healthLineHtml(d, lvl) +
     `<div class="db"><i class="${'bg-' + lvl}" style="width:${w}%"></i></div>`;
 
   return el;
@@ -346,8 +365,10 @@ export function renderDisks(disks) {
           (isStandby
             ? `<span class="standby-zzz" title="${t('dash.disk_asleep', 'Asleep (spun down)')}" data-i18n-title="dash.disk_asleep">zZz</span>`
             : `<span class="io-dot" title="${t('dash.disk_busy', 'Reading or writing')}" data-i18n-title="dash.disk_busy"></span>`) +
-          `<span class="hdot dot-${lvl}"></span>`;
+          `<span class="hdot dot-${lvl}" aria-hidden="true"></span>`;
       }
+      tile.querySelector('.disk-health')?.remove();
+      tile.querySelector('.db')?.insertAdjacentHTML('beforebegin', healthLineHtml(d, lvl));
 
       const barEl = tile.querySelector('.db i');
       if (barEl) {

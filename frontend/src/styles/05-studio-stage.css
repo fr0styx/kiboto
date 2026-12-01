@@ -834,6 +834,7 @@ body.drawer-is-open .chassis-workbench-stage {
 .disk.h-crit{border-top-color:var(--crit);border-right-color:var(--crit);border-bottom-color:var(--crit);box-shadow:0 0 8px rgba(240,85,59,.5);animation:pulse 1.2s infinite}
 
 .disk .dt{font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;display:flex;align-items:center;justify-content:space-between;gap:2px}
+#screen .disk .disk-health-word{font-size:10.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px} /* U13: the health in words, not colour alone; LCD text, sized like the drive's name */
 .disk .dt-temp{display:inline-flex;align-items:baseline;gap:1px}
 .disk .dt .u{font-size:8px;color:var(--muted);font-weight:600}
 

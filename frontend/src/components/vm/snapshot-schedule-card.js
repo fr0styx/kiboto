@@ -15,14 +15,22 @@ export async function mountVmSnapshotSchedule(mount, vmId) {
     const res = await api.get(`/api/vms/${encodeURIComponent(vmId)}/snapshot-schedule`);
     if (res && typeof res === 'object') state = { ...state, ...res };
   } catch {
-    /* default schedule values stay ready if host is offline */
+    // U5: not the defaults in its place: Save would have written them over the real schedule
+    mount.innerHTML = html`<div class="cpool-box" id="vm-snap-schedule-details">
+      <p class="cpool-xs-bold-muted">
+        ${t('vsched.read_failed', "Couldn't read this machine's snapshot schedule, so it can't be changed now.")}
+      </p>
+      <button type="button" class="btn-pill-toggle is-small" id="btn-vm-sched-retry">${t('vsched.retry', 'Try again')}</button>
+    </div>`;
+    mount.querySelector('#btn-vm-sched-retry')?.addEventListener('click', () => mountVmSnapshotSchedule(mount, vmId));
+    return null;
   }
 
   const render = () => {
     mount.innerHTML = html`<details class="cpool-box" id="vm-snap-schedule-details">
       <summary class="cpool-xs-bold-muted">
         ${t('vsched.title', 'Automatic snapshot schedule')} ·
-        ${state.enabled ? t('vsched.on', 'Enabled') : t('vsched.off', 'Off')}
+        ${state.enabled ? t('vsched.on', 'On') : t('vsched.off', 'Off')}
       </summary>
       <div class="kb-vsched-grid">
         <label class="pg-choice">
@@ -30,7 +38,7 @@ export async function mountVmSnapshotSchedule(mount, vmId) {
           <span>${t('vsched.enable', 'Take automatic snapshots on a schedule')}</span>
         </label>
         <div class="kb-vsched-row">
-          <label class="cpool-xs-bold-muted" for="vm-sched-cadence">${t('vsched.cadence', 'Frequency')}</label>
+          <label class="cpool-xs-bold-muted" for="vm-sched-cadence">${t('vsched.cadence', 'How often')}</label>
           <select id="vm-sched-cadence" class="tz-select-input">
             <option value="hourly" ${state.cadence === 'hourly' ? 'selected' : ''}>
               ${t('vsched.hourly', 'Hourly')}
@@ -42,7 +50,7 @@ export async function mountVmSnapshotSchedule(mount, vmId) {
               ${t('vsched.weekly', 'Weekly')}
             </option>
           </select>
-          <label class="cpool-xs-bold-muted" for="vm-sched-keep">${t('vsched.keep', 'Keep latest')}</label>
+          <label class="cpool-xs-bold-muted" for="vm-sched-keep">${t('vsched.keep', 'Keep the newest')}</label>
           <input
             type="number"
             id="vm-sched-keep"
@@ -54,7 +62,7 @@ export async function mountVmSnapshotSchedule(mount, vmId) {
         </div>
         <label class="pg-choice">
           <input type="checkbox" id="vm-sched-quiesce" ${state.quiesce !== false ? 'checked' : ''} />
-          <span>${t('vsched.quiesce', 'Quiesce running guest filesystems via QEMU Guest Agent (fsfreeze)')}</span>
+          <span>${t('vsched.quiesce', "Pause the machine's disk writes while a snapshot is taken (needs the QEMU guest agent in it)")}</span>
         </label>
         <div class="drive-guide-actions">
           <button type="button" class="btn-pill-toggle is-small is-primary" id="btn-vm-sched-save">

@@ -394,6 +394,8 @@ def _run_watchers(now: float) -> None:
     _maybe_watch_data_space(now)
     _watch_apps()
     _maybe_sweep_bins(now)
+    _maybe_warn_quotas(now)
+    _maybe_watch_security(now)
 
 
 BIN_SWEEP_EVERY_SECS = 86400
@@ -420,6 +422,52 @@ def _maybe_sweep_bins(now: float) -> None:
             _BIN_SWEEP["running"] = False
 
     threading.Thread(target=run, daemon=True, name="recycle-bin-sweep").start()
+
+
+SECURITY_WATCH_EVERY_SECS = 3600
+_SECURITY_WATCH = {"at": 0.0}
+
+
+def _maybe_watch_security(now: float) -> None:
+    """Every hour on a machine set up for Kiboto: Debian's daily install of security fixes that
+    failed, and fixes that wait for a restart, each told once (security_updates.watch)."""
+    if now - _SECURITY_WATCH["at"] < SECURITY_WATCH_EVERY_SECS:
+        return
+    _SECURITY_WATCH["at"] = now
+    try:
+        from backend import runtime
+
+        if not runtime.managed_host():
+            return
+        from backend.services import security_updates
+
+        security_updates.watch()
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] security updates watch failed", exc_info=True)
+
+
+QUOTA_CHECK_EVERY_SECS = 86400
+_QUOTA_CHECK = {"at": 0.0, "running": False}
+
+
+def _maybe_warn_quotas(now: float) -> None:
+    """Once a day, in a thread of its own (it adds up the size of each home): people near their
+    quota hear it, and so do the administrators (user_spaces.warn_near_full)."""
+    if _QUOTA_CHECK["running"] or now - _QUOTA_CHECK["at"] < QUOTA_CHECK_EVERY_SECS:
+        return
+    _QUOTA_CHECK["at"], _QUOTA_CHECK["running"] = now, True
+
+    def run() -> None:
+        try:
+            from backend.services import user_spaces
+
+            user_spaces.warn_near_full()
+        except (OSError, ValueError, RuntimeError):
+            logger.debug("[Scheduler] quota check failed", exc_info=True)
+        finally:
+            _QUOTA_CHECK["running"] = False
+
+    threading.Thread(target=run, daemon=True, name="quota-check").start()
 
 
 def _run_scheduled_tasks():

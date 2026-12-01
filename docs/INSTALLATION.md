@@ -116,6 +116,7 @@ your compose file or Unraid template and recreate the container.
 - **Web Desktop URL**: `http://<server-ip>:8082`
 - **Username**: `admin`
 - **First-time password**: if you leave `WEB_PASSWORD` empty, Kiboto generates one on first start and saves it as `initial-admin-password` in the app data folder (readable by root only). It is never written to the log; the log only names the file. It works once: you choose your own password at first sign-in, and the file is then deleted.
+- **Locked out of the administrator account**: from the machine that runs the container, `docker exec -it kiboto python -m backend.reset_admin` prints a one-time password for the only administrator (`--user NAME` picks one of several, `--clear-2fa` also turns off two-factor sign-in). Kiboto asks for a new password at the next sign-in; the account's sessions and API tokens end, and the security log records it. On Kiboto OS the command is `sudo kiboto reset-admin`.
 
 > [!WARNING]  
 > Upon your first login, immediately navigate to **Mission Control** → **Settings** → **Security** (or press `Cmd+K` and type `>password`) to set a strong master password or provision a new user account.

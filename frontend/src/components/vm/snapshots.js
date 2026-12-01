@@ -32,7 +32,7 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
       <div class="smart-modal-header vmsn-row">
         <div class="smart-modal-title vmsn-row-2">
           <svg class="vmsn-accent" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-          <span>${t('vm.snapshots', 'Snapshots & Rollback')}: ${escapeHtml(targetVm.name)}</span>
+          <span>${t('vm.snapshots', 'Snapshots')}: ${escapeHtml(targetVm.name)}</span>
         </div>
         <div class="os-window-controls vmsn-row-3">
           <button class="win-btn close-btn" id="vm-snap-modal-close" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
@@ -40,28 +40,28 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
       </div>
 
       <!-- Navigation Tabs -->
-      <div class="kb-box" style="display: flex; gap: 8px; padding: 8px 18px;">
-        <button type="button" id="tab-btn-snaps" class="btn-pill-toggle active">
+      <div class="kb-box" role="tablist" aria-label="${t('vm.snapshots', 'Snapshots')}" data-i18n-aria-label="vm.snapshots" style="display: flex; gap: 8px; padding: 8px 18px;">
+        <button type="button" id="tab-btn-snaps" class="btn-pill-toggle active" role="tab" aria-selected="true" aria-controls="vm-pane-snapshots">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-          <span>${t('vsn.tab_snaps', 'Snapshots (QCOW2)')}</span>
+          <span>${t('vsn.tab_snaps', 'Snapshots')}</span>
         </button>
-        <button type="button" id="tab-btn-backups" class="btn-pill-toggle">
+        <button type="button" id="tab-btn-backups" class="btn-pill-toggle" role="tab" aria-selected="false" aria-controls="vm-pane-backups" tabindex="-1">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span>${t('vsn.tab_backups', 'Backups (.tar.gz)')}</span>
+          <span>${t('vsn.tab_backups', 'Full backups')}</span>
         </button>
       </div>
 
       <div class="smart-modal-body vmsn-col-2">
         <!-- SNAPSHOTS PANE -->
-        <div class="vmsn-x" id="vm-pane-snapshots" style="display: flex;">
+        <div class="vmsn-x" id="vm-pane-snapshots" role="tabpanel" aria-labelledby="tab-btn-snaps" style="display: flex;">
           <div class="vmsn-row-4">
             <div>
               <div class="vmsn-xs-bold-strong">${t('vsn.snaps_title', 'Snapshots of this VM')}</div>
-              <div class="vmsn-xs-muted" id="vm-snap-rule">${escapeHtml(isOff(targetVm) ? t('vsn.snaps_desc', 'A snapshot keeps the disk as it is now, so you can go back to it.') : t('vsn.snaps_off_first', 'Shut {name} down first. Snapshots are made, restored and deleted only while the machine is off.', { name: targetVm.name }))}</div>
+              <div class="vmsn-xs-muted" id="vm-snap-rule">${escapeHtml(isOff(targetVm) ? t('vsn.snaps_desc', 'A snapshot keeps the disk as it is now, so you can go back to it.') : t('vsn.snaps_off_first', 'Shut {name} down first to take, restore or delete a snapshot here. The automatic schedule below also takes them while it runs.', { name: targetVm.name }))}</div>
             </div>
             <button type="button" id="btn-take-snapshot" class="btn-pill-toggle" style="color: var(--kb-text-accent);">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>${t('vm.take_snapshot', '+ Take Snapshot')}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>${t('vm.take_snapshot', 'Take a snapshot')}</span>
             </button>
           </div>
 
@@ -69,12 +69,12 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
           <div class="kb-box" id="vm-snap-create-form" style="display: none; padding: 12px; flex-direction: column; gap: 10px;">
             <div class="vmsn-xs-bold-accent">${t('vsn.new_title', 'New snapshot')}</div>
             <div class="vmsn-row-5">
-              <input class="vmsn-xs-strong-box-grow" type="text" id="vm-snap-name-input" maxlength="64" placeholder="${t('vm.snapshot_name', 'Snapshot Name')}" title="${t('vm.snap_name_rule', 'Letters, numbers, - and _ only.')}" data-i18n-title="vm.snap_name_rule" />
+              <input class="vmsn-xs-strong-box-grow" type="text" id="vm-snap-name-input" maxlength="64" placeholder="${t('vm.snapshot_name', 'Snapshot name')}" title="${t('vm.snap_name_rule', 'Letters, numbers, - and _ only.')}" data-i18n-title="vm.snap_name_rule" />
               <input class="vmsn-xs-strong-box-grow-2" type="text" id="vm-snap-desc-input" placeholder="${t('vm.snapshot_desc', 'Description (optional)')}" />
             </div>
             <div class="vmsn-row-6">
               <button type="button" id="btn-cancel-take-snapshot" class="btn-pill-toggle">${t('common.cancel', 'Cancel')}</button>
-              <button type="button" id="btn-submit-take-snapshot" class="btn-pill-toggle is-primary">${t('ui.save_snapshot', 'Save Snapshot')}</button>
+              <button type="button" id="btn-submit-take-snapshot" class="btn-pill-toggle is-primary">${t('ui.save_snapshot', 'Save the snapshot')}</button>
             </div>
           </div>
 
@@ -85,15 +85,15 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
         </div>
 
         <!-- BACKUPS PANE -->
-        <div class="vmsn-x" id="vm-pane-backups" style="display: none;">
+        <div class="vmsn-x" id="vm-pane-backups" role="tabpanel" aria-labelledby="tab-btn-backups" style="display: none;">
           <div class="vmsn-row-4">
             <div>
               <div class="vmsn-xs-bold-strong">${t('vsn.bk_title', 'Full VM backups')}</div>
               <div class="vmsn-xs-muted">${t('vsn.bk_desc', 'Archives (.tar.gz) that hold the VM’s settings and its disks.')}</div>
             </div>
             <button type="button" id="btn-create-hyper-backup" class="btn-pill-toggle" style="color: var(--kb-text-ok);">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>${t('ui.create_hyper_backup', '+ Back up now')}</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span>${t('ui.create_hyper_backup', 'Back up now')}</span>
             </button>
           </div>
 
@@ -151,10 +151,27 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
   const paneSnaps = modal.querySelector('#vm-pane-snapshots');
   const paneBackups = modal.querySelector('#vm-pane-backups');
 
+  // tabs as tabs (U6): the chosen one says so, and the arrow keys move between them
+  const choose = (on, off) => {
+    on.classList.add('active');
+    off.classList.remove('active');
+    on.setAttribute('aria-selected', 'true');
+    off.setAttribute('aria-selected', 'false');
+    on.removeAttribute('tabindex');
+    off.setAttribute('tabindex', '-1');
+  };
   if (tabSnaps && tabBackups) {
+    [tabSnaps, tabBackups].forEach((tab, i, both) =>
+      tab.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const next = /** @type {HTMLElement} */ (both[1 - i]);
+        next.click();
+        next.focus();
+      })
+    );
     tabSnaps.onclick = () => {
-      tabSnaps.classList.add('active');
-      tabBackups.classList.remove('active');
+      choose(tabSnaps, tabBackups);
       paneSnaps.style.display = 'flex';
       paneBackups.style.display = 'none';
       loadSnapshotsList();
@@ -164,8 +181,7 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
       }
     };
     tabBackups.onclick = () => {
-      tabBackups.classList.add('active');
-      tabSnaps.classList.remove('active');
+      choose(tabBackups, tabSnaps);
       paneBackups.style.display = 'flex';
       paneSnaps.style.display = 'none';
       loadBackupsList();
@@ -462,7 +478,7 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
         );
       } finally {
         btnCreateBackup.disabled = false;
-        btnCreateBackup.textContent = t('ui.create_hyper_backup', '+ Back up now');
+        btnCreateBackup.textContent = t('ui.create_hyper_backup', 'Back up now');
       }
     };
   }
@@ -508,7 +524,7 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
         );
       } finally {
         btnSubmit.disabled = false;
-        btnSubmit.textContent = t('ui.save_snapshot', 'Save Snapshot');
+        btnSubmit.textContent = t('ui.save_snapshot', 'Save the snapshot');
       }
     };
   }

@@ -15,6 +15,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import logger
+from backend.fsutil import json_locked
 
 KERNEL = ("linux-image-amd64", "linux-headers-amd64")
 # what follows Debian's security fixes while they are on: the kernel and, since 2.1.1, Docker (its
@@ -110,9 +111,95 @@ def keep_current(rel: str, run: Run | None = None, root: str = "") -> list[str]:
     return changed
 
 
-def status(root: str = "") -> dict[str, Any]:
-    """For the Updates page: on or off, when Debian last looked for fixes, and a new kernel that
-    waits for ZFS (the machine keeps starting the one it runs)."""
+UPGRADE_UNIT = "apt-daily-upgrade.service"
+REBOOT_FLAG = "/run/reboot-required"
+REBOOT_PKGS = "/run/reboot-required.pkgs"
+
+
+def last_run(run: Run | None = None) -> dict[str, Any]:
+    """How Debian's last daily install of fixes ended (B6a): {"failed", "when"}. `systemctl show`
+    needs no root, so the web process asks itself."""
+    code, out = (run or _run)(
+        ["systemctl", "show", UPGRADE_UNIT, "--property=Result,ExecMainStatus,InactiveEnterTimestamp"], timeout=20
+    )
+    if code != 0:
+        return {"failed": False, "when": ""}
+    props = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
+    failed = props.get("Result", "success") not in ("", "success") or props.get("ExecMainStatus", "0") not in ("", "0")
+    return {"failed": failed, "when": props.get("InactiveEnterTimestamp", "").strip()}
+
+
+def restart_needs(root: str = "") -> list[str] | None:
+    """What Debian says waits for a restart (B6b), or None when nothing does. The flag files in /run
+    are readable by everyone."""
+    if not os.path.exists(root + REBOOT_FLAG):
+        return None
+    try:
+        with open(root + REBOOT_PKGS, encoding="utf-8") as f:
+            names = [line.strip() for line in f.read(4000).splitlines() if line.strip()]
+    except OSError:
+        names = []
+    return list(dict.fromkeys(names))[:8]
+
+
+def _watch_file() -> str:
+    from backend import config
+
+    return os.path.join(config.DATA_DIR, "security_watch.json")
+
+
+@json_locked(lambda *a, **k: _watch_file())
+def watch(run: Run | None = None, send: Callable[..., Any] | None = None, root: str = "") -> list[str]:
+    """Tells, once each: a daily install of fixes that failed, and fixes that wait for a restart
+    (Kiboto never restarts the machine for them). Told again only after the next failure, or after
+    a restart. Returns what was told."""
+    from backend.fsutil import atomic_write_json, read_json
+    from backend.services.notifications import alert_text
+
+    if send is None:
+        from backend.services.notifications import send_notification as send
+    state = read_json(_watch_file(), {}) or {}
+    before = dict(state)
+    told = []
+    ran = last_run(run)
+    if ran["failed"] and ran["when"] != state.get("failed_when"):
+        send(
+            title="Debian's security fixes did not install",
+            message=f"The daily install of security fixes ended with an error ({ran['when'] or 'last run'}). "
+            "It is tried again tomorrow; the log is in /var/log/unattended-upgrades on this machine.",
+            level="warning",
+            event_type="security",
+            dedup_key="security-updates:failed",
+            text=alert_text("security_updates_failed", when=ran["when"]),
+        )
+        state["failed_when"] = ran["when"]
+        told.append("failed")
+    elif not ran["failed"]:
+        state.pop("failed_when", None)
+    needs = restart_needs(root)
+    if needs is not None and not state.get("restart"):
+        what = ", ".join(needs) or "updates"
+        send(
+            title="Restart to finish security updates",
+            message=f"Debian installed fixes that take effect after a restart ({what}). Kiboto never "
+            "restarts the machine by itself: restart it when it suits you.",
+            level="normal",
+            event_type="security",
+            dedup_key="security-updates:restart",
+            text=alert_text("security_updates_restart", what=what),
+        )
+        state["restart"] = True
+        told.append("restart")
+    elif needs is None:
+        state.pop("restart", None)
+    if state != before:
+        atomic_write_json(_watch_file(), state)
+    return told
+
+
+def status(root: str = "", run: Run | None = None) -> dict[str, Any]:
+    """For the Updates page: on or off, when Debian last looked for fixes, a new kernel that
+    waits for ZFS (the machine keeps starting the one it runs), and a daily install that failed."""
     try:
         last: float | None = os.path.getmtime(root + STAMP)
     except OSError:
@@ -122,4 +209,4 @@ def status(root: str = "") -> dict[str, Any]:
             waiting = f.read(100).strip()
     except OSError:
         waiting = ""
-    return {"on": on(), "last": last, "kernel_without_zfs": waiting}
+    return {"on": on(), "last": last, "kernel_without_zfs": waiting, "failed": last_run(run)["failed"]}

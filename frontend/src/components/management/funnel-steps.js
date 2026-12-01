@@ -16,7 +16,9 @@ function step(done, text, url, help) {
     !done && url
       ? ` <a class="btn-pill-toggle is-small" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('funnel.open', 'Open'))}</a>`
       : '';
-  return `<li class="funnel-step${done ? ' is-done' : ''}"><span class="funnel-mark" aria-hidden="true">${mark}</span>
+  // the mark is drawn for the eye; a screen reader hears whether the step is done (U2)
+  const state = done ? t('funnel.state_done', 'Done') : t('funnel.state_todo', 'Still to do');
+  return `<li class="funnel-step${done ? ' is-done' : ''}"><span class="funnel-mark" aria-hidden="true">${mark}</span><span class="sr-only">${escapeHtml(state)}: </span>
     <span><strong>${escapeHtml(text)}</strong>${help ? ` <span class="nsv-xs-muted">${escapeHtml(help)}</span>` : ''}</span>${link}</li>`;
 }
 

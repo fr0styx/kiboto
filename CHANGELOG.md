@@ -64,6 +64,14 @@ Activity history on a phone reaches down to the bottom tabs instead of stopping 
 
 SFTP: the password and key settings were saved but not followed; the dialog showed port 2222 whatever the port was.
 
+Dashboard: a drive's health is said in words on its tile (Likely to fail, Problem, Needs a look), not only shown by colour.
+
+Firewall card: a refused tick no longer stays ticked, and focus stays where it was after each change.
+
+Boot copies dialog: the "started from a copy" line is a notice, not an error; plain names and full sentences.
+
+VM snapshot schedule: if it can't be read, it says so instead of offering defaults that Save would write over it.
+
 #### New
 
 Start from before an update: Kiboto OS installs from the install image now use a btrfs system disk. Before each Kiboto update and before Debian's packages change, the machine keeps a copy of its system (the newest five); if an update leaves it unable to start, choose "Kiboto: start from before an update" in the start menu. This machine shows the copies. Machines installed earlier (ext4) keep no copies.
@@ -111,6 +119,12 @@ Backups: "Recent runs" under the scheduled settings backups shows each run, its 
 Notifications: see the devices that get your notifications and remove one, such as a lost phone.
 
 SFTP: set the port and whether people sign in with a password, a key or both; with passwords off, only keys sign in.
+
+Storage limits: at 90% of a person's limit, the person and the administrators are told, at most once a day and never by waking a sleeping disk.
+
+Locked out of the administrator account? `sudo kiboto reset-admin` on Kiboto OS (or `docker exec -it kiboto python -m backend.reset_admin`) prints a one-time password; --clear-2fa also turns off two-factor sign-in.
+
+Kiboto OS: you are told when Debian's daily security fixes fail to install, and when a restart would finish them; Kiboto still never restarts by itself.
 
 ## v2.1.0 (2026-11-29)
 

@@ -65,3 +65,15 @@ describe('the steps only the tailnet owner can do (Funnel)', () => {
     document.body.innerHTML = '';
   });
 });
+
+describe('the marks are said, not only drawn (U2)', () => {
+  it('a screen reader hears Done or Still to do before each step', async () => {
+    const { funnelStepsHtml } = await import('../components/management/funnel-steps.js');
+    const box = document.createElement('div');
+    box.innerHTML = funnelStepsHtml({ connected: true, ready: false, https_on: true, funnel_on: false });
+    const said = [...box.querySelectorAll('.funnel-step .sr-only')].map((e) => e.textContent);
+    expect(said.length).toBeGreaterThan(0);
+    expect(said.every((s) => s === 'Done: ' || s === 'Still to do: ')).toBe(true);
+    expect(box.querySelectorAll('.funnel-step .funnel-mark[aria-hidden="true"]').length).toBe(said.length);
+  });
+});

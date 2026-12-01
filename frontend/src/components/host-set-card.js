@@ -28,6 +28,11 @@ export function hostSetStatus(st) {
       'ZFS is not built for the new kernel {version} yet, so this machine keeps starting the kernel it runs now.',
       { version: waits }
     );
+  if (st.security?.failed)
+    return t(
+      'hset.security_failed',
+      "Debian's security fixes did not install at the last daily try. It is tried again tomorrow; the log is in /var/log/unattended-upgrades on this machine."
+    );
   const last = st.last || {};
   if (last.result === 'failed') return t('hset.failed', 'The last try did not work: {error}', { error: last.error });
   if (last.result === 'zfs_missing') return last.error;

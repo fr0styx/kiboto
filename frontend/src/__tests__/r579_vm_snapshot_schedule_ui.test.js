@@ -43,15 +43,21 @@ describe('Batch 5.3 UI (r579): VM automatic snapshot schedule card', () => {
       quiesce: true,
     });
     expect(toastMock).toHaveBeenCalled();
-    expect(mount.textContent).toContain('Enabled');
+    expect(mount.textContent).toContain('On');
   });
 
-  it('handles load failure and save error gracefully', async () => {
+  it('a schedule that cannot be read offers no Save (it would write defaults over it), and a save error is said', async () => {
     apiMock.get.mockRejectedValueOnce(new Error('offline'));
     apiMock.put.mockRejectedValueOnce(new Error('save failed'));
     const mount = document.getElementById('vm-snap-schedule-mount');
     const { mountVmSnapshotSchedule } = await import('../components/vm/snapshot-schedule-card.js');
-    await mountVmSnapshotSchedule(mount, 'vm-2');
+    expect(await mountVmSnapshotSchedule(mount, 'vm-2')).toBeNull();
+    expect(mount.querySelector('#btn-vm-sched-save')).toBeNull();
+    expect(mount.textContent).toContain("Couldn't read this machine's snapshot schedule");
+    apiMock.get.mockResolvedValueOnce({ enabled: true, cadence: 'hourly', keep: 3, quiesce: true });
+    /** @type {HTMLButtonElement} */ (mount.querySelector('#btn-vm-sched-retry')).click();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(/** @type {HTMLSelectElement} */ (mount.querySelector('#vm-sched-cadence')).value).toBe('hourly');
 
     const save = /** @type {HTMLButtonElement} */ (mount.querySelector('#btn-vm-sched-save'));
     save.click();

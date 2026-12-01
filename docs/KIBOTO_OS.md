@@ -146,6 +146,16 @@ helps you make a pool from the other drives; the system disk is never offered.
 Write down the recovery key under Settings, Security: with it a new system disk can open the
 encrypted AI chats and search index again.
 
+Locked out of the administrator account (a forgotten password, a lost phone for two-factor
+sign-in)? At the machine's console or over SSH as root:
+
+    sudo kiboto reset-admin                 # the only administrator
+    sudo kiboto reset-admin --user anna     # one of several
+    sudo kiboto reset-admin --clear-2fa     # also turn off two-factor sign-in
+
+It prints a one-time password; sign in with it and Kiboto asks for a new one. The account's
+sessions and API tokens end, and the security log records the reset.
+
 ## What it changes on the machine
 
 - A Debian installed with Debian's own installer runs its network with ifupdown. At the end of the

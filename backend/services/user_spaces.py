@@ -377,3 +377,91 @@ def summary(username: str) -> dict[str, Any]:
     quota = quota_of(username)
     home = home_of(username)
     return {"home": home, "used_bytes": usage(username), "quota_bytes": quota, "enforcement": enforcement(home)}
+
+
+# E10: a person whose space is nearly full hears it before an upload is refused. Once a day the
+# scheduler looks; a crossing is told once and told again only after the use fell back below
+# NEAR_FULL_AGAIN. A home on a sleeping disk is skipped (it would wake), and looked at another day.
+NEAR_FULL = 0.9
+NEAR_FULL_AGAIN = 0.85
+
+
+def _warned_file() -> str:
+    return os.path.join(config.DATA_DIR, "quota_warned.json")
+
+
+def _home_asleep(home: str) -> bool:
+    try:
+        from backend.services.rag_standby import is_backing_disk_in_standby
+
+        return bool(is_backing_disk_in_standby(home))
+    except (ImportError, OSError, ValueError):
+        return True  # can't tell: leave the disk alone
+
+
+def _tell_near_full(name: str, used: int, quota: int, role: str) -> None:
+    from backend import i18n
+    from backend.services.notifications import alert_language, alert_text, send_notification
+
+    pct = min(100, round(100 * used / quota))
+    params = {"name": name, "pct": pct, "used": _size(used), "quota": _size(quota)}
+    send_notification(
+        title=f"{name}'s space is {pct}% full",
+        message=f"{name} has used {_size(used)} of {_size(quota)}. Give more space in People, or ask them to tidy up.",
+        level="warning",
+        event_type="storage",
+        dedup_key=f"quota:{name.lower()}",
+        text=alert_text("quota_near", **params),
+    )
+    if role in ("superadmin", "admin"):
+        return  # an administrator has the alert above
+    lang = alert_language()
+    try:
+        from backend.services import web_push
+
+        web_push.notify(
+            i18n.text("alert.quota_mine.title", "Your space is {pct}% full", params, lang),
+            i18n.text(
+                "alert.quota_mine.msg",
+                "You have used {used} of {quota}. Delete what you no longer need, or ask an administrator for more space.",
+                params,
+                lang,
+            ),
+            level="warning",
+            users=[name],
+        )
+    except (ImportError, OSError, ValueError):
+        logger.debug("[Spaces] push to %s failed", name, exc_info=True)
+
+
+@json_locked(lambda *a, **k: _warned_file())
+def warn_near_full(people: list[dict[str, Any]] | None = None) -> list[str]:
+    """Tells each person at NEAR_FULL of their quota, and the administrators (E10). Returns who was
+    told now."""
+    from backend.users_db import list_users
+
+    warned = read_json(_warned_file(), {}) or {}
+    before = dict(warned)
+    told = []
+    for person in people if people is not None else list_users():
+        name = str(person.get("username") or "")
+        quota = int(person.get("storage_quota_bytes") or 0)
+        if not name or not quota or person.get("status", "active") != "active":
+            warned.pop(name, None)
+            continue
+        try:
+            home = home_of(name)
+        except ValueError:
+            continue
+        if _home_asleep(home) or not os.path.isdir(home):
+            continue
+        used = usage(name)
+        if used >= quota * NEAR_FULL and name not in warned:
+            _tell_near_full(name, used, quota, str(person.get("role_id") or ""))
+            warned[name] = time.time()
+            told.append(name)
+        elif used < quota * NEAR_FULL_AGAIN:
+            warned.pop(name, None)
+    if warned != before:
+        atomic_write_json(_warned_file(), warned)
+    return told
