@@ -44,7 +44,9 @@
 .management-window .screw-bl { bottom: 8px; left: 8px; }
 .management-window .screw-br { bottom: 8px; right: 28px; }
 
-.management-window-header {
+/* the Jobs window shares the regular windows' title bar */
+.management-window-header,
+.jobs-centre-window .os-window-header {
   padding: 12px 18px;
   border-bottom: 1px solid var(--kb-line-8);
   display: flex;
@@ -64,7 +66,8 @@
   gap: 12px;
 }
 
-.mgmt-header-title {
+.mgmt-header-title,
+.jobs-centre-window .os-window-title {
   font-size: 14px;
   font-weight: 800;
   letter-spacing: 0.8px;

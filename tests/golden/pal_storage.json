@@ -124,7 +124,7 @@
     "can_import_pools": false,
     "can_manage_shares": false,
     "can_snapshot": false,
-    "can_trigger_scrub": true,
+    "can_trigger_scrub": false,
     "description": "Observer Mode: Unraid OS authoritatively manages array disks and shares. Modifying pools from container is prohibited to protect parity.",
     "is_observer_mode": true,
     "nfs_served": null,

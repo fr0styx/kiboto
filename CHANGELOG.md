@@ -56,6 +56,8 @@ Kiboto OS: each person's private folder is snapshotted hourly like a shared fold
 
 Kiboto OS: the machine's recovery key also opens an encrypted pool that unlocks by itself, so setup finds the settings copy on it after a new system disk.
 
+A pool's running check shows how far it is and about how long it still needs, on the pool's card in Storage and in Jobs.
+
 #### Fixes
 
 English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.
@@ -87,6 +89,10 @@ Apps: a stack's band runs across every column, not just Name.
 Kib: a web answer is no longer overruled by its own earlier answers in the chat, and subtitles found in your files are not taken as real-world facts.
 
 The Solid window look stays solid after the page is refreshed; windows came back see-through until Appearance was opened.
+
+Unraid: "Check for errors" said a check was started and nothing ran; Unraid runs its own checks, so the button is gone there, and the running parity check shows on the array's card.
+
+The Jobs window has the same title bar as the other windows.
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people

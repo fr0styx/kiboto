@@ -162,7 +162,7 @@ def test_unraid_storage_adapter_observer_mode_invariants():
     assert caps.can_create_pools is False
     assert caps.can_destroy_pools is False
     assert caps.can_manage_shares is False
-    assert caps.can_trigger_scrub is True
+    assert caps.can_trigger_scrub is False  # Unraid runs its checks itself: nothing is started from here
 
     # Destructive operations must raise PlatformCapabilityError
     try:

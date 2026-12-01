@@ -40,6 +40,7 @@
   flex-direction: column;
 }
 .jobs-centre-window[hidden] { display: none; }
+/* its title bar is the regular windows' one: 19-management-window.css */
 .jobs-centre-window[data-snapped] { max-height: none; max-width: none; }
 .jobs-body { padding: 12px 16px 16px; overflow-y: auto; font-size: 14px; }
 .jobs-heading-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -72,3 +73,8 @@
 .jobs-detail { margin-top: 6px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .jobs-empty { color: var(--muted); font-size: 13px; padding: 4px 0; }
 @media (prefers-reduced-motion: reduce) { .jobs-bar-fill.is-indeterminate { animation: none; } }
+
+/* a pool's running check on its card in Storage (pool-scrub-progress.js) */
+.pool-scrub-progress { margin: 10px 0 4px; display: flex; flex-direction: column; gap: 6px; }
+.pool-scrub-progress[hidden] { display: none; }
+.pool-scrub-text { font-size: 13px; color: var(--muted); }

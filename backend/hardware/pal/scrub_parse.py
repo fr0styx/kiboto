@@ -10,16 +10,46 @@ from typing import Any
 _ZPOOL_ERRORS = re.compile(r"with (\d+) errors? on (.+)$")
 
 
+_DONE = re.compile(r"(\d+(?:\.\d+)?)% done")
+_TO_GO = re.compile(r"(\d+ days? )?(\d+):(\d\d):(\d\d) to go")
+
+
+def scan_progress(block: str) -> dict[str, Any]:
+    """How far a running scrub or resilver is, from the lines under `scan:`: its percent, and the
+    seconds ZFS expects it still needs (None while it cannot say)."""
+    done = _DONE.search(block)
+    left = _TO_GO.search(block)
+    seconds = None
+    if left:
+        days = int(left.group(1).split()[0]) if left.group(1) else 0
+        seconds = ((days * 24 + int(left.group(2))) * 60 + int(left.group(3))) * 60 + int(left.group(4))
+    return {"percent": float(done.group(1)) if done else None, "seconds_left": seconds}
+
+
 def parse_zpool_scan(text: str) -> dict[str, Any] | None:
-    """The scan line of `zpool status`: the last scrub's errors and when it ended."""
-    for raw in (text or "").splitlines():
+    """The scan line of `zpool status`: the last scrub's errors and when it ended; for a scrub
+    that runs, how far it is (the lines under the scan line)."""
+    lines = (text or "").splitlines()
+    for i, raw in enumerate(lines):
         line = raw.strip()
         if not line.startswith("scan:"):
             continue
         if "none requested" in line:
             return {"state": "never", "errors": 0, "finished_at": None}
         if "in progress" in line:
-            return {"state": "running", "errors": 0, "finished_at": None}
+            block = [line]
+            for more in lines[i + 1 :]:
+                if not more.startswith(("\t", " ")) or more.strip().endswith(":") or ":" in more.split()[0]:
+                    break
+                block.append(more.strip())
+            kind = "resilver" if "resilver" in line else "scrub"
+            return {
+                "state": "running",
+                "kind": kind,
+                "errors": 0,
+                "finished_at": None,
+                **scan_progress(" ".join(block)),
+            }
         if "scrub canceled" in line:
             return {"state": "canceled", "errors": 0, "finished_at": None}
         m = _ZPOOL_ERRORS.search(line)
@@ -78,4 +108,8 @@ def parse_btrfs_scrub(text: str) -> dict[str, Any] | None:
         except ValueError:
             at = None
     state = status.group(1).lower()
-    return {"state": "finished" if state == "finished" else state, "errors": errors, "finished_at": at}
+    out: dict[str, Any] = {"state": "finished" if state == "finished" else state, "errors": errors, "finished_at": at}
+    if state == "running":  # "Bytes scrubbed: 12.34GiB (45.67%)" in btrfs-progs 6.x
+        done = re.search(r"scrubbed:.*?\((\d+(?:\.\d+)?)%\)", text)
+        out["percent"] = float(done.group(1)) if done else None
+    return out

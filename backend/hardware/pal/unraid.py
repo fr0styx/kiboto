@@ -164,7 +164,10 @@ class UnraidStorageAdapter(StoragePlatformAdapter):
             can_create_pools=False,
             can_destroy_pools=False,
             can_manage_shares=False,
-            can_trigger_scrub=True,
+            # Unraid runs the parity check and its pools' scrubs itself, and the container cannot
+            # reach ZFS: "Check for errors" said a check was started and nothing ran. The running
+            # parity check still shows, on the array's card and in Jobs.
+            can_trigger_scrub=False,
             can_export_pools=False,
             can_import_pools=False,
             supported_filesystems=["unraid", "btrfs", "zfs", "xfs"],

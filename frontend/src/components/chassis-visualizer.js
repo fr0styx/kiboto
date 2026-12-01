@@ -767,6 +767,8 @@ export function renderStructuredPoolsTopology(container, data) {
       block.innerHTML = buildPoolBlockInner(p, isObserver, { scrub: data.can_trigger_scrub ?? true });
     }
   );
+  // how far a running "Check for errors" is, on its pool's card (not in the first load)
+  import('./pool-scrub-progress.js').then((m) => m.refresh(poolsContainer)).catch(() => {});
 }
 
 function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
@@ -848,6 +850,7 @@ function buildPoolBlockInner(pool, isObserver, can = { scrub: true }) {
       </div>
     </div>
 
+    <div class="pool-scrub-progress" data-pool-id="${escapeHtml(pool.id)}" hidden></div>
     <div class="topo-pool-actions cv-row-5">
       ${can.scrub ? `<button class="btn-pool-scrub btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${escapeHtml(poolName(pool.name) || pool.id)}" title="${t('ui.trigger_filesystem_scrub_or_parity', 'Trigger filesystem scrub or parity check')}" data-i18n-title="ui.trigger_filesystem_scrub_or_parity">${ico('⚡')} ${t('chassis.scrub_pool', 'Check for errors')}</button>` : ''}
       ${!isObserver ? `<button class="btn-pool-rename btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${escapeHtml(pool.name)}" title="${t('ui.rename_storage_pool', 'Rename storage pool')}" data-i18n-title="ui.rename_storage_pool">${ico('✏️')} ${t('chassis.rename', 'Rename')}</button>` : ''}
@@ -902,6 +905,10 @@ function bindTopologyTreeEvents(tree, container) {
           try {
             await api.post('/api/storage/scrub', { pool_id: pid, action: 'start' });
             showToast(t('chassis.scrub_started', 'The check of “{pool}” was started.', { pool }), 'info');
+            const root = /** @type {HTMLElement} */ (
+              scrubBtn.closest('.topo-pool-block')?.parentElement || document.body
+            );
+            import('./pool-scrub-progress.js').then((m) => m.watch(root)).catch(() => {});
           } catch (err) {
             showToast(
               t('chassis.scrub_failed', 'The check of “{pool}” was not started: {error}', {

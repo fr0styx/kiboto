@@ -6,6 +6,7 @@ disk anything. Imported by the Jobs API, which adds these sources to the list.
 """
 
 import time
+from typing import Any
 
 from backend.services.jobs import SOURCES, Job
 
@@ -183,17 +184,83 @@ def _unraid_checks() -> list[Job]:
     return out
 
 
+_POOL_CHECKS: dict[str, Any] = {"at": 0.0, "jobs": []}
+POOL_CHECKS_CACHE_SECS = 5.0
+
+
+def _zfs_blocks(text: str) -> dict[str, str]:
+    """`zpool status` of every pool, split into each pool's own part."""
+    blocks: dict[str, str] = {}
+    name = ""
+    for line in (text or "").splitlines():
+        head = line.strip()
+        if head.startswith("pool:"):
+            name = head.split(":", 1)[1].strip()
+            blocks[name] = ""
+        if name:
+            blocks[name] += line + "\n"
+    return blocks
+
+
+def _check_job(pool: str, scan: dict[str, Any]) -> Job:
+    secs = scan.get("seconds_left")
+    resilver = scan.get("kind") == "resilver"
+    return Job(
+        id=f"storage:check:{pool}",
+        kind="storage_check",
+        title=f"Rebuilding {pool}" if resilver else f"Checking {pool} for errors",
+        title_id="jobs.t.resilver_pool" if resilver else "jobs.t.scrub_pool",
+        title_params={"pool": pool},
+        percent=scan.get("percent"),
+        detail=f"About {max(1, round(secs / 60))} minutes left" if secs else "",
+        detail_id="jobs.d.minutes_left" if secs else "",
+        detail_params={"n": max(1, round(secs / 60))} if secs else {},
+    )
+
+
+def _pool_checks(adapter: Any, now: float | None = None) -> list[Job]:
+    """Each ZFS pool's running scrub or resilver, with how far it is, and each btrfs pool's scrub
+    on Kiboto OS. `zpool status` reads no disk; the answer is kept a few seconds, as the Jobs centre polls."""
+    from backend.hardware.pal.scrub_parse import parse_zpool_scan
+
+    now = time.time() if now is None else now
+    if now - _POOL_CHECKS["at"] < POOL_CHECKS_CACHE_SECS:
+        return list(_POOL_CHECKS["jobs"])
+    jobs: list[Job] = []
+    run = getattr(adapter, "_run_cmd", None)  # a platform that runs no commands of its own has no pools to ask
+    code, out, _ = run(["zpool", "status"]) if run else (1, "", "")
+    for pool, block in (_zfs_blocks(out) if code == 0 else {}).items():
+        scan = parse_zpool_scan(block)
+        if scan and scan.get("state") == "running":
+            jobs.append(_check_job(pool, scan))
+    from backend.hardware.pal import pool_registry
+
+    for row in pool_registry.load():
+        if row.get("fs_type") != "btrfs" or row.get("ejected") or not hasattr(adapter, "scrub_result_of"):
+            continue
+        try:
+            scan = adapter.scrub_result_of(row["name"]) or {}
+        except (OSError, ValueError, RuntimeError):
+            continue
+        if scan.get("state") == "running":
+            jobs.append(_check_job(str(row["name"]), scan))
+    _POOL_CHECKS.update(at=now, jobs=jobs)
+    return list(jobs)
+
+
 def _storage_checks() -> list[Job]:
-    """A parity check or the mover on Unraid; a scrub, resilver or balance elsewhere (the platform
-    keeps that answer for 10 s)."""
+    """A parity check or the mover on Unraid, and on every system each pool's scrub or resilver
+    with how far it is; a balance or other check without a pool of its own as one line (the
+    platform keeps that answer for 10 s)."""
     from backend.hardware.pal.base import PlatformType
     from backend.hardware.pal_storage import get_storage_platform
 
     adapter = get_storage_platform()
     if adapter.get_platform_type() == PlatformType.UNRAID:
-        return _unraid_checks()
-    if not adapter.is_storage_busy():
-        return []
+        return _unraid_checks()  # Unraid runs its pools' checks, and the container cannot reach ZFS
+    checks = _pool_checks(adapter)
+    if checks or not adapter.is_storage_busy():
+        return checks
     return [
         Job(
             id="storage:check",

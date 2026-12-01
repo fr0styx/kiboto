@@ -215,6 +215,7 @@ export default {
   "ic.pw_note": "The password is used for this sign-in only and is not kept. If Advanced Data Protection is on, turn on \"Access iCloud Data on the Web\" in the iPhone's iCloud settings first.",
   "invite.folders_n": "{n, plural, one {# folder} other {# folders}}",
   "jobs.button_running": "{n, plural, one {# job running} other {# jobs running}}",
+  "jobs.d.minutes_left": "{n, plural, one {About # minute left} other {About # minutes left}}",
   "jobs.d.parity_corrected": "{n, plural, one {# error corrected so far} other {# errors corrected so far}}",
   "jobs.d.parity_found": "{n, plural, one {# error found so far} other {# errors found so far}}",
   "jobs.t.archive_create": "Make an archive from {n, plural, one {# item} other {# items}}",
