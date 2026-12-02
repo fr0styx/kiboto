@@ -181,6 +181,7 @@ export async function openZeroVpnDialog() {
         await load();
       } catch (err) {
         enableBtn.removeAttribute('disabled');
+        if (err?.error === 'cancelled' || err?.status === 428) return;
         const msg = err instanceof Error ? err.message : String(err);
         showToast(t('zvpn.enable_failed', 'Could not enable Funnel: {error}', { error: msg }), 'error');
       }

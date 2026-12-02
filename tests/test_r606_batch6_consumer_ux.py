@@ -57,7 +57,10 @@ def test_prepare_bundle_creates_share_queues_all_apps_and_wires_oidc(tmp_path, m
     assert res["share_created"] is True
     assert (tmp_path / "Documents").is_dir()
     assert res["sso_wired"] == ["nextcloud"]
-    assert res["sso_env"]["nextcloud"]["KIBOTO_OIDC_CLIENT_ID"] == "nextcloud-id"
+    assert "sso_env" not in res
+    assert res["sso_server_staged"] is True
+    staged = consumer_bundles.consume_pending_sso_env("nextcloud")
+    assert staged["KIBOTO_OIDC_CLIENT_ID"] == "nextcloud-id"
 
     # Second run does not recreate existing folder and omits already-installed apps
     res2 = consumer_bundles.prepare_bundle(

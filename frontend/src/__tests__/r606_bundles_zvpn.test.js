@@ -148,15 +148,20 @@ describe('Batch 6 (r606): Multi-app bundles & interactive Zero-VPN dialog', () =
   it('waits for open #app-deploy-modal to hide between queued apps and handles Funnel error + CF install', async () => {
     const { runBundleSetupQueue } = await import('../components/catalog-bundles.js');
     const modal = document.createElement('div');
-    modal.id = 'app-deploy-modal';
+    modal.id = 'app-deploy-modal-overlay';
+    modal.className = 'smart-modal-backdrop open';
+    modal.style.display = 'flex';
     document.body.append(modal);
     const opened = [];
     const launched = await runBundleSetupQueue(
-      { apps: ['nextcloud', 'syncthing'], prep: null },
+      { apps: ['nextcloud', 'syncthing'], prep: { recommended_share: 'Documents' } },
       async (app) => {
         opened.push(app);
         if (app === 'nextcloud') {
-          setTimeout(() => modal.classList.add('hidden'), 10);
+          setTimeout(() => {
+            modal.classList.remove('open');
+            modal.style.display = 'none';
+          }, 10);
         }
       },
       vi.fn()

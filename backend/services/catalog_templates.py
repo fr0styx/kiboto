@@ -1474,6 +1474,24 @@ MORE_APPS: list[dict[str, Any]] = [
         "logo": "wireguard",
     },
     {
+        "id": "cloudflared",
+        "name": "Cloudflare Tunnel (cloudflared)",
+        "category": "network",
+        "description": "Connect your NAS to your own domain through Cloudflare Zero Trust without opening router ports.",
+        "image": "cloudflare/cloudflared:latest",
+        "default_port": 2000,
+        "probe": "tcp",
+        "ports": [],
+        "command": ["tunnel", "--no-autoupdate", "run"],
+        "env": {"TUNNEL_TOKEN": ""},
+        "volumes": {},
+        "credentials": {
+            "note": "Paste your Cloudflare Zero Trust tunnel token into TUNNEL_TOKEN and route only public paths."
+        },
+        "tags": ["vpn", "cloudflare", "tunnel", "remote access"],
+        "logo": "cloudflare",
+    },
+    {
         "id": "grafana",
         "name": "Grafana",
         "category": "monitoring",

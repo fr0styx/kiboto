@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- App Catalog & UX: added official cloudflared catalog template for Zero-VPN, fixed multi-app starter pack sequencing and server-side OIDC staging, lifted toasts above modal dialogs, improved bottom-sheet focus trapping, and cleaned up Setup Wizard Step 6 alert inputs.
+
 - Desktop & Ask Kib: Ask Kib now loads its own AI stylesheet independently of Settings, background windows properly disable backdrop blur, API caching is epoch-safe across mutations and sign-out, and large folder streaming preserves active search filters.
 
 - App Catalog & Remote Access: multi-app starter packs now create recommended folders, queue every app in the pack, and pre-wire One family sign-in (OIDC); Zero-VPN Family Access dialog adds live Tailscale Funnel and Cloudflare Tunnel setup buttons, link copy, and inline phone QR codes.

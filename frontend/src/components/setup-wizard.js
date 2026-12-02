@@ -374,10 +374,13 @@ export function wireAlertPresets(root = document) {
       structured.replaceChildren();
       const values = {};
       for (const f of schema.fields) {
+        const fieldId = `setup-alert-${scheme}-${f.id}`;
         const lbl = document.createElement('label');
         lbl.className = 'setup-label';
+        lbl.htmlFor = fieldId;
         lbl.textContent = f.label();
         const inp = document.createElement('input');
+        inp.id = fieldId;
         inp.type = f.type;
         inp.className = 'input-text setup-input';
         inp.placeholder = f.placeholder;
@@ -385,12 +388,12 @@ export function wireAlertPresets(root = document) {
         inp.addEventListener('input', () => {
           values[f.id] = inp.value;
           const built = schema.build(values);
-          if (built) input.value = built;
+          input.value = built || '';
         });
         structured.appendChild(lbl);
         structured.appendChild(inp);
       }
-      input.value = tpl;
+      input.value = '';
       const firstInput = /** @type {HTMLElement | null} */ (structured.querySelector('input'));
       firstInput?.focus();
     } else {

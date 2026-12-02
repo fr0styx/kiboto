@@ -1690,6 +1690,17 @@ def _swap_in(
     return cid, is_running
 
 
+def _merge_pending_bundle_sso(app_id: str, app: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not app:
+        return app
+    from backend.services.consumer_bundles import consume_pending_sso_env
+
+    pending_sso = consume_pending_sso_env(app_id)
+    if not pending_sso:
+        return app
+    return {**app, "env": {**(app.get("env") or {}), **pending_sso}}
+
+
 def _deploy_steps(
     app_id: str,
     host_port: int | None = None,
@@ -1703,7 +1714,7 @@ def _deploy_steps(
     Deploys a curated application stack from the catalog, streaming real-time progress
     events (pre-flight checks, storage creation, image pulling, container creation, and startup).
     """
-    app = app_for_install(app_id, browser_host, host_port)
+    app = _merge_pending_bundle_sso(app_id, app_for_install(app_id, browser_host, host_port))
     if not app:
         yield {
             "step": "error",

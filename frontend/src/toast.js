@@ -12,7 +12,10 @@ import { triggerHaptic } from './haptics.js';
 let _toastContainer = null;
 
 function _getOrCreateToastContainer() {
-  if (_toastContainer && document.body.contains(_toastContainer)) return _toastContainer;
+  if (_toastContainer && document.body.contains(_toastContainer)) {
+    _aboveModalWindows(_toastContainer);
+    return _toastContainer;
+  }
   _toastContainer = document.getElementById('top-toast-container');
   if (!_toastContainer) {
     _toastContainer = document.createElement('div');
@@ -22,6 +25,7 @@ function _getOrCreateToastContainer() {
     _toastContainer.setAttribute('aria-atomic', 'false');
     document.body.appendChild(_toastContainer);
   }
+  _aboveModalWindows(_toastContainer);
   return _toastContainer;
 }
 
@@ -780,6 +784,12 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
     firstBtn?.focus();
   });
 
+  const prevFocus = /** @type {HTMLElement | null} */ (document.activeElement);
+  if (/** @type {any} */ (sheet)._onKeyDown) {
+    document.removeEventListener('keydown', /** @type {any} */ (sheet)._onKeyDown);
+    /** @type {any} */ (sheet)._onKeyDown = null;
+  }
+
   const cleanup = () => {
     backdrop.classList.remove('open');
     sheet.classList.remove('open');
@@ -790,6 +800,10 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
       sheet.style.display = 'none';
     }, 250);
     document.removeEventListener('keydown', onKeyDown);
+    /** @type {any} */ (sheet)._onKeyDown = null;
+    if (prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) {
+      prevFocus.focus();
+    }
   };
 
   const onCancelClick = () => {
@@ -798,8 +812,25 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   };
 
   const onKeyDown = (e) => {
-    if (e.key === 'Escape') onCancelClick();
+    if (e.key === 'Escape') {
+      onCancelClick();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const focusables = [...sheet.querySelectorAll('button:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+      if (!focusables.length) return;
+      const first = /** @type {HTMLElement} */ (focusables[0]);
+      const last = /** @type {HTMLElement} */ (focusables[focusables.length - 1]);
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
   };
+  /** @type {any} */ (sheet)._onKeyDown = onKeyDown;
 
   // Swipe-down-to-dismiss gesture on handle bar & header
   const handleBar = sheet.querySelector('.sheet-handle-bar');

@@ -84,7 +84,8 @@ export function portTakenHtml(defaultPort, suggestedPort, inUseBy) {
   return `<span style="font-weight: bold; color: var(--kb-text-warn);">⚠️</span> ${escapeHtml(msg)}`;
 }
 
-export async function openAppDeployModal(appId) {
+/** @param {string} appId @param {any} [opts] */
+export async function openAppDeployModal(appId, opts = null) {
   let modal = document.getElementById('app-deploy-modal-overlay');
   if (!modal) {
     const modalHtml = `
@@ -308,6 +309,8 @@ export async function openAppDeployModal(appId) {
 
   // Ensure config view is visible by default and open modal
   modal._activeAppId = appId;
+  /** @type {any} */ (modal)._recommendedShare =
+    opts && typeof opts === 'object' ? String(opts.recommendedShare || '') : '';
   modal._isDeploying = false;
   modal.classList.remove('window-minimized');
   modal.classList.add('open');

@@ -193,24 +193,25 @@ export async function runBundleSetupQueue({ apps, prep }, openAppModal, notify) 
   const launched = [];
   for (let i = 0; i < list.length; i += 1) {
     if (i > 0) {
-      const modal = document.getElementById('app-deploy-modal');
-      if (modal && modal.isConnected && !modal.classList.contains('hidden')) {
+      const modal = document.getElementById('app-deploy-modal-overlay') || document.getElementById('app-deploy-modal');
+      const isOpen = (el) =>
+        Boolean(el && el.isConnected && el.classList.contains('open') && el.style.display !== 'none');
+      if (isOpen(modal)) {
         await new Promise((resolve) => {
-          const obs = new MutationObserver(() => {
-            if (!modal.isConnected || modal.classList.contains('hidden')) {
-              obs.disconnect();
-              resolve();
-            }
-          });
-          obs.observe(document.body, { childList: true, subtree: true, attributes: true });
-          setTimeout(() => {
+          const done = () => {
             obs.disconnect();
+            clearTimeout(timer);
             resolve();
-          }, 300000);
+          };
+          const obs = new MutationObserver(() => {
+            if (!isOpen(modal)) done();
+          });
+          obs.observe(modal, { attributes: true, attributeFilter: ['class', 'style'] });
+          const timer = setTimeout(done, 300000);
         });
       }
     }
-    await openAppModal(list[i]);
+    await openAppModal(list[i], prep?.recommended_share ? { recommendedShare: prep.recommended_share } : undefined);
     launched.push(list[i]);
   }
   return launched;
