@@ -12,7 +12,11 @@ from backend.services import health_signal as hs
 @pytest.fixture(autouse=True)
 def _fresh(monkeypatch):
     monkeypatch.setattr(hs, "_next_check", 0.0)
-    monkeypatch.setattr(_config, "SETTINGS", dataclasses.replace(_config.SETTINGS, health_signal_url=""))
+    # the project's CI runs with HEALTH_SIGNAL=off (its machines never send): these tests start from
+    # the setting as an install has it, whoever runs them
+    monkeypatch.setattr(
+        _config, "SETTINGS", dataclasses.replace(_config.SETTINGS, health_signal_url="", health_signal="on")
+    )
     monkeypatch.setattr(hs, "DEFAULT_ENDPOINT", "")  # these tests start from a build with no receiver
 
 
@@ -20,7 +24,9 @@ def test_the_project_receiver_is_kibotos_own_and_the_report_is_on_by_default_wit
     monkeypatch.undo()
     assert hs.DEFAULT_ENDPOINT == "https://kiboto.net/v1/report"
     monkeypatch.setattr(hs, "_next_check", 0.0)
-    monkeypatch.setattr(_config, "SETTINGS", dataclasses.replace(_config.SETTINGS, health_signal_url=""))
+    monkeypatch.setattr(
+        _config, "SETTINGS", dataclasses.replace(_config.SETTINGS, health_signal_url="", health_signal="on")
+    )
     st = hs.status()
     assert st["available"] is True and st["enabled"] is True
     # Opting out persists enabled=False and prevents sending
