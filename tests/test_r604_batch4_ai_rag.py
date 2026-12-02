@@ -39,21 +39,13 @@ def test_media_engine_prefers_rocm_over_generic_igpu(monkeypatch):
 
 
 def test_model_aware_embedding_input_formatting():
+    # EmbeddingGemma keeps its query instruction; other models get the text as every index was
+    # built (tests/test_embedding_input_as_indexed.py has the reasons)
     eg_q = rag_embeddings.format_model_embedding_input("tax receipt", model="embeddinggemma", is_query=True)
     assert eg_q.startswith("task: search result | query: ")
-
-    nomic_q = rag_embeddings.format_model_embedding_input("tax receipt", model="nomic-embed-text", is_query=True)
-    assert nomic_q == "search_query: tax receipt"
-    nomic_d = rag_embeddings.format_model_embedding_input("my receipt", model="nomic-embed-text", is_query=False)
-    assert nomic_d == "search_document: my receipt"
-
-    qwen_q = rag_embeddings.format_model_embedding_input("tax receipt", model="qwen3-embedding-0.6b", is_query=True)
-    assert qwen_q.startswith("Instruct: ") and "Query: tax receipt" in qwen_q
-    qwen_d = rag_embeddings.format_model_embedding_input("my receipt", model="kiboto-embed", is_query=False)
-    assert qwen_d == "my receipt"
-
-    other = rag_embeddings.format_model_embedding_input("plain text", model="bge-small", is_query=True)
-    assert other == "plain text"
+    for model in ("nomic-embed-text", "qwen3-embedding-0.6b", "kiboto-embed", "bge-small"):
+        assert rag_embeddings.format_model_embedding_input("tax receipt", model=model, is_query=True) == "tax receipt"
+        assert rag_embeddings.format_model_embedding_input("my receipt", model=model) == "my receipt"
 
 
 def test_ai_apps_batched_embeddings_and_base64_encoding(monkeypatch):

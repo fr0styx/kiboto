@@ -199,6 +199,8 @@ Photo captions and text from scans are made from the photo itself again (the sma
 
 Ask Kib searches the web only when asked to in so many words, or for something public; questions about your own server, files or photos stay on the NAS.
 
+AI search: what is sent to the embedding model is again the form the index was built in, so nomic and Qwen3 indexes match their questions again.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

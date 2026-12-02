@@ -96,16 +96,13 @@ def test_batch_embedding_parity_and_chunk_model_formatting(monkeypatch):
     rag_embeddings._EMBED_BREAKER["until"] = 0.0
     res = rag_embeddings.compute_neural_embeddings_batch(["my tax bill"], model="nomic-embed-text")
     assert res is not None and len(res) == 1
-    assert seen_batches[0] == ["search_document: my tax bill"]
+    assert seen_batches[0] == ["my tax bill"]  # no prefix: stored vectors were made without one
 
-    rag_embeddings.embed_for_question(["find tax bill"], model="qwen3-embedding-0.6b", is_query=True)
-    assert seen_batches[1][0].startswith("Instruct: ")
+    rag_embeddings.embed_for_question(["find tax bill"], model="qwen3-embedding-0.6b")
+    assert seen_batches[1] == ["find tax bill"]
 
-    txt_qwen = rag_embeddings.chunk_embedding_text(
-        "Taxes", "taxes.pdf", {"chunk_text": "2025 total"}, ".pdf", model="kiboto-embed"
-    )
-    assert not txt_qwen.startswith("title:")
-    assert "Taxes" in txt_qwen and "2025 total" in txt_qwen
+    txt = rag_embeddings.chunk_embedding_text("Taxes", "taxes.pdf", {"chunk_text": "2025 total"}, ".pdf")
+    assert txt == "title: Taxes | text: 2025 total"
 
 
 def test_explicit_web_privacy_gate_and_react_context_atomicity():

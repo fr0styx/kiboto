@@ -179,9 +179,10 @@ def measure(model: str, dim: int | None, host: str | None) -> dict[str, Any] | N
         unpack_embedding,
     )
 
-    is_gemma = "embeddinggemma" in (model or "").lower()
-    passages = [format_embeddinggemma_document(None, p) if is_gemma else p for _, p in PAIRS]
-    blobs = compute_neural_embeddings_batch(passages, model, target_dim=dim, host=host)
+    # the same form as every indexed chunk, whatever the model (rag_embeddings.chunk_embedding_text)
+    blobs = compute_neural_embeddings_batch(
+        [format_embeddinggemma_document(None, p) for _, p in PAIRS], model, target_dim=dim, host=host
+    )
     if not blobs or len(blobs) != len(PAIRS):
         return None
     docs = [unpack_embedding(b) for b in blobs]

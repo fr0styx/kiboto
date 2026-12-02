@@ -328,11 +328,14 @@ def format_embeddinggemma_document(title: str | None, text: str) -> str:
     return f"title: none | text: {clean_text}"
 
 
-def chunk_embedding_text(
-    title: str | None, file_name: str, chunk: dict, file_ext: str = "", *, model: str = "embeddinggemma"
-) -> str:
-    """What a document chunk is embedded as (AI-41): formats document title + section + text
-    for the active embedding model family (EmbeddingGemma title/text schema or plain title header)."""
+def chunk_embedding_text(title: str | None, file_name: str, chunk: dict, file_ext: str = "") -> str:
+    """What a document chunk is embedded as (AI-41): "title: <document title > section> | text:
+    <the chunk's own text>". The chunk text kept for keyword search and answers starts with a
+    "[Folder: .. | Doc: ..]" breadcrumb and repeated its heading; embedded too, that shared frame
+    made every chunk look alike (cosines bunched within ~0.02 of each other), so short generic notes
+    outranked the file that answered. The file name stands in for a missing title, without its
+    extension, as DigUp does with the same model. Every index is built in this one form, whatever
+    the model: calibration measures the same form (rag_calibration.measure)."""
     from backend.services.rag_text import text_for_embedding
 
     stem = os.path.splitext(file_name or "")[0]
@@ -343,9 +346,7 @@ def chunk_embedding_text(
     if heading and heading.lower() not in doc.lower() and len(heading) <= 160:
         doc = f"{doc} > {heading}" if doc else heading
     body = text_for_embedding(file_ext, str(chunk.get("raw_chunk_text") or chunk.get("chunk_text") or ""))
-    if "embeddinggemma" in (model or "").lower():
-        return format_embeddinggemma_document(doc[:200], body)
-    return f"{doc[:200]}\n{body}" if doc else body
+    return format_embeddinggemma_document(doc[:200], body)
 
 
 def truncate_and_normalize_mrl(vec: list[float], target_dim: int | None) -> list[float]:
@@ -456,28 +457,26 @@ def format_model_embedding_input(
     is_query: bool = False,
     task_prompt: str | None = None,
 ) -> str:
-    """Applies model-family-specific asymmetric prefixes and token-safe truncation."""
+    """One text as a single embedding request sends it. Only EmbeddingGemma gets a prefix (its
+    query instruction, Google's spec); other models get the text as it is. Every existing index
+    was embedded that way, so a prefix on one side only (nomic's search_query/search_document,
+    Qwen3's Instruct) would leave stored vectors and new queries mismatched until a full re-embed
+    and a new calibration."""
     m = (model or "").lower()
-    if "embeddinggemma" in m:
-        if is_query and not clean_text.lower().startswith("task:"):
-            instruction = task_prompt or "task: search result | query: "
-            prompt_text = f"{instruction}{clean_text}"
-        else:
-            prompt_text = clean_text
-        cjk_chars = sum(1 for c in prompt_text if "\u4e00" <= c <= "\u9fff" or "\u3040" <= c <= "\u30ff")
-        is_cjk_dominant = (cjk_chars / max(1, len(prompt_text))) > 0.3
-        return prompt_text[: 2500 if is_cjk_dominant else 6000]
-    if "nomic-embed" in m:
-        prefix = "search_query: " if is_query else "search_document: "
-        prompt_text = clean_text if clean_text.lower().startswith(prefix) else f"{prefix}{clean_text}"
-        return prompt_text[:8000]
-    if "qwen3" in m or "kiboto-embed" in m:
-        if is_query and not clean_text.lower().startswith("instruct:"):
-            prompt_text = f"Instruct: Given a search query, retrieve relevant passages\nQuery: {clean_text}"
-        else:
-            prompt_text = clean_text
-        return prompt_text[:8000]
-    return clean_text[:4000]
+    if "embeddinggemma" not in m:
+        return clean_text[:4000]
+    if is_query and not clean_text.lower().startswith("task:"):
+        clean_text = f"{task_prompt or 'task: search result | query: '}{clean_text}"
+    # EmbeddingGemma reads 2,048 tokens; more text is silently cut by the runtime (AI-11)
+    cjk_chars = sum(1 for c in clean_text if "\u4e00" <= c <= "\u9fff" or "\u3040" <= c <= "\u30ff")
+    is_cjk_dominant = (cjk_chars / max(1, len(clean_text))) > 0.3
+    return clean_text[: 2500 if is_cjk_dominant else 6000]
+
+
+def _batch_texts(texts: list[str], model: str) -> list[str]:
+    """Texts as a batch sends them: cut to what the model reads, no prefix (as every index was built)."""
+    limit = 6000 if "embeddinggemma" in (model or "").lower() else 4000
+    return [(t or " ").strip()[:limit] or " " for t in texts]
 
 
 def compute_neural_embedding_via_ollama(
@@ -704,7 +703,7 @@ def compute_neural_embeddings_batch(
     if time.time() < _EMBED_BREAKER["until"]:
         return None
     target_host = _resolve_ollama_host(host)
-    clean = [format_model_embedding_input((t or " ").strip() or " ", model=model, is_query=False) or " " for t in texts]
+    clean = _batch_texts(texts, model)
     out: list[bytes] = []
     for start in range(0, len(clean), max(1, batch_size)):
         batch = clean[start : start + batch_size]
@@ -743,9 +742,11 @@ def embed_for_question(
     if not texts or time.time() < _EMBED_BREAKER["until"]:
         return None
     target_host = _resolve_ollama_host(host)
-    clean = [
-        format_model_embedding_input((t or " ").strip() or " ", model=model, is_query=is_query) or " " for t in texts
-    ]
+    clean = (
+        [format_model_embedding_input((t or " ").strip() or " ", model=model, is_query=True) or " " for t in texts]
+        if is_query
+        else _batch_texts(texts, model)
+    )
     out: list[list[float]] = []
     use_priority = gpu_queue.QUERY if priority is None else priority
     with gpu_queue.use(use_priority):
