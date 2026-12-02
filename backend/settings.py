@@ -250,7 +250,7 @@ class Settings:
     health_signal_url: str = _s(
         "HEALTH_SIGNAL_URL",
         "",
-        "Where the opt-in anonymous health report goes; empty uses the project's receiver.",
+        "Where the anonymous weekly health report goes (on by default, one switch turns it off); empty uses the project's receiver.",
         group="Updates",
     )
     build_commit: str = _s(

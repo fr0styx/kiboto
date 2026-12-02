@@ -25,6 +25,37 @@ describe('Files asks nothing before it opens (SET-28, Files 5)', () => {
     tree.destroy?.();
   });
 
+  it('a mount that came or went reads the roots again, past the short cache', async () => {
+    vi.resetModules();
+    const { api } = await import('../api.js');
+    const { KibotoEventBus } = await import('../event-bus.js');
+    const { FmSidebarTree } = await import('../components/file-manager-helpers.js');
+    let roots = [{ path: '/mnt/user', name: 'user' }];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(
+      async () =>
+        /** @type {any} */ (
+          new Response(JSON.stringify({ roots, favorites: [], labels: {} }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+    );
+    document.body.innerHTML = '<div id="tree"></div>';
+    const tree = new FmSidebarTree(
+      { currentPath: '/mnt/user', windowEl: document.body },
+      document.getElementById('tree')
+    );
+    await tree.refresh();
+    expect(tree.roots).toHaveLength(1);
+    roots = [...roots, { path: '/mnt/remotes/nas2', name: 'nas2' }];
+    await tree.refresh(); // within 15 s: the cached roots
+    expect(tree.roots).toHaveLength(1);
+    await KibotoEventBus.emit('storage:mount_changed', { name: 'nas2', action: 'mount' });
+    await vi.waitFor(() => expect(tree.roots).toHaveLength(2));
+    expect(fetchSpy.mock.calls.filter(([u]) => String(u).includes('/api/fs/roots'))).toHaveLength(2);
+    tree.destroy?.();
+  });
+
   it('an announcement that Files opened does not open it a second time', async () => {
     vi.resetModules();
     const { api } = await import('../api.js');

@@ -4923,7 +4923,7 @@ export default {
   "a11y.night_start": "La noche empieza a las",
   "a11y.night_end": "La noche termina a las",
   "health.title": "Ayudar a mejorar Kiboto",
-  "health.desc": "Una vez por semana, enviar la versión de la app, la plataforma, el tipo de procesador, un rango del número de discos y las funciones en uso. Sin nombres, direcciones, archivos ni números de serie. Al desactivarlo se olvida el identificador aleatorio.",
+  "health.desc": "Una vez por semana, enviar la versión de la app, la plataforma, el tipo de procesador, un rango del número de discos y las funciones en uso. Sin nombres, direcciones, archivos ni números de serie. Al desactivarlo se olvida el identificador aleatorio. Está activado salvo que lo desactive.",
   "health.switch": "Enviar un informe semanal anónimo",
   "health.unavailable": "Aún no disponible en esta versión.",
   "health.preview": "Ver exactamente qué se envía",
@@ -10244,5 +10244,7 @@ export default {
   "setup.alert_tg_token": "Token del bot",
   "setup.alert_tg_chat": "ID del chat",
   "setup.alert_discord_url": "URL del webhook de Discord",
+  "setup.reauth_failed": "Su nueva contraseña está guardada, pero no se pudo volver a iniciar sesión con ella. Inicie sesión con la nueva contraseña para terminar la configuración.",
+  "setup.pwd_saved": "Esta contraseña está guardada. Cámbiela más tarde en Seguridad.",
   "aipack.preset": "Tamaño",
 };

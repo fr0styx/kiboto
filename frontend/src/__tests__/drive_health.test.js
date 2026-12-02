@@ -128,6 +128,29 @@ describe('Drive Health', () => {
     expect(api.get).toHaveBeenCalledWith('/api/disk_detail?dev=sdc');
   });
 
+  it('reads the history at once for About, and draws the History list only when it is opened', async () => {
+    routeGet();
+    const plain = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url, opts) => {
+      if (url.startsWith('/api/drives/history'))
+        return { history: { samples: 0 }, life: { age_years: 1.5, wear_pct: 12, years_left: 3.6 } };
+      if (url.startsWith('/api/storage/smart/schedule')) return null;
+      return plain(url, opts);
+    });
+    await dh.openDriveHealth();
+    for (let i = 0; i < 5; i++) await flush();
+    const win = document.getElementById('drive-health-window');
+    expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdc&days=30');
+    expect(win.querySelector('#dh-about').textContent).toContain('3.6 years left');
+    const details = win.querySelector('#dh-history');
+    expect(details.querySelector('.dh-history-body').textContent).toContain('Loading');
+    details.open = true;
+    details.dispatchEvent(new Event('toggle'));
+    await flush();
+    expect(details.querySelector('.dh-history-body').textContent).toContain('No readings stored yet');
+    expect(api.get.mock.calls.filter(([u]) => u.startsWith('/api/drives/history'))).toHaveLength(1);
+  });
+
   it('leaves a sleeping drive asleep when the wake is not confirmed', async () => {
     routeGet({ detail: { model: 'Sleepy Disk', is_standby: true, metrics: {}, raw: '' } });
     await dh.openDriveHealth('/dev/sdb');

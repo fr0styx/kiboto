@@ -347,18 +347,16 @@ export function restoreOpenWindowsState() {
           }, 60);
         }
       } else if (id === 'container-inspector') {
-        if (KNOWN_APPS['container-inspector']?.launch) {
-          KNOWN_APPS['container-inspector'].launch(entry.containerData);
-        } else if (entry.containerData?.cid && typeof window.openContainerInspector === 'function') {
-          window.openContainerInspector(entry.containerData.cid, entry.containerData.cname);
-        }
-        if (entry.minimized) {
-          setTimeout(() => {
-            if (DockManager.windows['container-inspector']) {
-              DockManager.minimize('container-inspector');
-            }
-          }, 60);
-        }
+        // launch loads the inspector's module first; minimise only once its window is there
+        Promise.resolve(KNOWN_APPS['container-inspector']?.launch?.(entry.containerData)).then(() => {
+          if (entry.minimized) {
+            setTimeout(() => {
+              if (DockManager.windows['container-inspector']) {
+                DockManager.minimize('container-inspector');
+              }
+            }, 60);
+          }
+        });
       } else if (KNOWN_APPS[id] && typeof KNOWN_APPS[id].launch === 'function') {
         KNOWN_APPS[id].launch(entry.activePane);
         if (entry.minimized) {

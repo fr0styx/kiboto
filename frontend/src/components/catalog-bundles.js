@@ -145,6 +145,34 @@ export function renderConsumerBundles(mount, bundles, onDeploy, onBundleSetup) {
 }
 
 /** Fetch GET /api/docker/catalog/bundles and populate the hero strip. */
+/** The next app of a pack waits for the deploy window: open, or minimised to the dock while the
+ *  app before it is still installing, it is not free (reusing it would take over that install).
+ *  True once it is free; false if an install still runs after half an hour. */
+export function deployWindowFree({ pollMs = 500, limitMs = 30 * 60 * 1000 } = {}) {
+  const modal = /** @type {any} */ (
+    document.getElementById('app-deploy-modal-overlay') || document.getElementById('app-deploy-modal')
+  );
+  const busy = () =>
+    Boolean(
+      modal &&
+      modal.isConnected &&
+      (modal._isDeploying || (modal.classList.contains('open') && modal.style.display !== 'none'))
+    );
+  if (!busy()) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      if (!busy()) {
+        clearInterval(timer);
+        resolve(true);
+      } else if (Date.now() - started > limitMs) {
+        clearInterval(timer);
+        resolve(false);
+      }
+    }, pollMs);
+  });
+}
+
 export async function loadConsumerBundles(mount, onDeploy, onBundleSetup) {
   if (!mount) return false;
   try {
@@ -192,25 +220,7 @@ export async function runBundleSetupQueue({ apps, prep }, openAppModal, notify) 
   if (!list.length || typeof openAppModal !== 'function') return [];
   const launched = [];
   for (let i = 0; i < list.length; i += 1) {
-    if (i > 0) {
-      const modal = document.getElementById('app-deploy-modal-overlay') || document.getElementById('app-deploy-modal');
-      const isOpen = (el) =>
-        Boolean(el && el.isConnected && el.classList.contains('open') && el.style.display !== 'none');
-      if (isOpen(modal)) {
-        await new Promise((resolve) => {
-          const done = () => {
-            obs.disconnect();
-            clearTimeout(timer);
-            resolve();
-          };
-          const obs = new MutationObserver(() => {
-            if (!isOpen(modal)) done();
-          });
-          obs.observe(modal, { attributes: true, attributeFilter: ['class', 'style'] });
-          const timer = setTimeout(done, 300000);
-        });
-      }
-    }
+    if (i > 0 && !(await deployWindowFree())) break; // still installing after half an hour: don't take its window
     await openAppModal(list[i], prep?.recommended_share ? { recommendedShare: prep.recommended_share } : undefined);
     launched.push(list[i]);
   }

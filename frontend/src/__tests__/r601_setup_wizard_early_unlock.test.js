@@ -88,6 +88,33 @@ describe('Batch 1.1 Setup Wizard Step 2 unlock & restore shortcut', () => {
     expect(apiGet).toHaveBeenCalledWith('/api/storage/platform');
   });
 
+  it('locks the saved password, so going Back cannot change it without saving', async () => {
+    const mod = await import('../components/setup-wizard.js');
+    mod.initSetupWizard();
+    const nextBtn = document.getElementById('setup-wizard-next');
+    nextBtn.click();
+    nextBtn.click();
+    await vi.waitFor(() => expect(setToken).toHaveBeenCalledWith('new-tok'));
+    for (const id of ['setup-current-pwd', 'setup-new-pwd', 'setup-confirm-pwd'])
+      expect(/** @type {HTMLInputElement} */ (document.getElementById(id)).readOnly).toBe(true);
+  });
+
+  it('says so and stays on the password step when signing in with the new password fails', async () => {
+    apiPost.mockImplementation(async (url) => {
+      if (url === '/api/auth/login') throw new Error('nope');
+      return { ok: true };
+    });
+    const mod = await import('../components/setup-wizard.js');
+    mod.initSetupWizard();
+    const nextBtn = document.getElementById('setup-wizard-next');
+    nextBtn.click();
+    nextBtn.click();
+    const err = document.getElementById('setup-wizard-err');
+    await vi.waitFor(() => expect(err.textContent).toContain('new password is saved'));
+    expect(apiGet).not.toHaveBeenCalledWith('/api/storage/platform');
+    expect(showToast).not.toHaveBeenCalledWith(expect.stringContaining('now active'), 'success');
+  });
+
   it('shortcut from Restore button saves password on Step 2 and opens restore without Steps 3-6', async () => {
     const mod = await import('../components/setup-wizard.js');
     mod.initSetupWizard();

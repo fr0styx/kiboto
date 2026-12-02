@@ -107,11 +107,19 @@ export function ensureManagementDom(sectionId = '') {
     pending = Promise.all([import('virtual:mgmt-shell'), ensureDrawerDom()]).then(([{ default: markup }]) => {
       if (!isManagementDomReady()) {
         const slot = document.getElementById('management-window-slot');
-        if (slot) slot.insertAdjacentHTML('beforebegin', markup);
-        else document.body.insertAdjacentHTML('beforeend', markup);
+        // The shell is Mission Control's window and about 17 dialogs beside it (HTTPS guide, create
+        // pool or share, backup job, WireGuard QR …): every one of them is translated, not only the
+        // window, or they stay English until the language is changed.
+        const tpl = document.createElement('template');
+        tpl.innerHTML = markup;
+        const added = [...tpl.content.children];
+        if (slot) slot.before(tpl.content);
+        else document.body.append(tpl.content);
         slot?.remove();
+        for (const el of added) applyTranslations(el);
+      } else {
+        applyTranslations(document.getElementById('management-modal-overlay') || document);
       }
-      applyTranslations(document.getElementById('management-modal-overlay') || document);
       for (const fn of waiters.splice(0)) {
         try {
           fn();

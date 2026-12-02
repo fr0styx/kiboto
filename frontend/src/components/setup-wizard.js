@@ -520,7 +520,17 @@ export function initSetupWizard() {
       });
     }
 
-    // 2. Re-authenticate with the new password: the change signed this session out.
+    // The password is changed now: its fields are locked, so going Back and typing another one
+    // can't look saved when it isn't (the server only allows this one change, SEC-23).
+    passwordCommitted = true;
+    lockPasswordFields();
+    if (state.stats?.security) state.stats.security.is_default_password = false;
+    if (state.latestStats?.security) state.latestStats.security.is_default_password = false;
+    const warnEl = document.getElementById('sec-default-pwd-warning');
+    if (warnEl) warnEl.style.display = 'none';
+
+    // 2. Re-authenticate with the new password: the change signed this session out. If that fails,
+    // the next steps can't be saved: say so instead of going on signed out.
     try {
       const loginBody = me?.username ? { username: me.username, password: newPwd } : { password: newPwd };
       const loginRes = await api.post('/api/auth/login', loginBody);
@@ -529,12 +539,24 @@ export function initSetupWizard() {
       }
     } catch (authErr) {
       console.warn('[SetupWizard] Re-auth failed after password change', authErr);
+      throw new Error(
+        t(
+          'setup.reauth_failed',
+          'Your new password is saved, but signing in with it again failed. Sign in with the new password to finish setup.'
+        ),
+        { cause: authErr }
+      );
     }
-    passwordCommitted = true;
-    if (state.stats?.security) state.stats.security.is_default_password = false;
-    if (state.latestStats?.security) state.latestStats.security.is_default_password = false;
-    const warnEl = document.getElementById('sec-default-pwd-warning');
-    if (warnEl) warnEl.style.display = 'none';
+  }
+
+  function lockPasswordFields() {
+    for (const id of ['setup-current-pwd', 'setup-new-pwd', 'setup-confirm-pwd']) {
+      const el = /** @type {HTMLInputElement | null} */ (document.getElementById(id));
+      if (!el) continue;
+      el.readOnly = true;
+      el.setAttribute('aria-readonly', 'true');
+      el.title = t('setup.pwd_saved', 'This password is saved. Change it later under Security.');
+    }
   }
 
   const stepper = initWizardStepper(modal, {

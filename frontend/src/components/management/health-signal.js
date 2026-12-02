@@ -1,5 +1,5 @@
-// "Help improve Kiboto": the anonymous weekly report, enabled by default with one-click opt-out (docs/HEALTH_SIGNAL.md).
-// Off by default; the card shows exactly what would be sent before you turn it on.
+// "Help improve Kiboto": the anonymous weekly report (docs/HEALTH_SIGNAL.md). On by default, one switch
+// turns it off (and forgets the random id); the card shows exactly what is sent.
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { html } from '../../html.js';
@@ -15,7 +15,7 @@ function lastSentText(ts) {
 
 export function renderHealthSignal(card, status) {
   const available = !!status.available;
-  const body = html`<p class="kb-muted">${t('health.desc', 'Once a week, send the app version, platform, processor type, a range for the number of drives and which features are in use. No names, addresses, files or serial numbers. Turning it off forgets the random id.')}</p>
+  const body = html`<p class="kb-muted">${t('health.desc', 'Once a week, send the app version, platform, processor type, a range for the number of drives and which features are in use. No names, addresses, files or serial numbers. Turning it off forgets the random id. It is on unless you switch it off.')}</p>
     <label class="kb-toggle"><input type="checkbox" id="health-signal-switch" role="switch" ${status.enabled ? 'checked' : ''} ${available ? '' : 'disabled'}>
     <span>${t('health.switch', 'Send an anonymous weekly report')}</span></label>
     ${available ? '' : html`<p class="kb-muted">${t('health.unavailable', 'Not available in this version yet.')}</p>`}

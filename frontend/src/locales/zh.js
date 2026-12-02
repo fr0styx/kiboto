@@ -4923,7 +4923,7 @@ export default {
   "a11y.night_start": "夜间开始时间",
   "a11y.night_end": "夜间结束时间",
   "health.title": "帮助改进 Kiboto",
-  "health.desc": "每周发送一次应用版本、平台、处理器类型、硬盘数量范围以及正在使用的功能。不包含名称、地址、文件或序列号。关闭后会忘记随机标识。",
+  "health.desc": "每周发送一次应用版本、平台、处理器类型、硬盘数量范围以及正在使用的功能。不包含名称、地址、文件或序列号。关闭后会忘记随机标识。除非你将其关闭，否则它会保持开启。",
   "health.switch": "发送匿名周报",
   "health.unavailable": "此版本暂不可用。",
   "health.preview": "查看发送的确切内容",
@@ -10244,5 +10244,7 @@ export default {
   "setup.alert_tg_token": "机器人令牌",
   "setup.alert_tg_chat": "聊天 ID",
   "setup.alert_discord_url": "Discord Webhook 链接",
+  "setup.reauth_failed": "你的新密码已保存，但用它重新登录失败。请用新密码登录以完成设置。",
+  "setup.pwd_saved": "此密码已保存。之后可在“安全”中更改。",
   "aipack.preset": "规格",
 };

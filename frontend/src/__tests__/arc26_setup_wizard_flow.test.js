@@ -162,7 +162,13 @@ describe('first-run wizard', () => {
     });
     byId('setup-notif-url').value = 'ntfy://x';
     byId('setup-wizard-submit').click();
+    // signing in again with the new password failed: said, not covered by a success toast
+    await vi.waitFor(() => expect(byId('setup-wizard-err').textContent).toContain('new password is saved'));
+    expect(showToast).not.toHaveBeenCalledWith(expect.anything(), 'success');
+    // a second try goes on without changing the password again (a failed notification is survivable)
+    byId('setup-wizard-submit').click();
     await vi.waitFor(() => expect(showToast.mock.calls.at(-1)?.[1]).toBe('success'));
+    expect(api.post.mock.calls.filter(([u]) => u.includes('/password'))).toHaveLength(1);
     expect(api.post).toHaveBeenCalledWith('/api/users/u%202/password', {
       current_password: 'old-pass-1',
       new_password: 'Another-Pass-2',

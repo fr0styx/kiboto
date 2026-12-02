@@ -4923,7 +4923,7 @@ export default {
   "a11y.night_start": "Nacht beginnt um",
   "a11y.night_end": "Nacht endet um",
   "health.title": "Kiboto verbessern helfen",
-  "health.desc": "Einmal pro Woche App-Version, Plattform, Prozessortyp, einen Bereich für die Anzahl der Laufwerke und die genutzten Funktionen senden. Keine Namen, Adressen, Dateien oder Seriennummern. Beim Ausschalten wird die zufällige Kennung vergessen.",
+  "health.desc": "Einmal pro Woche App-Version, Plattform, Prozessortyp, einen Bereich für die Anzahl der Laufwerke und die genutzten Funktionen senden. Keine Namen, Adressen, Dateien oder Seriennummern. Beim Ausschalten wird die zufällige Kennung vergessen. Er ist eingeschaltet, solange Sie ihn nicht ausschalten.",
   "health.switch": "Anonymen Wochenbericht senden",
   "health.unavailable": "In dieser Version noch nicht verfügbar.",
   "health.preview": "Genau ansehen, was gesendet wird",
@@ -10244,5 +10244,7 @@ export default {
   "setup.alert_tg_token": "Bot-Token",
   "setup.alert_tg_chat": "Chat-ID",
   "setup.alert_discord_url": "Discord-Webhook-URL",
+  "setup.reauth_failed": "Ihr neues Passwort ist gespeichert, aber die erneute Anmeldung damit ist fehlgeschlagen. Melden Sie sich mit dem neuen Passwort an, um die Einrichtung abzuschließen.",
+  "setup.pwd_saved": "Dieses Passwort ist gespeichert. Ändern Sie es später unter Sicherheit.",
   "aipack.preset": "Größe",
 };

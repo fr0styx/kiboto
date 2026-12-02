@@ -60,10 +60,13 @@ export const KNOWN_APPS = {
     id: 'container-inspector',
     icon: '#i-chip',
     getTitle: () => t('dock.container_inspector', 'Container Inspector'),
+    // The inspector's module loads on first use (it is not part of the first load), so the window
+    // global it sets may not exist yet: import it here. Returns the promise so a restore can wait.
     launch: (data = null) => {
-      if (data && data.cid && typeof window.openContainerInspector === 'function') {
-        window.openContainerInspector(data.cid, data.cname);
-      }
+      if (!data || !data.cid) return Promise.resolve();
+      return import('../container-modal.js')
+        .then((m) => m.openContainerInspector(data.cid, data.cname))
+        .catch((err) => console.error('Could not open the container inspector:', err));
     },
   },
   containers: {

@@ -767,37 +767,39 @@ async function loadExtras(dev, id) {
     const historyDetails = /** @type {HTMLDetailsElement | null} */ (pane.querySelector('#dh-history'));
     const readingsDetails = /** @type {HTMLDetailsElement | null} */ (pane.querySelector('#dh-readings-details'));
 
-    const fetchHistory = async () => {
-      try {
-        const data = await api.get(`/api/drives/history?dev=${encodeURIComponent(dev)}&days=30`);
+    // The history is read right away: "About this drive" (age, wear, years left) and the warranty
+    // report need it. Only drawing the History list waits until that section is opened.
+    let history = null;
+    let historyFailed = false;
+    const drawHistory = () => {
+      const body = pane.querySelector('#dh-history .dh-history-body');
+      if (!body) return;
+      if (historyFailed) body.textContent = t('dh.history_failed', 'Could not load the history.');
+      else if (history) body.replaceChildren(historyBody(history));
+    };
+    const historyRead = api
+      .get(`/api/drives/history?dev=${encodeURIComponent(dev)}&days=30`)
+      .then((data) => {
         if (_selected !== dev) return;
+        history = data.history || [];
         const about = pane.querySelector('#dh-about');
         if (_current && _current.drive?.dev === dev)
           Object.assign(_current, { history: data.history, life: data.life, identity: id });
         if (about) about.innerHTML = aboutSectionHtml(id, data.life, _current?.serial || '');
-        const body = pane.querySelector('#dh-history .dh-history-body');
-        if (body) body.replaceChildren(historyBody(data.history));
-      } catch (e) {
-        const body = pane.querySelector('#dh-history .dh-history-body');
-        if (body) body.textContent = t('dh.history_failed', 'Could not load the history.');
-      }
-    };
+      })
+      .catch(() => {
+        historyFailed = true;
+      });
 
     if (historyDetails) {
-      if (historyDetails.open) {
-        fetchHistory();
-      } else {
-        historyDetails.addEventListener(
-          'toggle',
-          () => {
-            if (historyDetails.open && !historyDetails.dataset.loaded) {
-              historyDetails.dataset.loaded = '1';
-              fetchHistory();
-            }
-          },
-          { once: false }
-        );
-      }
+      if (historyDetails.open) historyRead.then(drawHistory);
+      else
+        historyDetails.addEventListener('toggle', () => {
+          if (historyDetails.open && !historyDetails.dataset.loaded) {
+            historyDetails.dataset.loaded = '1';
+            historyRead.then(drawHistory);
+          }
+        });
     }
 
     if (readingsDetails) {

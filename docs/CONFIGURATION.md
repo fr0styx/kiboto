@@ -74,7 +74,7 @@ name set beside an old one wins.
 | `KIBOTO_SECURITY_UPDATES` | `on` | Kiboto OS: Debian's security fixes are installed by themselves every day, the kernel included; the machine is never restarted for them, and a new kernel starts only once ZFS is built for it. Off holds the kernel again and leaves updating to you. |
 | `KIBOTO_ACCEPT_MAIN_BUILDS` | `off` | On a machine Kiboto runs, also take images signed for the main branch, not only releases (a test machine). Elsewhere main builds are taken anyway. |
 | `KIBOTO_IMAGE_VARIANT` | `full` | full ships VMs and the LCD renderer; core leaves them out. (one of `full`, `core`) |
-| `HEALTH_SIGNAL_URL` | `(empty)` | Where the opt-in anonymous health report goes; empty uses the project's receiver. |
+| `HEALTH_SIGNAL_URL` | `(empty)` | Where the anonymous weekly health report goes (on by default, one switch turns it off); empty uses the project's receiver. |
 | `BUILD_COMMIT` | `(empty)` | The commit the image was built from; set by the image build. |
 | `BUILD_DATE` | `(empty)` | When the image was built; set by the image build. |
 

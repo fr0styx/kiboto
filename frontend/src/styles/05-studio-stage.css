@@ -374,9 +374,11 @@ body.drawer-is-open .chassis-workbench-stage {
   background: rgba(240, 85, 59, 0.4);
 }
 
+/* The `scale` property, not `transform`: a window centred with translate(-50%, -50%) (Settings)
+   kept its transform while the pulse ran, instead of jumping by half its size */
 @keyframes windowFocusPulse {
-  0% { transform: scale(0.992); opacity: 0.94; }
-  100% { transform: scale(1); opacity: 1; }
+  0% { scale: 0.992; opacity: 0.94; }
+  100% { scale: 1; opacity: 1; }
 }
 
 .window-dragging {

@@ -49,23 +49,14 @@
   background: rgb(var(--win-tint, 18, 31, 33)) !important;
 }
 
-/* Window paint/layout containment and background window de-blurring */
+/* Window paint/layout containment */
 .os-window,
 .management-window {
   contain: layout style paint;
 }
 
-.os-window:not(.active-window),
-.os-window.drive-health-window:not(.active-window),
-#file-manager-window.file-manager-window:not(.active-window),
-.file-manager-window:not(.active-window),
-.cloud-remote-window:not(.active-window),
-.management-window:not(.active-window) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
-/* Transient Dragging & Resizing De-blurring */
+/* A window behind another keeps its glass: Appearance's see-through applies to every window, the
+   one in front or not. The blur is dropped only for the moment a window is dragged or resized. */
 .window-dragging,
 .window-resizing {
   -webkit-backdrop-filter: none !important;

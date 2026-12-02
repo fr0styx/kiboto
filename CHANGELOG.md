@@ -191,6 +191,8 @@ Kiboto OS: app backups keep a database's folder too (the root service archives a
 
 AI: the stats no longer stop for a moment while the AI index is encrypted again (after a new data key, or the first start with encryption).
 
+The front panel gets its sign-in again; a change saved while the session runs out is sent after signing in again; Drive Health shows age, wear and the warranty report's history without opening History; Settings no longer jumps as it opens; windows behind others keep their glass; the dialogs beside Settings are translated; the dock opens a container's details again; Setup keeps the password it saved; starter packs install their apps one after another.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

@@ -38,7 +38,8 @@ function folderLabel(label) {
  * Fills `mount` with one choice per app folder that can live on a share, and hides it when
  * the app has none. `onChange` runs when a choice changes (to refresh the Compose preview).
  */
-export async function renderShareFolders(mount, appId, onChange) {
+/** @param {string} [preferred] a share a pack set up for this app: picked when it is in the list */
+export async function renderShareFolders(mount, appId, onChange, preferred = '') {
   if (!mount) return;
   mount.replaceChildren();
   mount.hidden = true;
@@ -62,6 +63,7 @@ export async function renderShareFolders(mount, appId, onChange) {
     sel.dataset.shareFolder = f.key;
     sel.append(el('option', { value: '', textContent: t('catalog.sf_own', "In the app's own folder") }));
     for (const s of shares) sel.append(el('option', { value: s.name, textContent: s.name }));
+    if (preferred && shares.some((s) => s.name === preferred)) sel.value = preferred;
     sel.onchange = () => onChange && onChange();
     mount.append(
       el(

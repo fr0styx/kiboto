@@ -44,6 +44,19 @@ let _memoryToken = null;
 // Bumped at every sign-in: a 401 for a request sent before it is stale and must not sign the user out.
 let _authEpoch = 0;
 
+// The GET cache. Declared before `auth`: setToken clears it, and the LCD token below is adopted
+// while this module is still loading.
+const _inflightGets = new Map();
+const _getCache = new Map();
+const _MAX_GET_CACHE = 128;
+let _cacheEpoch = 0;
+
+function _bumpCacheEpoch(clearInflight = false) {
+  _cacheEpoch += 1;
+  _getCache.clear();
+  if (clearInflight) _inflightGets.clear();
+}
+
 function _ls(fn) {
   try {
     return fn(window.localStorage);
@@ -63,14 +76,15 @@ export const auth = {
   getToken: () => _memoryToken,
   setToken: (token, { memory = false } = {}) => {
     _authEpoch += 1;
-    _bumpCacheEpoch(true);
     if (memory) _memoryToken = token;
     _ls((ls) => ls.setItem(SESSION_HINT_KEY, '1'));
+    _bumpCacheEpoch(true);
   },
   clearToken: () => {
-    _authEpoch += 1;
-    _bumpCacheEpoch(true);
+    // Only the cache is dropped here, not the sign-in epoch: a change in flight when the session
+    // ran out must still wait for the next sign-in and be sent again.
     _memoryToken = null;
+    _bumpCacheEpoch(true);
     _ls((ls) => {
       ls.removeItem(SESSION_HINT_KEY);
       ls.removeItem(LEGACY_TOKEN_KEY);
@@ -286,17 +300,6 @@ async function request(endpoint, options = {}) {
   }
 
   return res;
-}
-
-const _inflightGets = new Map();
-const _getCache = new Map();
-const _MAX_GET_CACHE = 128;
-let _cacheEpoch = 0;
-
-function _bumpCacheEpoch(clearInflight = false) {
-  _cacheEpoch += 1;
-  _getCache.clear();
-  if (clearInflight) _inflightGets.clear();
 }
 
 function invalidateGetCache(prefix = '') {

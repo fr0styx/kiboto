@@ -118,10 +118,13 @@ describe('Batch 3A+3B (r602): instant desktop window opening & zero-waterfall lo
     const a11yCss = readFileSync(resolve(__dirname, '../styles/03-performance-a11y.css'), 'utf8');
     const cwJs = readFileSync(resolve(__dirname, '../components/containers-manager.js'), 'utf8');
     const fmJs = readFileSync(resolve(__dirname, '../components/file-manager.js'), 'utf8');
-    expect(stageCss).toContain('transform: scale(0.992)');
+    // the pulse scales with the `scale` property: `transform` would undo a centring translate
+    expect(stageCss).toMatch(/@keyframes windowFocusPulse \{[^}]*scale: 0\.992/);
+    expect(stageCss).not.toMatch(/@keyframes windowFocusPulse \{[^}]*transform:/);
     expect(stageCss).not.toContain('animation: windowFocusPulse 0.8s');
     expect(a11yCss).toContain('contain: layout style paint');
-    expect(a11yCss).toContain('.os-window:not(.active-window)');
+    // a window behind another keeps Appearance's glass
+    expect(a11yCss).not.toContain(':not(.active-window)');
     expect(cwJs).not.toContain("from './container-modal.js'");
     expect(cwJs).toContain("import('./container-modal.js')");
     expect(fmJs).toContain('limit=200&offset=0');

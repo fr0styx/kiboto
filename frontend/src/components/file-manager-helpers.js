@@ -300,7 +300,12 @@ export class FmSidebarTree {
     this.roots = [];
     this.remotes = [];
     this.expandedPaths = new Set([fmHome()]);
-    this._onMountChanged = () => this.refresh();
+    // A mount or folder that came or went (also seen by the stats feed): the 15 s cache of the
+    // roots would show the sidebar as it was, so it is dropped first.
+    this._onMountChanged = () => {
+      api.invalidateCache?.('/api/fs/roots');
+      return this.refresh();
+    };
     this._onFavorites = () => this.render();
     KibotoEventBus.on('fm:favorites', this._onFavorites);
     // a label put on or taken off: the sidebar's colours and the rows on screen follow

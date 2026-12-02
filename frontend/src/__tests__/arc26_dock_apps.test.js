@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../components/dock/console-window.js', () => ({ openConsoleWindow: vi.fn() }));
 vi.mock('../components/dock/window-drag.js', () => ({ bringToFront: vi.fn() }));
+const inspector = vi.fn();
+vi.mock('../components/container-modal.js', () => ({ openContainerInspector: inspector }));
 vi.mock('../components/dock/dock-manager.js', () => ({
   DockManager: {
     activeId: null,
@@ -80,7 +82,7 @@ describe('known apps', () => {
     expect(KNOWN_APPS['cloud-remote'].getTitle()).toBe('Cloud-Speicher');
   });
 
-  it('opens each app through its own opener when the page has one', () => {
+  it('opens each app through its own opener when the page has one', async () => {
     for (const g of GLOBALS) window[g] = vi.fn();
     KNOWN_APPS.fm.launch('/mnt/user');
     expect(window.openFileManager).toHaveBeenCalledWith('/mnt/user');
@@ -93,10 +95,12 @@ describe('known apps', () => {
     expect(openConsoleWindow).toHaveBeenCalled();
     KNOWN_APPS.smart.launch('sda');
     expect(emit).toHaveBeenCalledWith('modal:smart:open', 'sda');
-    KNOWN_APPS['container-inspector'].launch();
-    KNOWN_APPS['container-inspector'].launch({ cname: 'x' });
-    KNOWN_APPS['container-inspector'].launch({ cid: 'c1', cname: 'plex' });
-    expect(window.openContainerInspector.mock.calls).toEqual([['c1', 'plex']]);
+    // the inspector's module is loaded on first use: the dock imports it, never waits for the global
+    delete window.openContainerInspector;
+    await KNOWN_APPS['container-inspector'].launch();
+    await KNOWN_APPS['container-inspector'].launch({ cname: 'x' });
+    await KNOWN_APPS['container-inspector'].launch({ cid: 'c1', cname: 'plex' });
+    expect(inspector.mock.calls).toEqual([['c1', 'plex']]);
     KNOWN_APPS.containers.launch();
     expect(window.openContainersManager).toHaveBeenCalled();
     delete window.openContainersManager;

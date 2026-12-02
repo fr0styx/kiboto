@@ -27,14 +27,14 @@ describe('Batch 9 (r607): Ask Kib CSS split, epoch-safe API cache, de-blur casca
     expect(aiJs).not.toMatch(/^import\s+.*stack-modal\.js/m);
   });
 
-  it('removes !important backdrop-filter overrides so inactive windows actually de-blur', () => {
+  it('removes !important backdrop-filter overrides; windows behind keep their glass, dragged ones drop it', () => {
     const a11yCss = readFileSync(resolve(__dirname, '../styles/03-performance-a11y.css'), 'utf8');
     const mgmtWin = readFileSync(resolve(__dirname, '../styles/19-management-window.css'), 'utf8');
     const mobCss = readFileSync(resolve(__dirname, '../styles/25-mobile-ergonomics.css'), 'utf8');
     const cloudCss = readFileSync(resolve(__dirname, '../styles/12-cloud-remote.css'), 'utf8');
 
-    expect(a11yCss).toContain('.file-manager-window:not(.active-window)');
-    expect(a11yCss).toContain('.cloud-remote-window:not(.active-window)');
+    expect(a11yCss).not.toMatch(/:not\(\.active-window\)[^{]*\{[^}]*backdrop-filter:\s*none/);
+    expect(a11yCss).toMatch(/\.window-dragging,\s*\.window-resizing \{[^}]*backdrop-filter: none !important/);
     expect(mgmtWin).not.toContain('#management-modal-overlay #management-window');
     expect(mobCss).not.toMatch(/backdrop-filter:\s*blur\(28px\)[^;]*!important/);
     expect(cloudCss).not.toMatch(/backdrop-filter:\s*blur\(28px\)[^;]*!important/);

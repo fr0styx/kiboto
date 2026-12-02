@@ -687,7 +687,7 @@ export async function openAppDeployModal(appId, opts = null) {
     portValidationTimer = setTimeout(validateEnteredPort, 250);
   };
   storageInput.oninput = updateComposePreview;
-  await renderShareFolders(shareMount, appId, updateComposePreview);
+  await renderShareFolders(shareMount, appId, updateComposePreview, /** @type {any} */ (modal)._recommendedShare);
   await updateComposePreview();
 
   document.getElementById('adm-copy-btn').onclick = () => {
