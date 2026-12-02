@@ -23,6 +23,7 @@ import json
 import logging
 import os
 import re
+import threading
 import time
 import urllib.request
 from collections.abc import Callable
@@ -284,6 +285,7 @@ def ocr_image_bytes(data: bytes, model: str, host: str, post: Callable = _http_j
             "options": {"temperature": 0},
             "messages": [{"role": "user", "content": OCR_PROMPT, "images": [b64]}],
         }
+    gpu_queue.wait_turn(gpu_queue.VISION)
     with gpu_queue.use(gpu_queue.VISION):
         reply = post(endpoint, body, timeout=300)
     content = _extract_reply_content(reply)
@@ -298,6 +300,29 @@ def ocr_image_bytes(data: bytes, model: str, host: str, post: Callable = _http_j
 
 def _clean_text(s: Any) -> str:
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", str(s or "")).strip()[:20000]
+
+
+def describe_image_bytes(raw: bytes, model: str, host: str, post: Callable = _http_json) -> tuple[str, str]:
+    """Captions an image directly from cached thumbnail bytes (0 HDD wake)."""
+    prompt = caption_prompt(_CAPTION_LANG.get())
+    b64 = base64.b64encode(raw).decode("ascii")
+    if _is_openai_host(host):
+        endpoint = f"{host.rstrip('/')}/chat/completions"
+        body = _openai_vision_body(model, prompt, b64)
+    else:
+        endpoint = f"{host}/api/chat"
+        body = {
+            "model": model,
+            "stream": False,
+            "format": "json",
+            "keep_alive": "2m",
+            "options": {"temperature": 0},
+            "messages": [{"role": "user", "content": prompt, "images": [b64]}],
+        }
+    gpu_queue.wait_turn(gpu_queue.VISION)
+    with gpu_queue.use(gpu_queue.VISION):
+        reply = post(endpoint, body, timeout=180)
+    return parse_reply(_extract_reply_content(reply))
 
 
 def describe_image(path: str, model: str, host: str, post: Callable = _http_json) -> tuple[str, str]:
@@ -316,6 +341,7 @@ def describe_image(path: str, model: str, host: str, post: Callable = _http_json
             "options": {"temperature": 0},
             "messages": [{"role": "user", "content": prompt, "images": [b64]}],
         }
+    gpu_queue.wait_turn(gpu_queue.VISION)
     with gpu_queue.use(gpu_queue.VISION):
         reply = post(endpoint, body, timeout=180)
     return parse_reply(_extract_reply_content(reply))
@@ -373,6 +399,7 @@ class VisionQueue:
         self.last_error = ""
         self._schema_done_for: str | None = None
         self._turn_counter = 0
+        self._stop = threading.Event()
         from backend.services.jobs import PassReport
 
         self.report = PassReport("photo_captions", "Describing photos for search", "jobs.t.captions")  # NJOB-2
@@ -488,16 +515,37 @@ class VisionQueue:
         any_asleep = False
         conn = self._conn()
         try:
+            pa_cols = {r[1] for r in conn.execute("PRAGMA table_info(photo_assets)").fetchall()}
+            f_cols = {r[1] for r in conn.execute("PRAGMA table_info(indexed_files)").fetchall()}
+            thumb_sel = ", pa.thumb_webp" if "thumb_webp" in pa_cols else ""
+            sleeping_devs: list[str] = []
+            if "backing_dev" in f_cols:
+                from backend.services.rag_standby import is_backing_disk_in_standby
+
+                for (dev_name,) in conn.execute(
+                    "SELECT DISTINCT backing_dev FROM indexed_files WHERE backing_dev IS NOT NULL AND backing_dev != ''"
+                ).fetchall():
+                    if is_backing_disk_in_standby(str(dev_name)):
+                        sleeping_devs.append(str(dev_name))
+            # If cached thumbnails exist, sleeping disks can still be captioned without waking HDDs.
+            dev_filter = ""
+            params: list[Any] = [time.time() - 3600]
+            if sleeping_devs and "thumb_webp" not in pa_cols:
+                placeholders = ",".join("?" * len(sleeping_devs))
+                dev_filter = f" AND (f.backing_dev IS NULL OR f.backing_dev NOT IN ({placeholders}))"
+                params.extend(sleeping_devs)
+                any_asleep = True
             rows = conn.execute(
-                """SELECT pa.file_id, f.canonical_path, f.sha256_hash, pa.caption_text, pa.ocr_text
+                f"""SELECT pa.file_id, f.canonical_path, f.sha256_hash, pa.caption_text, pa.ocr_text{thumb_sel}
                    FROM photo_assets pa JOIN indexed_files f ON f.file_id = pa.file_id
                    LEFT JOIN photo_vision v ON v.content_key = f.sha256_hash
-                   WHERE v.content_key IS NULL OR (v.status = 'error' AND v.attempts < 3 AND v.updated_at < ?)
+                   WHERE (v.content_key IS NULL OR (v.status = 'error' AND v.attempts < 3 AND v.updated_at < ?)){dev_filter}
                    ORDER BY pa.file_id DESC LIMIT 50""",
-                (time.time() - 3600,),
+                params,
             ).fetchall()
             for cand in rows:
-                if _asleep(cand["canonical_path"]):
+                can_use_thumb = bool("thumb_webp" in pa_cols and cand["thumb_webp"] and self.describe is describe_image)
+                if not can_use_thumb and _asleep(cand["canonical_path"]):
                     any_asleep = True
                     continue
                 row_data = dict(cand)
@@ -523,7 +571,11 @@ class VisionQueue:
         try:
             lang_token = _CAPTION_LANG.set(caption_lang)
             try:
-                caption, text = self.describe(path, model, host)
+                thumb = row_data.get("thumb_webp")
+                if thumb and self.describe is describe_image:
+                    caption, text = describe_image_bytes(bytes(thumb), model, host)
+                else:
+                    caption, text = self.describe(path, model, host)
             finally:
                 _CAPTION_LANG.reset(lang_token)
             status, err = ("done", "") if caption or text else ("error", "empty reply")

@@ -3957,7 +3957,7 @@ export default {
   "ai.photo_vector_progress": "{done} von {total, plural, one {# Foto} other {# Fotos}} sind nach Bedeutung auffindbar",
   "ai.photo_vector_saved": "Gespeichert. Fotos erhalten ihre Vektoren im Hintergrund, wenn der Server untätig ist.",
   "aipack.title": "Privates KI-Paket",
-  "aipack.desc": "Chat und Suche auf der Intel-GPU dieses Servers in einem OpenVINO Model Server, passend zu seinem Arbeitsspeicher. Selbst eingerichtete Dienste bleiben unverändert.",
+  "aipack.desc": "Chat und Suche auf der GPU dieses Servers (Intel OpenVINO, NVIDIA CUDA, AMD ROCm) oder CPU in einem verwalteten Container, passend zum Arbeitsspeicher. Selbst eingerichtete Dienste bleiben unverändert.",
   "aipack.recommended": "Empfohlen: {preset}, weil {why}.",
   "aipack.install": "KI-Paket installieren",
   "aipack.state_warming": "Wird vorbereitet: {phase}. Der erste Start lädt einige GB herunter.",

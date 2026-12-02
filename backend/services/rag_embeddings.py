@@ -328,13 +328,11 @@ def format_embeddinggemma_document(title: str | None, text: str) -> str:
     return f"title: none | text: {clean_text}"
 
 
-def chunk_embedding_text(title: str | None, file_name: str, chunk: dict, file_ext: str = "") -> str:
-    """What a document chunk is embedded as (AI-41): "title: <document title > section> | text:
-    <the chunk's own text>". The chunk text kept for keyword search and answers starts with a
-    "[Folder: .. | Doc: ..]" breadcrumb and repeated its heading; embedded too, that shared frame
-    made every chunk look alike (cosines bunched within ~0.02 of each other), so short generic notes
-    outranked the file that answered. The file name stands in for a missing title, without its
-    extension, as DigUp does with the same model."""
+def chunk_embedding_text(
+    title: str | None, file_name: str, chunk: dict, file_ext: str = "", *, model: str = "embeddinggemma"
+) -> str:
+    """What a document chunk is embedded as (AI-41): formats document title + section + text
+    for the active embedding model family (EmbeddingGemma title/text schema or plain title header)."""
     from backend.services.rag_text import text_for_embedding
 
     stem = os.path.splitext(file_name or "")[0]
@@ -344,8 +342,10 @@ def chunk_embedding_text(title: str | None, file_name: str, chunk: dict, file_ex
     heading = " ".join(str(chunk.get("heading_context") or "").split())
     if heading and heading.lower() not in doc.lower() and len(heading) <= 160:
         doc = f"{doc} > {heading}" if doc else heading
-    body = chunk.get("raw_chunk_text") or chunk.get("chunk_text") or ""
-    return format_embeddinggemma_document(doc[:200], text_for_embedding(file_ext, str(body)))
+    body = text_for_embedding(file_ext, str(chunk.get("raw_chunk_text") or chunk.get("chunk_text") or ""))
+    if "embeddinggemma" in (model or "").lower():
+        return format_embeddinggemma_document(doc[:200], body)
+    return f"{doc[:200]}\n{body}" if doc else body
 
 
 def truncate_and_normalize_mrl(vec: list[float], target_dim: int | None) -> list[float]:
@@ -704,8 +704,7 @@ def compute_neural_embeddings_batch(
     if time.time() < _EMBED_BREAKER["until"]:
         return None
     target_host = _resolve_ollama_host(host)
-    limit = 6000 if "embeddinggemma" in model.lower() else 4000
-    clean = [(t or " ").strip()[:limit] or " " for t in texts]
+    clean = [format_model_embedding_input((t or " ").strip() or " ", model=model, is_query=False) or " " for t in texts]
     out: list[bytes] = []
     for start in range(0, len(clean), max(1, batch_size)):
         batch = clean[start : start + batch_size]
@@ -730,16 +729,26 @@ QUERY_VEC_CACHE_SIZE = 256
 GROUNDING_EMBED_TIMEOUT = 15.0
 
 
-def embed_for_question(texts: list[str], model: str, host: str | None = None, target_dim: int | None = None):
-    """Vectors for several texts in one call at a question's priority (grounding an answer,
-    AI-27), or None. Shares the breaker with every other embedding."""
+def embed_for_question(
+    texts: list[str],
+    model: str,
+    host: str | None = None,
+    target_dim: int | None = None,
+    *,
+    is_query: bool = False,
+    priority: int | None = None,
+):
+    """Vectors for several texts in one call at question/app priority, applying model-aware
+    asymmetric prefixes and truncation. Shares the breaker with every other embedding."""
     if not texts or time.time() < _EMBED_BREAKER["until"]:
         return None
     target_host = _resolve_ollama_host(host)
-    limit = 6000 if "embeddinggemma" in model.lower() else 4000
-    clean = [(t or " ").strip()[:limit] or " " for t in texts]
+    clean = [
+        format_model_embedding_input((t or " ").strip() or " ", model=model, is_query=is_query) or " " for t in texts
+    ]
     out: list[list[float]] = []
-    with gpu_queue.use(gpu_queue.QUERY):
+    use_priority = gpu_queue.QUERY if priority is None else priority
+    with gpu_queue.use(use_priority):
         for start in range(0, len(clean), EMBED_BATCH_SIZE):
             embs = _embed_one_batch(
                 target_host, model, clean[start : start + EMBED_BATCH_SIZE], GROUNDING_EMBED_TIMEOUT

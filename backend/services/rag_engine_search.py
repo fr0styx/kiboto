@@ -163,6 +163,32 @@ KEYWORD_TOP = 250
 KEYWORD_POOL = 2000
 
 
+def _allowed_photo_ids(conn: Any, rbac_sql: str, sub_sql: str, params: list[Any]) -> set[int]:
+    return {
+        int(r[0])
+        for r in conn.execute(
+            f"SELECT p.file_id FROM photo_assets p JOIN indexed_files f ON f.file_id = p.file_id "
+            f"WHERE f.parse_status = 'ok' AND {rbac_sql} AND {sub_sql}",
+            params,
+        ).fetchall()
+    }
+
+
+def _photo_semantic_matches(
+    conn: Any, cfg: dict[str, Any], raw_query: str, rbac_sql: str, sub_sql: str, params: list[Any]
+) -> dict[int, float]:
+    if not raw_query.strip():
+        return {}
+    try:
+        from backend.services import photo_vectors
+
+        allowed = _allowed_photo_ids(conn, rbac_sql, sub_sql, params)
+        return photo_vectors.matches(conn, cfg, raw_query, allowed_ids=allowed)
+    except (OSError, RuntimeError, ValueError, sqlite3.Error):
+        logger.debug("rag search: photo vectors unavailable", exc_info=True)
+        return {}
+
+
 def keyword_top(
     conn: Any, table: str, rank_sql: str, match: str, scope_sql: str, scope_params: list[Any]
 ) -> list[tuple[int, float]]:
@@ -178,14 +204,15 @@ def keyword_top(
     if not pool:
         return []
     ids = [int(r[0]) for r in pool]
-    ok = {
-        int(r[0])
+    ok: set[int] = set()
+    for start in range(0, len(ids), 500):
+        batch_ids = ids[start : start + 500]
         for r in conn.execute(
             f"SELECT c.chunk_id FROM document_chunks c JOIN indexed_files f ON f.file_id = c.file_id "
-            f"WHERE c.chunk_id IN ({','.join('?' * len(ids))}) AND {scope_sql}",
-            [*ids, *scope_params],
-        ).fetchall()
-    }
+            f"WHERE c.chunk_id IN ({','.join('?' * len(batch_ids))}) AND {scope_sql}",
+            [*batch_ids, *scope_params],
+        ).fetchall():
+            ok.add(int(r[0]))
     kept = [(int(r[0]), float(r[1] or 0.0)) for r in pool if int(r[0]) in ok][:KEYWORD_TOP]
     if len(kept) >= KEYWORD_TOP or len(pool) < KEYWORD_POOL:
         return kept
@@ -936,14 +963,9 @@ class RagSearchMixin:
 
         # meaning (B14): photos whose SigLIP 2 vector stands out for the question, from every photo;
         # the SQL below still decides which of them this person may see
-        sem_map: dict[int, float] = {}
-        if raw_query.strip():
-            try:
-                from backend.services import photo_vectors
-
-                sem_map = photo_vectors.matches(conn, self.get_config(), raw_query)
-            except Exception:
-                logger.debug("rag search: photo vectors unavailable", exc_info=True)
+        sem_map = _photo_semantic_matches(
+            conn, self.get_config(), raw_query, rbac_sql, sub_sql, [*rbac_params, *sub_params]
+        )
 
         photo_cols = """
                 p.file_id, p.file_name, p.width, p.height, p.aspect_ratio, p.format,

@@ -93,6 +93,7 @@ def test_chat_goes_to_the_chat_server_with_its_model_and_only_known_fields(clien
         "model": "Qwen3-4B",
         "n": 1,  # NAI-13: one answer, a bounded length
         "max_tokens": ai_apps.APP_MAX_TOKENS,
+        "chat_template_kwargs": {"enable_thinking": False},
     }
 
 

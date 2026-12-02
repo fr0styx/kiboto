@@ -3957,7 +3957,7 @@ export default {
   "ai.photo_vector_progress": "{done} of {total, plural, one {# photo} other {# photos}} can be found by meaning",
   "ai.photo_vector_saved": "Saved. Photos get their vectors in the background while the server is idle.",
   "aipack.title": "Private AI pack",
-  "aipack.desc": "Chat and search on this server's Intel GPU in one OpenVINO Model Server, chosen for its memory. Nothing you set up yourself is changed.",
+  "aipack.desc": "Chat and search on this server's GPU (Intel OpenVINO, NVIDIA CUDA, AMD ROCm) or CPU in one managed container, chosen for its memory. Nothing you set up yourself is changed.",
   "aipack.recommended": "Recommended: {preset}, because {why}.",
   "aipack.install": "Install the AI pack",
   "aipack.state_warming": "Warming up: {phase}. The first start downloads a few GB.",

@@ -3957,7 +3957,7 @@ export default {
   "ai.photo_vector_progress": "{total} 张照片中有 {done} 张可按含义搜索",
   "ai.photo_vector_saved": "已保存。服务器空闲时会在后台为照片生成向量。",
   "aipack.title": "私有 AI 套件",
-  "aipack.desc": "在本服务器的 Intel GPU 上用一个 OpenVINO Model Server 提供聊天和搜索，按内存大小选择模型。不会更改你自己设置的任何内容。",
+  "aipack.desc": "在本服务器的 GPU（Intel OpenVINO、NVIDIA CUDA、AMD ROCm）或 CPU 上通过统一容器提供聊天和搜索，按内存大小选择模型。不会更改你自己设置的任何内容。",
   "aipack.recommended": "推荐：{preset}，因为 {why}。",
   "aipack.install": "安装 AI 套件",
   "aipack.state_warming": "正在准备：{phase}。首次启动会下载数 GB。",

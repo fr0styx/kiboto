@@ -34,17 +34,39 @@ from backend.config import logger
 CONTAINER = "kiboto-ai"
 IMAGE = "openvino/model_server:latest-gpu"
 LABEL = "kiboto.ai-pack"
+STYLE_LABEL = "kiboto.ai-pack-style"
 PORT = 8000
+OLLAMA_PORT = 11434
 OVMS_UID = 5000  # the image runs as ovms (5000:5000); the models folder is handed to it
 CHAT_NAME, EMBED_NAME = "kiboto-chat", "kiboto-embed"
 EMBED_MODEL = "OpenVINO/Qwen3-Embedding-0.6B-int8-ov"  # multilingual, 1024 dimensions
+OLLAMA_EMBED_MODEL = "qwen3-embedding:0.6b"
 EMBED_DIM = 1024
 
 PRESETS: dict[str, dict[str, Any]] = {
-    "small": {"chat": "OpenVINO/Qwen3-1.7B-int4-ov", "mem_mb": 6144, "min_ram_gb": 0},
-    "standard": {"chat": "OpenVINO/Qwen3-4B-int4-ov", "mem_mb": 10240, "min_ram_gb": 12},
-    "large": {"chat": "OpenVINO/Qwen3-8B-int4-ov", "mem_mb": 16384, "min_ram_gb": 32},
+    "small": {"chat": "OpenVINO/Qwen3-1.7B-int4-ov", "ollama_chat": "qwen3:1.7b", "mem_mb": 6144, "min_ram_gb": 0},
+    "standard": {"chat": "OpenVINO/Qwen3-4B-int4-ov", "ollama_chat": "qwen3:4b", "mem_mb": 10240, "min_ram_gb": 12},
+    "large": {"chat": "OpenVINO/Qwen3-8B-int4-ov", "ollama_chat": "qwen3:8b", "mem_mb": 16384, "min_ram_gb": 32},
 }
+
+OLLAMA_SCRIPT = r"""set -e
+ollama serve &
+SRV=$!
+i=0
+while [ "$i" -lt 60 ]; do
+  if ollama list >/dev/null 2>&1; then break; fi
+  i=$((i + 1))
+  sleep 1
+done
+for m in "$CHAT_MODEL" "$EMBED_MODEL"; do
+  if ! ollama list 2>/dev/null | awk '{print $1}' | grep -qx "$m"; then
+    echo "$PACK_NAME: downloading $m"
+    ollama pull "$m"
+  fi
+done
+echo "$PACK_NAME: serving"
+wait "$SRV"
+"""
 
 # Runs inside the container (bash): download what is missing, describe the two models in one
 # config, then serve it. A download that fails leaves the container restarting, so it retries.
@@ -199,8 +221,28 @@ def vendor_runtime_spec(vendor: str, dev: str = "/dev") -> dict[str, Any]:
     return {**meta, "vendor": "cpu", "devices": [], "device_requests": [], "env": []}
 
 
-def box(proc: str | None = None, dev: str = "/dev") -> dict[str, Any]:
-    """Memory, GPU (Intel/NVIDIA/AMD) and NPU of this machine."""
+def _probe_vram_gb(sys_root: str = "/sys") -> float | None:
+    """Best-effort discrete GPU VRAM size in GB from sysfs (zero subprocesses)."""
+    drm = os.path.join(sys_root, "class", "drm")
+    best = 0
+    try:
+        cards = [n for n in os.listdir(drm) if n.startswith("card") and "-" not in n]
+    except OSError:
+        return None
+    for card in cards:
+        path = os.path.join(drm, card, "device", "mem_info_vram_total")
+        try:
+            with open(path, encoding="utf-8") as f:
+                val = int(f.read().strip())
+                if val > best:
+                    best = val
+        except (OSError, ValueError):
+            continue
+    return round(best / (1024**3), 1) if best > 0 else None
+
+
+def box(proc: str | None = None, dev: str = "/dev", sys_root: str = "/sys") -> dict[str, Any]:
+    """Memory, GPU (Intel/NVIDIA/AMD), VRAM and NPU of this machine."""
     from backend.config import HOST_PROC
 
     ram_kb = 0
@@ -210,9 +252,9 @@ def box(proc: str | None = None, dev: str = "/dev") -> dict[str, Any]:
                 if line.startswith("MemTotal:"):
                     ram_kb = int(line.split()[1])
                     break
-    vendor = detect_gpu_vendor(dev)
+    vendor = detect_gpu_vendor(dev, sys_root=sys_root)
     gpu = vendor != "cpu"
-    return {
+    out: dict[str, Any] = {
         "ram_gb": round(ram_kb / 1048576, 1),
         "gpu": gpu,
         "gpu_vendor": vendor,
@@ -220,6 +262,10 @@ def box(proc: str | None = None, dev: str = "/dev") -> dict[str, Any]:
         "npu": os.path.exists(os.path.join(dev, "accel", "accel0")),
         "cpus": os.cpu_count() or 1,
     }
+    vram_gb = _probe_vram_gb(sys_root)
+    if vram_gb is not None:
+        out["vram_gb"] = vram_gb
+    return out
 
 
 def recommend(b: dict[str, Any]) -> dict[str, Any]:
@@ -228,25 +274,30 @@ def recommend(b: dict[str, Any]) -> dict[str, Any]:
     vendor = str(b.get("gpu_vendor") or ("intel" if b.get("gpu") else "cpu"))
     if vendor not in VENDOR_BACKENDS:
         vendor = "intel" if b.get("gpu") else "cpu"
-    vlabel = VENDOR_BACKENDS[vendor]["label"]
+    spec = VENDOR_BACKENDS[vendor]
+    vlabel = spec["label"]
+    vram = b.get("vram_gb")
+    eff_mem = min(ram, float(vram)) if (vendor in ("nvidia", "amd") and vram and float(vram) > 0) else ram
     if not b.get("gpu"):
         name, why = "small", "no supported GPU was found, so the small chat model runs on the processor"
-    elif ram >= PRESETS["large"]["min_ram_gb"]:
+    elif eff_mem >= PRESETS["large"]["min_ram_gb"] or (vendor in ("nvidia", "amd") and vram and float(vram) >= 16):
         name, why = "large", f"{ram:.0f} GB of memory and {vlabel}"
-    elif ram >= PRESETS["standard"]["min_ram_gb"]:
+    elif eff_mem >= PRESETS["standard"]["min_ram_gb"] or (vendor in ("nvidia", "amd") and vram and float(vram) >= 8):
         name, why = "standard", f"{ram:.0f} GB of memory and {vlabel}"
     else:
-        name, why = "small", f"{ram:.0f} GB of memory leaves room for the small chat model only"
+        name, why = "small", f"{eff_mem:.0f} GB of GPU/system memory leaves room for the small chat model only"
     p = PRESETS[name]
+    is_ollama = spec["api_style"] == "ollama"
     return {
         "preset": name,
         "why": why,
-        "chat_model": p["chat"],
-        "embed_model": EMBED_MODEL,
+        "chat_model": p["ollama_chat"] if is_ollama else p["chat"],
+        "embed_model": OLLAMA_EMBED_MODEL if is_ollama else EMBED_MODEL,
         "mem_mb": p["mem_mb"],
         "device": "GPU" if b.get("gpu") else "CPU",
         "gpu_vendor": vendor,
-        "gpu_backend": VENDOR_BACKENDS[vendor]["backend"],
+        "gpu_backend": spec["backend"],
+        "api_style": spec["api_style"],
     }
 
 
@@ -295,23 +346,32 @@ def create_body(
     p = PRESETS[preset]
     v = vendor or detect_gpu_vendor(dev)
     spec = vendor_runtime_spec(v, dev)
+    is_ollama = spec.get("api_style") == "ollama"
     device = "GPU" if v in ("intel", "nvidia", "amd") else "CPU"
     devices = list(spec.get("devices") or [])
+    chat_model = p["ollama_chat"] if is_ollama else p["chat"]
+    embed_model = OLLAMA_EMBED_MODEL if is_ollama else EMBED_MODEL
     env = [
-        f"CHAT_MODEL={p['chat']}",
-        f"EMBED_MODEL={EMBED_MODEL}",
+        f"CHAT_MODEL={chat_model}",
+        f"EMBED_MODEL={embed_model}",
         f"DEVICE={device}",
-        f"CHAT_ID={_model_ids(name)[0]}",
-        f"EMBED_ID={_model_ids(name)[1]}",
+        f"CHAT_ID={chat_model if is_ollama else _model_ids(name)[0]}",
+        f"EMBED_ID={embed_model if is_ollama else _model_ids(name)[1]}",
         f"PACK_NAME={name}",
         f"GPU_VENDOR={v}",
+        *([f"OLLAMA_HOST=0.0.0.0:{OLLAMA_PORT}"] if is_ollama else []),
         *list(spec.get("env") or []),
     ]
-    labels = {_label(name): preset, **legacy_names.managed_labels()}  # no Unraid label: Unraid's stop list
+    labels = {
+        _label(name): preset,
+        STYLE_LABEL: "ollama" if is_ollama else "openai_v3",
+        **legacy_names.managed_labels(),
+    }  # no Unraid label: Unraid's stop list
     if "@" in image:
         labels.update(legacy_names.follow_tag_labels())
+    mount_target = "/root/.ollama" if is_ollama else "/models"
     host_cfg: dict[str, Any] = {
-        "Binds": [f"{models_dir}:/models:rw"],
+        "Binds": [f"{models_dir}:{mount_target}:rw"],
         "Devices": [{"PathOnHost": d, "PathInContainer": d, "CgroupPermissions": "rwm"} for d in devices],
         "GroupAdd": render_groups(dev) if v in ("intel", "amd") else [],
         "Memory": int(p["mem_mb"]) * 1024 * 1024,
@@ -322,8 +382,8 @@ def create_body(
         host_cfg["DeviceRequests"] = spec["device_requests"]
     return {
         "Image": image,
-        "Entrypoint": ["/bin/bash"],
-        "Cmd": ["-c", SCRIPT],
+        "Entrypoint": ["/bin/sh"] if is_ollama else ["/bin/bash"],
+        "Cmd": ["-c", OLLAMA_SCRIPT if is_ollama else SCRIPT],
         "Env": env,
         "HostConfig": host_cfg,
         "NetworkingConfig": {"EndpointsConfig": {network: {"Aliases": [name]}}},
@@ -354,11 +414,15 @@ def stream_install(preset: str | None = None, storage_root: str = "/mnt/user/app
     if not network:
         yield {"step": "error", "percent": 0, "message": "Kiboto couldn't find its own Docker network.", "done": True}
         return
-    image = pinned(IMAGE)
-    yield {"step": "pull", "percent": 10, "message": f"Downloading the model server ({IMAGE})...", "done": False}
+    vendor = detect_gpu_vendor()
+    spec = vendor_runtime_spec(vendor)
+    is_ollama = spec.get("api_style") == "ollama"
+    base_image = str(spec.get("image_hint") or IMAGE) if is_ollama else IMAGE
+    image = pinned(base_image)
+    yield {"step": "pull", "percent": 10, "message": f"Downloading the model server ({base_image})...", "done": False}
     ok, err = _pull_image_blocking(image)
     if not ok:
-        yield {"step": "error", "percent": 0, "message": f"Could not download {IMAGE}: {err}", "done": True}
+        yield {"step": "error", "percent": 0, "message": f"Could not download {base_image}: {err}", "done": True}
         return
     from backend.services.app_catalog import app_dir_for
 
@@ -368,10 +432,11 @@ def stream_install(preset: str | None = None, storage_root: str = "/mnt/user/app
         return
     models_dir = os.path.join(app_dir, "models")
     os.makedirs(models_dir, exist_ok=True)
-    from backend.door import chown_app_dir
+    if not is_ollama:
+        from backend.door import chown_app_dir
 
-    if not chown_app_dir(models_dir, OVMS_UID, OVMS_UID):
-        logger.warning("[AI pack] could not hand %s to the model server (uid %d)", models_dir, OVMS_UID)
+        if not chown_app_dir(models_dir, OVMS_UID, OVMS_UID):
+            logger.warning("[AI pack] could not hand %s to the model server (uid %d)", models_dir, OVMS_UID)
     if st == 200:
         _docker("POST", f"/containers/{name}/stop?t=20")
         _docker("DELETE", f"/containers/{name}")
@@ -379,7 +444,7 @@ def stream_install(preset: str | None = None, storage_root: str = "/mnt/user/app
     st, resp = _docker(
         "POST",
         f"/containers/create?name={name}",
-        body=create_body(preset, models_dir, network, image, name=name),
+        body=create_body(preset, models_dir, network, image, name=name, vendor=vendor),
         headers={"X-Kiboto-Elevated": "1"},  # the GPU: a built-in app's device, like Jellyfin's
     )
     if st != 201:
@@ -398,14 +463,51 @@ def stream_install(preset: str | None = None, storage_root: str = "/mnt/user/app
 # --- status and use --------------------------------------------------------------------------
 
 
-def base_url() -> str:
-    return f"http://{pack_name()}:{PORT}"
+def _pack_meta() -> tuple[str, str, str]:
+    """Returns (api_style, chat_model_id, embed_model_id) for the installed AI pack container."""
+    name = pack_name()
+    default_chat, default_embed = _model_ids(name)
+    try:
+        st, info = _docker("GET", f"/containers/{name}/json")
+    except RuntimeError:
+        return "openai_v3", default_chat, default_embed
+    if st != 200 or not isinstance(info, dict):
+        return "openai_v3", default_chat, default_embed
+    cfg = info.get("Config") or {}
+    labels = cfg.get("Labels") or {}
+    style = str(labels.get(STYLE_LABEL) or "")
+    img = str(cfg.get("Image") or "").lower()
+    if not style:
+        style = "ollama" if "ollama/ollama" in img else "openai_v3"
+    if style != "ollama":
+        return "openai_v3", default_chat, default_embed
+    preset = str(labels.get(_label(name)) or "standard")
+    p = PRESETS.get(preset, PRESETS["standard"])
+    env_map = {}
+    for item in cfg.get("Env") or []:
+        if "=" in str(item):
+            k, v = str(item).split("=", 1)
+            env_map[k] = v
+    return "ollama", env_map.get("CHAT_ID") or p["ollama_chat"], env_map.get("EMBED_ID") or OLLAMA_EMBED_MODEL
+
+
+def base_url(style: str | None = None) -> str:
+    api_style = style or _pack_meta()[0]
+    port = OLLAMA_PORT if api_style == "ollama" else PORT
+    return f"http://{pack_name()}:{port}"
 
 
 def models_ready(timeout: float = 2.0) -> bool:
-    """Both models loaded and AVAILABLE."""
+    """Both models loaded and AVAILABLE (OVMS /v1/config or Ollama /api/tags)."""
+    api_style, chat_id, embed_id = _pack_meta()
+    url_base = base_url(api_style)
     try:
-        with urllib.request.urlopen(f"{base_url()}/v1/config", timeout=timeout) as r:  # noqa: S310
+        if api_style == "ollama":
+            with urllib.request.urlopen(f"{url_base}/api/tags", timeout=timeout) as r:  # noqa: S310
+                data = json.loads(r.read())
+            names = {str(m.get("name") or "") for m in (data.get("models") or []) if isinstance(m, dict)}
+            return chat_id in names and embed_id in names
+        with urllib.request.urlopen(f"{url_base}/v1/config", timeout=timeout) as r:  # noqa: S310
             cfg = json.loads(r.read())
         states = [v["model_version_status"][0]["state"] for v in cfg.values() if v.get("model_version_status")]
         return len(states) >= 2 and all(s == "AVAILABLE" for s in states)
@@ -458,18 +560,19 @@ def status(cfg: dict[str, Any]) -> dict[str, Any]:
 
 def pack_config() -> dict[str, Any]:
     """What use_pack() sets: chat at once; embeddings through a re-index."""
-    name = pack_name()
-    return {"llm_endpoint": f"http://{name}:{PORT}/v1", "active_model": _model_ids(name)[0]}
+    api_style, chat_id, _ = _pack_meta()
+    return {"llm_endpoint": f"{base_url(api_style)}/v1", "active_model": chat_id}
 
 
 def reindex_request() -> dict[str, Any]:
     """The re-embed onto the pack's embedder (POST /api/ai/reindex); search keeps the old
     vectors until every chunk is done."""
-    name = pack_name()
+    api_style, _, embed_id = _pack_meta()
+    url_base = base_url(api_style)
     return {
-        "embedding_model": _model_ids(name)[1],
+        "embedding_model": embed_id,
         "embedding_dim": EMBED_DIM,
-        "embedding_host": f"http://{name}:{PORT}/v3",
+        "embedding_host": url_base if api_style == "ollama" else f"{url_base}/v3",
     }
 
 

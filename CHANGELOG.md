@@ -4,6 +4,7 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- **AI & RAG (Batch 8):** Full Ollama CUDA/ROCm AI Pack lifecycle with VRAM sizing, model-aware batch embedding parity, strict 5-locale explicit-web privacy gate, atomic ReAct context trimming, zero-HDD-wake thumbnail vision captioning, pre-TOP_K photo RBAC filtering, and benchmark/AI-apps hardening.
 - **Security & OS (Batch 7):** Fd-pinned app-folder restore/chown, policy-validated Docker elevation tickets, dedicated VM/script UID isolation with `PrivatePIDs=yes` and `yama.ptrace_scope=1`, guarded atomic boot-environment promotion, LUKS `current_key` rotation, offline ISO verification, and UEFI `OVMF_VARS.qcow2` offline snapshot parity.
 - App Catalog & UX: added official cloudflared catalog template for Zero-VPN, fixed multi-app starter pack sequencing and server-side OIDC staging, lifted toasts above modal dialogs, improved bottom-sheet focus trapping, and cleaned up Setup Wizard Step 6 alert inputs.
 

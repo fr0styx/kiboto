@@ -214,6 +214,7 @@ def benchmark_openai(ep: str, name: str, stream: Callable = _stream_chat) -> dic
     writing = max(0.001, total - first)
     return {
         **entry,
+        "endpoint": ep,
         "ok": pieces > 1,
         "tokens_per_s": round((pieces - 1) / writing, 1) if pieces > 1 else 0.0,
         "first_token_s": round(first, 2),
@@ -235,9 +236,22 @@ def _effective_size(entry: dict[str, Any]) -> int:
         return sz
     import re as _re
 
-    m = _re.search(r"(?:^|[-_:/])(\d+(?:\.\d+)?)b(?:$|[-_:/])", str(entry.get("name") or "").lower())
+    name = str(entry.get("name") or "").lower()
+    m = _re.search(r"(?:^|[-_:/])(\d+(?:\.\d+)?)b(?:$|[-_:/])", name)
     if m:
         return int(float(m.group(1)) * 600_000_000)
+    from backend import legacy_names
+
+    if name in ("kiboto-chat", legacy_names.OLD_AI_PACK_MODELS[0]):
+        try:
+            from backend.services import ai_pack
+
+            st = ai_pack.status({})
+            preset = str(st.get("preset") or (st.get("recommendation") or {}).get("preset") or "standard")
+            preset_b = {"small": 1.7, "standard": 4.0, "large": 8.0}.get(preset, 4.0)
+            return int(preset_b * 600_000_000)
+        except (OSError, RuntimeError, ValueError, ImportError):
+            return int(4.0 * 600_000_000)
     return 0
 
 
@@ -261,14 +275,28 @@ def model_for(choice: str, recommended: dict[str, Any]) -> str | None:
 
 
 def follow_choice(
-    set_config: Callable[[dict[str, Any]], Any], cfg: dict[str, Any], recommended: dict[str, Any]
+    set_config: Callable[[dict[str, Any]], Any],
+    cfg: dict[str, Any],
+    recommended: dict[str, Any],
+    results: list[dict[str, Any]] | None = None,
 ) -> str | None:
-    """After a speed test, Automatic and a chosen tier move to the model that now fits it; a model
-    picked by name stays. Returns the model it switched to, if any."""
+    """After a speed test, Automatic and a chosen tier move to the model that now fits it (pairing
+    its matching llm_endpoint when recorded); a model picked by name stays."""
     choice = str(cfg.get("model_choice") or "auto")
     name = model_for(choice, recommended)
-    if name and name != cfg.get("active_model"):
-        set_config({"active_model": name})
+    if not name:
+        return None
+    updates: dict[str, Any] = {}
+    if name != cfg.get("active_model"):
+        updates["active_model"] = name
+    rows = results if results is not None else (load_results().get("results") or [])
+    matched = next((r for r in rows if isinstance(r, dict) and r.get("name") == name), None)
+    if matched is not None and "endpoint" in matched:
+        want_ep = str(matched.get("endpoint") or "")
+        if want_ep != str(cfg.get("llm_endpoint") or ""):
+            updates["llm_endpoint"] = want_ep
+    if updates:
+        set_config(updates)
         return name
     return None
 
@@ -294,9 +322,14 @@ def run(host: str | None = None, http: Callable = _http_json, only: list[str] | 
     served: list[str] = []
     if ep:
         try:
-            served = [
+            from backend.services import ai_pack
+
+            if ai_pack.is_pack_url(ep):
+                ai_pack.wake_for(ep)
+            raw_ids = [
                 str(m.get("id")) for m in (http(f"{ep}/models", timeout=10) or {}).get("data") or [] if m.get("id")
             ]
+            served = [s for s in raw_ids if "embed" not in s.lower()]
         except Exception:
             logger.debug("model_benchmark: %s/models unavailable", ep, exc_info=True)
         served = [s for s in served if not only or s in only]
@@ -331,7 +364,7 @@ def start() -> dict[str, Any]:
             from backend.services.rag_engine import get_rag_engine
 
             rag = get_rag_engine()
-            follow_choice(rag.update_config, rag.get_config(), out["recommended"])
+            follow_choice(rag.update_config, rag.get_config(), out["recommended"], out.get("results"))
         except Exception as e:
             logger.warning(f"[Benchmark] Failed: {e}", exc_info=True)
             with _lock:

@@ -49,7 +49,7 @@ export function packHtml(s) {
     s.state === 'ready' && !s.in_use
       ? `<button type="button" class="btn-pill-toggle is-primary" data-ai-pack-use>${escapeHtml(t('aipack.use', 'Use it for chat and search'))}</button>`
       : '';
-  return `<p class="immich-note">${escapeHtml(t('aipack.desc', "Chat and search on this server's Intel GPU in one OpenVINO Model Server, chosen for its memory. Nothing you set up yourself is changed."))}</p>
+  return `<p class="immich-note">${escapeHtml(t('aipack.desc', "Chat and search on this server's GPU (Intel OpenVINO, NVIDIA CUDA, AMD ROCm) or CPU in one managed container, chosen for its memory. Nothing you set up yourself is changed."))}</p>
     <p class="immich-note">${facts} · ${escapeHtml(t('aipack.recommended', 'Recommended: {preset}, because {why}.', { preset, why: r.why || '' }))}</p>
     ${blocked(s) ? `<p class="immich-note" data-ai-pack-state>${escapeHtml(stateText(s))}</p>` : ''}
     ${install}${use}`;

@@ -359,10 +359,42 @@ def _fit_to_window(
     (AI-33): the evidence is cut from its end, where the weakest sources are (AI-8)."""
     budget = num_ctx - REPLY_TOKENS - (estimate_tokens(json.dumps(tools)) if tools else 0)
     msgs = [dict(m) for m in messages]
-    total = lambda: sum(estimate_tokens(m.get("content") or "") + 4 for m in msgs)  # noqa: E731
-    while total() > budget and len(msgs) > 2:
-        msgs.pop(1)  # oldest turn after the system prompt
-    over = total() - budget
+
+    def _msg_tokens(m: dict[str, Any]) -> int:
+        toks = estimate_tokens(m.get("content") or "") + 4
+        if m.get("tool_calls"):
+            toks += estimate_tokens(json.dumps(m["tool_calls"], default=str))
+        return toks
+
+    def _total() -> int:
+        return sum(_msg_tokens(m) for m in msgs)
+
+    def _pop_oldest_turn() -> bool:
+        last_user = max((i for i, m in enumerate(msgs) if m.get("role") == "user"), default=-1)
+        # Never drop the system message (index 0) or the active user prompt when earlier history exists;
+        # drop assistant+tool* groups atomically so no orphaned role="tool" message remains.
+        if last_user > 1:
+            end = 2
+            if msgs[1].get("role") == "assistant" and msgs[1].get("tool_calls"):
+                while end < last_user and msgs[end].get("role") == "tool":
+                    end += 1
+            del msgs[1:end]
+            return True
+        # Inside a ReAct loop after the active user turn, drop oldest assistant+tool* group after last_user.
+        idx = last_user + 1 if last_user >= 0 else 1
+        if idx < len(msgs) - 1 and msgs[idx].get("role") == "assistant" and msgs[idx].get("tool_calls"):
+            end = idx + 1
+            while end < len(msgs) and msgs[end].get("role") == "tool":
+                end += 1
+            if end < len(msgs):
+                del msgs[idx:end]
+                return True
+        return False
+
+    while _total() > budget and len(msgs) > 2:
+        if not _pop_oldest_turn():
+            break
+    over = _total() - budget
     if over > 0 and len(msgs) > 1:
         system = msgs[0]
         content = str(system.get("content") or "")
@@ -371,7 +403,7 @@ def _fit_to_window(
             head, evidence = content[: mark + len(EVIDENCE_MARK)], content[mark + len(EVIDENCE_MARK) :]
             keep = max(0, estimate_tokens(evidence) - over - 32)  # room for the note and rounding
             system["content"] = head + _keep_tokens(evidence, keep) + "\n[evidence shortened to fit]"
-            over = total() - budget
+            over = _total() - budget
     if over > 0 and msgs:
         last = msgs[-1]
         content = str(last.get("content") or "")

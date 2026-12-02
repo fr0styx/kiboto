@@ -202,9 +202,16 @@ def _all_cosines(conn, vec: list[float], model: str) -> list[tuple[int, float]]:
         return out
 
 
-def matches(conn, cfg: dict[str, Any], query: str, k: int = TOP_K) -> dict[int, float]:
-    """file_id -> 0..1 for the photos that stand out for the question (all of them, before
-    permissions: the caller's SQL decides who may see which)."""
+def matches(
+    conn,
+    cfg: dict[str, Any],
+    query: str,
+    k: int = TOP_K,
+    *,
+    allowed_ids: set[int] | None = None,
+) -> dict[int, float]:
+    """file_id -> 0..1 for the photos that stand out for the question. When `allowed_ids` is
+    provided, filters to authorized photos BEFORE TOP_K truncation to prevent cross-user starvation."""
     vec = query_vector(cfg, query)
     if not vec:
         return {}
@@ -213,6 +220,8 @@ def matches(conn, cfg: dict[str, Any], query: str, k: int = TOP_K) -> dict[int, 
         rows = _all_cosines(conn, vec, model)
     except Exception:
         return {}  # no photo vectors yet
+    if allowed_ids is not None:
+        rows = [(fid, c) for fid, c in rows if fid in allowed_ids]
     if not rows:
         return {}
     mean = std = None

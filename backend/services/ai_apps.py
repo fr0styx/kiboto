@@ -197,6 +197,8 @@ def chat_body(body: dict[str, Any], model: str) -> dict[str, Any]:
     if not isinstance(out.get("messages"), list) or not out["messages"]:
         raise ValueError("messages must be a non-empty list")
     out["model"] = model
+    if "chat_template_kwargs" not in body:
+        out["chat_template_kwargs"] = {"enable_thinking": False}
     return out
 
 
@@ -218,9 +220,17 @@ def _first_answering(body: dict[str, Any], timeout: float):
     A server that answers with an error status is not tried past: the app sees that answer."""
     last = "no chat model is set up"
     for url, model in chat_upstreams(_config()):
+        payload = chat_body(body, model)
         try:
-            return _open(url, chat_body(body, model), timeout), model
+            return _open(url, payload, timeout), model
         except urllib.error.HTTPError as e:
+            if e.code == 400 and "chat_template_kwargs" in payload and "chat_template_kwargs" not in body:
+                retry_payload = {k: v for k, v in payload.items() if k != "chat_template_kwargs"}
+                try:
+                    return _open(url, retry_payload, timeout), model
+                except urllib.error.HTTPError as e2:
+                    detail = e2.read()[:2000].decode("utf-8", "replace")
+                    raise UpstreamError(f"the chat server answered {e2.code}: {detail}") from None
             detail = e.read()[:2000].decode("utf-8", "replace")
             raise UpstreamError(f"the chat server answered {e.code}: {detail}") from None
         except (urllib.error.URLError, OSError) as e:
@@ -245,6 +255,24 @@ def chat(body: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _rewrite_sse_model(line: bytes) -> bytes:
+    """Rewrites upstream `model` in OpenAI SSE data lines to Kiboto's stable CHAT_MODEL alias."""
+    if not line.startswith(b"data:"):
+        return line
+    rest = line[5:].strip()
+    if not rest or rest == b"[DONE]":
+        return line
+    try:
+        obj = json.loads(rest.decode("utf-8"))
+        if isinstance(obj, dict) and "model" in obj:
+            obj["model"] = CHAT_MODEL
+            suffix = b"\n" if line.endswith(b"\n") else b""
+            return b"data: " + json.dumps(obj).encode("utf-8") + suffix
+    except (ValueError, UnicodeDecodeError):
+        return line
+    return line
+
+
 def chat_stream(body: dict[str, Any]) -> Iterator[bytes]:
     """The reply as the chat server streams it (server-sent events), passed on line by line. The
     GPU turn is held until the stream ends."""
@@ -256,7 +284,8 @@ def chat_stream(body: dict[str, Any]) -> Iterator[bytes]:
     with gpu_queue.use(gpu_queue.APPS):
         resp, _model = _first_answering({**body, "stream": True}, CHAT_TIMEOUT_SECS)
         with resp:
-            yield from resp
+            for line in resp:
+                yield _rewrite_sse_model(line)
 
 
 def embeddings(body: dict[str, Any]) -> dict[str, Any]:
@@ -289,7 +318,12 @@ def embeddings(body: dict[str, Any]) -> dict[str, Any]:
     with gpu_queue.use(gpu_queue.APPS):
         vecs: list[list[float]] | None = None
         if len(texts) > 1:
-            vecs = embed_for_question(texts, model, host=host)
+            import inspect
+
+            if "priority" in inspect.signature(embed_for_question).parameters:
+                vecs = embed_for_question(texts, model, host=host, priority=gpu_queue.APPS)
+            else:
+                vecs = embed_for_question(texts, model, host=host)
         if not vecs or len(vecs) != len(texts):
             vecs = []
             for text in texts:

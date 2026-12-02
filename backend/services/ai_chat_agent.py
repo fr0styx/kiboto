@@ -913,14 +913,38 @@ _EXPLICIT_WEB_TERMS = (
     "browse",
     "google",
     "wikipedia",
-    "http://",
-    "https://",
+    "web search",
+    "search online",
+    "look up online",
+    "im internet",
+    "online suchen",
+    "websuche",
+    "im web",
+    "googeln",
+    "sur internet",
+    "en ligne",
+    "recherche web",
+    "chercher sur le web",
+    "en internet",
+    "en línea",
+    "en linea",
+    "buscar en la web",
+    "búsqueda web",
+    "busqueda web",
+    "上网",
+    "联网",
+    "网页搜索",
+    "网上搜索",
+    "谷歌",
+    "百度",
 )
+_URL_SCHEME_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 
 
 def _explicitly_asked_for_web(clean_msg: str, msg_lower: str) -> bool:
-    """True only when the user explicitly asks to search online / the web."""
-    return _mentions(msg_lower, _EXPLICIT_WEB_TERMS) or asked_for_web(clean_msg)
+    """True only when the user explicitly asks to search online / the web or pasted a URL."""
+    text = msg_lower or (clean_msg or "").lower()
+    return bool(_URL_SCHEME_RE.search(text)) or _mentions(text, _EXPLICIT_WEB_TERMS)
 
 
 def _emit_stream_tool(kind: str, payload: dict[str, Any]) -> None:
@@ -989,6 +1013,8 @@ def _maybe_run_local_rag_tool(
                 "tool_done",
                 {"tool": "search_nas_knowledge", "summary": f"Found {res_know.get('citations_count', 0)} file matches"},
             )
+        else:
+            _emit_stream_tool("tool_done", {"tool": "search_nas_knowledge", "summary": "No matching files found"})
     return citations, photos
 
 
@@ -1220,6 +1246,8 @@ def _turn_classify(
                 "tool_done",
                 {"tool": "browse_internet", "summary": f"Found {len(web_sources)} web sources"},
             )
+        else:
+            _emit_stream_tool("tool_done", {"tool": "browse_internet", "summary": "No web results found"})
 
     # If this is a self-identity or model question, ensure system telemetry is fetched for live hardware context
     if (
@@ -1502,13 +1530,13 @@ def _turn_build_prompt(*, accel, active_model, clean_msg, history, is_self_ident
     return act_accel, llm_messages, model_info, ram_gb
 
 
-WEB_WORDS = ("web", "internet", "online", "google", "search for", "look up", "news", "latest")
+WEB_WORDS = _EXPLICIT_WEB_TERMS
 
 
 def asked_for_web(user_text: str) -> bool:
-    """The person's own message asks for the web, so a search after reading files is theirs (NAI-3)."""
+    """The person's own message explicitly asks for the web (whole-word/URL matched, 5 locales)."""
     text = (user_text or "").lower()
-    return any(w in text for w in WEB_WORDS)
+    return _explicitly_asked_for_web(text, text)
 
 
 def weather_place_ok(location: str, user_text: str) -> bool:
@@ -1547,7 +1575,9 @@ def _execute_react_tool_call(
 ) -> dict[str, Any]:
     """Execute one tool call requested during the model ReAct loop with safety guards."""
     if t_name == "control_docker_container":
-        c_target = str(t_args.get("container") or "").strip().lower()
+        c_target = (
+            str(t_args.get("container") or t_args.get("container_name") or t_args.get("name") or "").strip().lower()
+        )
         c_act = str(t_args.get("action") or "restart").strip().lower()
         if (c_target in _PROTECTED_SYSTEM_CONTAINERS or legacy_names.made_before(c_target)) and c_act in (
             "stop",
@@ -1653,6 +1683,7 @@ def _turn_call_model(
                 t_args_raw = func_obj.get("arguments") or tc.get("arguments") or {}
                 t_args = _safe_parse_tool_call_json(t_args_raw)
 
+                _emit_stream_tool("tool_start", {"tool": t_name, "summary": f"Running {t_name}..."})
                 t_res = _execute_react_tool_call(
                     t_name,
                     t_args,
@@ -1665,7 +1696,7 @@ def _turn_call_model(
                 if not any(tr is t_res for tr in tool_results):
                     tool_results.append(t_res)  # every result reaches the trace: Confirm buttons too (NAI-4)
                     tools_called.append(t_name)
-                    _emit_stream_tool("tool_done", {"tool": t_name, "summary": f"Finished {t_name}"})
+                _emit_stream_tool("tool_done", {"tool": t_name, "summary": f"Finished {t_name}"})
                 read_text = read_text or t_name in ("search_nas_knowledge", "browse_internet")
 
                 llm_messages.append(
