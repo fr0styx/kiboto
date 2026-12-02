@@ -32,7 +32,7 @@ from backend.services import docker_client
 PREFIX = "/opt/kiboto"
 PARTS = ("backend", "static", "app.py", "requirements.lock", "packaging")  # /app/<part> in the image
 NEEDED = ("backend", "static", "requirements.lock")
-BUILD_ENV = ("BUILD_COMMIT", "BUILD_DATE", "KIBOTO_IMAGE_VARIANT")
+BUILD_ENV = ("BUILD_COMMIT", "BUILD_DATE", "KIBOTO_IMAGE_VARIANT", "KIBOTO_CHANNEL")
 SERVICE = "kiboto.service"
 UNITS = ("kiboto.service", "kiboto-pools.service", "kiboto-door.service")  # packaging/, installed by install.sh
 UNIT_DIR = "/etc/systemd/system"

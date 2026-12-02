@@ -190,8 +190,11 @@ RUN if [ "$DEV_BUILD" != "1" ]; then echo "release image: test switches are off"
 # Build metadata arguments injected by CI
 ARG BUILD_COMMIT=""
 ARG BUILD_DATE=""
+# release (a version tag), main (the main branch) or dev (anything else); the weekly report says it
+ARG KIBOTO_CHANNEL="dev"
 ENV BUILD_COMMIT=${BUILD_COMMIT}
 ENV BUILD_DATE=${BUILD_DATE}
+ENV KIBOTO_CHANNEL=${KIBOTO_CHANNEL}
 
 # Copy Python backend application
 COPY pyproject.toml .

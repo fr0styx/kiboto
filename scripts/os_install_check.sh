@@ -237,6 +237,10 @@ if [ -n "${KB_OS_FROM:-}" ] && [ -z "${KB_OS_INSTALLER:-}" ]; then
 fi
 $SSH "systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service 2>/dev/null || true; for _i in \$(seq 1 45); do fuser /var/lib/dpkg/lock-frontend >/dev/null 2>&1 || break; sleep 2; done"
 $SSH "cat > /root/install.sh" < "$INSTALLER"
+# install.sh keeps a kiboto.env that is there: the test machine never sends the weekly report
+if [ "${HEALTH_SIGNAL:-}" = off ]; then
+  $SSH "mkdir -p /etc/kiboto && printf 'HEALTH_SIGNAL=off\n' >> /etc/kiboto/kiboto.env"
+fi
 rc=0
 $SSH "sh /root/install.sh --image '$FIRST' --unsigned > /root/install.log 2>&1" || rc=$?
 $SSH "tail -25 /root/install.log" | hide

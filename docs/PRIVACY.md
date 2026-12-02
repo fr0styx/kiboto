@@ -25,8 +25,8 @@ If something here is wrong, please open an issue.
   the entries that name you, and erasing an account replaces its name in them with a pseudonym.
 
 Kiboto has no personal analytics or tracking. The one project signal is the anonymous weekly
-health report below, which is on by default and can be turned off in one click (turning it off
-forgets the random install id).
+health report below: its basic level is on by default and turned off in one click (turning it off
+forgets the random install id); its usage details are off until you turn them on.
 
 ## Leaves the NAS only when you use the feature
 
@@ -61,7 +61,7 @@ forgets the random install id).
 | Malware scan | ClamAV's signature mirrors (database.clamav.net, through Cloudflare) | nothing about your files: ClamAV only downloads its signatures; files are scanned on the NAS | when you turn on the malware scan, then a few times a day |
 | Remote access | the Headscale server you name instead of Tailscale | the same, sent to your own server | if you choose Headscale |
 | Remote access | NetBird (api.netbird.io, or the NetBird server you name), and Docker Hub for the netbirdio/netbird image | the setup key you paste and what NetBird needs to connect your devices | if you choose NetBird |
-| Anonymous health report | kiboto.net (the Kiboto project's receiver, which keeps no IP addresses) | app version, platform, edition (Kiboto OS or the container), processor type, image variant, a drive-count range, features in use, a random id ([details](HEALTH_SIGNAL.md)) | weekly, enabled by default; turn off any time under **Help improve Kiboto** |
+| Anonymous health report | kiboto.net (the Kiboto project's receiver, which keeps no IP addresses) | basic: app version and build channel, platform, edition, processor type, image variant, install age and drive-count ranges, a random id; usage details (off unless turned on): features, ranges for memory, cores, storage, apps and people, GPU maker, sharing protocols, catalog app ids, AI server kind, language ([details](HEALTH_SIGNAL.md)) | weekly, the first after a day of running; basic on by default; both switched under **Help improve Kiboto** |
 | Diagnostics file's connection check | ghcr.io, github.com, api.github.com, registry-1.docker.io, kiboto.net | a name lookup and an opened connection to each, nothing else | only when you make a diagnostics file (Settings → About & Updates) |
 
 Your browser also loads Kiboto itself from the NAS; the desktop does not load fonts,

@@ -48,6 +48,9 @@ on:
 permissions:
   contents: read
 
+env:
+  HEALTH_SIGNAL: "off"  # the installed test machine never sends the anonymous weekly report
+
 jobs:
   install:
     name: ${{ inputs.from_last_release && 'Kiboto OS updates from the last release' || inputs.secure_boot && 'Kiboto OS with Secure Boot' || 'Kiboto OS installs and runs' }}

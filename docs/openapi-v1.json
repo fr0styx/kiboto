@@ -23239,14 +23239,31 @@
    },
    "HealthSignalIn": {
     "properties": {
+     "details": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The usage details on or off (only with the report on)",
+      "title": "Details"
+     },
      "enabled": {
-      "title": "Enabled",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The basic weekly report on or off (off forgets the id)",
+      "title": "Enabled"
      }
     },
-    "required": [
-     "enabled"
-    ],
     "title": "HealthSignalIn",
     "type": "object"
    },
@@ -75846,6 +75863,7 @@
     ]
    },
    "put": {
+    "description": "The weekly report's two switches: the basic report, and the usage details beside it.",
     "operationId": "put_health_signal_api_v1_system_health_signal_put",
     "requestBody": {
      "content": {

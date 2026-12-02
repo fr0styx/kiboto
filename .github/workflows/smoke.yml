@@ -18,6 +18,9 @@ on:
 permissions:
   contents: read
 
+env:
+  HEALTH_SIGNAL: "off"  # the test machine never sends the anonymous weekly report
+
 jobs:
   smoke:
     runs-on: ubuntu-latest

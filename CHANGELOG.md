@@ -209,6 +209,8 @@ AI pack: the AMD image is pinned like the others, NVIDIA cards are sized by thei
 
 **Apps with full control of the machine (Kiboto OS):** changing or applying your own container or Compose file that asks to be privileged, to use the Docker socket, the host's processes or system folders now asks for an admin's password (and second-step code), which the root service checks itself before it allows exactly those containers, once.
 
+**Help improve Kiboto (weekly report, schema 2):** the basic report (version and build channel, edition, platform, processor, install-age and drive ranges) stays on by default; new usage details (features, ranges for memory, cores, storage, apps and people, GPU maker, sharing protocols, catalog app ids, AI server kind, language) are off until turned on. The first report waits for a day of running, `HEALTH_SIGNAL=off` switches it off (set in the project's CI), all eight features are detected, and the receiver and its dashboard take schema 2 with filters, new/returning installs, version adoption, retention and its own refusal counts.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

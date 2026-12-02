@@ -1073,7 +1073,7 @@ request and response schemas.
 | `GET` | `/api/v1/system/about` | signed in | Returns high-level system information, current version, chassis twin, and runtime stats |
 | `GET` | `/api/v1/system/disks` | any of `storage:read`, `system:view` | Compatibility endpoint returning physical disks discovered via HAL |
 | `GET` | `/api/v1/system/health-signal` | `system:view` | The anonymous weekly report (enabled by default, opt out any time): whether it is on, and exactly what it sends |
-| `PUT` | `/api/v1/system/health-signal` | `system:config` | Put Health Signal |
+| `PUT` | `/api/v1/system/health-signal` | `system:config` | The weekly report's two switches: the basic report, and the usage details beside it |
 | `GET` | `/api/v1/system/identity` | signed in | The server's name and time zone (UX-17) |
 | `PUT` | `/api/v1/system/identity` | `system:config` | Put Server Identity |
 | `POST` | `/api/v1/system/identity/detected-timezone` | `system:config` | An administrator's browser zone, used only while the server has none |

@@ -52,7 +52,7 @@ print(round(sum(layer["size"] for layer in doc.get("layers") or []) / 1e6))
 fi
 
 docker rm -f "$NAME" >/dev/null 2>&1 || true
-docker run -d --platform "$PLATFORM" --name "$NAME" -p "$PORT:8082" -e PORT=8082 -e ENABLE_FB=0 "$ref" >/dev/null ||
+docker run -d --platform "$PLATFORM" --name "$NAME" -p "$PORT:8082" -e PORT=8082 -e ENABLE_FB=0 -e HEALTH_SIGNAL "$ref" >/dev/null ||
   fail "the container did not start"
 started=$(date +%s)
 

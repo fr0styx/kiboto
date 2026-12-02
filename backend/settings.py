@@ -257,6 +257,21 @@ class Settings:
         "BUILD_COMMIT", "", "The commit the image was built from; set by the image build.", group="Updates"
     )
     build_date: str = _s("BUILD_DATE", "", "When the image was built; set by the image build.", group="Updates")
+    health_signal: str = _s(
+        "HEALTH_SIGNAL",
+        "on",
+        "off switches the anonymous weekly report off for this install, whatever its Settings card says "
+        "(the project's tests and CI machines set it).",
+        choices=("on", "off"),
+        group="Updates",
+    )
+    channel: str = _s(
+        "KIBOTO_CHANNEL",
+        "",
+        "What this build is: release, main or dev; set by the image build (empty: judged from the build).",
+        choices=("", "release", "main", "dev"),
+        group="Updates",
+    )
     # Logs
     log_format: str = _s(
         "LOG_FORMAT",

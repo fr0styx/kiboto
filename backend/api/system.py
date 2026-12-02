@@ -1237,7 +1237,8 @@ def put_server_identity(req: IdentityIn):
 
 
 class HealthSignalIn(BaseModel):
-    enabled: bool
+    enabled: bool | None = Field(default=None, description="The basic weekly report on or off (off forgets the id)")
+    details: bool | None = Field(default=None, description="The usage details on or off (only with the report on)")
 
 
 class RedfishSwitch(BaseModel):
@@ -1281,11 +1282,15 @@ def get_health_signal():
 
 @router.put("/system/health-signal", dependencies=[Depends(require_scope("system:config"))])
 def put_health_signal(req: HealthSignalIn):
-    from backend.services.health_signal import endpoint, set_enabled, status
+    """The weekly report's two switches: the basic report, and the usage details beside it."""
+    from backend.services.health_signal import endpoint, set_details, set_enabled, status
 
-    if req.enabled and not endpoint():
-        raise HTTPException(status_code=409, detail="The health report is not available in this version.")
-    set_enabled(req.enabled)
+    if (req.enabled or req.details) and not endpoint():
+        raise HTTPException(status_code=409, detail="The health report is not available on this install.")
+    if req.enabled is not None:
+        set_enabled(req.enabled)
+    if req.details is not None:
+        set_details(req.details)
     return status()
 
 

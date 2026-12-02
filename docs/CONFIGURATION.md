@@ -77,6 +77,8 @@ name set beside an old one wins.
 | `HEALTH_SIGNAL_URL` | `(empty)` | Where the anonymous weekly health report goes (on by default, one switch turns it off); empty uses the project's receiver. |
 | `BUILD_COMMIT` | `(empty)` | The commit the image was built from; set by the image build. |
 | `BUILD_DATE` | `(empty)` | When the image was built; set by the image build. |
+| `HEALTH_SIGNAL` | `on` | off switches the anonymous weekly report off for this install, whatever its Settings card says (the project's tests and CI machines set it). (one of `on`, `off`) |
+| `KIBOTO_CHANNEL` | `(empty)` | What this build is: release, main or dev; set by the image build (empty: judged from the build). (one of ``, `release`, `main`, `dev`) |
 
 ## Logs
 

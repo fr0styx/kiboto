@@ -12,6 +12,19 @@ const GOOD = {
   features: ['ups', 'containers'],
 };
 
+const V2 = {
+  schema: 2,
+  id: 'f'.repeat(32),
+  version: '2.1.2',
+  channel: 'release',
+  platform: 'generic_linux',
+  arch: 'x86_64',
+  variant: 'full',
+  edition: 'os',
+  age: '1-4w',
+  drives: '3-4',
+};
+
 function fakeDb() {
   const rows = new Map();
   return {
@@ -22,8 +35,36 @@ function fakeDb() {
           return {
             async run() {
               if (sql.startsWith('INSERT')) {
-                const [id, week, version, platform, arch, variant, drives, features, edition] = args;
-                rows.set(`${id}|${week}`, { id, week, version, platform, arch, variant, drives, features, edition });
+                const [
+                  id,
+                  week,
+                  version,
+                  platform,
+                  arch,
+                  variant,
+                  drives,
+                  features,
+                  edition,
+                  channel,
+                  age,
+                  schema,
+                  details,
+                ] = args;
+                rows.set(`${id}|${week}`, {
+                  id,
+                  week,
+                  version,
+                  platform,
+                  arch,
+                  variant,
+                  drives,
+                  features,
+                  edition,
+                  channel,
+                  age,
+                  schema,
+                  details,
+                });
               } else if (sql.startsWith('DELETE')) {
                 for (const [k, r] of rows) if (r.week < args[0]) rows.delete(k);
               }
@@ -56,7 +97,8 @@ describe('health signal receiver', () => {
     expect(validate({ ...GOOD, hostname: 'nas' }).error).toBe('unknown field hostname');
     expect(validate({ ...GOOD, id: 'not-hex' }).error).toBe('bad id');
     expect(validate({ ...GOOD, features: ['keylogger'] }).error).toBe('bad features');
-    expect(validate({ ...GOOD, schema: 2 }).error).toBe('unknown schema');
+    expect(validate({ ...GOOD, schema: 3 }).error).toBe('unknown schema');
+    expect(validate({ ...GOOD, schema: 2 }).error).toBe('bad channel');
     expect(validate([1]).error).toBe('not an object');
   });
 
@@ -68,34 +110,41 @@ describe('health signal receiver', () => {
     expect(validate({ ...GOOD, edition: 7 }).error).toBe('bad edition');
   });
 
-  it('stores one row per install per week and reports last week', async () => {
+  it('stores one row per install per week and reports last week, without small groups or main builds', async () => {
     const env = { DB: fakeDb() };
     const monday = new Date(Date.UTC(2026, 9, 19));
     expect((await worker.fetch(post(GOOD), env, {}, monday)).status).toBe(204);
     expect((await worker.fetch(post(GOOD), env, {}, monday)).status).toBe(204); // same week: replaced
-    await worker.fetch(post({ ...GOOD, id: 'b'.repeat(32), platform: 'truenas' }), env, {}, monday);
-    expect(env.DB.rows.size).toBe(2);
+    for (const c of 'bcdef') await worker.fetch(post({ ...GOOD, id: c.repeat(32), edition: 'os' }), env, {}, monday);
+    await worker.fetch(post({ ...GOOD, id: '1'.repeat(32), platform: 'truenas' }), env, {}, monday);
+    await worker.fetch(post({ ...V2, id: '2'.repeat(32), channel: 'main' }), env, {}, monday);
+    expect(env.DB.rows.size).toBe(8);
     const res = await worker.fetch(new Request('https://h.example/v1/stats'), env, {}, new Date(Date.UTC(2026, 9, 27)));
     const stats = await res.json();
-    expect(stats.installs).toBe(2);
-    expect(stats.platform).toEqual({ unraid: 1, truenas: 1 });
-    expect(stats.edition).toEqual({ unknown: 2 });
-    await worker.fetch(post({ ...GOOD, id: 'd'.repeat(32), edition: 'os' }), env, {}, monday);
-    const later = await worker.fetch(
-      new Request('https://h.example/v1/stats'),
-      env,
-      {},
-      new Date(Date.UTC(2026, 9, 27))
-    );
-    expect((await later.json()).edition).toEqual({ unknown: 2, os: 1 });
-    expect(stats.features).toEqual({ containers: 2, ups: 2 });
+    expect(stats.installs).toBe(7); // the main build is not counted
+    expect(stats.platform).toEqual({ unraid: 6 });
+    expect(stats.edition).toEqual({ os: 5 });
+    expect(stats.hidden).toEqual({ platform: 1, edition: 2 });
+    expect(stats.features).toEqual({ containers: 7, ups: 7 });
+  });
+
+  it('takes schema 2 with the usage details, each from its fixed list', () => {
+    const { row, error } = validate({ ...V2, language: 'de', catalog: ['jellyfin'], tpm: true, shares: ['smb'] });
+    expect(error).toBeUndefined();
+    expect(row.channel).toBe('release');
+    expect(JSON.parse(row.details)).toEqual({ catalog: ['jellyfin'], language: 'de', shares: ['smb'], tpm: true });
+    expect(validate({ ...V2, ram: '64' }).error).toBe('bad ram');
+    expect(validate({ ...V2, catalog: ['../x'] }).error).toBe('bad catalog');
+    expect(validate({ ...V2, tpm: 'yes' }).error).toBe('bad tpm');
+    expect(validate({ ...V2, hostname: 'nas' }).error).toBe('unknown field hostname');
+    expect(validate({ ...V2, age: '2y' }).error).toBe('bad age');
   });
 
   it('refuses junk, oversized bodies and other paths', async () => {
     const env = { DB: fakeDb() };
     expect((await worker.fetch(post('{nope'), env)).status).toBe(400);
     expect((await worker.fetch(post({ ...GOOD, id: 'x' }), env)).status).toBe(400);
-    expect((await worker.fetch(post('x'.repeat(3000)), env)).status).toBe(413);
+    expect((await worker.fetch(post('x'.repeat(5000)), env)).status).toBe(413);
     expect((await worker.fetch(new Request('https://h.example/'), env)).status).toBe(404);
   });
 

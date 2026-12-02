@@ -20,6 +20,9 @@ concurrency:
 
 env:
   NODE_OPTIONS: "--no-deprecation"
+  # The test machines this run starts never send the anonymous weekly report (docs/HEALTH_SIGNAL.md);
+  # scripts/smoke_test.sh, upgrade_rollback_test.sh and os_install_check.sh pass it on
+  HEALTH_SIGNAL: "off"
   IMAGE: ghcr.io/fr0styx/kiboto
   # Kiboto rebrand: every image also goes out under the old name, signed there too, so installs made
   # before the rename keep finding their updates (until 2.2; backend/legacy_names.py)
@@ -663,6 +666,7 @@ jobs:
             VARIANT=${{ matrix.variant }}
             BUILD_COMMIT=${{ github.sha }}
             BUILD_DATE=${{ steps.meta.outputs.created }}
+            KIBOTO_CHANNEL=${{ (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/tags/stable') && 'release' || (github.ref == 'refs/heads/main' && 'main' || 'dev') }}
             APT_DAY=${{ steps.day.outputs.day }}
           provenance: mode=max
           sbom: true

@@ -8,7 +8,9 @@ const STATUS = {
   enabled: false,
   available: true,
   last_sent: 0,
-  preview: { schema: 1, id: '(a random id)', version: '1.10.3', platform: '<b>unraid</b>', features: [] },
+  preview: { schema: 2, id: '(a random id)', version: '2.1.2', platform: '<b>unraid</b>', channel: 'release' },
+  preview_details: { features: ['ups'], ram: '8-16', catalog: ['<i>jellyfin</i>'] },
+  details: false,
 };
 
 describe('Help improve Kiboto card', () => {
@@ -27,10 +29,31 @@ describe('Help improve Kiboto card', () => {
     expect(card.querySelector('.hs-preview b')).toBeNull();
   });
 
-  it('is disabled when no receiver is configured', () => {
+  it('is disabled when no receiver is configured, and says when HEALTH_SIGNAL=off switched it off', () => {
     const card = document.createElement('div');
     renderHealthSignal(card, { ...STATUS, available: false });
     expect(card.querySelector('#health-signal-switch').disabled).toBe(true);
+    expect(card.querySelector('#health-signal-details').disabled).toBe(true);
+    renderHealthSignal(card, { ...STATUS, available: false, switched_off: true });
+    expect(card.textContent).toContain('HEALTH_SIGNAL=off');
+  });
+
+  it('shows the usage details apart, escaped, off and only switchable with the report on', async () => {
+    const card = document.createElement('div');
+    renderHealthSignal(card, STATUS);
+    expect(card.querySelector('#health-signal-details').disabled).toBe(true); // the report is off
+    expect(card.querySelector('#health-signal-preview-details').textContent).toContain('"<i>jellyfin</i>"');
+    expect(card.querySelector('#health-signal-preview-details i')).toBeNull();
+    api.put.mockResolvedValue({ ...STATUS, enabled: true, details: true });
+    renderHealthSignal(card, { ...STATUS, enabled: true, first_report_after: 1_790_086_400 });
+    expect(card.querySelector('#health-signal-last').textContent).toMatch(/run for a day/);
+    const sw = card.querySelector('#health-signal-details');
+    expect(sw.disabled).toBe(false);
+    expect(sw.checked).toBe(false);
+    sw.checked = true;
+    sw.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(api.put).toHaveBeenCalledWith('/api/system/health-signal', { details: true }));
+    await vi.waitFor(() => expect(card.querySelector('#health-signal-details').checked).toBe(true));
   });
 
   it('turns on through the API and lands under Software Updates', async () => {

@@ -372,7 +372,7 @@ code_from_image() {
     fi
   done
   docker inspect "$cid" --format '{{range .Config.Env}}{{println .}}{{end}}' \
-    | grep -E '^(BUILD_COMMIT|BUILD_DATE|KIBOTO_IMAGE_VARIANT)=' > "$tmp/build.env" || true
+    | grep -E '^(BUILD_COMMIT|BUILD_DATE|KIBOTO_IMAGE_VARIANT|KIBOTO_CHANNEL)=' > "$tmp/build.env" || true
   # the image's own Python packages, when they are for this machine's Python: nothing is downloaded
   site=$(docker inspect "$cid" --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^KIBOTO_SITE=//p')
   pyv=$(python3 -c 'import sys; print(f"{sys.version_info[0]}.{sys.version_info[1]}")')

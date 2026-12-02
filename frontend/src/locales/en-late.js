@@ -708,6 +708,7 @@ export default {
   "fm.inspector": "Inspector",
   "fm.searching": "Searching for \"{q}\"...",
   "front.more": "Colours, brightness and night times",
+  "health.desc": "Once a week, send the app version, platform, processor type, a range for the number of drives and which features are in use. No names, addresses, files or serial numbers. Turning it off forgets the random id. It is on unless you switch it off.",
   "hours.days": "Days",
   "hw.facts_about": "Processor, mainboard, graphics → About",
   "hw.facts_activity": "Load → Activity",
