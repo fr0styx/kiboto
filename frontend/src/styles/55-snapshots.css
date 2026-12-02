@@ -118,3 +118,6 @@
 /* NUX-12: devices AdGuard has seen, to pick from */
 .ff-picker { margin: 4px 0 8px; }
 .ff-picker-list { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; max-height: 220px; overflow-y: auto; }
+
+/* E3: the days a person's own folder was kept, as buttons */
+.snap-own-days { list-style: none; display: flex; flex-wrap: wrap; gap: var(--kb-space-2); margin: 0; padding: 0; }

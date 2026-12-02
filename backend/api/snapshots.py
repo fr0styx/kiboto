@@ -115,3 +115,33 @@ def restore(name: str, req: RestoreIn, principal: AuthenticatedPrincipal = Depen
         raise HTTPException(status_code=404, detail=str(e)) from None
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e)) from None
+
+
+# E3: each person browses and restores their own private folder's snapshots, without the backup
+# scope: only "homes.<their folder>@…", and a restore goes only into their own folder
+@router.get("/snapshots/mine")
+def mine(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    return snaps.own_snapshots(principal)
+
+
+@router.get("/snapshots/mine/{name}/browse")
+def mine_browse(name: str, path: str = "", principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    try:
+        snaps.is_own(name, principal)
+        return snaps.browse(name, path, principal=principal)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from None
+
+
+@router.post("/snapshots/mine/{name}/restore")
+def mine_restore(name: str, req: RestoreIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    try:
+        snaps.is_own(name, principal)
+        snaps.may_restore_into(name, req.path, principal)
+        return snaps.restore(name, req.path, overwrite=req.overwrite)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from None
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e)) from None

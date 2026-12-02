@@ -184,6 +184,12 @@ Replication: an encrypted ZFS pool is copied still encrypted, and a job says whe
 
 Kiboto OS: SSH admin keys are set only with a one-time confirmation the root service gives after checking your password and code itself.
 
+#### New
+
+Private folders: each person opens their own folder's earlier versions from the File Explorer and gets files back into it themselves.
+
+Private folders: Windows' Previous Versions show each person the earlier versions of their own folder.
+
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 

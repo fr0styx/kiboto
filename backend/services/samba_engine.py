@@ -633,6 +633,7 @@ class SambaEngine:
                     for person in os.listdir(homes_root()):
                         if person.lower() in known:
                             owned.to_person(os.path.join(homes_root(), person), smb_accounts.uid_of(person))
+                    conf_lines.extend(_own_versions_sections(known, set(self._shares), frozen))
         except Exception:
             logger.debug("[SambaEngine] homes section skipped", exc_info=True)
 
@@ -1137,6 +1138,56 @@ def _files_admin_roles() -> set[str]:
         if "superadmin" in scopes or has_scope(scopes, "storage:admin") or has_scope(scopes, "shares:manage"):
             out.add(row["id"])
     return out
+
+
+def _own_versions_sections(known: set[str], shares: set[str], frozen: bool) -> list[str]:
+    """Windows' Previous Versions of each person's own private folder (E3): a section of its own
+    for each person whose folder keeps snapshots, as [homes] would give them, naming their own
+    snapshots. [homes] can't: Samba fills no name into the snapshot settings, and on btrfs one
+    format for everyone would show each person the others' snapshots. A share of the same name
+    keeps its name; that person keeps [homes] without earlier versions."""
+    from backend.services import homes_versions
+
+    taken = {s.lower() for s in shares}
+    lines: list[str] = []
+    try:
+        people = homes_versions.homes_with_own_unit()
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[SambaEngine] private folders' earlier versions skipped: %s", e)
+        return []
+    for person in people:
+        if person.lower() not in known or person.lower() in taken or not _PERSON_NAME.fullmatch(person):
+            continue
+        try:
+            shadow = homes_versions.homes_shadow(person)
+        except (OSError, RuntimeError, ValueError) as e:
+            logger.warning("[SambaEngine] earlier versions of %s's folder skipped: %s", person, e)
+            continue
+        if not shadow:
+            continue
+        home, snapdir, fmt = shadow
+        lines += [
+            f"[{person}]",
+            f"   path = {home}",
+            f"   valid users = {person}",
+            "   browseable = no",
+            f"   read only = {'yes' if frozen else 'no'}",
+            "   create mask = 0660",
+            "   directory mask = 0770",
+            "   vfs objects = catia fruit streams_xattr recycle shadow_copy2",
+            *RECYCLE_LINES,
+            f"   shadow:snapdir = {snapdir}",
+            f"   shadow:basedir = {home}",
+            f"   shadow:format = {fmt}",
+            "   shadow:sort = desc",
+            "   shadow:localtime = no",
+            "",
+        ]
+    return lines
+
+
+# a person's name as a section of its own: no brackets, no characters smb.conf reads otherwise
+_PERSON_NAME = re.compile(r"[A-Za-z0-9_.@+-]{1,64}")
 
 
 def _people_names() -> set[str]:

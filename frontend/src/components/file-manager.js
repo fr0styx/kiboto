@@ -26,6 +26,7 @@ import { startingView, saveFilesView, visibleEntries, currentUser } from './fm-v
 import { setIconLabel } from '../ui/primitives.js';
 import { binColumns, binBar, goesSoon, goesLabel } from './fm-bin-view.js';
 import { partBar } from './fm-part-bar.js';
+import { ownVersionsBar } from './fm-own-versions.js';
 import { makeDraggable, bringToFront } from './dock.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { transferCenter } from './transfer-center.js';
@@ -2345,6 +2346,7 @@ export class FileManagerWindow {
         soon: res.leaving_soon,
       });
       partBar(this, res, (whole) => this.loadPath(whole)); // a pool's part of a shared folder (Unraid)
+      ownVersionsBar(this, res, () => import('./snapshot-browser.js').then((m) => m.openOwnVersions())); // E3
       if (res.recycle_bin && res.bins_asleep > 0 && this._binsAsleepShown !== res.bins_asleep) {
         this._binsAsleepShown = res.bins_asleep;
         showToast(

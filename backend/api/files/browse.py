@@ -352,6 +352,8 @@ def _listing(principal: AuthenticatedPrincipal | None, real: str, out: list[Any]
     part = whole_folder(real)
     if part:
         listing["whole_folder"] = part
+    if principal is not None and own_folder(principal, real):
+        listing["own_folder"] = True  # the page offers this person their folder's earlier versions (E3)
     gone = labels.gone_from(principal, real, names)
     if gone:
         listing["labels_gone"] = gone
@@ -361,6 +363,19 @@ def _listing(principal: AuthenticatedPrincipal | None, real: str, out: list[Any]
 # the folders of /mnt that are not one drive's part of the shared folders
 _NOT_A_PART = frozenset({"user", "user0", "remotes", "disks", "addons", "rootshare", "storage"})
 UNRAID_SHARES = "/mnt/user"
+
+
+def own_folder(principal: Any, real: str) -> bool:
+    """Whether this folder is the person's own private folder (its top), whose snapshots they may
+    browse themselves (E3)."""
+    from backend import places
+    from backend.services.snapshot_service import HOMES, own_share
+
+    share = own_share(principal)
+    root = places.recorded("homes")
+    if not share or not root:
+        return False
+    return os.path.normpath(real) == os.path.join(os.path.normpath(root), share[len(HOMES) + 1 :])
 
 
 def whole_folder(real: str) -> dict[str, str] | None:

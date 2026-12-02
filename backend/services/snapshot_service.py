@@ -176,19 +176,9 @@ HOMES = "homes"  # the schedule of the private folders: one snapshot per person'
 
 def _own_unit(path: str) -> bool:
     """A btrfs subvolume's root, or a ZFS dataset's own folder: what a snapshot can be taken of."""
-    from backend.hardware.pal.generic_linux import zfs_dataset_at
+    from backend.services.homes_versions import own_unit
 
-    try:
-        st = os.stat(path)
-    except OSError:
-        return False
-    if st.st_ino == 256:  # every btrfs subvolume's root has inode 256
-        return True
-    parent = os.path.dirname(path.rstrip("/"))
-    try:
-        return st.st_dev != os.stat(parent).st_dev and bool(zfs_dataset_at(path))
-    except OSError:
-        return False
+    return own_unit(path)
 
 
 def _homes(pal: Any) -> list[str]:
@@ -257,6 +247,48 @@ def may_restore_into(name: str, rel: str, principal: Any) -> None:
     target = os.path.normpath(os.path.join(live, str(rel or "").lstrip("/")))
     if not (target == live or target.startswith(live + os.sep)) or not user_can_access_path(target, principal):
         raise PermissionError("You don't have access to this folder.")
+
+
+def own_share(principal: Any) -> str:
+    """The snapshot name part of this person's private folder ("homes.<folder>"), or "" when they
+    have none inside the private folders (E3). Each person sees their own folder's snapshots."""
+    from backend import places
+    from backend.services.user_spaces import home_of
+
+    username = str(getattr(principal, "username", "") or "")
+    root = places.recorded("homes")
+    if not username or not root:
+        return ""
+    try:
+        home = os.path.normpath(home_of(username))
+    except ValueError:
+        return ""
+    if os.path.dirname(home) != os.path.normpath(root) or not os.path.isdir(home):
+        return ""
+    return f"{HOMES}.{os.path.basename(home)}"
+
+
+def own_snapshots(principal: Any, pal: Any = None) -> dict[str, Any]:
+    """This person's private-folder snapshots, newest first (E3)."""
+    share = own_share(principal)
+    if not share:
+        return {"folder": "", "snapshots": []}
+    pal = pal or _pal()
+    pool_id = _pool_of(share, pal)
+    mine = [
+        {"name": str(s["name"]), "created_at": s.get("created_at") or s.get("created") or 0}
+        for s in pal.list_snapshots(pool_id)
+        if str(s.get("name", "")).startswith(f"{share}@")
+    ]
+    mine.sort(key=lambda s: s["name"], reverse=True)
+    return {"folder": share[len(HOMES) + 1 :], "snapshots": mine}
+
+
+def is_own(name: str, principal: Any) -> None:
+    """PermissionError unless the snapshot is one of this person's own private folder (E3)."""
+    share = own_share(principal)
+    if not share or not str(name).startswith(f"{share}@") or "/" in str(name):
+        raise PermissionError("That is not a snapshot of your own folder.")
 
 
 def _homes_marker() -> str:

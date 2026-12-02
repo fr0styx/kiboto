@@ -214,7 +214,54 @@ export async function rollbackShare(name, after = null) {
   }
 }
 
-export async function openSnapshotBrowser(name) {
+/** The days a person's own private folder was kept (E3), as buttons that open each. */
+export function ownDaysHtml(list) {
+  if (!list.length)
+    return `<p class="snap-help">${escapeHtml(t('snap.own_none', 'No earlier versions of your folder are kept yet.'))}</p>`;
+  return `<ul class="snap-own-days">${list
+    .map((s) => {
+      const when = s.created_at ? formatDateTime(Number(s.created_at) * 1000) : s.name.slice(s.name.indexOf('@') + 1);
+      return `<li><button type="button" class="btn-pill-toggle is-small" data-snap-own="${escapeHtml(s.name)}">${escapeHtml(when)}</button></li>`;
+    })
+    .join('')}</ul>`;
+}
+
+/** A person's own private folder's earlier versions (E3): pick a day, then its files. */
+export async function openOwnVersions() {
+  let list;
+  try {
+    list = (await api.get('/api/snapshots/mine')).snapshots || [];
+  } catch (e) {
+    showToast(e.message || String(e), 'error');
+    return;
+  }
+  let dlg = document.getElementById('snapshot-browser');
+  if (!dlg) {
+    dlg = document.createElement('dialog');
+    dlg.id = 'snapshot-browser';
+    dlg.className = 'snapshot-browser';
+    dlg.setAttribute('aria-labelledby', 'snapshot-browser-title');
+    document.body.appendChild(dlg);
+  }
+  dlg.innerHTML = `<header class="snap-head"><h2 id="snapshot-browser-title">${escapeHtml(t('snap.own_title', 'Earlier versions of your folder'))}</h2>
+    <button type="button" class="btn-pill-toggle is-ghost is-small" data-snap-close>${escapeHtml(t('diagnostics.close_btn', 'Close'))}</button></header>
+    <div class="snap-body">${ownDaysHtml(list)}</div>`;
+  dlg.onclick = (e) => {
+    const day = /** @type {HTMLElement} */ (e.target).closest('[data-snap-own]');
+    if (/** @type {HTMLElement} */ (e.target).closest('[data-snap-close]')) dlg.close();
+    else if (day) openSnapshotBrowser(day.dataset.snapOwn || '', { mine: true });
+  };
+  if (typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
+  else dlg.setAttribute('open', '');
+}
+
+/**
+ * @param {string} name
+ * @param {{ mine?: boolean }} [opts] mine: one of the person's own folder's snapshots (E3), read
+ *   through their own routes, with no whole-share rollback
+ */
+export async function openSnapshotBrowser(name, opts = {}) {
+  const base = `/api/snapshots/${opts.mine ? 'mine/' : ''}${encodeURIComponent(name)}`;
   let dlg = document.getElementById('snapshot-browser');
   if (!dlg) {
     dlg = document.createElement('dialog');
@@ -227,13 +274,11 @@ export async function openSnapshotBrowser(name) {
   dlg.innerHTML = `<header class="snap-head"><h2 id="snapshot-browser-title">${escapeHtml(t('snap.browse_title', 'Files in {name}', { name }))}</h2>
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-snap-close>${escapeHtml(t('diagnostics.close_btn', 'Close'))}</button></header>
     <p class="snap-help">${escapeHtml(t('snap.browse_help', 'Restore a copy puts the old version next to the current one; nothing is overwritten.'))}</p>
-    ${name.includes('@') ? `<p class="snap-help"><button type="button" class="btn-pill-toggle is-small is-danger" data-snap-rollback>${escapeHtml(t('snap.rollback', 'Roll the whole share back to this'))}</button></p>` : ''}
+    ${name.includes('@') && !opts.mine ? `<p class="snap-help"><button type="button" class="btn-pill-toggle is-small is-danger" data-snap-rollback>${escapeHtml(t('snap.rollback', 'Roll the whole share back to this'))}</button></p>` : ''}
     <div class="snap-body"></div>`;
   const show = async (path) => {
     try {
-      body().innerHTML = entriesHtml(
-        await api.get(`/api/snapshots/${encodeURIComponent(name)}/browse?path=${encodeURIComponent(path || '')}`)
-      );
+      body().innerHTML = entriesHtml(await api.get(`${base}/browse?path=${encodeURIComponent(path || '')}`));
     } catch (e) {
       body().textContent = e.message || String(e);
     }
@@ -249,7 +294,7 @@ export async function openSnapshotBrowser(name) {
       const rel = (restore || replace).dataset[restore ? 'snapRestore' : 'snapReplace'];
       const go = async () => {
         try {
-          const res = await api.post(`/api/snapshots/${encodeURIComponent(name)}/restore`, {
+          const res = await api.post(`${base}/restore`, {
             path: rel,
             overwrite: Boolean(replace),
           });
@@ -266,7 +311,7 @@ export async function openSnapshotBrowser(name) {
       else go();
     }
   };
-  if (typeof dlg.showModal === 'function') dlg.showModal();
+  if (typeof dlg.showModal === 'function' && !dlg.open) dlg.showModal();
   else dlg.setAttribute('open', '');
   show('');
 }

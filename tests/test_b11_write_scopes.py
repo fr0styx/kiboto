@@ -7,6 +7,7 @@ from fastapi.routing import APIRoute
 # no scope at all: the route acts on the signed-in person's own account, or is a sign-in step
 OWN_OR_SIGN_IN = {
     "/api/v1/auth/login": "signing in",
+    "/api/v1/snapshots/mine/{name}/restore": "a file back into their own private folder, checked in the route (E3)",
     "/api/v1/auth/logout": "signing out",
     "/api/v1/auth/mfa/challenge": "signing in",
     "/api/v1/auth/passkey/login": "signing in",
