@@ -6,6 +6,7 @@ and VM lifecycle orchestration.
 
 import asyncio
 import contextlib
+import functools
 import hashlib
 import json
 import os
@@ -436,8 +437,9 @@ def collect_vm_diagnostics() -> dict[str, Any]:
 
 @router.get("/kvm/diagnose", dependencies=[Depends(require_scope("vms:read", "system:config"))])
 def get_kvm_diagnose():
-    """Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis."""
-    return vm_host.get_kvm_status()
+    """Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis.
+    Always read fresh: it is the "check again" after the owner fixed KVM, not the 5-minute cache."""
+    return vm_host.get_kvm_status(use_cache=False)
 
 
 @router.get("", dependencies=[Depends(require_scope("vms:read", "system:config"))])
@@ -1625,32 +1627,26 @@ def _must_be_off(target_vm: dict[str, Any], vm_id: str, what: str = "") -> None:
 
 
 async def _qemu_img_snapshot(flag: str, name: str, disk_path: str, what: str, *, ovmf_vars_path: str = "") -> None:
-    qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
-    targets: list[tuple[str, bool]] = [(disk_path, True)]
-    if ovmf_vars_path and await asyncio.to_thread(os.path.exists, ovmf_vars_path):
-        targets.append((ovmf_vars_path, False))
-    for img_path, required in targets:
+    """A snapshot step on the disk and the machine's UEFI variables together (vm_snapshots.snapshot_images):
+    a snapshot is made of both or of neither."""
+    from backend.services import vm_snapshots
+
+    # the same qemu-img call as before, now one per file (still counted once in adr6_spawn_baseline)
+    qemu_img_run = functools.partial(subprocess.run, check=False, capture_output=True, text=True, timeout=120.0)
+
+    def run(cmd: list[str]) -> tuple[int, str, str]:
         try:
-            await asyncio.to_thread(
-                subprocess.run,
-                [qemu_img, "snapshot", flag, name, img_path],
-                check=True,
-                capture_output=True,
-                text=True,
-                timeout=120.0 if required else 60.0,
-            )
+            done = qemu_img_run(cmd)
+        except subprocess.TimeoutExpired:
+            return 124, "", "it took too long."
         except subprocess.CalledProcessError as e:
-            if not required:
-                logger.warning("[VM] OVMF_VARS.qcow2 snapshot %s (%s) skipped: %s", flag, name, e)
-                continue
-            raise HTTPException(
-                status_code=502, detail=f"The snapshot was not {what}: {(e.stderr or str(e)).strip()}"
-            ) from e
-        except subprocess.TimeoutExpired as e:
-            if not required:
-                logger.warning("[VM] OVMF_VARS.qcow2 snapshot %s (%s) timed out", flag, name)
-                continue
-            raise HTTPException(status_code=502, detail=f"The snapshot was not {what}: it took too long.") from e
+            return e.returncode or 1, str(e.stdout or ""), str(e.stderr or e)
+        return done.returncode, done.stdout or "", done.stderr or ""
+
+    try:
+        await asyncio.to_thread(vm_snapshots.snapshot_images, flag, name, disk_path, ovmf_vars_path, run)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=f"The snapshot was not {what}: {e}") from e
 
 
 def _get_vm_snapshots_metadata(vm_id: str) -> dict[str, Any]:

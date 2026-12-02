@@ -42,6 +42,7 @@ PROGRAM_DIRS = ("/usr/bin", "/usr/local/bin", "/usr/sbin")
 # the web service's own hardening (web_user.UNIT), for code that outlives it in these units
 VM_RUN_DIR = "/run/kiboto-vms"
 VM_USER = "kiboto-vm"
+DATA = "/var/lib/kiboto"  # kiboto.service's data folder (web_user.DATA): hidden from the machine's unit
 
 HARDENING = (
     "NoNewPrivileges=yes",
@@ -53,7 +54,8 @@ HARDENING = (
     "CapabilityBoundingSet=",
     "ProtectProc=invisible",
     "ProcSubset=pid",
-    "InaccessiblePaths=/var/lib/kiboto",
+    # QEMU's sockets and logs are the web user's to use too (group-shared under VM_RUN_DIR)
+    "UMask=0007",
     "InaccessiblePaths=-/run/kiboto-door",
     "InaccessiblePaths=-/var/run/docker.sock",
     "InaccessiblePaths=-/run/docker.sock",
@@ -67,20 +69,74 @@ def vm_socket_dir(vm_id: str) -> str:
         raise ValueError("Invalid virtual machine id.")
     use_shared = os.path.isdir(VM_RUN_DIR) and os.access(VM_RUN_DIR, os.W_OK | os.X_OK)
     base = VM_RUN_DIR if use_shared else f"/tmp/kiboto-vms-{os.getuid()}"
-    mode = 0o770 if use_shared else 0o700
+    # setgid: the sockets QEMU (kiboto-vm) makes in it keep the web user's group, which connects
+    mode = 0o2770 if use_shared else 0o700
     try:
-        os.makedirs(base, mode=mode, exist_ok=True)
+        os.makedirs(base, mode=mode & 0o777, exist_ok=True)
         base_real = os.path.realpath(base)
         path = os.path.realpath(os.path.join(base_real, vm_id))
         if not path.startswith(base_real.rstrip(os.sep) + os.sep):
             raise ValueError("Invalid virtual machine socket path.")
-        os.makedirs(path, mode=mode, exist_ok=True)
+        os.makedirs(path, mode=mode & 0o777, exist_ok=True)
+        _own_mode(path, mode)
         return path
     except OSError:
         return "/tmp"
 
 
+def _own_mode(path: str, mode: int) -> None:
+    """makedirs' mode passes through the umask (0770 came out 0750, and QEMU as kiboto-vm, only in
+    the group, could not make its sockets): the folder gets its mode when it is ours, never through
+    a link."""
+    st = os.lstat(path)
+    if st.st_uid == os.getuid() and not os.path.islink(path) and (st.st_mode & 0o7777) != mode:
+        os.chmod(path, mode)
+
+
 Run = Callable[..., subprocess.CompletedProcess[str]]
+
+
+def named_paths(argv: list[str]) -> list[str]:
+    """The absolute paths QEMU's (or swtpm's) arguments name: whole arguments, and the values in
+    their comma-separated options (file=..., dir=..., path=...)."""
+    found: list[str] = []
+    for arg in argv[1:]:
+        for part in str(arg).split(","):
+            value = part.split("=", 1)[1] if "=" in part else part
+            if value.startswith("/") and value not in found:
+                found.append(value)
+    return found
+
+
+def data_binds(argv: list[str], log_path: str, data: str = "") -> list[str]:
+    """The machine's own folders inside Kiboto's data folder (<data>/vms/<id>, the ISO folder), for
+    machines kept there (no pool, or kept there before one came). The rest of the data folder
+    (users, keys, settings) stays out of the unit: only these are bound into it. Root resolves
+    each path itself, and only folders right below <data>/vms count."""
+    real_data = os.path.realpath(data or DATA)
+    vms = os.path.join(real_data, "vms")
+    binds: list[str] = []
+    for named in [log_path, *named_paths(argv)]:
+        real = os.path.realpath(named)
+        rest = os.path.relpath(real, vms)
+        if rest in (".", "") or rest.startswith(".."):
+            continue
+        folder = os.path.join(vms, rest.split(os.sep)[0])
+        # BindPaths= splits on spaces and colons: such a folder is not bound (and so not reachable)
+        if os.path.isdir(folder) and folder not in binds and not any(c.isspace() or c == ":" for c in folder):
+            binds.append(folder)
+    return binds
+
+
+def data_props(argv: list[str], log_path: str, data: str = "") -> list[str]:
+    """systemd properties that hide Kiboto's data folder from the machine's unit, all but the
+    machine's own folders in it: a machine kept in the data folder could not reach its own disk
+    or log with the whole folder hidden, and never started."""
+    binds = data_binds(argv, log_path, data)
+    real_data = os.path.realpath(data or DATA)
+    if not binds:
+        return [f"InaccessiblePaths=-{real_data}"]
+    return [f"TemporaryFileSystem={real_data}:ro", "BindPaths=" + " ".join(binds)]
 
 
 def _run(cmd: list[str], timeout: float = 30) -> subprocess.CompletedProcess[str]:
@@ -207,7 +263,7 @@ def start_here(
         f"SupplementaryGroups={groups}",
     ]
     if user != "root":  # as root (Kiboto's own user turned off) QEMU still needs root's ways in
-        for prop in HARDENING:
+        for prop in (*HARDENING, *data_props(argv, log_path)):
             cmd += ["-p", prop]
     if not tpm:
         # the machine's power button, pressed when systemd stops the unit (the machine shuts down);
@@ -257,8 +313,56 @@ def launch(vm_id: str, argv: list[str], tpm: bool = False) -> int:
     """Starts the machine (or its vTPM) through the root service; its process id. Its error output
     goes to qemu.log (swtpm.log) in the machine's folder."""
     from backend import door
+    from backend.services import vm_store
 
+    log = vm_store.vm_file(vm_id, "swtpm.log" if tpm else "qemu.log")
+    let_machine_write(os.path.dirname(log), [log, *named_paths(argv)])
     return int(door.call("vm.run_unit", vm_id=vm_id, argv=argv, tpm=tpm) or 0)
+
+
+def _shares_group(path: str, st: os.stat_result) -> bool:
+    """The machine's user reaches `path` through its group bits: an access list (where chmod's
+    group bits are the list's mask) or the web user's own group (kiboto-vm is in it)."""
+    if st.st_gid == os.getgid():
+        return True
+    getxattr = getattr(os, "getxattr", None)
+    if getxattr is None:
+        return False
+    try:
+        return bool(getxattr(path, "system.posix_acl_access", follow_symlinks=False))
+    except OSError:
+        return False
+
+
+def let_machine_write(vm_dir: str, paths: list[str]) -> list[str]:
+    """The machine's folder and the files in it that QEMU writes, group-writable before it starts.
+    QEMU runs as its own user (kiboto-vm), let in by group or by the folder's access list; but
+    qemu-img makes disks and the UEFI variables 0644, which under an access list sets its mask to
+    r--: the machine could read its disk and not write it. Only the web user's own files, only in
+    the machine's folder, never through a link. Returns what was changed."""
+    if os.getuid() == 0 or not vm_dir:
+        return []
+    folder = os.path.realpath(vm_dir)
+    changed: list[str] = []
+    for path in [vm_dir, *paths]:
+        real = os.path.realpath(path)
+        if real != folder and not real.startswith(folder + os.sep):
+            continue
+        try:
+            st = os.lstat(real)
+        except OSError:
+            continue
+        want = 0o070 if os.path.isdir(real) else 0o060
+        if st.st_uid != os.getuid() or os.path.islink(real) or (st.st_mode & want) == want:
+            continue
+        if not _shares_group(real, st):
+            continue
+        try:
+            os.chmod(real, (st.st_mode & 0o7777) | want)
+            changed.append(real)
+        except OSError:
+            logger.debug("[VM] %s could not be made writable for the machine", real, exc_info=True)
+    return changed
 
 
 def watch(vm_id: str, pid: int, log_path: str, on_end: Callable[[int | None], None]) -> threading.Thread:

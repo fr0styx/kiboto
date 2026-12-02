@@ -81624,7 +81624,7 @@
   },
   "/api/v1/vms/kvm/diagnose": {
    "get": {
-    "description": "Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis.",
+    "description": "Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis.\nAlways read fresh: it is the \"check again\" after the owner fixed KVM, not the 5-minute cache.",
     "operationId": "get_kvm_diagnose_api_v1_vms_kvm_diagnose_get",
     "responses": {
      "200": {

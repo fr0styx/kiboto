@@ -37,7 +37,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(vm_host, "_pci_passthrough_problem", lambda vm: None)
     monkeypatch.setattr(vm_store, "_primary_disk_problem", lambda vm, path: None)
     monkeypatch.setattr(vm_host, "_can_use_kvm", lambda: False)
-    monkeypatch.setattr(vm_host, "scan_bridges", lambda: [])
+    monkeypatch.setattr(vm_host, "scan_bridges", lambda **kw: [])
     monkeypatch.setattr(vm_host, "_sanitize_pci_list", lambda lst: lst or [])
     monkeypatch.setattr(vm_store, "_confined", lambda path, roots, kind: path)
     monkeypatch.setattr(vm_qemu.time, "sleep", lambda s: None)
@@ -139,7 +139,7 @@ class TestCommandLine:
         helper = host["tmp"] / "qemu-bridge-helper"
         helper.write_text("")
         helper.chmod(0o755)
-        monkeypatch.setattr(vm_host, "scan_bridges", lambda: ["br0"])
+        monkeypatch.setattr(vm_host, "scan_bridges", lambda **kw: ["br0"])
         real_exists, real_access = vm_qemu.os.path.exists, vm_qemu.os.access
         monkeypatch.setattr(
             vm_qemu.os.path,
@@ -156,7 +156,7 @@ class TestCommandLine:
         assert "bridge,id=net0,br=br0" in args(host["started"][0]) and target["network_mode"] == "bridge"
 
     def test_bridge_failure_falls_back_to_slirp(self, host, monkeypatch):
-        monkeypatch.setattr(vm_host, "scan_bridges", lambda: ["br0"])
+        monkeypatch.setattr(vm_host, "scan_bridges", lambda **kw: ["br0"])
         real_exists, real_access = vm_qemu.os.path.exists, vm_qemu.os.access
         monkeypatch.setattr(
             vm_qemu.os.path,

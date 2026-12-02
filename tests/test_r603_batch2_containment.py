@@ -15,7 +15,10 @@ from backend.services import app_folders_root, firewall, user_scripts_door, vm_u
 def test_vm_and_script_units_enforce_proc_and_door_isolation(tmp_path):
     assert "ProtectProc=invisible" in vm_unit.HARDENING
     assert "ProcSubset=pid" in vm_unit.HARDENING
-    assert "InaccessiblePaths=/var/lib/kiboto" in vm_unit.HARDENING
+    # the data folder is hidden per machine (all of it, or all but the machine's own folders in it)
+    assert vm_unit.data_props(["/usr/bin/qemu-system-x86_64"], "/mnt/pool/vms/x/qemu.log", str(tmp_path)) == [
+        f"InaccessiblePaths=-{os.path.realpath(tmp_path)}"
+    ]
     assert "InaccessiblePaths=-/run/kiboto-door" in vm_unit.HARDENING
 
     sock_dir = vm_unit.vm_socket_dir("vm-iso-1")

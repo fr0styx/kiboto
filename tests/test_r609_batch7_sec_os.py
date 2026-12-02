@@ -247,17 +247,18 @@ def test_luks_current_key_wiring_offline_bundle_and_ovmf_vars_snapshot(tmp_path,
     ok_res = real_sig.verify_image("sha256:" + "a" * 64, tags_only=True, bundle_path=str(bundle_file))
     assert ok_res.ok is True
 
-    # 3) vm_snapshots._default_qemu_img mirrors snapshot op onto OVMF_VARS.qcow2 when present
+    # 3) vm_snapshots._default_qemu_img takes the snapshot on OVMF_VARS.qcow2 too (first, so a
+    #    failure there makes nothing), from the machine's folder it is given
     disk = tmp_path / "disk.qcow2"
     ovmf = tmp_path / "OVMF_VARS.qcow2"
     disk.write_bytes(b"d")
     ovmf.write_bytes(b"v")
     snap_cmds: list[list[str]] = []
     monkeypatch.setattr("backend.machine_key.run", lambda cmd: snap_cmds.append(list(cmd)) or (0, "", ""))
-    vm_snapshots._default_qemu_img("-c", "snap1", str(disk))
+    vm_snapshots._default_qemu_img("-c", "snap1", str(disk), str(ovmf))
     assert len(snap_cmds) == 2
-    assert snap_cmds[0][-1] == str(disk)
-    assert snap_cmds[1][-1] == str(ovmf)
+    assert snap_cmds[0][-1] == str(ovmf)
+    assert snap_cmds[1][-1] == str(disk)
 
     # 4) install.sh offline flags and syntax check
     install_sh = (Path(__file__).resolve().parents[1] / "packaging" / "install.sh").read_text(encoding="utf-8")

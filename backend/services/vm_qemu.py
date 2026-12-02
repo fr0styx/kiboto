@@ -589,7 +589,12 @@ def extra_disk_path(vm_dir: str, sdisk: dict[str, Any], idx: int) -> str:
 def _append_qemu_uefi_and_boot_disks(
     c: list[str], vm_id: str, vm_dir: str, target_vm: dict[str, Any], disk_path: str
 ) -> None:
-    """Append UEFI OVMF firmware, primary disk, and ISO boot arguments."""
+    """Append the primary disk, UEFI OVMF firmware, and ISO boot arguments.
+
+    The disk comes before the firmware's variables: a live snapshot (savevm) keeps the machine's
+    memory in the first writable qcow2 it finds, in command-line order, and with the variables
+    first that was OVMF_VARS.qcow2, which then grew by the guest's memory with each snapshot."""
+    fw: list[str] = []
     if target_vm.get("firmware", "seabios") == "uefi":
         code_path, vars_path = vm_host._find_ovmf_firmware()
         if code_path:
@@ -609,7 +614,7 @@ def _append_qemu_uefi_and_boot_disks(
                         except (OSError, subprocess.SubprocessError, TypeError) as e:
                             logger.warning("[VM-%s] Could not convert OVMF_VARS to qcow2: %s", vm_id, e)
                 if os.path.exists(vm_vars_qcow2):
-                    c.extend(
+                    fw.extend(
                         [
                             "-drive",
                             f"if=pflash,format=raw,readonly=on,file={code_path}",
@@ -624,7 +629,7 @@ def _append_qemu_uefi_and_boot_disks(
                         except Exception as e:
                             logger.warning(f"[VM-{vm_id}] Could not copy OVMF_VARS template: {e}")
                     if os.path.exists(vm_vars_raw):
-                        c.extend(
+                        fw.extend(
                             [
                                 "-drive",
                                 f"if=pflash,format=raw,readonly=on,file={code_path}",
@@ -633,14 +638,15 @@ def _append_qemu_uefi_and_boot_disks(
                             ]
                         )
                     else:
-                        c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
+                        fw.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
             else:
-                c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
+                fw.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
 
     disk_bus = target_vm.get("disk_bus", "virtio")
     disk_fmt = target_vm.get("disk_format") or ("raw" if disk_path.endswith((".raw", ".img")) else "qcow2")
     if os.path.exists(disk_path):
         c.extend(["-drive", f"file={disk_path},if={disk_bus},format={disk_fmt},id=drive0"])
+    c.extend(fw)
 
     iso_path = (
         vm_store._confined(target_vm.get("iso_path"), vm_store._vm_iso_roots(), "file")
@@ -952,7 +958,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
     tun_writable = os.path.exists("/dev/net/tun") and os.access("/dev/net/tun", os.R_OK | os.W_OK)
     bridge_helper = shutil.which("qemu-bridge-helper") or "/usr/lib/qemu/qemu-bridge-helper"
     has_bridge_helper = os.path.exists(bridge_helper) and os.access(bridge_helper, os.X_OK)
-    active_bridges = vm_host.scan_bridges()
+    active_bridges = vm_host.scan_bridges(use_cache=False)  # a bridge made a moment ago counts
     tap = _door_tap(vm_id, bridge_name) if bridge_name in active_bridges and tun_writable else ""
     use_bridge = (bridge_name in active_bridges) and tun_writable and (has_bridge_helper or bool(tap))
 

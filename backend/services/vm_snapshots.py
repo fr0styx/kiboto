@@ -54,18 +54,73 @@ def _default_qmp(vm_id: str, command: str, arguments: dict[str, Any], timeout: f
     return qmp_engine.execute(vm_id, command, arguments, timeout=timeout)
 
 
-def _default_qemu_img(flag: str, name: str, disk_path: str) -> None:
+RunImg = Callable[[list[str]], tuple[int, str, str]]
+
+
+def vars_of(vm_id: str) -> str:
+    """The machine's UEFI variables (OVMF_VARS.qcow2) in its own folder, wherever its disk is: a
+    disk kept elsewhere (disk_path) has no variables beside it."""
+    from backend.config import DATA_DIR as data_dir
+    from backend.fsutil import child_path
+    from backend.services import pool_places
+
+    return os.path.join(child_path(pool_places.vms_root(data_dir), vm_id), "OVMF_VARS.qcow2")
+
+
+def snapshot_images(flag: str, name: str, disk_path: str, vars_path: str, run: RunImg) -> None:
+    """A qemu-img snapshot step on the machine's disk and its UEFI variables, as one: never a
+    snapshot with the disk in it and not the variables (or the reverse).
+
+    -c: the variables first; when the disk then fails, their snapshot is taken back.
+    -a: the disk, then the variables when they have that snapshot (older snapshots kept only
+        the disk); a failure there is said.
+    -d: the disk, then the variables' snapshot when there is one (left behind, it harms nothing).
+    RuntimeError with qemu-img's words when a step that counts fails."""
+    qemu_img = _qemu_img_bin()
+    has_vars = bool(vars_path) and os.path.exists(vars_path)
+
+    def step(path: str, what: str = "") -> None:
+        rc, _out, err = run([qemu_img, "snapshot", flag, name, path])
+        if rc != 0:
+            raise RuntimeError(what + (err or f"qemu-img exited {rc}").strip())
+
+    def vars_have_it() -> bool:
+        try:
+            return name in list_snapshot_names(vars_path, run)
+        except RuntimeError:
+            return False
+
+    if flag == "-c":
+        if has_vars:
+            step(vars_path, "The UEFI variables could not be included: ")
+        try:
+            step(disk_path)
+        except RuntimeError:
+            if has_vars:
+                rc, _o, err = run([qemu_img, "snapshot", "-d", name, vars_path])
+                if rc != 0:
+                    logger.warning("[VM] UEFI variables' snapshot %s left behind: %s", name, (err or rc))
+            raise
+    elif flag == "-a":
+        step(disk_path)
+        if has_vars and vars_have_it():
+            step(vars_path, "The disk went back, but the UEFI variables did not: ")
+    else:
+        step(disk_path)
+        if has_vars and vars_have_it():
+            rc, _o, err = run([qemu_img, "snapshot", flag, name, vars_path])
+            if rc != 0:
+                logger.warning("[VM] UEFI variables' snapshot %s (%s) left: %s", name, flag, (err or rc))
+
+
+def _machine_run(cmd: list[str]) -> tuple[int, str, str]:
     from backend import machine_key
 
-    qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
-    rc, _out, err = machine_key.run([qemu_img, "snapshot", flag, name, disk_path])
-    if rc != 0:
-        raise RuntimeError((err or f"qemu-img exited {rc}").strip())
-    ovmf_vars = os.path.join(os.path.dirname(disk_path), "OVMF_VARS.qcow2")
-    if os.path.exists(ovmf_vars):
-        vrc, _vout, verr = machine_key.run([qemu_img, "snapshot", flag, name, ovmf_vars])
-        if vrc != 0:
-            logger.warning("[VM] OVMF_VARS.qcow2 snapshot %s (%s) skipped: %s", flag, name, (verr or vrc))
+    return machine_key.run(cmd)
+
+
+def _default_qemu_img(flag: str, name: str, disk_path: str, vars_path: str = "") -> None:
+    snapshot_images(flag, name, disk_path, vars_path, _machine_run)
 
 
 def live_create_snapshot(
@@ -84,7 +139,10 @@ def live_create_snapshot(
     if not is_running:
         if not os.path.exists(disk_path):
             raise FileNotFoundError("VM disk not found.")
-        (qemu_img_fn or _default_qemu_img)("-c", clean, disk_path)
+        if qemu_img_fn is not None:
+            qemu_img_fn("-c", clean, disk_path)
+        else:
+            _default_qemu_img("-c", clean, disk_path, vars_of(vm_id))
         return {"name": clean, "mode": "offline", "quiesced": False, "state": "stopped"}
 
     qga = qga_fn or _default_qga
@@ -134,11 +192,9 @@ def _qemu_img_bin() -> str:
     return shutil.which("qemu-img") or "/usr/bin/qemu-img"
 
 
-def list_snapshot_names(disk_path: str) -> list[str]:
+def list_snapshot_names(disk_path: str, run: RunImg | None = None) -> list[str]:
     """The snapshot names in a qcow2 disk; -U reads it while its VM runs, without taking its lock."""
-    from backend import machine_key
-
-    rc, out, err = machine_key.run([_qemu_img_bin(), "snapshot", "-l", "-U", disk_path])
+    rc, out, err = (run or _machine_run)([_qemu_img_bin(), "snapshot", "-l", "-U", disk_path])
     if rc != 0:
         raise RuntimeError((err or f"qemu-img exited {rc}").strip())
     names: list[str] = []
@@ -156,7 +212,10 @@ def delete_snapshot(vm_id: str, name: str, disk_path: str, *, running: bool, qmp
     """Removes a snapshot: through the running VM (delvm), since qemu-img must not write to a disk in use."""
     clean = validate_snapshot_name(name)
     if not running:
-        (qemu_img_fn or _default_qemu_img)("-d", clean, disk_path)
+        if qemu_img_fn is not None:
+            qemu_img_fn("-d", clean, disk_path)
+        else:
+            _default_qemu_img("-d", clean, disk_path, vars_of(vm_id))
         return
     res = (qmp_fn or _default_qmp)(vm_id, "human-monitor-command", {"command-line": f"delvm {clean}"}, 60.0)
     said = str(res.get("error") or res.get("return") or "") if isinstance(res, dict) else "no answer"

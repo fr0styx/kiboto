@@ -592,7 +592,7 @@ def test_telemetry_says_what_the_host_really_has(client, auth_headers, monkeypat
     """VMs report 15-17: the summary shows real values; bridges are only the ones found."""
     from backend.services import vm_host
 
-    monkeypatch.setattr(vm_host, "scan_bridges", lambda fallback=True: [] if not fallback else ["br0", "virbr0"])
+    monkeypatch.setattr(vm_host, "scan_bridges", lambda fallback=True, **kw: [] if not fallback else ["br0", "virbr0"])
     body = client.get("/api/vms/telemetry", headers=auth_headers).json()
     assert body["bridges"] == []
     assert isinstance(body["vhost_net"], bool)

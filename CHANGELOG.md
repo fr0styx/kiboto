@@ -193,6 +193,8 @@ AI: the stats no longer stop for a moment while the AI index is encrypted again 
 
 The front panel gets its sign-in again; a change saved while the session runs out is sent after signing in again; Drive Health shows age, wear and the warranty report's history without opening History; Settings no longer jumps as it opens; windows behind others keep their glass; the dialogs beside Settings are translated; the dock opens a container's details again; Setup keeps the password it saved; starter packs install their apps one after another.
 
+Virtual machines kept in Kiboto's data folder start again; on Kiboto OS a machine can use its own sockets and disks; a UEFI machine's snapshots hold its disk and its UEFI variables together; checking KVM again reads it afresh.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
