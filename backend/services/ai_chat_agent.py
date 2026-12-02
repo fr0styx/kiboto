@@ -906,28 +906,48 @@ def _run_affirmation_followup_tool(
         tools_called.append("trigger_ai_sync")
 
 
+# Asking for the web, in so many words. A bare noun is not asking: "Is my Plex server online?",
+# "my internet provider's account number", "browse my holiday photos" and "find my Google Takeout
+# export" are about this NAS, and the question must not leave it.
 _EXPLICIT_WEB_TERMS = (
-    "internet",
-    "web",
-    "online",
-    "browse",
-    "google",
-    "wikipedia",
     "web search",
+    "search the web",
+    "search on the web",
+    "search the internet",
+    "search on the internet",
     "search online",
+    "online search",
     "look up online",
+    "look it up online",
+    "look online",
+    "check online",
+    "find online",
+    "on the internet",
+    "on the web",
+    "from the internet",
+    "from the web",
+    "browse the web",
+    "browse the internet",
+    "google it",
+    "google for",
+    "google search",
+    "wikipedia",
     "im internet",
     "online suchen",
     "websuche",
     "im web",
     "googeln",
     "sur internet",
-    "en ligne",
+    "sur le web",
+    "chercher en ligne",
+    "recherche en ligne",
     "recherche web",
     "chercher sur le web",
     "en internet",
-    "en línea",
-    "en linea",
+    "buscar en línea",
+    "buscar en linea",
+    "búsqueda en línea",
+    "busqueda en linea",
     "buscar en la web",
     "búsqueda web",
     "busqueda web",
@@ -938,13 +958,55 @@ _EXPLICIT_WEB_TERMS = (
     "谷歌",
     "百度",
 )
+# A lookup of something public: "look up the latest kernel release", "search for news about
+# OpenZFS". Only when the question is not about the person's own things ("look up my latest tax
+# bill", "search for my webcam recording" stay on the NAS).
+_WEB_LOOKUP_TERMS = ("look up", "look it up", "search for", "news", "latest")
+_OWN_THINGS = (
+    "my",
+    "mine",
+    "our",
+    "ours",
+    "file",
+    "files",
+    "folder",
+    "folders",
+    "photo",
+    "photos",
+    "picture",
+    "pictures",
+    "video",
+    "videos",
+    "document",
+    "documents",
+    "pdf",
+    "recording",
+    "recordings",
+    "share",
+    "shares",
+    "backup",
+    "backups",
+    "container",
+    "containers",
+    "log",
+    "logs",
+    "drive",
+    "drives",
+    "disk",
+    "disks",
+    "nas",
+    "server",
+)
 _URL_SCHEME_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 
 
 def _explicitly_asked_for_web(clean_msg: str, msg_lower: str) -> bool:
-    """True only when the user explicitly asks to search online / the web or pasted a URL."""
+    """True only when the user asks to search the web in so many words, asks to look up something
+    public, or pasted a URL."""
     text = msg_lower or (clean_msg or "").lower()
-    return bool(_URL_SCHEME_RE.search(text)) or _mentions(text, _EXPLICIT_WEB_TERMS)
+    if _URL_SCHEME_RE.search(text) or _mentions(text, _EXPLICIT_WEB_TERMS):
+        return True
+    return _mentions(text, _WEB_LOOKUP_TERMS) and not _mentions(text, _OWN_THINGS)
 
 
 def _emit_stream_tool(kind: str, payload: dict[str, Any]) -> None:

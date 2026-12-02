@@ -197,6 +197,8 @@ Virtual machines kept in Kiboto's data folder start again; on Kiboto OS a machin
 
 Photo captions and text from scans are made from the photo itself again (the small preview only while its drive sleeps, redone later), and go to the vision model, not the chat model; captions made from previews since 2 Dec are redone.
 
+Ask Kib searches the web only when asked to in so many words, or for something public; questions about your own server, files or photos stay on the NAS.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
