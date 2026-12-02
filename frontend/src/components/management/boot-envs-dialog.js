@@ -25,6 +25,7 @@ export function fsName(fs) {
 function copyTitle(s) {
   if (s.kind === 'kiboto' && s.before) return t('hbe.copy_kiboto', 'Before Kiboto {version}', { version: s.before });
   if (s.kind === 'apt') return t('hbe.copy_apt', 'Before package updates');
+  if (s.kind === 'rollback') return t('hbe.copy_rollback', 'Previous system before rollback');
   return t('hbe.copy_other', 'A copy of the system'); // its snapshot path says nothing to a person
 }
 
@@ -75,25 +76,36 @@ export function renderBootEnvironmentsBox(env) {
       ${t('hbe.snaps_none', 'No copy yet: the first is kept before the next update.')}
     </p>`;
   } else {
-    // "Start from this copy once" (A4): only where the start menu lists the copies, and not while
-    // running from one
+    // "Start from this copy once" (A4) and permanent rollback promote: only where the start menu lists the copies
     const canChoose = raw === 'btrfs' && env.menu_entries !== false && !env.started_from;
+    const canPromote = raw === 'btrfs' && env.menu_entries !== false;
     list = snaps.map((s) => {
       const chosen = env.start_once && env.start_once === s.name;
-      let action = null;
+      const buttons = [];
       if (chosen) {
-        action = html`<button type="button" class="btn-pill-toggle is-small" data-hbe-cancel-once>
-          ${t('hbe.once_cancel', 'Cancel')}
-        </button>`;
+        buttons.push(
+          html`<button type="button" class="btn-pill-toggle is-small" data-hbe-cancel-once>
+            ${t('hbe.once_cancel', 'Cancel')}
+          </button>`
+        );
       } else if (canChoose && !env.start_once) {
-        action = html`<button type="button" class="btn-pill-toggle is-small" data-hbe-once="${s.name}">
-          ${t('hbe.once_start', 'Start from this copy once')}
-        </button>`;
+        buttons.push(
+          html`<button type="button" class="btn-pill-toggle is-small" data-hbe-once="${s.name}">
+            ${t('hbe.once_start', 'Start from this copy once')}
+          </button>`
+        );
+      }
+      if (canPromote) {
+        buttons.push(
+          html`<button type="button" class="btn-pill-toggle is-small" data-hbe-promote="${s.name}">
+            ${t('hbe.promote_btn', 'Make permanent')}
+          </button>`
+        );
       }
       return html`<div class="cpool-box hbe-copy">
         <p><strong>${copyTitle(s)}</strong> · ${when(s.made_at, s.created)}</p>
         ${chosen ? html`<p class="hbe-once-chosen">${t('hbe.once_chosen', 'Chosen for the next start')}</p>` : null}
-        ${action}
+        ${buttons.length ? html`<div class="kb-bundle-pills">${buttons}</div>` : null}
       </div>`;
     });
   }
@@ -194,6 +206,31 @@ export async function openBootEnvironmentsDialog() {
           } catch (err) {
             showToast(
               t('hbe.once_failed', "Couldn't choose it: {why}", { why: serverSaid(err?.body, err?.message || '') }),
+              'error'
+            );
+          }
+        }
+      );
+      return;
+    }
+    const promote = target?.closest('[data-hbe-promote]');
+    if (promote) {
+      const name = promote.getAttribute('data-hbe-promote') || '';
+      showDangerConfirm(
+        t('hbe.promote_confirm_title', 'Make this copy the permanent system?'),
+        t(
+          'hbe.promote_confirm',
+          'After you restart, this copy becomes your main system. The current system is saved as a rollback copy and your apps keep their data. Kiboto does not restart the machine automatically.'
+        ),
+        async () => {
+          try {
+            show(await api.post('/api/system/machine/boot-environments/promote', { name }));
+            showToast(t('hbe.promote_done', 'Copy promoted. Restart the machine when you are ready.'), 'success');
+          } catch (err) {
+            showToast(
+              t('hbe.promote_failed', "Couldn't promote this copy: {why}", {
+                why: serverSaid(err?.body, err?.message || ''),
+              }),
               'error'
             );
           }

@@ -959,6 +959,26 @@ async def cancel_start_from_copy_once():
     return await asyncio.to_thread(boot_environments.boot_environment_status)
 
 
+@router.post("/system/machine/boot-environments/promote", dependencies=[Depends(require_scope("system:config"))])
+async def promote_boot_environment(req: StartOnceRequest):
+    """Permanently promote a btrfs boot environment copy to become @rootfs (keeping the previous @rootfs as a rollback copy)."""
+    from backend import door
+    from backend.services import boot_environments
+
+    if not machine_key.active():
+        raise HTTPException(status_code=404, detail="Not found")
+    try:
+        res = await asyncio.to_thread(door.via, "boot.promote_copy", boot_environments.promote_copy, name=req.name)
+    except ValueError as e:
+        raise ApiError(409, str(e), "boot_promote", text=getattr(e, "text", None)) from e
+    status = await asyncio.to_thread(boot_environments.boot_environment_status)
+    return {
+        **status,
+        "promoted": res.get("promoted", req.name),
+        "previous_saved_as": res.get("previous_saved_as", ""),
+    }
+
+
 class SshAdminKeysRequest(BaseModel):
     keys: list[str] = Field(default_factory=list, max_length=20, description="Public SSH keys, one per item")
     current_password: str = Field(..., min_length=1, max_length=256)

@@ -76293,6 +76293,48 @@
     ]
    }
   },
+  "/api/v1/system/machine/boot-environments/promote": {
+   "post": {
+    "description": "Permanently promote a btrfs boot environment copy to become @rootfs (keeping the previous @rootfs as a rollback copy).",
+    "operationId": "promote_boot_environment_api_v1_system_machine_boot_environments_promote_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StartOnceRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Promote Boot Environment",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/boot-environments/start-once": {
    "delete": {
     "description": "The next start is the usual system after all (A4).",

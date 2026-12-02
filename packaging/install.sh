@@ -169,6 +169,11 @@ packages() {
   say "Installing the tools Kiboto drives (this takes a few minutes; ZFS is built for this kernel)..."
   export DEBIAN_FRONTEND=noninteractive
   # ZFS is in Debian's "contrib" part, as source that is built on this machine
+  OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
+  if [ -d "$OFFLINE_CACHE/apt" ] && { [ -f "$OFFLINE_CACHE/apt/Packages" ] || [ -f "$OFFLINE_CACHE/apt/Packages.gz" ]; }; then
+    say "Using local offline package cache ($OFFLINE_CACHE/apt)..."
+    printf 'deb [trusted=yes] file://%s/apt ./\n' "$OFFLINE_CACHE" > /etc/apt/sources.list.d/kiboto-offline.list
+  fi
   for f in /etc/apt/sources.list.d/*.sources; do
     [ -f "$f" ] && sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' "$f"
   done
@@ -285,8 +290,16 @@ must_be_a_digest() {
 
 code_from_image() {
   image=$1
+  OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
   say "Fetching Kiboto ($image)..."
-  docker pull -q "$image" >/dev/null || die "that version could not be downloaded."
+  loaded=0
+  for tarfile in "$OFFLINE_CACHE/kiboto-image.tar" "$OFFLINE_CACHE/kiboto-image.tar.gz" "$OFFLINE_CACHE/image.tar"; do
+    if [ -f "$tarfile" ]; then
+      say "Loading Kiboto image from offline cache ($tarfile)..."
+      docker load -q -i "$tarfile" >/dev/null && loaded=1 && break
+    fi
+  done
+  [ "$loaded" = 1 ] || docker pull -q "$image" >/dev/null || die "that version could not be downloaded."
   cid=$(docker create "$image" true) || die "that version could not be opened."
   tmp=$(mktemp -d)
   for part in backend static app.py requirements.lock packaging; do
@@ -326,9 +339,14 @@ must_be_signed_before_unpacking() {
   esac
   say "Checking that Kiboto's own build service signed $image..."
   cdir=$(mktemp -d)
-  curl -fsSL --proto '=https' --retry 3 -o "$cdir/cosign" \
-    "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-$arch" \
-    || { rm -rf "$cdir"; die "cosign, to check the signature with, could not be downloaded. Kiboto was not installed."; }
+  OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
+  if [ -f "$OFFLINE_CACHE/cosign-linux-$arch" ]; then
+    cp "$OFFLINE_CACHE/cosign-linux-$arch" "$cdir/cosign"
+  else
+    curl -fsSL --proto '=https' --retry 3 -o "$cdir/cosign" \
+      "https://github.com/sigstore/cosign/releases/download/$COSIGN_VERSION/cosign-linux-$arch" \
+      || { rm -rf "$cdir"; die "cosign, to check the signature with, could not be downloaded. Kiboto was not installed."; }
+  fi
   if ! printf '%s  %s\n' "$sum" "$cdir/cosign" | sha256sum -c --status; then
     rm -rf "$cdir"
     die "the cosign downloaded is not the one this script names. Kiboto was not installed."

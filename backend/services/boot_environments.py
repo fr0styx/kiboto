@@ -33,6 +33,49 @@ _COPY_NAME = re.compile(r"^@" + re.escape(BOOT_ENV_PREFIX) + r"[A-Za-z0-9._+-]{1
 MAX_BOOT_ENVS = 5
 APT_GAP_S = 12 * 3600  # apt's hook keeps at most one copy in this time
 TOP = "/run/kiboto-boot-envs"  # the btrfs top level, mounted only while root works on it
+TOP_LOCK = "/run/kiboto-boot-envs.lock"
+GRUB_DEFAULT_FILE = "/etc/default/grub"
+
+
+def _kernel_cmdline(default_grub: str | None = None) -> str:
+    default_grub = default_grub or GRUB_DEFAULT_FILE
+    """Reads GRUB_CMDLINE_LINUX_DEFAULT (falling back to 'quiet') so boot env entries preserve IOMMU/console flags."""
+    try:
+        with open(default_grub, encoding="utf-8") as f:
+            for line in f:
+                s = line.strip()
+                if s.startswith("GRUB_CMDLINE_LINUX_DEFAULT="):
+                    val = s.split("=", 1)[1].strip().strip('"').strip("'")
+                    cleaned = " ".join(val.split())
+                    if cleaned and not any(c in cleaned for c in ("\n", "\r", ";", "`", "$")):
+                        return cleaned
+    except OSError:
+        logger.debug("boot_environments: could not read %s", default_grub, exc_info=True)
+    return "quiet"
+
+
+def _acquire_top_lock(lock_path: str = TOP_LOCK):
+    import contextlib
+    import fcntl
+
+    @contextlib.contextmanager
+    def _cm():
+        parent = os.path.dirname(lock_path) or "/run"
+        if not os.path.isdir(parent) or not os.access(parent, os.W_OK):
+            yield
+            return
+        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            with contextlib.suppress(OSError):
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            os.close(fd)
+
+    return _cm()
+
+
 GRUB_SCRIPT = "/etc/grub.d/42_kiboto_boot_envs"
 APT_HOOK = "/etc/apt/apt.conf.d/51kiboto-boot-env"
 MARK = "etc/kiboto/boot-env.json"  # inside each copy: what it is, for the copy once started
@@ -283,8 +326,15 @@ def once_block(esp_uuid: str) -> str:
     )
 
 
-def grub_script(top: str, uuid: str, copies: list[dict[str, Any]], esp_uuid: str = "") -> str:
+def grub_script(
+    top: str,
+    uuid: str,
+    copies: list[dict[str, Any]],
+    esp_uuid: str = "",
+    cmdline: str | None = None,
+) -> str:
     """The /etc/grub.d script that lists the copies (a fixed menu, written again with every change)."""
+    kargs = _kernel_cmdline() if cmdline is None else cmdline
     entries = []
     for c in copies:
         kver = _kernel(os.path.join(top, c["name"], "boot"), os.path.join(top, c["name"]))
@@ -295,7 +345,7 @@ def grub_script(top: str, uuid: str, copies: list[dict[str, Any]], esp_uuid: str
             f"  menuentry '{_label(c)}' --id 'kiboto-be-{sub}' {{\n"
             "    insmod part_gpt\n    insmod part_msdos\n    insmod btrfs\n"
             f"    search --no-floppy --fs-uuid --set=root {uuid}\n"
-            f"    linux /{sub}/boot/vmlinuz-{kver} root=UUID={uuid} ro rootflags=subvol={sub} quiet\n"
+            f"    linux /{sub}/boot/vmlinuz-{kver} root=UUID={uuid} ro rootflags=subvol={sub} {kargs}\n"
             f"    initrd /{sub}/boot/initrd.img-{kver}\n  }}\n"
         )
     body = ""
@@ -352,6 +402,7 @@ def _btrfs_copy(
     now: float | None,
     top: str,
     grub_script_path: str,
+    data_dir: str = "",
 ) -> dict[str, Any]:
     root_subvol = layout.get("root_subvol") or ""
     if not root_subvol:
@@ -360,34 +411,96 @@ def _btrfs_copy(
         return {"ok": False, "skipped": True, "reason": "started_from_copy"}
     btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
     name = f"@{BOOT_ENV_PREFIX}{_clean_tag(before or kind)}-{_stamp(now)}"
-    os.makedirs(top, mode=0o700, exist_ok=True)
-    runner(["mount", "-o", "subvolid=5", str(layout["root_source"]), top])
-    try:
-        made = time.time() if now is None else now
-        if kind == "apt":
-            newest = next(iter(_copies(top)), None)
-            if newest and made - newest["made_at"] < APT_GAP_S:
-                return {"ok": False, "skipped": True, "reason": "recent_copy", "name": newest["name"]}
-        runner([btrfs, "subvolume", "snapshot", os.path.join(top, root_subvol), os.path.join(top, name)])
-        copy = os.path.join(top, name)
-        fstab = os.path.join(copy, "etc", "fstab")
-        _write(fstab, _fstab_for(_read_first(fstab), root_subvol, name))
-        os.makedirs(os.path.join(copy, "etc", "kiboto"), exist_ok=True)
-        _write(os.path.join(copy, MARK), json.dumps({"name": name, "made_at": made, "kind": kind, "before": before}))
-        pruned = []
-        # the copy chosen to start once is kept until that start; a choice noted before this start
-        # was used then (or GRUB cleared it) and keeps nothing any longer
-        once = noted_once("")
-        for old in to_prune(_copies(top), once=once):
-            runner([btrfs, "subvolume", "delete", os.path.join(top, old["name"])])
-            pruned.append(old["name"])
-        kept = _copies(top)
-        if layout.get("menu_entries"):
-            uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(layout["root_source"])]).stdout or "").strip()
-            _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
-        return {"ok": True, "name": name, "fs": "btrfs", "pruned": pruned, "kept": kept}
-    finally:
-        runner(["umount", top])
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", str(layout["root_source"]), top])
+        try:
+            made = time.time() if now is None else now
+            if kind == "apt":
+                newest = next(iter(_copies(top)), None)
+                if newest and made - newest["made_at"] < APT_GAP_S:
+                    return {"ok": False, "skipped": True, "reason": "recent_copy", "name": newest["name"]}
+            runner([btrfs, "subvolume", "snapshot", os.path.join(top, root_subvol), os.path.join(top, name)])
+            copy = os.path.join(top, name)
+            fstab = os.path.join(copy, "etc", "fstab")
+            _write(fstab, _fstab_for(_read_first(fstab), root_subvol, name))
+            os.makedirs(os.path.join(copy, "etc", "kiboto"), exist_ok=True)
+            _write(
+                os.path.join(copy, MARK), json.dumps({"name": name, "made_at": made, "kind": kind, "before": before})
+            )
+            pruned = []
+            # the copy chosen to start once is kept until that start; a choice noted before this start
+            # was used then (or GRUB cleared it) and keeps nothing any longer
+            once = noted_once(data_dir)
+            for old in to_prune(_copies(top), once=once):
+                runner([btrfs, "subvolume", "delete", os.path.join(top, old["name"])])
+                pruned.append(old["name"])
+            kept = _copies(top)
+            if layout.get("menu_entries"):
+                uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(layout["root_source"])]).stdout or "").strip()
+                _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
+            return {"ok": True, "name": name, "fs": "btrfs", "pruned": pruned, "kept": kept}
+        finally:
+            runner(["umount", top])
+
+
+def promote_copy(
+    name: str,
+    *,
+    layout: dict[str, Any] | None = None,
+    run_fn: Run | None = None,
+    top: str = TOP,
+    grub_script_path: str = GRUB_SCRIPT,
+    data_dir: str = "",
+    now: float | None = None,
+) -> dict[str, Any]:
+    """Permanently promotes a btrfs boot environment copy to become the primary @rootfs subvolume."""
+    if not _COPY_NAME.fullmatch(str(name or "")):
+        raise ValueError("Invalid boot environment copy name.")
+    info = detect_root_layout() if layout is None else layout
+    if info.get("root_fs") != "btrfs":
+        raise ValueError("Permanent boot environment promotion requires a btrfs system disk.")
+    runner = run_fn or _default_run
+    btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
+    target_root = "@rootfs"
+    backup_name = f"@{BOOT_ENV_PREFIX}rollback-{_stamp(now)}"
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
+        try:
+            src_copy = os.path.join(top, name)
+            if not os.path.isdir(src_copy):
+                raise ValueError(f"Boot environment {name} was not found.")
+            cur_root = os.path.join(top, target_root)
+            if os.path.isdir(cur_root):
+                os.rename(cur_root, os.path.join(top, backup_name))
+                os.makedirs(os.path.join(top, backup_name, "etc", "kiboto"), exist_ok=True)
+                _write(
+                    os.path.join(top, backup_name, MARK),
+                    json.dumps(
+                        {
+                            "name": backup_name,
+                            "made_at": time.time() if now is None else now,
+                            "kind": "rollback",
+                            "before": target_root,
+                        }
+                    ),
+                )
+            runner([btrfs, "subvolume", "snapshot", src_copy, cur_root])
+            mark_file = os.path.join(cur_root, MARK)
+            if os.path.exists(mark_file):
+                os.remove(mark_file)
+            fstab_path = os.path.join(cur_root, "etc", "fstab")
+            if os.path.exists(fstab_path):
+                with open(fstab_path, encoding="utf-8") as f:
+                    _write(fstab_path, _fstab_for(f.read(), name, target_root))
+            kept = _copies(top)
+            if info.get("menu_entries"):
+                uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(info["root_source"])]).stdout or "").strip()
+                _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
+            return {"ok": True, "promoted": name, "previous_saved_as": backup_name, "kept": kept}
+        finally:
+            runner(["umount", top])
 
 
 def create_pre_upgrade_snapshot(
@@ -412,7 +525,7 @@ def create_pre_upgrade_snapshot(
         return _zfs_snapshot(dataset, f"{BOOT_ENV_PREFIX}{_clean_tag(target_version)}-{_stamp(now)}", runner)
     if fs != "btrfs":
         return {"ok": False, "skipped": True, "reason": f"unsupported_root_fs:{fs}"}
-    res = _btrfs_copy(info, kind, target_version, runner, now, top, grub_script_path)
+    res = _btrfs_copy(info, kind, target_version, runner, now, top, grub_script_path, data_dir=data_dir)
     if res.get("ok"):
         if info.get("menu_entries"):
             try:

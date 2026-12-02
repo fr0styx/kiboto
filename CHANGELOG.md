@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- Kiboto OS & VMs: UEFI VMs now use qcow2 OVMF_VARS NVRAM for live/scheduled snapshots; btrfs boot environments support permanent rollback promotion and preserve kernel cmdline flags; OS installer consumes KIBOTO_OFFLINE_CACHE and supports Btrfs-on-LUKS.
+
 - AI Pack & Ask Kib: multi-vendor NVIDIA/AMD/Intel runtime provisioning, dedicated vision endpoint with interleaved scanned-PDF OCR and spindown-safe scan limits, model-aware embedding formatting, chunked SQLite search batches, streaming pull progress, and automatic warming-state polling.
 
 - Security & storage hardening (ADR-0006): isolated VM and user-script systemd units with ProtectProc=invisible, ProcSubset=pid, and InaccessiblePaths; moved VM runtime sockets into private 0700 per-VM directories; added kernel.yama.ptrace_scope=1 drop-in helper; hardened app backup restore with O_DIRECTORY|O_NOFOLLOW and 0700 staging; added confined apps.chown_app_dir host-door op; added single-use root-signed Docker proxy elevation tickets and narrow built-in sidecar profiles; scoped firewall 100.64.0.0/10 to tailscale*/wt* interfaces; mounted ZFS pool datasets per-pool on unlock; added LUKS key rotation with current_key and mid-loop luksAddKey rollback; routed legacy smartctl fallback through smart_read.run.

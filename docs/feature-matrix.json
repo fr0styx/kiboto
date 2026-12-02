@@ -331,7 +331,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Not in the smaller -core image. Opt-in live filesystem freeze/thaw via QEMU Guest Agent around QMP savevm snapshots, plus per-VM hourly, daily, or weekly retention schedules."
+          "note": "Not in the smaller -core image. Opt-in live filesystem freeze/thaw via QEMU Guest Agent around QMP savevm snapshots (including UEFI VMs via qcow2 OVMF_VARS NVRAM), plus per-VM hourly, daily, or weekly retention schedules."
         },
         {
           "name": "Backups and restore",
@@ -563,7 +563,7 @@
           "beside": "no",
           "linux": "view",
           "os": "yes",
-          "note": "The install image formats the system disk as btrfs. Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. A copy can also be chosen for the next start only from Settings, This machine; the start after it is the current system again."
+          "note": "The install image formats the system disk as btrfs (including encrypted Btrfs-on-LUKS installs). Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. From Settings, This machine, a copy can be started once or permanently promoted to become the main system while keeping the previous system as a rollback copy."
         },
         {
           "id": "host_failed_units",

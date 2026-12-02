@@ -925,6 +925,12 @@ def _boot_cancel_once() -> dict[str, Any]:
     return boot_environments.cancel_once(data_dir=DATA_DIR)
 
 
+def _boot_promote_copy(name: str) -> dict[str, Any]:
+    from backend.services import boot_environments
+
+    return boot_environments.promote_copy(name, data_dir=DATA_DIR)
+
+
 def _debian_updates() -> bool:
     """Debian's point releases, on a click (A10): a unit of its own installs them."""
     from backend.services import debian_updates
@@ -1277,6 +1283,7 @@ OPERATIONS: dict[str, Operation] = {
     # "Start from this copy once" (A4): the choice is written for GRUB, nothing restarts here
     "boot.start_once": Operation(_boot_start_once, {"name": TEXT}, max_len=96),
     "boot.cancel_once": Operation(_boot_cancel_once, {}),
+    "boot.promote_copy": Operation(_boot_promote_copy, {"name": TEXT}, max_len=96),
 }
 
 

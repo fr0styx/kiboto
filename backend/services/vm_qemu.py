@@ -242,6 +242,21 @@ def _spawn(vm_id: str, cmd: list[str], tpm: bool = False) -> tuple[subprocess.Po
     return proc, proc.pid
 
 
+def _run_qemu_img(
+    args: list[str], *, check: bool = False, timeout: int = 120
+) -> subprocess.CompletedProcess[str] | None:
+    qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
+    if not os.path.exists(qemu_img) and not shutil.which("qemu-img"):
+        return None
+    return subprocess.run(
+        [qemu_img, *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=check,
+    )
+
+
 def _ended_early(proc: subprocess.Popen | None, pid: int) -> bool:
     if proc is not None:
         return proc.poll() is not None
@@ -579,23 +594,46 @@ def _append_qemu_uefi_and_boot_disks(
         code_path, vars_path = vm_host._find_ovmf_firmware()
         if code_path:
             if vars_path:
-                vm_vars = os.path.join(vm_dir, "OVMF_VARS.fd")
-                if not os.path.exists(vm_vars):
-                    try:
-                        shutil.copyfile(vars_path, vm_vars)
-                    except Exception as e:
-                        logger.warning(f"[VM-{vm_id}] Could not copy OVMF_VARS template: {e}")
-                if os.path.exists(vm_vars):
+                vm_vars_qcow2 = os.path.join(vm_dir, "OVMF_VARS.qcow2")
+                vm_vars_raw = os.path.join(vm_dir, "OVMF_VARS.fd")
+                if not os.path.exists(vm_vars_qcow2):
+                    src_vars = vm_vars_raw if os.path.exists(vm_vars_raw) else vars_path
+                    if os.path.exists(src_vars) and os.path.getsize(src_vars) > 0:
+                        try:
+                            conv = _run_qemu_img(
+                                ["convert", "-f", "raw", "-O", "qcow2", src_vars, vm_vars_qcow2], timeout=15
+                            )
+                            if conv is not None and conv.returncode != 0 and os.path.exists(vm_vars_qcow2):
+                                with contextlib.suppress(OSError):
+                                    os.remove(vm_vars_qcow2)
+                        except (OSError, subprocess.SubprocessError, TypeError) as e:
+                            logger.warning("[VM-%s] Could not convert OVMF_VARS to qcow2: %s", vm_id, e)
+                if os.path.exists(vm_vars_qcow2):
                     c.extend(
                         [
                             "-drive",
                             f"if=pflash,format=raw,readonly=on,file={code_path}",
                             "-drive",
-                            f"if=pflash,format=raw,file={vm_vars}",
+                            f"if=pflash,format=qcow2,file={vm_vars_qcow2}",
                         ]
                     )
                 else:
-                    c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
+                    if not os.path.exists(vm_vars_raw):
+                        try:
+                            shutil.copyfile(vars_path, vm_vars_raw)
+                        except Exception as e:
+                            logger.warning(f"[VM-{vm_id}] Could not copy OVMF_VARS template: {e}")
+                    if os.path.exists(vm_vars_raw):
+                        c.extend(
+                            [
+                                "-drive",
+                                f"if=pflash,format=raw,readonly=on,file={code_path}",
+                                "-drive",
+                                f"if=pflash,format=raw,file={vm_vars_raw}",
+                            ]
+                        )
+                    else:
+                        c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
             else:
                 c.extend(["-drive", f"if=pflash,format=raw,readonly=on,file={code_path}"])
 
@@ -655,11 +693,8 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
             continue
         if not os.path.exists(sd_path):
             try:
-                qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
-                subprocess.run(
-                    [qemu_img, "create", "-f", "qcow2", sd_path, f"{sdisk.get('size_gb', 20)}G"],
-                    check=True,
-                    timeout=120,
+                _run_qemu_img(
+                    ["create", "-f", "qcow2", sd_path, f"{sdisk.get('size_gb', 20)}G"], check=True, timeout=120
                 )
             except Exception:
                 ignored("backend.api.vms._start_qemu._build_cmd")

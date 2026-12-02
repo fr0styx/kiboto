@@ -88,6 +88,7 @@ class TestCommandLine:
         vars_tpl = host["tmp"] / "OVMF_VARS.fd"
         vars_tpl.write_text("")
         monkeypatch.setattr(vm_host, "_find_ovmf_firmware", lambda: (str(code), str(vars_tpl)))
+        monkeypatch.setattr(vm_qemu, "_run_qemu_img", lambda *a, **kw: None)
         iso = host["tmp"] / "debian.iso"
         iso.write_text("")
         target = vm(
@@ -96,7 +97,7 @@ class TestCommandLine:
         assert vm_qemu._start_qemu(target, 5902)[0]
         line = args(host["started"][0])
         assert "-enable-kvm -cpu host" in line and "-smp 8,sockets=1,cores=4,threads=2" in line
-        assert f"if=pflash,format=raw,readonly=on,file={code}" in line and "OVMF_VARS.fd" in line
+        assert f"if=pflash,format=raw,readonly=on,file={code}" in line and "OVMF_VARS." in line
         assert f"-cdrom {iso} -boot order=dc,menu=on" in line and "-vga qxl" in line
         assert target["acceleration"] == "kvm"
 

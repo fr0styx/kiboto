@@ -86,7 +86,9 @@ main=$(sed -n 's/^KIBOTO_ACCEPT_MAIN_BUILDS=//p' /etc/kiboto/kiboto.env 2>/dev/n
 # servers for packages before the machine has an address: wait up to two minutes for a name to resolve
 i=0
 [ -d /var/cache/kiboto/offline ] && export KIBOTO_OFFLINE_CACHE=/var/cache/kiboto/offline
-until getent ahosts deb.debian.org >/dev/null 2>&1 || [ "$i" -ge 60 ]; do i=$((i + 1)); sleep 2; done
+if [ -z "${KIBOTO_OFFLINE_CACHE:-}" ]; then
+  until getent ahosts deb.debian.org >/dev/null 2>&1 || [ "$i" -ge 60 ]; do i=$((i + 1)); sleep 2; done
+fi
 rm -f /run/kiboto-install.rc
 install -m 600 /dev/null "$LOG"
 # the install script's own lines name its steps; the splash shows them in order (never backwards)
