@@ -2391,7 +2391,7 @@ MORE_APPS: list[dict[str, Any]] = [
         "category": "media",
         "description": "Tidies a Plex library by rules: finds films and shows nobody watches and removes them after "
         "a warning.",
-        "image": "ghcr.io/jorenn92/maintainerr:latest",
+        "image": "ghcr.io/maintainerr/maintainerr:latest",
         "default_port": 6246,
         "webui_path": "/",
         "env": {"TZ": "UTC"},
