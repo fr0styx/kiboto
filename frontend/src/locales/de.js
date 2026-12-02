@@ -8290,6 +8290,8 @@ export default {
   "confirm.replication_forget_host.msg": "Die Identität vergessen, die Kiboto für den anderen Rechner der Kopie {target} gespeichert hat? Der nächste Lauf vertraut dem Schlüssel, den dieser Rechner dann zeigt. Tun Sie das nur, wenn Sie wissen, dass er neu installiert wurde.",
   "dr.title": "Ein Laufwerk von {pool} ersetzen",
   "dr.intro": "Der Pool wird auf dem neuen Laufwerk neu aufgebaut und bleibt dabei nutzbar. Lassen Sie den Server an, bis es fertig ist, und nehmen Sie das alte Laufwerk vorher nicht heraus.",
+  "dr.luks_note": "Dieser Pool ist verschlüsselt: Das neue Laufwerk wird mit dem Schlüssel des Pools verschlüsselt, bevor es befüllt wird. Ein Laufwerk wird hier ersetzt, sobald es fehlt.",
+  "dr.luks_key": "Der Wiederherstellungsschlüssel des Pools",
   "dr.old": "Zu ersetzendes Laufwerk",
   "dr.new": "Neues Laufwerk (leer, mindestens so groß)",
   "dr.none": "Kein leeres Laufwerk ausreichender Größe ist angeschlossen. Setzen Sie das neue Laufwerk ein und öffnen Sie dies dann erneut.",

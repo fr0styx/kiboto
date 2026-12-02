@@ -8290,6 +8290,8 @@ export default {
   "confirm.replication_forget_host.msg": "Oublier l’identité que Kiboto avait retenue pour l’autre machine de la copie {target} ? La prochaine exécution fera confiance à la clé que cette machine présentera alors. Ne le faites que si vous savez qu’elle a été réinstallée.",
   "dr.title": "Remplacer un disque de {pool}",
   "dr.intro": "Le pool se reconstruit sur le nouveau disque tout en restant utilisable. Laissez le serveur allumé jusqu'à la fin ; ne retirez pas l'ancien disque avant.",
+  "dr.luks_note": "Ce pool est chiffré : le nouveau disque est chiffré avec la clé du pool avant d’être rempli. Un disque est remplacé ici une fois qu’il n’est plus là.",
+  "dr.luks_key": "La clé de récupération du pool",
   "dr.old": "Disque à remplacer",
   "dr.new": "Nouveau disque (vide, au moins aussi grand)",
   "dr.none": "Aucun disque vide assez grand n'est branché. Installez le nouveau disque, puis rouvrez ceci.",

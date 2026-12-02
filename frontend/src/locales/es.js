@@ -8290,6 +8290,8 @@ export default {
   "confirm.replication_forget_host.msg": "¿Olvidar la identidad que Kiboto recordaba para el otro equipo de la copia {target}? La próxima ejecución confiará en la clave que ese equipo muestre entonces. Hazlo solo si sabes que se reinstaló.",
   "dr.title": "Reemplazar un disco de {pool}",
   "dr.intro": "El pool se reconstruye en el disco nuevo mientras sigue en uso. Mantén el servidor encendido hasta que termine; no saques el disco antiguo antes.",
+  "dr.luks_note": "Este pool está cifrado: el disco nuevo se cifra con la clave del pool antes de llenarse. Aquí se sustituye un disco cuando ya no está.",
+  "dr.luks_key": "La clave de recuperación del pool",
   "dr.old": "Disco que se reemplaza",
   "dr.new": "Disco nuevo (vacío, al menos igual de grande)",
   "dr.none": "No hay ningún disco vacío lo bastante grande conectado. Pon el disco nuevo y vuelve a abrir esto.",

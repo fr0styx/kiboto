@@ -15,6 +15,7 @@ after the person typed its serial number (or its name when it has none).
 
 `run` is the adapter's command runner: (code, stdout, stderr)."""
 
+import contextlib
 import json
 import os
 import re
@@ -25,7 +26,7 @@ from typing import Any
 
 from backend.config import logger
 
-Run = Callable[[list[str]], tuple[int, str, str]]
+Run = Callable[..., tuple[int, str, str]]  # (cmd, feed=None): feed goes to stdin (a key, never in argv)
 REDUNDANT_ZFS = re.compile(r"^(mirror|raidz[123]?)(-\d+)?$")
 REDUNDANT_BTRFS = {"raid1", "raid1c3", "raid1c4", "raid10", "raid5", "raid6"}
 # groups ZFS makes for a while around drives: one being replaced, a spare standing in. Not drives.
@@ -335,8 +336,15 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
     }
     from backend.hardware.pal import pool_registry
 
-    if pool_registry.on_luks(pool.id):  # the new drive would hold plain data among encrypted ones (B16)
-        return {**base, "why": "no_copy"}
+    luks = pool_registry.on_luks(pool.id)
+    if luks:
+        if fs != "btrfs":
+            return {**base, "why": "no_copy"}
+        # an encrypted btrfs mirror: the new drive is encrypted with the pool's key first (B3-10)
+        from backend.hardware.pal import pool_encryption
+
+        base["luks"] = True
+        base["needs_key"] = not pool_encryption.has_saved_key(pool.id)
     info = _drive_info(run)
     md = _md_device(pool)
     if md:
@@ -539,8 +547,69 @@ def _btrfs_started(mount: str, devid: str, before: str, run: Run) -> None:
         time.sleep(0.5)
 
 
-def start(pool: Any, old: str, new: str, run: Run) -> dict[str, Any]:
-    """Starts rebuilding `old` (a member id from plan) onto the empty drive `new` (a path from plan)."""
+def _luks_target(pool: Any, member: dict[str, Any], disk: str, key: str, run: Run) -> tuple[str, list[str]]:
+    """An encrypted btrfs mirror (B3-10): the new drive made a LUKS2 container with the pool's key and
+    opened in the place of the drive that is gone, and the pool's record told its LUKS UUID. Returns
+    the opened device and the record's UUIDs of before (to put back if the rebuild does not start)."""
+    from backend.hardware.pal import pool_encryption, pool_keybox, pool_luks, pool_registry
+
+    if member["state"] != "MISSING":
+        raise ReplaceError(
+            "luks_working",
+            "On an encrypted pool a drive is replaced once it is gone: take it out (or restart without it), then replace it.",
+        )
+    row = pool_registry.find(pool.id) or {}
+    before = pool_luks.uuids(row)
+    gone = [n for n, u in enumerate(before) if not os.path.exists(os.path.join(pool_luks.BY_UUID, u))]
+    if len(gone) != 1:
+        raise ReplaceError("luks_gone", "Exactly one of this pool's encrypted drives must be gone to replace it here.")
+    n = gone[0]
+    if os.path.exists(pool_luks.mapped(pool.id, n)):
+        raise ReplaceError(
+            "luks_open", "The drive that is gone is still open: restart the machine first; the pool opens without it."
+        )
+    if not key and pool_encryption.has_saved_key(pool.id):
+        key = pool_encryption.unseal_key(pool.id, run)
+    if not key:
+        raise ReplaceError("needs_key", "Type the pool's recovery key: the new drive is encrypted with it.")
+    present = next(u for i, u in enumerate(before) if i != n)
+    code, _, _ = run(
+        ["cryptsetup", "open", "--test-passphrase", "--key-file=-", os.path.join(pool_luks.BY_UUID, present)], feed=key
+    )
+    if code != 0:
+        raise ReplaceError("wrong_key", "That is not this pool's recovery key.")
+    had_box = bool(pool_keybox.from_pool(row, run))
+    code, out, err = run(
+        ["cryptsetup", "luksFormat", "--type", "luks2", "--batch-mode", "--key-file=-", disk], feed=key
+    )
+    if code != 0:
+        raise ReplaceError("failed", f"The new drive could not be encrypted: {(err or out).strip()[:200]}")
+    code, out, err = run(["cryptsetup", "luksUUID", disk])
+    new_id = out.strip()
+    if code != 0 or not new_id:
+        raise ReplaceError("failed", "The new drive's encryption could not be read back.")
+    code, out, err = run(["cryptsetup", "open", "--key-file=-", disk, pool_luks.mapper_name(pool.id, n)], feed=key)
+    if code != 0:
+        raise ReplaceError("failed", f"The new drive could not be opened: {(err or out).strip()[:200]}")
+    after = [new_id if i == n else u for i, u in enumerate(before)]
+    pool_registry.set_luks(pool.id, after)
+    if had_box:  # the machine's recovery key opens the new drive too (A1)
+        with contextlib.suppress(OSError, ValueError, RuntimeError):
+            pool_keybox.store({**row, "luks": after}, key, run)
+    return pool_luks.mapped(pool.id, n), before
+
+
+def _luks_undo(pool: Any, target: str, before: list[str], run: Run) -> None:
+    """The rebuild did not start: the new drive is closed and the record goes back as it was."""
+    from backend.hardware.pal import pool_registry
+
+    run(["cryptsetup", "close", os.path.basename(target)])
+    pool_registry.set_luks(pool.id, before)
+
+
+def start(pool: Any, old: str, new: str, run: Run, key: str = "") -> dict[str, Any]:
+    """Starts rebuilding `old` (a member id from plan) onto the empty drive `new` (a path from plan).
+    `key`: an encrypted pool's recovery key, when the machine keeps none for it (B3-10)."""
     p = plan(pool, run)
     if not p["can"]:
         raise ReplaceError(p["why"] or "no_copy", "This pool cannot rebuild onto a new drive.")
@@ -568,9 +637,14 @@ def start(pool: Any, old: str, new: str, run: Run) -> dict[str, Any]:
                 raise ReplaceError(
                     "read_only", f"The pool could not be opened for writing: {(err or out).strip()[:200]}"
                 )
+        luks_before: list[str] | None = None
+        if p.get("luks"):
+            target, luks_before = _luks_target(pool, member, target, key, run)
         cmd = ["btrfs", "replace", "start", "-f", old, target, mount]
     code, out, err = run(cmd)
     if code != 0:
+        if p["fs"] == "btrfs" and p.get("luks") and luks_before is not None:
+            _luks_undo(pool, target, luks_before, run)
         lines = (err or out or "").strip().splitlines()
         raise ReplaceError("failed", lines[-1][:300] if lines else "The pool's tool refused the replacement.")
     if p["fs"] == "btrfs":

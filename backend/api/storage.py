@@ -814,6 +814,7 @@ def delete_storage_pool(pool_id: PoolId) -> dict[str, Any]:
 class DriveReplaceRequest(BaseModel):
     old: str = Field(..., min_length=1, max_length=256)
     new: str = Field(..., min_length=1, max_length=256)
+    key: str = Field(default="", max_length=128, description="An encrypted pool's recovery key (B3-10)")
 
 
 @router.get("/pools/{pool_id}/replace", dependencies=[Depends(require_scope("storage:admin"))])
@@ -843,7 +844,11 @@ def replace_pool_drive(
     """Starts rebuilding one of the pool's drives onto an empty one. Nothing is erased: the new drive
     must hold nothing, and the pool's own tool refuses one that is too small."""
     try:
-        res = get_storage_platform().replace_drive(pool_id, req.old, req.new)
+        res = (
+            get_storage_platform().replace_drive(pool_id, req.old, req.new, key=req.key.strip())
+            if req.key.strip()
+            else get_storage_platform().replace_drive(pool_id, req.old, req.new)
+        )
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except LookupError as e:

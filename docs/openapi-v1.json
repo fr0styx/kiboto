@@ -6911,6 +6911,13 @@
    },
    "DriveReplaceRequest": {
     "properties": {
+     "key": {
+      "default": "",
+      "description": "An encrypted pool's recovery key (B3-10)",
+      "maxLength": 128,
+      "title": "Key",
+      "type": "string"
+     },
      "new": {
       "maxLength": 256,
       "minLength": 1,

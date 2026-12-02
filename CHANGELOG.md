@@ -194,6 +194,8 @@ Private folders: each person opens their own folder's earlier versions from the 
 
 Private folders: Windows' Previous Versions show each person the earlier versions of their own folder.
 
+Storage: a dead drive of an encrypted btrfs mirror can be replaced from the app; the new drive is encrypted with the pool's key first.
+
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 

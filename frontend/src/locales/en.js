@@ -8290,6 +8290,8 @@ export default {
   "confirm.replication_forget_host.msg": "Forget the identity Kiboto remembered for the other machine of copy {target}? The next run trusts the key that machine shows then. Do this only when you know it was reinstalled.",
   "dr.title": "Replace a drive of {pool}",
   "dr.intro": "The pool rebuilds onto the new drive while it stays in use. Keep the server on until it has finished; don't take out the old drive before.",
+  "dr.luks_note": "This pool is encrypted: the new drive is encrypted with the pool’s key before it is filled. A drive is replaced here once it is gone.",
+  "dr.luks_key": "The pool’s recovery key",
   "dr.old": "Drive to replace",
   "dr.new": "New drive (empty, at least as large)",
   "dr.none": "No empty drive large enough is connected. Put the new drive in, then open this again.",

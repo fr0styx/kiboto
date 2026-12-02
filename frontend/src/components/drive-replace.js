@@ -80,7 +80,22 @@ export function bodyHtml(plan) {
           </p>`
       }
     </fieldset>
+    ${keyHtml(plan)}
     ${usedHtml(plan.used || [])}`;
+}
+
+/** An encrypted pool (B3-10): the new drive is encrypted with the pool's key, typed when the machine
+ * keeps none for it; a drive is replaced once it is gone. */
+export function keyHtml(plan) {
+  if (!plan.luks) return '';
+  const note = html`<p class="dr-intro">
+    ${t('dr.luks_note', 'This pool is encrypted: the new drive is encrypted with the pool’s key before it is filled. A drive is replaced here once it is gone.')}
+  </p>`;
+  if (!plan.needs_key) return note;
+  return html`${note}<label class="dr-set"
+      ><span>${t('dr.luks_key', 'The pool’s recovery key')}</span>
+      <input id="dr-key" type="password" autocomplete="off" spellcheck="false" maxlength="128"
+    /></label>`;
 }
 
 /** Drives that hold something but that nothing uses: each can be erased first, after its serial is typed. */
@@ -207,7 +222,8 @@ export async function openDriveReplace(poolId, poolName = '', done = () => {}) {
     const button = /** @type {HTMLButtonElement | null} */ (dlg.querySelector('#dr-start'));
     if (button) button.disabled = true;
     try {
-      await api.post(url, { old, new: fresh });
+      const key = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#dr-key'))?.value.trim() || '';
+      await api.post(url, key ? { old, new: fresh, key } : { old, new: fresh });
       done();
       await refresh();
     } catch (e) {

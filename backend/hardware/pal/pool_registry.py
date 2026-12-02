@@ -199,6 +199,17 @@ def set_members(name: str, members: list[str], profile: str = "") -> None:
             return
 
 
+def set_luks(name: str, luks: list[str]) -> None:
+    """The LUKS UUIDs of a pool's drives now: after a dead drive of an encrypted mirror was replaced
+    with a new encrypted one, in the same place of the list (B3-10)."""
+    rows = load()
+    for r in rows:
+        if r["name"] == name and r.get("luks") != luks:
+            r["luks"] = list(luks)
+            _save(rows)
+            return
+
+
 def rename(old: str, new: str) -> None:
     rows = load()
     for r in rows:

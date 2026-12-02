@@ -296,8 +296,9 @@ class StoragePlatformAdapter(ABC):
         pools; elsewhere the host system rebuilds its own pools."""
         raise PlatformCapabilityError("Replace drives in the host system's own storage settings.")
 
-    def replace_drive(self, pool_id: str, old: str, new: str) -> dict[str, Any]:
-        """Starts rebuilding a pool's drive onto an empty one (drive_replace)."""
+    def replace_drive(self, pool_id: str, old: str, new: str, key: str = "") -> dict[str, Any]:
+        """Starts rebuilding a pool's drive onto an empty one (drive_replace); `key` for an encrypted
+        pool whose key the machine does not keep."""
         raise PlatformCapabilityError("Replace drives in the host system's own storage settings.")
 
     def erase_drive(self, path: str, confirm: str) -> dict[str, Any]:

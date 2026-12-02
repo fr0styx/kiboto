@@ -1458,10 +1458,16 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
         return drive_replace.plan(self.resolve_pool(pool_id), self._run_cmd)
 
-    def replace_drive(self, pool_id: str, old: str, new: str) -> dict[str, Any]:
+    def replace_drive(self, pool_id: str, old: str, new: str, key: str = "") -> dict[str, Any]:
         """Starts rebuilding `old` onto the empty drive `new`. Through the host door where it runs.
-        Answers {"started": True, ...} or {"started": False, "why": key, "message": ...}."""
-        done = _through_door("storage.replace_drive", self._replace_drive_here, pool_id=pool_id, old=old, new=new)
+        Answers {"started": True, ...} or {"started": False, "why": key, "message": ...}. `key`: an
+        encrypted pool's recovery key, typed when the machine keeps none for it (B3-10)."""
+        if key:
+            done = _through_door(
+                "storage.replace_drive_key", self._replace_drive_here, pool_id=pool_id, old=old, new=new, key=key
+            )
+        else:
+            done = _through_door("storage.replace_drive", self._replace_drive_here, pool_id=pool_id, old=old, new=new)
         if isinstance(done, dict) and done.get("started"):
             members_after_replace(pool_id, str(done.get("old") or ""), str(done.get("new") or ""))
         return done
@@ -1479,14 +1485,14 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         except drive_replace.ReplaceError as e:
             return {"erased": False, "why": e.key, "message": str(e)}
 
-    def _replace_drive_here(self, pool_id: str, old: str, new: str) -> dict[str, Any]:
+    def _replace_drive_here(self, pool_id: str, old: str, new: str, key: str = "") -> dict[str, Any]:
         from backend.hardware.pal import drive_replace
 
         pool = self.resolve_pool(pool_id)
         if pool.read_only:
             return {"started": False, "why": "read_only", "message": "Allow changes to this pool first."}
         try:
-            return drive_replace.start(pool, old, new, self._run_cmd)
+            return drive_replace.start(pool, old, new, self._run_cmd, key=key)
         except drive_replace.ReplaceError as e:
             return {"started": False, "why": e.key, "message": str(e)}
 

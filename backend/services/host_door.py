@@ -1134,6 +1134,10 @@ OPERATIONS: dict[str, Operation] = {
     "storage.replace_drive": Operation(
         _storage("replace_drive"), {"pool_id": TEXT, "old": TEXT, "new": TEXT}, max_len=256
     ),
+    # B3-10: an encrypted mirror's dead drive, with the pool's recovery key the person typed
+    "storage.replace_drive_key": Operation(
+        _storage("replace_drive"), {"pool_id": TEXT, "old": TEXT, "new": TEXT, "key": TEXT}, max_len=256
+    ),
     "storage.erase_drive": Operation(
         _storage("erase_drive", _a_whole_drive), {"path": TEXT, "confirm": TEXT}, max_len=256
     ),
