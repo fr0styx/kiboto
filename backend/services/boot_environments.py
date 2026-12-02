@@ -55,17 +55,21 @@ def _kernel_cmdline(default_grub: str | None = None) -> str:
     return "quiet"
 
 
-def _acquire_top_lock(lock_path: str = TOP_LOCK):
+def _acquire_top_lock(lock_path: str | None = None):
+    """The top level's lock (one mount of it at a time). Not re-entrant: flock on a second open of
+    the same file waits for the first, so code holding it never calls code that takes it."""
     import contextlib
     import fcntl
 
+    path = TOP_LOCK if lock_path is None else lock_path  # read when called: tests point it elsewhere
+
     @contextlib.contextmanager
     def _cm():
-        parent = os.path.dirname(lock_path) or "/run"
+        parent = os.path.dirname(path) or "/run"
         if not os.path.isdir(parent) or not os.access(parent, os.W_OK):
             yield
             return
-        fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
             yield
@@ -691,22 +695,24 @@ def promote_copy(
                     _drop_staged(top, runner, btrfs)
         finally:
             runner(["umount", top])
-        try:
-            runner(["update-grub"])
-            env = os.path.join(esp, ONCE_ENV)
-            if not os.path.isfile(env):
-                os.makedirs(os.path.dirname(env), exist_ok=True)
-                _editenv(runner, env, "create")
-            res = _editenv(runner, env, "set", f"{ONCE_VAR}={PROMOTE_ID}")
-            if res.returncode != 0:
-                raise SaidError(
-                    "The choice could not be saved: " + (res.stderr or res.stdout or "").strip()[:200],
-                    "boot_once_not_saved",
-                    why=(res.stderr or res.stdout or "").strip()[:200],
-                )
-        except (OSError, subprocess.SubprocessError, ValueError):
-            _undo_promote(info, runner, top, esp, grub_script_path, data_dir)
-            raise
+    # outside the lock: taking it back (_undo_promote) takes the lock itself, and flock is not
+    # re-entrant, so a failed menu update waited on itself for ever
+    try:
+        runner(["update-grub"])
+        env = os.path.join(esp, ONCE_ENV)
+        if not os.path.isfile(env):
+            os.makedirs(os.path.dirname(env), exist_ok=True)
+            _editenv(runner, env, "create")
+        res = _editenv(runner, env, "set", f"{ONCE_VAR}={PROMOTE_ID}")
+        if res.returncode != 0:
+            raise SaidError(
+                "The choice could not be saved: " + (res.stderr or res.stdout or "").strip()[:200],
+                "boot_once_not_saved",
+                why=(res.stderr or res.stdout or "").strip()[:200],
+            )
+    except (OSError, subprocess.SubprocessError, ValueError):
+        _undo_promote(info, runner, top, esp, grub_script_path, data_dir)
+        raise
     _note(data_dir, "once", None)
     _note(data_dir, "promote", {"name": name, "at": time.time(), "backup": backup})
     return {"ok": True, "promote": name, "previous_saved_as": backup}

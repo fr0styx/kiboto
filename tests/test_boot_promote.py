@@ -170,6 +170,36 @@ def test_a_failed_menu_update_takes_it_all_back(disk):
     assert disk.env == {} and be.noted_promote(str(disk.data), booted_at=0) == ""
 
 
+def test_a_failed_menu_update_never_waits_on_its_own_lock(disk):
+    """The undo takes the top level's lock; flock is not re-entrant, so with the lock still held a
+    failed update-grub waited on itself for ever (it hung CI, which runs as root and can lock /run).
+    The lock here is a real one, in the test's folder, and the call must end within seconds."""
+    import threading
+
+    assert be._acquire_top_lock().__enter__ is not None  # the patched path is the one used
+    real = disk.run
+
+    def run(cmd):
+        if cmd == ["update-grub"] and not any(c == ["update-grub"] for c in disk.calls):
+            disk.calls.append(cmd)
+            raise subprocess.CalledProcessError(1, cmd)
+        return real(cmd)
+
+    disk.run = run
+    done = []
+
+    def go():
+        with pytest.raises(subprocess.CalledProcessError):
+            _promote(disk)
+        done.append(True)
+
+    t = threading.Thread(target=go, daemon=True)
+    t.start()
+    t.join(15)
+    assert done == [True], "promote_copy waited on its own lock"
+    assert os.path.exists(be.TOP_LOCK)  # the real lock file was taken, not skipped
+
+
 def test_cancelling_the_next_start_drops_the_staged_copy(disk, monkeypatch):
     _promote(disk)
     monkeypatch.setattr(be, "_default_run", disk.run)
