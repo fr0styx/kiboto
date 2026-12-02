@@ -282,6 +282,8 @@ export default {
   "confirm.system_new_recovery_key.title": "Make a new key",
   "confirm.system_reboot.msg": "Restart the server now?",
   "confirm.system_reboot.title": "Restart the server",
+  "confirm.system_replace_data_key.msg": "Replace the data key of {target} everywhere? Kiboto starts again, the AI chats and search index are encrypted again under a new key, the encrypted pools and their settings copies take it, and you write down a new recovery key. The recovery key of before still opens copies made before.",
+  "confirm.system_replace_data_key.title": "Replace the key",
   "confirm.system_restore.msg": "Restore the system settings from a backup? They replace the current ones.",
   "confirm.system_restore.title": "Restore settings",
   "confirm.system_security_off.msg": "Stop installing Debian's security fixes by themselves on {target}? The kernel and Docker are held again, and keeping the machine safe is left to you.",

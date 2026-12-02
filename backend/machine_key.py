@@ -38,6 +38,10 @@ WRAPPED = "data-key.recovery"  # the same key under the recovery key
 SHOWN = "recovery-key"  # the recovery key itself, until the person has written it down
 STATE = "state.json"
 NAME = "kiboto-data-key"
+# E1: while the key is being replaced, the one before stays sealed beside it, so whatever still
+# carries it (the AI databases until Kiboto's next start) opens; dropped once everything moved
+PREVIOUS = "data-key-previous.cred"
+PREVIOUS_NAME = "kiboto-data-key-previous"
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no I, O, 0, 1
 GROUPS = 6
 _AAD = b"kiboto:data-key:recovery:v1"
@@ -165,17 +169,19 @@ def _note(**changes: Any) -> None:
 
 
 # --- sealing -----------------------------------------------------------------------------------
-def _seal(data_key: str, do: Run) -> str:
+def _seal(data_key: str, do: Run, file: str = CRED, name: str = NAME) -> str:
     """Seals the key to this machine; says to what: 'chip' or 'disk'."""
     chip = has_chip(do)
     how = ["--with-key=host+tpm2", "--tpm2-pcrs="] if chip else ["--with-key=host"]
-    part = _path(CRED) + ".part"
+    part = _path(file) + ".part"
     os.makedirs(DIR, mode=0o700, exist_ok=True)
-    code, _, said = do(["systemd-creds", "encrypt", f"--name={NAME}", *how, "-", part], feed=data_key)
+    code, _, said = do(["systemd-creds", "encrypt", f"--name={name}", *how, "-", part], feed=data_key)
     if code != 0 or not os.path.exists(part):
         raise MachineKeyError(f"The data key could not be sealed to this machine: {said or 'systemd-creds failed'}")
     os.chmod(part, 0o600)
-    os.replace(part, _path(CRED))
+    os.replace(part, _path(file))
+    if file != CRED:
+        return "chip" if chip else "disk"
     _cache.clear()
     _refused_until[0] = 0.0
     _note(sealed_to="chip" if chip else "disk")
@@ -337,6 +343,73 @@ def _renew_here(do: Run | None = None) -> bool:
     return True
 
 
+# --- replacing the key everywhere (E1) ----------------------------------------------------------
+def replace_data_key(do: Run | None = None) -> dict[str, Any]:
+    """A new data key and a new recovery key, for a key that may have been copied (a quick new
+    recovery key leaves the data key as it is). The pools' key boxes take the new key at once; the
+    AI databases and the pools' settings copies move at Kiboto's next start (finish_replacing),
+    and until then the key before stays sealed beside the new one. Root's work: the host door."""
+    if do is None:
+        return dict(_door("keys.replace", _replace_here))
+    return _replace_here(do)
+
+
+def _replace_here(do: Run | None = None, boxes: Callable[[str, Run], dict[str, str]] | None = None) -> dict[str, Any]:
+    """`boxes(old_key, do)` moves the pools' key boxes (the host door passes pool_keybox.to_new_key:
+    the pools are a layer above this module)."""
+    do = do or run
+    old = _opened(do)  # never the cache: the key on the disk now
+    if os.path.exists(_path(PREVIOUS)):
+        raise MachineKeyError("The key is being replaced already: restart Kiboto to finish that first.")
+    _seal(old, do, PREVIOUS, PREVIOUS_NAME)  # first: whatever carries the old key keeps opening
+    new, recovery = secrets.token_hex(32), new_recovery_key()
+    atomic_write_json(_path(WRAPPED), wrap(new, recovery))
+    os.chmod(_path(WRAPPED), 0o600)
+    _write_secret(_path(SHOWN), recovery)
+    _seal(new, do)
+    _note(replaced_at=time.time(), written_down_at=None)
+    logger.warning("[Key] The data key was replaced; the AI data and the settings copies move at the next start")
+    return {"ok": True, "pools": boxes(old, do) if boxes else {}}
+
+
+def previous_text(do: Run | None = None) -> str:
+    """The key before, while a replacement is finishing; '' when there is none."""
+    if do is None:
+        return str(_door("keys.previous", _previous_here) or "")
+    return _previous_here(do)
+
+
+def _previous_here(do: Run | None = None) -> str:
+    if not os.path.exists(_path(PREVIOUS)):
+        return ""
+    do = do or run
+    code, out, said = do(["systemd-creds", "decrypt", f"--name={PREVIOUS_NAME}", _path(PREVIOUS), "-"])
+    key = out.strip()
+    if code != 0 or len(key) < 32:
+        logger.error(
+            "[Key] The key before could not be opened: %s", (said or "nothing came back").splitlines()[-1][:200]
+        )
+        return ""
+    return key
+
+
+def drop_previous(do: Run | None = None) -> bool:
+    """Everything carries the new key: the one before goes."""
+    if do is None:
+        return bool(_door("keys.drop_previous", _drop_previous_here))
+    return _drop_previous_here(do)
+
+
+def _drop_previous_here(do: Run | None = None) -> bool:
+    try:
+        os.remove(_path(PREVIOUS))
+    except FileNotFoundError:
+        return False
+    _note(replaced_finished_at=time.time())
+    logger.info("[Key] The key before was removed: everything carries the new data key")
+    return True
+
+
 def status(do: Run | None = None) -> dict[str, Any]:
     """What the page shows: never a key."""
     if not active():
@@ -362,4 +435,6 @@ def _status_here(do: Run | None = None) -> dict[str, Any]:
         "sealed_to": saved.get("sealed_to") or "",
         "to_write_down": bool(recovery_key_to_write_down()),
         "written_down_at": saved.get("written_down_at"),
+        "replacing": os.path.exists(_path(PREVIOUS)),  # the AI data moves at the next start (E1)
+        "replaced_at": saved.get("replaced_at"),
     }

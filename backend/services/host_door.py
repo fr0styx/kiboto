@@ -626,6 +626,18 @@ def _key(name: str) -> Callable[..., Any]:
     return run
 
 
+def _replace_key() -> dict[str, Any]:
+    """E1: a new data key and recovery key, and every encrypted pool's key box moved to the new key."""
+    from backend import machine_key
+    from backend.hardware.pal import pool_keybox, pool_registry
+
+    if not machine_key.active():
+        raise ValueError("this machine keeps no data key of its own")
+    return machine_key._replace_here(
+        machine_key.run, boxes=lambda old, do: pool_keybox.to_new_key(pool_registry.load(), old, do)
+    )
+
+
 def _dmesg(max_lines: int) -> dict[str, Any]:
     """The kernel's own log for the diagnostics, which Debian gives to root only (dmesg_restrict)."""
     from backend.hardware import kernel_telemetry
@@ -1130,6 +1142,10 @@ OPERATIONS: dict[str, Operation] = {
     "keys.unlock": Operation(_key("unlock"), {"typed": TEXT}, max_len=64),
     "keys.adopt": Operation(_key("adopt"), {"data_key": TEXT, "box": MAP}, max_len=128),
     "keys.renew": Operation(_key("renew_recovery_key"), {}),
+    # E1: a new data key everywhere; the one before is handed over only while a replacement finishes
+    "keys.replace": Operation(_replace_key, {}),
+    "keys.previous": Operation(_key("previous_text"), {}),
+    "keys.drop_previous": Operation(_key("drop_previous"), {}),
     "keys.wrapped": Operation(_key("wrapped_text"), {}),
     # people's files (ADR 0006 step 8)
     "files.like_folder": Operation(_files("like_folder"), {"path": TEXT}, max_len=4096),

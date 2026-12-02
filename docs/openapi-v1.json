@@ -76973,6 +76973,39 @@
     ]
    }
   },
+  "/api/v1/system/machine/key/replace": {
+   "post": {
+    "description": "Replaces the data key everywhere (E1): a new data key and a new recovery key; the encrypted\npools' key boxes take it at once, and Kiboto starts again so the AI data and the settings copies\nmove to it. Confirmed first (428 until then).",
+    "operationId": "replace_data_key_api_v1_system_machine_key_replace_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Replace Data Key Api V1 System Machine Key Replace Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Replace Data Key",
+    "tags": [
+     "System"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/system/machine/key/unlock": {
    "post": {
     "description": "Opens the data key with the recovery key after a new board or a restored system, seals it to\nthe machine as it is now, and starts Kiboto again so the AI data opens.",

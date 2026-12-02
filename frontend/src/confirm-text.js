@@ -237,6 +237,11 @@ const ACTIONS = {
     'Make a new recovery key for {target}? The recovery key you wrote down before stops working.',
     false,
   ],
+  'system.replace_data_key': [
+    'Replace the key',
+    'Replace the data key of {target} everywhere? Kiboto starts again, the AI chats and search index are encrypted again under a new key, the encrypted pools and their settings copies take it, and you write down a new recovery key. The recovery key of before still opens copies made before.',
+    false,
+  ],
   'system.ssh_passwords_on': [
     'Turn on',
     "Let a password sign in to {target} over SSH again, root's too? Anyone on the network who knows or guesses a password can then try it.",

@@ -164,6 +164,32 @@ def refresh(rows: list[dict[str, Any]], do: Run, asleep: Callable[[dict[str, Any
     return done
 
 
+def to_new_key(rows: list[dict[str, Any]], old_data_key: str, do: Run) -> dict[str, str]:
+    """After the data key was replaced (E1): each encrypted pool's box, its pool key opened with the
+    old data key and wrapped again under the new one. Says per pool: 'done', 'none' (no box of this
+    install), or why not."""
+    out: dict[str, str] = {}
+    for row in rows:
+        if row.get("ejected"):
+            continue
+        name = str(row.get("name") or "")
+        try:
+            box = _parse(from_pool(row, do))
+            if box is None:
+                out[name] = "none"
+                continue
+            try:
+                pool_key = machine_key.unwrap(box["pool"], old_data_key)
+            except machine_key.MachineKeyError:
+                out[name] = "none"  # a box of another install: left as it is
+                continue
+            out[name] = "done" if store(row, pool_key, do) else "not written"
+        except (OSError, ValueError, RuntimeError) as e:
+            logger.warning("[Storage] The key box of %s was not moved to the new key: %s", name, e)
+            out[name] = str(e)[:200]
+    return out
+
+
 def remove(row: dict[str, Any], do: Run) -> None:
     """Takes the box off the pool (it now asks for its key at every start, or is tied to PCR 7)."""
     if row.get("luks"):

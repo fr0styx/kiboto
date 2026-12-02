@@ -120,6 +120,23 @@ async def new_recovery_key(
     return await asyncio.to_thread(machine_key.status)
 
 
+@router.post("/system/machine/key/replace", dependencies=[Depends(require_scope("system:config"))])
+async def replace_data_key(
+    request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Replaces the data key everywhere (E1): a new data key and a new recovery key; the encrypted
+    pools' key boxes take it at once, and Kiboto starts again so the AI data and the settings copies
+    move to it. Confirmed first (428 until then)."""
+    _key_or_404()
+    confirm_or_raise(request, principal, "system.replace_data_key", host_basics.host_name())
+    try:
+        done = await asyncio.to_thread(machine_key.replace_data_key)
+    except machine_key.MachineKeyError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from None
+    restarting = await asyncio.to_thread(host_basics.restart_kiboto)
+    return {**await asyncio.to_thread(machine_key.status), "pools": done.get("pools", {}), "restarting": restarting}
+
+
 # --- the settings copy on the pools ----------------------------------------------------------------
 @router.get("/system/settings-copy", dependencies=[Depends(require_scope("system:config"))])
 async def get_settings_copy() -> dict[str, Any]:

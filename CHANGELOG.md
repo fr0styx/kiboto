@@ -184,6 +184,8 @@ Replication: an encrypted ZFS pool is copied still encrypted, and a job says whe
 
 Kiboto OS: SSH admin keys are set only with a one-time confirmation the root service gives after checking your password and code itself.
 
+Recovery key: "Replace the key everywhere" gives the machine a new data key and recovery key; the encrypted pools, the AI data and the settings copies move to it, and copies made before still open with the recovery key of before.
+
 #### New
 
 Private folders: each person opens their own folder's earlier versions from the File Explorer and gets files back into it themselves.

@@ -153,6 +153,33 @@ def _key_sql(salt: bytes = _KDF_SALT) -> str:
     return "\"x'" + _raw_key(_key_text(), salt) + "'\""
 
 
+def _sql_for(path: str, salt: bytes) -> str:
+    """The key statement for this file: under the key before while a replacement (E1) has not moved
+    it yet, else under the current key."""
+    previous = _on_previous.get(path, "")
+    if not previous:
+        return _key_sql(salt)
+    with key_for_this_thread(previous):
+        return _key_sql(salt)
+
+
+def on_previous_key(path: str) -> bool:
+    """Whether this file still carries the key before a replacement (E1)."""
+    return path in _on_previous
+
+
+def _previous_key() -> str:
+    """The machine's key before a replacement that is finishing (E1); '' when there is none."""
+    if not _own_key_wanted():
+        return ""
+    from backend import machine_key
+
+    try:
+        return machine_key.previous_text()
+    except machine_key.MachineKeyError:
+        return ""
+
+
 def _opens_with(path: str, salt: bytes) -> bool:
     try:
         conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=15.0)
@@ -194,8 +221,10 @@ def apply_key(conn: Any, path: str) -> None:
     Plain files that are still waiting for conversion are opened without a key; new and
     encrypted files get the key."""
     if enabled() and applies_to(path) and not is_plaintext(path):
-        salt = _salt_of(path) if is_encrypted(path) else _KDF_SALT  # a new file takes the current key
-        conn.execute(f"PRAGMA key = {_key_sql(salt)}")
+        if is_encrypted(path):
+            conn.execute(f"PRAGMA key = {_sql_for(path, _salt_of(path))}")
+        else:
+            conn.execute(f"PRAGMA key = {_key_sql()}")  # a new file takes the current key
 
 
 def driver(path: str, cipher: bool = False) -> Any:
@@ -251,17 +280,24 @@ def _fsync_dir(path: str) -> None:
         logger.debug(f"[Encryption] could not sync the folder of {path}: {e}")
 
 
-def _encrypt_in_place(path: str, old_salt: bytes | None = None) -> None:
-    """A plain file encrypted under the key, or with `old_salt` a file keyed with an older salt
-    encrypted again under the current one: copied into a new file, checked, then swapped in."""
+def _encrypt_in_place(path: str, old_salt: bytes | None = None, old_key: str = "") -> None:
+    """A plain file encrypted under the key, or with `old_salt` a file keyed with an older salt (with
+    `old_key`, under the key before a replacement) encrypted again under the current one: copied
+    into a new file, checked, then swapped in."""
     tmp = path + ".encrypting"
     for stale in (tmp, tmp + "-wal", tmp + "-shm"):
         if os.path.exists(stale):
             os.remove(stale)
+    old_sql = ""
+    if old_key:
+        with key_for_this_thread(old_key):
+            old_sql = _key_sql(old_salt or _KDF_SALT)
+    elif old_salt is not None:
+        old_sql = _key_sql(old_salt)
     src = sqlite3.connect(path, timeout=60.0)
     try:
-        if old_salt is not None:
-            src.execute(f"PRAGMA key = {_key_sql(old_salt)}")
+        if old_sql:
+            src.execute(f"PRAGMA key = {old_sql}")
         src.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         version = int(src.execute("PRAGMA user_version").fetchone()[0])
         quoted = tmp.replace("'", "''")
@@ -302,6 +338,14 @@ def prepare(path: str) -> str:
             )
         return "plain"
     if is_encrypted(path):
+        _salt_of(path)  # notes a file still under the key before a replacement (E1)
+        previous = _on_previous.get(path, "")
+        if previous:
+            logger.info("[Encryption] %s moves to the new data key…", os.path.basename(path))
+            _encrypt_in_place(path, old_key=previous)
+            _on_previous.pop(path, None)
+            _salts[path] = _KDF_SALT
+            return "converted"
         if not _opens_with(path, _KDF_SALT) and _opens_with(path, legacy_names.OLD_KDF_SALT):
             logger.info("[Encryption] %s takes the current key salt…", os.path.basename(path))
             _encrypt_in_place(path, old_salt=legacy_names.OLD_KDF_SALT)
@@ -372,6 +416,7 @@ def status(path: str) -> str:
 
 
 _salts: dict[str, bytes] = {}  # path -> the salt it opens with, until prepare() encrypts it again
+_on_previous: dict[str, str] = {}  # path -> the key before a replacement (E1), until prepare() moves it
 
 
 def _salt_of(path: str) -> bytes:
@@ -383,8 +428,15 @@ def _salt_of(path: str) -> bytes:
     if known is not None:
         return known
     salt = _KDF_SALT
-    if not _opens_with(path, _KDF_SALT) and _opens_with(path, legacy_names.OLD_KDF_SALT):
-        salt = legacy_names.OLD_KDF_SALT
+    if not _opens_with(path, _KDF_SALT):
+        if _opens_with(path, legacy_names.OLD_KDF_SALT):
+            salt = legacy_names.OLD_KDF_SALT
+        else:
+            previous = _previous_key()
+            if previous:
+                with key_for_this_thread(previous):
+                    if _opens_with(path, _KDF_SALT):
+                        _on_previous[path] = previous  # still under the key before: opened with it
     _salts[path] = salt
     return salt
 
@@ -396,14 +448,14 @@ def copy(src: str, dst: str) -> None:
     if keyed:
         salt = _salt_of(src)
         s = sqlite3.connect(f"file:{src}?mode=ro", uri=True, timeout=30.0)
-        s.execute(f"PRAGMA key = {_key_sql(salt)}")
+        s.execute(f"PRAGMA key = {_sql_for(src, salt)}")
     else:
         s = connect(src, readonly=True, timeout=30.0)
     try:
         d = driver(src).connect(dst)  # backup() copies between connections of one module
         try:
             if keyed:
-                d.execute(f"PRAGMA key = {_key_sql(salt)}")
+                d.execute(f"PRAGMA key = {_sql_for(src, salt)}")
             s.backup(d)
         finally:
             d.close()

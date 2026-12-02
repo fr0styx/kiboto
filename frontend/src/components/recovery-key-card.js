@@ -53,8 +53,23 @@ function controls(st) {
         <button type="button" class="btn-pill-toggle is-primary" id="rkey-written" hidden>${t('rkey.written', 'I have written it down')}</button>
       </div>`;
   return html`<div class="ddns-actions">
-    <button type="button" class="btn-pill-toggle" id="rkey-new">${t('rkey.new', 'Make a new key')}</button>
-  </div>`;
+      <button type="button" class="btn-pill-toggle" id="rkey-new">${t('rkey.new', 'Make a new key')}</button>
+      <button type="button" class="btn-pill-toggle" id="rkey-replace">${t('rkey.replace', 'Replace the key everywhere')}</button>
+    </div>
+    <p class="fw-why">${t(
+      'rkey.replace_help',
+      'A new recovery key is enough when someone may have seen the one you wrote down. If someone may have copied the data key itself, replace it everywhere: Kiboto starts again and encrypts everything again under a new key.'
+    )}</p>`;
+}
+
+/** A replacement waiting for Kiboto's next start to finish (E1); '' otherwise. */
+export function replacingNote(st) {
+  return st.replacing
+    ? t(
+        'rkey.replacing',
+        'The data key was replaced. Your AI chats and search index move to the new key as Kiboto starts; copies made before still open with the recovery key of before.'
+      )
+    : '';
 }
 
 /** Draws the card into mount and wires it; returns the state shown (null when there is none). */
@@ -78,6 +93,7 @@ export async function renderRecoveryKeyCard(mount = document.getElementById('rec
       </div>
     </div>
     <p class="fw-why">${why(st)}</p>
+    ${st.replacing ? html`<p class="fw-why" id="rkey-replacing">${replacingNote(st)}</p>` : ''}
     ${controls(st)}
     <div class="fw-error" id="rkey-error" role="alert" hidden></div>`;
   mount.hidden = false;
@@ -108,6 +124,16 @@ export async function renderRecoveryKeyCard(mount = document.getElementById('rec
   $('rkey-new')?.addEventListener('click', async () => {
     if (await attempt(() => api.post('/api/system/machine/key/new-recovery-key', {})))
       await renderRecoveryKeyCard(mount);
+  });
+  $('rkey-replace')?.addEventListener('click', async () => {
+    const done = await attempt(() => api.post('/api/system/machine/key/replace', {}));
+    if (!done) return;
+    $('rkey-status').textContent = t(
+      'rkey.replaced',
+      'Replaced. Kiboto is starting again; this page comes back in a moment with the new recovery key to write down.'
+    );
+    $('rkey-replace').hidden = true;
+    $('rkey-new').hidden = true;
   });
   $('rkey-form')?.addEventListener('submit', async (e) => {
     e.preventDefault();

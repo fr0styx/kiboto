@@ -244,6 +244,14 @@ def _startup_databases(_data_key_problem: Any) -> Any:
     from backend.services.rag_engine import RAG_DB_PATH as _rag_db_path
 
     db_crypto.prepare_in_background(_rag_db_path)
+    if not _data_key_problem:
+        try:
+            from backend.services import key_replace
+            from backend.services.ai_conversations_db import get_db_path as _conv_path
+
+            key_replace.finish_in_background([_conv_path(), _rag_db_path])  # E1, when a replacement waits
+        except (OSError, RuntimeError, ValueError, ImportError) as e:
+            logger.error("[Main] Could not finish replacing the data key: %s", e)
     if _data_key_problem:
         add_event("error", "AI data locked", _data_key_problem, event_text("ai_data_locked", problem=_data_key_problem))
     try:

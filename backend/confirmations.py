@@ -114,6 +114,7 @@ ACTIONS: dict[str, str] = {
     "system.debian_updates": "Install Debian's waiting updates on {target}. A copy of the system is kept first, ZFS stays at its tested version, and Kiboto does not restart the machine",
     "system.security_off": "Stop installing Debian's security fixes by themselves on {target}. The kernel and Docker are held again, and keeping the machine safe is left to you",
     "system.new_recovery_key": "Make a new recovery key for {target}. The recovery key you wrote down before stops working",
+    "system.replace_data_key": "Replace the data key of {target} everywhere. Kiboto starts again, the AI chats and search index are encrypted again under a new key, the encrypted pools and their settings copies take it, and you write down a new recovery key. The recovery key of before still opens copies made before",
     "system.ssh_passwords_on": "Let a password sign in to {target} over SSH again, root's too. Anyone on the network who knows or guesses a password can then try it",
     "system.ssh_on": "Let people sign in to the command line of {target} over the network (SSH). Anyone with an account on the machine and its password or key gets in",
     "network.nas_name": "Let the NAS answer to {target} on the home network. A small helper on the host's network does it and only answers name lookups",
