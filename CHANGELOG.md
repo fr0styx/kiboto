@@ -219,6 +219,8 @@ Boot copies: if the start menu cannot be updated while a copy is being made the 
 
 **Built-in HTTPS:** the web port (8082) answers `https://` with a certificate from the NAS's own certificate authority (made at the first start, limited to home-network names and addresses), and plain `http://` from other devices is sent on to `https://` on the same port. Settings, Away from home, shows how to trust this NAS on each device so the browser stops warning. The redirect can be switched off; `KIBOTO_BUILTIN_HTTPS=false` turns it off for installs behind their own TLS proxy.
 
+Built-in HTTPS: only a browser opening a page is sent on to https://; scripts, apps and API calls keep working over http://.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

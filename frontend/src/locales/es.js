@@ -8391,7 +8391,7 @@ export default {
   "tls.st_on": "Activado: https://{name}:{port}, con el certificado propio de este NAS (se renueva solo; válido hasta {until}).",
   "tls.redirect_on": "http:// pasa a https://",
   "tls.redirect_off": "http:// se queda como está",
-  "tls.redirect_help": "El http:// sin cifrar desde otro dispositivo se envía a https:// en el mismo puerto. El panel frontal de la máquina, los scripts con token y los proxys siguen en http://.",
+  "tls.redirect_help": "Un navegador que abre http:// desde otro dispositivo pasa a https:// en el mismo puerto. Los scripts, las apps y el panel frontal de la propia máquina siguen en http://.",
   "tls.names": "El certificado cubre: {names}",
   "tls.trust_title": "Confía en este NAS en tus dispositivos",
   "tls.trust_help": "Hasta que un dispositivo confíe en la autoridad de certificación de este NAS, su navegador avisa una vez de que la conexión no es privada. La autoridad solo puede avalar los nombres y direcciones de la red doméstica de este NAS, nunca un sitio web de internet.",

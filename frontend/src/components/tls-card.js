@@ -94,7 +94,7 @@ function html(b) {
     </div>
     ${
       on
-        ? `<div class="nsv-xs-muted-2" id="tls-redirect-help">${escapeHtml(t('tls.redirect_help', 'Plain http:// from another device is sent on to https:// on the same port. The machine’s own front panel, scripts with a token and proxies stay on http://.'))}</div>
+        ? `<div class="nsv-xs-muted-2" id="tls-redirect-help">${escapeHtml(t('tls.redirect_help', 'A browser opening http:// from another device is sent on to https:// on the same port. Scripts, apps and the machine’s own front panel stay on http://.'))}</div>
     <div class="nsv-xs-muted-2" id="tls-names">${escapeHtml(t('tls.names', 'The certificate covers: {names}', { names }))}</div>
     <div class="nsv-fs13-bold-strong">${escapeHtml(t('tls.trust_title', 'Trust this NAS on your devices'))}</div>
     <div class="nsv-xs-muted-2">${escapeHtml(t('tls.trust_help', 'Until a device trusts this NAS’s certificate authority, its browser warns once that the connection is not private. The authority can vouch only for this NAS’s home-network names and addresses, never for a website on the internet.'))}</div>

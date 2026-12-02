@@ -8391,7 +8391,7 @@ export default {
   "tls.st_on": "已开启：https://{name}:{port}，使用此 NAS 自己的证书（自动续期；有效期至 {until}）。",
   "tls.redirect_on": "http:// 转到 https://",
   "tls.redirect_off": "http:// 保持不变",
-  "tls.redirect_help": "来自其他设备的普通 http:// 会被转到同一端口上的 https://。本机前面板、带令牌的脚本和代理仍使用 http://。",
+  "tls.redirect_help": "从其他设备用浏览器打开 http:// 时，会转到同一端口的 https://。脚本、应用和本机自己的前面板仍使用 http://。",
   "tls.names": "证书涵盖：{names}",
   "tls.trust_title": "在你的设备上信任此 NAS",
   "tls.trust_help": "在设备信任此 NAS 的证书颁发机构之前，浏览器会提示一次连接不是私密的。该颁发机构只能为此 NAS 的家庭网络名称和地址作保，绝不会为互联网上的网站作保。",

@@ -25,9 +25,10 @@ slowly when you are away, or a cloud backup takes days: the second.
 
 ## HTTPS
 
-The web port (8082) answers both `https://` and `http://`. A plain request from another device is
-sent on to `https://` on the same port; the machine's own calls (the front panel, health checks),
-scripts that send a bearer token and requests through a proxy stay on `http://`. The redirect can
+The web port (8082) answers both `https://` and `http://`. A browser opening a page over plain
+`http://` from another device is sent on to `https://` on the same port. Everything else stays on
+`http://`: the machine's own calls (the front panel, health checks), curl and scripts, apps and
+integrations calling the API, and requests through a proxy. The redirect can
 be switched off in Settings, Away from home; HTTPS itself stays on (`KIBOTO_BUILTIN_HTTPS=false`
 turns it off for an install behind its own TLS proxy).
 

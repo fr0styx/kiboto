@@ -208,9 +208,20 @@ def test_a_connection_that_never_speaks_is_closed(port, monkeypatch):
 # --- the redirect ---------------------------------------------------------------------------------
 
 
-def _scope(client=("192.168.1.50", 5000), path="/", headers=None, scheme="http"):
-    hs = [(b"host", b"kiboto.local:8082"), *(headers or [])]
-    return {"type": "http", "scheme": scheme, "path": path, "query_string": b"a=1", "client": client, "headers": hs}
+BROWSER = (b"accept", b"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+
+
+def _scope(client=("192.168.1.50", 5000), path="/", headers=None, scheme="http", method="GET", accept=BROWSER):
+    hs = [*([accept] if accept else []), (b"host", b"kiboto.local:8082"), *(headers or [])]
+    return {
+        "type": "http",
+        "scheme": scheme,
+        "method": method,
+        "path": path,
+        "query_string": b"a=1",
+        "client": client,
+        "headers": hs,
+    }
 
 
 @pytest.fixture
@@ -223,6 +234,25 @@ def tls_on(monkeypatch):
 
 def test_a_plain_request_from_another_machine_goes_to_https(tls_on):
     assert web_front.redirect_target(_scope()) == "https://kiboto.local:8082/?a=1"
+
+
+def test_a_navigation_without_html_in_accept_still_goes_to_https(tls_on):
+    nav = _scope(accept=None, headers=[(b"sec-fetch-mode", b"navigate")])
+    assert web_front.redirect_target(nav) == "https://kiboto.local:8082/?a=1"
+
+
+@pytest.mark.parametrize(
+    "scope",
+    [
+        _scope(accept=(b"accept", b"*/*")),  # curl, the image checks, a script
+        _scope(accept=None),
+        _scope(accept=(b"accept", b"application/json"), path="/api/users"),  # an app or integration
+        _scope(method="POST", path="/api/auth/login"),  # signing in from a script keeps working
+        _scope(method="PUT"),
+    ],
+)
+def test_only_a_browser_opening_a_page_is_sent_on(tls_on, scope):
+    assert web_front.redirect_target(scope) == ""
 
 
 @pytest.mark.parametrize(
@@ -240,7 +270,7 @@ def test_a_plain_request_from_another_machine_goes_to_https(tls_on):
 )
 def test_what_stays_plain(tls_on, scope):
     if scope["headers"][-1][0] == b"host":
-        scope["headers"] = [scope["headers"][-1]]
+        scope["headers"] = [BROWSER, scope["headers"][-1]]  # a browser, with only the bad host
     assert web_front.redirect_target(scope) == ""
 
 

@@ -216,6 +216,13 @@ def redirect_target(scope: dict[str, Any]) -> str:
     if path.startswith(EXEMPT_PREFIXES) or _loopback(scope.get("client")):
         return ""
     headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
+    # only a browser opening a page: a GET for HTML (or a navigation, Sec-Fetch-Mode). curl, scripts,
+    # apps and integrations ask for */* or JSON and keep working over plain HTTP; a page opened over
+    # https makes its own calls over https anyway
+    if str(scope.get("method") or "GET").upper() not in ("GET", "HEAD"):
+        return ""
+    if headers.get("sec-fetch-mode", "") != "navigate" and "text/html" not in headers.get("accept", ""):
+        return ""
     if headers.get("authorization", "").lower().startswith("bearer "):
         return ""  # a script with a token: it keeps working over plain HTTP
     if "x-forwarded-for" in headers or "x-forwarded-proto" in headers or "forwarded" in headers:
