@@ -973,8 +973,6 @@ OPERATIONS: dict[str, Operation] = {
     "host.ssh_passwords": Operation(_host("set_ssh_passwords"), {"on": ON}),
     # an administrator's SSH keys, on an account of their own (A9): ssh_admin checks every key
     "host.ssh_admin_status": Operation(_ssh_admin("status_here"), {}),
-    # kept for a web process of the version before; this version's goes through the ticket (E5)
-    "host.ssh_admin_keys": Operation(_ssh_admin("set_keys_here"), {"lines": LIST}),
     # the root service checks the password itself and gives a ticket for one change (E5)
     "host.ssh_admin_ticket": Operation(
         _ssh_admin("ticket_here"), {"user_id": TEXT, "password": TEXT, "code": TEXT}, max_len=256
@@ -1428,7 +1426,7 @@ def listen(path: str = door.SOCK) -> socket.socket:
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(path)
     try:
-        os.chown(path, 0, grp.getgrnam(USER).gr_gid)
+        os.lchown(path, 0, grp.getgrnam(USER).gr_gid)
     except (KeyError, PermissionError):
         logger.debug("[Door] the socket stays root's alone")
     os.chmod(path, 0o660)
@@ -1470,7 +1468,7 @@ def _give_to_web_group(path: str, wait: float = 5.0) -> bool:
             return False
         time.sleep(0.1)
     try:
-        os.chown(path, -1, grp.getgrnam(USER).gr_gid)
+        os.lchown(path, -1, grp.getgrnam(USER).gr_gid)
     except (KeyError, OSError):  # no such user yet: root alone, which the web process still is
         return False
     return True

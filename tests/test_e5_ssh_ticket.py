@@ -103,16 +103,17 @@ def test_this_version_goes_through_the_ticket(monkeypatch):
     assert calls == ["host.ssh_admin_ticket", "host.ssh_admin_keys_ticket"] and out["ticket"] == "t0k"
 
 
-def test_without_a_ticket_door_the_old_way(monkeypatch):
+def test_without_a_ticket_door_refuses(monkeypatch):
     calls = []
 
     def via(op, here, **kw):
         calls.append(op)
-        return here(**kw) if op == "host.ssh_admin_ticket" else {"keys": []}
+        return here(**kw)
 
     monkeypatch.setattr(ssh_admin.door, "via", via)
-    ssh_admin.set_keys([KEY], "u1", "pw", "")
-    assert calls == ["host.ssh_admin_ticket", "host.ssh_admin_keys"]
+    with pytest.raises(ValueError, match="ticket"):
+        ssh_admin.set_keys([KEY], "u1", "pw", "")
+    assert calls == ["host.ssh_admin_ticket"]
 
 
 def test_the_door_knows_the_ticket_operations():
@@ -120,7 +121,7 @@ def test_the_door_knows_the_ticket_operations():
 
     assert set(host_door.OPERATIONS["host.ssh_admin_ticket"].args) == {"user_id", "password", "code"}
     assert set(host_door.OPERATIONS["host.ssh_admin_keys_ticket"].args) == {"lines", "ticket"}
-    assert "host.ssh_admin_keys" in host_door.OPERATIONS  # for a web process of the version before
+    assert "host.ssh_admin_keys" not in host_door.OPERATIONS
 
 
 def test_the_check_reads_the_accounts_database(client):

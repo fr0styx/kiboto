@@ -1042,7 +1042,7 @@ def test_the_proxy_socket_goes_to_the_web_users_group(monkeypatch, tmp_path):
         return groups[name]  # KeyError for a group that is not there, as grp does
 
     monkeypatch.setattr(host_door.grp, "getgrnam", getgrnam)
-    monkeypatch.setattr(host_door.os, "chown", lambda p, u, g: owned.append((p, u, g)))
+    monkeypatch.setattr(host_door.os, "lchown", lambda p, u, g: owned.append((p, u, g)))
     assert host_door._give_to_web_group(str(sock), wait=0) is False  # not there yet
     sock.write_text("")
     monkeypatch.setattr(host_door, "USER", "nobody-here")

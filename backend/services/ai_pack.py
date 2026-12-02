@@ -461,7 +461,8 @@ def reindex_request() -> dict[str, Any]:
 
 
 def in_use(cfg: dict[str, Any]) -> bool:
-    return str(cfg.get("llm_endpoint") or "").startswith(base_url())
+    base = base_url()
+    return str(cfg.get("llm_endpoint") or "").startswith(base) or str(cfg.get("embedding_host") or "").startswith(base)
 
 
 def use_pack(engine: Any) -> dict[str, Any]:
@@ -505,7 +506,8 @@ def _ours_running() -> tuple[bool, bool]:
         and bool(((info.get("Config") or {}).get("Labels") or {}).get(_label(name)))
     )
     running = ours and bool((info.get("State") or {}).get("Running"))
-    _RUNNING.update(at=now, value=running)
+    if not running:
+        _RUNNING.update(at=now, value=False)
     return ours, running
 
 
@@ -560,7 +562,9 @@ def idle_tick(cfg: dict[str, Any], indexing: bool = False, clock=time.monotonic)
     from backend.services import gpu_queue
 
     snap = gpu_queue.snapshot()
-    if snap.get("active") or snap.get("waiting"):
+    running_map = snap.get("running")
+    has_running = isinstance(running_map, dict) and any(running_map.values())
+    if has_running or snap.get("active") or snap.get("waiting"):
         return False
     ours, running = _ours_running()
     if not (ours and running):

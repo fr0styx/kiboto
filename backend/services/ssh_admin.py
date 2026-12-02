@@ -116,8 +116,9 @@ def _write_safely(path: str, text: str, mode: int, uid: int, gid: int) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
-        os.chown(tmp, uid, gid)
-        os.chmod(tmp, mode)
+            f.flush()
+            os.fchown(f.fileno(), uid, gid)
+            os.fchmod(f.fileno(), mode)
         os.replace(tmp, path)
     finally:
         if os.path.lexists(tmp):
@@ -265,11 +266,11 @@ def _no_ticket(**_: Any) -> None:
 
 
 def set_keys(lines: list[str], user_id: str = "", password: str = "", code: str = "") -> dict[str, Any]:
-    """The keys, through the root service's ticket (E5) where it gives one."""
+    """Save SSH admin keys strictly via a single-use root-verified ticket (E5)."""
     parse_keys(lines)  # refused here already, before anything reaches the root service
     got = door.via("host.ssh_admin_ticket", _no_ticket, user_id=user_id, password=password, code=code)
     if isinstance(got, dict) and got.get("ticket"):
         return door.via(
             "host.ssh_admin_keys_ticket", set_keys_with_ticket_here, lines=list(lines), ticket=str(got["ticket"])
         )
-    return door.via("host.ssh_admin_keys", set_keys_here, lines=list(lines))
+    raise ValueError("SSH admin keys require a root-verified ticket from the host service.")

@@ -152,7 +152,7 @@ export function removeWidget(widgetKey) {
   currentWidgets[widgetKey] = false;
   saveWidgetConfig({ widgets: currentWidgets });
   const name = getWidgetDisplayName(widgetKey);
-  const toastMsg = (t('widget.removed_toast') || '{name} removed from desktop').replace('{name}', name);
+  const toastMsg = t('widget.removed_toast', '{name} removed from desktop').replace('{name}', name);
   showToast(toastMsg, 'info');
 }
 window.removeWidget = removeWidget;
@@ -3050,7 +3050,7 @@ export function setupTimezoneModalEvents() {
       updateClock();
       applyClockEverywhere(_tempSelectedTz, _tempSelectedFormat);
       const tzName = _tempSelectedTz === 'auto' ? t('tz.local', 'Local time') : _tempSelectedTz;
-      const msg = (t('tz.updated_toast') || 'Timezone updated to {tz}').replace('{tz}', tzName);
+      const msg = t('tz.updated_toast', 'Timezone updated to {tz}').replace('{tz}', tzName);
       showToast(msg, 'success');
       closeTimezoneModal();
     });
@@ -3339,7 +3339,7 @@ export function renderDayAgenda(dateKey) {
     html += `
       <div class="cag-empty">
         <div class="cag-empty-icon">📝</div>
-        <div class="cag-empty-title">${t('cal.empty_agenda') || 'No notes or reminders for this day.'}</div>
+        <div class="cag-empty-title">${t('cal.empty_agenda', 'No notes or reminders for this day.')}</div>
         <div class="cag-empty-sub">${escapeHtml(t('w.agenda_empty', 'Add a task, reminder or note in the box above.'))}</div>
       </div>
     `;
@@ -3578,7 +3578,7 @@ export function setupCalendarModalEvents() {
           renderModalCalendarGrid();
           renderDayAgenda(_modalCalSelectedDateKey);
           renderCalendar();
-          showToast(t('cal.note_added') || 'Note added successfully', 'success');
+          showToast(t('cal.note_added', 'Note added successfully'), 'success');
         }
       } catch (err) {
         showToast(t('toast.failed_add_note', 'Failed to add note: {error}', { error: err.message }), 'error');

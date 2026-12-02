@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- Security & reliability: hardened root archive/SSH file ownership against symlink races, enforced root-verified tickets for SSH admin keys, fixed AI Pack idle/warm-up concurrency and AI-for-apps stream slot release, and prevented premature full-locale downloads on English sessions.
+
 #### Changes
 
 Virtual machines: take or delete a snapshot while the machine runs (memory and disk); going back to one still needs it off.

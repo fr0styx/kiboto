@@ -86,7 +86,8 @@ def test_off_kiboto_os_nothing_is_written():
 def test_the_door_knows_both_operations():
     from backend.services import host_door
 
-    assert set(host_door.OPERATIONS["host.ssh_admin_keys"].args) == {"lines"}
+    assert "host.ssh_admin_keys" not in host_door.OPERATIONS
+    assert set(host_door.OPERATIONS["host.ssh_admin_keys_ticket"].args) == {"lines", "ticket"}
     assert host_door.OPERATIONS["host.ssh_admin_status"].args == {}
 
 

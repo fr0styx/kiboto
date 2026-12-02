@@ -74,26 +74,32 @@ async def openai_chat(request: Request, principal: AuthenticatedPrincipal = Depe
         return _busy()
     if body.get("stream"):
         stream = ai_apps.chat_stream(body)
+        handed_off = False
         try:
-            first = await asyncio.to_thread(next, stream)  # errors before the first byte become 502s
-        except StopIteration:
-            first = b""
-        except ai_apps.UpstreamError as e:
-            slot.release()
-            ai_access.log_request(principal, "apps", ai_apps.CHAT_MODEL, False, "failed")
-            return _error(502, str(e), "server_error")
-        ai_access.log_request(
-            principal, "apps", ai_apps.CHAT_MODEL, False, "streamed", int((time.monotonic() - t0) * 1000)
-        )
-
-        def rest():
             try:
-                yield first
-                yield from stream
-            finally:
-                slot.release()  # the key's slot is held until the stream ends
+                first = await asyncio.to_thread(next, stream)  # errors before the first byte become 502s
+            except StopIteration:
+                first = b""
+            except ai_apps.UpstreamError as e:
+                ai_access.log_request(principal, "apps", ai_apps.CHAT_MODEL, False, "failed")
+                return _error(502, str(e), "server_error")
+            ai_access.log_request(
+                principal, "apps", ai_apps.CHAT_MODEL, False, "streamed", int((time.monotonic() - t0) * 1000)
+            )
 
-        return StreamingResponse(rest(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+            def rest():
+                try:
+                    yield first
+                    yield from stream
+                finally:
+                    slot.release()  # the key's slot is held until the stream ends
+
+            resp = StreamingResponse(rest(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"})
+            handed_off = True
+            return resp
+        finally:
+            if not handed_off:
+                slot.release()
     try:
         with slot:
             data = await asyncio.to_thread(ai_apps.chat, body)

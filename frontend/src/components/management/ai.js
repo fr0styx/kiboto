@@ -2159,7 +2159,7 @@ export async function fetchAndRenderAiStatus() {
       btnBenchmark.addEventListener('click', async () => {
         btnBenchmark.disabled = true;
         const origHtml = btnBenchmark.innerHTML;
-        btnBenchmark.innerHTML = `<span aria-hidden="true">⏳</span> <span>${t('ai.benchmark_running') || 'Benchmarking Hardware…'}</span>`;
+        btnBenchmark.innerHTML = `<span aria-hidden="true">⏳</span> <span>${t('ai.benchmark_running', 'Benchmarking Hardware…')}</span>`;
         try {
           const bRes = await api.post('/api/ai/benchmark');
           if (bRes && bRes.status === 'ok') {

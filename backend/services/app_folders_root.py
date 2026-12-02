@@ -95,9 +95,11 @@ def archive_here(folder: str, part: str) -> dict[str, Any]:
     uid, gid = _owner_of(os.path.dirname(path))
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
-        with os.fdopen(fd, "wb") as f, tarfile.open(fileobj=f, mode="w", format=tarfile.PAX_FORMAT) as tar:
-            tar.add(real, arcname=".", recursive=True)  # links stay links, never followed
-        os.chown(path, uid, gid)
+        with os.fdopen(fd, "wb") as f:
+            with tarfile.open(fileobj=f, mode="w", format=tarfile.PAX_FORMAT) as tar:
+                tar.add(real, arcname=".", recursive=True)  # links stay links, never followed
+            f.flush()
+            os.fchown(f.fileno(), uid, gid)
     except (OSError, tarfile.TarError):
         with contextlib.suppress(OSError):
             os.remove(path)

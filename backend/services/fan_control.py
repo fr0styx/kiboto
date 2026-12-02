@@ -84,24 +84,22 @@ def fan_settings():
 
 
 CPU_CRITICAL_C = 80  # when the processor reports no limit of its own
-CPU_LIMIT_MARGIN_C = 15  # otherwise critical this far under its limit (owner, 25 Nov 2026): 95 °C at 110
+CPU_LIMIT_MARGIN_C = 15  # otherwise critical this far under the hardware thermal limit
 
 
 def cpu_critical_c() -> float:
-    """Where the processor counts as critical: 15 °C under the limit it reports, else 80 °C. A
-    Core Ultra 5 125H is made for 110 °C and idles near 76: at 80 °C every disk fan went to full
-    speed and an alert was raised 72 times in 30 hours."""
+    """Where the processor counts as critical: 15 °C under the hardware limit it reports, else 80 °C.
+    Processors with higher thermal limits (e.g., 105-110 °C) can sit near 75-80 °C under routine load,
+    so a fixed 80 °C threshold would otherwise trigger repeated full-speed fan overrides."""
     from backend.hardware.cpu import read_cpu_limit
 
     limit = read_cpu_limit()
     return limit - CPU_LIMIT_MARGIN_C if limit else CPU_CRITICAL_C
 
 
-# the processor counts as critical once it has stayed at 80 °C this long: a spike of a second or two
-# (a busy moment) had sent the disk fans to full speed for their whole 30-second hold (fan run, 24 Nov)
+# Require sustained critical CPU temperature so brief 1-2s burst spikes do not lock fans at 100%.
 CPU_SUSTAIN_SECS = 6
-# NVMe drives that started the stopped fans again let them stop only this far under the ceiling:
-# without a gap the fans stopped and started every minute or two around it (fan run, 24 Nov)
+# Hysteresis margin below the NVMe ceiling before fans may stop again, avoiding short start/stop cycling.
 NVME_RELEASE_C = 8
 # once forced to 100%, fans stay there until the CPU is this far under 80 °C and every disk this far
 # under its limit: a CPU hovering at 80 had flipped the override (and raised an alert) every few seconds

@@ -214,7 +214,7 @@ def test_an_unfinished_part_is_removed(place, monkeypatch):
     def cannot(path, uid, gid):
         raise PermissionError("chown refused")
 
-    monkeypatch.setattr(afr.os, "chown", cannot)
+    monkeypatch.setattr(afr.os, "fchown", cannot)
     part = place["backups"] / "y.root.tar"
     with pytest.raises(PermissionError):
         afr.archive_here(str(place["db"]), str(part))

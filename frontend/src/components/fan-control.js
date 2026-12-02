@@ -1127,7 +1127,7 @@ export function initAcousticCalibration() {
         progress_pct: 0,
         results: [],
       });
-      showToast(t('settings.sweep_running') || 'Acoustic calibration started', 'info');
+      showToast(t('settings.sweep_running', 'Acoustic calibration started'), 'info');
 
       const res = await api.post('/api/fans/calibrate/acoustic', { step_duration: 3.0, pwm_step: 25 });
       if (res && (res.status || res.running)) {
@@ -1157,7 +1157,7 @@ export function initAcousticCalibration() {
       await api.post('/api/fans/calibrate/acoustic/stop');
       const res = await api.get('/api/fans/calibrate/acoustic');
       renderAcousticResults(res || { running: false, completed_at: null });
-      showToast(t('settings.sweep_stopped') || 'Acoustic calibration sweep stopped', 'warn');
+      showToast(t('settings.sweep_stopped', 'Acoustic calibration sweep stopped'), 'warn');
     } catch (e) {
       showToast(
         t('toast.failed_to_stop_acoustic_sweep', 'Failed to stop acoustic sweep: {message}', {
