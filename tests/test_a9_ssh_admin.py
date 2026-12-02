@@ -92,7 +92,7 @@ def test_the_door_knows_both_operations():
 
 def test_saving_asks_for_the_password_again(monkeypatch, client, auth_headers):
     saved = []
-    monkeypatch.setattr(ssh_admin, "set_keys", lambda lines: saved.append(lines) or {"keys": []})
+    monkeypatch.setattr(ssh_admin, "set_keys", lambda lines, *a: saved.append(lines) or {"keys": []})
     monkeypatch.setattr(ssh_admin, "status", lambda: {"user": "kibadmin", "account": False, "keys": []})
     url = "/api/system/machine/ssh-admin"
     assert client.get(url, headers=auth_headers).json()["user"] == "kibadmin"
@@ -157,7 +157,7 @@ def test_a_passkey_account_is_asked_for_a_code_and_each_try_is_logged(monkeypatc
     from backend.services import passkeys
 
     saved, logged = [], []
-    monkeypatch.setattr(ssh_admin, "set_keys", lambda lines: saved.append(lines) or {"keys": []})
+    monkeypatch.setattr(ssh_admin, "set_keys", lambda lines, *a: saved.append(lines) or {"keys": []})
     monkeypatch.setattr(users_db, "log_security_event", lambda kind, status, **k: logged.append((kind, status)))
     url = "/api/system/machine/ssh-admin"
     monkeypatch.setattr(passkeys, "has_passkeys", lambda user_id: True)

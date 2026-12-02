@@ -952,7 +952,13 @@ OPERATIONS: dict[str, Operation] = {
     "host.ssh_passwords": Operation(_host("set_ssh_passwords"), {"on": ON}),
     # an administrator's SSH keys, on an account of their own (A9): ssh_admin checks every key
     "host.ssh_admin_status": Operation(_ssh_admin("status_here"), {}),
+    # kept for a web process of the version before; this version's goes through the ticket (E5)
     "host.ssh_admin_keys": Operation(_ssh_admin("set_keys_here"), {"lines": LIST}),
+    # the root service checks the password itself and gives a ticket for one change (E5)
+    "host.ssh_admin_ticket": Operation(
+        _ssh_admin("ticket_here"), {"user_id": TEXT, "password": TEXT, "code": TEXT}, max_len=256
+    ),
+    "host.ssh_admin_keys_ticket": Operation(_ssh_admin("set_keys_with_ticket_here"), {"lines": LIST, "ticket": TEXT}),
     # the network's settings, each tried with the machine's own way back (hardware/net/managed.py,
     # which checks every value); the trial's state is in the data folder, where the page reads it
     "network.try_address": Operation(_net("start_trial"), {"changes": MAP}),

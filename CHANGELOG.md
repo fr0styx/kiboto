@@ -182,6 +182,8 @@ Kiboto OS: an update unpacks exactly the image whose signature was checked.
 
 Replication: an encrypted ZFS pool is copied still encrypted, and a job says when its copy is not (a copy started plain, or a btrfs pool on encrypted drives).
 
+Kiboto OS: SSH admin keys are set only with a one-time confirmation the root service gives after checking your password and code itself.
+
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
 

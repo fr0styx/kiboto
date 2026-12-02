@@ -13,11 +13,17 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import hashlib
+import hmac
+import json
 import os
 import pwd
 import re
+import secrets
 import subprocess
+import sys
+import time
 from collections.abc import Callable
 from typing import Any
 
@@ -161,12 +167,109 @@ def set_keys_here(lines: list[str], do: Run | None = None) -> dict[str, Any]:
     return status_here()
 
 
+# E5: on Kiboto OS the root service sets the keys only with a ticket it gave out itself, after it
+# checked the person's password (and code) in the accounts database. A call that reaches the door
+# from elsewhere in the web process (a tool Kib runs, a mistaken route) has no password, so no
+# ticket. Someone who controls the web process entirely could still rewrite that database: this
+# narrows who can add a key, it does not stand in for the web process being sound.
+TICKET_FILE = "/run/kiboto/ssh-admin.ticket"
+TICKET_SECONDS = 120
+
+
+def _digest(ticket: str) -> str:
+    return hashlib.sha256(ticket.encode("utf-8")).hexdigest()
+
+
+def _data_owner() -> tuple[int, int]:
+    """Who owns the accounts database: the check runs as them, so nothing it opens becomes root's."""
+    from backend.users_db import USERS_DB_PATH
+
+    st = os.stat(USERS_DB_PATH)
+    return st.st_uid, st.st_gid
+
+
+def _reauth(user_id: str, password: str, code: str) -> bool:
+    uid, gid = _data_owner()
+    if uid == 0:
+        raise RuntimeError("The accounts database belongs to root here: the check is not run as root.")
+    req = json.dumps({"user_id": user_id, "password": password, "code": code})
+    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    try:
+        done = subprocess.run(  # noqa: S603 - our own module, the request on stdin, never in argv
+            [sys.executable, "-m", "backend.services.ssh_reauth"],
+            input=req,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            cwd=here,
+            user=uid,
+            group=gid,
+            extra_groups=[],
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"The password check did not run: {type(e).__name__}") from None
+    said = (done.stdout or "").strip()
+    if done.returncode == 0 and said in ("yes", "no"):
+        return said == "yes"
+    # the check itself failed (it could not read the database, say): not a wrong password
+    raise RuntimeError(f"The password check did not run (code {done.returncode}).")
+
+
+def ticket_here(user_id: str, password: str, code: str = "") -> dict[str, Any]:
+    """Root: a ticket for setting the keys once in the next two minutes, given only when the password
+    (and the code, where the account has one) is right. A new ticket replaces any earlier one."""
+    if not runtime.managed_host():
+        raise ValueError("SSH keys are set here only on Kiboto OS.")
+    if not _reauth(user_id, password, code):
+        raise PermissionError("The password or the code is not right.")
+    from backend.fsutil import atomic_write_json
+
+    ticket = secrets.token_urlsafe(32)
+    os.makedirs(os.path.dirname(TICKET_FILE), mode=0o700, exist_ok=True)
+    # root's alone (0600), in /run: gone at the next start
+    atomic_write_json(TICKET_FILE, {"digest": _digest(ticket), "user": user_id, "until": time.time() + TICKET_SECONDS})
+    return {"ticket": ticket, "seconds": TICKET_SECONDS}
+
+
+def _use_ticket(ticket: str) -> bool:
+    """The ticket matches the one given out and has not run out; it is gone afterwards either way."""
+    try:
+        with open(TICKET_FILE, encoding="utf-8") as f:
+            noted = json.load(f)
+    except (OSError, ValueError):
+        return False
+    finally:
+        with contextlib.suppress(OSError):  # gone already: nothing to use up
+            os.remove(TICKET_FILE)
+    if not isinstance(noted, dict) or float(noted.get("until") or 0) < time.time():
+        return False
+    return bool(ticket) and hmac.compare_digest(str(noted.get("digest") or ""), _digest(ticket))
+
+
+def set_keys_with_ticket_here(lines: list[str], ticket: str, do: Run | None = None) -> dict[str, Any]:
+    """Root: the keys, only with a ticket from ticket_here (used up here)."""
+    if not _use_ticket(ticket):
+        raise PermissionError("Confirm with your password again: the confirmation ran out or was used.")
+    return set_keys_here(lines, do)
+
+
 def status() -> dict[str, Any]:
     if not runtime.managed_host():
         return {"user": USER, "account": False, "keys": [], "managed": False}
     return {**door.via("host.ssh_admin_status", status_here), "managed": True}
 
 
-def set_keys(lines: list[str]) -> dict[str, Any]:
+def _no_ticket(**_: Any) -> None:
+    return None  # no door here (Companion), or a door of the version before: the old way below
+
+
+def set_keys(lines: list[str], user_id: str = "", password: str = "", code: str = "") -> dict[str, Any]:
+    """The keys, through the root service's ticket (E5) where it gives one."""
     parse_keys(lines)  # refused here already, before anything reaches the root service
+    got = door.via("host.ssh_admin_ticket", _no_ticket, user_id=user_id, password=password, code=code)
+    if isinstance(got, dict) and got.get("ticket"):
+        return door.via(
+            "host.ssh_admin_keys_ticket", set_keys_with_ticket_here, lines=list(lines), ticket=str(got["ticket"])
+        )
     return door.via("host.ssh_admin_keys", set_keys_here, lines=list(lines))

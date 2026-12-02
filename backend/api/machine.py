@@ -1000,20 +1000,29 @@ async def put_ssh_admin(
             "reauth_needs_code",
             text=said("ssh_admin_needs_code"),
         )
+    code = req.mfa_code.strip()
+    recovery = False  # a recovery code is used up only once the keys are set: the root service checks it too
     if ok and mfa.get("mfa_secret"):
-        code = req.mfa_code.strip()
-        ok = bool(code) and (
-            verify_totp_code(mfa["mfa_secret"], code, user_id=user["id"])
-            or consume_user_recovery_code(user["id"], code)
-        )
+        from backend.services.ssh_reauth import recovery_hashes
+        from backend.totp import verify_and_consume_recovery_code
+
+        if not (code and verify_totp_code(mfa["mfa_secret"], code, user_id=user["id"])):
+            recovery = bool(code) and verify_and_consume_recovery_code(recovery_hashes(user["id"]), code)[0]
+            ok = recovery
     if not ok:
         register_failure(lock_key, is_ip=False)
         note("failure", "reauth")
         raise ApiError(403, "The password or the code is not right.", "reauth_failed", text=said("ssh_admin_reauth"))
     try:
-        done = await asyncio.to_thread(ssh_admin.set_keys, req.keys)
+        done = await asyncio.to_thread(ssh_admin.set_keys, req.keys, user["id"], req.current_password, code)
+        if recovery:
+            await asyncio.to_thread(consume_user_recovery_code, user["id"], code)
         note("success")
         return done
+    except PermissionError as e:  # the root service did not confirm the password, or the ticket ran out
+        register_failure(lock_key, is_ip=False)
+        note("failure", "door_reauth")
+        raise ApiError(403, str(e), "reauth_failed", text=said("ssh_admin_reauth")) from e
     except ValueError as e:
         note("failure", "refused")
         raise ApiError(422, str(e), "ssh_key", text=getattr(e, "text", None)) from e
