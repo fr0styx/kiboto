@@ -279,10 +279,21 @@ def _sort_mounts(
             if any(src == p or src.startswith(p + "/") for p in BULK_STORAGE_PREFIXES):
                 skipped_mounts.append({"source": src, "destination": dst, "reason": "bulk_media_excluded"})
             elif os.path.exists(src) and not _readable(src):
-                # Kiboto OS: a database's folder (uid 999, 0700) is not the web user's to read. It is
-                # named as left out, rather than the whole backup failing with a half-written file
-                # (B3-8): app updates and "keep a copy" wait on this backup
-                skipped_mounts.append({"source": src, "destination": dst, "reason": "not_readable_here"})
+                # Kiboto OS: a database's folder (uid 999, 0700) is not the web user's to read. The
+                # root service archives it, owners kept (B3-8); without one it is named as left out,
+                # rather than the whole backup failing with a half-written file
+                if _root_reads():
+                    appdata_mounts.append(
+                        {
+                            "source": src,
+                            "destination": dst,
+                            "rw": m.get("RW", True),
+                            "archive_prefix": f"data/mount_{len(appdata_mounts)}",
+                            "root": True,
+                        }
+                    )
+                else:
+                    skipped_mounts.append({"source": src, "destination": dst, "reason": "not_readable_here"})
             elif os.path.exists(src):
                 appdata_mounts.append(
                     {
@@ -299,6 +310,64 @@ def _sort_mounts(
 
 def _readable(src: str) -> bool:
     return os.access(src, os.R_OK | (os.X_OK if os.path.isdir(src) else 0))
+
+
+def _root_reads() -> bool:
+    """Whether the root service is there to archive a folder this process can't read (B3-8)."""
+    from backend import door, runtime
+
+    return runtime.without_root() and door.available()
+
+
+def _add_mounts(tar: tarfile.TarFile, mounts: list[dict[str, Any]], backup_dir: str, backup_id: str) -> None:
+    """Each kept folder into the archive under its prefix. One this process can't read comes from
+    the root service as a tar part with its owners (data/mount_N.root.tar), unpacked by it again at
+    a restore (app_folders_root)."""
+    from backend import door
+
+    for idx, m in enumerate(mounts):
+        prefix = m["archive_prefix"]
+        src = m["source"]
+        if m.get("root"):
+            part = os.path.join(backup_dir, f".{backup_id}.mount_{idx}.root.tar")
+            try:
+                door.call("apps.archive_folder", folder=src, part=part)
+                tar.add(part, arcname=f"{prefix}.root.tar")
+            except door.DoorError as e:
+                raise OSError(f"The root service did not archive {src}: {e}") from None
+            finally:
+                with contextlib.suppress(OSError):
+                    os.remove(part)
+        elif os.path.isdir(src):
+            tar.add(src, arcname=prefix, recursive=True)
+        elif os.path.isfile(src):
+            tar.add(src, arcname=f"{prefix}/{os.path.basename(src)}")
+
+
+def _restore_root_part(tar: tarfile.TarFile, prefix: str, target: str, backup_dir: str) -> bool:
+    """A folder archived by the root service, unpacked by it into `target` with its owners. False
+    when the archive has no such part."""
+    from backend import door
+
+    try:
+        member = tar.getmember(f"{prefix}.root.tar")
+    except KeyError:
+        return False
+    src = tar.extractfile(member)
+    if src is None:
+        return False
+    part = os.path.join(backup_dir, f".restore-{uuid.uuid4().hex[:8]}.root.tar")
+    try:
+        fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "wb") as f:
+            shutil.copyfileobj(src, f)
+        door.call("apps.restore_folder", part=part, target=target)
+    except door.DoorError as e:
+        raise OSError(f"The root service did not restore {target}: {e}") from None
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(part)
+    return True
 
 
 def _drop_partial(path: str) -> None:
@@ -384,11 +453,7 @@ def create_stack_backup(stack: str, reason: str = "on-demand") -> dict[str, Any]
             _add_bytes(tar, "manifest.json", json.dumps(manifest, indent=2).encode("utf-8"))
             _add_bytes(tar, "docker-compose.yml", compose_yaml.encode("utf-8"))
             _add_bytes(tar, "container_inspect.json", json.dumps(inspects, indent=2).encode("utf-8"))
-            for m in appdata_mounts:
-                if os.path.isdir(m["source"]):
-                    tar.add(m["source"], arcname=m["archive_prefix"], recursive=True)
-                elif os.path.isfile(m["source"]):
-                    tar.add(m["source"], arcname=f"{m['archive_prefix']}/{os.path.basename(m['source'])}")
+            _add_mounts(tar, appdata_mounts, backup_dir, backup_id)
     except (OSError, tarfile.TarError, ValueError):
         _drop_partial(archive_filepath)
         raise
@@ -512,16 +577,10 @@ def create_app_backup(
             iinfo.mtime = int(time.time())
             tar.addfile(iinfo, __import__("io").BytesIO(inspect_bytes))
 
-            # Add data folders from appdata bind mounts
+            # the folders of the app, one subfolder each in the archive: data/mount_0, data/mount_1...
             for idx, m in enumerate(appdata_mounts):
-                src_path = m["source"]
-                # Create a subfolder inside the archive per mount: data/mount_0, data/mount_1, etc.
-                arc_prefix = f"data/mount_{idx}"
-                m["archive_prefix"] = arc_prefix
-                if os.path.isdir(src_path):
-                    tar.add(src_path, arcname=arc_prefix, recursive=True)
-                elif os.path.isfile(src_path):
-                    tar.add(src_path, arcname=f"{arc_prefix}/{os.path.basename(src_path)}")
+                m["archive_prefix"] = f"data/mount_{idx}"
+            _add_mounts(tar, appdata_mounts, backup_dir, backup_id)
     except (OSError, tarfile.TarError, ValueError):
         _drop_partial(archive_filepath)
         if was_paused:  # the container runs on, as the finally below does after a finished archive
@@ -735,6 +794,8 @@ def restore_app_backup(
 
             os.makedirs(src, exist_ok=True)
             extracted_mounts.append(src)
+            if m.get("root") and _restore_root_part(tar, arc_prefix.rstrip("/"), src, os.path.dirname(filepath)):
+                continue  # unpacked by the root service, owners kept (B3-8)
 
             # Extract members matching arc_prefix into target host folder
             import copy

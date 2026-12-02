@@ -626,6 +626,15 @@ def _key(name: str) -> Callable[..., Any]:
     return run
 
 
+def _app_folders(name: str) -> Callable[..., Any]:
+    def run(**kw: Any) -> Any:
+        from backend.services import app_folders_root
+
+        return getattr(app_folders_root, name)(**kw)
+
+    return run
+
+
 def _replace_key() -> dict[str, Any]:
     """E1: a new data key and recovery key, and every encrypted pool's key box moved to the new key."""
     from backend import machine_key
@@ -1144,6 +1153,10 @@ OPERATIONS: dict[str, Operation] = {
     "keys.renew": Operation(_key("renew_recovery_key"), {}),
     # E1: a new data key everywhere; the one before is handed over only while a replacement finishes
     "keys.replace": Operation(_replace_key, {}),
+    # B3-8: an app's folder the web process can't read (a database's), archived and restored with
+    # its owners; only an app's own folder, and parts only in the app backups' folder
+    "apps.archive_folder": Operation(_app_folders("archive_here"), {"folder": TEXT, "part": TEXT}, max_len=4096),
+    "apps.restore_folder": Operation(_app_folders("restore_here"), {"part": TEXT, "target": TEXT}, max_len=4096),
     "keys.previous": Operation(_key("previous_text"), {}),
     "keys.drop_previous": Operation(_key("drop_previous"), {}),
     "keys.wrapped": Operation(_key("wrapped_text"), {}),
