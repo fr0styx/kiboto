@@ -1273,7 +1273,7 @@ def put_redfish_switch(
 
 @router.get("/system/health-signal", dependencies=[Depends(require_scope("system:view"))])
 def get_health_signal():
-    """The opt-in anonymous weekly report: whether it is on, and exactly what it sends."""
+    """The anonymous weekly report (enabled by default, opt out any time): whether it is on, and exactly what it sends."""
     from backend.services.health_signal import status
 
     return status()

@@ -986,9 +986,11 @@ def smart_poller_daemon():
             except Exception as st_e:
                 logger.debug(f"[SMART Poller] check_active_smart_tests threw: {st_e}")
             try:
+                from backend import settings as _settings
                 from backend.services.health_signal import maybe_send
 
-                maybe_send()  # opt-in weekly report; reads its file at most hourly
+                if not _settings.test_mode():
+                    maybe_send()  # anonymous weekly report; reads its file at most hourly
             except Exception as hs_e:
                 logger.debug(f"[SMART Poller] health signal threw: {hs_e}")
         except Exception as e:

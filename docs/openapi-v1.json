@@ -75774,7 +75774,7 @@
   },
   "/api/v1/system/health-signal": {
    "get": {
-    "description": "The opt-in anonymous weekly report: whether it is on, and exactly what it sends.",
+    "description": "The anonymous weekly report (enabled by default, opt out any time): whether it is on, and exactly what it sends.",
     "operationId": "get_health_signal_api_v1_system_health_signal_get",
     "responses": {
      "200": {

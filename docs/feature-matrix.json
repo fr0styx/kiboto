@@ -623,11 +623,11 @@
         },
         {
           "id": "health_signal",
-          "name": "Anonymous weekly report (opt-in)",
+          "name": "Anonymous weekly report (on by default, one-click opt-out)",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Off by default. When turned on, once a week: version, platform, processor type, a drive range and features in use, under a random id that is forgotten when it is turned off. Kiboto's receiver keeps no addresses; totals are public at kiboto.net/v1/stats."
+          "note": "Enabled by default; turn off any time in Settings -> General -> Help improve Kiboto. Once a week: version, platform, processor type, a drive range and features in use, under a random id that is forgotten when turned off. Kiboto's receiver keeps no addresses; totals are public at kiboto.net/v1/stats."
         },
         {
           "id": "hardware_inventory",

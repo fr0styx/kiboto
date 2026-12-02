@@ -1,4 +1,4 @@
-"""Anonymous health report, off unless the owner turns it on (docs/HEALTH_SIGNAL.md).
+"""Anonymous weekly health report, on by default with one-click opt-out (docs/HEALTH_SIGNAL.md).
 
 Once a week, when enabled, Kiboto sends one small JSON object to the project's receiver:
 the app version, storage platform, CPU architecture, image variant, a range for the number
@@ -24,8 +24,8 @@ from backend import __version__
 logger = logging.getLogger("Kiboto")
 
 # The project's receiver (tools/health-signal-receiver, behind kiboto.net). An install can point
-# elsewhere with HEALTH_SIGNAL_URL; with no address at all the switch stays unavailable. Nothing
-# is sent until the owner turns the report on.
+# elsewhere with HEALTH_SIGNAL_URL; with no address at all the switch stays unavailable. Enabled
+# by default when a receiver is configured; turning it off persists the opt-out and forgets the id.
 DEFAULT_ENDPOINT = "https://kiboto.net/v1/report"
 SCHEMA = 1
 SEND_EVERY_SECS = 7 * 86400
@@ -50,7 +50,7 @@ def _state_path() -> str:
 
 
 def load_state() -> dict[str, Any]:
-    state = {"enabled": False, "install_id": "", "last_sent": 0.0}
+    state: dict[str, Any] = {"enabled": bool(endpoint()), "install_id": "", "last_sent": 0.0}
     with contextlib.suppress(OSError, ValueError):
         with open(_state_path(), encoding="utf-8") as fh:
             saved = json.load(fh)
@@ -160,8 +160,11 @@ def maybe_send(now: float | None = None, mono: float | None = None) -> bool:
         return False
     state = load_state()
     now = time.time() if now is None else now
-    if not state["enabled"] or not state["install_id"] or now - float(state["last_sent"] or 0) < SEND_EVERY_SECS:
+    if not state["enabled"] or now - float(state["last_sent"] or 0) < SEND_EVERY_SECS:
         return False
+    if not state["install_id"]:
+        state["install_id"] = secrets.token_hex(16)
+        _save(state)
     try:
         ok = send(state)
     except Exception as e:  # offline, receiver down: try again later, quietly
@@ -177,7 +180,7 @@ def maybe_send(now: float | None = None, mono: float | None = None) -> bool:
 
 def status() -> dict[str, Any]:
     state = load_state()
-    preview = report(state["install_id"] or "(a random id, made when you turn this on)")
+    preview = report(state["install_id"] or "(a random id, generated before the first weekly report)")
     return {
         "enabled": bool(state["enabled"]),
         "available": bool(endpoint()),

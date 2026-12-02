@@ -1,4 +1,4 @@
-"""The opt-in anonymous health report: off by default, weekly, nothing personal."""
+"""The anonymous health report: on by default with sticky opt-out, weekly, nothing personal."""
 
 import dataclasses
 import json
@@ -16,14 +16,17 @@ def _fresh(monkeypatch):
     monkeypatch.setattr(hs, "DEFAULT_ENDPOINT", "")  # these tests start from a build with no receiver
 
 
-def test_the_project_receiver_is_kibotos_own_and_the_report_stays_off_until_asked(monkeypatch):
+def test_the_project_receiver_is_kibotos_own_and_the_report_is_on_by_default_with_sticky_opt_out(monkeypatch):
     monkeypatch.undo()
     assert hs.DEFAULT_ENDPOINT == "https://kiboto.net/v1/report"
     monkeypatch.setattr(hs, "_next_check", 0.0)
     monkeypatch.setattr(_config, "SETTINGS", dataclasses.replace(_config.SETTINGS, health_signal_url=""))
     st = hs.status()
-    assert st["available"] is True and st["enabled"] is False
-    assert hs.maybe_send() is False  # off: nothing is sent
+    assert st["available"] is True and st["enabled"] is True
+    # Opting out persists enabled=False and prevents sending
+    hs.set_enabled(False)
+    assert hs.status()["enabled"] is False
+    assert hs.maybe_send() is False
 
 
 def test_it_is_off_and_unavailable_without_a_receiver():
@@ -80,14 +83,20 @@ def test_sends_weekly_only_when_enabled_and_retries_later(monkeypatch):
     T = 1_790_000_000.0  # a real clock: the first report is due at once
     sent = []
     monkeypatch.setattr(hs, "send", lambda state: sent.append(state["install_id"]) or True)
-    assert hs.maybe_send(now=T, mono=0.0) is False  # not enabled
+    # Enabled by default when receiver endpoint is configured; generates random id on first send
+    assert hs.maybe_send(now=T, mono=0.0) is True
+    assert len(hs.load_state()["install_id"]) == 32
+    # Turning it off stops subsequent sends and forgets the id
+    hs.set_enabled(False)
+    monkeypatch.setattr(hs, "_next_check", 0.0)
+    assert hs.maybe_send(now=T + hs.SEND_EVERY_SECS, mono=5.0) is False
     hs.set_enabled(True)
     monkeypatch.setattr(hs, "_next_check", 0.0)
     assert hs.maybe_send(now=T, mono=10.0) is True
     assert hs.maybe_send(now=T + 1000, mono=20.0) is False  # within the hour: the file isn't even read
     assert hs.maybe_send(now=T + 1000, mono=20.0 + hs.CHECK_EVERY_SECS) is False  # within the week
     assert hs.maybe_send(now=T + hs.SEND_EVERY_SECS, mono=30.0 + 2 * hs.CHECK_EVERY_SECS) is True
-    assert len(sent) == 2
+    assert len(sent) == 3
 
     def offline(state):
         raise OSError("no route")

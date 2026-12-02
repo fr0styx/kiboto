@@ -1570,9 +1570,11 @@ def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
 def main() -> int:
     os.environ[door.IN_DOOR] = "1"  # an operation run here does not ask the door again
     try:
+        from backend import settings as _settings
         from backend.services import web_user
 
-        web_user.ensure_ptrace_scope(do=web_user.run)
+        if not _settings.test_mode():
+            web_user.ensure_ptrace_scope(do=web_user.run)
     except (OSError, ImportError):
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()

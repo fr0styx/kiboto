@@ -1,9 +1,9 @@
 # Anonymous health report
 
-An opt-in, once-a-week report that tells the project which versions, platforms and features
-are in use, so fixes and testing go where people are. **It is off by default.** Turn it on in
-Settings, under About & Updates: **Help improve Kiboto**. The card shows the exact
-report before you do.
+An anonymous, once-a-week report that tells the project which versions, platforms and features
+are in use, so fixes and testing go where people are. **It is on by default** and can be turned
+off at any time in Settings, under General: **Help improve Kiboto**. Turning it off forgets the
+random install id. The card shows the exact report that is sent.
 
 ## What is sent
 

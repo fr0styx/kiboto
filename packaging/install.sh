@@ -310,7 +310,17 @@ code_from_image() {
       fi
     fi
   done
-  [ "$loaded" = 1 ] || docker pull -q "$image" >/dev/null || die "that version could not be downloaded."
+  if [ "$loaded" != 1 ]; then
+    pulled=0
+    for _try in 1 2 3; do
+      if docker pull -q "$image" >/dev/null; then
+        pulled=1
+        break
+      fi
+      sleep 3
+    done
+    [ "$pulled" = 1 ] || die "that version could not be downloaded."
+  fi
   create_ref="$image"
   if [ "$loaded" = 1 ] && [ -n "$loaded_ref" ] && ! docker image inspect "$image" >/dev/null 2>&1; then
     create_ref="$loaded_ref"

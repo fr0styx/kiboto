@@ -24,8 +24,9 @@ If something here is wrong, please open an issue.
   the file. Which entries you have seen is saved with your account. **Export my data** includes
   the entries that name you, and erasing an account replaces its name in them with a pseudonym.
 
-Kiboto has no analytics and does not phone home. The one exception is the anonymous weekly
-health report below, which is off unless you turn it on.
+Kiboto has no personal analytics or tracking. The one project signal is the anonymous weekly
+health report below, which is on by default and can be turned off in one click (turning it off
+forgets the random install id).
 
 ## Leaves the NAS only when you use the feature
 
@@ -60,7 +61,7 @@ health report below, which is off unless you turn it on.
 | Malware scan | ClamAV's signature mirrors (database.clamav.net, through Cloudflare) | nothing about your files: ClamAV only downloads its signatures; files are scanned on the NAS | when you turn on the malware scan, then a few times a day |
 | Remote access | the Headscale server you name instead of Tailscale | the same, sent to your own server | if you choose Headscale |
 | Remote access | NetBird (api.netbird.io, or the NetBird server you name), and Docker Hub for the netbirdio/netbird image | the setup key you paste and what NetBird needs to connect your devices | if you choose NetBird |
-| Anonymous health report | kiboto.net (the Kiboto project's receiver, which keeps no IP addresses) | app version, platform, edition (Kiboto OS or the container), processor type, image variant, a drive-count range, features in use, a random id ([details](HEALTH_SIGNAL.md)) | weekly, only if you turn on **Help improve Kiboto** (off by default) |
+| Anonymous health report | kiboto.net (the Kiboto project's receiver, which keeps no IP addresses) | app version, platform, edition (Kiboto OS or the container), processor type, image variant, a drive-count range, features in use, a random id ([details](HEALTH_SIGNAL.md)) | weekly, enabled by default; turn off any time under **Help improve Kiboto** |
 | Diagnostics file's connection check | ghcr.io, github.com, api.github.com, registry-1.docker.io, kiboto.net | a name lookup and an opened connection to each, nothing else | only when you make a diagnostics file (Settings → About & Updates) |
 
 Your browser also loads Kiboto itself from the NAS; the desktop does not load fonts,
@@ -88,8 +89,8 @@ turning one on or off is written to the security log.
 ## Your controls
 
 - The **Web** switch in the chat, off until you turn it on; your browser remembers it.
-- **Help improve Kiboto** (Settings, under Software Updates), off by default; it shows the
-  exact report before you turn it on, and turning it off forgets the random id.
+- **Help improve Kiboto** (Settings, under General), on by default; it shows the exact report
+  that is sent, and turning it off immediately stops reports and forgets the random id.
 - The folders you tick decide what Kib reads. **Forget** deletes what Kib learned from a folder
   and takes it off the list; Kib's regular passes skip it until you tick it again.
 - **Delete chats not used for…** sets conversation retention.

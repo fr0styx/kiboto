@@ -1,4 +1,4 @@
-// "Help improve Kiboto": the opt-in anonymous weekly report (docs/HEALTH_SIGNAL.md).
+// "Help improve Kiboto": the anonymous weekly report, enabled by default with one-click opt-out (docs/HEALTH_SIGNAL.md).
 // Off by default; the card shows exactly what would be sent before you turn it on.
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
