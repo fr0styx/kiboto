@@ -221,6 +221,8 @@ Boot copies: if the start menu cannot be updated while a copy is being made the 
 
 Built-in HTTPS: only a browser opening a page is sent on to https://; scripts, apps and API calls keep working over http://.
 
+Ask Kib: with Web on, a question about the world ("who is the president of the United States?") goes to the web again; questions about the NAS or your own things stay on the NAS.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

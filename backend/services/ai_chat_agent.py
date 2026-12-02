@@ -996,6 +996,50 @@ _OWN_THINGS = (
     "disks",
     "nas",
     "server",
+    # this machine's own state: answered by its tools, never sent to a search engine
+    "machine",
+    "storage",
+    "space",
+    "pool",
+    "pools",
+    "volume",
+    "array",
+    "raid",
+    "snapshot",
+    "snapshots",
+    "temperature",
+    "cpu",
+    "fan",
+    "fans",
+    "memory",
+    "ram",
+    "user",
+    "users",
+    "account",
+    "accounts",
+    "password",
+    "kiboto",
+    # the person's own things in the other languages Kib speaks
+    "mein",
+    "meine",
+    "meinen",
+    "meinem",
+    "meiner",
+    "unser",
+    "unsere",
+    "mi",
+    "mis",
+    "nuestro",
+    "nuestra",
+    "nuestros",
+    "nuestras",
+    "mon",
+    "ma",
+    "mes",
+    "notre",
+    "nos",
+    "我的",
+    "我们的",
 )
 _URL_SCHEME_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 
@@ -1007,6 +1051,18 @@ def _explicitly_asked_for_web(clean_msg: str, msg_lower: str) -> bool:
     if _URL_SCHEME_RE.search(text) or _mentions(text, _EXPLICIT_WEB_TERMS):
         return True
     return _mentions(text, _WEB_LOOKUP_TERMS) and not _mentions(text, _OWN_THINGS)
+
+
+def _web_allowed(clean_msg: str, msg_lower: str, web_on: bool, tools_called: list[str] | tuple[str, ...] = ()) -> bool:
+    """Whether this question may go to a web search. Always when asked for in so many words (or a
+    URL). With Web switched on, also a question about the world ("who is the president of the
+    United States?"): one that names none of the person's own things and that this machine's own
+    tools have not already answered. A question about the NAS, the files or anything "my" stays on
+    the NAS, Web on or not."""
+    if _explicitly_asked_for_web(clean_msg, msg_lower):
+        return True
+    text = msg_lower or (clean_msg or "").lower()
+    return bool(web_on) and not tools_called and not _mentions(text, _OWN_THINGS)
 
 
 def _emit_stream_tool(kind: str, payload: dict[str, Any]) -> None:
@@ -1042,7 +1098,7 @@ def _maybe_run_local_rag_tool(
     focus = FOCUS_PATH.get()
     if focus:
         folder_detected = focus
-    explicit_web = web_first and _explicitly_asked_for_web(clean_msg, msg_lower)
+    explicit_web = web_first and _web_allowed(clean_msg, msg_lower, True, tools_called)
     open_question = (
         not explicit_web
         and not tools_called
@@ -1286,8 +1342,8 @@ def _turn_classify(
         )
     )
 
-    # --- Step 2: Live Internet Browsing (explicit online-search requests only) ---
-    explicit_web_mention = _explicitly_asked_for_web(clean_msg, msg_lower)
+    # --- Step 2: Live Internet Browsing (asked for, or a question about the world with Web on) ---
+    explicit_web_mention = _web_allowed(clean_msg, msg_lower, bool(allow_web_search), tools_called)
 
     if (
         allow_web_search
@@ -1662,8 +1718,10 @@ def _execute_react_tool_call(
         ]
         # search, but fetch only a page the person typed, and none after reading files (SEC-31)
         q_safe, may_fetch, why = model_web_query(str(t_args.get("query") or ""), user_text, private)
-        if q_safe is not None and not _explicitly_asked_for_web(user_text, user_text.lower()):
-            q_safe, why = None, "you didn't ask to search the web"  # explicit-web-only guard
+        # the model is offered the web only with Web on: a question about the person's own things
+        # still never goes out
+        if q_safe is not None and not _web_allowed(user_text, user_text.lower(), True):
+            q_safe, why = None, "this question is about your own things"
         if q_safe is None:
             return {"tool": "browse_internet", "status": "blocked", "error": f"Web search refused: {why}."}
         return execute_nas_tool(t_name, {**t_args, "query": q_safe, "_allow_fetch": may_fetch}, principal=principal)

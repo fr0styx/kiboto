@@ -790,18 +790,20 @@ def test_agentic_chat_factual_web_query_and_false_positive_suppression():
     }
 
     with patch("backend.services.ai_chat_agent.tool_browse_internet", return_value=mock_web_res) as mock_web:
-        # Without explicit web-search phrasing, web search stays private/local
+        # With Web off a question about the world stays on the NAS
         run_agentic_chat(
+            message="Whos the president of the United states?",
+            allow_web_search=False,
+            allow_nas_tools=True,
+        )
+        assert not mock_web.called
+        # with Web on it goes to the web, asked in so many words or not
+        res_chat = run_agentic_chat(
             message="Whos the president of the United states?",
             allow_web_search=True,
             allow_nas_tools=True,
         )
-        assert not mock_web.called
-        res_chat = run_agentic_chat(
-            message="Search the web: Whos the president of the United states?",
-            allow_web_search=True,
-            allow_nas_tools=True,
-        )
+        assert mock_web.called
         assert res_chat["status"] == "ok"
         assert "Donald Trump" in res_chat["reply"]
         assert "President of the United States" in res_chat["reply"]

@@ -1,6 +1,6 @@
-"""Explicit-web-only privacy routing: even with Web toggled on, open and personal household
-questions stay local on indexed NAS files and only query the internet when the user explicitly
-asks to search online."""
+"""Web routing: with Web on, a question about the world goes to the web first ("who is the president
+of the United States?" was answered from a TV series' subtitles, then not at all); a question about
+the person's own things stays on the NAS, Web on or not; with Web off nothing goes out unless asked."""
 
 from pathlib import Path
 
@@ -175,3 +175,50 @@ def test_react_tool_guard_and_live_stream_tool_dedup(monkeypatch):
     events = asyncio.run(collect())
     tool_done_events = [e for e in events if e.startswith("event: tool_done")]
     assert len(tool_done_events) == 1
+
+
+PUBLIC_QUESTION = "Whos the President of the United States?"
+
+
+def test_a_question_about_the_world_goes_to_the_web_with_web_on(tools):
+    calls, _ = tools
+    assert _turn(PUBLIC_QUESTION, web_on=True) == ["browse_internet"]
+    assert [c[0] for c in calls] == ["web"]  # the files are not searched first
+
+
+def test_a_question_about_the_world_stays_home_with_web_off(tools):
+    calls, _ = tools
+    _turn(PUBLIC_QUESTION, web_on=False)
+    assert all(c[0] != "web" for c in calls)
+
+
+def test_a_question_about_the_world_falls_back_to_the_files_when_the_web_finds_nothing(tools):
+    calls, web = tools
+    web["sources"] = []
+    assert _turn(PUBLIC_QUESTION, web_on=True) == ["search_nas_knowledge"]
+    assert calls[-1] == ("files", "strict")
+
+
+@pytest.mark.parametrize(
+    "q",
+    [
+        "how much space is left?",
+        "what's the CPU temperature",
+        "which users can see the family share",
+        "wann läuft meine Versicherung ab?",
+        "¿dónde están mis fotos de 2019?",
+        "où sont mes factures ?",
+        "我的照片在哪里",
+    ],
+)
+def test_questions_about_this_machine_or_my_things_never_go_out(q):
+    assert agent._web_allowed(q, q.lower(), True) is False
+
+
+@pytest.mark.parametrize(
+    "q", ["Whos the President of the United States?", "what is the capital of France", "how tall is Mount Everest"]
+)
+def test_questions_about_the_world_may_go_out_only_with_web_on(q):
+    assert agent._web_allowed(q, q.lower(), True) is True
+    assert agent._web_allowed(q, q.lower(), False) is False
+    assert agent._web_allowed(q, q.lower(), True, ["get_storage_status"]) is False  # the NAS answered it
