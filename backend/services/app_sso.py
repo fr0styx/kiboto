@@ -77,3 +77,35 @@ def describe_sso(app_id: str, base_url: str = "", provider_ready: bool = False) 
         "scopes": list(spec["scopes"]),
         "redirect_uris": redirect_uris(key, base_url),
     }
+
+
+def build_oidc_env(app_id: str, *, issuer: str, client_id: str, client_secret: str) -> dict[str, str]:
+    """Return zero-copy-paste OIDC environment variables for supported apps when deploying via starter packs."""
+    key = (app_id or "").strip().lower()
+    iss = (issuer or "").strip().rstrip("/")
+    cid = (client_id or "").strip()
+    sec = (client_secret or "").strip()
+    if not (iss and cid):
+        return {}
+    if key == "nextcloud":
+        return {
+            "KIBOTO_OIDC_ISSUER": iss,
+            "KIBOTO_OIDC_CLIENT_ID": cid,
+            "KIBOTO_OIDC_CLIENT_SECRET": sec,
+        }
+    if key == "immich":
+        return {
+            "OAUTH_ENABLED": "true",
+            "OAUTH_ISSUER_URL": iss,
+            "OAUTH_CLIENT_ID": cid,
+            "OAUTH_CLIENT_SECRET": sec,
+            "OAUTH_SCOPE": "openid email profile",
+            "OAUTH_AUTO_REGISTER": "true",
+        }
+    if key == "jellyfin":
+        return {
+            "KIBOTO_OIDC_ISSUER": iss,
+            "KIBOTO_OIDC_CLIENT_ID": cid,
+            "KIBOTO_OIDC_CLIENT_SECRET": sec,
+        }
+    return {}

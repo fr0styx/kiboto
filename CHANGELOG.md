@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- App Catalog & Remote Access: multi-app starter packs now create recommended folders, queue every app in the pack, and pre-wire One family sign-in (OIDC); Zero-VPN Family Access dialog adds live Tailscale Funnel and Cloudflare Tunnel setup buttons, link copy, and inline phone QR codes.
+
 - Kiboto OS & VMs: UEFI VMs now use qcow2 OVMF_VARS NVRAM for live/scheduled snapshots; btrfs boot environments support permanent rollback promotion and preserve kernel cmdline flags; OS installer consumes KIBOTO_OFFLINE_CACHE and supports Btrfs-on-LUKS.
 
 - AI Pack & Ask Kib: multi-vendor NVIDIA/AMD/Intel runtime provisioning, dedicated vision endpoint with interleaved scanned-PDF OCR and spindown-safe scan limits, model-aware embedding formatting, chunked SQLite search batches, streaming pull progress, and automatic warming-state polling.

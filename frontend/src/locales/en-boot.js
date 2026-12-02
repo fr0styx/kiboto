@@ -71,6 +71,8 @@ export default {
   "brdm.summary_counts": "{md, plural, one {# MD array} other {# MD arrays}} · {dm, plural, one {# DM/LUKS volume} other {# DM/LUKS volumes}}",
   "bsv.summary_counts": "{subs, plural, one {# subvolume} other {# subvolumes}} · {snaps, plural, one {# snapshot} other {# snapshots}} · {ro, plural, one {# read-only} other {# read-only}}",
   "btop.summary_counts": "{disks, plural, one {# disk} other {# disks}} · {parts, plural, one {# partition or volume} other {# partitions or volumes}}",
+  "bundles.app_count": "{count, plural, one {# app} other {# apps}}",
+  "bundles.multi_app_queue": "Installing {count, plural, one {# app} other {# apps}} in sequence: {apps}",
   "chassis.erased": "{pool} deleted; {n, plural, one {# drive} other {# drives}} erased.",
   "ci.last_lines": "{n, plural, one {Last # line} other {Last # lines}}",
   "ci.vars": "{count, plural, one {# variable} other {# variables}} ({hidden} hidden)",

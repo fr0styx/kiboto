@@ -49865,7 +49865,7 @@
   },
   "/api/v1/docker/catalog/bundles": {
    "get": {
-    "description": "Curated 1-click consumer outcome bundles with live install & Pocket ID SSO readiness.",
+    "description": "Curated 1-click consumer outcome bundles with live install & family sign-in readiness.",
     "operationId": "get_consumer_bundles_api_v1_docker_catalog_bundles_get",
     "responses": {
      "200": {
@@ -49893,6 +49893,56 @@
     ],
     "x-required-scopes": [
      "docker:read"
+    ]
+   }
+  },
+  "/api/v1/docker/catalog/bundles/{bundle_id}/prepare": {
+   "post": {
+    "description": "Prepare a multi-app starter pack: create recommended folder, return full app queue, and pre-wire OIDC.",
+    "operationId": "prepare_consumer_bundle_api_v1_docker_catalog_bundles__bundle_id__prepare_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "bundle_id",
+      "required": true,
+      "schema": {
+       "title": "Bundle Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Prepare Consumer Bundle Api V1 Docker Catalog Bundles  Bundle Id  Prepare Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Prepare Consumer Bundle",
+    "tags": [
+     "Docker App Catalog"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
     ]
    }
   },

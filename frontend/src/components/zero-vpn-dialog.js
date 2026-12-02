@@ -6,6 +6,7 @@
 import { api } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import { showToast } from '../toast.js';
 import '../styles/bundles-lazy.css';
 
 const DLG_ID = 'zero-vpn-wizard-dialog';
@@ -34,10 +35,30 @@ export function renderZeroVpnPlanHtml(plan) {
       ? keyed.map((k) => html`<li>${t(k.key, k.text, k.params || {})}</li>`)
       : (Array.isArray(p.steps) ? p.steps : []).map((step) => html`<li>${step}</li>`);
     const urlHtml = p.public_url
-      ? html`<p class="kb-zvpn-url">
-          <a href="${p.public_url}" target="_blank" rel="noopener noreferrer">${p.public_url}</a>
-        </p>`
+      ? html`<div class="kb-zvpn-url-row">
+          <p class="kb-zvpn-url">
+            <a href="${p.public_url}" target="_blank" rel="noopener noreferrer">${p.public_url}</a>
+          </p>
+          <button type="button" class="btn-pill-toggle is-small" data-zvpn-copy="${p.public_url}">
+            ${t('zvpn.copy_url', 'Copy link')}
+          </button>
+          <div class="kb-zvpn-qr" data-zvpn-qr="${p.public_url}" data-i18n-aria-label="zvpn.qr_label" aria-label="${t('zvpn.qr_label', 'Phone QR code')}"></div>
+        </div>`
       : '';
+    let ctaHtml = '';
+    if (p.id === 'tailscale_funnel' && !p.ready && p.connected) {
+      ctaHtml = html`<div class="kb-zvpn-cta">
+        <button type="button" class="btn-pill-toggle is-small is-primary" data-zvpn-enable-funnel>
+          ${t('zvpn.enable_funnel', 'Enable Tailscale Funnel')}
+        </button>
+      </div>`;
+    } else if (p.id === 'cloudflare_tunnel' && !p.ready) {
+      ctaHtml = html`<div class="kb-zvpn-cta">
+        <button type="button" class="btn-pill-toggle is-small is-primary" data-zvpn-install-cf>
+          ${t('zvpn.install_cf', 'Install Cloudflare Tunnel')}
+        </button>
+      </div>`;
+    }
     return html`<article class="kb-bundle-card" data-zvpn-provider="${p.id || ''}">
       <div class="kb-bundle-card-head">
         <h3 class="kb-bundle-title">${p.name || p.id || ''}</h3>
@@ -47,6 +68,7 @@ export function renderZeroVpnPlanHtml(plan) {
       <ol class="kb-zvpn-steps">
         ${steps}
       </ol>
+      ${ctaHtml}
     </article>`;
   });
 
@@ -106,12 +128,29 @@ export async function openZeroVpnDialog() {
   });
   dlg.querySelector('#zvpn-close')?.addEventListener('click', close);
 
+  const hydrateQrCodes = async (root) => {
+    const boxes = [...root.querySelectorAll('[data-zvpn-qr]')];
+    if (!boxes.length) return;
+    try {
+      const { default: QRCode } = await import('qrcode');
+      for (const box of boxes) {
+        const text = box.getAttribute('data-zvpn-qr') || '';
+        if (!text) continue;
+        const svg = await QRCode.toString(text, { type: 'svg', margin: 1, width: 120 });
+        box.innerHTML = svg;
+      }
+    } catch {
+      /* qrcode optional in minimal environments */
+    }
+  };
+
   const load = async () => {
     const body = dlg.querySelector('#zvpn-body');
     if (!body) return;
     try {
       const plan = await api.get('/api/network/zero-vpn/plan');
       body.innerHTML = renderZeroVpnPlanHtml(plan);
+      await hydrateQrCodes(body);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       body.innerHTML = html`<p class="fw-error" role="alert">
@@ -119,6 +158,44 @@ export async function openZeroVpnDialog() {
       </p>`;
     }
   };
+
+  dlg.addEventListener('click', async (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const copyBtn = target?.closest('[data-zvpn-copy]');
+    if (copyBtn) {
+      const url = copyBtn.getAttribute('data-zvpn-copy') || '';
+      try {
+        await navigator.clipboard?.writeText(url);
+        showToast(t('zvpn.copied', 'Link copied to clipboard.'), 'success');
+      } catch {
+        showToast(url, 'info');
+      }
+      return;
+    }
+    const enableBtn = target?.closest('[data-zvpn-enable-funnel]');
+    if (enableBtn) {
+      enableBtn.setAttribute('disabled', 'true');
+      try {
+        await api.put('/api/network/public-links', { enabled: true });
+        showToast(t('zvpn.funnel_enabled', 'Family access via Tailscale Funnel enabled.'), 'success');
+        await load();
+      } catch (err) {
+        enableBtn.removeAttribute('disabled');
+        const msg = err instanceof Error ? err.message : String(err);
+        showToast(t('zvpn.enable_failed', 'Could not enable Funnel: {error}', { error: msg }), 'error');
+      }
+      return;
+    }
+    if (target?.closest('[data-zvpn-install-cf]')) {
+      close();
+      try {
+        const mgmt = await import('./management.js');
+        if (typeof mgmt.openAppDeployModal === 'function') mgmt.openAppDeployModal('cloudflared');
+      } catch {
+        /* ignore */
+      }
+    }
+  });
 
   dlg.querySelector('#zvpn-refresh')?.addEventListener('click', () => {
     load();

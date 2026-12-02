@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from backend.auth import require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 
 router = APIRouter(tags=["Docker App Catalog"])
@@ -369,7 +369,26 @@ async def post_docker_catalog_deploy(app_id: str, req: AppDeployRequest | None =
 
 @router.get("/docker/catalog/bundles", dependencies=[Depends(require_scope("docker:read"))])
 def get_consumer_bundles() -> dict[str, Any]:
-    """Curated 1-click consumer outcome bundles with live install & Pocket ID SSO readiness."""
+    """Curated 1-click consumer outcome bundles with live install & family sign-in readiness."""
     from backend.services.consumer_bundles import list_bundles
 
     return {"status": "ok", "bundles": list_bundles()}
+
+
+@router.post("/docker/catalog/bundles/{bundle_id}/prepare", dependencies=[Depends(require_scope("containers:manage"))])
+def prepare_consumer_bundle(
+    bundle_id: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+) -> dict[str, Any]:
+    """Prepare a multi-app starter pack: create recommended folder, return full app queue, and pre-wire OIDC."""
+    from backend.services.consumer_bundles import prepare_bundle
+
+    try:
+        res = prepare_bundle(
+            bundle_id,
+            actor=getattr(principal, "username", "") or "",
+            admin_email=getattr(principal, "email", "") or "",
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    return {"status": "ok", **res}

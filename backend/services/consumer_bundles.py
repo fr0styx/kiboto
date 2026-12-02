@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from backend.config import logger
 from backend.services import app_sso
 
 CONSUMER_BUNDLES: tuple[dict[str, Any], ...] = (
@@ -94,9 +95,19 @@ def _oidc_ready() -> bool:
         from backend.services import oidc
 
         cfg = oidc.load_config()
-        return bool(isinstance(cfg, dict) and cfg.get("enabled") and cfg.get("issuer_url"))
+        if isinstance(cfg, dict) and cfg.get("enabled") and (cfg.get("issuer") or cfg.get("issuer_url")):
+            return True
+    except (ImportError, OSError, RuntimeError, ValueError):
+        logger.debug("consumer_bundles: oidc config unavailable", exc_info=True)
+    try:
+        from backend.services import family_signin
+
+        st = family_signin.status()
+        if isinstance(st, dict) and st.get("enabled") and st.get("running"):
+            return True
     except (ImportError, OSError, RuntimeError, ValueError):
         return False
+    return False
 
 
 def list_bundles(
@@ -128,3 +139,96 @@ def list_bundles(
             }
         )
     return out
+
+
+def _ensure_recommended_share(share_name: str, pool_root: str = "") -> tuple[str, bool]:
+    """Create the bundle's recommended share directory inside the configured pool root if missing."""
+    import os
+
+    from backend.fsutil import resolve_within
+
+    clean = str(share_name or "").strip()
+    if not clean or "/" in clean or "\\" in clean or clean in (".", ".."):
+        return "", False
+    root = pool_root
+    if not root:
+        try:
+            from backend.config import POOL_PATH
+
+            root = str(POOL_PATH or "").strip()
+        except (ImportError, AttributeError):
+            root = ""
+    if not root or not os.path.isdir(root):
+        return "", False
+    try:
+        target = resolve_within(os.path.join(root, clean), root)
+        if not target:
+            return "", False
+        if os.path.isdir(target):
+            return target, False
+        os.makedirs(target, exist_ok=True)
+        return target, True
+    except (OSError, ValueError):
+        return "", False
+
+
+def prepare_bundle(
+    bundle_id: str,
+    *,
+    actor: str = "",
+    admin_email: str = "",
+    installed_names: set[str] | None = None,
+    pool_root: str = "",
+    wire_sso: bool = True,
+) -> dict[str, Any]:
+    """Prepare an outcome bundle end-to-end: create recommended folder, compute full app queue, and pre-wire OIDC."""
+    key = str(bundle_id or "").strip().lower()
+    bundle = next((b for b in CONSUMER_BUNDLES if b["id"] == key), None)
+    if not bundle:
+        raise ValueError(f"Unknown starter pack: {bundle_id}")
+
+    installed = _installed_app_names() if installed_names is None else {n.lower() for n in installed_names}
+    all_apps = list(bundle["apps"])
+    missing_apps = [app_id for app_id in all_apps if not any(app_id in name for name in installed)]
+
+    share_name = str(bundle.get("recommended_share") or "")
+    share_path, share_created = _ensure_recommended_share(share_name, pool_root=pool_root)
+
+    sso_wired: list[str] = []
+    sso_env: dict[str, dict[str, str]] = {}
+    if wire_sso and bundle.get("sso_apps"):
+        try:
+            from backend.services import family_signin, oidc
+
+            fs_cfg = family_signin.status() if hasattr(family_signin, "status") else {}
+            oidc_cfg = oidc.load_config() if hasattr(oidc, "load_config") else {}
+            for sso_app in bundle["sso_apps"]:
+                creds: dict[str, Any] = {}
+                if isinstance(fs_cfg, dict) and fs_cfg.get("enabled") and fs_cfg.get("running"):
+                    try:
+                        creds = family_signin.connect_app(sso_app, actor=actor) or {}
+                    except (OSError, RuntimeError, ValueError):
+                        creds = {}
+                issuer = str(creds.get("issuer") or oidc_cfg.get("issuer") or oidc_cfg.get("issuer_url") or "")
+                cid = str(creds.get("client_id") or oidc_cfg.get("client_id") or "")
+                csec = str(creds.get("client_secret") or oidc_cfg.get("client_secret") or "")
+                env_map = app_sso.build_oidc_env(sso_app, issuer=issuer, client_id=cid, client_secret=csec)
+                if env_map:
+                    sso_env[sso_app] = env_map
+                    sso_wired.append(sso_app)
+        except (ImportError, OSError, RuntimeError, ValueError):
+            logger.debug("consumer_bundles: sso pre-wiring skipped", exc_info=True)
+
+    return {
+        "ok": True,
+        "bundle_id": bundle["id"],
+        "title": bundle["title"],
+        "recommended_share": share_name,
+        "share_path": share_path,
+        "share_created": share_created,
+        "apps": all_apps,
+        "missing_apps": missing_apps,
+        "sso_wired": sso_wired,
+        "sso_env": sso_env,
+        "admin_email_present": bool(admin_email and "@" in admin_email),
+    }

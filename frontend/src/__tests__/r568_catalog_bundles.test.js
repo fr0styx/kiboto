@@ -70,7 +70,7 @@ describe('Batch 4.1b (r568): Consumer outcome bundles hero strip', () => {
     expect(mount.hidden).toBe(false);
     expect(mount.dataset.hasBundles).toBe('1');
     expect(mount.querySelectorAll('.kb-bundle-card').length).toBe(4);
-    expect(mount.textContent).toContain('Pocket ID SSO ready');
+    expect(mount.textContent).toContain('One family sign-in ready');
     expect(mount.textContent).toContain('GPU accelerated');
     expect(mount.textContent).toContain('Installed');
 

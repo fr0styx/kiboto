@@ -807,10 +807,17 @@ export async function loadCwCatalogData() {
   if (bundlesEl) {
     import('./catalog-bundles.js')
       .then((m) =>
-        m.loadConsumerBundles(bundlesEl, async (appId) => {
-          const mgmt = await import('./management.js');
-          if (typeof mgmt.openAppDeployModal === 'function') mgmt.openAppDeployModal(appId);
-        })
+        m.loadConsumerBundles(
+          bundlesEl,
+          async (appId) => {
+            const mgmt = await import('./management.js');
+            if (typeof mgmt.openAppDeployModal === 'function') mgmt.openAppDeployModal(appId);
+          },
+          async (ctx) => {
+            const mgmt = await import('./management.js');
+            await m.runBundleSetupQueue(ctx, mgmt.openAppDeployModal, showToast);
+          }
+        )
       )
       .catch(() => {});
   }

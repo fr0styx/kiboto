@@ -47,14 +47,26 @@ export function consumerBundlesHtml(bundles = []) {
       if (hasSso) {
         badges.push(
           `<span class="kb-bundle-pill">${escapeHtml(
-            b.sso_ready ? t('bundles.sso_ready', 'Pocket ID SSO ready') : t('bundles.sso_supported', 'Pocket ID SSO')
+            b.sso_ready
+              ? t('bundles.sso_ready', 'One family sign-in ready')
+              : t('bundles.sso_supported', 'One family sign-in')
           )}</span>`
         );
       }
       if (b.uses_gpu) {
         badges.push(`<span class="kb-bundle-pill">${escapeHtml(t('bundles.gpu', 'GPU accelerated'))}</span>`);
       }
-      const actionLabel = b.installed ? t('bundles.manage_app', 'Configure') : t('bundles.setup_now', 'Set up');
+      if (apps.length > 1) {
+        badges.push(
+          `<span class="kb-bundle-pill">${escapeHtml(t('bundles.app_count', '{count, plural, one {# app} other {# apps}}', { count: apps.length }))}</span>`
+        );
+      }
+      const actionLabel = b.installed
+        ? t('bundles.manage_app', 'Configure')
+        : apps.length > 1
+          ? t('bundles.setup_pack', 'Set up all ({count})', { count: apps.length })
+          : t('bundles.setup_now', 'Set up');
+      const appListHint = apps.length > 1 ? ` · ${apps.join(' + ')}` : '';
       return `<article class="kb-bundle-card" data-bundle-id="${escapeHtml(b.id)}">
         <div class="kb-bundle-card-head">
           <h4 class="kb-bundle-title">${escapeHtml(title)}</h4>
@@ -63,11 +75,12 @@ export function consumerBundlesHtml(bundles = []) {
         <p class="kb-bundle-summary">${escapeHtml(summary)}</p>
         <div class="kb-bundle-footer">
           <span class="kb-bundle-share">${escapeHtml(
-            b.recommended_share ? t('bundles.share_hint', 'Folder: {share}', { share: b.recommended_share }) : ''
+            (b.recommended_share ? t('bundles.share_hint', 'Folder: {share}', { share: b.recommended_share }) : '') +
+              appListHint
           )}</span>
           ${
             primaryApp
-              ? `<button type="button" class="btn-pill-toggle is-small${b.installed ? '' : ' is-primary'}" data-bundle-deploy="${escapeHtml(primaryApp)}">${escapeHtml(actionLabel)}</button>`
+              ? `<button type="button" class="btn-pill-toggle is-small${b.installed ? '' : ' is-primary'}" data-bundle-deploy="${escapeHtml(primaryApp)}" data-bundle-id="${escapeHtml(b.id)}" data-bundle-apps="${escapeHtml(apps.join(','))}">${escapeHtml(actionLabel)}</button>`
               : ''
           }
         </div>
@@ -91,8 +104,8 @@ export function consumerBundlesHtml(bundles = []) {
   </section>`;
 }
 
-/** Render bundles into a container element and bind 1-click deploy buttons. */
-export function renderConsumerBundles(mount, bundles, onDeploy) {
+/** Render bundles into a container element and bind 1-click multi-app setup buttons. */
+export function renderConsumerBundles(mount, bundles, onDeploy, onBundleSetup) {
   if (!mount) return false;
   const markup = consumerBundlesHtml(bundles);
   if (!markup) {
@@ -105,10 +118,26 @@ export function renderConsumerBundles(mount, bundles, onDeploy) {
   mount.hidden = false;
   mount.dataset.hasBundles = '1';
   mount.querySelectorAll('[data-bundle-deploy]').forEach((btn) => {
-    btn.addEventListener('click', (e) => {
+    btn.addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      const appId = /** @type {HTMLElement} */ (btn).dataset.bundleDeploy;
+      const el = /** @type {HTMLElement} */ (btn);
+      const appId = el.dataset.bundleDeploy || '';
+      const bundleId = el.dataset.bundleId || '';
+      const apps = (el.dataset.bundleApps || '').split(',').filter(Boolean);
+      if (typeof onBundleSetup === 'function' && bundleId) {
+        let prep = null;
+        try {
+          if (typeof api.post === 'function') {
+            prep = await api.post(`/api/docker/catalog/bundles/${encodeURIComponent(bundleId)}/prepare`, {});
+          }
+        } catch {
+          prep = null;
+        }
+        const queue = Array.isArray(prep?.missing_apps) && prep.missing_apps.length ? prep.missing_apps : apps;
+        onBundleSetup({ bundleId, apps: queue.length ? queue : [appId], prep });
+        return;
+      }
       if (appId && typeof onDeploy === 'function') onDeploy(appId);
     });
   });
@@ -116,16 +145,73 @@ export function renderConsumerBundles(mount, bundles, onDeploy) {
 }
 
 /** Fetch GET /api/docker/catalog/bundles and populate the hero strip. */
-export async function loadConsumerBundles(mount, onDeploy) {
+export async function loadConsumerBundles(mount, onDeploy, onBundleSetup) {
   if (!mount) return false;
   try {
     const res = await api.get('/api/docker/catalog/bundles');
     const list = Array.isArray(res?.bundles) ? res.bundles : Array.isArray(res) ? res : [];
-    return renderConsumerBundles(mount, list, onDeploy);
+    return renderConsumerBundles(mount, list, onDeploy, onBundleSetup);
   } catch {
     mount.innerHTML = '';
     mount.hidden = true;
     mount.dataset.hasBundles = '0';
     return false;
   }
+}
+
+/** Run sequential multi-app deployment for a prepared starter pack. */
+export async function runBundleSetupQueue({ apps, prep }, openAppModal, notify) {
+  const list = Array.isArray(apps) && apps.length ? apps : [];
+  if (typeof notify === 'function') {
+    if (prep?.share_created && prep?.recommended_share) {
+      notify(
+        t('bundles.share_ready', 'Created folder {share} for this starter pack.', {
+          share: prep.recommended_share,
+        }),
+        'success'
+      );
+    }
+    if (Array.isArray(prep?.sso_wired) && prep.sso_wired.length) {
+      notify(
+        t('bundles.sso_wired_toast', 'One family sign-in prepared automatically for {apps}.', {
+          apps: prep.sso_wired.join(', '),
+        }),
+        'success'
+      );
+    }
+    if (list.length > 1) {
+      notify(
+        t('bundles.multi_app_queue', 'Installing {count, plural, one {# app} other {# apps}} in sequence: {apps}', {
+          count: list.length,
+          apps: list.join(' → '),
+        }),
+        'info'
+      );
+    }
+  }
+  if (!list.length || typeof openAppModal !== 'function') return [];
+  const launched = [];
+  for (let i = 0; i < list.length; i += 1) {
+    if (i > 0) {
+      const modal = document.getElementById('app-deploy-modal');
+      if (modal && modal.isConnected && !modal.classList.contains('hidden')) {
+        await new Promise((resolve) => {
+          const obs = new MutationObserver(() => {
+            if (!modal.isConnected || modal.classList.contains('hidden')) {
+              obs.disconnect();
+              resolve();
+            }
+          });
+          obs.observe(document.body, { childList: true, subtree: true, attributes: true });
+          setTimeout(() => {
+            obs.disconnect();
+            resolve();
+          }, 300000);
+        });
+      }
+    }
+    await openAppModal(list[i]);
+    launched.push(list[i]);
+  }
+  return launched;
 }
