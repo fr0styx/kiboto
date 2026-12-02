@@ -316,7 +316,8 @@ def launch(vm_id: str, argv: list[str], tpm: bool = False) -> int:
     from backend.services import vm_store
 
     log = vm_store.vm_file(vm_id, "swtpm.log" if tpm else "qemu.log")
-    let_machine_write(os.path.dirname(log), [log, *named_paths(argv)])
+    if os.getuid() != 0:  # root's files are root's to share; only the web user's own are changed
+        let_machine_write(os.path.dirname(log), [log, *named_paths(argv)], owner=os.getuid())
     return int(door.call("vm.run_unit", vm_id=vm_id, argv=argv, tpm=tpm) or 0)
 
 
@@ -334,13 +335,13 @@ def _shares_group(path: str, st: os.stat_result) -> bool:
         return False
 
 
-def let_machine_write(vm_dir: str, paths: list[str]) -> list[str]:
+def let_machine_write(vm_dir: str, paths: list[str], owner: int) -> list[str]:
     """The machine's folder and the files in it that QEMU writes, group-writable before it starts.
     QEMU runs as its own user (kiboto-vm), let in by group or by the folder's access list; but
     qemu-img makes disks and the UEFI variables 0644, which under an access list sets its mask to
-    r--: the machine could read its disk and not write it. Only the web user's own files, only in
-    the machine's folder, never through a link. Returns what was changed."""
-    if os.getuid() == 0 or not vm_dir:
+    r--: the machine could read its disk and not write it. Only files of `owner` (the web user),
+    only in the machine's folder, never through a link. Returns what was changed."""
+    if not vm_dir:
         return []
     folder = os.path.realpath(vm_dir)
     changed: list[str] = []
@@ -353,7 +354,7 @@ def let_machine_write(vm_dir: str, paths: list[str]) -> list[str]:
         except OSError:
             continue
         want = 0o070 if os.path.isdir(real) else 0o060
-        if st.st_uid != os.getuid() or os.path.islink(real) or (st.st_mode & want) == want:
+        if st.st_uid != owner or os.path.islink(real) or (st.st_mode & want) == want:
             continue
         if not _shares_group(real, st):
             continue

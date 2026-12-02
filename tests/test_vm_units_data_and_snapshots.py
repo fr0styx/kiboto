@@ -148,7 +148,8 @@ def test_qemu_img_files_in_the_machines_folder_become_group_writable(tmp_path, m
         "-drive",
         f"file={vm_dir}/link.iso",
     ]
-    changed = vm_unit.let_machine_write(str(vm_dir), vm_unit.named_paths(argv))
+    # the owner is passed in: CI runs the suite as root, the NAS's gate as a plain user
+    changed = vm_unit.let_machine_write(str(vm_dir), vm_unit.named_paths(argv), owner=os.stat(disk).st_uid)
     assert stat.S_IMODE(os.stat(disk).st_mode) == 0o664 and stat.S_IMODE(os.stat(nvram).st_mode) == 0o664
     assert stat.S_IMODE(os.stat(vm_dir).st_mode) == 0o775
     assert stat.S_IMODE(os.stat(outside).st_mode) == 0o644  # not the machine's: left alone
@@ -172,11 +173,15 @@ def test_launch_lets_the_machine_write_before_the_door_starts_it(tmp_path, monke
 
     seen = []
     monkeypatch.setattr(vm_store, "vm_file", lambda vm_id, name: str(tmp_path / vm_id / name))
-    monkeypatch.setattr(vm_unit, "let_machine_write", lambda folder, paths: seen.append((folder, paths)) or [])
+    monkeypatch.setattr(vm_unit, "let_machine_write", lambda folder, paths, owner: seen.append((folder, paths)) or [])
     monkeypatch.setattr(door, "call", lambda op, **kw: seen.append(op) or 77)
+    monkeypatch.setattr(os, "getuid", lambda: 1000)  # the web user, whoever runs the suite
     assert vm_unit.launch("vm1", ["/usr/bin/qemu-system-x86_64", "-drive", "file=/x/d.qcow2"]) == 77
     assert seen[0] == (str(tmp_path / "vm1"), [str(tmp_path / "vm1" / "qemu.log"), "/x/d.qcow2"])
     assert seen[1] == "vm.run_unit"
+    seen.clear()
+    monkeypatch.setattr(os, "getuid", lambda: 0)  # root (the Companion): nothing is changed
+    assert vm_unit.launch("vm1", ["/usr/bin/qemu-system-x86_64"]) == 77 and seen == ["vm.run_unit"]
 
 
 def test_check_again_reads_kvm_fresh(monkeypatch):
