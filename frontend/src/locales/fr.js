@@ -10113,6 +10113,7 @@ export default {
   'setup.preset_telegram': 'Telegram',
   'setup.preset_discord': 'Discord',
   'setup.preset_webhook': 'Webhook',
+  'setup.save_and_restore': 'Enregistrer et restaurer',
   "install.preparing_service": "Préparation de {name} ({image})…",
   "install.started_service": "{name} démarré.",
   "install.set_aside": "Mise de côté de « {name} » existant. Il revient si le nouveau ne démarre pas.",

@@ -10113,6 +10113,7 @@ export default {
   'setup.preset_telegram': 'Telegram',
   'setup.preset_discord': 'Discord',
   'setup.preset_webhook': 'Webhook',
+  'setup.save_and_restore': '保存并继续恢复',
   "install.preparing_service": "正在准备 {name}（{image}）…",
   "install.started_service": "{name} 已启动。",
   "install.set_aside": "正在将现有的“{name}”放到一边。如果新的无法启动，它会恢复。",

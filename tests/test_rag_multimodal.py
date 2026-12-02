@@ -789,9 +789,16 @@ def test_agentic_chat_factual_web_query_and_false_positive_suppression():
         ],
     }
 
-    with patch("backend.services.ai_chat_agent.tool_browse_internet", return_value=mock_web_res):
-        res_chat = run_agentic_chat(
+    with patch("backend.services.ai_chat_agent.tool_browse_internet", return_value=mock_web_res) as mock_web:
+        # Without explicit web-search phrasing, web search stays private/local
+        run_agentic_chat(
             message="Whos the president of the United states?",
+            allow_web_search=True,
+            allow_nas_tools=True,
+        )
+        assert not mock_web.called
+        res_chat = run_agentic_chat(
+            message="Search the web: Whos the president of the United states?",
             allow_web_search=True,
             allow_nas_tools=True,
         )
@@ -920,9 +927,9 @@ def test_conversational_nlg_kim_jong_un_education_no_truncation():
     cleaned = _clean_complete_snippet(truncated)
     assert not cleaned.endswith("Int")
 
-    # Run agentic chat
+    # Run agentic chat with explicit web search request
     res = run_agentic_chat(
-        message="Where did Kim Jong Un studied?",
+        message="Search online: Where did Kim Jong Un studied?",
         allow_web_search=True,
         allow_nas_tools=False,
     )

@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- Setup Wizard & Ask Kib: unlocked first-boot storage pool creation and direct restore from Step 2, restricted Ask Kib web browsing strictly to explicit online-search requests, streamed live tool progress over SSE, and expanded container self-protection.
+
 - Security & reliability: hardened root archive/SSH file ownership against symlink races, enforced root-verified tickets for SSH admin keys, fixed AI Pack idle/warm-up concurrency and AI-for-apps stream slot release, and prevented premature full-locale downloads on English sessions.
 
 #### Changes

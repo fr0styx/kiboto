@@ -184,7 +184,7 @@ export function focusStep(els, n, last) {
   announceA11y(t('setup.step_of', 'Step {n} of {total}', { n, total: last }));
 }
 
-export function initWizardStepper(modal) {
+export function initWizardStepper(modal, { onStep2Advance = null } = {}) {
   const body = modal.querySelector('.smart-modal-body');
   const blocks = body ? Array.from(body.children) : [];
   const footer = blocks[blocks.length - 1];
@@ -208,6 +208,7 @@ export function initWizardStepper(modal) {
   ];
   const names = last === 3 ? [allNames[0], allNames[1], t('setup.step_alerts', 'Alerts')] : allNames.slice(0, last);
   let current = 1;
+  let restoreShortcut = false;
   const steps = document.createElement('ol');
   steps.className = 'setup-steps';
   steps.setAttribute('aria-label', t('setup.steps_label', 'Setup steps'));
@@ -246,19 +247,46 @@ export function initWizardStepper(modal) {
     });
     back.hidden = current === 1;
     next.hidden = current === last;
+    next.textContent =
+      current === 2 && restoreShortcut
+        ? t('setup.save_and_restore', 'Save & continue to restore')
+        : t('setup.next', 'Next');
     if (submit) submit.hidden = current !== last;
     if (moveFocus) focusStep(groups[current], current, last); // UX-34
   }
   back.addEventListener('click', () => show(current - 1));
-  next.addEventListener('click', () => {
+  next.addEventListener('click', async () => {
     const problem = current === 2 ? passwordStepProblem() : current === 5 && last > 3 ? personStepProblem() : '';
     setWizardError(problem, current);
     if (problem) return;
+    if (current === 2 && typeof onStep2Advance === 'function') {
+      next.disabled = true;
+      const prevLabel = next.textContent;
+      next.textContent = t('setup.saving', 'Saving…');
+      try {
+        const result = await onStep2Advance();
+        if (result === 'done') return;
+      } catch (err) {
+        setWizardError(err?.message || 'Failed to update password. Check current password.', 2);
+        return;
+      } finally {
+        next.disabled = false;
+        next.textContent = prevLabel;
+      }
+    }
     show(current + 1);
   });
   show(1, false);
   return {
     show,
+    setRestoreShortcut(on) {
+      restoreShortcut = Boolean(on);
+      if (current === 2) {
+        next.textContent = restoreShortcut
+          ? t('setup.save_and_restore', 'Save & continue to restore')
+          : t('setup.next', 'Next');
+      }
+    },
     get current() {
       return current;
     },
@@ -364,12 +392,81 @@ export function initSetupWizard() {
     true
   );
 
-  const stepper = initWizardStepper(modal);
-  // RES-7: a temporary password first (the API answers nothing else until then), then the kit
   let restoreAfter = false;
   let drivesAfter = false;
+  let passwordCommitted = false;
+  let committedFromDefault = false;
+
+  async function commitWizardPassword() {
+    const currentPwd = (/** @type {HTMLInputElement} */
+    (document.getElementById('setup-current-pwd'))?.value || '').trim();
+    const newPwd = (/** @type {HTMLInputElement} */ (document.getElementById('setup-new-pwd'))?.value || '').trim();
+    if (isPasswordDefault()) committedFromDefault = true;
+    // 1. Update password. The server only lets this session change its
+    // password until it has done so (SEC-23).
+    let me = null;
+    try {
+      me = await api.get('/api/auth/me');
+    } catch (meErr) {
+      console.warn('[SetupWizard] Could not load the current user', meErr);
+    }
+    // for a second administrator the server now changes their own password as well (SET-10)
+    if (me && me.role && me.role !== 'superadmin') {
+      await api.post(`/api/users/${encodeURIComponent(me.id)}/password`, {
+        current_password: currentPwd,
+        new_password: newPwd,
+      });
+    } else {
+      await api.post('/api/security', {
+        current_password: currentPwd,
+        new_password: newPwd,
+      });
+    }
+
+    // 2. Re-authenticate with the new password: the change signed this session out.
+    try {
+      const loginBody = me?.username ? { username: me.username, password: newPwd } : { password: newPwd };
+      const loginRes = await api.post('/api/auth/login', loginBody);
+      if (loginRes && loginRes.token) {
+        auth.setToken(loginRes.token);
+      }
+    } catch (authErr) {
+      console.warn('[SetupWizard] Re-auth failed after password change', authErr);
+    }
+    passwordCommitted = true;
+    if (state.stats?.security) state.stats.security.is_default_password = false;
+    if (state.latestStats?.security) state.latestStats.security.is_default_password = false;
+    const warnEl = document.getElementById('sec-default-pwd-warning');
+    if (warnEl) warnEl.style.display = 'none';
+  }
+
+  const stepper = initWizardStepper(modal, {
+    onStep2Advance: async () => {
+      if (restoreAfter || drivesAfter) {
+        if (!passwordCommitted) await commitWizardPassword();
+        localStorage.setItem('kiboto_wizard_completed', '1');
+        if (committedFromDefault) localStorage.setItem('kiboto_advanced', '0');
+        closeWizard(false);
+        showToast(
+          t('setup.success_toast', 'Setup completed! Your new administrator password is now active.'),
+          'success'
+        );
+        if (restoreAfter) openRestoreAfterSetup();
+        else if (drivesAfter) lookOnDrivesAfterSetup();
+        return 'done';
+      }
+      if (isPasswordDefault() && !passwordCommitted) {
+        // Unlock SEC-23 session before Step 3 so storage platform/pool creation succeeds.
+        await commitWizardPassword();
+      }
+      return 'next';
+    },
+  });
+  // RES-7: a temporary password first (the API answers nothing else until then), then the kit
   document.getElementById('setup-restore-box')?.addEventListener('click', () => {
     restoreAfter = true;
+    drivesAfter = false;
+    stepper.setRestoreShortcut(true);
     showRestoreNote();
     stepper.show(2);
   });
@@ -378,6 +475,8 @@ export function initSetupWizard() {
     offerDrives(drives);
     drives.addEventListener('click', () => {
       drivesAfter = true;
+      restoreAfter = false;
+      stepper.setRestoreShortcut(true);
       showRestoreNote();
       stepper.show(2);
     });
@@ -385,53 +484,24 @@ export function initSetupWizard() {
 
   if (btnSubmit) {
     btnSubmit.addEventListener('click', async () => {
-      const currentPwd = (/** @type {HTMLInputElement} */
-      (document.getElementById('setup-current-pwd'))?.value || '').trim();
-      const newPwd = (/** @type {HTMLInputElement} */ (document.getElementById('setup-new-pwd'))?.value || '').trim();
       const setErr = setWizardError;
-      const problem = passwordStepProblem();
-      if (problem) {
-        setErr(problem);
-        stepper.show(2);
-        return;
+      if (!passwordCommitted) {
+        const problem = passwordStepProblem();
+        if (problem) {
+          setErr(problem);
+          stepper.show(2);
+          return;
+        }
       }
 
       setErr('');
-      const firstRun = isPasswordDefault();
+      const firstRun = committedFromDefault || isPasswordDefault();
       btnSubmit.textContent = t('setup.saving', 'Saving…');
       btnSubmit.disabled = true;
 
       try {
-        // 1. Update password. The server only lets this session change its
-        // password until it has done so (SEC-23).
-        let me = null;
-        try {
-          me = await api.get('/api/auth/me');
-        } catch (meErr) {
-          console.warn('[SetupWizard] Could not load the current user', meErr);
-        }
-        // for a second administrator the server now changes their own password as well (SET-10)
-        if (me && me.role && me.role !== 'superadmin') {
-          await api.post(`/api/users/${encodeURIComponent(me.id)}/password`, {
-            current_password: currentPwd,
-            new_password: newPwd,
-          });
-        } else {
-          await api.post('/api/security', {
-            current_password: currentPwd,
-            new_password: newPwd,
-          });
-        }
-
-        // 2. Re-authenticate with the new password: the change signed this session out.
-        try {
-          const loginBody = me?.username ? { username: me.username, password: newPwd } : { password: newPwd };
-          const loginRes = await api.post('/api/auth/login', loginBody);
-          if (loginRes && loginRes.token) {
-            auth.setToken(loginRes.token);
-          }
-        } catch (authErr) {
-          console.warn('[SetupWizard] Re-auth failed after password change', authErr);
+        if (!passwordCommitted) {
+          await commitWizardPassword();
         }
 
         // 3. The server's name and time zone, a first shared folder, another person (UX-17)

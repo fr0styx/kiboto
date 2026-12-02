@@ -487,6 +487,8 @@ _PASSWORD_CHANGE_ALLOWED = {
     ("POST", "/api/security"),
     ("GET", "/api/stats"),
     ("GET", "/api/stats/stream"),
+    ("GET", "/api/system/identity"),
+    ("GET", "/api/system/machine"),
 }
 
 

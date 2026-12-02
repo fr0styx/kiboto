@@ -906,6 +906,30 @@ def _run_affirmation_followup_tool(
         tools_called.append("trigger_ai_sync")
 
 
+_EXPLICIT_WEB_TERMS = (
+    "internet",
+    "web",
+    "online",
+    "browse",
+    "google",
+    "wikipedia",
+    "http://",
+    "https://",
+)
+
+
+def _explicitly_asked_for_web(clean_msg: str, msg_lower: str) -> bool:
+    """True only when the user explicitly asks to search online / the web."""
+    return _mentions(msg_lower, _EXPLICIT_WEB_TERMS) or asked_for_web(clean_msg)
+
+
+def _emit_stream_tool(kind: str, payload: dict[str, Any]) -> None:
+    """Push live tool_start / tool_done SSE events to the active stream sink if streaming."""
+    sink = _TOKEN_SINK.get()
+    if sink is not None:
+        sink(kind, json.dumps(payload, default=str))
+
+
 def _maybe_run_local_rag_tool(
     *,
     clean_msg: str,
@@ -932,8 +956,9 @@ def _maybe_run_local_rag_tool(
     focus = FOCUS_PATH.get()
     if focus:
         folder_detected = focus
+    explicit_web = web_first and _explicitly_asked_for_web(clean_msg, msg_lower)
     open_question = (
-        not web_first
+        not explicit_web
         and not tools_called
         and clean_norm not in _SMALLTALK
         and len(clean_norm) >= 6
@@ -942,6 +967,7 @@ def _maybe_run_local_rag_tool(
     )
     keyword_rag = folder_detected is not None or _mentions(msg_lower, _LOCAL_RAG_KEYWORDS)
     if keyword_rag or open_question or bool(focus):
+        _emit_stream_tool("tool_start", {"tool": "search_nas_knowledge", "summary": "Searching indexed files..."})
         res_know = tool_search_nas_knowledge(
             rewrite_followup_for_search(clean_msg, history),
             principal=principal,
@@ -959,6 +985,10 @@ def _maybe_run_local_rag_tool(
             tools_called.append("search_nas_knowledge")
             citations = res_know.get("citations", [])
             photos = res_know.get("photos", [])
+            _emit_stream_tool(
+                "tool_done",
+                {"tool": "search_nas_knowledge", "summary": f"Found {res_know.get('citations_count', 0)} file matches"},
+            )
     return citations, photos
 
 
@@ -1168,32 +1198,8 @@ def _turn_classify(
         )
     )
 
-    # --- Step 2: Live Internet Browsing (for web verification & general knowledge questions) ---
-    is_general_question = bool(
-        re.search(
-            r"\b(who|whos|who's|what|whats|what's|where|wheres|where's|when|whens|when's|why|how|which|explain|compare|define|verify|confirm|search|browse|internet|web|online|wikipedia|google|latest|news|release|president|capital|ceo|founder|history|weather|price|population)\b",
-            msg_lower,
-        )
-        or "?" in clean_msg
-        or "http://" in msg_lower
-        or "https://" in msg_lower
-    )
-    has_local_tools_run = bool(tool_results)
-    explicit_web_mention = _mentions(
-        msg_lower,
-        (
-            "internet",
-            "web",
-            "online",
-            "browse",
-            "google",
-            "wikipedia",
-            "verify",
-            "confirm",
-            "http://",
-            "https://",
-        ),
-    )
+    # --- Step 2: Live Internet Browsing (explicit online-search requests only) ---
+    explicit_web_mention = _explicitly_asked_for_web(clean_msg, msg_lower)
 
     if (
         allow_web_search
@@ -1202,13 +1208,18 @@ def _turn_classify(
         and not is_math_query
         and not is_weather_query
         and not is_meta_diagnostic
-        and (explicit_web_mention or (is_general_question and not has_local_tools_run))
+        and explicit_web_mention
     ):
+        _emit_stream_tool("tool_start", {"tool": "browse_internet", "summary": "Searching the web..."})
         res_web = tool_browse_internet(follow_up_web_query(clean_msg, history), max_results=5)
         if res_web.get("sources"):
             tool_results.append(res_web)
             tools_called.append("browse_internet")
             web_sources = res_web.get("sources", [])
+            _emit_stream_tool(
+                "tool_done",
+                {"tool": "browse_internet", "summary": f"Found {len(web_sources)} web sources"},
+            )
 
     # If this is a self-identity or model question, ensure system telemetry is fetched for live hardware context
     if (
@@ -1509,6 +1520,70 @@ def weather_place_ok(location: str, user_text: str) -> bool:
     return place in " ".join((user_text or "").lower().split())
 
 
+_PROTECTED_SYSTEM_CONTAINERS = frozenset(
+    (
+        "kiboto",
+        "kiboto-db",
+        "kiboto-ollama",
+        "kiboto-ai",
+        "kiboto-ovms",
+        "kiboto-eg2",
+        "kiboto-fan-watchdog",
+        "kiboto-hw-runner",
+        "kiboto-name",
+    )
+)
+
+
+def _execute_react_tool_call(
+    t_name: str,
+    t_args: dict[str, Any],
+    *,
+    principal: Any,
+    user_text: str,
+    citations: list[dict[str, Any]] | None,
+    tool_results: list[dict[str, Any]],
+    done_by_args: dict[tuple[str, str], Any],
+) -> dict[str, Any]:
+    """Execute one tool call requested during the model ReAct loop with safety guards."""
+    if t_name == "control_docker_container":
+        c_target = str(t_args.get("container") or "").strip().lower()
+        c_act = str(t_args.get("action") or "restart").strip().lower()
+        if (c_target in _PROTECTED_SYSTEM_CONTAINERS or legacy_names.made_before(c_target)) and c_act in (
+            "stop",
+            "restart",
+        ):
+            return {
+                "tool": "control_docker_container",
+                "status": "blocked",
+                "error": f"Safety guard: Refusing to {c_act} critical system container '{c_target}'.",
+            }
+        return execute_nas_tool(t_name, t_args, principal=principal)
+    if t_name == "browse_internet":
+        # everything the model saw, not just the 320-character excerpt (AI-6)
+        private = [
+            " ".join(str(c.get(k) or "") for k in ("full_parent_context", "excerpt", "raw_chunk_text"))
+            for c in (citations or [])
+        ]
+        private += [  # all of it, not the first 4,000 characters (NAI-3)
+            json.dumps(tr, default=str) for tr in tool_results if tr.get("tool") != "browse_internet"
+        ]
+        # search, but fetch only a page the person typed, and none after reading files (SEC-31)
+        q_safe, may_fetch, why = model_web_query(str(t_args.get("query") or ""), user_text, private)
+        if q_safe is not None and not _explicitly_asked_for_web(user_text, user_text.lower()):
+            q_safe, why = None, "you didn't ask to search the web"  # explicit-web-only guard
+        if q_safe is None:
+            return {"tool": "browse_internet", "status": "blocked", "error": f"Web search refused: {why}."}
+        return execute_nas_tool(t_name, {**t_args, "query": q_safe, "_allow_fetch": may_fetch}, principal=principal)
+    if t_name == "get_weather" and not weather_place_ok(str(t_args.get("location") or ""), user_text):
+        # the place goes out in a URL: only one the person typed (NAI-2)
+        return {"tool": "get_weather", "status": "blocked", "error": "Weather only for a place you name."}
+    key = (t_name, json.dumps(t_args, sort_keys=True, default=str))
+    if key not in done_by_args:  # the same tool with other arguments runs again (NAI-5)
+        done_by_args[key] = execute_nas_tool(t_name, t_args, principal=principal)
+    return done_by_args[key]
+
+
 def _turn_call_model(
     *,
     active_model,
@@ -1578,56 +1653,19 @@ def _turn_call_model(
                 t_args_raw = func_obj.get("arguments") or tc.get("arguments") or {}
                 t_args = _safe_parse_tool_call_json(t_args_raw)
 
-                # Container self-protection lock
-                if t_name == "control_docker_container":
-                    c_target = str(t_args.get("container") or "").strip().lower()
-                    c_act = str(t_args.get("action") or "restart").strip().lower()
-                    if (
-                        c_target
-                        in (
-                            "kiboto",
-                            "kiboto-db",
-                            "kiboto-ollama",
-                        )
-                        or legacy_names.made_before(c_target)
-                    ) and c_act in ("stop", "restart"):
-                        t_res = {
-                            "tool": "control_docker_container",
-                            "status": "blocked",
-                            "error": f"Safety guard: Refusing to {c_act} critical system container '{c_target}'.",
-                        }
-                    else:
-                        t_res = execute_nas_tool(t_name, t_args, principal=principal)
-                elif t_name == "browse_internet":
-                    # everything the model saw, not just the 320-character excerpt (AI-6)
-                    private = [
-                        " ".join(str(c.get(k) or "") for k in ("full_parent_context", "excerpt", "raw_chunk_text"))
-                        for c in (citations or [])
-                    ]
-                    private += [  # all of it, not the first 4,000 characters (NAI-3)
-                        json.dumps(tr, default=str) for tr in tool_results if tr.get("tool") != "browse_internet"
-                    ]
-                    # search, but fetch only a page the person typed, and none after reading files (SEC-31)
-                    q_safe, may_fetch, why = model_web_query(str(t_args.get("query") or ""), user_text, private)
-                    if q_safe is not None and (citations or read_text) and not asked_for_web(user_text):
-                        q_safe, why = None, "this answer read your files and you didn't ask to search the web"  # NAI-3
-                    if q_safe is None:
-                        t_res = {"tool": "browse_internet", "status": "blocked", "error": f"Web search refused: {why}."}
-                    else:
-                        t_res = execute_nas_tool(
-                            t_name, {**t_args, "query": q_safe, "_allow_fetch": may_fetch}, principal=principal
-                        )
-                elif t_name == "get_weather" and not weather_place_ok(str(t_args.get("location") or ""), user_text):
-                    # the place goes out in a URL: only one the person typed (NAI-2)
-                    t_res = {"tool": "get_weather", "status": "blocked", "error": "Weather only for a place you name."}
-                else:
-                    key = (t_name, json.dumps(t_args, sort_keys=True, default=str))
-                    if key not in done_by_args:  # the same tool with other arguments runs again (NAI-5)
-                        done_by_args[key] = execute_nas_tool(t_name, t_args, principal=principal)
-                    t_res = done_by_args[key]
+                t_res = _execute_react_tool_call(
+                    t_name,
+                    t_args,
+                    principal=principal,
+                    user_text=user_text,
+                    citations=citations,
+                    tool_results=tool_results,
+                    done_by_args=done_by_args,
+                )
                 if not any(tr is t_res for tr in tool_results):
                     tool_results.append(t_res)  # every result reaches the trace: Confirm buttons too (NAI-4)
                     tools_called.append(t_name)
+                    _emit_stream_tool("tool_done", {"tool": t_name, "summary": f"Finished {t_name}"})
                 read_text = read_text or t_name in ("search_nas_knowledge", "browse_internet")
 
                 llm_messages.append(
@@ -1639,13 +1677,15 @@ def _turn_call_model(
                     }
                 )
 
+            next_tools = None if read_text else llm_tools
+            llm_messages = _fit_to_window(llm_messages, next_tools, _context_window_for())
             llm_reply, runtime_name, eval_tokens, measured_tok_sec, runtime_accel, raw_tool_calls = (
                 _try_local_llm_completion(
                     active_model=active_model,
                     llm_endpoint=llm_endpoint,
                     messages=llm_messages,
                     # after reading files or the web, no tools: their text can't steer a tool (NAI-6)
-                    tools=None if read_text else llm_tools,
+                    tools=next_tools,
                 )
             )
     finally:
@@ -2466,12 +2506,21 @@ async def stream_agentic_chat(
 
         streamed_answer = False
         streamed_think = False
+        streamed_tools: set[str] = set()
 
         def _event(kind: str, text: str) -> str:
             nonlocal streamed_answer, streamed_think
             if kind == "reset":
                 streamed_answer = False
                 return f"event: reset\ndata: {json.dumps({})}\n\n"
+            if kind in ("tool_start", "tool_done"):
+                try:
+                    data = json.loads(text)
+                except ValueError:
+                    data = {"tool": "tool", "summary": text}
+                if kind == "tool_done" and data.get("tool"):
+                    streamed_tools.add(str(data["tool"]))
+                return f"event: {kind}\ndata: {json.dumps(data)}\n\n"
             if kind == "think":
                 streamed_think = True
             else:
@@ -2490,9 +2539,11 @@ async def stream_agentic_chat(
             yield _event(*queue.get_nowait())
         res = chat_task.result()
 
-        # Stream tool events with tool_start and tool_done
+        # Emit any remaining tool events that were not already streamed live during execution
         for tc in res.get("tools_called", []):
             tool_name = str(tc.get("tool") or "tool")
+            if tool_name in streamed_tools:
+                continue
             tool_summary = str(tc.get("summary") or f"Running {tool_name}...")
             yield f"event: tool_start\ndata: {json.dumps({'tool': tool_name, 'summary': tool_summary})}\n\n"
             yield f"event: tool_done\ndata: {json.dumps(tc)}\n\n"
