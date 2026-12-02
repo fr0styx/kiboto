@@ -98,7 +98,7 @@ def _is_openai_host(host: str) -> bool:
     return clean.endswith(("/v1", "/v3")) or "/v1/" in clean or "/v3/" in clean
 
 
-def _openai_vision_body(model: str, prompt: str, b64_jpeg: str) -> dict[str, Any]:
+def _openai_vision_body(model: str, prompt: str, b64_jpeg: str, mime: str = "image/jpeg") -> dict[str, Any]:
     return {
         "model": model,
         "stream": False,
@@ -109,7 +109,7 @@ def _openai_vision_body(model: str, prompt: str, b64_jpeg: str) -> dict[str, Any
                 "role": "user",
                 "content": [
                     {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64_jpeg}"}},
+                    {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{b64_jpeg}"}},
                 ],
             }
         ],
@@ -302,13 +302,23 @@ def _clean_text(s: Any) -> str:
     return re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", " ", str(s or "")).strip()[:20000]
 
 
+def _image_mime(raw: bytes) -> str:
+    if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return "image/webp"
+    if raw[:8] == b"\x89PNG\r\n\x1a\n":
+        return "image/png"
+    return "image/jpeg"
+
+
 def describe_image_bytes(raw: bytes, model: str, host: str, post: Callable = _http_json) -> tuple[str, str]:
-    """Captions an image directly from cached thumbnail bytes (0 HDD wake)."""
+    """Captions an image from its cached index thumbnail (224 px WEBP), so a sleeping drive is not
+    woken. The result is only good enough for now: it is kept as provisional and made again from
+    the photo itself once its drive is awake."""
     prompt = caption_prompt(_CAPTION_LANG.get())
     b64 = base64.b64encode(raw).decode("ascii")
     if _is_openai_host(host):
         endpoint = f"{host.rstrip('/')}/chat/completions"
-        body = _openai_vision_body(model, prompt, b64)
+        body = _openai_vision_body(model, prompt, b64, _image_mime(raw))
     else:
         endpoint = f"{host}/api/chat"
         body = {
@@ -380,6 +390,30 @@ def merged_caption(base: str, caption: str, text: str) -> str:
     return f"{out}. {base}".strip(" .") if base else out
 
 
+def unmerged_caption(merged: str, caption: str, text: str) -> str:
+    """The photo's own caption with an earlier vision caption taken off again, so a caption made
+    again does not sit next to the one it replaces."""
+    head = merged_caption("", caption, text)
+    if head and merged.startswith(head):
+        return merged[len(head) :].strip(" .")
+    return merged
+
+
+def unmerged_ocr(merged: str, text: str) -> str:
+    if not text:
+        return merged
+    lines = (merged or "").split("\n")
+    return "\n".join(x for x in lines if x != text)
+
+
+# Captions made between these commits came from the 224 px index thumbnail (or failed against
+# the chat server): once per index they are made again from the photo itself (see _redo_marks).
+THUMB_ERA_START = 1796227200.0  # 2 Dec 2026 16:00 UTC
+WRONG_HOST_ERA_START = 1796187600.0  # 2 Dec 2026 05:00 UTC
+REDO_MARK = "thumb-captions-redo-1"
+PDF_PROGRESS_KEEP = 8
+
+
 class VisionQueue:
     def __init__(
         self,
@@ -400,6 +434,7 @@ class VisionQueue:
         self._schema_done_for: str | None = None
         self._turn_counter = 0
         self._stop = threading.Event()
+        self._pdf_progress: dict[tuple[str, int], tuple[int, list[str]]] = {}
         from backend.services.jobs import PassReport
 
         self.report = PassReport("photo_captions", "Describing photos for search", "jobs.t.captions")  # NJOB-2
@@ -413,10 +448,11 @@ class VisionQueue:
         if self.host:
             return self.host()
         cfg = self.engine.get_config() or {}
-        for key in ("vision_endpoint", "llm_endpoint"):
-            ep = str(cfg.get(key) or "").strip().rstrip("/")
-            if ep:
-                return ep
+        # Only an endpoint set for vision: llm_endpoint is the chat server, which on Kiboto OS
+        # serves a text-only model (OVMS Qwen3), so photos sent there come back with nothing.
+        ep = str(cfg.get("vision_endpoint") or "").strip().rstrip("/")
+        if ep:
+            return ep
         from backend.services.rag_engine import _resolve_ollama_host
 
         return _resolve_ollama_host()
@@ -429,13 +465,33 @@ class VisionQueue:
             self._schema_done_for = db_key
         return conn
 
+    @staticmethod
+    def _redo_marks(conn) -> int:
+        """Once per index: captions from the thumbnail era become provisional (made again from the
+        photo when its drive is awake), and photos that failed against the chat server get their
+        three tries back."""
+        if conn.execute("SELECT 1 FROM vision_marks WHERE name = ?", (REDO_MARK,)).fetchone():
+            return 0
+        n = conn.execute(
+            "UPDATE photo_vision SET status = 'provisional' WHERE status = 'done' AND updated_at >= ?",
+            (THUMB_ERA_START,),
+        ).rowcount
+        n += conn.execute(
+            "UPDATE photo_vision SET attempts = 0, updated_at = 0 WHERE status = 'error' AND updated_at >= ?",
+            (WRONG_HOST_ERA_START,),
+        ).rowcount
+        conn.execute("INSERT OR IGNORE INTO vision_marks (name) VALUES (?)", (REDO_MARK,))
+        if n:
+            logger.info("[Vision] %d photo captions will be made again from the photos themselves", n)
+        return n
+
     def _reapply(self, conn) -> int:
         """Puts stored captions back on photos whose index row was rebuilt."""
         rows = conn.execute(
             """SELECT pa.file_id, pa.caption_text, pa.ocr_text, v.caption, v.ocr_text AS vtext
                FROM photo_assets pa JOIN indexed_files f ON f.file_id = pa.file_id
                JOIN photo_vision v ON v.content_key = f.sha256_hash
-               WHERE v.status = 'done' AND v.caption != '' AND instr(pa.caption_text, v.caption) = 0
+               WHERE v.status IN ('done', 'provisional') AND v.caption != '' AND instr(pa.caption_text, v.caption) = 0
                LIMIT 200"""
         ).fetchall()
         for r in rows:
@@ -500,6 +556,7 @@ class VisionQueue:
         with write_lock:
             conn = self._conn()
             try:
+                self._redo_marks(conn)
                 self._reapply(conn)
                 conn.commit()
             finally:
@@ -536,19 +593,26 @@ class VisionQueue:
                 params.extend(sleeping_devs)
                 any_asleep = True
             rows = conn.execute(
-                f"""SELECT pa.file_id, f.canonical_path, f.sha256_hash, pa.caption_text, pa.ocr_text{thumb_sel}
+                f"""SELECT pa.file_id, f.canonical_path, f.sha256_hash, pa.caption_text, pa.ocr_text{thumb_sel},
+                          v.status AS vstatus, v.caption AS vcaption, v.ocr_text AS vtext
                    FROM photo_assets pa JOIN indexed_files f ON f.file_id = pa.file_id
                    LEFT JOIN photo_vision v ON v.content_key = f.sha256_hash
-                   WHERE (v.content_key IS NULL OR (v.status = 'error' AND v.attempts < 3 AND v.updated_at < ?)){dev_filter}
-                   ORDER BY pa.file_id DESC LIMIT 50""",
+                   WHERE (v.content_key IS NULL OR v.status = 'provisional'
+                          OR (v.status = 'error' AND v.attempts < 3 AND v.updated_at < ?)){dev_filter}
+                   ORDER BY (v.status IS 'provisional'), pa.file_id DESC LIMIT 50""",
                 params,
             ).fetchall()
             for cand in rows:
-                can_use_thumb = bool("thumb_webp" in pa_cols and cand["thumb_webp"] and self.describe is describe_image)
-                if not can_use_thumb and _asleep(cand["canonical_path"]):
+                if not _asleep(cand["canonical_path"]):
+                    row_data = dict(cand, use_thumb=False)
+                else:
                     any_asleep = True
-                    continue
-                row_data = dict(cand)
+                    # A sleeping drive: the index thumbnail gives a caption for now, never a second
+                    # thumbnail caption for a photo that already has one.
+                    has_thumb = "thumb_webp" in pa_cols and cand["thumb_webp"] and self.describe is describe_image
+                    if not has_thumb or cand["vstatus"] == "provisional":
+                        continue
+                    row_data = dict(cand, use_thumb=True)
                 caption_lang = rag_lang.caption_language(cfg, conn, getattr(self.engine, "db_path", ""))
                 break
         finally:
@@ -571,14 +635,14 @@ class VisionQueue:
         try:
             lang_token = _CAPTION_LANG.set(caption_lang)
             try:
-                thumb = row_data.get("thumb_webp")
-                if thumb and self.describe is describe_image:
-                    caption, text = describe_image_bytes(bytes(thumb), model, host)
+                if row_data.get("use_thumb"):
+                    caption, text = describe_image_bytes(bytes(row_data["thumb_webp"]), model, host)
                 else:
                     caption, text = self.describe(path, model, host)
             finally:
                 _CAPTION_LANG.reset(lang_token)
-            status, err = ("done", "") if caption or text else ("error", "empty reply")
+            done = "provisional" if row_data.get("use_thumb") else "done"
+            status, err = (done, "") if caption or text else ("error", "empty reply")
         except Exception as e:
             caption, text, status, err = "", "", "error", f"{type(e).__name__}: {e}"[:300]
             logger.debug("vision_queue: captioning %s failed", path, exc_info=True)
@@ -595,10 +659,13 @@ class VisionQueue:
                          attempts = photo_vision.attempts + 1, updated_at = excluded.updated_at""",
                     (key, model, caption, text, status, err, time.time()),
                 )
-                if status == "done":
-                    self._apply(
-                        wconn, row_data["file_id"], row_data["caption_text"], row_data["ocr_text"], caption, text
-                    )
+                if status in ("done", "provisional"):
+                    base_caption, base_ocr = row_data["caption_text"], row_data["ocr_text"]
+                    if row_data.get("vstatus") == "provisional":  # the thumbnail caption is replaced
+                        old_cap, old_text = row_data.get("vcaption") or "", row_data.get("vtext") or ""
+                        base_caption = unmerged_caption(base_caption or "", old_cap, old_text)
+                        base_ocr = unmerged_ocr(base_ocr or "", old_text)
+                    self._apply(wconn, row_data["file_id"], base_caption, base_ocr, caption, text)
                 wconn.commit()
             finally:
                 wconn.close()
@@ -634,19 +701,27 @@ class VisionQueue:
             model = self.model_picker(cfg, host)
             if not model:
                 return "no-model"
+            # Pages already read are kept while the box is busy, so a long scan goes on where it
+            # stopped instead of starting again from page 1 each time.
+            key = (path, mtime_ns)
+            done_pages, page_texts = self._pdf_progress.get(key, (0, []))
             try:
-                page_texts = []
-                for page_bytes in pages:
+                for i in range(done_pages, len(pages)):
                     stop_ev = getattr(self, "_stop", None)
                     if (stop_ev is not None and stop_ev.is_set()) or not self.idle():
+                        self._pdf_progress[key] = (i, page_texts)
+                        while len(self._pdf_progress) > PDF_PROGRESS_KEEP:
+                            self._pdf_progress.pop(next(iter(self._pdf_progress)))
                         return "busy"
-                    part = self.ocr(page_bytes, model, host)
+                    part = self.ocr(pages[i], model, host)
                     if part:
-                        page_texts.append(part)
+                        page_texts = [*page_texts, part]
+                self._pdf_progress.pop(key, None)
                 text = "\n\n".join(page_texts)
                 status = "done"
             except Exception as e:
                 status, self.last_error = "error", f"{type(e).__name__}: {e}"[:300]
+                self._pdf_progress.pop(key, None)
                 logger.debug("vision_queue: PDF OCR failed for %s", path, exc_info=True)
 
         write_lock = getattr(self.engine, "_write_lock", None) or contextlib.nullcontext()
@@ -687,7 +762,7 @@ class VisionQueue:
             "mode": str(cfg.get("vision_captions", "auto")).lower(),
             "model": cfg.get("vision_model") or None,
             "photos": total,
-            "captioned": counts.get("done", 0),
+            "captioned": counts.get("done", 0) + counts.get("provisional", 0),
             "failed": counts.get("error", 0),
             "state": self.last_state,
             "last_error": self.last_error,

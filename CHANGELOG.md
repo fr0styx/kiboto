@@ -195,6 +195,8 @@ The front panel gets its sign-in again; a change saved while the session runs ou
 
 Virtual machines kept in Kiboto's data folder start again; on Kiboto OS a machine can use its own sockets and disks; a UEFI machine's snapshots hold its disk and its UEFI variables together; checking KVM again reads it afresh.
 
+Photo captions and text from scans are made from the photo itself again (the small preview only while its drive sleeps, redone later), and go to the vision model, not the chat model; captions made from previews since 2 Dec are redone.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

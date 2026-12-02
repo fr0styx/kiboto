@@ -278,6 +278,9 @@ CREATE TABLE IF NOT EXISTS photo_vision (
     attempts INTEGER NOT NULL DEFAULT 0,
     updated_at REAL NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS vision_marks (
+    name TEXT PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS pdf_ocr (
     path TEXT NOT NULL,
     mtime_ns INTEGER NOT NULL,

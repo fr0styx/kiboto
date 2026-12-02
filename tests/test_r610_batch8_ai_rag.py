@@ -196,7 +196,7 @@ def test_vision_queue_thumb_captioning_photo_rbac_and_benchmark_and_ai_apps(tmp_
     )
     vq = vision_queue.VisionQueue(FakeEng(), idle=lambda: True, model_picker=lambda _c, _h: "qwen-vl")
     assert isinstance(vq._stop, threading.Event)
-    assert vq.process_one() == "done"
+    assert vq.process_one() == "provisional"  # from the thumbnail: made again once the drive wakes
     assert called_bytes == [b"RIFF"]
 
     # 2) photo_vectors.matches filters allowed_ids BEFORE TOP_K truncation
