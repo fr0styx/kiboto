@@ -98,11 +98,18 @@ the last step:
 - The door's operation list becomes the security boundary, so each operation needs the same
   validation tests the API has (path traversal, option-like names), and a ratchet test that no
   system program is run outside it.
-- The Docker proxy still trusts the web process's word that a person confirmed an elevated
-  container (`X-Kiboto-Elevated`, sent after the security review of an app or a recreate): an
-  admin may install such apps, so the door cannot refuse them, only write each one to
-  `docker-proxy-audit.log`. A bug in the web app could ask for one. Closing that needs a
-  confirmation the web process cannot make by itself, which is not designed yet.
+- Elevated containers (December 2026): the door signs a Docker elevation ticket only for a
+  request it has read itself, single-use and bound to the request's digest. What is the host's
+  root (privileged, host PID/IPC/user namespaces, another container's namespaces, the Docker
+  socket, `/`, system folders or Kiboto's data bound in, `SYS_ADMIN` and similar capabilities,
+  unconfined security options, raw block devices) is signed only after an admin's password (and
+  code), checked by the door the way it checks the SSH-key ticket (`ssh_admin._reauth`, as the
+  accounts database's owner), for the exact digests named, once each, within 15 minutes
+  (`services/elevation_grants`, op `docker.elevation_grant`); wrong passwords are counted in the
+  door as well. That is the confirmation the web process cannot make by itself. Kiboto's own
+  helpers (GPU and VPN containers, the tier mover by its exact shape) need none. Not yet covered:
+  a container recreated by an unattended app update keeps failing (before anything is stopped)
+  until a person allows it.
 - Some features read root-only files (`/dev/mem`, kernel logs, other processes in `/proc`); each
   needs a door operation or loses that detail on a machine Kiboto runs.
 - Nine steps of about a week each, at our pace: the largest item left before strangers.

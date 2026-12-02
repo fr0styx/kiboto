@@ -243,3 +243,73 @@ def test_modes_come_back_as_they_were_without_special_bits(place):
     info = tarfile.TarInfo("./suid")
     info.mode = 0o4755
     assert afr._keep_owner(info, str(target)).mode == 0o755  # setuid is never put back
+
+
+def test_a_restore_is_staged_inside_the_target_not_in_memory(place, monkeypatch):
+    """Staged on the target's own filesystem (a big database never goes through /run), and the
+    staging folder is gone afterwards, also after a refused part."""
+    part = place["backups"] / "x.root.tar"
+    afr.archive_here(str(place["db"]), str(part))
+    target = place["apps"] / "nextcloud" / "db-restored"
+    seen = []
+    real_extractall = tarfile.TarFile.extractall
+
+    def spy(self, path=".", *a, **kw):
+        seen.append((os.path.realpath(path), oct(os.stat(path).st_mode & 0o777)))
+        return real_extractall(self, path, *a, **kw)
+
+    monkeypatch.setattr(tarfile.TarFile, "extractall", spy)
+    afr.restore_here(str(part), str(target))
+    staged, mode = seen[0]
+    assert os.path.dirname(staged) == os.path.realpath(target) and "/run/" not in staged and mode == "0o700"
+    assert not [n for n in os.listdir(target) if n.startswith(".kiboto-")]
+    bad = place["backups"] / "bad.root.tar"
+    bad.write_bytes(_part_with("../../escape"))
+    with pytest.raises(tarfile.FilterError):
+        afr.restore_here(str(bad), str(target))
+    assert not [n for n in os.listdir(target) if n.startswith(".kiboto-")]
+
+
+def test_a_failed_copy_across_filesystems_keeps_what_was_there(tmp_path, monkeypatch):
+    dest = tmp_path / "dest"
+    (dest / "data").mkdir(parents=True)
+    (dest / "data" / "old").write_text("old rows")
+    src = tmp_path / "src"
+    (src / "data").mkdir(parents=True)
+    (src / "data" / "new").write_text("new rows")
+    real_rename = os.rename
+
+    def cross(a, b, *args, **kw):
+        if str(a).startswith(str(src)):
+            raise OSError(18, "Invalid cross-device link")  # EXDEV
+        return real_rename(a, b, *args, **kw)
+
+    def broken_copy(src_path, dir_fd, name):
+        os.mkdir(name, dir_fd=dir_fd)
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(afr.os, "rename", cross)
+    monkeypatch.setattr(afr, "_copy_into_dirfd", broken_copy)
+    fd = os.open(dest, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        with pytest.raises(OSError, match="No space"):
+            afr._place_into_dirfd(str(src / "data"), fd, "data")
+    finally:
+        os.close(fd)
+    assert (dest / "data" / "old").read_text() == "old rows"
+    assert sorted(os.listdir(dest)) == ["data"]  # no half copy, nothing left aside
+
+
+def test_an_entry_is_replaced_only_once_the_new_one_is_in(tmp_path):
+    dest = tmp_path / "dest"
+    (dest / "data").mkdir(parents=True)
+    (dest / "data" / "old").write_text("old rows")
+    src = tmp_path / "stage"
+    (src / "data").mkdir(parents=True)
+    (src / "data" / "new").write_text("new rows")
+    fd = os.open(dest, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        afr._place_into_dirfd(str(src / "data"), fd, "data")
+    finally:
+        os.close(fd)
+    assert os.listdir(dest / "data") == ["new"] and sorted(os.listdir(dest)) == ["data"]

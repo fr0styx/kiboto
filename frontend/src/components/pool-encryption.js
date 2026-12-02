@@ -271,7 +271,7 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
         !autoUnlock
           ? html`<div class="cpool-box">
               <label class="cpool-xs-bold-muted" for="pe-enable-rk">
-                ${t('pe.current_recovery_key', 'Current recovery key (required to enable auto-unlock)')}
+                ${t('pe.current_recovery_key', 'Current recovery key (needed to turn on auto-unlock or to rotate the key)')}
               </label>
               <input
                 type="text"
@@ -380,7 +380,12 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
       }
       setErr('');
       try {
-        const res = await api.post(`${base}/rotate-key`, { current_password: password }, { confirmed: true });
+        // drives that do not unlock by themselves take a new key only with the current one
+        const currentKey = (!autoUnlock && rkInput?.value.trim()) || '';
+        const body = currentKey
+          ? { current_password: password, current_key: currentKey }
+          : { current_password: password };
+        const res = await api.post(`${base}/rotate-key`, body, { confirmed: true });
         close();
         done();
         if (res?.recovery_key) {

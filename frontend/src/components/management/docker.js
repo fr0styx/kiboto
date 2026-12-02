@@ -20,6 +20,50 @@ import { renderShareFolders, shareFolderPicks } from '../share-folder-picker.js'
 import { setIconLabel } from '../../ui/primitives.js';
 import '../../styles/docker-lazy.css'; // its dialogs' own sheet loads with this code (NUX-15)
 
+/** Inputs for the env names an app needs before it can start (a tunnel token): ask_env. */
+export function renderAskEnv(mount, names) {
+  if (!mount) return;
+  const list = Array.isArray(names) ? names.filter((n) => /^[A-Z0-9_]{1,64}$/.test(String(n))) : [];
+  mount.replaceChildren();
+  mount.hidden = !list.length;
+  for (const name of list) {
+    const label = Object.assign(document.createElement('label'), {
+      className: 'adm-label',
+      htmlFor: `adm-ask-env-${name}`,
+      textContent: t('catalog.ask_env_label', '{name} (needed)', { name }),
+    });
+    const input = Object.assign(document.createElement('input'), {
+      type: 'password',
+      id: `adm-ask-env-${name}`,
+      className: 'tz-text-input dkd-xs',
+      autocomplete: 'off',
+      spellcheck: false,
+      required: true,
+    });
+    input.dataset.askEnv = name;
+    const hint = Object.assign(document.createElement('div'), {
+      className: 'adm-hint',
+      textContent: t(
+        'catalog.ask_env_hint',
+        "The app needs this to start. It is kept in the app's settings on this server."
+      ),
+    });
+    const box = document.createElement('div');
+    box.append(label, input, hint);
+    mount.append(box);
+  }
+}
+
+/** The values typed for the asked env names, by name. */
+export function askEnvValues(mount) {
+  const out = {};
+  for (const input of mount?.querySelectorAll('input[data-ask-env]') || []) {
+    const v = /** @type {HTMLInputElement} */ (input).value.trim();
+    if (v) out[/** @type {HTMLInputElement} */ (input).dataset.askEnv] = v;
+  }
+  return out;
+}
+
 let _storageRoot = '/mnt/user/appdata'; // until the server says where this host keeps app data
 function portBusy(port, check) {
   const p = escapeHtml(String(port));
@@ -137,6 +181,7 @@ export async function openAppDeployModal(appId, opts = null) {
               <div class="adm-hint">${t('catalog.install_folder_hint', 'Settings and files the app keeps are stored in a folder of its own here.')}</div>
             </div>
             <div id="adm-share-folders" class="adm-share-folders" hidden></div>
+            <div id="adm-ask-env" class="adm-ask-env" hidden></div>
             <!-- UX-18: the technical part stays out of the way -->
             <details id="adm-advanced" class="adm-advanced">
               <summary>${t('catalog.install_advanced', 'Advanced: port and Docker Compose')}</summary>
@@ -381,6 +426,8 @@ export async function openAppDeployModal(appId, opts = null) {
     );
   const composePre = document.getElementById('adm-compose-pre');
   const shareMount = document.getElementById('adm-share-folders');
+  const askEnvMount = document.getElementById('adm-ask-env');
+  renderAskEnv(askEnvMount, []);
   const title = document.getElementById('adm-title');
 
   if (existingBox) existingBox.style.display = 'none';
@@ -421,6 +468,7 @@ export async function openAppDeployModal(appId, opts = null) {
 
   try {
     const resolveData = await api.get(`/api/docker/catalog/${appId}/resolve`);
+    renderAskEnv(askEnvMount, resolveData.ask_env);
     defaultPort = resolveData.default_port || 8080;
     suggestedPort = resolveData.suggested_port || defaultPort;
     existingContainerInfo = resolveData.existing_container;
@@ -963,6 +1011,7 @@ export async function openAppDeployModal(appId, opts = null) {
           container_name: cName,
           replace_existing: replaceExisting,
           share_folders: shareFolderPicks(shareMount),
+          env: askEnvValues(askEnvMount), // only what the app asks for (a token); the server checks
           host: window.location.hostname, // apps that set up their own address (COMP-15)
         },
       });

@@ -46,7 +46,6 @@ describe('Batch 6 (r606): Multi-app bundles & interactive Zero-VPN dialog', () =
       recommended_share: 'Documents',
       share_created: true,
       missing_apps: ['nextcloud', 'syncthing'],
-      sso_wired: ['nextcloud'],
     });
 
     const onBundleSetup = vi.fn();
@@ -124,7 +123,7 @@ describe('Batch 6 (r606): Multi-app bundles & interactive Zero-VPN dialog', () =
     expect(dlg.querySelector('[data-zvpn-install-cf]')).toBeTruthy();
   });
 
-  it('runBundleSetupQueue emits share/SSO/sequence toasts and launches every app in order', async () => {
+  it('runBundleSetupQueue emits share/sequence toasts (no sign-in claim) and launches every app in order', async () => {
     const { runBundleSetupQueue } = await import('../components/catalog-bundles.js');
     const opened = [];
     const notices = [];
@@ -134,7 +133,7 @@ describe('Batch 6 (r606): Multi-app bundles & interactive Zero-VPN dialog', () =
         prep: {
           share_created: true,
           recommended_share: 'Documents',
-          sso_wired: ['nextcloud'],
+          sso_wired: ['nextcloud'], // an older server's answer: no toast says sign-in was prepared
         },
       },
       async (app) => opened.push(app),
@@ -142,7 +141,8 @@ describe('Batch 6 (r606): Multi-app bundles & interactive Zero-VPN dialog', () =
     );
     expect(launched).toEqual(['nextcloud', 'syncthing']);
     expect(opened).toEqual(['nextcloud', 'syncthing']);
-    expect(notices.length).toBe(3);
+    expect(notices.length).toBe(2);
+    expect(notices.some((n) => /sign-in/i.test(n.msg))).toBe(false);
   });
 
   it('waits for open #app-deploy-modal to hide between queued apps and handles Funnel error + CF install', async () => {

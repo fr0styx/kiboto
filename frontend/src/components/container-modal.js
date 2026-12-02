@@ -19,6 +19,7 @@ import { createTerminalView } from './terminal-view.js';
 
 import { formatDateTime, formatFixed, formatTime } from '../format.js';
 import { setIconLabel } from '../ui/primitives.js';
+import { withElevationPassword } from './elevation-password.js';
 
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
@@ -1997,17 +1998,25 @@ async function renderContainerEditTab(cid) {
         );
 
         try {
-          const res = await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/recreate`, {
-            name,
-            image,
-            network_mode,
-            restart_policy,
-            pull_image,
-            keep_backup,
-            port_bindings: portBindings,
-            binds,
-            env: envVars,
-          });
+          // Kiboto OS: a container with full control of the machine needs an admin's password
+          const res = await withElevationPassword((extra) =>
+            api.post(
+              `/api/docker/containers/${encodeURIComponent(cid)}/recreate`,
+              {
+                name,
+                image,
+                network_mode,
+                restart_policy,
+                pull_image,
+                keep_backup,
+                port_bindings: portBindings,
+                binds,
+                env: envVars,
+                ...extra,
+              },
+              extra.current_password ? { confirmed: true } : {}
+            )
+          );
 
           statusMsg.dataset.tone = 'ok';
           statusMsg.textContent = `✓ ${res.message || 'Container recreated successfully!'}`;
@@ -2034,6 +2043,10 @@ async function renderContainerEditTab(cid) {
           // Notify parent list to refresh
           KibotoEventBus.emit('docker:containers:refresh');
         } catch (err) {
+          if (err?.error === 'cancelled') {
+            statusMsg.style.display = 'none'; // full control not allowed: nothing was changed
+            return;
+          }
           statusMsg.dataset.tone = 'crit';
           statusMsg.textContent = t('ci.error', 'Error: {error}', { error: err.message });
           showToast(t('toast.recreation_failed', 'Recreation failed: {error}', { error: err.message }), 'error');

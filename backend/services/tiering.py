@@ -23,7 +23,7 @@ import time
 import uuid
 from typing import Any
 
-from backend import legacy_names, product, runtime, timing
+from backend import docker_proxy, legacy_names, product, runtime, timing
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, json_locked, read_json
 from backend.services import open_watch, tier_merge
@@ -31,7 +31,7 @@ from backend.services import open_watch, tier_merge
 STATE_FILE = os.path.join(DATA_DIR, "tiering.json")
 JOBS_DIR = os.path.join(DATA_DIR, "tiering")
 CONTAINER = "kiboto-mover"
-MOVER = "/app/backend/services/tier_mover.py"
+MOVER = docker_proxy.TIER_MOVER  # "/app/backend/services/tier_mover.py"
 DEFAULT_DAYS = 90
 MIN_DAYS, MAX_DAYS = 7, 3650
 RUN_AT = "03:00"
@@ -45,7 +45,7 @@ MNT = "/mnt"
 ROOM_KEPT = 64 * 1024 * 1024  # a slower drive is never filled to the last byte
 # what the mover may do as root, and nothing else: read and write other people's files, keep their
 # owner and mode, and ask whether a file is open (LEASE)
-MOVER_MAY = ["CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "FSETID", "LEASE"]
+MOVER_MAY = list(docker_proxy.TIER_MOVER_CAPS)
 ELEVATED = {"X-Kiboto-Elevated": "1"}
 
 _lock = threading.Lock()

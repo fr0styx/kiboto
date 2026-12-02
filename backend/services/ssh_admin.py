@@ -233,8 +233,9 @@ def ticket_here(user_id: str, password: str, code: str = "") -> dict[str, Any]:
     return {"ticket": ticket, "seconds": TICKET_SECONDS}
 
 
-def _use_ticket(ticket: str) -> bool:
-    """The ticket matches the one given out and has not run out; it is gone afterwards either way."""
+def _use_ticket(ticket: str, user_id: str) -> bool:
+    """The ticket matches the one given out, to the same account, and has not run out; it is gone
+    afterwards either way."""
     try:
         with open(TICKET_FILE, encoding="utf-8") as f:
             noted = json.load(f)
@@ -245,12 +246,16 @@ def _use_ticket(ticket: str) -> bool:
             os.remove(TICKET_FILE)
     if not isinstance(noted, dict) or float(noted.get("until") or 0) < time.time():
         return False
+    if not user_id or not hmac.compare_digest(str(noted.get("user") or ""), str(user_id)):
+        return False  # given to another account's password: never this one's
     return bool(ticket) and hmac.compare_digest(str(noted.get("digest") or ""), _digest(ticket))
 
 
-def set_keys_with_ticket_here(lines: list[str], ticket: str, do: Run | None = None) -> dict[str, Any]:
-    """Root: the keys, only with a ticket from ticket_here (used up here)."""
-    if not _use_ticket(ticket):
+def set_keys_with_ticket_here(
+    lines: list[str], ticket: str, user_id: str = "", do: Run | None = None
+) -> dict[str, Any]:
+    """Root: the keys, only with a ticket from ticket_here for the same account (used up here)."""
+    if not _use_ticket(ticket, user_id):
         raise PermissionError("Confirm with your password again: the confirmation ran out or was used.")
     return set_keys_here(lines, do)
 
@@ -271,6 +276,10 @@ def set_keys(lines: list[str], user_id: str = "", password: str = "", code: str 
     got = door.via("host.ssh_admin_ticket", _no_ticket, user_id=user_id, password=password, code=code)
     if isinstance(got, dict) and got.get("ticket"):
         return door.via(
-            "host.ssh_admin_keys_ticket", set_keys_with_ticket_here, lines=list(lines), ticket=str(got["ticket"])
+            "host.ssh_admin_keys_ticket",
+            set_keys_with_ticket_here,
+            lines=list(lines),
+            ticket=str(got["ticket"]),
+            user_id=user_id,
         )
     raise ValueError("SSH admin keys require a root-verified ticket from the host service.")

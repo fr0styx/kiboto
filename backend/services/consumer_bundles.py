@@ -9,39 +9,14 @@ Turns Kiboto's 184-app Docker catalog into four clear family outcomes:
 
 from __future__ import annotations
 
-import threading
-import time
 from typing import Any
 
 from backend.config import logger
 from backend.services import app_sso
 
-_PENDING_SSO_LOCK = threading.Lock()
-_PENDING_SSO_ENV: dict[str, tuple[float, dict[str, str]]] = {}
-_PENDING_SSO_TTL_S = 1800.0
-
-
-def _store_pending_sso_env(app_id: str, env_map: dict[str, str]) -> None:
-    if not app_id or not env_map:
-        return
-    key = app_id.strip().lower()
-    with _PENDING_SSO_LOCK:
-        _PENDING_SSO_ENV[key] = (time.monotonic() + _PENDING_SSO_TTL_S, dict(env_map))
-
-
-def consume_pending_sso_env(app_id: str) -> dict[str, str]:
-    """Pop and return server-side OIDC env vars prepared for `app_id` (never round-tripped through browser)."""
-    key = (app_id or "").strip().lower()
-    if not key:
-        return {}
-    now = time.monotonic()
-    with _PENDING_SSO_LOCK:
-        entry = _PENDING_SSO_ENV.pop(key, None)
-    if not entry:
-        return {}
-    exp, env_map = entry
-    return dict(env_map) if exp >= now else {}
-
+# Family sign-in is not set up from here: none of the pack's apps reads an OIDC client from its
+# environment, and Pocket ID's client for an app is made (with users:write and a confirmation) on
+# the Family sign-in page, which never replaces the client of an app that is already connected.
 
 CONSUMER_BUNDLES: tuple[dict[str, Any], ...] = (
     {
@@ -171,7 +146,8 @@ def list_bundles(
 
 
 def _ensure_recommended_share(share_name: str, pool_root: str = "") -> tuple[str, bool]:
-    """Create the bundle's recommended share directory inside the configured pool root if missing."""
+    """The pack's folder (Photos, Media, …) directly in the storage pool (POOL_PATH), made when
+    missing: never inside another share."""
     import os
 
     from backend.fsutil import resolve_within
@@ -181,27 +157,9 @@ def _ensure_recommended_share(share_name: str, pool_root: str = "") -> tuple[str
         return "", False
     root = pool_root
     if not root:
-        # Prefer first existing storage pool mount on multi-pool hosts before POOL_PATH fallback
-        for candidate in ("/mnt/storage",):
-            if os.path.isdir(candidate):
-                try:
-                    subs = [
-                        os.path.join(candidate, d)
-                        for d in sorted(os.listdir(candidate))
-                        if not d.startswith(".") and os.path.isdir(os.path.join(candidate, d))
-                    ]
-                    if subs:
-                        root = subs[0]
-                        break
-                except OSError:
-                    logger.debug("consumer_bundles: could not scan %s", candidate, exc_info=True)
-    if not root:
-        try:
-            from backend.config import POOL_PATH
+        from backend.config import POOL_PATH
 
-            root = str(POOL_PATH or "").strip()
-        except (ImportError, AttributeError):
-            root = ""
+        root = str(POOL_PATH or "").strip()
     if not root or not os.path.isdir(root):
         return "", False
     try:
@@ -223,9 +181,9 @@ def prepare_bundle(
     admin_email: str = "",
     installed_names: set[str] | None = None,
     pool_root: str = "",
-    wire_sso: bool = True,
 ) -> dict[str, Any]:
-    """Prepare an outcome bundle end-to-end: create recommended folder, compute full app queue, and pre-wire OIDC."""
+    """Prepare an outcome bundle: create the recommended folder and work out the apps still to
+    install. Family sign-in is left to the Family sign-in page (see the note at the top)."""
     key = str(bundle_id or "").strip().lower()
     bundle = next((b for b in CONSUMER_BUNDLES if b["id"] == key), None)
     if not bundle:
@@ -237,30 +195,8 @@ def prepare_bundle(
 
     share_name = str(bundle.get("recommended_share") or "")
     share_path, share_created = _ensure_recommended_share(share_name, pool_root=pool_root)
-
-    sso_wired: list[str] = []
-    if wire_sso and bundle.get("sso_apps"):
-        try:
-            from backend.services import family_signin, oidc
-
-            fs_cfg = family_signin.status() if hasattr(family_signin, "status") else {}
-            oidc_cfg = oidc.load_config() if hasattr(oidc, "load_config") else {}
-            for sso_app in bundle["sso_apps"]:
-                creds: dict[str, Any] = {}
-                if isinstance(fs_cfg, dict) and fs_cfg.get("enabled") and fs_cfg.get("running"):
-                    try:
-                        creds = family_signin.connect_app(sso_app, actor=actor) or {}
-                    except (OSError, RuntimeError, ValueError):
-                        creds = {}
-                issuer = str(creds.get("issuer") or oidc_cfg.get("issuer") or oidc_cfg.get("issuer_url") or "")
-                cid = str(creds.get("client_id") or oidc_cfg.get("client_id") or "")
-                csec = str(creds.get("client_secret") or oidc_cfg.get("client_secret") or "")
-                env_map = app_sso.build_oidc_env(sso_app, issuer=issuer, client_id=cid, client_secret=csec)
-                if env_map:
-                    _store_pending_sso_env(sso_app, env_map)
-                    sso_wired.append(sso_app)
-        except (ImportError, OSError, RuntimeError, ValueError):
-            logger.debug("consumer_bundles: sso pre-wiring skipped", exc_info=True)
+    if actor and share_created:
+        logger.info("[Bundles] %s made the folder %s for %s", actor, share_path, bundle["id"])
 
     return {
         "ok": True,
@@ -271,7 +207,5 @@ def prepare_bundle(
         "share_created": share_created,
         "apps": all_apps,
         "missing_apps": missing_apps,
-        "sso_wired": sso_wired,
-        "sso_server_staged": bool(sso_wired),
         "admin_email_present": bool(admin_email and "@" in admin_email),
     }

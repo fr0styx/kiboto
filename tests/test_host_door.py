@@ -1027,8 +1027,12 @@ def test_the_door_keeps_the_docker_proxy_running(monkeypatch, tmp_path):
             self.target()
 
     monkeypatch.setattr(host_door.threading, "Thread", Now)
+    from backend.services import web_user
+
+    scoped = []
+    monkeypatch.setattr(web_user, "ensure_ptrace_scope", lambda **kw: scoped.append(kw) or True)  # not this machine's
     assert host_door.main() == 0
-    assert started == [1] and served == [1] and watched == [1]
+    assert started == [1] and served == [1] and watched == [1] and len(scoped) == 1
 
 
 def test_the_proxy_socket_goes_to_the_web_users_group(monkeypatch, tmp_path):

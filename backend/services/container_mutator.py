@@ -487,10 +487,13 @@ def recreate_container(
     grace_period_seconds: float = 0.0,
     approve_elevated: bool = False,
     starting_ok: bool = False,
+    reauth: Any = None,
 ) -> dict[str, Any]:
     """
     With starting_ok, a health check still "starting" when the grace period ends is accepted
     (only "unhealthy" fails): an update must not go back because an app takes a minute to warm up.
+    `reauth` (elevation_password.Reauth): the person's password, when the container asks for full
+    control of the machine on Kiboto OS.
     Safely reconfigures and mutates a container using the Atomic Clone-and-Recreate pattern.
     Supports updating container name, image tag, environment variables, mounts / binds,
     network mode, port bindings, and restart policy.
@@ -542,6 +545,11 @@ def recreate_container(
     if added and not approve_elevated:
         raise ElevationNeeded(added)
     from backend import docker_proxy
+    from backend.services import elevation_password
+
+    # Kiboto OS: full control of the machine only with an admin's password, asked before anything
+    # is stopped (PasswordNeeded / PermissionError leave the container as it is)
+    elevation_password.allow([create_body], reauth)
 
     create_headers = ELEVATED if docker_proxy.elevated_reasons("/containers/create", create_body) else None
 

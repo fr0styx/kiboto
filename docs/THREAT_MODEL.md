@@ -87,7 +87,10 @@ What remains on such a machine:
   list of operations, checks each one's arguments and logs it to `door-audit.log`. Root can run it
   as root again (`python -m backend.services.web_user off` in `/opt/kiboto/current`); that choice
   is kept across updates. Anyone who takes over the web process can still ask the door for what
-  the door allows, and for every file the user `kiboto` may open.
+  the door allows, and for every file the user `kiboto` may open. A container that would be the
+  host's root (privileged, the Docker socket, the host's processes, system folders) is not among
+  those: the door signs one only for the exact request, once, after an admin's password it checks
+  itself, counting wrong ones (ADR 0006).
 - **Debian's packages are updated by Debian.** Kiboto holds ZFS at the version it was tested with;
   everything else, the kernel and Docker included, takes Debian's security fixes, which the machine
   installs by itself every day (unless the switch on the Updates card turns that off; the kernel and

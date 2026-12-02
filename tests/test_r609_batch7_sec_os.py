@@ -317,4 +317,4 @@ def test_batch7_diffcov_helpers_dirfd_copy_sandbox_users_and_payload_validation(
     assert docker_proxy.validate_elevation_payload("POST", "/swarm/init", b"{}")[0] is False
     assert docker_proxy.validate_elevation_payload("POST", "/containers/create", b"not-json")[0] is False
     assert docker_proxy.validate_elevation_payload("POST", "/containers/create", b"[]")[0] is False
-    assert docker_proxy.validate_elevation_payload("POST", "/containers/create", b"")[0] is True
+    assert docker_proxy.validate_elevation_payload("POST", "/containers/create", b"")[0] is False

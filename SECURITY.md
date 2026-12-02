@@ -192,6 +192,16 @@ Hardening on such a machine:
 - Failed sign-ins to shared folders over SMB count toward the blocked addresses like web
   sign-ins (20 in 15 minutes block the address for an hour).
 - Physical access is trusted: someone at the machine can start another system from a USB stick.
+- **Apps with full control of the machine.** The web process can't hand out root: the host door
+  signs a Docker request that is the host's root (privileged, the host's processes, another
+  container's namespaces, the Docker socket, `/` or system folders, Kiboto's data, `SYS_ADMIN`
+  and the like, unconfined security options, raw block devices) only for exactly that request,
+  once, after an admin's password (and the code of their second sign-in step) that the door checks
+  itself, the way it does for SSH keys; wrong passwords are counted there too. Changing or applying
+  your own container or Compose file that asks for this shows what it asks for and the password
+  field. Kiboto's own containers (GPUs, the VPN helpers, the tier mover) need no password. An app
+  update that recreates such a container without a person there is refused, before anything is
+  stopped, until someone allows it.
 
 What is not done yet is listed in [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) under "A machine
 Kiboto runs". The web process runs as the unprivileged user `kiboto`; its root work goes through

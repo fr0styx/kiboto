@@ -852,10 +852,17 @@ def _apply_progress_text(msg: str) -> dict[str, Any]:
 
 
 def start_stack_apply(
-    stack_name: str, compose_yaml: str, env_content: str | None, elevated_ok: bool, owner: str | None = None
+    stack_name: str,
+    compose_yaml: str,
+    env_content: str | None,
+    elevated_ok: bool,
+    owner: str | None = None,
+    reauth: Any = None,
 ) -> dict[str, Any]:
     """Saves the file (the old one is kept) and applies it as a job; on failure the containers and
-    the file go back as they were."""
+    the file go back as they were. On Kiboto OS a part that asks for full control of the machine
+    needs an admin's password (`reauth`): the root service allows exactly the containers this file
+    makes, before anything is saved (elevation_password.PasswordNeeded / PasswordRefused)."""
     import threading
 
     from backend.services import compose_apply
@@ -868,6 +875,11 @@ def start_stack_apply(
     preview = compose_apply.plan(inputs["built"], inputs["current"], _elevated)
     if preview["elevated"] and not elevated_ok:
         raise compose_apply.ComposeError("The file asks for host-level access; confirm it first.")
+    from backend.services import elevation_password
+
+    todo = {st["service"]: st["action"] for st in preview["steps"]}
+    made = [sv["body"] for sv in inputs["built"]["services"] if todo.get(sv["name"]) in ("new", "replace")]
+    elevation_password.allow(made, reauth)  # the same bodies the job sends, so the same digests
     saved = save_stack_config(stack_name, inputs["compose"], inputs["env"])
     if not saved.get("success"):
         raise compose_apply.ComposeError(saved.get("error") or "The file could not be saved.")

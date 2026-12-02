@@ -87,7 +87,7 @@ def test_the_door_knows_both_operations():
     from backend.services import host_door
 
     assert "host.ssh_admin_keys" not in host_door.OPERATIONS
-    assert set(host_door.OPERATIONS["host.ssh_admin_keys_ticket"].args) == {"lines", "ticket"}
+    assert set(host_door.OPERATIONS["host.ssh_admin_keys_ticket"].args) == {"lines", "ticket", "user_id"}
     assert host_door.OPERATIONS["host.ssh_admin_status"].args == {}
 
 

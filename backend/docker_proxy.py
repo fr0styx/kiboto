@@ -351,33 +351,95 @@ def _is_builtin_elevated_profile(path: str, parsed: dict[str, Any], reasons: lis
     return True
 
 
-def validate_elevation_payload(method: str, target: str, body: bytes | None = None) -> tuple[bool, str]:
-    """Policy check run by host_door before minting an elevation ticket."""
+# What no elevation ticket is ever given for, whatever the image: each of these is the host's root
+# (all its processes, its files, the Docker socket, its kernel). Kiboto OS's web process runs without
+# root (ADR 0006), so the root service never signs one of these for it. What a ticket can still be
+# had for: the host's network, GPU and other listed devices, NET_ADMIN, SYS_MODULE, PERFMON.
+# the tier mover (services/tiering), Kiboto's one helper container on Kiboto OS: its file in the
+# image and what it may do as root; tiering takes them from here (no upward import)
+TIER_MOVER = "/app/backend/services/tier_mover.py"
+TIER_MOVER_CAPS = ("CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "FSETID", "LEASE")
+TICKET_NEVER_CAPS = {"ALL", "SYS_ADMIN", "SYS_PTRACE", "SYS_RAWIO", "SYS_BOOT", "DAC_READ_SEARCH", "BPF", "MAC_ADMIN"}
+TICKET_DEVICES = ("device /dev/dri", "device /dev/accel", "device /dev/kfd", "device /dev/nvidia")
+_ELEVATED_PATH = re.compile(rf"^/containers/(create|{_ID}/exec)$")
+
+
+def _never_with_ticket(reason: str) -> bool:
+    if reason in ("privileged", "privileged exec", "device cgroup rules", "CgroupnsMode=host"):
+        return True
+    if reason.startswith(("PidMode=", "IpcMode=", "UsernsMode=", "volumes-from", "security-opt")):
+        return True
+    if reason.startswith(("NetworkMode=container:", "UTSMode=container:")):
+        return True  # another container's namespaces reach whatever that one can
+    if reason.startswith(("bind ", "mount ", "volume bind ")):
+        return True  # "/", /etc, /proc, the Docker socket, Kiboto's own data…
+    if reason.startswith("cap "):
+        return reason[4:] in TICKET_NEVER_CAPS
+    if reason.startswith("device "):
+        return not reason.startswith(TICKET_DEVICES)
+    return False
+
+
+def _kiboto_helper(path: str, parsed: dict[str, Any], never: list[str]) -> bool:
+    """Kiboto's own helper container that still runs on Kiboto OS: the tier mover (services/tiering),
+    Kiboto's image running its own mover file, no network, its own capabilities, and no bind but
+    the job folder Kiboto keeps in its data (the folder's two sides are pool folders)."""
+    if path != "/containers/create" or not _is_kiboto_image(str(parsed.get("Image") or "")):
+        return False
+    hc = parsed.get("HostConfig") or {}
+    if parsed.get("Entrypoint") != ["python3"] or parsed.get("Cmd") != [TIER_MOVER, "/job/job.json"]:
+        return False
+    if str(hc.get("NetworkMode") or "") != "none" or hc.get("Privileged"):
+        return False
+    if not set(hc.get("CapAdd") or []) <= set(TIER_MOVER_CAPS):
+        return False
+    job_binds = [b for b in hc.get("Binds") or [] if str(b).endswith(":/job")]
+    allowed = {"cap DAC_READ_SEARCH", *(f"bind {_risky_host_path(_bind_source(str(b)))}" for b in job_binds)}
+    return all(r in allowed for r in never) and not hc.get("Mounts") and not hc.get("Devices")
+
+
+def _is_kiboto_image(image: str) -> bool:
+    img = image.strip().lower()
+    return img == "ghcr.io/fr0styx/kiboto" or img.startswith(("ghcr.io/fr0styx/kiboto:", "ghcr.io/fr0styx/kiboto@"))
+
+
+def password_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
+    """What in a create/exec body is the host's root (see _never_with_ticket), unless it is
+    Kiboto's own helper: on Kiboto OS such a request is signed only after an admin's password."""
+    never = [r for r in elevated_reasons(path, parsed) if _never_with_ticket(r)]
+    return [] if not never or _kiboto_helper(path, parsed, never) else never
+
+
+def judge_elevation(method: str, target: str, body: bytes | None = None) -> tuple[bool, str, list[str]]:
+    """(may be signed at all, why not, what in it needs an admin's password). Only a container
+    create or an exec, judged by its own body, which must be there."""
     norm = normalize_path(target)
     if norm is None:
-        return False, "path not allowed"
+        return False, "path not allowed", []
     path, _ = norm
     if not endpoint_allowed(method, path):
-        return False, f"{method.upper()} {path} is not allowed"
+        return False, f"{method.upper()} {path} is not allowed", []
+    if method.upper() != "POST" or not _ELEVATED_PATH.match(path):
+        return False, "only creating a container or an exec is ever elevated", []
     if body is None or not body.strip():
-        return True, ""
-    if method.upper() == "POST" and path == "/containers/create":
-        try:
-            parsed = json.loads(body)
-        except ValueError:
-            return False, "request body is not JSON"
-        if not isinstance(parsed, dict):
-            return False, "request body is not a JSON object"
-        reasons = elevated_reasons(path, parsed)
-        image = str(parsed.get("Image") or "").strip().lower()
-        is_kiboto = image == "ghcr.io/fr0styx/kiboto" or image.startswith(
-            ("ghcr.io/fr0styx/kiboto:", "ghcr.io/fr0styx/kiboto@")
-        )
-        # Never mint elevation tickets for arbitrary images mounting Kiboto's own data or host /boot /etc /root.
-        if not is_kiboto:
-            hard_deny = ("bind /etc", "bind /boot", "bind /root", "mount /etc", "mount /boot", "mount /root")
-            if any(r in ("bind /", "mount /") or any(d in r for d in hard_deny) for r in reasons):
-                return False, "host root or system directory mounts are not permitted for elevation tickets"
+        return False, "the request itself is needed to judge it", []
+    try:
+        parsed = json.loads(body)
+    except ValueError:
+        return False, "request body is not JSON", []
+    if not isinstance(parsed, dict):
+        return False, "request body is not a JSON object", []
+    return True, "", password_reasons(path, parsed)
+
+
+def validate_elevation_payload(method: str, target: str, body: bytes | None = None) -> tuple[bool, str]:
+    """Policy check run by host_door before minting an elevation ticket without a password: only a
+    container create or an exec, and never for what is the host's root."""
+    ok, why, needs = judge_elevation(method, target, body)
+    if not ok:
+        return False, why
+    if needs:
+        return False, "it would be the host's root (" + ", ".join(needs)[:300] + ")"
     return True, ""
 
 

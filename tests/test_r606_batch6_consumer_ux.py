@@ -30,18 +30,14 @@ def test_app_sso_build_oidc_env_for_supported_apps():
     assert app_sso.build_oidc_env("immich", issuer="", client_id="c", client_secret="s") == {}
 
 
-def test_prepare_bundle_creates_share_queues_all_apps_and_wires_oidc(tmp_path, monkeypatch):
+def test_prepare_bundle_creates_share_queues_all_apps_and_never_touches_sign_in(tmp_path, monkeypatch):
+    """Preparing a pack makes its folder and the app queue only: it never makes, replaces or
+    copies a sign-in client (Kiboto's own OIDC secret least of all) into an app."""
     from backend.services import consumer_bundles, family_signin, oidc
 
     monkeypatch.setattr(family_signin, "status", lambda: {"enabled": True, "running": True})
-    monkeypatch.setattr(
-        family_signin,
-        "connect_app",
-        lambda app, actor="": {"issuer": "https://id.home.ts.net", "client_id": f"{app}-id", "client_secret": "s3cr3t"},
-    )
-    monkeypatch.setattr(oidc, "load_config", lambda: {"enabled": False, "issuer": ""})
-
-    assert consumer_bundles._oidc_ready() is True
+    monkeypatch.setattr(family_signin, "connect_app", lambda *a, **k: pytest.fail("a sign-in client was replaced"))
+    monkeypatch.setattr(oidc, "load_config", lambda: pytest.fail("Kiboto's own OIDC client was read"))
 
     res = consumer_bundles.prepare_bundle(
         "private_drive",
@@ -56,11 +52,8 @@ def test_prepare_bundle_creates_share_queues_all_apps_and_wires_oidc(tmp_path, m
     assert res["missing_apps"] == ["nextcloud", "syncthing"]
     assert res["share_created"] is True
     assert (tmp_path / "Documents").is_dir()
-    assert res["sso_wired"] == ["nextcloud"]
-    assert "sso_env" not in res
-    assert res["sso_server_staged"] is True
-    staged = consumer_bundles.consume_pending_sso_env("nextcloud")
-    assert staged["KIBOTO_OIDC_CLIENT_ID"] == "nextcloud-id"
+    assert "sso_wired" not in res and "sso_env" not in res
+    assert not hasattr(consumer_bundles, "consume_pending_sso_env")
 
     # Second run does not recreate existing folder and omits already-installed apps
     res2 = consumer_bundles.prepare_bundle(

@@ -758,8 +758,11 @@ def resolve_app_port_conflict(app_id: str) -> dict[str, Any]:
             counter += 1
             cand_name = f"{service_name}-{counter}"
 
+    asked = [str(k) for k in app.get("ask_env") or []]  # the install window asks for these (a token)
     is_mocked = hasattr(check_port_available, "mock_calls")
-    if is_mocked:
+    if app.get("no_port"):
+        is_avail, in_use_by = True, None  # nothing is published: no port to be taken
+    elif is_mocked:
         is_avail = bool(check_port_available(default_port))
         in_use_by = None if is_avail else "another service on this host"
     else:
@@ -773,6 +776,7 @@ def resolve_app_port_conflict(app_id: str) -> dict[str, Any]:
             "conflict_detected": False,
             "existing_container": existing_container,
             "suggested_container_name": suggested_container_name,
+            "ask_env": asked,
         }
 
     # Search for next available port
@@ -794,6 +798,7 @@ def resolve_app_port_conflict(app_id: str) -> dict[str, Any]:
         "in_use_by": occupier,
         "existing_container": existing_container,
         "suggested_container_name": suggested_container_name,
+        "ask_env": asked,
         "reason": f"Port {default_port} is already in use by {occupier}.",
     }
 
@@ -848,8 +853,9 @@ def _companion_services(
         f"    container_name: {service_name}",
         f"    image: {image_name}",
         "    restart: unless-stopped",
-        "    ports:",
     ]
+    if ports_mapped:
+        yaml_lines.append("    ports:")
     for p_item in ports_mapped:
         yaml_lines.append(f'      - "{p_item}"')
     if environment_list:
@@ -1003,7 +1009,7 @@ def generate_compose_for_app(
                     ports_mapped.append(f"{hp}:{cp}{suffix}")
             else:
                 ports_mapped.append(str(p_str))
-    if not ports_mapped:
+    if not ports_mapped and not app.get("no_port"):
         ports_mapped = [f"{port}:{default_p}"]
 
     image_name = app.get("image") or f"{service_name}:latest"
@@ -1565,6 +1571,8 @@ def _port_bindings(app: dict[str, Any], port: int) -> tuple[dict[str, Any], dict
     """ExposedPorts and PortBindings for the main container; the app's main port goes to `port`."""
     port_bindings: dict[str, list[dict[str, str]]] = {}
     exposed_ports: dict[str, Any] = {}
+    if app.get("no_port"):
+        return exposed_ports, port_bindings  # it connects out: nothing listens, nothing is published
     default_target = int(app.get("default_port", 8080))
     for p_str in app.get("ports") or []:
         m = re.match(r"^(\d+):(\d+)(?:/([a-zA-Z0-9]+))?$", str(p_str).strip())
@@ -1690,15 +1698,41 @@ def _swap_in(
     return cid, is_running
 
 
-def _merge_pending_bundle_sso(app_id: str, app: dict[str, Any] | None) -> dict[str, Any] | None:
-    if not app:
-        return app
-    from backend.services.consumer_bundles import consume_pending_sso_env
+def with_asked_env(app: dict[str, Any], given: dict[str, str] | None) -> tuple[dict[str, Any], list[str]]:
+    """The app with the values given for the env names it asks for (ask_env), and the names still
+    without one. A name the template doesn't ask for is ignored; a value is one line."""
+    asked = [str(k) for k in app.get("ask_env") or []]
+    if not asked:
+        return app, []
+    env = dict(app.get("env") or {})
+    for key in asked:
+        value = str((given or {}).get(key) or "").strip()
+        if value and not any(c in value for c in "\r\n\x00"):
+            env[key] = value
+    missing = [k for k in asked if not str(env.get(k) or "").strip()]
+    return {**app, "env": env}, missing
 
-    pending_sso = consume_pending_sso_env(app_id)
-    if not pending_sso:
-        return app
-    return {**app, "env": {**(app.get("env") or {}), **pending_sso}}
+
+def _app_to_deploy(
+    app_id: str, browser_host: str, host_port: int | None, env: dict[str, str] | None
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """The app as it will be installed, or the error event that refuses it: not in the catalog,
+    or without a value it asks for (ask_env)."""
+    app = app_for_install(app_id, browser_host, host_port)
+    if not app:
+        return None, {
+            "step": "error",
+            "percent": 0,
+            "message": f"Application '{app_id}' was not found in the curated catalog.",
+            "done": True,
+        }
+    app, missing = with_asked_env(app, env)
+    if missing:
+        need = ", ".join(missing)
+        return None, _err(
+            f"{app['name']} needs {need} before it can be installed: paste it in the install window.", "Value needed"
+        )
+    return app, None
 
 
 def _deploy_steps(
@@ -1709,19 +1743,16 @@ def _deploy_steps(
     replace_existing: bool = False,
     share_folders: dict[str, str] | None = None,
     browser_host: str = "",
+    env: dict[str, str] | None = None,
 ) -> Iterator[dict[str, Any]]:
     """
     Deploys a curated application stack from the catalog, streaming real-time progress
     events (pre-flight checks, storage creation, image pulling, container creation, and startup).
+    `env`: values for the names the template asks for (ask_env), nothing else.
     """
-    app = _merge_pending_bundle_sso(app_id, app_for_install(app_id, browser_host, host_port))
-    if not app:
-        yield {
-            "step": "error",
-            "percent": 0,
-            "message": f"Application '{app_id}' was not found in the curated catalog.",
-            "done": True,
-        }
+    app, refusal = _app_to_deploy(app_id, browser_host, host_port, env)
+    if refusal or app is None:
+        yield refusal or _err(f"Application '{app_id}' was not found in the curated catalog.", "Not found")
         return
 
     port = host_port or int(app.get("default_port", 8080))

@@ -53,8 +53,10 @@ def test_template_is_complete(app):
         assert vol in app["volumes"]
     assert app.get("logo", "").startswith("https://")
     assert app.get("webui_scheme", "http") in ("http", "https")
-    if app.get("webui_path") is None:
-        assert app.get("probe") == "tcp"
+    if app.get("webui_path") is None:  # no web UI: a port that answers, or (no_port) nothing published
+        assert app.get("probe") == "tcp" or (app.get("no_port") and not app.get("ports"))
+    for key in app.get("ask_env") or []:
+        assert key in app["env"] and re.fullmatch(r"[A-Z0-9_]{1,64}", key)
     # every secret the credentials mention is one the app actually uses
     used = set(SECRET_RE.findall(str(app["env"]) + str(app.get("stack_services", {}))))
     shown = set(SECRET_RE.findall(str(app.get("credentials", {}))))

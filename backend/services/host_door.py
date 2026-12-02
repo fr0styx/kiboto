@@ -632,18 +632,38 @@ def _docker_elevation_ticket(method: str, path: str, body_sha256: str, body_b64:
 
     from backend import docker_proxy
 
-    raw: bytes | None = None
-    if body_b64:
-        try:
-            raw = base64.b64decode(body_b64.encode("ascii"), validate=True)
-        except (ValueError, UnicodeEncodeError) as exc:
-            raise ValueError("Invalid encoded Docker payload.") from exc
-        if hashlib.sha256(raw).hexdigest() != body_sha256:
-            raise ValueError("Docker payload digest mismatch.")
-    ok, why = docker_proxy.validate_elevation_payload(method, path, raw)
+    if not body_b64:  # judged by what it is, never by a hash alone
+        raise ValueError("Docker elevation ticket denied: the request's body is needed to judge it.")
+    try:
+        raw = base64.b64decode(body_b64.encode("ascii"), validate=True)
+    except (ValueError, UnicodeEncodeError) as exc:
+        raise ValueError("Invalid encoded Docker payload.") from exc
+    if hashlib.sha256(raw).hexdigest() != body_sha256:
+        raise ValueError("Docker payload digest mismatch.")
+    ok, why, needs = docker_proxy.judge_elevation(method, path, raw)
     if not ok:
         raise ValueError(f"Docker elevation ticket denied: {why}")
+    if needs:  # the host's root: only for exactly this request, allowed with an admin's password
+        from backend.services import elevation_grants
+
+        who = elevation_grants.use(body_sha256)
+        if not who:
+            raise ValueError(
+                "Docker elevation ticket denied: it would be the host's root ("
+                + ", ".join(needs)[:300]
+                + "); an admin's password is needed to allow it."
+            )
+        logger.warning("[Door] Full control signed for one request (%s), allowed by %s", ", ".join(needs)[:200], who)
     return {"ticket": docker_proxy.mint_elevation_ticket(method, path, body_sha256=body_sha256)}
+
+
+def _elevation_grant(name: str) -> Callable[..., Any]:
+    def run(**kw: Any) -> Any:
+        from backend.services import elevation_grants
+
+        return getattr(elevation_grants, name)(**kw)
+
+    return run
 
 
 def _app_folders(name: str) -> Callable[..., Any]:
@@ -1003,7 +1023,9 @@ OPERATIONS: dict[str, Operation] = {
     "host.ssh_admin_ticket": Operation(
         _ssh_admin("ticket_here"), {"user_id": TEXT, "password": TEXT, "code": TEXT}, max_len=256
     ),
-    "host.ssh_admin_keys_ticket": Operation(_ssh_admin("set_keys_with_ticket_here"), {"lines": LIST, "ticket": TEXT}),
+    "host.ssh_admin_keys_ticket": Operation(
+        _ssh_admin("set_keys_with_ticket_here"), {"lines": LIST, "ticket": TEXT, "user_id": TEXT}
+    ),
     # the network's settings, each tried with the machine's own way back (hardware/net/managed.py,
     # which checks every value); the trial's state is in the data folder, where the page reads it
     "network.try_address": Operation(_net("start_trial"), {"changes": MAP}),
@@ -1189,6 +1211,13 @@ OPERATIONS: dict[str, Operation] = {
     "apps.restore_folder": Operation(_app_folders("restore_here"), {"part": TEXT, "target": TEXT}, max_len=4096),
     "apps.chown_app_dir": Operation(
         _app_folders("chown_app_dir_here"), {"target": TEXT, "uid": NUMBER, "gid": NUMBER}, max_len=4096
+    ),
+    # a person's own app asking for full control: an admin's password, checked here, allows exactly
+    # those requests once (services/elevation_grants)
+    "docker.elevation_grant": Operation(
+        _elevation_grant("grant_here"),
+        {"user_id": TEXT, "password": TEXT, "code": MAYBE_TEXT, "digests": LIST},
+        max_len=4096,
     ),
     "docker.elevation_ticket": Operation(
         _docker_elevation_ticket,
@@ -1570,11 +1599,9 @@ def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
 def main() -> int:
     os.environ[door.IN_DOOR] = "1"  # an operation run here does not ask the door again
     try:
-        from backend import settings as _settings
         from backend.services import web_user
 
-        if not _settings.test_mode():
-            web_user.ensure_ptrace_scope(do=web_user.run)
+        web_user.ensure_ptrace_scope(do=web_user.run)
     except (OSError, ImportError):
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()

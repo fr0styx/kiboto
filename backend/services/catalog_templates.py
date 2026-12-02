@@ -17,6 +17,8 @@ Each template is deployed by backend/services/app_catalog.py through the Docker 
   credentials       login shown after deploy; "{{secret:name}}" makes and keeps a password
                     (a name ending in _hex: 64 hex characters; in _appkey: a Laravel base64: key)
   probe             "tcp" when the app has no web UI (game servers); webui_path is None
+  no_port           True: nothing is published (the app connects out, like a tunnel); no web UI
+  ask_env           env names the install window asks for (a token): installing without them is refused
   host_network      True: the app shares the host's network (TVs find a DLNA server by multicast);
                     no port is mapped, the app answers on its own default_port
   address_bound     True when env (the app's or a companion's) uses {{host}} or {{port}}: the address
@@ -1480,14 +1482,14 @@ MORE_APPS: list[dict[str, Any]] = [
         "description": "Connect your NAS to your own domain through Cloudflare Zero Trust without opening router ports.",
         "image": "cloudflare/cloudflared:latest",
         "default_port": 2000,
-        "probe": "tcp",
+        "webui_path": None,
+        "no_port": True,
         "ports": [],
         "command": ["tunnel", "--no-autoupdate", "run"],
         "env": {"TUNNEL_TOKEN": ""},
+        "ask_env": ["TUNNEL_TOKEN"],
         "volumes": {},
-        "credentials": {
-            "note": "Paste your Cloudflare Zero Trust tunnel token into TUNNEL_TOKEN and route only public paths."
-        },
+        "credentials": {"note": "The tunnel connects out to Cloudflare; route only the paths you mean to make public."},
         "tags": ["vpn", "cloudflare", "tunnel", "remote access"],
         "logo": "cloudflare",
     },

@@ -424,3 +424,45 @@ def test_storage_api_pool_encryption_error_paths(client, auth_headers, monkeypat
     monkeypatch.setattr("backend.api.storage.get_storage_platform", lambda: ObserverAdapter())
     r = client.post("/api/storage/pools/vault/unlock", json={"use_saved": True}, headers=auth_headers)
     assert r.status_code == 403
+
+
+def test_a_rotated_key_answer_carries_only_its_known_fields():
+    """CodeQL py/stack-trace-exposure: whatever else the root service's answer holds (an error's
+    words, a path) never reaches the browser; only the new key, its state and where it is sealed."""
+    import pytest
+
+    from backend import machine_key
+    from backend.api import storage as st
+
+    key = machine_key.new_recovery_key()
+    got = st._rotated_answer(
+        "vault",
+        {
+            "status": "rotated",
+            "pool_id": "other",
+            "recovery_key": key,
+            "auto_unlock": 1,
+            "sealed_to": "Traceback (most recent call last): /etc/kiboto/keys",
+            "auto_unlock_failed": True,
+            "error": "systemd-creds: /run/secret failed",
+        },
+    )
+    assert got == {
+        "status": "rotated",
+        "pool_id": "vault",
+        "recovery_key": key,
+        "auto_unlock": True,
+        "sealed_to": "",
+        "auto_unlock_failed": True,
+    }
+    assert (
+        st._rotated_answer("vault", {"status": "rotated", "recovery_key": key, "sealed_to": "chip"})["sealed_to"]
+        == "chip"
+    )
+    for bad in (
+        {"status": "failed: zfs said x", "recovery_key": key},
+        {"status": "rotated", "recovery_key": "boom"},
+        None,
+    ):
+        with pytest.raises(RuntimeError):
+            st._rotated_answer("vault", bad)

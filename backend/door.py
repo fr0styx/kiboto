@@ -205,14 +205,21 @@ def via(op: str, here: Callable[..., Any], **args: Any) -> Any:
 
 
 def chown_app_dir(target: str, uid: int, gid: int) -> bool:
-    """Hands an app data directory to its non-root container UID:GID, via host_door when unprivileged."""
+    """Hands an app data directory to its non-root container UID:GID, via host_door when
+    unprivileged. False (logged) when it can't be done: the caller goes on as before."""
     try:
         os.chown(target, int(uid), int(gid))
         return True
     except PermissionError:
-        if available():
+        if not available():
+            return False
+        try:
             call("apps.chown_app_dir", target=target, uid=int(uid), gid=int(gid))
             return True
-        return False
+        except (DoorError, OSError) as e:
+            from backend.config import logger
+
+            logger.info("[Door] %s was not handed to %s:%s: %s", target, uid, gid, e)
+            return False
     except OSError:
         return False

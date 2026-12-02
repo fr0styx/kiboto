@@ -208,7 +208,8 @@ def main() -> int:
     ap.add_argument("--root", default="/tmp/zt-verify")
     args = ap.parse_args()
     os.makedirs(args.root, exist_ok=True)
-    apps = [a for a in CURATED_APP_CATALOG if not args.ids or a["id"] in args.ids]
+    # an app that needs the owner's own value to start (a tunnel token: ask_env) can't be tried here
+    apps = [a for a in CURATED_APP_CATALOG if (not args.ids or a["id"] in args.ids) and not a.get("ask_env")]
     taken: set[int] = set()
     results = []
     for app in apps:

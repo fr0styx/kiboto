@@ -199,14 +199,6 @@ export async function runBundleSetupQueue({ apps, prep }, openAppModal, notify) 
         'success'
       );
     }
-    if (Array.isArray(prep?.sso_wired) && prep.sso_wired.length) {
-      notify(
-        t('bundles.sso_wired_toast', 'One family sign-in prepared automatically for {apps}.', {
-          apps: prep.sso_wired.join(', '),
-        }),
-        'success'
-      );
-    }
     if (list.length > 1) {
       notify(
         t('bundles.multi_app_queue', 'Installing {count, plural, one {# app} other {# apps}} in sequence: {apps}', {

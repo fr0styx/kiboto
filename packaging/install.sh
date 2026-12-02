@@ -174,7 +174,10 @@ packages() {
   if [ -d "$OFFLINE_CACHE/apt" ] && { [ -f "$OFFLINE_CACHE/apt/Packages" ] || [ -f "$OFFLINE_CACHE/apt/Packages.gz" ]; }; then
     say "Using local offline package cache ($OFFLINE_CACHE/apt)..."
     OFFLINE_APT_LIST="/etc/apt/sources.list.d/kiboto-offline.list"
+    # unsigned (a folder on the install medium): used for this install only, and gone afterwards,
+    # also when the install stops, so it never stays a source apt trusts without a signature
     printf 'deb [trusted=yes] file://%s/apt ./\n' "$OFFLINE_CACHE" > "$OFFLINE_APT_LIST"
+    trap 'rm -f /etc/apt/sources.list.d/kiboto-offline.list' EXIT
   fi
   for f in /etc/apt/sources.list.d/*.sources; do
     [ -f "$f" ] && sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' "$f"
@@ -231,6 +234,10 @@ packages() {
   systemctl disable -q --now tgt.service 2>/dev/null || true
   # shellcheck disable=SC2086
   apt_mark hold $HELD
+  if [ -n "$OFFLINE_APT_LIST" ]; then
+    rm -f "$OFFLINE_APT_LIST"
+    trap - EXIT
+  fi
 }
 
 docker_setup() {
@@ -294,6 +301,33 @@ must_be_a_digest() {
   esac
 }
 
+# The image `docker load` gave ($2) is the one named by digest ($1): kiboto-image.manifest.json
+# hashes to that digest (or kiboto-image.index.json does and lists that manifest for this machine's
+# processor), and the manifest's config is the loaded image's ID.
+offline_image_is() {
+  [ -n "$2" ] && [ -f "$OFFLINE_CACHE/kiboto-image.manifest.json" ] || return 1
+  loaded_id=$(docker image inspect --format '{{.Id}}' "$2" 2>/dev/null) || return 1
+  python3 -I - "${1##*@}" "$OFFLINE_CACHE/kiboto-image.manifest.json" "$OFFLINE_CACHE/kiboto-image.index.json" \
+    "$loaded_id" "$(dpkg --print-architecture 2>/dev/null || uname -m)" <<'PY'
+import hashlib, json, os, sys
+want, manifest, index, loaded, arch = sys.argv[1:6]
+def digest(path):
+    with open(path, "rb") as f:
+        return "sha256:" + hashlib.sha256(f.read()).hexdigest()
+got = digest(manifest)
+if got != want:
+    if not os.path.isfile(index) or digest(index) != want:
+        sys.exit(1)
+    with open(index, encoding="utf-8") as f:
+        listed = json.load(f).get("manifests") or []
+    if not any(m.get("digest") == got and (m.get("platform") or {}).get("architecture") == arch for m in listed):
+        sys.exit(1)
+with open(manifest, encoding="utf-8") as f:
+    config = (json.load(f).get("config") or {}).get("digest") or ""
+sys.exit(0 if config and config == loaded else 1)
+PY
+}
+
 code_from_image() {
   image=$1
   OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
@@ -322,7 +356,11 @@ code_from_image() {
     [ "$pulled" = 1 ] || die "that version could not be downloaded."
   fi
   create_ref="$image"
-  if [ "$loaded" = 1 ] && [ -n "$loaded_ref" ] && ! docker image inspect "$image" >/dev/null 2>&1; then
+  if [ "$loaded" = 1 ] && ! docker image inspect "$image" >/dev/null 2>&1; then
+    # Docker's classic store keeps no digest for a loaded image: the cache's manifest (and index)
+    # must hash to the digest named, and name the config that was loaded, or nothing is unpacked
+    offline_image_is "$image" "$loaded_ref" \
+      || die "the image in the offline cache is not the version named ($image)."
     create_ref="$loaded_ref"
   fi
   cid=$(docker create "$create_ref" true) || die "that version could not be opened."

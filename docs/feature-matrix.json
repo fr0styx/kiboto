@@ -300,7 +300,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Curated multi-app starter packs in the App Catalog (Replace Google Photos, Home Cinema, Private Drive, Protect Every Home PC) that auto-create recommended folders, queue every app cleanly in sequence, and inject One family sign-in (OIDC) server-side without exposing secrets to the browser."
+          "note": "Curated multi-app starter packs in the App Catalog (Replace Google Photos, Home Cinema, Private Drive, Protect Every Home PC) that auto-create recommended folders, and queue every app cleanly in sequence; family sign-in for the apps is set up on the Family sign-in page."
         },
         {
           "id": "community_catalog",

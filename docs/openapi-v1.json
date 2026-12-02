@@ -574,6 +574,25 @@
       ],
       "title": "Container Name"
      },
+     "env": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "maxLength": 4096,
+         "type": "string"
+        },
+        "maxProperties": 8,
+        "propertyNames": {
+         "maxLength": 64
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Env"
+     },
      "host": {
       "anyOf": [
        {
@@ -6435,6 +6454,12 @@
       ],
       "title": "Binds"
      },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
      "env": {
       "anyOf": [
        {
@@ -6469,6 +6494,12 @@
       "default": false,
       "title": "Keep Backup",
       "type": "boolean"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
+      "type": "string"
      },
      "name": {
       "anyOf": [
@@ -37370,6 +37401,12 @@
       "title": "Compose Yaml",
       "type": "string"
      },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
      "env_content": {
       "anyOf": [
        {
@@ -37380,6 +37417,12 @@
        }
       ],
       "title": "Env Content"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
+      "type": "string"
      }
     },
     "required": [
@@ -49904,7 +49947,7 @@
   },
   "/api/v1/docker/catalog/bundles/{bundle_id}/prepare": {
    "post": {
-    "description": "Prepare a multi-app starter pack: create recommended folder, return full app queue, and pre-wire OIDC.",
+    "description": "Prepare a multi-app starter pack: create the recommended folder and return the full app queue.",
     "operationId": "prepare_consumer_bundle_api_v1_docker_catalog_bundles__bundle_id__prepare_post",
     "parameters": [
      {

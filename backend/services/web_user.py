@@ -50,14 +50,36 @@ MANAGED = "/etc/kiboto/managed"  # written by install.sh: a machine Kiboto runs
 YAMA_SYSCTL = "/etc/sysctl.d/90-kiboto-yama.conf"
 
 
-def ensure_ptrace_scope(path: str = YAMA_SYSCTL, do: Run | None = None) -> bool:
-    """Writes kernel.yama.ptrace_scope=1 so same-UID sandboxed units cannot ptrace the web process."""
+YAMA_PROC = "/proc/sys/kernel/yama/ptrace_scope"
+
+
+def _scope(path: str) -> int | None:
+    """The ptrace_scope a sysctl file or /proc says, None when there is none to read."""
     try:
-        os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            f.write("kernel.yama.ptrace_scope = 1\n")
-        if do is not None:
-            do(["sysctl", "-w", "kernel.yama.ptrace_scope=1"])
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return None
+    for line in text.splitlines():
+        value = line.split("=", 1)[-1].strip()
+        if value.isdigit():
+            return int(value)
+    return None
+
+
+def ensure_ptrace_scope(path: str = YAMA_SYSCTL, do: Run | None = None, proc: str = YAMA_PROC) -> bool:
+    """At least kernel.yama.ptrace_scope=1, so same-UID sandboxed units cannot ptrace the web process.
+    A stricter value the admin set (2 or 3, now or in this file) is never lowered, and nothing is
+    written when the machine already has what it needs."""
+    current = _scope(proc)
+    want = max(1, current or 0, _scope(path) or 0)
+    try:
+        if _scope(path) != want:
+            os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(f"kernel.yama.ptrace_scope = {want}\n")
+        if do is not None and current is not None and current < want:
+            do(["sysctl", "-w", f"kernel.yama.ptrace_scope={want}"])
         return True
     except OSError:
         return False

@@ -398,6 +398,9 @@ class DockerContainerRecreateRequest(BaseModel):
     pull_image: bool = False
     keep_backup: bool = False
     grace_period_seconds: float = 3.0
+    # Kiboto OS: an admin's password (and code) when the container asks for full control of the machine
+    current_password: str = Field(default="", max_length=256)
+    mfa_code: str = Field(default="", max_length=32)
 
 
 @router.post(
@@ -413,8 +416,15 @@ async def post_docker_container_recreate(
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
     from backend import confirmations
+    from backend.api.elevation_auth import check_person
+    from backend.services import elevation_password
     from backend.services.container_mutator import ElevationNeeded, recreate_container
 
+    reauth = (
+        await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
+        if req.current_password
+        else None
+    )
     action = "docker.container.recreate.elevated"
     confirm_token = request.headers.get("x-confirm-token")
     approved = (
@@ -438,8 +448,14 @@ async def post_docker_container_recreate(
             keep_backup=req.keep_backup,
             grace_period_seconds=req.grace_period_seconds,
             approve_elevated=approved,
+            reauth=reauth,
         )
+        elevation_password.used(reauth)
         return res
+    except elevation_password.PasswordNeeded as e:
+        return elevation_password.answer(req.name or container_id, e.reasons, principal.user_id or "")
+    except elevation_password.PasswordRefused as e:  # the root service did not take the password
+        raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
     except ElevationNeeded as e:
         if not principal.has_scope("*"):
             raise HTTPException(
@@ -548,6 +564,9 @@ async def post_docker_update_policies(req: DockerUpdatePolicyRequest):
 class StackSaveRequest(BaseModel):
     compose_yaml: str
     env_content: str | None = None
+    # Kiboto OS, applying: an admin's password (and code) when a part asks for full control of the machine
+    current_password: str = Field(default="", max_length=256)
+    mfa_code: str = Field(default="", max_length=32)
 
 
 class StackActionRequest(BaseModel):
@@ -676,7 +695,9 @@ async def post_docker_stack_apply(
     """Applies the file as a job; host-level access needs a confirmation (Apps decision 4b)."""
     if not stack_name or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", stack_name):
         raise HTTPException(status_code=400, detail="Invalid stack name")
+    from backend.api.elevation_auth import check_person
     from backend.confirmations import confirm_or_raise
+    from backend.services import elevation_password
     from backend.services.compose_apply import ComposeError
     from backend.services.docker_stacks import preview_stack_apply, start_stack_apply
 
@@ -685,14 +706,26 @@ async def post_docker_stack_apply(
         elevated = bool(preview["elevated"])
         if elevated:
             confirm_or_raise(request, principal, "docker.stack.apply.elevated", stack_name)
-        return await asyncio.to_thread(
+        reauth = (
+            await asyncio.to_thread(check_person, principal, req.current_password, req.mfa_code)
+            if req.current_password
+            else None
+        )
+        started = await asyncio.to_thread(
             start_stack_apply,
             stack_name,
             req.compose_yaml,
             req.env_content,
             elevated,
             getattr(principal, "username", None),
+            reauth,
         )
+        elevation_password.used(reauth)
+        return started
+    except elevation_password.PasswordNeeded as e:
+        return elevation_password.answer(stack_name, e.reasons, getattr(principal, "user_id", "") or "")
+    except elevation_password.PasswordRefused as e:  # the root service did not take the password
+        raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
     except ComposeError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 

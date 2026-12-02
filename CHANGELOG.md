@@ -205,6 +205,10 @@ Virtual machines: the step that lets a machine write its own disks is tested the
 
 AI pack: the AMD image is pinned like the others, NVIDIA cards are sized by their own memory, and a machine without a GPU hands its NPU to the pack again.
 
+**Root service and installs (review fixes):** App folders are handed to an app's user only for its own volume folders and never to Kiboto's user; restores are staged next to the target instead of in memory and never lose what was there; starter packs make their folder in the pool and no longer touch family sign-in; Cloudflare Tunnel asks for its token and publishes no port; Docker elevation tickets are never signed for what would be the host's root; offline installs check the cached image against the digest named and drop the unsigned package source afterwards; ptrace_scope is never lowered; SSH key tickets are bound to their account.
+
+**Apps with full control of the machine (Kiboto OS):** changing or applying your own container or Compose file that asks to be privileged, to use the Docker socket, the host's processes or system folders now asks for an admin's password (and second-step code), which the root service checks itself before it allows exactly those containers, once.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

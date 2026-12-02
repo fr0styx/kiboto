@@ -16,10 +16,10 @@ import contextlib
 import errno
 import os
 import pwd
+import secrets
 import shutil
 import stat
 import tarfile
-import tempfile
 from typing import Any
 
 from backend.config import logger
@@ -196,25 +196,77 @@ def _copy_into_dirfd(src_path: str, dir_fd: int, name: str) -> None:
             os.close(dst_fd)
 
 
+STAGE_PREFIX = ".kiboto-restore-"
+ASIDE_PREFIX = ".kiboto-replaced-"
+
+
 def _place_into_dirfd(src_path: str, dir_fd: int, name: str) -> None:
-    """Atomically moves `src_path` into `dir_fd/name` (falling back to dirfd copy on EXDEV)."""
-    _unlink_in_dirfd(dir_fd, name)
+    """Moves `src_path` into `dir_fd/name`. An entry already there is first renamed aside and only
+    removed once the new one is in place; if the move fails it is put back. Across filesystems the
+    new entry is copied under a temporary name first, so a failed copy never costs the old one."""
+    aside = ""
     try:
-        os.rename(src_path, name, dst_dir_fd=dir_fd)
-    except OSError as exc:
-        if exc.errno != errno.EXDEV:
-            raise
-        _copy_into_dirfd(src_path, dir_fd, name)
+        os.lstat(name, dir_fd=dir_fd)
+        aside = ASIDE_PREFIX + secrets.token_hex(8)
+        os.rename(name, aside, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+    except FileNotFoundError:
+        aside = ""
+    placed = False
+    try:
+        try:
+            os.rename(src_path, name, dst_dir_fd=dir_fd)
+        except OSError as exc:
+            if exc.errno != errno.EXDEV:
+                raise
+            tmp = STAGE_PREFIX + "copy-" + secrets.token_hex(8)
+            copied = False
+            try:
+                _copy_into_dirfd(src_path, dir_fd, tmp)
+                copied = True
+            finally:
+                if not copied:
+                    with contextlib.suppress(OSError):
+                        _unlink_in_dirfd(dir_fd, tmp)
+            os.rename(tmp, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        placed = True
+    finally:
+        if aside and not placed:
+            with contextlib.suppress(OSError):
+                os.rename(aside, name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+    if aside:
+        _unlink_in_dirfd(dir_fd, aside)
 
 
-def _root_staging_dir() -> str:
-    """Creates a root-only 0700 staging directory outside web-writable app folders."""
-    base = (
-        "/run/kiboto-door" if (os.path.isdir("/run/kiboto-door") and os.access("/run/kiboto-door", os.W_OK)) else None
-    )
-    staging = tempfile.mkdtemp(prefix="kiboto-restore-", dir=base)
-    os.chmod(staging, 0o700)
-    return staging
+def _stage_in(dir_fd: int) -> tuple[str, int]:
+    """A root-only 0700 folder inside the target folder itself (the same filesystem, so entries
+    are renamed into place, never copied through RAM or /run), pinned by its fd."""
+    name = STAGE_PREFIX + secrets.token_hex(8)
+    os.mkdir(name, mode=0o700, dir_fd=dir_fd)
+    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
+    os.fchmod(fd, 0o700)
+    return name, fd
+
+
+def _fd_path(fd: int, fallback: str) -> str:
+    """A path that reaches the folder pinned by `fd` whatever is renamed meanwhile (Linux's
+    /proc/self/fd); `fallback` where there is no /proc (tests on other systems)."""
+    proc = f"/proc/self/fd/{fd}"
+    return proc if os.path.isdir(proc) else fallback
+
+
+def _drop_stage(dir_fd: int, name: str, fd: int) -> None:
+    """Empties the staging folder through its fd and removes it, if the name is still that folder."""
+    with contextlib.suppress(OSError):
+        for sub in os.listdir(fd):
+            _unlink_in_dirfd(fd, sub)
+    try:
+        same = os.lstat(name, dir_fd=dir_fd).st_ino == os.fstat(fd).st_ino
+    except OSError:
+        same = False
+    os.close(fd)
+    if same:
+        with contextlib.suppress(OSError):
+            os.rmdir(name, dir_fd=dir_fd)
 
 
 def _add_dirfd_to_tar(tar: tarfile.TarFile, dir_fd: int, arcname: str) -> None:
@@ -305,8 +357,10 @@ def _keep_owner(member: tarfile.TarInfo, dest: str) -> tarfile.TarInfo:
 
 
 def restore_here(part: str, target: str) -> dict[str, Any]:
-    """Root: a part unpacked into the app's folder with non-root owners kept. Extracts into a
-    root-owned 0700 staging directory outside apps_root, then places entries via dirfd."""
+    """Root: a part unpacked into the app's folder with non-root owners kept. It is extracted into
+    a root-only 0700 folder inside the target (same filesystem, pinned by its fd), then each entry
+    is renamed into place through the target's fd; what was there is replaced only once the new
+    entry is in. The archive's own top folder gives the target its mode and (non-root) owner."""
     path = _part_path(part)
     real = app_folder(target, mounted=False)
     root, rel = _matching_root(real, _apps_roots())
@@ -318,26 +372,36 @@ def restore_here(part: str, target: str) -> dict[str, Any]:
             raise PermissionError("Archive part must be a regular file.")
         # Walk every component under apps_root with O_DIRECTORY | O_NOFOLLOW.
         dir_fd = _open_dir_nofollow(root, rel, create=True)
-        staging = _root_staging_dir()
+        stage_name, stage_fd = "", -1
         count = 0
         try:
+            stage_name, stage_fd = _stage_in(dir_fd)
+            staging = _fd_path(stage_fd, os.path.join(real, stage_name))
+            top: tarfile.TarInfo | None = None
             with os.fdopen(part_fd, "rb") as pf:
                 part_fd = -1
                 with tarfile.open(fileobj=pf, mode="r:") as tar:
                     members = tar.getmembers()
-                    tar.extraction_filter = _keep_owner
-                    tar.extractall(staging, members=members, numeric_owner=True)
                     count = len(members)
-            st_stage = os.stat(staging)
-            for entry in os.listdir(staging):
+                    inner = []
+                    for m in members:
+                        if m.name.strip("./") or m.name.startswith(".."):
+                            inner.append(m)
+                        elif m.isdir():
+                            top = m  # the staging folder stays root's; its attributes go to the target
+                    tar.extraction_filter = _keep_owner
+                    tar.extractall(staging, members=inner, numeric_owner=True)
+            for entry in os.listdir(stage_fd):
                 _place_into_dirfd(os.path.join(staging, entry), dir_fd, entry)
-            os.fchmod(dir_fd, st_stage.st_mode & 0o777)
-            safe_uid, safe_gid = _safe_nonroot_ids(st_stage.st_uid, st_stage.st_gid)
-            with contextlib.suppress(PermissionError):
-                os.fchown(dir_fd, safe_uid, safe_gid)
+            if top is not None:
+                os.fchmod(dir_fd, top.mode & 0o777)
+                safe_uid, safe_gid = _safe_nonroot_ids(int(top.uid), int(top.gid))
+                with contextlib.suppress(PermissionError):
+                    os.fchown(dir_fd, safe_uid, safe_gid)
         finally:
+            if stage_fd >= 0:
+                _drop_stage(dir_fd, stage_name, stage_fd)
             os.close(dir_fd)
-            shutil.rmtree(staging, ignore_errors=True)
     finally:
         if part_fd >= 0:
             os.close(part_fd)
@@ -345,25 +409,53 @@ def restore_here(part: str, target: str) -> dict[str, Any]:
     return {"entries": count}
 
 
+def _web_ids() -> set[int]:
+    """The web process's own user and group: never handed a folder by root."""
+    from backend.services import web_user
+
+    try:
+        pw = pwd.getpwnam(web_user.USER)
+    except KeyError:
+        return set()
+    return {pw.pw_uid, pw.pw_gid}
+
+
 def chown_app_dir_here(target: str, uid: int, gid: int) -> dict[str, Any]:
-    """Root: safely changes ownership of an app data folder (inside apps_place or DATA_DIR/pocket-id)
-    using component-by-component O_DIRECTORY | O_NOFOLLOW + fchown. Rejects root UID/GID (<= 0)."""
+    """Root: hands an app's own folder to the user its container runs as, component by component
+    (O_DIRECTORY | O_NOFOLLOW) and with fchown, only the folder itself, never what is inside.
+
+    Only these folders: Pocket ID's (DATA_DIR/pocket-id, to the user Pocket ID runs as), or a
+    volume folder of an app, exactly <apps folder>/<app>/<volume>. Never to root (uid 0) or the web
+    process's user, and only a folder that is still root's or the web process's (one an install has
+    just made): a folder already another user's (a database's) is not taken from it."""
     from backend.config import DATA_DIR
+    from backend.services import family_signin
 
     uid_i, gid_i = int(uid), int(gid)
-    if uid_i <= 0 or gid_i <= 0 or uid_i > 65534 or gid_i > 65534:
-        raise ValueError("Only non-root container UIDs and GIDs are allowed.")
+    if not 0 < uid_i <= 65534 or not 0 <= gid_i <= 65534:
+        raise ValueError("Only non-root container UIDs are allowed.")
+    web = _web_ids()
+    if uid_i in web or (gid_i and gid_i in web):
+        raise PermissionError("A folder is never handed to Kiboto's own user.")
     data_root = os.path.realpath(DATA_DIR)
     pocket_dir = os.path.realpath(os.path.join(data_root, "pocket-id"))
     cand = os.path.realpath(str(target or ""))
     if cand == pocket_dir:
-        real = cand
-        root, rel = data_root, "pocket-id"
+        if (uid_i, gid_i) != (family_signin.RUNS_AS, family_signin.RUNS_AS):
+            raise PermissionError("Pocket ID's folder goes only to the user Pocket ID runs as.")
+        real, root, rel = cand, data_root, "pocket-id"
     else:
         real = app_folder(target, mounted=False)
         root, rel = _matching_root(real, _apps_roots())
-    fd = _open_dir_nofollow(root, rel, create=True)
+        if len([p for p in rel.split(os.sep) if p]) != 2:
+            raise PermissionError("Only an app's own volume folder (<app>/<folder>) is handed to it.")
+    fd = _open_dir_nofollow(root, rel, create=False)
     try:
+        st = os.fstat(fd)
+        if (st.st_uid, st.st_gid) == (uid_i, gid_i):
+            return {"path": real, "uid": uid_i, "gid": gid_i}  # already the app's
+        if st.st_uid != 0 and st.st_uid not in web:
+            raise PermissionError("That folder already belongs to another user; it is left as it is.")
         os.fchown(fd, uid_i, gid_i)
     finally:
         os.close(fd)

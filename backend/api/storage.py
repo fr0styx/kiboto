@@ -1436,6 +1436,32 @@ def lock_storage_pool(pool_id: PoolId) -> dict[str, Any]:
         raise HTTPException(status_code=409, detail=str(e)) from e
 
 
+SEALED_TO = ("chip+pcr7", "chip", "disk")  # pool_encryption.seal_key's answers
+
+
+def _rotated_answer(pool_id: str, res: Any) -> dict[str, Any]:
+    """Only the fields the page shows, each in its known form: nothing else the root service's answer
+    carries (an error's words, say) reaches the browser; what does not fit is logged, not shown."""
+    from backend import machine_key
+
+    got = res if isinstance(res, dict) else {}
+    key = machine_key.tidy(str(got.get("recovery_key") or ""))
+    if got.get("status") != "rotated" or not key:
+        logger.error("[StorageAPI] Rotate pool key: unexpected answer for %s", pool_id)
+        raise RuntimeError("the root service's answer was not a rotated key")
+    sealed = str(got.get("sealed_to") or "")
+    answer: dict[str, Any] = {
+        "status": "rotated",
+        "pool_id": pool_id,
+        "recovery_key": key,
+        "auto_unlock": bool(got.get("auto_unlock")),
+        "sealed_to": sealed if sealed in SEALED_TO else "",
+    }
+    if got.get("auto_unlock_failed"):
+        answer["auto_unlock_failed"] = True
+    return answer
+
+
 @router.post(
     "/pools/{pool_id}/rotate-key",
     dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("storage.pool.rotate_key"))],
@@ -1451,11 +1477,12 @@ def rotate_storage_pool_key(
     _require_manageable_pool_adapter()
     _check_admin_password(principal, req.current_password)
     try:
-        return (
+        res = (
             pool_encryption.rotate_key(pool_id, current_key=req.current_key)
             if req.current_key
             else pool_encryption.rotate_key(pool_id)
         )
+        return _rotated_answer(pool_id, res)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:

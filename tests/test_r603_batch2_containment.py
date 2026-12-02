@@ -36,10 +36,39 @@ def test_vm_and_script_units_enforce_proc_and_door_isolation(tmp_path):
     assert "ProcSubset=pid" in cmd
 
     sysctl_file = tmp_path / "90-kiboto-yama.conf"
+    proc = tmp_path / "ptrace_scope"
+    proc.write_text("0\n")
     calls = []
-    assert web_user.ensure_ptrace_scope(str(sysctl_file), do=lambda c: calls.append(c) or (0, ""))
+    do = lambda c: calls.append(c) or (0, "")  # noqa: E731
+    assert web_user.ensure_ptrace_scope(str(sysctl_file), do=do, proc=str(proc))
     assert "kernel.yama.ptrace_scope = 1" in sysctl_file.read_text()
     assert calls == [["sysctl", "-w", "kernel.yama.ptrace_scope=1"]]
+
+
+def test_a_stricter_ptrace_scope_is_never_lowered(tmp_path):
+    from backend.services import web_user
+
+    sysctl_file, proc, calls = tmp_path / "90-kiboto-yama.conf", tmp_path / "ptrace_scope", []
+    do = lambda c: calls.append(c) or (0, "")  # noqa: E731
+    proc.write_text("2\n")  # the admin's own, at run time
+    assert web_user.ensure_ptrace_scope(str(sysctl_file), do=do, proc=str(proc))
+    assert sysctl_file.read_text() == "kernel.yama.ptrace_scope = 2\n" and calls == []
+    proc.write_text("1\n")
+    sysctl_file.write_text("kernel.yama.ptrace_scope = 3\n")  # the admin's own, in the file
+    before = sysctl_file.stat().st_mtime_ns
+    assert web_user.ensure_ptrace_scope(str(sysctl_file), do=do, proc=str(proc))
+    assert sysctl_file.read_text() == "kernel.yama.ptrace_scope = 3\n"
+    assert calls == [["sysctl", "-w", "kernel.yama.ptrace_scope=3"]]
+    proc.write_text("3\n")
+    calls.clear()
+    assert web_user.ensure_ptrace_scope(str(sysctl_file), do=do, proc=str(proc))
+    assert calls == [] and sysctl_file.stat().st_mtime_ns == before  # nothing to change: nothing written
+
+
+def _as_web_user(monkeypatch):
+    """The folders the test makes are the web process's own (or root's, run as root)."""
+    me = {os.getuid(), os.getgid()} - {0}
+    monkeypatch.setattr(app_folders_root, "_web_ids", lambda: me)
 
 
 def test_chown_app_dir_rejects_root_and_uses_fchown(tmp_path, monkeypatch):
@@ -47,15 +76,17 @@ def test_chown_app_dir_rejects_root_and_uses_fchown(tmp_path, monkeypatch):
     target = apps_dir / "immich" / "data"
     target.mkdir(parents=True)
     monkeypatch.setattr(app_folders_root, "_apps_roots", lambda: [os.path.realpath(apps_dir)])
+    _as_web_user(monkeypatch)
 
     with pytest.raises(ValueError, match="non-root"):
-        app_folders_root.chown_app_dir_here(str(target), 0, 1000)
+        app_folders_root.chown_app_dir_here(str(target), 0, 2000)
 
     fchown_calls = []
     monkeypatch.setattr(app_folders_root.os, "fchown", lambda fd, u, g: fchown_calls.append((u, g)))
-    res = app_folders_root.chown_app_dir_here(str(target), 1000, 1000)
-    assert res["uid"] == 1000
-    assert fchown_calls == [(1000, 1000)]
+    res = app_folders_root.chown_app_dir_here(str(target), 2000, 2000)
+    assert res["uid"] == 2000
+    assert fchown_calls == [(2000, 2000)]
+    assert app_folders_root.chown_app_dir_here(str(target), 472, 0)["gid"] == 0  # Grafana's 472:0
 
     # Client wrapper falls back to host_door on PermissionError
     door_calls = []
@@ -64,8 +95,77 @@ def test_chown_app_dir_rejects_root_and_uses_fchown(tmp_path, monkeypatch):
     monkeypatch.setattr(door.os, "chown", lambda *_a: (_ for _ in ()).throw(PermissionError("denied")))
     monkeypatch.setattr(door, "available", lambda: True)
     monkeypatch.setattr(door, "call", lambda op, **kw: door_calls.append((op, kw)) or {"ok": True})
-    assert door.chown_app_dir(str(target), 1000, 1000) is True
+    assert door.chown_app_dir(str(target), 2000, 2000) is True
     assert door_calls[0][0] == "apps.chown_app_dir"
+
+
+def test_chown_app_dir_only_an_apps_own_volume_folder(tmp_path, monkeypatch):
+    apps_dir = tmp_path / "apps"
+    for sub in ("immich/data/deep", "immich2"):
+        (apps_dir / sub).mkdir(parents=True)
+    monkeypatch.setattr(app_folders_root, "_apps_roots", lambda: [os.path.realpath(apps_dir)])
+    _as_web_user(monkeypatch)
+    monkeypatch.setattr(app_folders_root.os, "fchown", lambda fd, u, g: None)
+    for where in ("immich2", "immich/data/deep"):  # an app's whole folder, or deeper than a volume
+        with pytest.raises(PermissionError, match="volume folder"):
+            app_folders_root.chown_app_dir_here(str(apps_dir / where), 2000, 2000)
+    with pytest.raises(PermissionError, match="not a folder of an app"):
+        app_folders_root.chown_app_dir_here(str(tmp_path), 2000, 2000)
+    with pytest.raises(FileNotFoundError):  # root makes no folders here
+        app_folders_root.chown_app_dir_here(str(apps_dir / "immich" / "new"), 2000, 2000)
+
+
+def test_chown_app_dir_never_to_the_web_user_nor_taking_another_users_folder(tmp_path, monkeypatch):
+    apps_dir = tmp_path / "apps"
+    target = apps_dir / "postgres" / "db"
+    target.mkdir(parents=True)
+    monkeypatch.setattr(app_folders_root, "_apps_roots", lambda: [os.path.realpath(apps_dir)])
+    monkeypatch.setattr(app_folders_root, "_web_ids", lambda: {991})
+    with pytest.raises(PermissionError, match="Kiboto's own user"):
+        app_folders_root.chown_app_dir_here(str(target), 991, 991)
+    real_fstat = os.fstat
+
+    def owned_by_db(fd):
+        st = real_fstat(fd)
+        return os.stat_result((st.st_mode, st.st_ino, st.st_dev, st.st_nlink, 999, 999, *tuple(st)[6:10]))
+
+    monkeypatch.setattr(app_folders_root.os, "fstat", owned_by_db)
+    monkeypatch.setattr(app_folders_root.os, "fchown", lambda *a: pytest.fail("re-owned"))
+    with pytest.raises(PermissionError, match="another user"):
+        app_folders_root.chown_app_dir_here(str(target), 2000, 2000)
+    assert app_folders_root.chown_app_dir_here(str(target), 999, 999)["uid"] == 999  # already its own
+
+
+def test_pocket_id_folder_goes_only_to_pocket_ids_user(tmp_path, monkeypatch):
+    from backend import config
+    from backend.services import family_signin
+
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    (tmp_path / "pocket-id").mkdir()
+    _as_web_user(monkeypatch)
+    monkeypatch.setattr(family_signin, "RUNS_AS", 2001)  # not the uid the tests may run as
+    calls = []
+    monkeypatch.setattr(app_folders_root.os, "fchown", lambda fd, u, g: calls.append((u, g)))
+    with pytest.raises(PermissionError, match="Pocket ID"):
+        app_folders_root.chown_app_dir_here(str(tmp_path / "pocket-id"), 2000, 2000)
+    rid = family_signin.RUNS_AS
+    app_folders_root.chown_app_dir_here(str(tmp_path / "pocket-id"), rid, rid)
+    assert calls == [(rid, rid)] or os.stat(tmp_path / "pocket-id").st_uid == rid
+
+
+def test_a_refused_chown_is_logged_and_the_caller_goes_on(tmp_path, monkeypatch):
+    from backend import door
+
+    monkeypatch.setattr(door.os, "chown", lambda *_a: (_ for _ in ()).throw(PermissionError("denied")))
+    monkeypatch.setattr(door, "available", lambda: True)
+
+    def refuse(op, **kw):
+        raise door.DoorError("That is not a folder of an app.")
+
+    monkeypatch.setattr(door, "call", refuse)
+    assert door.chown_app_dir("/mnt/user/appdata/ai-pack/models", 5000, 5000) is False
+    monkeypatch.setattr(door, "call", lambda op, **kw: (_ for _ in ()).throw(OSError("no door")))
+    assert door.chown_app_dir("/mnt/user/appdata/ai-pack/models", 5000, 5000) is False
 
 
 def test_docker_proxy_single_use_tickets_and_builtin_profile():
@@ -247,7 +347,15 @@ def test_vm_unit_socket_dir_and_user_selection_and_door_ops(tmp_path, monkeypatc
     assert any("--uid=kiboto-vm" in arg for cmd in calls for arg in cmd)
 
     monkeypatch.setattr(host_door, "DATA_DIR", str(tmp_path))
-    tk = host_door._docker_elevation_ticket("POST", "/containers/create", "abc")
+    with pytest.raises(ValueError, match="body is needed"):  # never signed for a hash alone
+        host_door._docker_elevation_ticket("POST", "/containers/create", "abc")
+    import base64
+    import hashlib
+
+    body = json.dumps({"Image": "tailscale/tailscale:latest", "HostConfig": {"NetworkMode": "host"}}).encode()
+    tk = host_door._docker_elevation_ticket(
+        "POST", "/containers/create", hashlib.sha256(body).hexdigest(), base64.b64encode(body).decode()
+    )
     assert "ticket" in tk and "." in tk["ticket"]
 
     called = {}

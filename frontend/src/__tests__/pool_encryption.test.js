@@ -159,4 +159,18 @@ describe('Pool encryption UI', () => {
     await vi.waitFor(() => expect(api.put).toHaveBeenCalled());
     /** @type {HTMLButtonElement} */ (mdlg.querySelector('[data-pe-close]')).click();
   });
+
+  it('sends the current recovery key when rotating the key of a pool that does not unlock by itself', async () => {
+    vi.mocked(api.post).mockResolvedValue({ status: 'rotated', recovery_key: '1111-2222-3333-4444-5555-6666' });
+    const dlg = openPoolEncryptionDialog({ id: 'vault', name: 'vault', auto_unlock: false }, vi.fn());
+    /** @type {HTMLInputElement} */ (dlg.querySelector('#pe-admin-pwd')).value = 'secret';
+    /** @type {HTMLInputElement} */ (dlg.querySelector('#pe-enable-rk')).value = ' AAAA-BBBB-CCCC-DDDD-EEEE-FFFF ';
+    /** @type {HTMLButtonElement} */ (dlg.querySelector('#pe-rotate-key')).click();
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalled());
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/storage/pools/vault/rotate-key',
+      { current_password: 'secret', current_key: 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF' },
+      { confirmed: true }
+    );
+  });
 });

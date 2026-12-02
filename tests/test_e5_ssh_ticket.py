@@ -34,10 +34,10 @@ def test_a_ticket_works_once(os_here, monkeypatch):
     done = []
     monkeypatch.setattr(ssh_admin, "set_keys_here", lambda lines, do=None: done.append(lines) or {"keys": []})
     ticket = ssh_admin.ticket_here("u1", "pw")["ticket"]
-    ssh_admin.set_keys_with_ticket_here([KEY], ticket)
+    ssh_admin.set_keys_with_ticket_here([KEY], ticket, "u1")
     assert done == [[KEY]]
     with pytest.raises(PermissionError):
-        ssh_admin.set_keys_with_ticket_here([KEY], ticket)
+        ssh_admin.set_keys_with_ticket_here([KEY], ticket, "u1")
     assert done == [[KEY]]
 
 
@@ -46,16 +46,38 @@ def test_a_wrong_or_late_ticket_sets_nothing_and_is_gone(os_here, monkeypatch):
     monkeypatch.setattr(ssh_admin, "set_keys_here", lambda *a, **k: pytest.fail("keys set"))
     ticket = ssh_admin.ticket_here("u1", "pw")["ticket"]
     with pytest.raises(PermissionError):
-        ssh_admin.set_keys_with_ticket_here([KEY], ticket + "x")
+        ssh_admin.set_keys_with_ticket_here([KEY], ticket + "x", "u1")
     with pytest.raises(PermissionError):  # the wrong guess used it up
-        ssh_admin.set_keys_with_ticket_here([KEY], ticket)
+        ssh_admin.set_keys_with_ticket_here([KEY], ticket, "u1")
     ticket = ssh_admin.ticket_here("u1", "pw")["ticket"]
     now = time.time()
     monkeypatch.setattr(ssh_admin.time, "time", lambda: now + 121)
     with pytest.raises(PermissionError):
-        ssh_admin.set_keys_with_ticket_here([KEY], ticket)
+        ssh_admin.set_keys_with_ticket_here([KEY], ticket, "u1")
     with pytest.raises(PermissionError):
-        ssh_admin.set_keys_with_ticket_here([KEY], "")
+        ssh_admin.set_keys_with_ticket_here([KEY], "", "u1")
+
+
+def test_a_ticket_given_to_one_account_does_not_set_another_accounts_keys(os_here, monkeypatch):
+    monkeypatch.setattr(ssh_admin, "_reauth", lambda u, p, c: True)
+    monkeypatch.setattr(ssh_admin, "set_keys_here", lambda *a, **k: pytest.fail("keys set"))
+    ticket = ssh_admin.ticket_here("u1", "pw")["ticket"]
+    with pytest.raises(PermissionError):
+        ssh_admin.set_keys_with_ticket_here([KEY], ticket, "u2")
+    with pytest.raises(PermissionError):  # and the try used it up
+        ssh_admin.set_keys_with_ticket_here([KEY], ticket, "u1")
+
+
+def test_set_keys_hands_the_account_to_the_root_service(monkeypatch):
+    calls = []
+
+    def via(op, here, **kw):
+        calls.append((op, kw))
+        return {"ticket": "t"} if op == "host.ssh_admin_ticket" else {"keys": []}
+
+    monkeypatch.setattr(ssh_admin.door, "via", via)
+    ssh_admin.set_keys([KEY], user_id="u7", password="pw")
+    assert calls[1][0] == "host.ssh_admin_keys_ticket" and calls[1][1]["user_id"] == "u7"
 
 
 def test_the_check_runs_as_the_data_owner_with_the_password_on_stdin(monkeypatch):
@@ -120,7 +142,7 @@ def test_the_door_knows_the_ticket_operations():
     from backend.services import host_door
 
     assert set(host_door.OPERATIONS["host.ssh_admin_ticket"].args) == {"user_id", "password", "code"}
-    assert set(host_door.OPERATIONS["host.ssh_admin_keys_ticket"].args) == {"lines", "ticket"}
+    assert set(host_door.OPERATIONS["host.ssh_admin_keys_ticket"].args) == {"lines", "ticket", "user_id"}
     assert "host.ssh_admin_keys" not in host_door.OPERATIONS
 
 

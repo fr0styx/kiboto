@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast, showConfirmToast } from '../toast.js';
+import { withElevationPassword } from './elevation-password.js';
 
 /** One line per service: new, replaced (and why), kept, removed. */
 export function stepLines(steps) {
@@ -93,12 +94,16 @@ export async function applyStack(name, compose, env, opts = {}) {
   try {
     // the question above named the host access, so it is the confirmation the server asks for
     const step = opts.create ? 'create' : 'apply'; // a new app's name is checked again by the server
-    started = await api.post(
-      `/api/docker/stacks/${encodeURIComponent(name)}/${step}`,
-      { compose_yaml: compose, env_content: env },
-      { confirmed: true }
+    // Kiboto OS: a part with full control of the machine needs an admin's password
+    started = await withElevationPassword((extra) =>
+      api.post(
+        `/api/docker/stacks/${encodeURIComponent(name)}/${step}`,
+        { compose_yaml: compose, env_content: env, ...extra },
+        { confirmed: true }
+      )
     );
   } catch (err) {
+    if (/** @type {any} */ (err)?.error === 'cancelled') return false;
     say(/** @type {Error} */ (err).message);
     showToast(/** @type {Error} */ (err).message, 'error');
     return false;

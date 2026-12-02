@@ -2,11 +2,11 @@
 import asyncio
 import json
 import re
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
@@ -283,6 +283,11 @@ class AppDeployRequest(BaseModel):
     replace_existing: bool = False
     share_folders: dict[str, str] | None = None  # FEAT-06: {app folder: share name}
     host: str | None = Field(default=None, max_length=255)  # where the browser reaches the server (COMP-15)
+    # values for the env names the app's template asks for (ask_env: a tunnel token); others are ignored
+    env: (
+        dict[Annotated[str, StringConstraints(max_length=64)], Annotated[str, StringConstraints(max_length=4096)]]
+        | None
+    ) = Field(default=None, max_length=8)
 
 
 @router.get(
@@ -338,6 +343,7 @@ async def post_docker_catalog_deploy(app_id: str, req: AppDeployRequest | None =
     replace_existing = req.replace_existing if req else False
     share_folders = req.share_folders if req else None
     browser_host = (req.host or "") if req else ""
+    asked_env = dict(req.env or {}) if req else {}
 
     def events():
         if app_id == "ai-pack":  # AI-40: its own installer, with the preset this box gets
@@ -352,6 +358,7 @@ async def post_docker_catalog_deploy(app_id: str, req: AppDeployRequest | None =
             replace_existing=replace_existing,
             share_folders=share_folders,
             browser_host=browser_host,
+            env=asked_env,
         )
 
     def event_stream():
@@ -380,7 +387,7 @@ def prepare_consumer_bundle(
     bundle_id: str,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """Prepare a multi-app starter pack: create recommended folder, return full app queue, and pre-wire OIDC."""
+    """Prepare a multi-app starter pack: create the recommended folder and return the full app queue."""
     from backend.services.consumer_bundles import prepare_bundle
 
     try:
