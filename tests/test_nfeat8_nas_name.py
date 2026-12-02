@@ -166,7 +166,7 @@ def test_off_until_turned_on_then_with_the_products_name(docker):
         "windows": False,
         "running": True,
         "address": "kiboto.local",
-        "url": "http://kiboto.local:8090",
+        "url": "https://kiboto.local:8090",
         "error": "",
     }
     cmd = docker.box["Config"]["Cmd"]
@@ -226,7 +226,7 @@ def test_turning_it_off_removes_the_container(docker):
 def test_on_the_hosts_network_the_apps_own_port_is_used(docker):
     nas_name.save(enabled=True)
     docker.me["HostConfig"] = {"NetworkMode": "host"}
-    assert nas_name.ensure()["url"] == "http://kiboto.local:8082"
+    assert nas_name.ensure()["url"] == "https://kiboto.local:8082"
 
 
 def test_without_docker_it_says_why(docker, monkeypatch):

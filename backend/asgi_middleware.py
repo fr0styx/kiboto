@@ -31,8 +31,13 @@ class SecurityHeaders:
             await self.app(scope, receive, send)
             return
         from backend.auth import request_is_https
+        from backend.web_front import local_name
 
-        https = request_is_https(Request(scope))
+        request = Request(scope)
+        # HSTS only for a name with a certificate every browser trusts (Let's Encrypt, a proxy's): the
+        # machine's own certificate is not trusted until a device trusts its authority, and HSTS would
+        # then leave no way past the browser's warning
+        https = request_is_https(request) and not local_name(request.headers.get("host", ""))
 
         async def send_with_headers(message: dict[str, Any]) -> None:
             if message["type"] == "http.response.start":

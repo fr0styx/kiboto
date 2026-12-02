@@ -187,7 +187,9 @@ class Device:
         if _text(root, "./soap:Header/wsa:To") not in ("", self.address):
             return None
         name, group = escape(self.name), escape(self.workgroup)
-        page = f"http://{self.ip}" + ("" if self.web_port in (0, 80) else f":{self.web_port}")
+        from backend.tls_names import scheme
+
+        page = f"{scheme()}://{self.ip}" + ("" if self.web_port in (0, 80) else f":{self.web_port}")
         page = f"<wsdp:PresentationUrl>{page}</wsdp:PresentationUrl>" if self.web_port else ""
         dialect = NS["wsdp"]
         body = (

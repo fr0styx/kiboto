@@ -133,7 +133,7 @@ def test_who_are_you_is_answered_with_the_name_and_the_workgroup(device):
     assert said(reply, ".//wsdp:Host/wsdp:Types") == "pub:Computer"
     assert said(reply, ".//wsdp:FriendlyName") == "familynas" and said(reply, ".//pnpx:DeviceCategory") == "Computers"
     assert w.parse(reply).find(".//wsdp:PresentationUrl", w.NS) is None  # no page told: none offered
-    for port, url in ((8082, "http://192.168.1.10:8082"), (80, "http://192.168.1.10")):
+    for port, url in ((8082, "https://192.168.1.10:8082"), (80, "https://192.168.1.10")):
         with_page = w.Device("familynas", "192.168.1.10", "HOME", "box-1", web_port=port)
         assert (
             said(with_page.describe(message(w.ACTION_GET, "", to=with_page.address)), ".//wsdp:PresentationUrl") == url

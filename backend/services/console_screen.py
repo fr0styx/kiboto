@@ -225,9 +225,12 @@ def render(
             ],
             AMBER,
         ) + [""]
+    from backend.tls_names import scheme
+
+    web = scheme()
     lines += [
-        label("Open Kiboto") + _paint(WHITE + BOLD, f"http://\\n.local:{port}"),
-        " " * 15 + f"http://\\4:{port}" + _paint(MUTED, "   on a phone or computer on the same network"),
+        label("Open Kiboto") + _paint(WHITE + BOLD, f"{web}://\\n.local:{port}"),
+        " " * 15 + f"{web}://\\4:{port}" + _paint(MUTED, "   on a phone or computer on the same network"),
         "",
         label("Name") + "\\n",
         label("System") + system_line(),

@@ -917,6 +917,7 @@ export function initManagement() {
         .then((m) => m.installRemoteAccess(document.getElementById('remote-access-mount')))
         .catch(() => {});
       import('./ddns-card.js').then((m) => m.renderDdnsCard()).catch(() => {}); // Dynamic DNS (audit A8)
+      import('./tls-card.js').then((m) => m.renderTlsCard()).catch(() => {}); // built-in HTTPS, trusting this NAS
       import('./https-card.js').then((m) => m.renderHttpsCard()).catch(() => {}); // HTTPS at home (audit A9)
       fetchAndRenderTailscaleDetails();
     } else if (paneId === 'mgmt-pane-unraid') {

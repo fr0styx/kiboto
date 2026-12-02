@@ -44,7 +44,7 @@ def test_the_banner_names_the_address_the_state_and_fits_80_columns(tmp_path):
     pools = [{"name": "tank", "fs_type": "zfs"}, {"name": "old", "fs_type": "zfs"}]
     text = cs.render(run=run, pools=pools, data_dir=str(tmp_path))
     plain = cs._ESCAPES.sub("", text)
-    assert "http://\\n.local:8082" in plain and "http://\\4:8082" in plain
+    assert "https://\\n.local:8082" in plain and "https://\\4:8082" in plain
     assert re.search(r"tank\s+healthy\s+2\.1 TB of 7\.3 TB used", plain)
     assert re.search(r"old\s+degraded", plain) and "SSH            on" in plain
     assert "Everyday use is in the browser" in plain and "not checked yet" in plain

@@ -2079,6 +2079,17 @@
     "title": "BuddyIn",
     "type": "object"
    },
+   "BuiltinIn": {
+    "properties": {
+     "redirect": {
+      "default": true,
+      "title": "Redirect",
+      "type": "boolean"
+     }
+    },
+    "title": "BuiltinIn",
+    "type": "object"
+   },
    "ButtonConfigRequest": {
     "properties": {
      "action": {
@@ -64519,6 +64530,97 @@
     ],
     "x-required-scopes": [
      "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/https/builtin": {
+   "put": {
+    "description": "Whether plain requests from other machines are sent on to https:// (HTTPS itself stays on).",
+    "operationId": "put_builtin_api_v1_network_https_builtin_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BuiltinIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Builtin Api V1 Network Https Builtin Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Builtin",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/network/https/ca": {
+   "get": {
+    "description": "This machine's certificate authority, to trust on a device (\"Trust this NAS on your devices\").\nPEM (.crt) for macOS, iPhone, Android, Linux and Firefox; DER (.cer) for Windows.",
+    "operationId": "get_ca_api_v1_network_https_ca_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "format",
+      "required": false,
+      "schema": {
+       "default": "pem",
+       "pattern": "^(pem|der)$",
+       "title": "Format",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Ca",
+    "tags": [
+     "Network & Switching"
+    ],
+    "x-required-scopes": [
+     "system:view"
     ]
    }
   },

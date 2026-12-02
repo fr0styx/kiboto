@@ -87,6 +87,20 @@ class Settings:
         "Port of the HTTPS listener used once a Let's Encrypt certificate exists (map it in the container).",
         group="Web",
     )
+    builtin_https: bool = _s(
+        "KIBOTO_BUILTIN_HTTPS",
+        True,
+        "Serve HTTPS on the web port with this machine's own certificate (plain HTTP still answers). "
+        "Turn it off only when a TLS proxy in front does HTTPS.",
+        group="Web",
+    )
+    tls_extra_names: str = _s(
+        "KIBOTO_TLS_NAMES",
+        "",
+        "More names for the built-in certificate, comma-separated (home network names only: .local, .lan, "
+        ".internal, home.arpa).",
+        group="Web",
+    )
     owns_firewall: bool = _s(
         "KIBOTO_OWNS_FIREWALL",
         False,

@@ -507,7 +507,7 @@ wait_up() {
   done
   addr=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
   say ""
-  say "Kiboto is running. Open http://${addr:-this-machine}:8082 in a browser."
+  say "Kiboto is running. Open https://${addr:-this-machine}:8082 in a browser (it warns once: this NAS makes its own certificate)."
   if [ -r "$DATA/initial-admin-password" ]; then
     say "The first sign-in is the user  admin  with this code:"
     say ""
@@ -522,7 +522,7 @@ wait_up() {
 # another one, the address wait_up printed would lead nowhere
 say_where() {
   now=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
-  [ -n "$now" ] && [ "$now" != "${addr:-}" ] && say "This machine's address changed with the network move: open http://$now:8082"
+  [ -n "$now" ] && [ "$now" != "${addr:-}" ] && say "This machine's address changed with the network move: open https://$now:8082"
   return 0
 }
 

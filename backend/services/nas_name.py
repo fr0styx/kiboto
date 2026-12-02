@@ -379,6 +379,8 @@ def status(
     if port is None:
         port = web_port(_self())
     host = f"{cfg['name']}.local"
+    from backend.tls_names import scheme
+
     return {
         "enabled": cfg["enabled"],
         "name": cfg["name"],
@@ -387,7 +389,7 @@ def status(
         "windows": serves_windows(),  # Windows PCs list it under Network too
         "running": running,
         "address": host,
-        "url": f"http://{host}" + ("" if port == 80 else f":{port}"),
+        "url": f"{scheme()}://{host}" + ("" if port == 80 else f":{port}"),
         "error": error,
     }
 

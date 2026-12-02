@@ -766,6 +766,14 @@
           "note": "Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let\u2019s Encrypt and a real Dynamic DNS name."
         },
         {
+          "id": "builtin_https",
+          "name": "Built-in HTTPS on the web port, with this NAS's own certificate authority",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "On by default: the web port answers https:// and http:// alike, and plain requests from other devices go on to https://. The certificate comes from a certificate authority the NAS makes itself, limited to home-network names and addresses; Settings offers it to trust on each device. Tried in tests with real TLS connections, not yet on real hardware."
+        },
+        {
           "id": "zero_vpn_remote",
           "name": "Zero-VPN family remote access wizard (Tailscale Funnel & Cloudflare Tunnel)",
           "beside": "yes",

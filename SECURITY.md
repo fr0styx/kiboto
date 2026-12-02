@@ -40,6 +40,14 @@ See [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) for what Kiboto defends against
 - Leave WebDAV off unless you need it. Give WebDAV users their own accounts.
 - Mount the Docker socket only into Kiboto, and never `chmod 666` it. Kiboto reaches it through its allow-list proxy (see below).
 - Keep the appdata folder private: it holds the session-signing key and password hashes.
+- HTTPS is built in: the web port serves https:// with a certificate from this NAS's own certificate
+  authority (made at the first start, kept in the appdata folder's `tls/local`). The authority is
+  limited by name constraints to home-network names and addresses (.local, .lan, .internal,
+  home.arpa, localhost, the machine's own name; private, link-local and loopback addresses), so a
+  device that trusts it trusts it for this NAS only, never for a site on the internet, even if its key
+  were taken. HSTS is sent only for names with a publicly trusted certificate (Let's Encrypt, a proxy),
+  never for the machine's own names: a browser that has not trusted the authority yet could otherwise
+  not get past its warning. Trust it on your devices from Settings, Away from home.
 
 ## Encryption at rest for AI data
 

@@ -1,0 +1,270 @@
+"""HTTPS and plain HTTP on the same port (built-in HTTPS, 2 Dec 2026).
+
+The web port (8082) takes both: each new connection's first byte is looked at without reading it
+(MSG_PEEK). 0x16 starts a TLS handshake, and the connection is handed to uvicorn's own protocol with
+the TLS context; anything else is plain HTTP, handed over as it is. The socket is the client's own,
+so the app sees the real client address and uvicorn's scheme ("https" or "http") from the transport;
+nothing is proxied and no header is added.
+
+The TLS context serves this machine's own certificate (backend/services/local_tls.py) and, for the
+Let's Encrypt name when one is set up (backend/services/acme_dns.py), that certificate instead (SNI).
+
+Plain requests from another machine are sent on to https:// on the same port (307, never cached), so
+the address people already use becomes secure; the machine's own calls (the front panel, health
+checks), API calls with a bearer token, requests through a proxy and the health and ACME paths stay
+plain. The redirect can be switched off in Settings; HTTPS itself stays on."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import ipaddress
+import re
+import socket
+import ssl
+from collections.abc import Callable
+from typing import Any
+
+from backend.config import logger
+
+PEEK_SECS = 30.0  # a browser may open a connection ahead of time and send nothing for a while
+HANDSHAKE_SECS = 15.0
+EXEMPT_PREFIXES = ("/api/health", "/health", "/healthz", "/.well-known/acme-challenge/", "/api/csp-report")
+_HOST = re.compile(r"^(\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9.\-]+)(:[0-9]{1,5})?$")
+
+
+class Contexts:
+    """The current TLS context; new connections take whichever is current (a renewal is picked up
+    without a restart, open connections keep theirs)."""
+
+    def __init__(self) -> None:
+        self._ctx: ssl.SSLContext | None = None
+        self.acme_host = ""
+
+    def get(self) -> ssl.SSLContext | None:
+        return self._ctx
+
+    def load(self, cert: str, key: str, acme: tuple[str, str, str] | None = None) -> bool:
+        """Builds the context from the local certificate (and the ACME one for its name). False, and
+        the old context kept, when the files can't be loaded."""
+        try:
+            ctx = _server_context(cert, key)
+            self.acme_host = ""
+            if acme and acme[0] and acme[1] and acme[2]:
+                acme_cert, acme_key, host = acme
+                try:
+                    acme_ctx = _server_context(acme_cert, acme_key)
+                except (OSError, ssl.SSLError) as e:
+                    logger.warning("[HTTPS] the Let's Encrypt certificate could not be loaded: %s", e)
+                else:
+                    want = host.lower().rstrip(".")
+                    self.acme_host = want
+
+                    def pick(sslobj: ssl.SSLObject, name: str | None, _ctx: ssl.SSLContext) -> None:
+                        if name and name.lower().rstrip(".") == want:
+                            sslobj.context = acme_ctx
+
+                    ctx.sni_callback = pick  # type: ignore[assignment]
+        except (OSError, ssl.SSLError) as e:
+            logger.warning("[HTTPS] the certificate could not be loaded: %s", e)
+            return False
+        self._ctx = ctx
+        return True
+
+
+def _server_context(cert: str, key: str) -> ssl.SSLContext:
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(cert, key)
+    ctx.set_alpn_protocols(["http/1.1"])
+    return ctx
+
+
+CONTEXTS = Contexts()
+_redirect = [True]
+_serving = [False]
+
+
+def set_redirect(on: bool) -> None:
+    _redirect[0] = bool(on)
+
+
+def serving_tls() -> bool:
+    """Whether the web port answers TLS now."""
+    return _serving[0] and CONTEXTS.get() is not None
+
+
+class DualListener:
+    """The web port: accepts, looks at the first byte, hands the connection to uvicorn's protocol
+    with or without TLS. Has close() and wait_closed() as uvicorn expects of its servers."""
+
+    def __init__(self, sock: socket.socket, create_protocol: Callable[..., asyncio.Protocol], contexts: Contexts):
+        self.sock = sock
+        self.create_protocol = create_protocol
+        self.contexts = contexts
+        self._task: asyncio.Task[None] | None = None
+        self._pending: set[asyncio.Task[None]] = set()
+        self._closed = asyncio.Event()
+
+    @property
+    def sockets(self) -> list[socket.socket]:
+        return [self.sock]
+
+    def start(self) -> None:
+        self._task = asyncio.get_running_loop().create_task(self._accept_loop())
+
+    async def _accept_loop(self) -> None:
+        loop = asyncio.get_running_loop()
+        try:
+            while True:
+                try:
+                    conn, _addr = await loop.sock_accept(self.sock)
+                except OSError as e:
+                    if self.sock.fileno() < 0:
+                        break
+                    logger.debug("[HTTPS] accept failed: %s", e)
+                    await asyncio.sleep(0.05)
+                    continue
+                task = loop.create_task(self._hand_over(conn))
+                self._pending.add(task)
+                task.add_done_callback(self._pending.discard)
+        finally:
+            self._closed.set()
+
+    async def _peek(self, conn: socket.socket) -> bytes:
+        loop = asyncio.get_running_loop()
+        ready: asyncio.Future[None] = loop.create_future()
+        loop.add_reader(conn.fileno(), lambda: ready.done() or ready.set_result(None))
+        try:
+            await ready
+        finally:
+            loop.remove_reader(conn.fileno())
+        return conn.recv(1, socket.MSG_PEEK)
+
+    async def _hand_over(self, conn: socket.socket) -> None:
+        loop = asyncio.get_running_loop()
+        conn.setblocking(False)
+        try:
+            first = await asyncio.wait_for(self._peek(conn), PEEK_SECS)
+        except (TimeoutError, OSError):
+            conn.close()
+            return
+        if not first:
+            conn.close()
+            return
+        ctx = self.contexts.get() if first[0] == 0x16 else None
+        if first[0] == 0x16 and ctx is None:
+            conn.close()  # TLS asked for, none to give: closed rather than answered in plain text
+            return
+        try:
+            if ctx is None:
+                await loop.connect_accepted_socket(self.create_protocol, conn)
+            else:
+                await loop.connect_accepted_socket(
+                    self.create_protocol, conn, ssl=ctx, ssl_handshake_timeout=HANDSHAKE_SECS
+                )
+        except (OSError, ssl.SSLError, TimeoutError, ConnectionError) as e:
+            logger.debug("[HTTPS] a connection ended before it began: %s", e)
+            with contextlib.suppress(OSError):
+                conn.close()
+
+    def close(self) -> None:
+        _serving[0] = False
+        with contextlib.suppress(OSError):
+            self.sock.close()
+        if self._task is not None:
+            self._task.cancel()
+        for t in list(self._pending):
+            t.cancel()
+
+    async def wait_closed(self) -> None:
+        if self._task is not None:
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
+
+
+def bind(host: str, port: int, backlog: int = 2048) -> socket.socket:
+    sock = socket.create_server((host or "0.0.0.0", port), backlog=backlog, reuse_port=False)
+    sock.setblocking(False)
+    return sock
+
+
+def listen(sock: socket.socket, create_protocol: Callable[..., asyncio.Protocol]) -> DualListener:
+    listener = DualListener(sock, create_protocol, CONTEXTS)
+    listener.start()
+    _serving[0] = True
+    return listener
+
+
+# --- the redirect ---------------------------------------------------------------------------------
+
+
+def _loopback(client: Any) -> bool:
+    if not client:
+        return True  # a unix socket or a test client: the machine itself
+    try:
+        return ipaddress.ip_address(str(client[0]).split("%", 1)[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def redirect_target(scope: dict[str, Any]) -> str:
+    """Where a plain request should go instead, or "" when it is served as it is."""
+    if scope.get("type") != "http" or scope.get("scheme") != "http" or not _redirect[0] or not serving_tls():
+        return ""
+    path = str(scope.get("path") or "/")
+    if path.startswith(EXEMPT_PREFIXES) or _loopback(scope.get("client")):
+        return ""
+    headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope.get("headers") or []}
+    if headers.get("authorization", "").lower().startswith("bearer "):
+        return ""  # a script with a token: it keeps working over plain HTTP
+    if "x-forwarded-for" in headers or "x-forwarded-proto" in headers or "forwarded" in headers:
+        return ""  # through a proxy: the proxy decides
+    host = headers.get("host", "")
+    if not _HOST.match(host):
+        return ""
+    query = scope.get("query_string") or b""
+    return f"https://{host}{path}" + (f"?{query.decode('latin-1')}" if query else "")
+
+
+class RedirectToHttps:
+    """Plain ASGI (streams untouched): a plain request from another machine goes to https://."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        target = redirect_target(scope) if scope.get("type") == "http" else ""
+        if not target:
+            await self.app(scope, receive, send)
+            return
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 307,  # temporary: never cached, so switching the redirect off works at once
+                "headers": [
+                    (b"location", target.encode("latin-1")),
+                    (b"content-length", b"0"),
+                    (b"cache-control", b"no-store"),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": b""})
+
+
+def local_name(host: str) -> bool:
+    """Whether a Host header names this machine the way its own certificate covers it (an address,
+    or a home-network name): no HSTS for those, since a browser that hasn't trusted the machine's
+    certificate authority could then not get past the warning at all."""
+    name = (host or "").strip().lower()
+    if name.startswith("["):
+        return True
+    name = name.rsplit(":", 1)[0] if name.count(":") == 1 else name
+    with contextlib.suppress(ValueError):
+        ipaddress.ip_address(name)
+        return True
+    if CONTEXTS.acme_host and name == CONTEXTS.acme_host:
+        return False
+    from backend.tls_names import allowed_name
+
+    return "." not in name or allowed_name(name, name.split(".", 1)[0])

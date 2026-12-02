@@ -22,6 +22,8 @@ name set beside an old one wins.
 | Variable | Default | Meaning |
 |---|---|---|
 | `KIBOTO_HTTPS_PORT` | `8443` | Port of the HTTPS listener used once a Let's Encrypt certificate exists (map it in the container). |
+| `KIBOTO_BUILTIN_HTTPS` | `on` | Serve HTTPS on the web port with this machine's own certificate (plain HTTP still answers). Turn it off only when a TLS proxy in front does HTTPS. |
+| `KIBOTO_TLS_NAMES` | `(empty)` | More names for the built-in certificate, comma-separated (home network names only: .local, .lan, .internal, home.arpa). |
 
 ## Host
 

@@ -976,6 +976,11 @@ from backend.auth import BodySizeLimit, JsonGzip  # noqa: E402
 app.add_middleware(JsonGzip)  # JSON answers gzipped; streams and files untouched (PERF-25)
 app.add_middleware(BodySizeLimit)
 
+# A plain request from another machine goes to https:// on the same port (built-in HTTPS; outermost)
+from backend.web_front import RedirectToHttps  # noqa: E402
+
+app.add_middleware(RedirectToHttps)
+
 # WebDAV streaming reverse proxy
 app.include_router(webdav_proxy_router)
 
@@ -1105,6 +1110,34 @@ class ZettServer(uvicorn.Server):
         except (ImportError, OSError, RuntimeError, ValueError):  # never let the screen hold up a stop
             logger.debug("[LCD] shutdown animation skipped", exc_info=True)
         super().handle_exit(sig, frame)
+
+    async def startup(self, sockets=None):
+        """The web port takes HTTPS and plain HTTP (backend/web_front.py): uvicorn's own protocol,
+        handed each connection with or without TLS. Without built-in HTTPS, uvicorn's own start."""
+        from backend import web_front
+        from backend.api.https import load_front
+
+        if sockets is not None or not await asyncio.to_thread(load_front):
+            await super().startup(sockets)
+            return
+        await self.lifespan.startup()
+        if self.lifespan.should_exit:
+            sys.exit(3)  # uvicorn's STARTUP_FAILURE
+        config = self.config
+        protocol: Any = config.http_protocol_class  # called as uvicorn's own startup calls it
+
+        def create_protocol(_loop=None):
+            return protocol(config=config, server_state=self.server_state, app_state=self.lifespan.state, _loop=_loop)
+
+        try:
+            sock = web_front.bind(config.host, config.port, config.backlog)
+        except OSError as exc:
+            logger.error("The web port %s could not be opened: %s", config.port, exc)
+            await self.lifespan.shutdown()
+            sys.exit(3)
+        self.servers = [web_front.listen(sock, create_protocol)]  # type: ignore[list-item,assignment]
+        logger.info("Kiboto answers HTTPS and HTTP on :%s", config.port)
+        self.started = True
 
 
 def main():

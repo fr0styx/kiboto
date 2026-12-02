@@ -21,10 +21,23 @@ ISSUE = "/etc/issue.d/kiboto.issue"  # shown above the console's login prompt; \
 MOTD = "/etc/motd.d/kiboto"  # shown after signing in over SSH
 _TEXT = (
     "\nKiboto is ready to be set up.\n"
-    "Open http://{where}:8082 in a browser and sign in as  admin  with this code:\n\n"
+    "Open {scheme}://{where}:8082 in a browser and sign in as  admin  with this code:\n\n"
     "    {code}\n\n"
     "You then choose your own password, and this notice goes away.\n\n"
+    "{warning}"
 )
+# the machine makes its own certificate: a browser says once that the connection is not private
+_WARNING = (
+    "The browser warns once that the connection is not private: this NAS makes its own certificate.\n"
+    "Continue to the page; Settings then shows how to trust this NAS on your devices.\n\n"
+)
+
+
+def _scheme_words() -> dict[str, str]:
+    from backend.tls_names import enabled
+
+    https = enabled()
+    return {"scheme": "https" if https else "http", "warning": _WARNING if https else ""}
 
 
 def new_code() -> str:
@@ -70,7 +83,7 @@ def write_notice(code: str) -> None:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             os.fchmod(fd, 0o600)  # also when the file was there before
             with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(_TEXT.format(where=place, code=code))
+                f.write(_TEXT.format(where=place, code=code, **_scheme_words()))
         except OSError as e:
             logger.warning("The first-time code could not be shown in %s: %s", path, e)
     _redraw()

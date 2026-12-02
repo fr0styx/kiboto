@@ -5,6 +5,9 @@ If something here is wrong, please open an issue.
 
 ## Stays on the NAS
 
+- The built-in HTTPS certificate and the certificate authority that makes it. Both are made on the
+  NAS at the first start; nothing is asked of any outside service, and the authority's key never
+  leaves the NAS. Only its certificate (no key) is offered for download, to trust on your devices.
 - Your files, the search index (`rag_index.db`) and AI conversations. The index and the
   conversations are encrypted when the install has a data key (`KIBOTO_DATA_KEY`, see
   [Installation](INSTALLATION.md)); without one they are plain files on the NAS.

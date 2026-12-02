@@ -60,7 +60,7 @@ def test_the_machine_shows_the_code_until_a_password_is_chosen(machine):
     _waiting("ABCD-EFGH-JKMN")
     assert first_run.show("ABCD-EFGH-JKMN") is True
     issue = _text(first_run.ISSUE)
-    assert "ABCD-EFGH-JKMN" in issue and "http://\\4:8082" in issue  # \4: the console writes the address there
+    assert "ABCD-EFGH-JKMN" in issue and "https://\\4:8082" in issue  # \4: the console writes the address there
     motd = _text(first_run.MOTD)
     assert "ABCD-EFGH-JKMN" in motd and "\\4" not in motd
     first_run.clear()

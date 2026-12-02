@@ -226,7 +226,7 @@ def test_the_way_back_is_armed_before_anything_changes(box):
     answer = host.current_host().apply("address", "", STATIC)
     assert answer["status"] == "trial" and answer["interface"] == "enp1s0" and answer["timeout_sec"] == 60
     key = answer["canary_id"]
-    assert len(key) >= 32 and answer["url"] == f"http://192.168.1.50:8082/?keep-network={key}"
+    assert len(key) >= 32 and answer["url"] == f"https://192.168.1.50:8082/?keep-network={key}"
     assert box.file() is None  # nothing has changed yet
     armed = box.asked("systemd-run")[0]
     assert armed[armed.index("--unit") + 1] == "kiboto-net-revert" and "--on-active=62" in armed
@@ -371,7 +371,7 @@ def test_the_page_is_told_about_a_trial_but_never_its_key(box):
     key = managed.start_trial(STATIC)["canary_id"]
     told = managed.trial_status()
     assert told["interface"] == "enp1s0" and 55 <= told["seconds_left"] <= 62
-    assert told["url"] == "http://192.168.1.50:8082"
+    assert told["url"] == "https://192.168.1.50:8082"
     assert key not in json.dumps(told) and key not in json.dumps(host.current_host().capabilities())
 
 
@@ -387,7 +387,7 @@ def test_the_address_is_tried_kept_and_shown(box, client, auth_headers):
     key = r.json()["canary_id"]
     box.a_moment_passes()
     shown = client.get("/api/network/host/config", headers=auth_headers).json()
-    assert shown["trial"]["interface"] == "enp1s0" and shown["trial"]["url"] == "http://192.168.1.50:8082"
+    assert shown["trial"]["interface"] == "enp1s0" and shown["trial"]["url"] == "https://192.168.1.50:8082"
     assert key not in json.dumps(shown)
     # from the new address nobody is signed in: the key in the link is what keeps it
     assert client.post("/api/network/host/keep", json={"canary_id": "w" * 32}).status_code == 403

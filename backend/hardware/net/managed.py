@@ -563,7 +563,9 @@ def start_trial(
     from backend import settings
 
     port = int(settings.current("port") or 8082)
-    plain = f"http://{want['address']}:{port}" if want["mode"] == "static" else ""
+    from backend.tls_names import scheme
+
+    plain = f"{scheme()}://{want['address']}:{port}" if want["mode"] == "static" else ""
     text = network_file(want)
     # the port's VLANs and packet size stay: they are set elsewhere on the page, not in this dialog
     old = _text(file_for(want["iface"])) or ""

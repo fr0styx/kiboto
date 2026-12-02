@@ -46,6 +46,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "builtin_https": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "community_catalog": {
    "beside": "yes",
    "linux": "yes",
