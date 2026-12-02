@@ -61,6 +61,11 @@ def _default_qemu_img(flag: str, name: str, disk_path: str) -> None:
     rc, _out, err = machine_key.run([qemu_img, "snapshot", flag, name, disk_path])
     if rc != 0:
         raise RuntimeError((err or f"qemu-img exited {rc}").strip())
+    ovmf_vars = os.path.join(os.path.dirname(disk_path), "OVMF_VARS.qcow2")
+    if os.path.exists(ovmf_vars):
+        vrc, _vout, verr = machine_key.run([qemu_img, "snapshot", flag, name, ovmf_vars])
+        if vrc != 0:
+            logger.warning("[VM] OVMF_VARS.qcow2 snapshot %s (%s) skipped: %s", flag, name, (verr or vrc))
 
 
 def live_create_snapshot(

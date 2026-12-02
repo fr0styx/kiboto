@@ -170,14 +170,20 @@ packages() {
   export DEBIAN_FRONTEND=noninteractive
   # ZFS is in Debian's "contrib" part, as source that is built on this machine
   OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
+  OFFLINE_APT_LIST=""
   if [ -d "$OFFLINE_CACHE/apt" ] && { [ -f "$OFFLINE_CACHE/apt/Packages" ] || [ -f "$OFFLINE_CACHE/apt/Packages.gz" ]; }; then
     say "Using local offline package cache ($OFFLINE_CACHE/apt)..."
-    printf 'deb [trusted=yes] file://%s/apt ./\n' "$OFFLINE_CACHE" > /etc/apt/sources.list.d/kiboto-offline.list
+    OFFLINE_APT_LIST="/etc/apt/sources.list.d/kiboto-offline.list"
+    printf 'deb [trusted=yes] file://%s/apt ./\n' "$OFFLINE_CACHE" > "$OFFLINE_APT_LIST"
   fi
   for f in /etc/apt/sources.list.d/*.sources; do
     [ -f "$f" ] && sed -i 's/^Components: main$/Components: main contrib non-free-firmware/' "$f"
   done
-  apt_get update -qq
+  if [ -n "$OFFLINE_APT_LIST" ] && { [ "${KIBOTO_OFFLINE_ONLY:-0}" = "1" ] || ! apt_get update -qq 2>/dev/null; }; then
+    apt_get update -qq -o "Dir::Etc::sourcelist=$OFFLINE_APT_LIST" -o "Dir::Etc::sourceparts=-"
+  else
+    apt_get update -qq
+  fi
   # apt-get update reports a server it could not reach as a warning only; without the contrib list
   # ZFS is then "not found" further down, which says nothing about the network
   if [ -n "$(missing zfs-dkms)" ] && ! apt-cache policy zfs-dkms 2>/dev/null | grep -q 'Candidate: [0-9]'; then
@@ -293,14 +299,23 @@ code_from_image() {
   OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
   say "Fetching Kiboto ($image)..."
   loaded=0
+  loaded_ref=""
   for tarfile in "$OFFLINE_CACHE/kiboto-image.tar" "$OFFLINE_CACHE/kiboto-image.tar.gz" "$OFFLINE_CACHE/image.tar"; do
     if [ -f "$tarfile" ]; then
       say "Loading Kiboto image from offline cache ($tarfile)..."
-      docker load -q -i "$tarfile" >/dev/null && loaded=1 && break
+      if out=$(docker load -i "$tarfile" 2>/dev/null); then
+        loaded=1
+        loaded_ref=$(printf '%s\n' "$out" | sed -n 's/^Loaded image\( ID\)\{0,1\}: //p' | tail -1)
+        break
+      fi
     fi
   done
   [ "$loaded" = 1 ] || docker pull -q "$image" >/dev/null || die "that version could not be downloaded."
-  cid=$(docker create "$image" true) || die "that version could not be opened."
+  create_ref="$image"
+  if [ "$loaded" = 1 ] && [ -n "$loaded_ref" ] && ! docker image inspect "$image" >/dev/null 2>&1; then
+    create_ref="$loaded_ref"
+  fi
+  cid=$(docker create "$create_ref" true) || die "that version could not be opened."
   tmp=$(mktemp -d)
   for part in backend static app.py requirements.lock packaging; do
     if ! docker cp "$cid:/app/$part" "$tmp/" 2>/dev/null; then
@@ -355,8 +370,21 @@ must_be_signed_before_unpacking() {
   # a release only, signed for its version tag; KIBOTO_ACCEPT_MAIN_BUILDS=1 takes a main build too
   ref='tags/v[0-9][^/]*$'
   [ "${KIBOTO_ACCEPT_MAIN_BUILDS:-0}" = "1" ] && ref='(heads/main|tags/v[0-9][^/]*)$'
-  if ! "$cdir/cosign" verify "$image" --certificate-identity-regexp "$SIGNER$ref" \
-    --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null 2> "$cdir/said"; then
+  offline_bundle=""
+  for bfile in "$OFFLINE_CACHE/kiboto-image.sigstore.json" "$OFFLINE_CACHE/image.sigstore.json"; do
+    [ -f "$bfile" ] && offline_bundle="$bfile" && break
+  done
+  if [ -n "$offline_bundle" ]; then
+    verify_ok=0
+    "$cdir/cosign" verify "$image" --offline --bundle "$offline_bundle" \
+      --certificate-identity-regexp "$SIGNER$ref" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null 2> "$cdir/said" && verify_ok=1
+  else
+    verify_ok=0
+    "$cdir/cosign" verify "$image" --certificate-identity-regexp "$SIGNER$ref" \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null 2> "$cdir/said" && verify_ok=1
+  fi
+  if [ "$verify_ok" != 1 ]; then
     said=$(grep -m1 -i 'error' "$cdir/said" | cut -c1-300)
     rm -rf "$cdir"
     die "this version is not signed by Kiboto's build service for a release (${said:-no answer}). Kiboto was not installed."
@@ -377,11 +405,18 @@ must_be_signed() {
 from backend.services.image_signature import verify_image as v
 main_too = sys.argv[2] == "1"
 new = "tags_only" in inspect.signature(v).parameters
-r = v(sys.argv[1], tags_only=not main_too) if new else v(sys.argv[1])
+bundle = sys.argv[3] if len(sys.argv) > 3 else ""
+has_bundle = "bundle_path" in inspect.signature(v).parameters
+r = v(sys.argv[1], tags_only=not main_too, bundle_path=bundle) if (new and has_bundle) else (v(sys.argv[1], tags_only=not main_too) if new else v(sys.argv[1]))
 ok = r.ok and (main_too or new or "@refs/tags/v" in r.identity)
 print(r.reason if ok or not r.ok else "signed for the main branch, not for a release")
 sys.exit(0 if ok else 1)'
-  if said=$(cd "$PREFIX/current" && ./venv/bin/python -c "$check" "${image#*@}" "${KIBOTO_ACCEPT_MAIN_BUILDS:-0}" 2>&1); then
+  OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
+  offline_bundle=""
+  for bfile in "$OFFLINE_CACHE/kiboto-image.sigstore.json" "$OFFLINE_CACHE/image.sigstore.json"; do
+    [ -f "$bfile" ] && offline_bundle="$bfile" && break
+  done
+  if said=$(cd "$PREFIX/current" && ./venv/bin/python -c "$check" "${image#*@}" "${KIBOTO_ACCEPT_MAIN_BUILDS:-0}" "$offline_bundle" 2>&1); then
     say "  $(printf '%s\n' "$said" | tail -1)"
     return 0
   fi
@@ -402,6 +437,7 @@ service() {
   chmod 700 "$DATA"
   [ -f "$ETC/kiboto.env" ] || printf '# Settings for Kiboto as a service, one NAME=value per line. Kept across updates.\n' > "$ETC/kiboto.env"
   date -u +%Y-%m-%dT%H:%M:%SZ > "$ETC/managed"
+  printf 'enabled\n' > "$ETC/require-elevation-ticket"
   install -m 644 "$src/packaging/kiboto.service" "$src/packaging/kiboto-pools.service" "$src/packaging/kiboto-door.service" /etc/systemd/system/
   # the console commands (kiboto reset-admin), root only
   install -m 755 "$src/packaging/kiboto-cli.sh" /usr/local/sbin/kiboto

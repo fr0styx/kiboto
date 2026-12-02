@@ -13,8 +13,13 @@ written and read only in the app backups' folder."""
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
+import pwd
+import shutil
+import stat
 import tarfile
+import tempfile
 from typing import Any
 
 from backend.config import logger
@@ -85,25 +90,205 @@ def _owner_of(path: str) -> tuple[int, int]:
     return st.st_uid, st.st_gid
 
 
+def _matching_root(real: str, roots: list[str]) -> tuple[str, str]:
+    """Returns (root, relative_subpath) for the longest matching apps root."""
+    for root in sorted(roots, key=len, reverse=True):
+        if real.startswith(root + os.sep):
+            return root, os.path.relpath(real, root)
+    raise PermissionError("That is not a folder of an app.")
+
+
+def _open_dir_nofollow(root: str, rel: str, *, create: bool = False) -> int:
+    """Opens `root/rel` component-by-component using O_DIRECTORY | O_NOFOLLOW on every segment."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
+    cur = os.open(root, flags)
+    try:
+        for seg in rel.split(os.sep):
+            if not seg or seg == ".":
+                continue
+            if seg == "..":
+                raise PermissionError("Parent traversal is not allowed.")
+            try:
+                nxt = os.open(seg, flags, dir_fd=cur)
+            except FileNotFoundError:
+                if not create:
+                    raise
+                os.mkdir(seg, mode=0o755, dir_fd=cur)
+                nxt = os.open(seg, flags, dir_fd=cur)
+            os.close(cur)
+            cur = nxt
+        return cur
+    except (OSError, PermissionError):
+        os.close(cur)
+        raise
+
+
+def _fallback_nonroot_ids() -> tuple[int, int]:
+    """Non-root owner used whenever an archive carries uid=0 or gid=0."""
+    try:
+        pw = pwd.getpwnam("kiboto")
+        if pw.pw_uid > 0 and pw.pw_gid > 0:
+            return pw.pw_uid, pw.pw_gid
+    except KeyError:
+        return (65534, 65534)
+    return 65534, 65534
+
+
+def _safe_nonroot_ids(uid: int, gid: int) -> tuple[int, int]:
+    fb_uid, fb_gid = _fallback_nonroot_ids()
+    safe_uid = uid if 0 < uid <= 65534 else fb_uid
+    safe_gid = gid if 0 < gid <= 65534 else fb_gid
+    return safe_uid, safe_gid
+
+
+def _unlink_in_dirfd(dir_fd: int, name: str) -> None:
+    """Removes an existing entry inside `dir_fd` without following symlinks."""
+    try:
+        st = os.lstat(name, dir_fd=dir_fd)
+    except FileNotFoundError:
+        return
+    if stat.S_ISDIR(st.st_mode):
+        child_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
+        try:
+            for sub in os.listdir(child_fd):
+                _unlink_in_dirfd(child_fd, sub)
+        finally:
+            os.close(child_fd)
+        os.rmdir(name, dir_fd=dir_fd)
+    else:
+        os.unlink(name, dir_fd=dir_fd)
+
+
+def _copy_into_dirfd(src_path: str, dir_fd: int, name: str) -> None:
+    """Cross-filesystem fallback that writes `src_path` into `dir_fd/name` using O_NOFOLLOW + fchown."""
+    st = os.lstat(src_path)
+    uid, gid = _safe_nonroot_ids(st.st_uid, st.st_gid)
+    mode = st.st_mode & 0o777
+    if stat.S_ISLNK(st.st_mode):
+        os.symlink(os.readlink(src_path), name, dir_fd=dir_fd)
+        with contextlib.suppress(OSError):
+            os.chown(name, uid, gid, dir_fd=dir_fd, follow_symlinks=False)
+        return
+    if stat.S_ISDIR(st.st_mode):
+        os.mkdir(name, mode=0o700, dir_fd=dir_fd)
+        child_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
+        try:
+            for sub in os.listdir(src_path):
+                _copy_into_dirfd(os.path.join(src_path, sub), child_fd, sub)
+            os.fchmod(child_fd, mode)
+            with contextlib.suppress(PermissionError):
+                os.fchown(child_fd, uid, gid)
+        finally:
+            os.close(child_fd)
+        return
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    dst_fd = os.open(name, flags, mode, dir_fd=dir_fd)
+    try:
+        with open(src_path, "rb") as src_f, os.fdopen(dst_fd, "wb") as dst_f:
+            dst_fd = -1
+            shutil.copyfileobj(src_f, dst_f)
+            dst_f.flush()
+            os.fchmod(dst_f.fileno(), mode)
+            with contextlib.suppress(PermissionError):
+                os.fchown(dst_f.fileno(), uid, gid)
+    finally:
+        if dst_fd >= 0:
+            os.close(dst_fd)
+
+
+def _place_into_dirfd(src_path: str, dir_fd: int, name: str) -> None:
+    """Atomically moves `src_path` into `dir_fd/name` (falling back to dirfd copy on EXDEV)."""
+    _unlink_in_dirfd(dir_fd, name)
+    try:
+        os.rename(src_path, name, dst_dir_fd=dir_fd)
+    except OSError as exc:
+        if exc.errno != errno.EXDEV:
+            raise
+        _copy_into_dirfd(src_path, dir_fd, name)
+
+
+def _root_staging_dir() -> str:
+    """Creates a root-only 0700 staging directory outside web-writable app folders."""
+    base = (
+        "/run/kiboto-door" if (os.path.isdir("/run/kiboto-door") and os.access("/run/kiboto-door", os.W_OK)) else None
+    )
+    staging = tempfile.mkdtemp(prefix="kiboto-restore-", dir=base)
+    os.chmod(staging, 0o700)
+    return staging
+
+
+def _add_dirfd_to_tar(tar: tarfile.TarFile, dir_fd: int, arcname: str) -> None:
+    """Adds a directory pinned by dir_fd to tar without following symlinks."""
+    st = os.fstat(dir_fd)
+    dti = tarfile.TarInfo(arcname)
+    dti.type = tarfile.DIRTYPE
+    dti.mode = st.st_mode & 0o7777
+    dti.uid = st.st_uid
+    dti.gid = st.st_gid
+    dti.mtime = int(st.st_mtime)
+    tar.addfile(dti)
+    for name in sorted(os.listdir(dir_fd)):
+        child_arc = f"{arcname}/{name}"
+        cst = os.lstat(name, dir_fd=dir_fd)
+        if stat.S_ISLNK(cst.st_mode):
+            ti = tarfile.TarInfo(child_arc)
+            ti.type = tarfile.SYMTYPE
+            ti.linkname = os.readlink(name, dir_fd=dir_fd)
+            ti.mode = cst.st_mode & 0o7777
+            ti.uid = cst.st_uid
+            ti.gid = cst.st_gid
+            ti.mtime = int(cst.st_mtime)
+            tar.addfile(ti)
+        elif stat.S_ISDIR(cst.st_mode):
+            sub_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
+            try:
+                _add_dirfd_to_tar(tar, sub_fd, child_arc)
+            finally:
+                os.close(sub_fd)
+        elif stat.S_ISREG(cst.st_mode):
+            file_fd = os.open(name, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
+            with os.fdopen(file_fd, "rb") as fp:
+                fst = os.fstat(fp.fileno())
+                ti = tarfile.TarInfo(child_arc)
+                ti.type = tarfile.REGTYPE
+                ti.size = fst.st_size
+                ti.mode = fst.st_mode & 0o7777
+                ti.uid = fst.st_uid
+                ti.gid = fst.st_gid
+                ti.mtime = int(fst.st_mtime)
+                tar.addfile(ti, fp)
+
+
 def archive_here(folder: str, part: str) -> dict[str, Any]:
     """Root: the app's folder as a tar part (owners, modes and links kept), owned by whoever owns
     the backups' folder so the web process can put it in the backup."""
     real = app_folder(folder)
-    if not os.path.isdir(real):
-        raise ValueError("That app folder is not a folder.")
-    path = _part_path(part)
-    uid, gid = _owner_of(os.path.dirname(path))
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
-        with os.fdopen(fd, "wb") as f:
-            with tarfile.open(fileobj=f, mode="w", format=tarfile.PAX_FORMAT) as tar:
-                tar.add(real, arcname=".", recursive=True)  # links stay links, never followed
-            f.flush()
-            os.fchown(f.fileno(), uid, gid)
-    except (OSError, tarfile.TarError):
-        with contextlib.suppress(OSError):
-            os.remove(path)
-        raise
+        root, rel = _matching_root(real, _apps_roots())
+    except PermissionError:
+        root, rel = os.path.dirname(real), os.path.basename(real)
+    try:
+        src_fd = _open_dir_nofollow(root, rel, create=False)
+    except NotADirectoryError as exc:
+        raise ValueError("That app folder is not a folder.") from exc
+    except FileNotFoundError as exc:
+        raise ValueError("That app folder is not a folder.") from exc
+    try:
+        path = _part_path(part)
+        uid, gid = _owner_of(os.path.dirname(path))
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        try:
+            with os.fdopen(fd, "wb") as f:
+                with tarfile.open(fileobj=f, mode="w", format=tarfile.PAX_FORMAT) as tar:
+                    _add_dirfd_to_tar(tar, src_fd, ".")
+                f.flush()
+                os.fchown(f.fileno(), uid, gid)
+        except (OSError, tarfile.TarError):
+            with contextlib.suppress(OSError):
+                os.remove(path)
+            raise
+    finally:
+        os.close(src_fd)
     size = os.path.getsize(path)
     logger.info("[App Backup] %s archived by the root service (%d bytes)", real, size)
     return {"bytes": size}
@@ -111,69 +296,73 @@ def archive_here(folder: str, part: str) -> dict[str, Any]:
 
 def _keep_owner(member: tarfile.TarInfo, dest: str) -> tarfile.TarInfo:
     """The 'data' filter (no devices, nothing outside the folder, no links out of it; it raises
-    for those), with the member's owner and mode kept: the database's files are its own again,
-    and its folder stays 0700 (the filter gives folders the default mode, 0755, and PostgreSQL
-    refuses a data folder others can read). setuid, setgid and sticky bits are never put back."""
+    for those), with non-root owner and mode kept: database files keep their non-root UID/GID
+    and 0700 mode, while uid=0/gid=0 and setuid/setgid/sticky bits are never restored."""
     safe = tarfile.data_filter(member, dest)
     mode = member.mode & 0o777 if (member.isdir() or member.isreg()) else safe.mode
-    return safe.replace(uid=member.uid, gid=member.gid, uname="", gname="", mode=mode, deep=False)
+    uid, gid = _safe_nonroot_ids(int(member.uid), int(member.gid))
+    return safe.replace(uid=uid, gid=gid, uname="", gname="", mode=mode, deep=False)
 
 
 def restore_here(part: str, target: str) -> dict[str, Any]:
-    """Root: a part unpacked into the app's folder with the owners it had. Extracts into a
-    root-owned 0700 staging sibling before moving into the O_NOFOLLOW-verified target folder."""
-    import secrets
-    import shutil
-
+    """Root: a part unpacked into the app's folder with non-root owners kept. Extracts into a
+    root-owned 0700 staging directory outside apps_root, then places entries via dirfd."""
     path = _part_path(part)
     real = app_folder(target, mounted=False)
-    os.makedirs(real, exist_ok=True)
-    # Pin destination directory with O_DIRECTORY | O_NOFOLLOW to prevent symlink swaps.
-    dir_fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
-    staging = os.path.join(os.path.dirname(real), f".kiboto-restore-{secrets.token_hex(6)}")
-    os.makedirs(staging, mode=0o700, exist_ok=False)
-    count = 0
+    root, rel = _matching_root(real, _apps_roots())
+    # Open the tar archive without following symlinks and require a regular file.
+    part_fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
     try:
-        with tarfile.open(path, mode="r:") as tar:
-            members = tar.getmembers()
-            tar.extraction_filter = _keep_owner
-            tar.extractall(staging, members=members, numeric_owner=True)
-            count = len(members)
-        st_stage = os.stat(staging)
-        for entry in os.listdir(staging):
-            src_item = os.path.join(staging, entry)
-            dst_item = os.path.join(real, entry)
-            if os.path.lexists(dst_item):
-                if os.path.isdir(dst_item) and not os.path.islink(dst_item):
-                    shutil.rmtree(dst_item)
-                else:
-                    os.unlink(dst_item)
-            shutil.move(src_item, dst_item)
-        os.fchmod(dir_fd, st_stage.st_mode & 0o777)
-        os.fchown(dir_fd, st_stage.st_uid, st_stage.st_gid)
+        st_part = os.fstat(part_fd)
+        if not stat.S_ISREG(st_part.st_mode):
+            raise PermissionError("Archive part must be a regular file.")
+        # Walk every component under apps_root with O_DIRECTORY | O_NOFOLLOW.
+        dir_fd = _open_dir_nofollow(root, rel, create=True)
+        staging = _root_staging_dir()
+        count = 0
+        try:
+            with os.fdopen(part_fd, "rb") as pf:
+                part_fd = -1
+                with tarfile.open(fileobj=pf, mode="r:") as tar:
+                    members = tar.getmembers()
+                    tar.extraction_filter = _keep_owner
+                    tar.extractall(staging, members=members, numeric_owner=True)
+                    count = len(members)
+            st_stage = os.stat(staging)
+            for entry in os.listdir(staging):
+                _place_into_dirfd(os.path.join(staging, entry), dir_fd, entry)
+            os.fchmod(dir_fd, st_stage.st_mode & 0o777)
+            safe_uid, safe_gid = _safe_nonroot_ids(st_stage.st_uid, st_stage.st_gid)
+            with contextlib.suppress(PermissionError):
+                os.fchown(dir_fd, safe_uid, safe_gid)
+        finally:
+            os.close(dir_fd)
+            shutil.rmtree(staging, ignore_errors=True)
     finally:
-        os.close(dir_fd)
-        shutil.rmtree(staging, ignore_errors=True)
+        if part_fd >= 0:
+            os.close(part_fd)
     logger.info("[App Backup] %s restored by the root service (%d entries)", real, count)
     return {"entries": count}
 
 
 def chown_app_dir_here(target: str, uid: int, gid: int) -> dict[str, Any]:
     """Root: safely changes ownership of an app data folder (inside apps_place or DATA_DIR/pocket-id)
-    using O_DIRECTORY | O_NOFOLLOW + fchown. Rejects root UID/GID (<= 0)."""
+    using component-by-component O_DIRECTORY | O_NOFOLLOW + fchown. Rejects root UID/GID (<= 0)."""
     from backend.config import DATA_DIR
 
     uid_i, gid_i = int(uid), int(gid)
     if uid_i <= 0 or gid_i <= 0 or uid_i > 65534 or gid_i > 65534:
         raise ValueError("Only non-root container UIDs and GIDs are allowed.")
-    pocket_dir = os.path.realpath(os.path.join(DATA_DIR, "pocket-id"))
+    data_root = os.path.realpath(DATA_DIR)
+    pocket_dir = os.path.realpath(os.path.join(data_root, "pocket-id"))
     cand = os.path.realpath(str(target or ""))
     if cand == pocket_dir:
         real = cand
+        root, rel = data_root, "pocket-id"
     else:
         real = app_folder(target, mounted=False)
-    os.makedirs(real, exist_ok=True)
-    fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+        root, rel = _matching_root(real, _apps_roots())
+    fd = _open_dir_nofollow(root, rel, create=True)
     try:
         os.fchown(fd, uid_i, gid_i)
     finally:

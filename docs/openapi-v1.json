@@ -37961,6 +37961,12 @@
    },
    "StoragePoolRotateKeyRequest": {
     "properties": {
+     "current_key": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Key",
+      "type": "string"
+     },
      "current_password": {
       "default": "",
       "maxLength": 256,

@@ -1624,23 +1624,33 @@ def _must_be_off(target_vm: dict[str, Any], vm_id: str, what: str = "") -> None:
         )
 
 
-async def _qemu_img_snapshot(flag: str, name: str, disk_path: str, what: str) -> None:
+async def _qemu_img_snapshot(flag: str, name: str, disk_path: str, what: str, *, ovmf_vars_path: str = "") -> None:
     qemu_img = shutil.which("qemu-img") or "/usr/bin/qemu-img"
-    try:
-        await asyncio.to_thread(
-            subprocess.run,
-            [qemu_img, "snapshot", flag, name, disk_path],
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=120.0,
-        )
-    except subprocess.CalledProcessError as e:
-        raise HTTPException(
-            status_code=502, detail=f"The snapshot was not {what}: {(e.stderr or str(e)).strip()}"
-        ) from e
-    except subprocess.TimeoutExpired as e:
-        raise HTTPException(status_code=502, detail=f"The snapshot was not {what}: it took too long.") from e
+    targets: list[tuple[str, bool]] = [(disk_path, True)]
+    if ovmf_vars_path and await asyncio.to_thread(os.path.exists, ovmf_vars_path):
+        targets.append((ovmf_vars_path, False))
+    for img_path, required in targets:
+        try:
+            await asyncio.to_thread(
+                subprocess.run,
+                [qemu_img, "snapshot", flag, name, img_path],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=120.0 if required else 60.0,
+            )
+        except subprocess.CalledProcessError as e:
+            if not required:
+                logger.warning("[VM] OVMF_VARS.qcow2 snapshot %s (%s) skipped: %s", flag, name, e)
+                continue
+            raise HTTPException(
+                status_code=502, detail=f"The snapshot was not {what}: {(e.stderr or str(e)).strip()}"
+            ) from e
+        except subprocess.TimeoutExpired as e:
+            if not required:
+                logger.warning("[VM] OVMF_VARS.qcow2 snapshot %s (%s) timed out", flag, name)
+                continue
+            raise HTTPException(status_code=502, detail=f"The snapshot was not {what}: it took too long.") from e
 
 
 def _get_vm_snapshots_metadata(vm_id: str) -> dict[str, Any]:
@@ -1793,7 +1803,7 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
             raise HTTPException(
                 status_code=400, detail="This machine has no disk yet. Start it once, then shut it down."
             )
-        await _qemu_img_snapshot("-c", name, disk_path, "made")
+        await _qemu_img_snapshot("-c", name, disk_path, "made", ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2"))
 
     meta = await asyncio.to_thread(_get_vm_snapshots_metadata, vm_id)
     meta[name] = {
@@ -1870,7 +1880,7 @@ async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str):
     disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
     if not os.path.exists(disk_path):
         raise HTTPException(status_code=400, detail="Primary disk not found.")
-    await _qemu_img_snapshot("-a", name, disk_path, "restored")
+    await _qemu_img_snapshot("-a", name, disk_path, "restored", ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2"))
 
     add_event(
         "info",
@@ -1913,7 +1923,9 @@ async def delete_vm_snapshot(vm_id: VmId, snapshot_name: str):
     # a record with no snapshot behind it is only forgotten; a real one that cannot be removed is said
     if not running and os.path.exists(disk_path):
         try:
-            await _qemu_img_snapshot("-d", name, disk_path, "deleted")
+            await _qemu_img_snapshot(
+                "-d", name, disk_path, "deleted", ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2")
+            )
         except HTTPException as e:
             if "not found" not in str(e.detail).lower():
                 raise

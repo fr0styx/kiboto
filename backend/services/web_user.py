@@ -38,6 +38,11 @@ logger = logging.getLogger("Kiboto")
 DATA = "/var/lib/kiboto"  # kiboto.service's DATA_DIR
 
 USER = "kiboto"
+VM_USER = "kiboto-vm"
+SCRIPT_USER = "kiboto-script"
+VM_RUN_DIR = "/run/kiboto-vms"
+VM_TMPFILES = "/etc/tmpfiles.d/kiboto-vms.conf"
+ELEVATION_TICKET_MARK = "/etc/kiboto/require-elevation-ticket"
 GROUPS = ("users", "dialout", "kvm")  # shared folders, the front screen, virtual machines
 DROP_IN = "/etc/systemd/system/kiboto.service.d/web-user.conf"
 OFF_MARK = "/etc/kiboto/web-user.off"  # root chose root: the default leaves it so
@@ -245,6 +250,15 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
     for folder in _vm_folders(data_dir):  # a few large disk images: all of it
         if os.path.isdir(folder) and not _let_in(do, folder, recursive=True):
             problems.append(f"{USER} could not be let into {folder} (setfacl)")
+    _ensure_sandbox_users(do, data_dir, on_host=(drop_in == DROP_IN))
+    if drop_in == DROP_IN:
+        ensure_ptrace_scope(do=do)
+        try:
+            os.makedirs(os.path.dirname(ELEVATION_TICKET_MARK), mode=0o755, exist_ok=True)
+            with open(ELEVATION_TICKET_MARK, "w", encoding="utf-8") as f:
+                f.write("enabled\n")
+        except OSError:
+            logger.debug("[WebUser] could not write elevation ticket marker", exc_info=True)
     os.makedirs(os.path.dirname(drop_in), exist_ok=True)
     with open(drop_in + ".new", "w", encoding="utf-8") as f:
         f.write(UNIT)
@@ -252,6 +266,43 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
     do(["systemctl", "daemon-reload"], timeout=60)
     logger.warning("[WebUser] kiboto.service runs as %s from its next start", USER)
     return problems
+
+
+def _ensure_sandbox_users(do: Run, data_dir: str, *, on_host: bool = False) -> None:
+    """Provisions dedicated unprivileged VM and script accounts so ProtectProc=invisible hides
+    kiboto.service from VMs and user scripts, and sets up group-shared /run/kiboto-vms."""
+    if not on_host:
+        return
+    for acct, extra_groups in ((VM_USER, ("kvm", USER)), (SCRIPT_USER, ("users",))):
+        if do(["id", "-u", acct])[0] != 0:
+            do(
+                [
+                    "useradd",
+                    "--system",
+                    "--home-dir",
+                    "/nonexistent",
+                    "--no-create-home",
+                    "--shell",
+                    "/usr/sbin/nologin",
+                    acct,
+                ]
+            )
+        for grp in extra_groups:
+            if do(["getent", "group", grp])[0] == 0:
+                do(["usermod", "-aG", grp, acct])
+    try:
+        os.makedirs(VM_RUN_DIR, mode=0o770, exist_ok=True)
+        do(["chown", f"{VM_USER}:{USER}", VM_RUN_DIR])
+        do(["chmod", "2770", VM_RUN_DIR])
+        os.makedirs(os.path.dirname(VM_TMPFILES), mode=0o755, exist_ok=True)
+        with open(VM_TMPFILES, "w", encoding="utf-8") as f:
+            f.write(f"d {VM_RUN_DIR} 2770 {VM_USER} {USER} -\n")
+    except OSError:
+        logger.debug("[WebUser] could not configure %s", VM_RUN_DIR, exc_info=True)
+    for folder in _vm_folders(data_dir):
+        if os.path.isdir(folder) and not os.path.islink(folder):
+            for acl in (["-m", f"u:{VM_USER}:rwX"], ["-d", "-m", f"u:{VM_USER}:rwX"]):
+                do(["setfacl", "-R", "-P", *acl, folder])
 
 
 def turn_off(do: Run | None = None, drop_in: str = DROP_IN, mark: str = OFF_MARK) -> list[str]:

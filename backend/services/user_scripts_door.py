@@ -132,6 +132,8 @@ def unit_command(
         "-p",
         "ProcSubset=pid",
         "-p",
+        "PrivatePIDs=yes",
+        "-p",
         f"RuntimeMaxSec={timeout_secs + 60}",
     ]
     real_data = os.path.realpath(data_dir)
@@ -215,18 +217,23 @@ def run_with(
     run: Callable[..., tuple[int, str]] | None = None,
 ) -> dict[str, Any]:
     """Host door operation: executes one validated script via systemd-run and returns the run result."""
-    from backend.services.web_user import USER
+    from backend.services.web_user import SCRIPT_USER, USER
 
     sid = str(script["id"])
     unit(sid)  # validate id before touching filesystem
-    who = pwd.getpwnam(USER)
+    run_user = USER
+    try:
+        who = pwd.getpwnam(SCRIPT_USER)
+        run_user = SCRIPT_USER
+    except KeyError:
+        who = pwd.getpwnam(USER)
     work, script_path = _prepare_script_file(sid, str(script["body"]), who.pw_gid)
     tail: collections.deque[bytes] = collections.deque()
     seen = [0]
     code: int | None = None
     timed_out = False
     try:
-        cmd = unit_command(script, script_path, USER, data_dir)
+        cmd = unit_command(script, script_path, run_user, data_dir)
         if popen is not None:
             proc = popen(
                 cmd,

@@ -1368,6 +1368,7 @@ class StoragePoolUnlockRequest(BaseModel):
 
 class StoragePoolRotateKeyRequest(BaseModel):
     current_password: str = Field(default="", max_length=256)
+    current_key: str = Field(default="", max_length=256)
 
 
 class StoragePoolAutoUnlockRequest(BaseModel):
@@ -1450,7 +1451,11 @@ def rotate_storage_pool_key(
     _require_manageable_pool_adapter()
     _check_admin_password(principal, req.current_password)
     try:
-        return pool_encryption.rotate_key(pool_id)
+        return (
+            pool_encryption.rotate_key(pool_id, current_key=req.current_key)
+            if req.current_key
+            else pool_encryption.rotate_key(pool_id)
+        )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:

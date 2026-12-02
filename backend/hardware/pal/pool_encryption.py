@@ -545,8 +545,8 @@ def lock_pool(pool_id: str) -> dict[str, Any]:
     return door.via("storage.lock_pool", lock_pool_here, pool_id=pool_id)
 
 
-def rotate_key(pool_id: str) -> dict[str, Any]:
-    return door.via("storage.rotate_pool_key", rotate_key_here, pool_id=pool_id)
+def rotate_key(pool_id: str, *, current_key: str = "") -> dict[str, Any]:
+    return door.via("storage.rotate_pool_key", rotate_key_here, pool_id=pool_id, current_key=current_key)
 
 
 def set_auto_unlock(

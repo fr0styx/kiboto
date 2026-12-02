@@ -61,18 +61,17 @@ HARDENING = (
 
 
 def vm_socket_dir(vm_id: str) -> str:
-    """Returns a private 0700 per-VM runtime directory for QMP, VNC, serial, and QGA sockets."""
+    """Returns a per-VM runtime directory for QMP, VNC, serial, and QGA sockets (0770 group-shared
+    under /run/kiboto-vms when kiboto-vm and kiboto collaborate, or private 0700 in /tmp)."""
     if not _ID.fullmatch(str(vm_id or "")):
         raise ValueError("Invalid virtual machine id.")
-    base = (
-        VM_RUN_DIR
-        if (os.path.isdir(VM_RUN_DIR) and os.access(VM_RUN_DIR, os.W_OK | os.X_OK))
-        else f"/tmp/kiboto-vms-{os.getuid()}"
-    )
+    use_shared = os.path.isdir(VM_RUN_DIR) and os.access(VM_RUN_DIR, os.W_OK | os.X_OK)
+    base = VM_RUN_DIR if use_shared else f"/tmp/kiboto-vms-{os.getuid()}"
+    mode = 0o770 if use_shared else 0o700
     try:
-        os.makedirs(base, mode=0o700, exist_ok=True)
+        os.makedirs(base, mode=mode, exist_ok=True)
         path = os.path.join(base, vm_id)
-        os.makedirs(path, mode=0o700, exist_ok=True)
+        os.makedirs(path, mode=mode, exist_ok=True)
         return path
     except OSError:
         return "/tmp"

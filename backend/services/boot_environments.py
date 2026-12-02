@@ -460,9 +460,11 @@ def promote_copy(
     info = detect_root_layout() if layout is None else layout
     if info.get("root_fs") != "btrfs":
         raise ValueError("Permanent boot environment promotion requires a btrfs system disk.")
+    if not info.get("menu_entries"):
+        raise ValueError("Permanent boot environment promotion is unavailable when /boot is on a separate partition.")
     runner = run_fn or _default_run
     btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
-    target_root = "@rootfs"
+    target_root = str(info.get("root_subvol") or "@rootfs")
     backup_name = f"@{BOOT_ENV_PREFIX}rollback-{_stamp(now)}"
     with _acquire_top_lock():
         os.makedirs(top, mode=0o700, exist_ok=True)
@@ -472,11 +474,35 @@ def promote_copy(
             if not os.path.isdir(src_copy):
                 raise ValueError(f"Boot environment {name} was not found.")
             cur_root = os.path.join(top, target_root)
-            if os.path.isdir(cur_root):
-                os.rename(cur_root, os.path.join(top, backup_name))
-                os.makedirs(os.path.join(top, backup_name, "etc", "kiboto"), exist_ok=True)
+            staged_root = os.path.join(top, f"{target_root}.new")
+            if os.path.exists(staged_root):
+                runner([btrfs, "subvolume", "delete", staged_root])
+            snap_res = runner([btrfs, "subvolume", "snapshot", src_copy, staged_root])
+            if snap_res.returncode != 0 or not os.path.isdir(staged_root):
+                why = (snap_res.stderr or snap_res.stdout or "snapshot failed").strip()[:200]
+                raise RuntimeError(f"Could not prepare promoted boot environment: {why}")
+            mark_file = os.path.join(staged_root, MARK)
+            if os.path.exists(mark_file):
+                os.remove(mark_file)
+            fstab_path = os.path.join(staged_root, "etc", "fstab")
+            if os.path.exists(fstab_path):
+                with open(fstab_path, encoding="utf-8") as f:
+                    _write(fstab_path, _fstab_for(f.read(), name, target_root))
+            backup_path = os.path.join(top, backup_name)
+            moved_old = False
+            try:
+                if os.path.isdir(cur_root):
+                    os.rename(cur_root, backup_path)
+                    moved_old = True
+                os.rename(staged_root, cur_root)
+            except OSError:
+                if moved_old and not os.path.exists(cur_root) and os.path.exists(backup_path):
+                    os.rename(backup_path, cur_root)
+                raise
+            if moved_old:
+                os.makedirs(os.path.join(backup_path, "etc", "kiboto"), exist_ok=True)
                 _write(
-                    os.path.join(top, backup_name, MARK),
+                    os.path.join(backup_path, MARK),
                     json.dumps(
                         {
                             "name": backup_name,
@@ -486,18 +512,19 @@ def promote_copy(
                         }
                     ),
                 )
-            runner([btrfs, "subvolume", "snapshot", src_copy, cur_root])
-            mark_file = os.path.join(cur_root, MARK)
-            if os.path.exists(mark_file):
-                os.remove(mark_file)
-            fstab_path = os.path.join(cur_root, "etc", "fstab")
-            if os.path.exists(fstab_path):
-                with open(fstab_path, encoding="utf-8") as f:
-                    _write(fstab_path, _fstab_for(f.read(), name, target_root))
+                bk_fstab = os.path.join(backup_path, "etc", "fstab")
+                if os.path.exists(bk_fstab):
+                    with open(bk_fstab, encoding="utf-8") as f:
+                        _write(bk_fstab, _fstab_for(f.read(), target_root, backup_name))
             kept = _copies(top)
-            if info.get("menu_entries"):
-                uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(info["root_source"])]).stdout or "").strip()
-                _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
+            uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(info["root_source"])]).stdout or "").strip()
+            _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
+            try:
+                runner(["update-grub"])
+            except (OSError, subprocess.SubprocessError):
+                logger.warning("[Boot envs] update-grub failed after promoting %s", name, exc_info=True)
+            cancel_once(run_fn=runner, data_dir=data_dir)
+            save_list(data_dir, kept, once={})
             return {"ok": True, "promoted": name, "previous_saved_as": backup_name, "kept": kept}
         finally:
             runner(["umount", top])

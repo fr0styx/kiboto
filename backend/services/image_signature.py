@@ -234,14 +234,22 @@ def verify_bundle(bundle_json: bytes, digest: str, verifier=None, tags_only: boo
     return uris[0] if uris else ""
 
 
-def verify_image(digest: str, tags_only: bool = False) -> SignatureResult:
-    """Whether CI signed this image digest (for a version tag, with tags_only). Never raises."""
+def verify_image(digest: str, tags_only: bool = False, bundle_path: str = "") -> SignatureResult:
+    """Whether CI signed this image digest (for a version tag, with tags_only). Never raises.
+    When `bundle_path` points to a local Sigstore bundle file, verifies completely offline."""
     if not _DIGEST_RE.match(str(digest or "")):
         return SignatureResult(False, "no image digest to check")
-    try:
-        bundles = fetch_bundles(digest)
-    except Exception as exc:
-        return SignatureResult(False, f"could not download the signature ({exc})")
+    if bundle_path:
+        try:
+            with open(bundle_path, "rb") as f:
+                bundles = [f.read()]
+        except OSError as exc:
+            return SignatureResult(False, f"could not read offline signature bundle ({exc})")
+    else:
+        try:
+            bundles = fetch_bundles(digest)
+        except Exception as exc:
+            return SignatureResult(False, f"could not download the signature ({exc})")
     if not bundles:
         return SignatureResult(False, "the image has no signature")
     try:

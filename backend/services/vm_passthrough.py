@@ -255,6 +255,21 @@ def keep_usb_rule(
     return True
 
 
+def _vm_runtime_user() -> str:
+    """User account running QEMU units on Kiboto OS (`kiboto-vm` when provisioned, else `kiboto`)."""
+    import pwd
+
+    from backend.services import vm_unit, web_user
+
+    if web_user.is_on():
+        try:
+            pwd.getpwnam(vm_unit.VM_USER)
+            return vm_unit.VM_USER
+        except KeyError:
+            return web_user.USER
+    return web_user.USER
+
+
 def grant_here(
     usb: list[Any],
     pci: list[Any],
@@ -268,9 +283,7 @@ def grant_here(
     (QEMU waits for it as before)."""
     run = run or _run
     if not user:
-        from backend.services import web_user
-
-        user = web_user.USER
+        user = _vm_runtime_user()
     setfacl = shutil.which("setfacl") or "/usr/bin/setfacl"
     slots = [full_slot(s) for s in pci[:8]]
     for slot in slots:

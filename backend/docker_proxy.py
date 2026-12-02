@@ -321,15 +321,64 @@ def verify_elevation_ticket(ticket: str, method: str, path: str, body: bytes | N
     return True
 
 
+def _is_builtin_image_name(image: str) -> bool:
+    img = str(image or "").strip().lower()
+    return any(img == p or img.startswith(p + ":") or img.startswith(p + "@") for p in _BUILTIN_ELEVATED_IMAGES)
+
+
 def _is_builtin_elevated_profile(path: str, parsed: dict[str, Any], reasons: list[str]) -> bool:
-    """Allow narrow built-in system sidecars (GPU/VPN) without arbitrary host mounts or docker.sock."""
+    """Allow only minimal built-in GPU/VPN sidecars (no Privileged, PidMode=host, SYS_ADMIN,
+    custom Entrypoint, host root mounts, or docker.sock)."""
     if path != "/containers/create":
         return False
-    image = str(parsed.get("Image") or "").strip().lower()
-    if not any(image == p or image.startswith(p + ":") or image.startswith(p + "@") for p in _BUILTIN_ELEVATED_IMAGES):
+    if not _is_builtin_image_name(str(parsed.get("Image") or "")):
         return False
-    forbidden = ("docker.sock", "bind /", "bind /etc", "bind /boot", "bind /root", "mount /")
-    return not any(any(f in r for f in forbidden) for r in reasons)
+    if parsed.get("Entrypoint"):
+        return False
+    allowed_dev_prefixes = (
+        "device /dev/dri",
+        "device /dev/accel",
+        "device /dev/kfd",
+        "device /dev/nvidia",
+        "device /dev/net/tun",
+    )
+    for r in reasons:
+        if r == "NetworkMode=host":
+            continue
+        if any(r.startswith(pfx) for pfx in allowed_dev_prefixes):
+            continue
+        return False
+    return True
+
+
+def validate_elevation_payload(method: str, target: str, body: bytes | None = None) -> tuple[bool, str]:
+    """Policy check run by host_door before minting an elevation ticket."""
+    norm = normalize_path(target)
+    if norm is None:
+        return False, "path not allowed"
+    path, _ = norm
+    if not endpoint_allowed(method, path):
+        return False, f"{method.upper()} {path} is not allowed"
+    if body is None or not body.strip():
+        return True, ""
+    if method.upper() == "POST" and path == "/containers/create":
+        try:
+            parsed = json.loads(body)
+        except ValueError:
+            return False, "request body is not JSON"
+        if not isinstance(parsed, dict):
+            return False, "request body is not a JSON object"
+        reasons = elevated_reasons(path, parsed)
+        image = str(parsed.get("Image") or "").strip().lower()
+        is_kiboto = image == "ghcr.io/fr0styx/kiboto" or image.startswith(
+            ("ghcr.io/fr0styx/kiboto:", "ghcr.io/fr0styx/kiboto@")
+        )
+        # Never mint elevation tickets for arbitrary images mounting Kiboto's own data or host /boot /etc /root.
+        if not is_kiboto:
+            hard_deny = ("bind /etc", "bind /boot", "bind /root", "mount /etc", "mount /boot", "mount /root")
+            if any(r in ("bind /", "mount /") or any(d in r for d in hard_deny) for r in reasons):
+                return False, "host root or system directory mounts are not permitted for elevation tickets"
+    return True, ""
 
 
 def _elevation_authorized(
@@ -365,9 +414,13 @@ def check_request(
     norm = normalize_path(target)
     if norm is None:
         return False, "path not allowed", []
-    path, _ = norm
+    path, query = norm
     if not endpoint_allowed(method, path):
         return False, f"{method} {path} is not allowed by the Kiboto Docker proxy", []
+    if method.upper() == "POST" and path.startswith("/images/") and path.endswith("/tag"):
+        repos = urllib.parse.parse_qs(query).get("repo") or []
+        if any(_is_builtin_image_name(r) for r in repos):
+            return False, "re-tagging an image onto a built-in system repository is not allowed", ["builtin image tag"]
     if method.upper() == "POST" and (path == "/containers/create" or path.endswith("/exec")):
         try:
             parsed = json.loads(body or b"{}")

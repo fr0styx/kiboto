@@ -626,9 +626,23 @@ def _key(name: str) -> Callable[..., Any]:
     return run
 
 
-def _docker_elevation_ticket(method: str, path: str, body_sha256: str) -> dict[str, Any]:
+def _docker_elevation_ticket(method: str, path: str, body_sha256: str, body_b64: str = "") -> dict[str, Any]:
+    import base64
+    import hashlib
+
     from backend import docker_proxy
 
+    raw: bytes | None = None
+    if body_b64:
+        try:
+            raw = base64.b64decode(body_b64.encode("ascii"), validate=True)
+        except (ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("Invalid encoded Docker payload.") from exc
+        if hashlib.sha256(raw).hexdigest() != body_sha256:
+            raise ValueError("Docker payload digest mismatch.")
+    ok, why = docker_proxy.validate_elevation_payload(method, path, raw)
+    if not ok:
+        raise ValueError(f"Docker elevation ticket denied: {why}")
     return {"ticket": docker_proxy.mint_elevation_ticket(method, path, body_sha256=body_sha256)}
 
 
@@ -1063,7 +1077,9 @@ OPERATIONS: dict[str, Operation] = {
         max_len=256,
     ),
     "storage.lock_pool": Operation(_pool_enc("lock_pool_here"), {"pool_id": TEXT}, max_len=128),
-    "storage.rotate_pool_key": Operation(_pool_enc("rotate_key_here"), {"pool_id": TEXT}, max_len=128),
+    "storage.rotate_pool_key": Operation(
+        _pool_enc("rotate_key_here"), {"pool_id": TEXT, "current_key": MAYBE_TEXT}, max_len=256
+    ),
     "storage.pool_auto_unlock": Operation(
         _pool_enc("set_auto_unlock_here"),
         {
@@ -1175,7 +1191,9 @@ OPERATIONS: dict[str, Operation] = {
         _app_folders("chown_app_dir_here"), {"target": TEXT, "uid": NUMBER, "gid": NUMBER}, max_len=4096
     ),
     "docker.elevation_ticket": Operation(
-        _docker_elevation_ticket, {"method": TEXT, "path": TEXT, "body_sha256": TEXT}, max_len=1024
+        _docker_elevation_ticket,
+        {"method": TEXT, "path": TEXT, "body_sha256": TEXT, "body_b64": MAYBE_TEXT},
+        max_len=65536,
     ),
     "keys.previous": Operation(_key("previous_text"), {}),
     "keys.drop_previous": Operation(_key("drop_previous"), {}),
@@ -1551,6 +1569,12 @@ def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
 
 def main() -> int:
     os.environ[door.IN_DOOR] = "1"  # an operation run here does not ask the door again
+    try:
+        from backend.services import web_user
+
+        web_user.ensure_ptrace_scope(do=web_user.run)
+    except (OSError, ImportError):
+        logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     from backend.config import RAW_DOCKER_SOCK
 

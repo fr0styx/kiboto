@@ -51,6 +51,31 @@ class UnixHTTPConnection(http.client.HTTPConnection):
         self.sock.connect(self.socket_path)
 
 
+def _request_elevation_ticket(method: str, path: str, body: bytes | None) -> str:
+    """Obtains a single-use policy-validated elevation ticket from the host door on Kiboto OS."""
+    import base64
+    import hashlib
+
+    from backend import door
+
+    if not door.available():
+        return ""
+    raw = body or b""
+    kwargs: dict[str, Any] = {
+        "method": method.upper(),
+        "path": path,
+        "body_sha256": hashlib.sha256(raw).hexdigest(),
+    }
+    if len(raw) <= 48 * 1024:
+        kwargs["body_b64"] = base64.b64encode(raw).decode("ascii")
+    try:
+        res = door.call("docker.elevation_ticket", **kwargs)
+        return str((res or {}).get("ticket") or "") if isinstance(res, dict) else ""
+    except (door.DoorError, OSError, ValueError):
+        logger.debug("docker_client: elevation ticket unavailable", exc_info=True)
+        return ""
+
+
 def _safe_path(path: str) -> str:
     """Quote query values so control characters or JSON never make an invalid URL."""
     if "?" in path:
@@ -80,6 +105,15 @@ def raw_request(
     conn = UnixHTTPConnection(sock_path, timeout=timeout)
     try:
         req_headers = dict(headers or {})
+        low_keys = {k.lower() for k in req_headers}
+        if (
+            "x-kiboto-elevated" in low_keys
+            and "x-kiboto-elevation-ticket" not in low_keys
+            and os.path.exists("/etc/kiboto/require-elevation-ticket")
+        ):
+            ticket = _request_elevation_ticket(method, _safe_path(path), body)
+            if ticket:
+                req_headers["X-Kiboto-Elevation-Ticket"] = ticket
         if body is not None and "Content-Type" not in req_headers:
             req_headers["Content-Type"] = "application/json"
         conn.request(method, _safe_path(path), body=body, headers=req_headers)

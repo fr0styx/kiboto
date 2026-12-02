@@ -268,7 +268,7 @@
           "beside": "host",
           "linux": "yes",
           "os": "yes",
-          "note": "On Kiboto OS a copy to another machine signs in with a key of its own, shown when you make the job. When that machine is reinstalled, the job offers to forget its old identity. Bring back… returns one of the replica's copies as a new folder beside the original. An encrypted ZFS pool is copied still encrypted, and the job says when a copy is not."
+          "note": "On Kiboto OS a copy to another machine signs in with a key of its own, shown when you make the job. When that machine is reinstalled, the job offers to forget its old identity. Bring back\u2026 returns one of the replica's copies as a new folder beside the original. An encrypted ZFS pool is copied still encrypted, and the job says when a copy is not."
         }
       ]
     },
@@ -563,7 +563,7 @@
           "beside": "no",
           "linux": "view",
           "os": "yes",
-          "note": "The install image formats the system disk as btrfs (including encrypted Btrfs-on-LUKS installs). Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. From Settings, This machine, a copy can be started once or permanently promoted to become the main system while keeping the previous system as a rollback copy."
+          "note": "The install image formats the system disk as btrfs (including encrypted Btrfs-on-LUKS installs). Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. From Settings, This machine, a copy can be started once or permanently promoted to become the main system while keeping the previous system as a rollback copy. Permanent promotion requires /boot inside the btrfs root subvolume (guarded on separate-/boot LUKS installs)."
         },
         {
           "id": "host_failed_units",
@@ -763,7 +763,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "check",
-          "note": "Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name."
+          "note": "Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let\u2019s Encrypt and a real Dynamic DNS name."
         },
         {
           "id": "zero_vpn_remote",
@@ -869,7 +869,7 @@
           "beside": "host",
           "linux": "host",
           "os": "check",
-          "note": "May stay on: ZFS is signed with the machine’s own key, which the firmware learns once at the screen after the install. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image."
+          "note": "May stay on: ZFS is signed with the machine\u2019s own key, which the firmware learns once at the screen after the install. Tried on a virtual machine with Secure Boot, not yet on a real PC or from the USB image."
         },
         {
           "id": "move_to_os",

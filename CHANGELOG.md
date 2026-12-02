@@ -4,6 +4,7 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- **Security & OS (Batch 7):** Fd-pinned app-folder restore/chown, policy-validated Docker elevation tickets, dedicated VM/script UID isolation with `PrivatePIDs=yes` and `yama.ptrace_scope=1`, guarded atomic boot-environment promotion, LUKS `current_key` rotation, offline ISO verification, and UEFI `OVMF_VARS.qcow2` offline snapshot parity.
 - App Catalog & UX: added official cloudflared catalog template for Zero-VPN, fixed multi-app starter pack sequencing and server-side OIDC staging, lifted toasts above modal dialogs, improved bottom-sheet focus trapping, and cleaned up Setup Wizard Step 6 alert inputs.
 
 - Desktop & Ask Kib: Ask Kib now loads its own AI stylesheet independently of Settings, background windows properly disable backdrop blur, API caching is epoch-safe across mutations and sign-out, and large folder streaming preserves active search filters.

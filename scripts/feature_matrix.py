@@ -188,10 +188,6 @@ def _footer() -> list[str]:
 def page(matrix: dict) -> str:
     cols = matrix["columns"]
     e = html.escape
-    fonts = (
-        "https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700"
-        "&family=Atkinson+Hyperlegible+Mono:wght@400;700&family=M+PLUS+Rounded+1c:wght@800&display=swap"
-    )
     out = [
         "<!doctype html>",
         '<html lang="en">',
@@ -206,9 +202,7 @@ def page(matrix: dict) -> str:
         '<link rel="canonical" href="https://kiboto.net/features/">',
         '<link rel="icon" href="/favicon.ico" sizes="48x48">',
         '<link rel="icon" href="/icons/favicon.svg" type="image/svg+xml">',
-        '<link rel="preconnect" href="https://fonts.googleapis.com">',
-        '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
-        f'<link rel="stylesheet" href="{e(fonts)}">',
+        '<link rel="stylesheet" href="/fonts/fonts.css">',
         '<link rel="stylesheet" href="/site.css">',
         f"<style>{STYLE}</style>",
         "</head>",
