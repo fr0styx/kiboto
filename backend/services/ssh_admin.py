@@ -178,7 +178,7 @@ TICKET_SECONDS = 120
 
 
 def _digest(ticket: str) -> str:
-    return hashlib.sha256(ticket.encode("utf-8")).hexdigest()
+    return hashlib.pbkdf2_hmac("sha256", ticket.encode("utf-8"), b"kiboto-ssh-admin-ticket-v1", 200_000).hex()
 
 
 def _data_owner() -> tuple[int, int]:

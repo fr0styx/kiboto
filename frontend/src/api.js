@@ -152,6 +152,9 @@ async function _askToConfirm(info) {
  *   confirmed?: boolean, _confirmRetry?: boolean, _reauthRetry?: boolean, [key: string]: any }} [options]
  */
 async function request(endpoint, options = {}) {
+  if (typeof endpoint !== 'string' || !endpoint.startsWith('/') || endpoint.startsWith('//')) {
+    throw new ApiError('Invalid API endpoint.', { status: 0, error: 'invalid_endpoint' });
+  }
   const url = endpoint;
   const config = { ...options };
   delete config.confirmed;

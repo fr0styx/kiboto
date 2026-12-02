@@ -659,17 +659,22 @@ async function initRealVncClient(container, vmId, vmName) {
   const statusPill = document.getElementById('vm-console-status-pill');
   setConsoleStatus(statusPill, 'connecting');
 
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(vmId || ''))) {
+    setConsoleStatus(statusPill, 'disconnected');
+    return;
+  }
+  const safeVmId = encodeURIComponent(String(vmId));
   try {
     let tokenRes = null;
     try {
-      tokenRes = await api.post(`/api/vms/${vmId}/console/token`);
+      tokenRes = await api.post(`/api/vms/${safeVmId}/console/token`);
     } catch (e) {
       console.warn('[VM Console] Ticket request failed:', e);
     }
     const ticket = tokenRes?.ticket || '';
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host || '127.0.0.1:8082';
-    const wsUrl = `${protocol}//${host}/api/vms/${vmId}/console/ws?ticket=${ticket}`;
+    const wsUrl = `${protocol}//${host}/api/vms/${safeVmId}/console/ws?ticket=${encodeURIComponent(ticket)}`;
 
     /** @type {any} */
     let RFB = null;
@@ -802,10 +807,14 @@ async function initRealSerialTerminal(container, vmId, vmName) {
     appendOutput(`\x1b[36m[Kiboto Serial Terminal - Connecting to ${vmName}…]\x1b[0m\r\n`);
   }
 
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(String(vmId || ''))) {
+    return;
+  }
+  const safeVmId = encodeURIComponent(String(vmId));
   try {
     let tokenRes = null;
     try {
-      tokenRes = await api.post(`/api/vms/${vmId}/console/token`);
+      tokenRes = await api.post(`/api/vms/${safeVmId}/console/token`);
     } catch (e) {}
     const ticket = tokenRes?.ticket || '';
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';

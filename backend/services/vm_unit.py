@@ -70,7 +70,10 @@ def vm_socket_dir(vm_id: str) -> str:
     mode = 0o770 if use_shared else 0o700
     try:
         os.makedirs(base, mode=mode, exist_ok=True)
-        path = os.path.join(base, vm_id)
+        base_real = os.path.realpath(base)
+        path = os.path.realpath(os.path.join(base_real, vm_id))
+        if not path.startswith(base_real.rstrip(os.sep) + os.sep):
+            raise ValueError("Invalid virtual machine socket path.")
         os.makedirs(path, mode=mode, exist_ok=True)
         return path
     except OSError:

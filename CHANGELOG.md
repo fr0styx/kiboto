@@ -4,6 +4,7 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- **Security (CodeQL hardening):** Hardened VM console query-parameter validation and same-origin API endpoint enforcement, confined VM socket creation/cleanup with canonical `realpath` prefix checks, tightened USB passthrough udev rules to root-only `0600`, switched single-use SSH admin ticket digests to PBKDF2-HMAC-SHA256, and enforced allowlisted commands and replica-owned snapshot lookups in replication restore.
 - **Help Improve Kiboto:** Enabled the anonymous weekly health report by default (one-click opt-out in Settings -> General still immediately stops reports and forgets the random install id) and updated privacy/feature documentation accordingly.
 - **AI & RAG (Batch 8):** Full Ollama CUDA/ROCm AI Pack lifecycle with VRAM sizing, model-aware batch embedding parity, strict 5-locale explicit-web privacy gate, atomic ReAct context trimming, zero-HDD-wake thumbnail vision captioning, pre-TOP_K photo RBAC filtering, and benchmark/AI-apps hardening.
 - **Security & OS (Batch 7):** Fd-pinned app-folder restore/chown, policy-validated Docker elevation tickets, dedicated VM/script UID isolation with `PrivatePIDs=yes` and `yama.ptrace_scope=1`, guarded atomic boot-environment promotion, LUKS `current_key` rotation, offline ISO verification, and UEFI `OVMF_VARS.qcow2` offline snapshot parity.

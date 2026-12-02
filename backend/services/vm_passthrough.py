@@ -247,10 +247,17 @@ def keep_usb_rule(
         return False
     if not os.path.isdir(os.path.dirname(path)):
         return False
-    with open(path + ".new", "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(path + ".new", 0o644)
-    os.replace(path + ".new", path)
+    tmp = path + ".new"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            os.fchmod(f.fileno(), 0o600)
+            f.write(text)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+    os.replace(tmp, path)
     (run or _run)(["udevadm", "control", "--reload"])
     return True
 

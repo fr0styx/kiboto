@@ -132,7 +132,12 @@ def validate(job: dict[str, Any]) -> None:
         raise ValueError("The schedule is manual, hourly, daily or weekly.")
 
 
+_ALLOWED_CMDS = frozenset({"zfs", "zpool", "btrfs", "ssh", "ls", "mkdir", "mv", "test"})
+
+
 def _run(cmd: list[str], timeout: int = 600, feed: str | None = None) -> str:
+    if not cmd or cmd[0] not in _ALLOWED_CMDS:
+        raise ReplicationError("Disallowed replication command.")
     try:
         res = subprocess.run(cmd, input=feed, capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
@@ -510,7 +515,8 @@ class _Btrfs:
             raise ReplicationError(f"{dest} already exists, so it is not overwritten")
         stage = os.path.join(os.path.dirname(self.snapdir), "restore-" + _stamp())
         os.makedirs(stage)
-        got = os.path.join(stage, snap)
+        got = os.path.realpath(os.path.join(stage, snap))
+        _within(got, stage)
         try:
             send = self.side.cmd(["btrfs", "send", "--", os.path.join(self.tgt, snap)])
             _pipe(send, ["btrfs", "receive", "--", stage], self.job.get("bandwidth_limit_kbps"))
@@ -614,10 +620,11 @@ def bring_back(job: dict[str, Any], snapshot: str, adapter: Any = None, key: str
     engine = _engine(job, adapter, key)
     if not isinstance(snapshot, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", snapshot) or ".." in snapshot:
         raise ValueError("That copy is not on the replica.")  # one plain name, never a path
-    if snapshot not in engine.copies():
+    matched = next((c for c in engine.copies() if c == snapshot), None)
+    if matched is None:
         raise ValueError("That copy is not on the replica.")
-    path = engine.bring_back(snapshot, restored_name(job))
-    return {"snapshot": snapshot, "path": path}
+    path = engine.bring_back(matched, restored_name(job))
+    return {"snapshot": matched, "path": path}
 
 
 def copy_encryption(res: dict[str, Any]) -> str:

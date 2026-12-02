@@ -315,9 +315,10 @@ document.addEventListener('DOMContentLoaded', () => {
     initA11y();
     if (auth.hasToken()) {
       const params = new URLSearchParams(window.location.search);
-      const vmId = params.get('vm') || '1';
+      const rawVmId = params.get('vm') || '1';
+      const vmId = /^[A-Za-z0-9_-]{1,64}$/.test(rawVmId) ? rawVmId : '1';
       const vmName = params.get('name') || 'Virtual Machine';
-      const consoleMode = params.get('consoleMode') || 'gui';
+      const consoleMode = params.get('consoleMode') === 'cli' ? 'cli' : 'gui';
       vmModule.then((m) => {
         m.initVmManager();
         m.openVmConsole(vmId, vmName, consoleMode);

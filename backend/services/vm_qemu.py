@@ -1073,21 +1073,27 @@ def _sync_cleanup_qemu_process(vm_id: str, force: bool = False):
 
 def _forget_process(vm_id: str) -> None:
     """What a machine that is off leaves behind: the monitor connection and its sockets."""
+    vm_id = vm_store.checked_vm_id(vm_id)
     vm_guest._forget_vm_ip(vm_id)
     _QMP_ENGINE.close(vm_id)
-    sock_dir = os.path.normpath(vm_unit.vm_socket_dir(vm_id))
+    sock_dir = os.path.realpath(vm_unit.vm_socket_dir(vm_id))
+    tmp_dir = os.path.realpath("/tmp")
+    sock_prefix = sock_dir.rstrip(os.sep) + os.sep
+    tmp_prefix = tmp_dir.rstrip(os.sep) + os.sep
     for made in (
         os.path.join(sock_dir, f"{vm_id}-serial.sock"),
         _qmp_socket_path(vm_id),
         vnc_socket(vm_id),
         vm_unit.stop_socket(vm_id),
         vm_guest._qga_socket_path(vm_id),
-        f"/tmp/{vm_id}-serial.sock",
-        f"/tmp/{vm_id}-qmp.sock",
+        os.path.join(tmp_dir, f"{vm_id}-serial.sock"),
+        os.path.join(tmp_dir, f"{vm_id}-qmp.sock"),
     ):
-        s = os.path.normpath(made)
+        s = os.path.realpath(made)
         parent = os.path.dirname(s)
-        if parent not in ("/tmp", sock_dir):
+        in_sock = parent == sock_dir and s.startswith(sock_prefix)
+        in_tmp = parent == tmp_dir and s.startswith(tmp_prefix)
+        if not (in_sock or in_tmp):
             continue  # never touch anything outside the per-VM socket dir or legacy /tmp
         if os.path.exists(s):
             with contextlib.suppress(OSError):

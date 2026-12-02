@@ -144,3 +144,99 @@ def test_a_renamed_file_stays_in_its_folder_and_an_upload_too(tmp_path):
     for bad in ("../a.txt", "sub/a.txt", "..", "."):
         with pytest.raises(HTTPException):
             uploads._inside(str(tmp_path), bad)
+
+
+def test_usb_udev_rule_is_written_root_only_0600(tmp_path):
+    """Alert 709: /etc/udev/rules.d/71-kiboto-vm-usb.rules is written 0o600 (never world-readable)."""
+    import subprocess
+
+    from backend.services import vm_passthrough as vp
+
+    rules = tmp_path / "71-kiboto-vm-usb.rules"
+
+    def run(cmd, timeout=30):
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    assert vp.keep_usb_rule([("10c4", "ea60")], "kiboto", "/usr/bin/setfacl", str(rules), run) is True
+    assert oct(os.stat(rules).st_mode & 0o777) == "0o600"
+
+
+def test_replication_run_blocks_disallowed_commands_and_bring_back_uses_server_copy(monkeypatch):
+    """Alert 710: replication _run enforces command allowlist and bring_back passes server-owned copy name."""
+    import pytest
+
+    from backend.services import replication_engine as re_mod
+
+    with pytest.raises(re_mod.ReplicationError, match="Disallowed"):
+        re_mod._run(["rm", "-rf", "/"])
+    with pytest.raises(re_mod.ReplicationError, match="Disallowed"):
+        re_mod._run([])
+
+    seen = []
+
+    class FakeEngine:
+        def copies(self):
+            return ["kiboto-snap-1"]
+
+        def bring_back(self, snap, name):
+            seen.append(snap)
+            return "/mnt/tank/" + name
+
+    monkeypatch.setattr(re_mod, "_engine", lambda job, adapter, key: FakeEngine())
+    monkeypatch.setattr(re_mod, "restored_name", lambda job: "restored-1")
+    out = re_mod.bring_back({"source_pool": "tank", "target_pool": "tank"}, "kiboto-snap-1", adapter=object())
+    assert out == {"snapshot": "kiboto-snap-1", "path": "/mnt/tank/restored-1"}
+    assert seen == ["kiboto-snap-1"]
+    with pytest.raises(ValueError, match="not on the replica"):
+        re_mod.bring_back({"source_pool": "tank", "target_pool": "tank"}, "kiboto-snap-missing", adapter=object())
+
+
+def test_ssh_admin_ticket_digest_uses_pbkdf2_and_never_plaintext():
+    """Alert 711: ssh_admin ticket digest uses PBKDF2-HMAC-SHA256."""
+    import hashlib
+
+    from backend.services import ssh_admin
+
+    raw = "sample-random-ticket-token"
+    got = ssh_admin._digest(raw)
+    assert len(got) == 64
+    assert got != hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    assert got == ssh_admin._digest(raw)
+
+
+def test_vm_socket_dir_and_forget_process_reject_traversal_and_symlink_escape(tmp_path, monkeypatch):
+    """Alerts 712-714: vm_socket_dir and _forget_process confine paths via realpath + prefix check."""
+    import pytest
+
+    from backend.services import vm_guest, vm_qemu, vm_unit
+
+    with pytest.raises(ValueError):
+        vm_unit.vm_socket_dir("../escape")
+
+    # Simulate a symlink placed at <base>/<vm_id> pointing outside base
+    shared = tmp_path / "run"
+    shared.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    os.symlink(str(outside), str(shared / "vm-link"))
+    monkeypatch.setattr(vm_unit, "VM_RUN_DIR", str(shared))
+    with pytest.raises(ValueError, match="socket path"):
+        vm_unit.vm_socket_dir("vm-link")
+
+    # _forget_process skips symlinks escaping /tmp and rejects bad vm_id
+    with pytest.raises(ValueError):
+        vm_qemu._forget_process("../bad")
+
+    monkeypatch.setattr(vm_guest, "_forget_vm_ip", lambda vm_id: None)
+    monkeypatch.setattr(vm_qemu._QMP_ENGINE, "close", lambda vm_id: None)
+    vm_id = "t-sym-" + os.urandom(4).hex()
+    secret = outside / "do-not-delete"
+    secret.write_text("keep")
+    escape_link = f"/tmp/{vm_id}-serial.sock"
+    os.symlink(str(secret), escape_link)
+    try:
+        vm_qemu._forget_process(vm_id)
+        assert secret.exists()
+    finally:
+        if os.path.lexists(escape_link):
+            os.unlink(escape_link)
