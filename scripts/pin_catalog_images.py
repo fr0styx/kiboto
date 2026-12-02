@@ -32,7 +32,12 @@ ACCEPT = ", ".join(
 
 
 def catalog_images() -> list[str]:
-    out = set()
+    from backend.services import ai_pack
+
+    # the AI pack's model servers are pulled through pinned() too (ai_pack.stream_install)
+    out = {ai_pack.IMAGE} | {
+        str(v["image_hint"]) for v in ai_pack.VENDOR_BACKENDS.values() if ":" in str(v.get("image_hint") or "")
+    }
     for app in CURATED_APP_CATALOG:
         if app.get("image"):
             out.add(app["image"])

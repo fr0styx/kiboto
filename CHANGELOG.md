@@ -203,6 +203,8 @@ AI search: what is sent to the embedding model is again the form the index was b
 
 Virtual machines: the step that lets a machine write its own disks is tested the same way whoever runs the tests.
 
+AI pack: the AMD image is pinned like the others, NVIDIA cards are sized by their own memory, and a machine without a GPU hands its NPU to the pack again.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

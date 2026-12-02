@@ -22,6 +22,7 @@ import json
 import os
 import re
 import socket
+import subprocess
 import threading
 import time
 import urllib.request
@@ -218,11 +219,33 @@ def vendor_runtime_spec(vendor: str, dev: str = "/dev") -> dict[str, Any]:
     if v == "intel":
         devs = [d for d in ("/dev/dri", "/dev/accel/accel0") if os.path.exists(os.path.join(dev, d[len("/dev/") :]))]
         return {**meta, "vendor": "intel", "devices": devs, "device_requests": [], "env": []}
-    return {**meta, "vendor": "cpu", "devices": [], "device_requests": [], "env": []}
+    # the processor pack still gets the NPU (and a render node OpenVINO can't use is harmless), as
+    # before the vendor split
+    devs = [d for d in ("/dev/dri", "/dev/accel/accel0") if os.path.exists(os.path.join(dev, d[len("/dev/") :]))]
+    return {**meta, "vendor": "cpu", "devices": devs, "device_requests": [], "env": []}
+
+
+INTEGRATED_VRAM_GB = 2.0  # an AMD APU reports only its small carve-out; it uses system memory
+
+
+def _nvidia_vram_gb() -> float | None:
+    """The largest NVIDIA card's memory from nvidia-smi, a read needing no root: NVIDIA's driver
+    puts none in sysfs. None where the tool isn't there (inside Kiboto's own container)."""
+    try:
+        out = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    mib = [int(x) for x in re.findall(r"\d+", out.stdout or "")] if out.returncode == 0 else []
+    return round(max(mib) / 1024, 1) if mib else None
 
 
 def _probe_vram_gb(sys_root: str = "/sys") -> float | None:
-    """Best-effort discrete GPU VRAM size in GB from sysfs (zero subprocesses)."""
+    """Best-effort discrete GPU VRAM size in GB from sysfs (AMD's amdgpu driver)."""
     drm = os.path.join(sys_root, "class", "drm")
     best = 0
     try:
@@ -263,7 +286,9 @@ def box(proc: str | None = None, dev: str = "/dev", sys_root: str = "/sys") -> d
         "cpus": os.cpu_count() or 1,
     }
     vram_gb = _probe_vram_gb(sys_root)
-    if vram_gb is not None:
+    if vram_gb is None and vendor == "nvidia":
+        vram_gb = _nvidia_vram_gb()
+    if vram_gb is not None and not (vendor == "amd" and vram_gb < INTEGRATED_VRAM_GB):
         out["vram_gb"] = vram_gb
     return out
 
