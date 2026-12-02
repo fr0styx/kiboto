@@ -72,8 +72,15 @@ def get_reindex_status() -> dict[str, Any]:
         _REINDEX_CACHE_TIME = now
         return dict(REINDEX_STATUS)
 
-    # 2b. The nightly re-embed after the embedded text changed (AI-41)
-    upgrade = getattr(get_rag_engine(), "text_upgrade_progress", None) or {}
+    # 2b. The nightly re-embed after the embedded text changed (AI-41). While the index is being
+    # encrypted (a first start with a key, or a replaced key moving it: E1) it can't be opened for
+    # those seconds: nothing runs then, and the stats collector must not stop over it
+    from backend import db_crypto
+
+    try:
+        upgrade = getattr(get_rag_engine(), "text_upgrade_progress", None) or {}
+    except (*db_crypto.errors(), db_crypto.DataKeyError):
+        upgrade = {}
     if upgrade.get("status") == "running":
         _REINDEX_CACHE = dict(upgrade)
         _REINDEX_CACHE_TIME = now
