@@ -234,6 +234,12 @@ def test_vm_socket_dir_and_forget_process_reject_traversal_and_symlink_escape(tm
     secret.write_text("keep")
     escape_link = f"/tmp/{vm_id}-serial.sock"
     os.symlink(str(secret), escape_link)
+    nested = tmp_path / "nested" / "sub"
+    nested.mkdir(parents=True)
+    nested_sock = nested / "keep.sock"
+    nested_sock.write_text("keep")
+    vm_qemu._remove_socket_in(str(nested_sock), str(tmp_path))
+    assert nested_sock.exists()
     try:
         vm_qemu._forget_process(vm_id)
         assert secret.exists()

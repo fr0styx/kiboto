@@ -1071,6 +1071,19 @@ def _sync_cleanup_qemu_process(vm_id: str, force: bool = False):
     _forget_process(vm_id)
 
 
+def _remove_socket_in(made: str, allowed_dir: str) -> None:
+    """Remove a VM socket only if its canonical realpath sits directly inside allowed_dir."""
+    root = os.path.realpath(allowed_dir)
+    s = os.path.realpath(made)
+    if not s.startswith(root.rstrip(os.sep) + os.sep):
+        return
+    if os.path.dirname(s) != root:
+        return
+    if os.path.exists(s):
+        with contextlib.suppress(OSError):
+            os.remove(s)
+
+
 def _forget_process(vm_id: str) -> None:
     """What a machine that is off leaves behind: the monitor connection and its sockets."""
     vm_id = vm_store.checked_vm_id(vm_id)
@@ -1078,26 +1091,19 @@ def _forget_process(vm_id: str) -> None:
     _QMP_ENGINE.close(vm_id)
     sock_dir = os.path.realpath(vm_unit.vm_socket_dir(vm_id))
     tmp_dir = os.path.realpath("/tmp")
-    sock_prefix = sock_dir.rstrip(os.sep) + os.sep
-    tmp_prefix = tmp_dir.rstrip(os.sep) + os.sep
     for made in (
         os.path.join(sock_dir, f"{vm_id}-serial.sock"),
         _qmp_socket_path(vm_id),
         vnc_socket(vm_id),
         vm_unit.stop_socket(vm_id),
         vm_guest._qga_socket_path(vm_id),
+    ):
+        _remove_socket_in(made, sock_dir)
+    for made in (
         os.path.join(tmp_dir, f"{vm_id}-serial.sock"),
         os.path.join(tmp_dir, f"{vm_id}-qmp.sock"),
     ):
-        s = os.path.realpath(made)
-        parent = os.path.dirname(s)
-        in_sock = parent == sock_dir and s.startswith(sock_prefix)
-        in_tmp = parent == tmp_dir and s.startswith(tmp_prefix)
-        if not (in_sock or in_tmp):
-            continue  # never touch anything outside the per-VM socket dir or legacy /tmp
-        if os.path.exists(s):
-            with contextlib.suppress(OSError):
-                os.remove(s)
+        _remove_socket_in(made, tmp_dir)
 
 
 def ask_to_shut_down(vm_id: str) -> bool:
