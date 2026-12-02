@@ -371,6 +371,8 @@ class VisionQueue:
         self.ocr = ocr_image_bytes
         self.last_state = "starting"
         self.last_error = ""
+        self._schema_done_for: str | None = None
+        self._turn_counter = 0
         from backend.services.jobs import PassReport
 
         self.report = PassReport("photo_captions", "Describing photos for search", "jobs.t.captions")  # NJOB-2
@@ -383,13 +385,21 @@ class VisionQueue:
     def _host(self) -> str:
         if self.host:
             return self.host()
+        cfg = self.engine.get_config() or {}
+        for key in ("vision_endpoint", "llm_endpoint"):
+            ep = str(cfg.get(key) or "").strip().rstrip("/")
+            if ep:
+                return ep
         from backend.services.rag_engine import _resolve_ollama_host
 
         return _resolve_ollama_host()
 
     def _conn(self):
         conn = self.engine._get_conn()
-        conn.executescript(SCHEMA)
+        db_key = str(getattr(self.engine, "db_path", "") or id(self.engine))
+        if self._schema_done_for != db_key:
+            conn.executescript(SCHEMA)
+            self._schema_done_for = db_key
         return conn
 
     def _reapply(self, conn) -> int:
@@ -468,32 +478,45 @@ class VisionQueue:
             finally:
                 conn.close()
 
+        # Interleave scanned PDF OCR every other turn so large photo libraries never starve PDFs
+        self._turn_counter += 1
+        if self._turn_counter % 2 == 0:
+            pdf_res = self._process_scanned_pdf(cfg)
+            if pdf_res not in ("empty", "standby"):
+                return pdf_res
+
+        any_asleep = False
         conn = self._conn()
         try:
-            row = conn.execute(
+            rows = conn.execute(
                 """SELECT pa.file_id, f.canonical_path, f.sha256_hash, pa.caption_text, pa.ocr_text
                    FROM photo_assets pa JOIN indexed_files f ON f.file_id = pa.file_id
                    LEFT JOIN photo_vision v ON v.content_key = f.sha256_hash
                    WHERE v.content_key IS NULL OR (v.status = 'error' AND v.attempts < 3 AND v.updated_at < ?)
-                   ORDER BY pa.file_id DESC LIMIT 1""",
+                   ORDER BY pa.file_id DESC LIMIT 50""",
                 (time.time() - 3600,),
-            ).fetchone()
-            if row:
-                row_data = dict(row)
+            ).fetchall()
+            for cand in rows:
+                if _asleep(cand["canonical_path"]):
+                    any_asleep = True
+                    continue
+                row_data = dict(cand)
                 caption_lang = rag_lang.caption_language(cfg, conn, getattr(self.engine, "db_path", ""))
+                break
         finally:
             conn.close()
 
         if not row_data:
-            return self._process_scanned_pdf(cfg)
+            pdf_res = self._process_scanned_pdf(cfg)
+            if pdf_res != "empty":
+                return pdf_res
+            return "standby" if any_asleep else "empty"
 
         host = self._host()
         model = self.model_picker(cfg, host)
         if not model:
             return "no-model"
         path = row_data["canonical_path"]
-        if _asleep(path):  # captions never wake a drive, whatever the reading setting says (SET-04)
-            return "standby"
         key = row_data["sha256_hash"]
 
         # Phase 2: Blocking HTTP inference with ZERO open SQLite connections.
@@ -560,7 +583,15 @@ class VisionQueue:
             if not model:
                 return "no-model"
             try:
-                text = "\n\n".join(t for t in (self.ocr(p, model, host) for p in pages) if t)
+                page_texts = []
+                for page_bytes in pages:
+                    stop_ev = getattr(self, "_stop", None)
+                    if (stop_ev is not None and stop_ev.is_set()) or not self.idle():
+                        return "busy"
+                    part = self.ocr(page_bytes, model, host)
+                    if part:
+                        page_texts.append(part)
+                text = "\n\n".join(page_texts)
                 status = "done"
             except Exception as e:
                 status, self.last_error = "error", f"{type(e).__name__}: {e}"[:300]

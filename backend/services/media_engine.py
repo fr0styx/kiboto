@@ -96,10 +96,10 @@ def detect_hardware_accelerator() -> dict[str, Any]:
     secondary_gpu = None
     if has_cuda:
         secondary_gpu = "NVIDIA CUDA GPU (/dev/nvidia0)"
-    elif has_igpu:
-        secondary_gpu = "Intel Arc / QuickSync iGPU (/dev/dri/renderD128)"
     elif has_rocm:
         secondary_gpu = "AMD ROCm Compute (/dev/kfd)"
+    elif has_igpu:
+        secondary_gpu = "Intel Arc / QuickSync iGPU (/dev/dri/renderD128)"
 
     # Resolve active tier in strict NPU -> GPU -> CPU priority order
     backend = "cpu"
@@ -150,14 +150,6 @@ def detect_hardware_accelerator() -> dict[str, Any]:
         active_tier_name = "GPU"
         tier_code = "GPU_TIER_2"
         execution_provider = "CUDAExecutionProvider"
-    elif has_igpu:
-        backend = "intel_qsv"
-        device_label = "Intel/AMD Hardware iGPU (/dev/dri/renderD128)"
-        device_node = "/dev/dri/renderD128"
-        active_tier = 2
-        active_tier_name = "GPU"
-        tier_code = "GPU_TIER_2"
-        execution_provider = "OpenVINOExecutionProvider"
     elif has_rocm:
         backend = "amd_rocm"
         device_label = "AMD ROCm Compute (/dev/kfd)"
@@ -166,6 +158,14 @@ def detect_hardware_accelerator() -> dict[str, Any]:
         active_tier_name = "GPU"
         tier_code = "GPU_TIER_2"
         execution_provider = "ROCMExecutionProvider"
+    elif has_igpu:
+        backend = "intel_qsv"
+        device_label = "Intel/AMD Hardware iGPU (/dev/dri/renderD128)"
+        device_node = "/dev/dri/renderD128"
+        active_tier = 2
+        active_tier_name = "GPU"
+        tier_code = "GPU_TIER_2"
+        execution_provider = "OpenVINOExecutionProvider"
 
     return {
         "available": True,

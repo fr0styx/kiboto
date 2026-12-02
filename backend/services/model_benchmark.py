@@ -229,15 +229,27 @@ USABLE_SPEED_TPS = 4.0
 TIERS = ("fast", "balanced", "best")
 
 
+def _effective_size(entry: dict[str, Any]) -> int:
+    sz = int(entry.get("size_bytes") or 0)
+    if sz > 0:
+        return sz
+    import re as _re
+
+    m = _re.search(r"(?:^|[-_:/])(\d+(?:\.\d+)?)b(?:$|[-_:/])", str(entry.get("name") or "").lower())
+    if m:
+        return int(float(m.group(1)) * 600_000_000)
+    return 0
+
+
 def recommend(results: list[dict[str, Any]]) -> dict[str, Any]:
     ok = [r for r in results if r.get("ok")]
     if not ok:
         return {"fast": None, "balanced": None, "best": None}
     fast = max(ok, key=lambda r: r["tokens_per_s"])
     readable = [r for r in ok if r["tokens_per_s"] >= READING_SPEED_TPS]
-    balanced = max(readable, key=lambda r: (r["size_bytes"], r["tokens_per_s"])) if readable else fast
+    balanced = max(readable, key=lambda r: (_effective_size(r), r["tokens_per_s"])) if readable else fast
     usable = [r for r in ok if r["tokens_per_s"] >= USABLE_SPEED_TPS]
-    best = max(usable, key=lambda r: (r["size_bytes"], r["tokens_per_s"])) if usable else balanced
+    best = max(usable, key=lambda r: (_effective_size(r), r["tokens_per_s"])) if usable else balanced
     return {"fast": fast["name"], "balanced": balanced["name"], "best": best["name"]}
 
 

@@ -311,7 +311,7 @@
   "backend.services.rag_engine_indexing.RagIndexingMixin.index_directory": 450,
   "backend.services.rag_engine_indexing.RagIndexingMixin.index_directory._walk_dir": 162,
   "backend.services.rag_engine_manifests.RagManifestMixin.aggregate_folder_context": 291,
-  "backend.services.rag_engine_search.RagSearchMixin._search_documents_ro": 367,
+  "backend.services.rag_engine_search.RagSearchMixin._search_documents_ro": 342,
   "backend.services.rag_engine_search.RagSearchMixin._search_photos_ro": 252,
   "backend.services.rag_engine_search.RagSearchMixin.search": 312
  },

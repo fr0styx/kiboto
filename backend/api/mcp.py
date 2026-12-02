@@ -190,6 +190,8 @@ async def mcp_endpoint(request: Request, principal: AuthenticatedPrincipal = Dep
         return JSONResponse(_error(None, -32700, "Parse error"), status_code=400)
     base = str(request.base_url).rstrip("/")
     if isinstance(body, list):
+        if len(body) > 20:
+            return JSONResponse(_error(None, -32600, "Batch size exceeds maximum of 20 requests"), status_code=400)
         replies = [r for r in [await asyncio.to_thread(handle_message, m, principal, base) for m in body] if r]
         return JSONResponse(replies) if replies else Response(status_code=202)
     reply = await asyncio.to_thread(handle_message, body, principal, base)

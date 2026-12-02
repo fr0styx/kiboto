@@ -4,6 +4,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- AI Pack & Ask Kib: multi-vendor NVIDIA/AMD/Intel runtime provisioning, dedicated vision endpoint with interleaved scanned-PDF OCR and spindown-safe scan limits, model-aware embedding formatting, chunked SQLite search batches, streaming pull progress, and automatic warming-state polling.
+
 - Security & storage hardening (ADR-0006): isolated VM and user-script systemd units with ProtectProc=invisible, ProcSubset=pid, and InaccessiblePaths; moved VM runtime sockets into private 0700 per-VM directories; added kernel.yama.ptrace_scope=1 drop-in helper; hardened app backup restore with O_DIRECTORY|O_NOFOLLOW and 0700 staging; added confined apps.chown_app_dir host-door op; added single-use root-signed Docker proxy elevation tickets and narrow built-in sidecar profiles; scoped firewall 100.64.0.0/10 to tailscale*/wt* interfaces; mounted ZFS pool datasets per-pool on unlock; added LUKS key rotation with current_key and mid-loop luksAddKey rollback; routed legacy smartctl fallback through smart_read.run.
 
 - Desktop window opening speed: chunk-only hover prefetch on desktop icons and dock buttons, parallel Settings DOM+JS loading, decoupled Ask Kib window loader, scoped i18n sweeps, two-phase batched iconizer reads, compositor-only focus pulse, CSS window containment, lazy container/stack modals with instant telemetry paint, cached VM host KVM/bridge probes, parallel Drive Health with deferred details history/attributes, paginated /api/browse first-page loading, and in-flight GET deduplication.

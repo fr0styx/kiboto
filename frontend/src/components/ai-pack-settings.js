@@ -38,11 +38,13 @@ export function packHtml(s) {
   const options = Object.entries(PRESET_NAMES)
     .map(([k, v]) => `<option value="${k}"${k === r.preset ? ' selected' : ''}>${escapeHtml(v)}</option>`)
     .join('');
-  const facts = `${escapeHtml(String(b.ram_gb ?? '?'))} GB · ${b.gpu ? 'Intel GPU' : 'CPU'}${b.npu ? ' · NPU' : ''}`;
+  const vendorMap = { nvidia: 'NVIDIA GPU', amd: 'AMD GPU', intel: 'Intel GPU' };
+  const gpuLabel = vendorMap[b.gpu_vendor] || (b.gpu ? 'Intel GPU' : 'CPU');
+  const facts = `${escapeHtml(String(b.ram_gb ?? '?'))} GB · ${gpuLabel}${b.npu ? ' · NPU' : ''}`;
   const install = blocked(s)
     ? ''
-    : `<form class="immich-form" data-ai-pack-install><label>${escapeHtml(t('aiapps.app', 'App'))}<select name="preset">${options}</select></label>
-      <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('aipack.install', 'Install the AI pack'))}</button></form>`;
+    : `<form class="immich-form" data-ai-pack-install><label>${escapeHtml(t('aipack.preset', 'Size'))}<select name="preset">${options}</select></label>
+      <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('aipack.install', 'Install the AI pack'))}</button><span class="immich-note" data-ai-pack-progress aria-live="polite"></span></form>`;
   const use =
     s.state === 'ready' && !s.in_use
       ? `<button type="button" class="btn-pill-toggle is-primary" data-ai-pack-use>${escapeHtml(t('aipack.use', 'Use it for chat and search'))}</button>`
@@ -53,13 +55,47 @@ export function packHtml(s) {
     ${install}${use}`;
 }
 
-export async function readInstall(res) {
-  // the install answers with one JSON event per line; the last says done or error
+let _warmPollTimer = null;
+
+export async function readInstall(res, onEvent = null) {
+  // Stream NDJSON progress events incrementally when body reader is available
+  if (res && typeof res !== 'string' && res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let last = {};
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          last = JSON.parse(line);
+          if (typeof onEvent === 'function') onEvent(last);
+        } catch {
+          /* ignore partial non-JSON line */
+        }
+      }
+    }
+    if (buf.trim()) {
+      try {
+        last = JSON.parse(buf);
+        if (typeof onEvent === 'function') onEvent(last);
+      } catch {
+        /* ignore */
+      }
+    }
+    return last;
+  }
   const text = typeof res === 'string' ? res : await res.text();
   const events = text
     .split('\n')
     .filter(Boolean)
     .map((l) => JSON.parse(l));
+  if (typeof onEvent === 'function') events.forEach(onEvent);
   return events[events.length - 1] || {};
 }
 
@@ -79,9 +115,20 @@ export async function renderAiPack(mount, isAdmin = false) {
   }
   card.hidden = false;
   mount.innerHTML = packHtml(s);
+  if (_warmPollTimer) {
+    clearTimeout(_warmPollTimer);
+    _warmPollTimer = null;
+  }
+  if (s.state === 'warming' && document.body.contains(mount)) {
+    _warmPollTimer = setTimeout(() => {
+      _warmPollTimer = null;
+      if (document.body.contains(mount)) renderAiPack(mount, isAdmin);
+    }, 4000);
+  }
   mount.querySelector('[data-ai-pack-install]')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const btn = e.target.querySelector('button');
+    const prog = mount.querySelector('[data-ai-pack-progress]');
     if (btn) btn.disabled = true;
     try {
       const res = await api.request('/api/ai/pack/install', {
@@ -89,7 +136,9 @@ export async function renderAiPack(mount, isAdmin = false) {
         body: { preset: new FormData(e.target).get('preset') },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const last = await readInstall(res);
+      const last = await readInstall(res, (ev) => {
+        if (prog && ev && ev.message) prog.textContent = ev.message;
+      });
       showToast(last.message || '', last.step === 'error' ? 'error' : 'success');
     } catch (err) {
       showToast(err.message || String(err), 'error');

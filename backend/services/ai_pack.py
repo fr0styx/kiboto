@@ -191,7 +191,7 @@ def vendor_runtime_spec(vendor: str, dev: str = "/dev") -> dict[str, Any]:
             "vendor": "amd",
             "devices": devs,
             "device_requests": [],
-            "env": ["HSA_OVERRIDE_GFX_VERSION=10.3.0"],
+            "env": [],
         }
     if v == "intel":
         devs = [d for d in ("/dev/dri", "/dev/accel/accel0") if os.path.exists(os.path.join(dev, d[len("/dev/") :]))]
@@ -284,35 +284,48 @@ def render_groups(dev: str = "/dev") -> list[str]:
 
 
 def create_body(
-    preset: str, models_dir: str, network: str, image: str, dev: str = "/dev", name: str = CONTAINER
+    preset: str,
+    models_dir: str,
+    network: str,
+    image: str,
+    dev: str = "/dev",
+    name: str = CONTAINER,
+    vendor: str | None = None,
 ) -> dict[str, Any]:
     p = PRESETS[preset]
-    device = "GPU" if os.path.isdir(os.path.join(dev, "dri")) else "CPU"
-    devices = [d for d in ("/dev/dri", "/dev/accel/accel0") if os.path.exists(os.path.join(dev, d[len("/dev/") :]))]
+    v = vendor or detect_gpu_vendor(dev)
+    spec = vendor_runtime_spec(v, dev)
+    device = "GPU" if v in ("intel", "nvidia", "amd") else "CPU"
+    devices = list(spec.get("devices") or [])
+    env = [
+        f"CHAT_MODEL={p['chat']}",
+        f"EMBED_MODEL={EMBED_MODEL}",
+        f"DEVICE={device}",
+        f"CHAT_ID={_model_ids(name)[0]}",
+        f"EMBED_ID={_model_ids(name)[1]}",
+        f"PACK_NAME={name}",
+        f"GPU_VENDOR={v}",
+        *list(spec.get("env") or []),
+    ]
     labels = {_label(name): preset, **legacy_names.managed_labels()}  # no Unraid label: Unraid's stop list
     if "@" in image:
         labels.update(legacy_names.follow_tag_labels())
-    chat_id, embed_id = _model_ids(name)
+    host_cfg: dict[str, Any] = {
+        "Binds": [f"{models_dir}:/models:rw"],
+        "Devices": [{"PathOnHost": d, "PathInContainer": d, "CgroupPermissions": "rwm"} for d in devices],
+        "GroupAdd": render_groups(dev) if v in ("intel", "amd") else [],
+        "Memory": int(p["mem_mb"]) * 1024 * 1024,
+        "RestartPolicy": {"Name": "unless-stopped"},
+        "NetworkMode": network,
+    }
+    if spec.get("device_requests"):
+        host_cfg["DeviceRequests"] = spec["device_requests"]
     return {
         "Image": image,
         "Entrypoint": ["/bin/bash"],
         "Cmd": ["-c", SCRIPT],
-        "Env": [
-            f"CHAT_MODEL={p['chat']}",
-            f"EMBED_MODEL={EMBED_MODEL}",
-            f"DEVICE={device}",
-            f"CHAT_ID={chat_id}",
-            f"EMBED_ID={embed_id}",
-            f"PACK_NAME={name}",
-        ],
-        "HostConfig": {
-            "Binds": [f"{models_dir}:/models:rw"],
-            "Devices": [{"PathOnHost": d, "PathInContainer": d, "CgroupPermissions": "rwm"} for d in devices],
-            "GroupAdd": render_groups(dev),
-            "Memory": int(p["mem_mb"]) * 1024 * 1024,
-            "RestartPolicy": {"Name": "unless-stopped"},
-            "NetworkMode": network,
-        },
+        "Env": env,
+        "HostConfig": host_cfg,
         "NetworkingConfig": {"EndpointsConfig": {network: {"Aliases": [name]}}},
         "Labels": labels,
     }

@@ -10226,4 +10226,5 @@ export default {
   "setup.alert_tg_token": "Bot-Token",
   "setup.alert_tg_chat": "Chat-ID",
   "setup.alert_discord_url": "Discord-Webhook-URL",
+  "aipack.preset": "Größe",
 };

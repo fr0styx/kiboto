@@ -10226,4 +10226,5 @@ export default {
   "setup.alert_tg_token": "机器人令牌",
   "setup.alert_tg_chat": "聊天 ID",
   "setup.alert_discord_url": "Discord Webhook 链接",
+  "aipack.preset": "规格",
 };

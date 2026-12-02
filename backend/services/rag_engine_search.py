@@ -311,6 +311,59 @@ def _build_ask_citations(hits: list[dict[str, Any]], p_map: dict[int, sqlite3.Ro
     return raw_citations
 
 
+def _filter_chunk_ids_by_scope(
+    conn: Any, ids: list[int], rbac_sql: str, sub_sql: str, scope_params: list[Any]
+) -> list[int]:
+    """Filter candidate chunk_ids by RBAC/subtree scope in <=900-parameter SQLite batches."""
+    ok: set[int] = set()
+    for start in range(0, len(ids), 900):
+        batch_ids = ids[start : start + 900]
+        ph = ",".join("?" * len(batch_ids))
+        ok.update(
+            int(r[0])
+            for r in conn.execute(
+                f"SELECT c.chunk_id FROM document_chunks c JOIN indexed_files f ON f.file_id = c.file_id "
+                f"WHERE c.chunk_id IN ({ph}) AND {rbac_sql} AND {sub_sql}",
+                batch_ids + scope_params,
+            ).fetchall()
+        )
+    return [i for i in ids if i in ok]
+
+
+def _load_chunk_candidate_rows(
+    conn: Any,
+    chunk_ids: list[int],
+    recipe_sql: str,
+    rbac_sql: str,
+    sub_sql: str,
+    scope_params: list[Any],
+) -> list[sqlite3.Row]:
+    """Load joined document_chunks + indexed_files candidate rows in <=900-parameter SQLite batches."""
+    rows: list[sqlite3.Row] = []
+    for start in range(0, len(chunk_ids), 900):
+        batch_ids = chunk_ids[start : start + 900]
+        placeholders = ",".join("?" * len(batch_ids))
+        rows.extend(
+            conn.execute(
+                f"""
+                SELECT
+                    c.chunk_id, c.file_id, c.chunk_index, c.parent_chunk_id, c.chunk_level, c.source_modality,
+                    c.heading_context, c.structural_context, c.chunk_text, c.raw_chunk_text,
+                    c.line_start, c.line_end, c.page, c.embedding_f32,
+                    f.canonical_path, f.file_name, f.file_ext, f.modality, f.doc_type,
+                    f.doc_title, f.doc_metadata_json, f.backing_dev, f.mtime_ns, f.size_bytes, f.embedding_model,
+                    p.dominant_hex, (p.thumb_webp IS NOT NULL) AS has_thumb
+                FROM document_chunks c
+                JOIN indexed_files f ON f.file_id = c.file_id
+                LEFT JOIN photo_assets p ON p.file_id = c.file_id
+                WHERE c.chunk_id IN ({placeholders}) AND f.parse_status = 'ok' AND c.chunk_level != 'parent' {recipe_sql} AND {rbac_sql} AND {sub_sql}
+                """,
+                batch_ids + scope_params,
+            ).fetchall()
+        )
+    return rows
+
+
 class RagSearchMixin:
     """Search, ask and thumbnails for RagSearchEngine (split out of rag_engine.py, ARCH-1)."""
 
@@ -1206,16 +1259,7 @@ class RagSearchMixin:
                     ).fetchall()
                     ids = [int(vh["chunk_id"]) for vh in vec_hits]
                     if filtered and ids:
-                        ph = ",".join("?" * len(ids))
-                        ok = {
-                            int(r[0])
-                            for r in conn.execute(
-                                f"SELECT c.chunk_id FROM document_chunks c JOIN indexed_files f ON f.file_id = c.file_id "
-                                f"WHERE c.chunk_id IN ({ph}) AND {rbac_sql} AND {sub_sql}",
-                                ids + rbac_params + sub_params,
-                            ).fetchall()
-                        }
-                        ids = [i for i in ids if i in ok]
+                        ids = _filter_chunk_ids_by_scope(conn, ids, rbac_sql, sub_sql, rbac_params + sub_params)
                     if len(ids) >= want or len(vec_hits) < k or k >= 4000:
                         break
                     k *= 2
@@ -1226,25 +1270,9 @@ class RagSearchMixin:
             except Exception as e:
                 logger.debug("sqlite-vec candidate lookup skipped: %s", e)
 
-        fts_rows: list[sqlite3.Row] = []
-        if fts_chunk_ids:
-            placeholders = ",".join("?" * len(fts_chunk_ids))
-            fts_rows = conn.execute(
-                f"""
-                SELECT
-                    c.chunk_id, c.file_id, c.chunk_index, c.parent_chunk_id, c.chunk_level, c.source_modality,
-                    c.heading_context, c.structural_context, c.chunk_text, c.raw_chunk_text,
-                    c.line_start, c.line_end, c.page, c.embedding_f32,
-                    f.canonical_path, f.file_name, f.file_ext, f.modality, f.doc_type,
-                    f.doc_title, f.doc_metadata_json, f.backing_dev, f.mtime_ns, f.size_bytes, f.embedding_model,
-                    p.dominant_hex, (p.thumb_webp IS NOT NULL) AS has_thumb
-                FROM document_chunks c
-                JOIN indexed_files f ON f.file_id = c.file_id
-                LEFT JOIN photo_assets p ON p.file_id = c.file_id
-                WHERE c.chunk_id IN ({placeholders}) AND f.parse_status = 'ok' AND c.chunk_level != 'parent' {recipe_sql} AND {rbac_sql} AND {sub_sql}
-                """,
-                fts_chunk_ids + rbac_params + sub_params,
-            ).fetchall()
+        fts_rows = _load_chunk_candidate_rows(
+            conn, fts_chunk_ids, recipe_sql, rbac_sql, sub_sql, rbac_params + sub_params
+        )
 
         seen_chunk_ids = {int(r["chunk_id"]) for r in fts_rows}
         # Without a vector index the newest chunks stand in for a vector search; with one, the

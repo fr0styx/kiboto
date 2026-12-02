@@ -449,6 +449,37 @@ def _resolve_ollama_host(explicit_host: str | None = None) -> str:
     return _CACHED_OLLAMA_HOST
 
 
+def format_model_embedding_input(
+    clean_text: str,
+    *,
+    model: str = "embeddinggemma",
+    is_query: bool = False,
+    task_prompt: str | None = None,
+) -> str:
+    """Applies model-family-specific asymmetric prefixes and token-safe truncation."""
+    m = (model or "").lower()
+    if "embeddinggemma" in m:
+        if is_query and not clean_text.lower().startswith("task:"):
+            instruction = task_prompt or "task: search result | query: "
+            prompt_text = f"{instruction}{clean_text}"
+        else:
+            prompt_text = clean_text
+        cjk_chars = sum(1 for c in prompt_text if "\u4e00" <= c <= "\u9fff" or "\u3040" <= c <= "\u30ff")
+        is_cjk_dominant = (cjk_chars / max(1, len(prompt_text))) > 0.3
+        return prompt_text[: 2500 if is_cjk_dominant else 6000]
+    if "nomic-embed" in m:
+        prefix = "search_query: " if is_query else "search_document: "
+        prompt_text = clean_text if clean_text.lower().startswith(prefix) else f"{prefix}{clean_text}"
+        return prompt_text[:8000]
+    if "qwen3" in m or "kiboto-embed" in m:
+        if is_query and not clean_text.lower().startswith("instruct:"):
+            prompt_text = f"Instruct: Given a search query, retrieve relevant passages\nQuery: {clean_text}"
+        else:
+            prompt_text = clean_text
+        return prompt_text[:8000]
+    return clean_text[:4000]
+
+
 def compute_neural_embedding_via_ollama(
     text: str,
     model: str = "embeddinggemma",
@@ -476,26 +507,7 @@ def compute_neural_embedding_via_ollama(
 
     target_host = _resolve_ollama_host(host)
 
-    # Asymmetric instruction prefix for EmbeddingGemma models (Google DeepMind spec)
-    is_eg = "embeddinggemma" in model.lower()
-    if is_eg:
-        if is_query:
-            if not clean_text.lower().startswith("task:"):
-                instruction = task_prompt or "task: search result | query: "
-                prompt_text = f"{instruction}{clean_text}"
-            else:
-                prompt_text = clean_text
-        else:
-            prompt_text = clean_text
-
-        # True 8K token context budgeting: 32K chars for Latin/code, 12K chars for CJK
-        cjk_chars = sum(1 for c in prompt_text if "\u4e00" <= c <= "\u9fff" or "\u3040" <= c <= "\u30ff")
-        is_cjk_dominant = (cjk_chars / max(1, len(prompt_text))) > 0.3
-        # EmbeddingGemma reads 2,048 tokens; more text is silently cut by the runtime (AI-11)
-        max_chars = 2500 if is_cjk_dominant else 6000
-        prompt_text = prompt_text[:max_chars]
-    else:
-        prompt_text = clean_text[:4000]
+    prompt_text = format_model_embedding_input(clean_text, model=model, is_query=is_query, task_prompt=task_prompt)
 
     # Only the configured model (and its ":latest" tag): never another model under its name,
     # or queries and the index end up embedded by different models

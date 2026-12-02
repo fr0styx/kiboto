@@ -260,8 +260,15 @@ def chat_stream(body: dict[str, Any]) -> Iterator[bytes]:
 
 
 def embeddings(body: dict[str, Any]) -> dict[str, Any]:
+    import base64
+    import struct
+
     from backend.services import gpu_queue
-    from backend.services.rag_embeddings import compute_neural_embedding_via_ollama, embedding_host
+    from backend.services.rag_embeddings import (
+        compute_neural_embedding_via_ollama,
+        embed_for_question,
+        embedding_host,
+    )
 
     raw = body.get("input")
     texts = [raw] if isinstance(raw, str) else raw
@@ -269,6 +276,9 @@ def embeddings(body: dict[str, Any]) -> dict[str, Any]:
         raise ValueError(f"input must be a string or a list of 1-{MAX_EMBED_INPUTS} strings")
     if not all(isinstance(t, str) and t.strip() for t in texts):
         raise ValueError("every input must be non-empty text")
+    enc_fmt = str(body.get("encoding_format") or "float").strip().lower()
+    if enc_fmt not in ("float", "base64"):
+        raise ValueError("encoding_format must be 'float' or 'base64'")
     cfg = _config()
     model = str(cfg.get("embedding_model") or "").strip()
     if not model:
@@ -277,11 +287,21 @@ def embeddings(body: dict[str, Any]) -> dict[str, Any]:
     data = []
     _gpu_turn()
     with gpu_queue.use(gpu_queue.APPS):
-        for i, text in enumerate(texts):
-            got = compute_neural_embedding_via_ollama(text, model=model, host=host, timeout=EMBED_TIMEOUT_SECS)
-            if not got:
-                raise UpstreamError("the embedding server didn't answer")
-            data.append({"object": "embedding", "index": i, "embedding": got[1]})
+        vecs: list[list[float]] | None = None
+        if len(texts) > 1:
+            vecs = embed_for_question(texts, model, host=host)
+        if not vecs or len(vecs) != len(texts):
+            vecs = []
+            for text in texts:
+                got = compute_neural_embedding_via_ollama(text, model=model, host=host, timeout=EMBED_TIMEOUT_SECS)
+                if not got:
+                    raise UpstreamError("the embedding server didn't answer")
+                vecs.append(got[1])
+        for i, vec in enumerate(vecs):
+            val: Any = (
+                base64.b64encode(struct.pack(f"<{len(vec)}f", *vec)).decode("ascii") if enc_fmt == "base64" else vec
+            )
+            data.append({"object": "embedding", "index": i, "embedding": val})
     tokens = sum(len(t.split()) for t in texts)
     return {
         "object": "list",
