@@ -142,9 +142,6 @@ function loadLater() {
   later(() => {
     loadUsers();
     loadSettings();
-    // the container and stack inspectors (opened from Apps, Spotlight and Mission Control)
-    import('./components/container-modal.js').then((m) => m.initContainerModal());
-    import('./components/stack-modal.js').then((m) => m.initStackModal());
   });
 }
 

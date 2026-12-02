@@ -2,7 +2,7 @@
  * Mission Control: AI search, models, knowledge folders, chat and conversations.
  * Split out of management.js (ARCH-1); management.js re-exports everything here.
  */
-import { openStackModal } from '../stack-modal.js';
+import '../../styles/ai-workspace-lazy.css';
 import { KibotoEventBus } from '../../event-bus.js';
 import { api, auth } from '../../api.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
@@ -4185,7 +4185,7 @@ export function _formatChatMarkdown(rawText, sources = null) {
   return (thoughtHtml ? thoughtHtml : '') + formatted;
 }
 
-export function deployComposeStackSnippet(yamlCode) {
+export async function deployComposeStackSnippet(yamlCode) {
   if (!yamlCode) return;
   let deducedName = 'copilot-stack';
   const matchContainer = yamlCode.match(/container_name:\s*([a-zA-Z0-9_-]+)/);
@@ -4197,6 +4197,7 @@ export function deployComposeStackSnippet(yamlCode) {
       deducedName = matchService[1];
     }
   }
+  const { openStackModal } = await import('../stack-modal.js');
   openStackModal(deducedName, yamlCode);
   showToast(t('docker.stack_template_loaded', 'Stack template loaded into Compose editor.'), 'success');
 }

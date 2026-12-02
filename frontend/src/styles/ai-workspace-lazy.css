@@ -1,0 +1,5 @@
+/* Ask Kib & AI Workspace stylesheet: shared by kib-window.js and management/ai.js
+   so Ask Kib renders fully styled on desktop and phones before Mission Control loads. */
+@import './45-ai-history.css';
+@import './42-ai-workspace.css';
+@import './84-kib.css';

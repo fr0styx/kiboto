@@ -34,8 +34,8 @@ export function getWidgetKeyFromElement(el) {
 
 export function getWidgetDisplayName(widgetKey) {
   if (!widgetKey) return 'Widget';
+  const fallback = WIDGET_NAMES[widgetKey] || 'Widget';
   const i18nKey = `widget.${widgetKey}`;
-  const translated = t(i18nKey);
-  if (translated && translated !== i18nKey) return translated;
-  return WIDGET_NAMES[widgetKey] || 'Widget';
+  const translated = t(i18nKey, fallback);
+  return translated && translated !== i18nKey ? translated : fallback;
 }

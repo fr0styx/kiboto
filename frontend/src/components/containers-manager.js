@@ -773,7 +773,7 @@ export async function loadContainersData(isBackground = false) {
     // a failed or forbidden request was swallowed here and drawn as "no containers"
     const [list, docker, wayBack] = await Promise.all([
       api.get('/api/docker/containers'),
-      api.get('/api/docker/status').catch(() => null),
+      api.get('/api/docker/status', { ttlMs: 5000 }).catch(() => null),
       api.get('/api/docker/apps/way-back').catch(() => null),
     ]);
     _cwContainersList = Array.isArray(list) ? list : [];

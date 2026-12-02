@@ -13,6 +13,7 @@ function inline(file) {
 // The windows' own sheets load with their code, after every global sheet (ARC-12, PERF-9)
 const LAZY = [
   'management-lazy.css',
+  'ai-workspace-lazy.css',
   'vm-lazy.css',
   'files-lazy.css',
   'viewer-lazy.css',

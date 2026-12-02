@@ -750,7 +750,7 @@ async function loadExtras(dev, id) {
   if (!pane) return;
   try {
     // the address was /api/smart/schedule, which no route answers: the line always said "off"
-    if (!_schedule) _schedule = await api.get('/api/storage/smart/schedule').catch(() => null);
+    if (!_schedule) _schedule = await api.get('/api/storage/smart/schedule', { ttlMs: 15000 }).catch(() => null);
     const sched = pane.querySelector('#dh-schedule');
     if (sched)
       sched.textContent = _schedule

@@ -346,12 +346,8 @@ export class FmSidebarTree {
 
   async loadRoots() {
     try {
-      const token = (auth && typeof auth.getToken === 'function' ? auth.getToken() : null) || '';
-      const res = await fetch('/api/fs/roots', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const data = await api.get('/api/fs/roots', { ttlMs: 15000 });
+      if (data && typeof data === 'object') {
         this.roots = data.roots || [];
         this.array = data.array || null;
         if (this.array?.path) /** @type {any} */ (window)._fmHome = this.array.path;

@@ -267,7 +267,7 @@ describe('Kib Conversation History & Dual-Pane UI Suite', () => {
     expect(deployBtn.textContent).toContain('Deploy stack');
 
     // Trigger deployment
-    managementModule.deployComposeStackSnippet(yamlSnippet.replace(/```yaml\n|```/g, ''));
+    await managementModule.deployComposeStackSnippet(yamlSnippet.replace(/```yaml\n|```/g, ''));
     expect(openStackSpy).toHaveBeenCalledWith('test-nginx-copilot', expect.stringContaining('image: nginx:alpine'));
   });
 

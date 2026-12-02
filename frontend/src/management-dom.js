@@ -76,9 +76,11 @@ export function ensureManagementSection(sectionId) {
     return Promise.resolve();
   }
   if (!sectionPending[sectionId]) {
-    sectionPending[sectionId] = ensureManagementDom()
-      .then(() => (isManagementSectionReady(sectionId) ? null : SECTION_LOADERS[sectionId]()))
-      .then((mod) => {
+    sectionPending[sectionId] = Promise.all([
+      ensureManagementDom(),
+      isManagementSectionReady(sectionId) ? Promise.resolve(null) : SECTION_LOADERS[sectionId](),
+    ])
+      .then(([, mod]) => {
         const markup = mod?.default;
         const placeholder = document.getElementById(sectionId);
         if (markup && placeholder && placeholder.hasAttribute('data-lazy-section')) {

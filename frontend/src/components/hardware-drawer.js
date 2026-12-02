@@ -157,9 +157,11 @@ export async function openHardwareDrawer(sections, tab = null) {
   const tabs = Object.keys(TABS).filter((id) => (sections || []).includes(id));
   if (!tabs.length) return false;
   if (_open) closeHardwareDrawer();
-  await ensureManagementDom();
-  // the sections are filled as when the Hardware page opens (the fan and light controls, the status)
-  await import('./management.js').then((m) => m.prepareHardwarePage()).catch(() => {});
+  // Load shell DOM and management controller in parallel (the fan/light controls and status)
+  const [, mgmt] = await Promise.all([ensureManagementDom(), import('./management.js').catch(() => null)]);
+  if (mgmt && typeof mgmt.prepareHardwarePage === 'function') {
+    await Promise.resolve(mgmt.prepareHardwarePage()).catch(() => {});
+  }
   const drawer = shell();
   const tablist = drawer.querySelector('.hwd-tabs');
   const body = document.getElementById('hwd-panel');

@@ -56,6 +56,10 @@
 }
 
 .os-window:not(.active-window),
+.os-window.drive-health-window:not(.active-window),
+#file-manager-window.file-manager-window:not(.active-window),
+.file-manager-window:not(.active-window),
+.cloud-remote-window:not(.active-window),
 .management-window:not(.active-window) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;

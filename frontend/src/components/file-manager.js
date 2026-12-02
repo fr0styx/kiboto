@@ -2405,11 +2405,18 @@ export class FileManagerWindow {
               if (!more.length || sig.aborted || this.currentPath !== expectedPath) break;
               this.allEntries = this.allEntries.concat(more);
               nextOffset += more.length;
-              this.applyHidden();
-              if (this.spacer)
-                this.spacer.style.height =
-                  this.fileList.length * (this.viewMode === 'compact' ? 28 : ROW_HEIGHT) + 'px';
-              if (typeof this.renderViewport === 'function') this.renderViewport();
+              if (this.isSearching || this.searchQuery) {
+                const savedList = this.fileList;
+                this.applyHidden();
+                this.fileList = savedList;
+              } else {
+                this.applyHidden();
+                if (this.spacer && this.viewMode !== 'grid') {
+                  this.spacer.style.height =
+                    this.fileList.length * (this.viewMode === 'compact' ? 28 : ROW_HEIGHT) + 'px';
+                }
+                if (typeof this.renderViewport === 'function') this.renderViewport();
+              }
             } catch {
               break;
             }

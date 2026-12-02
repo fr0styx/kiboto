@@ -63,10 +63,13 @@ export const auth = {
   getToken: () => _memoryToken,
   setToken: (token, { memory = false } = {}) => {
     _authEpoch += 1;
+    _bumpCacheEpoch(true);
     if (memory) _memoryToken = token;
     _ls((ls) => ls.setItem(SESSION_HINT_KEY, '1'));
   },
   clearToken: () => {
+    _authEpoch += 1;
+    _bumpCacheEpoch(true);
     _memoryToken = null;
     _ls((ls) => {
       ls.removeItem(SESSION_HINT_KEY);
@@ -200,9 +203,13 @@ async function request(endpoint, options = {}) {
     config.signal = ctrl.signal;
   }
 
+  const isMutation = method !== 'GET' && method !== 'HEAD';
+  if (isMutation) _bumpCacheEpoch(false);
+
   let res;
   try {
     res = await window.fetch(url, config);
+    if (isMutation) _bumpCacheEpoch(false);
   } catch (netErr) {
     if (timedOut) {
       throw new ApiError(explain(`The server did not answer within ${Math.round(timeoutMs / 1000)} s.`, 'timeout'), {
@@ -280,8 +287,17 @@ async function request(endpoint, options = {}) {
 
 const _inflightGets = new Map();
 const _getCache = new Map();
+const _MAX_GET_CACHE = 128;
+let _cacheEpoch = 0;
+
+function _bumpCacheEpoch(clearInflight = false) {
+  _cacheEpoch += 1;
+  _getCache.clear();
+  if (clearInflight) _inflightGets.clear();
+}
 
 function invalidateGetCache(prefix = '') {
+  _cacheEpoch += 1;
   if (!prefix) {
     _getCache.clear();
     return;
@@ -297,23 +313,34 @@ export const api = {
   async get(url, options = {}) {
     const { ttlMs = 0, dedupe = true, ...fetchOpts } = /** @type {any} */ (options || {});
     const canDedupe = dedupe && !fetchOpts.signal && !fetchOpts.headers && !fetchOpts._confirmRetry;
+    const startEpoch = _cacheEpoch;
     if (ttlMs > 0 && canDedupe) {
       const hit = _getCache.get(url);
-      if (hit && Date.now() - hit.ts < ttlMs) return hit.data;
+      if (hit && hit.epoch === startEpoch && Date.now() - hit.ts < ttlMs) return hit.data;
     }
     if (canDedupe && _inflightGets.has(url)) {
-      return _inflightGets.get(url);
+      const inflight = _inflightGets.get(url);
+      if (inflight && inflight.epoch === startEpoch) return inflight.promise;
     }
     const run = (async () => {
       const res = await request(url, { method: 'GET', ...fetchOpts });
       if (!res.ok) throw await ApiError.from(res);
       const data = await res.json();
-      if (ttlMs > 0 && canDedupe) _getCache.set(url, { ts: Date.now(), data });
+      if (ttlMs > 0 && canDedupe && _cacheEpoch === startEpoch) {
+        if (_getCache.size >= _MAX_GET_CACHE) {
+          const oldest = _getCache.keys().next().value;
+          if (oldest !== undefined) _getCache.delete(oldest);
+        }
+        _getCache.set(url, { ts: Date.now(), epoch: startEpoch, data });
+      }
       return data;
     })();
     if (canDedupe) {
-      _inflightGets.set(url, run);
-      const clear = () => _inflightGets.delete(url);
+      const entry = { epoch: startEpoch, promise: run };
+      _inflightGets.set(url, entry);
+      const clear = () => {
+        if (_inflightGets.get(url) === entry) _inflightGets.delete(url);
+      };
       run.then(clear, clear);
     }
     return run;

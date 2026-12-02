@@ -20,7 +20,7 @@ describe('Files asks nothing before it opens (SET-28, Files 5)', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(get).not.toHaveBeenCalled();
     await tree.refresh();
-    expect(fetchSpy).toHaveBeenCalledWith('/api/fs/roots', expect.anything());
+    expect(get.mock.calls.map((c) => c[0])).toContain('/api/fs/roots');
     expect(get.mock.calls.map((c) => c[0])).toContain('/api/fs/favorites');
     tree.destroy?.();
   });

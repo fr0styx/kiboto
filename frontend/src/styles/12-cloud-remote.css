@@ -1,14 +1,12 @@
 /* =========================================================================
    Cloud Remote Window - Solid, Premium Opaque Surface & High-Contrast Form
    ========================================================================= */
-#modal-new-cloud-remote #cloud-remote-window,
-#cloud-remote-window.cloud-remote-window,
 .cloud-remote-window {
   display: flex !important;
   flex-direction: column !important;
   background: var(--lt-b-101e21ff, #101e21) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
-  backdrop-filter: blur(28px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(140%);
   border: 1px solid var(--kb-line-14) !important;
   border-radius: 12px !important;
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.95), 0 0 35px rgba(var(--c-primary-rgb), 0.2) !important;

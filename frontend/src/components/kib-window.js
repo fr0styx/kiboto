@@ -8,7 +8,8 @@ import { makeDraggable, bringToFront } from './dock.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
-import '../styles/kib-window.css'; // the window's own sheet loads with this code
+import '../styles/kib-window.css';
+import '../styles/ai-workspace-lazy.css'; // the window's own sheet loads with this code
 
 export const KIB_PANES = ['mgmt-pane-ai-chat', 'mgmt-pane-ai-rag'];
 const WIN_ID = 'kib-window';

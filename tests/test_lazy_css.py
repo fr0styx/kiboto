@@ -34,6 +34,10 @@ LAZY = {
         os.path.join(COMPONENTS, "photo-import.js"),
         os.path.join(COMPONENTS, "icloud-photos.js"),
     ],
+    "ai-workspace-lazy.css": [
+        os.path.join(COMPONENTS, "kib-window.js"),
+        os.path.join(COMPONENTS, "management", "ai.js"),
+    ],
     "bundles-lazy.css": [
         os.path.join(COMPONENTS, "catalog-bundles.js"),
         os.path.join(COMPONENTS, "zero-vpn-dialog.js"),

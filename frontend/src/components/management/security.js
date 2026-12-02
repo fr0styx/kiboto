@@ -226,14 +226,16 @@ export function checkState(c) {
 }
 /** A row's name in the reader's language (the server's English when there is no text for it). */
 export function checkName(c) {
-  return t(`sec.check.${c.id}`, c.name || '');
+  return t(`sec.check.${c.id}`, c.name || c.id || 'Check');
 }
 
 /** A row's sentence: translated when the server said what goes into it (`params`), else its own. */
 export function checkDetails(c) {
   if (!c.params || typeof c.params !== 'object') return c.details || '';
+  const fallback = c.details || c.name || c.id || '';
+  if (!fallback) return '';
   // `variant` names a third sentence (plain HTTP at home, SET-23)
-  return t(`sec.check.${c.id}.${c.variant || (c.passed ? 'ok' : 'look')}`, c.details || '', c.params);
+  return t(`sec.check.${c.id}.${c.variant || (c.passed ? 'ok' : 'look')}`, fallback, c.params);
 }
 
 /** [sentence, tone] for the top of the security check, in words (SET-23, Settings decision 4). */

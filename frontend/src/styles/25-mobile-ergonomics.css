@@ -700,8 +700,8 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   display: flex;
   flex-direction: column;
   background: var(--lt-b-0e1c1efa, rgba(14, 28, 30, 0.98)) !important;
-  -webkit-backdrop-filter: blur(28px) saturate(140%) !important;
-  backdrop-filter: blur(28px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(140%);
+  backdrop-filter: blur(28px) saturate(140%);
   border: 1px solid var(--kb-line-12) !important;
   box-shadow: 0 25px 65px rgba(0, 0, 0, 0.85) !important;
 }
