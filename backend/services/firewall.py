@@ -29,7 +29,9 @@ STATE_FILE = os.path.join(DATA_DIR, "firewall.json")
 # the firewall on, home open and nothing open to the outside by default.
 FROM_IMAGE = "/etc/kiboto/from-install-image"
 TABLE = "kiboto"
-LAN4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
+LAN4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+MESH_V4 = "100.64.0.0/10"
+MESH_IFACES = ('"tailscale*"', '"wt*"')
 LAN6 = ("fc00::/7", "fe80::/10")
 IF_INET6 = "/proc/net/if_inet6"
 NFT_PLACES = ("/usr/sbin/nft", "/sbin/nft")  # a service's PATH may leave the sbin folders out
@@ -136,7 +138,8 @@ def is_home(address: str, onlink: tuple[str, ...] | None = None) -> bool:
     if ip.is_loopback:
         return True
     v4, v6 = home(onlink)
-    return any(ip in ipaddress.ip_network(net) for net in (v4 if ip.version == 4 else v6))
+    nets = (*v4, MESH_V4) if ip.version == 4 else v6
+    return any(ip in ipaddress.ip_network(net) for net in nets)
 
 
 def _owns() -> bool:
@@ -191,6 +194,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         f'    iifname {{ "docker0", "br-*" }} tcp dport {_set(web)} accept  # apps reach Kiboto',
         '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
         f"    ip saddr {_set(v4)} accept  # the home network",
+        f"    iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} accept  # mesh VPN peers",
         f"    ip6 saddr {_set(v6)} accept  # the home network",
     ]
     outside = st.get("outside") or {}
@@ -208,6 +212,8 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
             "  chain forward {",
             "    type filter hook forward priority -1; policy accept;",
             "    ct state established,related accept",
+            "    # mesh VPN peers to apps",
+            f"    ct status dnat iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} accept",
             f"    ct status dnat ip saddr != {_set(v4)} drop  # an app's published port, from outside",
             f"    ct status dnat ip6 saddr != {_set(v6)} drop  # an app's published port, from outside",
             "  }",

@@ -20,10 +20,13 @@ supervisor and points the app at it via KIBOTO_DOCKER_SOCK.
 """
 
 import asyncio
+import hashlib
+import hmac
 import json
 import logging
 import os
 import re
+import secrets
 import stat
 import time
 import urllib.parse
@@ -35,6 +38,21 @@ logger = logging.getLogger("Kiboto.docker_proxy")
 UPSTREAM = legacy_names.getenv("KIBOTO_DOCKER_UPSTREAM", "/var/run/docker.sock")
 LISTEN = legacy_names.getenv("KIBOTO_DOCKER_PROXY_SOCK", "/run/kiboto/docker.sock")
 ELEVATED_HEADER = "x-kiboto-elevated"
+ELEVATION_TICKET_HEADER = "x-kiboto-elevation-ticket"
+TICKET_KEY_PATH = "/run/kiboto-door/docker-ticket.key"
+_EPHEMERAL_TICKET_KEY = secrets.token_bytes(32)
+_USED_TICKET_NONCES: dict[str, float] = {}
+_BUILTIN_ELEVATED_IMAGES = (
+    "ghcr.io/fr0styx/kiboto",
+    "openvino/model_server",
+    "docker.io/openvino/model_server",
+    "ollama/ollama",
+    "docker.io/ollama/ollama",
+    "tailscale/tailscale",
+    "docker.io/tailscale/tailscale",
+    "netbirdio/netbird",
+    "docker.io/netbirdio/netbird",
+)
 MAX_HEAD = 64 * 1024
 MAX_POLICY_BODY = 4 * 1024 * 1024
 
@@ -241,7 +259,108 @@ def elevated_reasons(path: str, body: dict[str, Any]) -> list[str]:
     return reasons
 
 
-def check_request(method: str, target: str, headers: dict[str, str], body: bytes | None) -> tuple[bool, str, list[str]]:
+def _ticket_key() -> bytes:
+    try:
+        if os.path.exists(TICKET_KEY_PATH):
+            with open(TICKET_KEY_PATH, "rb") as f:
+                raw = f.read(64)
+            if len(raw) >= 32:
+                return raw[:32]
+        parent = os.path.dirname(TICKET_KEY_PATH)
+        if os.path.isdir(parent) and os.access(parent, os.W_OK):
+            key = secrets.token_bytes(32)
+            fd = os.open(TICKET_KEY_PATH, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            try:
+                os.write(fd, key)
+            finally:
+                os.close(fd)
+            return key
+    except OSError:
+        logger.debug("docker_proxy: ticket key unavailable", exc_info=True)
+    return _EPHEMERAL_TICKET_KEY
+
+
+def mint_elevation_ticket(
+    method: str, path: str, body: bytes | None = None, *, body_sha256: str = "", ttl_s: int = 60
+) -> str:
+    """Root: mints a single-use HMAC-SHA256 elevation ticket bound to method, path, and body hash."""
+    digest = body_sha256 or hashlib.sha256(body or b"").hexdigest()
+    exp = int(time.time()) + max(5, min(int(ttl_s), 300))
+    nonce = secrets.token_hex(12)
+    payload = f"{method.upper()}:{path}:{digest}:{exp}:{nonce}"
+    sig = hmac.new(_ticket_key(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    return f"{exp}.{nonce}.{sig}"
+
+
+def verify_elevation_ticket(ticket: str, method: str, path: str, body: bytes | None) -> bool:
+    """Verifies and consumes a single-use root-issued elevation ticket."""
+    if not ticket or "." not in ticket:
+        return False
+    parts = ticket.strip().split(".")
+    if len(parts) != 3:
+        return False
+    exp_s, nonce, sig = parts
+    try:
+        exp = int(exp_s)
+    except ValueError:
+        return False
+    now = time.time()
+    if exp < now or len(nonce) < 8:
+        return False
+    for old_n, old_exp in list(_USED_TICKET_NONCES.items()):
+        if old_exp < now:
+            _USED_TICKET_NONCES.pop(old_n, None)
+    if nonce in _USED_TICKET_NONCES:
+        return False
+    digest = hashlib.sha256(body or b"").hexdigest()
+    payload = f"{method.upper()}:{path}:{digest}:{exp}:{nonce}"
+    expected = hmac.new(_ticket_key(), payload.encode("utf-8"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected):
+        return False
+    _USED_TICKET_NONCES[nonce] = float(exp)
+    return True
+
+
+def _is_builtin_elevated_profile(path: str, parsed: dict[str, Any], reasons: list[str]) -> bool:
+    """Allow narrow built-in system sidecars (GPU/VPN) without arbitrary host mounts or docker.sock."""
+    if path != "/containers/create":
+        return False
+    image = str(parsed.get("Image") or "").strip().lower()
+    if not any(image == p or image.startswith(p + ":") or image.startswith(p + "@") for p in _BUILTIN_ELEVATED_IMAGES):
+        return False
+    forbidden = ("docker.sock", "bind /", "bind /etc", "bind /boot", "bind /root", "mount /")
+    return not any(any(f in r for f in forbidden) for r in reasons)
+
+
+def _elevation_authorized(
+    method: str,
+    path: str,
+    headers: dict[str, str],
+    body: bytes | None,
+    *,
+    parsed: dict[str, Any] | None = None,
+    reasons: list[str] | None = None,
+    require_ticket: bool | None = None,
+) -> bool:
+    enforce = os.path.exists("/etc/kiboto/require-elevation-ticket") if require_ticket is None else bool(require_ticket)
+    ticket = headers.get(ELEVATION_TICKET_HEADER, "")
+    if ticket:
+        return verify_elevation_ticket(ticket, method, path, body)
+    if enforce:
+        if parsed is not None and reasons is not None and headers.get(ELEVATED_HEADER) == "1":
+            return _is_builtin_elevated_profile(path, parsed, reasons)
+        return False
+    return headers.get(ELEVATED_HEADER) == "1"
+
+
+def check_request(
+    method: str,
+    target: str,
+    headers: dict[str, str],
+    body: bytes | None,
+    *,
+    require_ticket: bool | None = None,
+) -> tuple[bool, str, list[str]]:
     """Returns (allowed, refusal message, elevated reasons)."""
     norm = normalize_path(target)
     if norm is None:
@@ -257,12 +376,14 @@ def check_request(method: str, target: str, headers: dict[str, str], body: bytes
         if not isinstance(parsed, dict):
             return False, "request body is not a JSON object", []
         reasons = elevated_reasons(path, parsed)
-        if reasons and headers.get(ELEVATED_HEADER) != "1":
+        if reasons and not _elevation_authorized(
+            method, path, headers, body, parsed=parsed, reasons=reasons, require_ticket=require_ticket
+        ):
             return False, "elevated container settings need confirmation: " + ", ".join(reasons), reasons
         return True, "", reasons
     if method.upper() == "PUT" and path.startswith("/containers/") and path.endswith("/archive"):
         # SEC-25: writing files into a container (Kiboto's own included) is never needed by the app
-        if headers.get(ELEVATED_HEADER) != "1":
+        if not _elevation_authorized(method, path, headers, body, require_ticket=require_ticket):
             return False, "writing files into a container needs confirmation", ["archive write"]
         return True, "", ["archive write"]
     if method.upper() == "POST" and path == "/volumes/create":
@@ -271,7 +392,7 @@ def check_request(method: str, target: str, headers: dict[str, str], body: bytes
         except ValueError:
             return False, "request body is not JSON", []
         reasons = volume_reasons(parsed if isinstance(parsed, dict) else {})
-        if reasons and headers.get(ELEVATED_HEADER) != "1":
+        if reasons and not _elevation_authorized(method, path, headers, body, require_ticket=require_ticket):
             return False, "elevated volume settings need confirmation: " + ", ".join(reasons), reasons
         return True, "", reasons
     return True, "", []
@@ -418,7 +539,7 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
             k, _, v = line.partition(":")
             key = k.strip().lower()
             headers[key] = v.strip()
-            if key not in ("connection", "keep-alive", "proxy-connection", ELEVATED_HEADER):
+            if key not in ("connection", "keep-alive", "proxy-connection", ELEVATED_HEADER, ELEVATION_TICKET_HEADER):
                 out_lines.append(line)
         norm = normalize_path(target)
         if norm is None:

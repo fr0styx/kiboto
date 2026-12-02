@@ -128,6 +128,10 @@ def unit_command(
         "-p",
         "LockPersonality=yes",
         "-p",
+        "ProtectProc=invisible",
+        "-p",
+        "ProcSubset=pid",
+        "-p",
         f"RuntimeMaxSec={timeout_secs + 60}",
     ]
     real_data = os.path.realpath(data_dir)

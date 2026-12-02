@@ -202,3 +202,17 @@ def via(op: str, here: Callable[..., Any], **args: Any) -> Any:
         raise e.as_error() from None
     except OSError:
         return _here(here, args)
+
+
+def chown_app_dir(target: str, uid: int, gid: int) -> bool:
+    """Hands an app data directory to its non-root container UID:GID, via host_door when unprivileged."""
+    try:
+        os.chown(target, int(uid), int(gid))
+        return True
+    except PermissionError:
+        if available():
+            call("apps.chown_app_dir", target=target, uid=int(uid), gid=int(gid))
+            return True
+        return False
+    except OSError:
+        return False

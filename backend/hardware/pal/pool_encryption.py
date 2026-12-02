@@ -293,9 +293,7 @@ def unlock_pool_here(
         if "incorrect key" in msg.lower():
             raise ValueError("That recovery key did not unlock this pool.")
         raise RuntimeError(f"Pool {pool_id} could not be unlocked: {msg[:240]}")
-    m_code, m_out, m_err = do(["zfs", "mount", "-a"])
-    if m_code != 0:
-        logger.warning("[Storage] zfs mount -a after unlocking %s: %s", pool_id, (m_err or m_out)[:200])
+    _mount_zfs_pool_datasets(pool_id, do)
     sealed_to = ""
     if remember and not use_saved:
         sealed_to = seal_key(pool_id, key, do=do)
@@ -306,6 +304,30 @@ def unlock_pool_here(
         "auto_unlock": has_saved_key(pool_id),
         "sealed_to": sealed_to,
     }
+
+
+def _mount_zfs_pool_datasets(pool_id: str, do: Run) -> None:
+    """Mounts only unmounted canmount=on datasets belonging to `pool_id` (never touches other pools)."""
+    l_code, l_out, l_err = do(["zfs", "list", "-H", "-o", "name,mounted,canmount", "-r", pool_id])
+    if l_code != 0:
+        m_code, m_out, m_err = do(["zfs", "mount", pool_id])
+        if m_code != 0:
+            logger.warning("[Storage] zfs mount %s after unlock: %s", pool_id, (m_err or m_out or l_err)[:200])
+        return
+    for line in (l_out or "").splitlines():
+        parts = line.split("\t")
+        if len(parts) < 3:
+            continue
+        ds_name, mounted, canmount = parts[0].strip(), parts[1].strip(), parts[2].strip()
+        if (
+            ds_name
+            and (ds_name == pool_id or ds_name.startswith(pool_id + "/"))
+            and mounted != "yes"
+            and canmount == "on"
+        ):
+            m_code, m_out, m_err = do(["zfs", "mount", ds_name])
+            if m_code != 0:
+                logger.warning("[Storage] zfs mount %s after unlock: %s", ds_name, (m_err or m_out)[:200])
 
 
 def lock_pool_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
@@ -340,7 +362,7 @@ def lock_pool_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
     return {"status": "locked", "pool_id": pool_id}
 
 
-def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
+def rotate_key_here(pool_id: str, do: Run | None = None, current_key: str = "") -> dict[str, Any]:
     """Generates a new 120-bit recovery key, applies `zfs change-key` (or changes every LUKS drive's
     key), and updates TPM auto-unlock."""
     pool_rules.pool_id(pool_id)
@@ -353,27 +375,32 @@ def rotate_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
     new_key = machine_key.new_recovery_key()
     row = _luks_row(pool_id)
     if row is not None:
-        # a LUKS drive takes a new key only from one that opens it: the key sealed for automatic unlock
-        if not has_saved_key(pool_id):
-            raise ValueError("Turn on automatic unlock first: the drives take a new key only with the current one.")
         from backend.hardware.pal import pool_luks
 
-        old_key = unseal_key(pool_id, do=do)
+        had_saved = has_saved_key(pool_id)
+        if had_saved:
+            old_key = unseal_key(pool_id, do=do)
+        elif current_key.strip():
+            old_key = normalize_key(current_key)
+        else:
+            raise ValueError("Turn on automatic unlock first: the drives take a new key only with the current one.")
         # the new key is added and sealed before the old one goes: a stop half-way leaves the old one
         # opening the drives (and sealed), never a key nobody was shown
         pool_luks.change_key(row, old_key, new_key, do, remove_old=False)
-        try:
-            sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
-        except (RuntimeError, ValueError, OSError):
-            pool_luks.remove_key(row, new_key, do)  # nobody was shown it: the old key stays the one
-            raise
+        sealed_to = ""
+        if had_saved:
+            try:
+                sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
+            except (RuntimeError, ValueError, OSError):
+                pool_luks.remove_key(row, new_key, do)  # nobody was shown it: the old key stays the one
+                raise
         pool_luks.remove_key(row, old_key, do)
         _keep_box(pool_id, new_key, do, force=True)
         return {
             "status": "rotated",
             "pool_id": pool_id,
             "recovery_key": new_key,
-            "auto_unlock": True,
+            "auto_unlock": bool(sealed_to),
             "sealed_to": sealed_to,
         }
     code, out, err = do(

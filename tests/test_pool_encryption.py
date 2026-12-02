@@ -95,6 +95,8 @@ def test_unlock_lock_rotate_auto_unlock_and_boot(key_dir):
                 return 255, "", "Key load error: Incorrect key provided for 'vault'."
             state["status"] = "available"
             return 0, "", ""
+        if cmd[:3] == ["zfs", "list", "-H"]:
+            return 0, f"{cmd[-1]}\tno\ton\n", ""
         if cmd[:2] == ["zfs", "mount"]:
             return 0, "", ""
         if cmd[:2] == ["zfs", "unmount"]:

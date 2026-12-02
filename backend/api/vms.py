@@ -1213,7 +1213,10 @@ async def websocket_vm_serial(websocket: WebSocket, vm_id: VmId):
             await websocket.close(code=1011, reason=f"VM startup failed: {err}")
             return
 
+    from backend.services import vm_unit
+
     sock_candidates = [
+        os.path.join(vm_unit.vm_socket_dir(vm_id), f"{vm_id}-serial.sock"),
         f"/tmp/{vm_id}-serial.sock",
         f"/var/run/qemu/{vm_id}-serial.sock",
         f"/tmp/{legacy_names.OLD_VM_SOCK_DIR}/{vm_id}/serial.sock",  # a VM started before the rebrand

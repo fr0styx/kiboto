@@ -75,7 +75,7 @@ class TestCommandLine:
         line = args(host["started"][0])
         assert "-m 2048" in line and "-smp 2" in line and "-accel tcg -cpu qemu64" in line
         # the screen on its own socket, never on loopback (C3-1)
-        assert "-vnc unix:/tmp/" in line and "-vnc.sock" in line and "127.0.0.1" not in line
+        assert "-vnc unix:/" in line and "-vnc.sock" in line and "127.0.0.1" not in line
         assert "-boot order=c" in line and "-vga virtio" in line
         assert "user,id=net0 " in line + " " and target["network_mode"] == "slirp"
         assert "hostfwd" not in line and "ssh_port" not in target  # no port of the NAS leads into it (SET-07)

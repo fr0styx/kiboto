@@ -62,7 +62,8 @@ def _pid_is_machine(pid: int, vm_id: str) -> bool:
         return True
     try:
         with open(f"/proc/{pid}/cmdline", "rb") as f:
-            return _qmp_socket_path(vm_id).encode() in f.read()
+            raw = f.read()
+            return _qmp_socket_path(vm_id).encode() in raw or f"/tmp/{vm_id}-qmp.sock".encode() in raw
     except OSError:
         return False
 
@@ -138,7 +139,7 @@ def is_machine_running(vm_id: str) -> bool:
 
 
 def _qmp_socket_path(vm_id: str) -> str:
-    return f"/tmp/{vm_id}-qmp.sock"
+    return os.path.join(vm_unit.vm_socket_dir(vm_id), f"{vm_id}-qmp.sock")
 
 
 _QMP_ENGINE = QmpEngine(_qmp_socket_path, on_event=_on_qmp_event)
@@ -443,7 +444,7 @@ def save_fields(vm_id: str, fields: dict[str, Any], drop: tuple[str, ...] = ()) 
 
 def vnc_socket(vm_id: str) -> str:
     """Where a machine's screen is served (next to its serial and monitor sockets)."""
-    return f"/tmp/{vm_id}-vnc.sock"
+    return os.path.join(vm_unit.vm_socket_dir(vm_id), f"{vm_id}-vnc.sock")
 
 
 def _get_qemu_vnc_port(vms: list[dict[str, Any]], vm_id: str) -> int:
@@ -903,8 +904,8 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
     vcpus = str(target_vm.get("vcpus", 2))
     vnc_display = max(1, vnc_port - 5900)
 
-    sock_path = f"/tmp/{vm_id}-serial.sock"
-    qmp_path = f"/tmp/{vm_id}-qmp.sock"
+    sock_path = os.path.join(vm_unit.vm_socket_dir(vm_id), f"{vm_id}-serial.sock")
+    qmp_path = _qmp_socket_path(vm_id)
     qga_path = vm_guest._qga_socket_path(vm_id)
     for s in (sock_path, qmp_path, qga_path):
         if os.path.exists(s):
@@ -1039,15 +1040,20 @@ def _forget_process(vm_id: str) -> None:
     """What a machine that is off leaves behind: the monitor connection and its sockets."""
     vm_guest._forget_vm_ip(vm_id)
     _QMP_ENGINE.close(vm_id)
+    sock_dir = os.path.normpath(vm_unit.vm_socket_dir(vm_id))
     for made in (
-        f"/tmp/{vm_id}-serial.sock",
-        f"/tmp/{vm_id}-qmp.sock",
+        os.path.join(sock_dir, f"{vm_id}-serial.sock"),
+        _qmp_socket_path(vm_id),
+        vnc_socket(vm_id),
         vm_unit.stop_socket(vm_id),
         vm_guest._qga_socket_path(vm_id),
+        f"/tmp/{vm_id}-serial.sock",
+        f"/tmp/{vm_id}-qmp.sock",
     ):
         s = os.path.normpath(made)
-        if not s.startswith("/tmp/") or os.path.dirname(s) != "/tmp":
-            continue  # an id is checked long before; a path that leaves /tmp is never a socket of ours
+        parent = os.path.dirname(s)
+        if parent not in ("/tmp", sock_dir):
+            continue  # never touch anything outside the per-VM socket dir or legacy /tmp
         if os.path.exists(s):
             with contextlib.suppress(OSError):
                 os.remove(s)

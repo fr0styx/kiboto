@@ -46,7 +46,7 @@ def test_the_machines_unit_gets_it_and_its_vtpm_does_not(monkeypatch):
 
 
 def test_the_screen_is_served_on_the_machines_own_socket():
-    assert vm_qemu.vnc_socket("vm-abc") == "/tmp/vm-abc-vnc.sock"
+    assert vm_qemu.vnc_socket("vm-abc").endswith("/vm-abc-vnc.sock")
 
 
 class _WS:

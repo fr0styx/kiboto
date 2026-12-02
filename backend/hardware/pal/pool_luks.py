@@ -140,8 +140,16 @@ def change_key(row: dict[str, Any], old: str, new: str, do: Run, remove_old: boo
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(new)
-        for dev in [os.path.join(BY_UUID, u) for u in uuids(row)]:
-            _fail("cryptsetup luksAddKey", *do(["cryptsetup", "luksAddKey", "--key-file=-", dev, path], feed=old))
+        added: list[str] = []
+        try:
+            for dev in [os.path.join(BY_UUID, u) for u in uuids(row)]:
+                _fail("cryptsetup luksAddKey", *do(["cryptsetup", "luksAddKey", "--key-file=-", dev, path], feed=old))
+                added.append(dev)
+        except (RuntimeError, ValueError, OSError):
+            for done_dev in added:
+                with contextlib.suppress(RuntimeError, OSError):
+                    do(["cryptsetup", "luksRemoveKey", "--key-file=-", done_dev], feed=new)
+            raise
         if remove_old:
             remove_key(row, old, do)
     finally:

@@ -1346,8 +1346,11 @@ def _own_volumes(app: dict[str, Any], app_dir: str) -> None:
         path = os.path.join(app_dir, vol_key)
         if not os.path.isdir(path):
             continue  # on a share or the media library: never re-owned
+        from backend.door import chown_app_dir
+
         try:
-            os.chown(path, uid, gid)
+            if not chown_app_dir(path, uid, gid):
+                logger.warning("[AppCatalog] Could not give %s to %s:%s", path, uid, gid)
             for rel in (app.get("seed_files") or {}).get(vol_key, {}):
                 seeded = os.path.join(path, rel)
                 if os.path.exists(seeded):

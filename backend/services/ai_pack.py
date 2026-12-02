@@ -355,10 +355,10 @@ def stream_install(preset: str | None = None, storage_root: str = "/mnt/user/app
         return
     models_dir = os.path.join(app_dir, "models")
     os.makedirs(models_dir, exist_ok=True)
-    try:
-        os.chown(models_dir, OVMS_UID, OVMS_UID)
-    except OSError as e:
-        logger.warning(f"[AI pack] could not hand {models_dir} to the model server: {e}")
+    from backend.door import chown_app_dir
+
+    if not chown_app_dir(models_dir, OVMS_UID, OVMS_UID):
+        logger.warning("[AI pack] could not hand %s to the model server (uid %d)", models_dir, OVMS_UID)
     if st == 200:
         _docker("POST", f"/containers/{name}/stop?t=20")
         _docker("DELETE", f"/containers/{name}")

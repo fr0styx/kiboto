@@ -40,6 +40,9 @@ _ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 # where the root service looks for those programs itself: what the web process names is never run
 PROGRAM_DIRS = ("/usr/bin", "/usr/local/bin", "/usr/sbin")
 # the web service's own hardening (web_user.UNIT), for code that outlives it in these units
+VM_RUN_DIR = "/run/kiboto-vms"
+VM_USER = "kiboto-vm"
+
 HARDENING = (
     "NoNewPrivileges=yes",
     "ProtectKernelModules=yes",
@@ -48,7 +51,33 @@ HARDENING = (
     "RestrictSUIDSGID=yes",
     "LockPersonality=yes",
     "CapabilityBoundingSet=",
+    "ProtectProc=invisible",
+    "ProcSubset=pid",
+    "InaccessiblePaths=/var/lib/kiboto",
+    "InaccessiblePaths=-/run/kiboto-door",
+    "InaccessiblePaths=-/var/run/docker.sock",
+    "InaccessiblePaths=-/run/docker.sock",
 )
+
+
+def vm_socket_dir(vm_id: str) -> str:
+    """Returns a private 0700 per-VM runtime directory for QMP, VNC, serial, and QGA sockets."""
+    if not _ID.fullmatch(str(vm_id or "")):
+        raise ValueError("Invalid virtual machine id.")
+    base = (
+        VM_RUN_DIR
+        if (os.path.isdir(VM_RUN_DIR) and os.access(VM_RUN_DIR, os.W_OK | os.X_OK))
+        else f"/tmp/kiboto-vms-{os.getuid()}"
+    )
+    try:
+        os.makedirs(base, mode=0o700, exist_ok=True)
+        path = os.path.join(base, vm_id)
+        os.makedirs(path, mode=0o700, exist_ok=True)
+        return path
+    except OSError:
+        return "/tmp"
+
+
 Run = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -87,7 +116,7 @@ def in_units() -> bool:
 
 def stop_socket(vm_id: str) -> str:
     """The machine's second monitor, for the unit's stop command alone (Kiboto holds the first)."""
-    return f"/tmp/{vm_id}-qmp-stop.sock"
+    return os.path.join(vm_socket_dir(vm_id), f"{vm_id}-qmp-stop.sock")
 
 
 def unit_of(vm_id: str, tpm: bool = False) -> str:
@@ -137,9 +166,18 @@ def start_here(
         raise ValueError("Invalid log path.")
     groups = "kvm"
     if not user:
+        import pwd
+
         from backend.services import web_user
 
-        user = web_user.USER if web_user.is_on() else "root"
+        if web_user.is_on():
+            try:
+                pwd.getpwnam(VM_USER)
+                user = VM_USER
+            except KeyError:
+                user = web_user.USER
+        else:
+            user = "root"
         groups = " ".join(web_user.GROUPS)
     here = here or CURRENT
     if tpm:

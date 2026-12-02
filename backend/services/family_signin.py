@@ -183,10 +183,10 @@ def _ensure_container(data: dict[str, Any], url: str) -> None:
         raise SignInError("Kiboto's data folder isn't a folder on the host, so Pocket ID can't keep its data there.")
     folder = os.path.join(DATA_DIR, "pocket-id")
     os.makedirs(folder, exist_ok=True)
-    try:
-        os.chown(folder, RUNS_AS, RUNS_AS)  # Pocket ID writes its database there as its own user
-    except OSError as e:
-        logger.info("[FamilySignIn] Could not hand %s to uid %s: %s", folder, RUNS_AS, e)
+    from backend.door import chown_app_dir
+
+    if not chown_app_dir(folder, RUNS_AS, RUNS_AS):  # Pocket ID writes its database there as its own user
+        logger.info("[FamilySignIn] Could not hand %s to uid %s", folder, RUNS_AS)
     want = desired(me, data, url)
     code, info = _docker("GET", f"/containers/{CONTAINER}/json")
     if code == 200 and isinstance(info, dict):

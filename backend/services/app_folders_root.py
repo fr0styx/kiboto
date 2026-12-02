@@ -120,17 +120,62 @@ def _keep_owner(member: tarfile.TarInfo, dest: str) -> tarfile.TarInfo:
 
 
 def restore_here(part: str, target: str) -> dict[str, Any]:
-    """Root: a part unpacked into the app's folder with the owners it had. The app's container may
-    not be there yet (it comes back after its files), so the folder need only be inside the apps'
-    folder."""
+    """Root: a part unpacked into the app's folder with the owners it had. Extracts into a
+    root-owned 0700 staging sibling before moving into the O_NOFOLLOW-verified target folder."""
+    import secrets
+    import shutil
+
     path = _part_path(part)
     real = app_folder(target, mounted=False)
     os.makedirs(real, exist_ok=True)
+    # Pin destination directory with O_DIRECTORY | O_NOFOLLOW to prevent symlink swaps.
+    dir_fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+    staging = os.path.join(os.path.dirname(real), f".kiboto-restore-{secrets.token_hex(6)}")
+    os.makedirs(staging, mode=0o700, exist_ok=False)
     count = 0
-    with tarfile.open(path, mode="r:") as tar:
-        members = tar.getmembers()
-        tar.extraction_filter = _keep_owner
-        tar.extractall(real, members=members, numeric_owner=True)
-        count = len(members)
+    try:
+        with tarfile.open(path, mode="r:") as tar:
+            members = tar.getmembers()
+            tar.extraction_filter = _keep_owner
+            tar.extractall(staging, members=members, numeric_owner=True)
+            count = len(members)
+        st_stage = os.stat(staging)
+        for entry in os.listdir(staging):
+            src_item = os.path.join(staging, entry)
+            dst_item = os.path.join(real, entry)
+            if os.path.lexists(dst_item):
+                if os.path.isdir(dst_item) and not os.path.islink(dst_item):
+                    shutil.rmtree(dst_item)
+                else:
+                    os.unlink(dst_item)
+            shutil.move(src_item, dst_item)
+        os.fchmod(dir_fd, st_stage.st_mode & 0o777)
+        os.fchown(dir_fd, st_stage.st_uid, st_stage.st_gid)
+    finally:
+        os.close(dir_fd)
+        shutil.rmtree(staging, ignore_errors=True)
     logger.info("[App Backup] %s restored by the root service (%d entries)", real, count)
     return {"entries": count}
+
+
+def chown_app_dir_here(target: str, uid: int, gid: int) -> dict[str, Any]:
+    """Root: safely changes ownership of an app data folder (inside apps_place or DATA_DIR/pocket-id)
+    using O_DIRECTORY | O_NOFOLLOW + fchown. Rejects root UID/GID (<= 0)."""
+    from backend.config import DATA_DIR
+
+    uid_i, gid_i = int(uid), int(gid)
+    if uid_i <= 0 or gid_i <= 0 or uid_i > 65534 or gid_i > 65534:
+        raise ValueError("Only non-root container UIDs and GIDs are allowed.")
+    pocket_dir = os.path.realpath(os.path.join(DATA_DIR, "pocket-id"))
+    cand = os.path.realpath(str(target or ""))
+    if cand == pocket_dir:
+        real = cand
+    else:
+        real = app_folder(target, mounted=False)
+    os.makedirs(real, exist_ok=True)
+    fd = os.open(real, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))
+    try:
+        os.fchown(fd, uid_i, gid_i)
+    finally:
+        os.close(fd)
+    return {"path": real, "uid": uid_i, "gid": gid_i}

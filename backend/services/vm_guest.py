@@ -72,7 +72,9 @@ _VM_IP_BACKGROUND = True  # tests switch this off to refresh synchronously
 
 
 def _qga_socket_path(vm_id: str) -> str:
-    return f"/tmp/{vm_id}-qga.sock"
+    from backend.services import vm_unit
+
+    return os.path.join(vm_unit.vm_socket_dir(vm_id), f"{vm_id}-qga.sock")
 
 
 def _qga_command(vm_id: str, command: str, timeout: float = 1.0) -> dict[str, Any]:

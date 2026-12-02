@@ -256,16 +256,18 @@ def test_e2e_live_desktop_session_and_badge():
             except Exception:
                 pytest.fail(f"{sel} not shown after reload: " + json.dumps(_page_diagnostics(page, sel)))
 
-        badge = _wait("#suite-brand-badge")
+        # Check dock container exists after reload
+        dock = _wait("#os-dock-container")
+        assert dock is not None
+
+        # The Beta badge is present in DOM and hidden on Companion (visible only on Kiboto OS)
+        badge = page.query_selector("#suite-brand-badge")
         assert badge is not None
-        assert "BETA" in badge.inner_text().upper()  # the words, whatever the case
+        assert "BETA" in (badge.text_content() or "").upper()
+        assert badge.is_hidden()
 
         # The top-bar "Hardware settings" button is gone (Hardware 2): the Hardware page is the way in
         assert page.query_selector("#drawer-toggle-btn") is None
-
-        # Check dock container exists
-        dock = _wait("#os-dock-container")
-        assert dock is not None
 
         # The VM manager loads on first open (FE-02) and its window still appears
         page.evaluate("() => window.openVmManager()")

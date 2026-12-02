@@ -720,7 +720,7 @@ def poll_disk_smart(dev_name: str, is_nvme: bool):
         elif "unrecognized option" in combined_out.lower() or "-j" in combined_out.lower():
             # Graceful fallback for environments with legacy smartctl without -j
             cmd_fallback = [c for c in cmd if c != "-j"]
-            r_fb = subprocess.run(cmd_fallback, capture_output=True, text=True, timeout=8)
+            r_fb = smart_read.run(cmd_fallback[1:], timeout=8)
             fb_out = ((r_fb.stdout or "") + " " + (r_fb.stderr or "")).upper()
             is_fb_standby = (not is_nvme) and is_standby_out(r_fb.returncode, fb_out)
             if is_fb_standby:

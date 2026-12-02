@@ -64,7 +64,8 @@ def test_off_by_default_and_nothing_is_open_to_the_outside():
 
 def test_the_home_network_reaches_everything_whatever_is_ticked():
     rules = firewall.ruleset(firewall.state())
-    assert "ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 } accept  # the home network" in rules
+    assert "ip saddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } accept  # the home network" in rules
+    assert 'iifname { "tailscale*", "wt*" } ip saddr 100.64.0.0/10 accept  # mesh VPN peers' in rules
     assert "ip6 saddr { fc00::/7, fe80::/10 } accept  # the home network" in rules
     # no port is named for home: a service nobody listed (a new app, NFS's extra ports) still answers
     home = [line for line in rules.splitlines() if "the home network" in line]
@@ -93,7 +94,7 @@ def test_an_apps_published_port_is_closed_to_the_outside_unless_apps_is_ticked()
     # only a connection whose address was rewritten for a published port, and only from outside
     drops = [line.strip() for line in forward.splitlines() if " drop" in line]
     assert drops == [
-        "ct status dnat ip saddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10 } drop"
+        "ct status dnat ip saddr != { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } drop"
         "  # an app's published port, from outside",
         "ct status dnat ip6 saddr != { fc00::/7, fe80::/10 } drop  # an app's published port, from outside",
     ]

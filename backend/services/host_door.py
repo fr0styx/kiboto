@@ -626,6 +626,12 @@ def _key(name: str) -> Callable[..., Any]:
     return run
 
 
+def _docker_elevation_ticket(method: str, path: str, body_sha256: str) -> dict[str, Any]:
+    from backend import docker_proxy
+
+    return {"ticket": docker_proxy.mint_elevation_ticket(method, path, body_sha256=body_sha256)}
+
+
 def _app_folders(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import app_folders_root
@@ -1159,6 +1165,12 @@ OPERATIONS: dict[str, Operation] = {
     # its owners; only an app's own folder, and parts only in the app backups' folder
     "apps.archive_folder": Operation(_app_folders("archive_here"), {"folder": TEXT, "part": TEXT}, max_len=4096),
     "apps.restore_folder": Operation(_app_folders("restore_here"), {"part": TEXT, "target": TEXT}, max_len=4096),
+    "apps.chown_app_dir": Operation(
+        _app_folders("chown_app_dir_here"), {"target": TEXT, "uid": NUMBER, "gid": NUMBER}, max_len=4096
+    ),
+    "docker.elevation_ticket": Operation(
+        _docker_elevation_ticket, {"method": TEXT, "path": TEXT, "body_sha256": TEXT}, max_len=1024
+    ),
     "keys.previous": Operation(_key("previous_text"), {}),
     "keys.drop_previous": Operation(_key("drop_previous"), {}),
     "keys.wrapped": Operation(_key("wrapped_text"), {}),

@@ -5,7 +5,7 @@
  "backend/api/vms.py": 3,
  "backend/first_run.py": 1,
  "backend/hardware/disk_safety.py": 1,
- "backend/hardware/disks.py": 3,
+ "backend/hardware/disks.py": 2,
  "backend/hardware/drive_sleep.py": 1,
  "backend/hardware/hal.py": 1,
  "backend/hardware/kernel_telemetry.py": 2,

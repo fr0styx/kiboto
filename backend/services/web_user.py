@@ -1,6 +1,6 @@
 """Kiboto's web process as the unprivileged user `kiboto` (ADR 0006 step 9), on a machine Kiboto runs.
 
-On by default on a machine Kiboto runs (the owner's go-ahead, 24 Nov 2026): everything that
+On by default on a machine Kiboto runs: everything that
 changes the machine goes through the host door (steps 1 to 8). `default` turns it on while
 Kiboto is stopped: the door's unit runs it before the door starts (ExecStartPre), which is before
 Kiboto starts at boot, after an install and after an update. Root's `off` is kept: it leaves a mark
@@ -42,6 +42,22 @@ GROUPS = ("users", "dialout", "kvm")  # shared folders, the front screen, virtua
 DROP_IN = "/etc/systemd/system/kiboto.service.d/web-user.conf"
 OFF_MARK = "/etc/kiboto/web-user.off"  # root chose root: the default leaves it so
 MANAGED = "/etc/kiboto/managed"  # written by install.sh: a machine Kiboto runs
+YAMA_SYSCTL = "/etc/sysctl.d/90-kiboto-yama.conf"
+
+
+def ensure_ptrace_scope(path: str = YAMA_SYSCTL, do: Run | None = None) -> bool:
+    """Writes kernel.yama.ptrace_scope=1 so same-UID sandboxed units cannot ptrace the web process."""
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("kernel.yama.ptrace_scope = 1\n")
+        if do is not None:
+            do(["sysctl", "-w", "kernel.yama.ptrace_scope=1"])
+        return True
+    except OSError:
+        return False
+
+
 ROOTS_LOGS = ("door-audit.log", "docker-proxy-audit.log")  # written by root, read by people
 ACL = f"u:{USER}:rwX"
 BIN = ".RecycleBin"  # services/recycle_bin.BIN
