@@ -42,7 +42,7 @@ export const TILES = () => [
   ['backup', t('mgmt.sidebar_backup', 'Backup'), '#i-save', 'mgmt.sidebar_backup'],
   ['users', t('mgmt.sidebar_people', 'People'), '#i-users', 'mgmt.sidebar_people'],
   ['away', t('mgmt.sidebar_away', 'Away from home'), '#i-globe', 'mgmt.sidebar_away'],
-  ['ai', t('mgmt.sidebar_kib', 'Kib'), '#i-kib', 'mgmt.sidebar_kib'],
+  ['ai', t('phone.kib_settings', 'Kib Settings'), '#i-management', 'phone.kib_settings'],
   ['appearance', t('mgmt.sidebar_appearance', 'Appearance'), '#i-screen', 'mgmt.sidebar_appearance'], // every page within two taps on a phone (Overview 7a)
   ['calendar', t('mgmt.sidebar_calendar', 'Calendar'), '#i-calendar', 'mgmt.sidebar_calendar'],
   ['power', t('mgmt.sidebar_ups', 'Power'), '#i-bolt', 'mgmt.sidebar_ups'],

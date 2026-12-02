@@ -1,0 +1,129 @@
+/* Consumer Outcome Bundles hero strip (catalog-bundles.js) */
+.kb-bundles-strip {
+  margin-bottom: 16px;
+}
+.kb-bundles-section {
+  background: var(--kb-glaze-3);
+  border: 1px solid var(--kb-line-8);
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.kb-bundles-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.kb-bundles-heading {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+.kb-bundles-sub {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--kb-text-muted);
+}
+.kb-bundles-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.kb-bundle-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--kb-shade-25);
+  border: 1px solid var(--kb-line-8);
+}
+.kb-bundle-card-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kb-bundle-title {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--kb-text-strong);
+}
+.kb-bundle-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.kb-bundle-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  background: var(--kb-glaze-5);
+  border: 1px solid var(--kb-line-10);
+  color: var(--kb-text-muted);
+}
+.kb-bundle-pill--ok {
+  color: var(--ok);
+  border-color: var(--ok);
+}
+.kb-bundle-summary {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: var(--kb-text-muted);
+}
+.kb-bundle-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--kb-line-8);
+}
+.kb-bundle-share {
+  font-size: 0.75rem;
+  color: var(--kb-text-muted);
+}
+
+/* Zero-VPN Family Remote Access Wizard (zero-vpn-dialog.js) */
+.kb-zvpn-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.kb-zvpn-steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--kb-text-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.kb-zvpn-url {
+  margin: 0;
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+.kb-zvpn-apps {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--kb-line-8);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.kb-zvpn-apps-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--kb-text-muted);
+}

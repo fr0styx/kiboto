@@ -20,6 +20,7 @@ import {
 import { bringToFront, keyboardFocused } from './window-drag.js';
 import { applySavedBounds, saveOpenWindowsState } from './window-state.js';
 import { syncDesktopTabOrder } from './desktop-tab-order.js';
+import { prefetchWindow } from '../../lazy-windows.js';
 
 export const DockManager = {
   windows: {},
@@ -1118,6 +1119,16 @@ export const DockManager = {
       item.innerHTML = `<svg><use href="${win.icon}"/></svg>`;
 
       item.addEventListener('mousedown', (e) => e.stopPropagation());
+      if (!isRunning) {
+        item.addEventListener(
+          'pointerenter',
+          () => {
+            const p = prefetchWindow(id);
+            if (p && typeof p.catch === 'function') p.catch(() => {});
+          },
+          { once: true }
+        );
+      }
       item.addEventListener('mouseenter', () =>
         showDockTooltip(item, id, win.title, win.icon, win.minimized, !isRunning)
       );

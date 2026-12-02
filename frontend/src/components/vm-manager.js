@@ -267,15 +267,11 @@ export function initVmManager() {
 export async function loadVmDashboard() {
   try {
     // the installer list is read by the dialogs that show it (vm/isos.js, SET-14)
-    const [tel, list, bridges] = await Promise.all([
-      api.get('/api/vms/telemetry'),
-      api.get('/api/vms'),
-      api.get('/api/vms/bridges'),
-    ]);
+    const [tel, list] = await Promise.all([api.get('/api/vms/telemetry'), api.get('/api/vms')]);
 
     vmState.telemetry = tel;
     vmState.list = list || [];
-    vmState.bridges = bridges || ['br0'];
+    vmState.bridges = Array.isArray(tel?.bridges) && tel.bridges.length ? tel.bridges : ['br0', 'virbr0'];
 
     renderTelemetry(tel);
     renderVmGrid(vmState.list);

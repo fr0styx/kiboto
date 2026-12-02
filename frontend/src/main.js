@@ -377,10 +377,18 @@ document.addEventListener('DOMContentLoaded', () => {
   const ensureManagement = lazyWindow({
     id: 'management',
     iconId: 'management-desktop-icon',
-    load: () => ensureManagementDom().then(() => import('./components/management.js')),
+    load: () => Promise.all([ensureManagementDom(), import('./components/management.js')]).then(([, mod]) => mod),
     init: 'initManagement',
-    globals: ['openManagementWindow', 'openManagementSection', 'openKibWindow'],
+    globals: ['openManagementWindow', 'openManagementSection'],
     openGlobal: 'openManagementWindow',
+  });
+  lazyWindow({
+    id: 'kib-window',
+    load: () =>
+      Promise.all([ensureManagementDom('mgmt-sec-ai'), import('./components/kib-window.js')]).then(([, mod]) => mod),
+    init: 'initKibWindow',
+    globals: ['openKibWindow'],
+    openGlobal: 'openKibWindow',
   });
   let managementReady = false;
   KibotoEventBus.on('window:open', (payload) => {

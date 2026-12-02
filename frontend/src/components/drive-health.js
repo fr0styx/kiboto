@@ -260,7 +260,7 @@ export function detailHtml(drive, detail, tests) {
       <summary>${escapeHtml(t('dh.history', 'History (30 days)'))}</summary>
       <div class="dh-history-body"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></div>
     </details>
-    <details class="dh-section dh-more">
+    <details class="dh-section dh-more" id="dh-readings-details">
       <summary>${escapeHtml(t('dh.all_readings', 'All readings'))}</summary>
       ${detail ? readingsHtml(detail) : `<p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p>`}
       <h4 class="dh-values-title">${escapeHtml(t('dh.v_title', 'Every value'))}</h4>
@@ -468,9 +468,13 @@ export async function openDriveHealth(dev = null) {
   } catch (e) {
     /* tests */
   }
-  if (dev) _selected = String(dev).replace(/^\/dev\//, '');
-  await loadDrives();
-  if (_selected) await loadDetail(_selected);
+  if (dev) {
+    _selected = String(dev).replace(/^\/dev\//, '');
+    await Promise.all([loadDrives(), loadDetail(_selected)]);
+  } else {
+    await loadDrives();
+    if (_selected) await loadDetail(_selected);
+  }
   clearInterval(_listTimer);
   _listTimer = setInterval(() => {
     if (shouldPoll(_win, document)) loadDrives();
@@ -760,15 +764,58 @@ async function loadExtras(dev, id) {
         if (line) line.textContent = scheduleText(saved);
       });
     }
-    const data = await api.get(`/api/drives/history?dev=${encodeURIComponent(dev)}&days=30`);
-    if (_selected !== dev) return;
-    const about = pane.querySelector('#dh-about');
-    if (_current && _current.drive?.dev === dev)
-      Object.assign(_current, { history: data.history, life: data.life, identity: id });
-    if (about) about.innerHTML = aboutSectionHtml(id, data.life, _current?.serial || '');
-    const body = pane.querySelector('#dh-history .dh-history-body');
-    if (body) body.replaceChildren(historyBody(data.history));
-    loadValues(dev);
+    const historyDetails = /** @type {HTMLDetailsElement | null} */ (pane.querySelector('#dh-history'));
+    const readingsDetails = /** @type {HTMLDetailsElement | null} */ (pane.querySelector('#dh-readings-details'));
+
+    const fetchHistory = async () => {
+      try {
+        const data = await api.get(`/api/drives/history?dev=${encodeURIComponent(dev)}&days=30`);
+        if (_selected !== dev) return;
+        const about = pane.querySelector('#dh-about');
+        if (_current && _current.drive?.dev === dev)
+          Object.assign(_current, { history: data.history, life: data.life, identity: id });
+        if (about) about.innerHTML = aboutSectionHtml(id, data.life, _current?.serial || '');
+        const body = pane.querySelector('#dh-history .dh-history-body');
+        if (body) body.replaceChildren(historyBody(data.history));
+      } catch (e) {
+        const body = pane.querySelector('#dh-history .dh-history-body');
+        if (body) body.textContent = t('dh.history_failed', 'Could not load the history.');
+      }
+    };
+
+    if (historyDetails) {
+      if (historyDetails.open) {
+        fetchHistory();
+      } else {
+        historyDetails.addEventListener(
+          'toggle',
+          () => {
+            if (historyDetails.open && !historyDetails.dataset.loaded) {
+              historyDetails.dataset.loaded = '1';
+              fetchHistory();
+            }
+          },
+          { once: false }
+        );
+      }
+    }
+
+    if (readingsDetails) {
+      if (readingsDetails.open) {
+        loadValues(dev);
+      } else {
+        readingsDetails.addEventListener(
+          'toggle',
+          () => {
+            if (readingsDetails.open && !readingsDetails.dataset.loaded) {
+              readingsDetails.dataset.loaded = '1';
+              loadValues(dev);
+            }
+          },
+          { once: false }
+        );
+      }
+    }
   } catch (e) {
     const body = pane.querySelector('#dh-history .dh-history-body');
     if (body) body.textContent = t('dh.history_failed', 'Could not load the history.');

@@ -85,7 +85,7 @@ export function ensureManagementSection(sectionId) {
           placeholder.outerHTML = markup;
         }
         const el = document.getElementById(sectionId);
-        applyTranslations();
+        applyTranslations(el || document);
         if (el) applyAdvancedEverywhere();
         drainSectionWaiters(sectionId);
         KibotoEventBus.emit('dom:management-section-ready', { id: sectionId, el });
@@ -109,7 +109,7 @@ export function ensureManagementDom(sectionId = '') {
         else document.body.insertAdjacentHTML('beforeend', markup);
         slot?.remove();
       }
-      applyTranslations();
+      applyTranslations(document.getElementById('management-modal-overlay') || document);
       for (const fn of waiters.splice(0)) {
         try {
           fn();

@@ -5,6 +5,7 @@
  */
 
 import { api } from '../api.js';
+import { state } from '../state.js';
 import {
   catalogCardHtml,
   catalogChipsHtml,
@@ -22,9 +23,14 @@ import { actionSaid, appsSummary, canStop, canResume } from './app-condition.js'
 import { appsDetailsOn, saveAppsDetails } from './apps-details-pref.js';
 import { checkSaid, updateAllSaid } from './app-updates-said.js';
 import '../styles/containers-lazy.css'; // the window's own sheet loads with this code (NUX-15)
+import '../styles/bundles-lazy.css';
 import { makeDraggable, bringToFront } from './dock.js';
-import { openContainerInspector, openContainerDeleteModal } from './container-modal.js';
-import { openStackModal, openStackPickerModal } from './stack-modal.js';
+const openContainerInspector = (...args) =>
+  import('./container-modal.js').then((m) => m.openContainerInspector(...args));
+const openContainerDeleteModal = (...args) =>
+  import('./container-modal.js').then((m) => m.openContainerDeleteModal(...args));
+const openStackModal = (...args) => import('./stack-modal.js').then((m) => m.openStackModal(...args));
+const openStackPickerModal = (...args) => import('./stack-modal.js').then((m) => m.openStackPickerModal(...args));
 import {
   appMenu,
   appUpdateChoice,
@@ -397,13 +403,13 @@ export function initContainersManager() {
         if (!stacks.length) {
           showToast(t('toast.no_active_compose_stacks_found', 'No active Compose stacks found.'), 'info');
         }
-        openStackPickerModal(stacks);
+        await openStackPickerModal(stacks);
       } catch (e) {
         showToast(
           t('toast.failed_to_load_compose_stacks', 'Failed to load Compose stacks: {message}', { message: e.message }),
           'error'
         );
-        openStackPickerModal([]);
+        await openStackPickerModal([]);
       }
     };
   }
@@ -726,6 +732,15 @@ export function openContainersManager(opts = {}) {
   containersWindow.style.display = 'flex';
   bringToFront(containersWindow);
   KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
+  if (
+    _cwContainersList.length === 0 &&
+    Array.isArray(state.latestStats?.docker) &&
+    state.latestStats.docker.length > 0
+  ) {
+    _cwContainersList = state.latestStats.docker;
+    renderContainersWindowTable(_cwContainersList);
+    renderAppsSummary();
+  }
   startCwAutoRefresh();
   loadContainersData();
   if (opts && opts.view === 'family') openFamily(containersWindow, opts.part); // from People's link rows (SET-19)
@@ -756,18 +771,16 @@ export function renderAppsSummary(failed = '') {
 export async function loadContainersData(isBackground = false) {
   try {
     // a failed or forbidden request was swallowed here and drawn as "no containers"
-    const [list, docker] = await Promise.all([
+    const [list, docker, wayBack] = await Promise.all([
       api.get('/api/docker/containers'),
       api.get('/api/docker/status').catch(() => null),
+      api.get('/api/docker/apps/way-back').catch(() => null),
     ]);
     _cwContainersList = Array.isArray(list) ? list : [];
     _cwDockerState = docker && typeof docker === 'object' ? docker : null;
-    api
-      .get('/api/docker/apps/way-back')
-      .then((back) => {
-        _cwWayBack = back?.apps || {};
-      })
-      .catch(() => {});
+    if (wayBack && typeof wayBack === 'object') {
+      _cwWayBack = wayBack.apps || {};
+    }
     renderContainersWindowTable(_cwContainersList);
     renderAppsSummary();
   } catch (err) {

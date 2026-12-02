@@ -254,47 +254,64 @@ export async function setLanguage(lang) {
   window.dispatchEvent(new CustomEvent('kiboto:lang-changed', { detail: { lang } }));
 }
 
-export function applyTranslations() {
-  // Elements with data-i18n: replace textContent
-  document.querySelectorAll('[data-i18n]').forEach((el) => {
+function _collectI18nNodes(root, attr) {
+  const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+  const list = Array.from(scope.querySelectorAll(`[${attr}]`));
+  if (scope !== document && typeof scope.hasAttribute === 'function' && scope.hasAttribute(attr)) {
+    list.unshift(scope);
+  }
+  return list;
+}
+
+/** @param {Document | Element | null} [root] */
+export function applyTranslations(root = document) {
+  const scope = root || document;
+  // Elements with data-i18n: replace textContent only when changed
+  for (const el of _collectI18nNodes(scope, 'data-i18n')) {
     const key = el.getAttribute('data-i18n');
     if (key) {
-      el.textContent = t(key, el.textContent);
+      const before = el.textContent;
+      const after = t(key, before);
+      if (after !== before) el.textContent = after;
     }
-  });
+  }
 
   // Elements with data-i18n-title: replace title attribute
-  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+  for (const el of _collectI18nNodes(scope, 'data-i18n-title')) {
     const key = el.getAttribute('data-i18n-title');
     if (key) {
       const before = el.getAttribute('title') || '';
       const after = t(key, before);
-      el.setAttribute('title', after);
+      if (after !== before) el.setAttribute('title', after);
       // an icon-only button named from its title before the page was translated keeps that name
       // otherwise (the Kib window's rename button stayed English, SET-26 screenshots)
-      if (el.getAttribute('aria-label') === before && !el.hasAttribute('data-i18n-aria-label'))
+      if (el.getAttribute('aria-label') === before && !el.hasAttribute('data-i18n-aria-label') && after !== before)
         el.setAttribute('aria-label', after);
     }
-  });
+  }
 
   // Elements with data-i18n-placeholder: replace placeholder
-  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
+  for (const el of _collectI18nNodes(scope, 'data-i18n-placeholder')) {
     const key = el.getAttribute('data-i18n-placeholder');
     if (key) {
-      el.setAttribute('placeholder', t(key, el.getAttribute('placeholder') || ''));
+      const before = el.getAttribute('placeholder') || '';
+      const after = t(key, before);
+      if (after !== before) el.setAttribute('placeholder', after);
     }
-  });
+  }
 
   // Elements with data-i18n-aria-label: replace aria-label (FE-10)
-  document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+  for (const el of _collectI18nNodes(scope, 'data-i18n-aria-label')) {
     const key = el.getAttribute('data-i18n-aria-label');
     if (key) {
-      el.setAttribute('aria-label', t(key, el.getAttribute('aria-label') || ''));
+      const before = el.getAttribute('aria-label') || '';
+      const after = t(key, before);
+      if (after !== before) el.setAttribute('aria-label', after);
     }
-  });
+  }
 
-  // Update HTML lang attribute
-  if (document.documentElement) {
+  // Update HTML lang attribute on full-document sweeps
+  if (scope === document && document.documentElement && document.documentElement.lang !== _currentLang) {
     document.documentElement.lang = _currentLang;
   }
 }

@@ -734,6 +734,9 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
     sheet = document.createElement('div');
     sheet.id = 'mobile-bottom-sheet';
     sheet.className = 'mobile-bottom-sheet';
+    sheet.setAttribute('role', 'dialog');
+    sheet.setAttribute('aria-modal', 'true');
+    sheet.setAttribute('aria-labelledby', 'mobile-sheet-title');
     document.body.appendChild(sheet);
   }
 
@@ -754,7 +757,7 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
       <div class="sheet-drag-handle"></div>
     </div>
     <div class="sheet-header">
-      <div class="sheet-title">${escapeHtml(title || 'Actions')}</div>
+      <div class="sheet-title" id="mobile-sheet-title">${escapeHtml(title || 'Actions')}</div>
       ${subtitle ? `<div class="sheet-subtitle">${escapeHtml(subtitle)}</div>` : ''}
     </div>
     <div class="sheet-content">
@@ -773,6 +776,8 @@ export function showBottomSheet({ title, subtitle, items = [], onCancel = null }
   requestAnimationFrame(() => {
     backdrop.classList.add('open');
     sheet.classList.add('open');
+    const firstBtn = /** @type {HTMLElement | null} */ (sheet.querySelector('button'));
+    firstBtn?.focus();
   });
 
   const cleanup = () => {

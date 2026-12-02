@@ -131,6 +131,7 @@ export function showKibPane(pane) {
   });
   import('./management/ai.js')
     .then((ai) => {
+      if ('initAiKnowledgeEngine' in ai && typeof ai.initAiKnowledgeEngine === 'function') ai.initAiKnowledgeEngine();
       ai.fetchAndRenderAiStatus();
       import('./management/kib-access.js').then((m) => m.loadKibExtras(pane)).catch(() => {}); // each person's Immich with Search
       if (pane === 'mgmt-pane-ai-chat') document.getElementById('ai-chat-input')?.focus();
@@ -165,4 +166,8 @@ export async function openKibWindow(pane = 'mgmt-pane-ai-chat') {
     .catch(() => {}); // unknown: leave it as it is
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   return win;
+}
+
+export function initKibWindow() {
+  /** @type {any} */ (window).openKibWindow = openKibWindow;
 }

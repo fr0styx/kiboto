@@ -237,7 +237,7 @@
   "buttons": 0,
   "globals": 4,
   "styles": 2,
-  "templates": 5
+  "templates": 7
  },
  "frontend/src/components/management/ai.js": {
   "buttons": 0,

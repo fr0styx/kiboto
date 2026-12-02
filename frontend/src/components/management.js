@@ -36,7 +36,8 @@ import { api } from '../api.js';
 import { showToast } from '../toast.js';
 import { trapFocus, escapeHtml, copyTextToClipboard } from '../utils.js';
 import { t, getLanguage } from '../i18n.js';
-import '../styles/management-lazy.css'; // Mission Control's own sheet loads with this code (ARC-12)
+import '../styles/management-lazy.css';
+import '../styles/bundles-lazy.css'; // Mission Control's own sheet loads with this code (ARC-12)
 import { wireTablists, markCurrent } from './tab-a11y.js';
 import { highlightEntry, mayNotOpen } from './management/sidebar-current.js';
 import { openFilePreviewModal } from './file-preview-modal.js';
@@ -339,6 +340,8 @@ document.addEventListener('click', (e) => {
   open(b.dataset.gotoSection, b.dataset.gotoPane || undefined);
 });
 
+let _lastMgmtHostKind = '';
+
 export function updateManagementTelemetry(stats) {
   if (!stats) return;
   const overlay = document.getElementById('management-modal-overlay');
@@ -352,13 +355,17 @@ export function updateManagementTelemetry(stats) {
   const unraid = stats.unraid;
   // Hardware 3: the facts live on About, Storage and Kib; rows for the other kind of host stay hidden
   const hostKind = unraid && unraid.available ? 'unraid' : 'generic';
-  document.querySelectorAll('[data-host]').forEach((node) => {
-    const el = /** @type {HTMLElement} */ (node);
-    el.style.display = el.dataset.host === hostKind ? '' : 'none';
-  });
+  if (_lastMgmtHostKind !== hostKind || (overlay && overlay.dataset.hostApplied !== hostKind)) {
+    _lastMgmtHostKind = hostKind;
+    if (overlay) overlay.dataset.hostApplied = hostKind;
+    document.querySelectorAll('[data-host]').forEach((node) => {
+      const el = /** @type {HTMLElement} */ (node);
+      el.style.display = el.dataset.host === hostKind ? '' : 'none';
+    });
+  }
   const setText = (id, text) => {
     const el = document.getElementById(id);
-    if (el) el.textContent = text;
+    if (el && el.textContent !== text) el.textContent = text;
     return el;
   };
 
@@ -1213,7 +1220,21 @@ export function initManagement() {
       targetId = SUBPANE_MAP[targetId].section;
     }
     if (isLazyManagementSection(targetId) && !isManagementSectionReady(targetId)) {
-      ensureManagementSection(targetId).then(() => showSection(targetId, desiredSubPane, subTabId));
+      const placeholder = document.getElementById(targetId);
+      if (placeholder) {
+        placeholder.style.display = 'block';
+        placeholder.innerHTML = `<div class="kb-section-loading" role="status" aria-busy="true"><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span><span class="kb-skeleton kb-skeleton-row"></span></div>`;
+      }
+      ensureManagementSection(targetId)
+        .then(() => showSection(targetId, desiredSubPane, subTabId))
+        .catch(() => {
+          const el = document.getElementById(targetId);
+          if (!el) return;
+          el.innerHTML = `<div class="empty-state-box"><p>${escapeHtml(t('mgmt.section_load_failed', 'This settings page could not be loaded.'))}</p><button type="button" class="btn-pill-toggle is-primary" data-retry-section="${escapeHtml(targetId)}">${escapeHtml(t('net.retry_now', 'Retry now'))}</button></div>`;
+          el.querySelector('[data-retry-section]')?.addEventListener('click', () =>
+            showSection(targetId, desiredSubPane, subTabId)
+          );
+        });
       return true;
     }
     const named = desiredSubPane ? document.getElementById(desiredSubPane) : null;
@@ -1531,9 +1552,10 @@ export function initManagement() {
 
     bringToFront(win);
     win.classList.remove('window-focus-pulse');
-    void win.offsetWidth; // Reflow
-    win.classList.add('window-focus-pulse');
-    setTimeout(() => win.classList.remove('window-focus-pulse'), 850);
+    requestAnimationFrame(() => {
+      win.classList.add('window-focus-pulse');
+      setTimeout(() => win.classList.remove('window-focus-pulse'), 220);
+    });
 
     if (_unbindMgmtTrap) {
       _unbindMgmtTrap();

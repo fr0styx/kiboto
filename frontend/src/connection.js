@@ -4,6 +4,7 @@
  * server answers again.
  */
 import { t } from './i18n.js';
+import { showToast } from './toast.js';
 
 const BANNER_ID = 'kb-offline-banner';
 let _probe = null;
@@ -27,23 +28,37 @@ export function isOffline() {
   return _offline;
 }
 
+async function probeHealthNow() {
+  try {
+    const res = await window.fetch('/api/health', { cache: 'no-store' });
+    if (res.status === 200 || res.status === 503) reportOnline();
+  } catch (e) {
+    /* still offline */
+  }
+}
+
 export function reportOffline() {
   if (typeof document === 'undefined') return;
   _offline = true;
   const el = banner();
   if (el) {
-    el.textContent = t('net.offline_banner', "Can't reach Kiboto. Reconnecting…");
+    el.replaceChildren();
+    const msg = document.createElement('span');
+    msg.textContent = t('net.offline_banner', "Can't reach Kiboto. Reconnecting…");
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn-pill-toggle is-small kb-offline-retry';
+    btn.textContent = t('net.retry_now', 'Retry now');
+    btn.addEventListener('click', () => {
+      probeHealthNow();
+    });
+    el.appendChild(msg);
+    el.appendChild(document.createTextNode(' '));
+    el.appendChild(btn);
     el.hidden = false;
   }
   if (!_probe) {
-    _probe = setInterval(async () => {
-      try {
-        const res = await window.fetch('/api/health', { cache: 'no-store' });
-        if (res.status === 200 || res.status === 503) reportOnline();
-      } catch (e) {
-        /* still offline */
-      }
-    }, 5000);
+    _probe = setInterval(probeHealthNow, 5000);
   }
 }
 
@@ -56,6 +71,11 @@ export function reportOnline() {
   }
   const el = document.getElementById(BANNER_ID);
   if (el) el.hidden = true;
+  try {
+    showToast(t('net.reconnected', 'Reconnected to Kiboto.'), 'success');
+  } catch {
+    /* headless / test context */
+  }
   window.dispatchEvent(new CustomEvent('kiboto:online'));
 }
 

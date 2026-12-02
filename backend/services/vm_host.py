@@ -14,6 +14,7 @@ import re
 import shutil
 import signal
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -165,8 +166,29 @@ def calculate_cpu_capacity(host_threads: int, running_vms: list[dict[str, Any]])
     }
 
 
-def get_kvm_status() -> dict[str, Any]:
+_KVM_CACHE_TTL_SECS = 300.0
+_BRIDGE_CACHE_TTL_SECS = 30.0
+_kvm_status_cache: dict[str, Any] = {"ts": 0.0, "val": None}
+_bridges_cache: dict[bool, tuple[float, list[str]]] = {}
+
+
+def clear_host_caches() -> None:
+    """Clears cached KVM and bridge probes (used by tests and explicit diagnostics refreshes)."""
+    _kvm_status_cache["ts"] = 0.0
+    _kvm_status_cache["val"] = None
+    _bridges_cache.clear()
+
+
+def _cache_enabled(use_cache: bool) -> bool:
+    return bool(use_cache and "pytest" not in sys.modules)
+
+
+def get_kvm_status(use_cache: bool = True) -> dict[str, Any]:
     """Inspects /dev/kvm presence, host kernel modules, and CPU virtualization flags with multi-tier diagnosis."""
+    now = time.monotonic()
+    if _cache_enabled(use_cache) and _kvm_status_cache["val"] is not None:
+        if now - float(_kvm_status_cache["ts"]) < _KVM_CACHE_TTL_SECS:
+            return dict(_kvm_status_cache["val"])
     # Auto-link host KVM and vhost-net nodes if present
     for node, host_node in [("/dev/kvm", "/host/dev/kvm"), ("/dev/vhost-net", "/host/dev/vhost-net")]:
         if not os.path.exists(node) and os.path.exists(host_node):
@@ -273,7 +295,7 @@ def get_kvm_status() -> dict[str, Any]:
             "Reboot your server and enable Intel Virtualization Technology (VT-x) or AMD SVM in the BIOS/UEFI settings."
         )
 
-    return {
+    result = {
         "device_present": kvm_present,
         "device_writable": kvm_rw,
         "kvm_rw": kvm_rw,
@@ -295,6 +317,10 @@ def get_kvm_status() -> dict[str, Any]:
         "qemu_available": bool(shutil.which("qemu-system-x86_64") or os.path.exists("/usr/bin/qemu-system-x86_64")),
         "image_variant": _image_variant(),
     }
+    if _cache_enabled(use_cache):
+        _kvm_status_cache["ts"] = now
+        _kvm_status_cache["val"] = dict(result)
+    return result
 
 
 def _image_variant() -> str:
@@ -403,9 +429,14 @@ def scan_isos(asleep=_asleep, exts: tuple[str, ...] = (".iso", ".img")) -> list[
     return sorted(discovered, key=lambda x: x["name"].lower())
 
 
-def scan_bridges(fallback: bool = True) -> list[str]:
+def scan_bridges(fallback: bool = True, use_cache: bool = True) -> list[str]:
     """Inspects Linux kernel network bridges for virtual machine attachment. With fallback, an empty
     scan still offers br0 and virbr0 for the create form; without it, only bridges really found."""
+    now = time.monotonic()
+    if _cache_enabled(use_cache) and fallback in _bridges_cache:
+        ts, cached = _bridges_cache[fallback]
+        if now - ts < _BRIDGE_CACHE_TTL_SECS:
+            return list(cached)
     net_dirs = ["/host/sys/class/net", "/sys/class/net"]
     found = []
     for nd in net_dirs:
@@ -416,7 +447,10 @@ def scan_bridges(fallback: bool = True) -> list[str]:
                         found.append(iface)
     if not found and fallback:
         found = ["br0", "virbr0"]
-    return sorted(set(found))
+    result = sorted(set(found))
+    if _cache_enabled(use_cache):
+        _bridges_cache[fallback] = (now, list(result))
+    return result
 
 
 # UPS makers whose USB UPS units Kiboto's UPS watch talks to (APC, CyberPower, Eaton/MGE, Tripp Lite, generic)

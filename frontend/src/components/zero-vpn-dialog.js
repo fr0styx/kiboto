@@ -6,6 +6,7 @@
 import { api } from '../api.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
+import '../styles/bundles-lazy.css';
 
 const DLG_ID = 'zero-vpn-wizard-dialog';
 

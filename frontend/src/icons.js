@@ -91,11 +91,11 @@ function nameIconOnly(parent, iconName) {
   if (key) host.setAttribute('data-i18n-aria-label', key); // followed when the language arrives or changes
 }
 
-function convertTextNode(node) {
+function buildTextPlan(node) {
   const text = node.nodeValue;
-  if (!text || !HAS_EMOJI.test(text)) return;
+  if (!text || !HAS_EMOJI.test(text)) return null;
   const parent = node.parentElement;
-  if (skipped(parent)) return;
+  if (skipped(parent)) return null;
   const frag = document.createDocumentFragment();
   let last = 0;
   let firstIcon = null;
@@ -108,20 +108,38 @@ function convertTextNode(node) {
     firstIcon = firstIcon || name;
     last = m.index + m[0].length;
   }
-  if (!firstIcon) return;
+  if (!firstIcon) return null;
   if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
-  // "👁️ QuickLook" was one piece of text. In a flex or grid row the icon and the words would
-  // become separate items and could be spread apart (space-between), so they stay together.
   const hasWords = Array.from(frag.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && n.nodeValue.trim());
-  /** @type {DocumentFragment | HTMLElement} */
-  let replacement = frag;
-  if (hasWords && FLEX_OR_GRID.test(String(window.getComputedStyle(parent).display))) {
-    replacement = document.createElement('span');
-    replacement.className = 'zi-run';
-    replacement.appendChild(frag);
+  return { node, parent, frag, firstIcon, hasWords };
+}
+
+function applyTextPlans(plans) {
+  if (!plans.length) return;
+  // Phase 1 (Read): batch getComputedStyle once per unique parent before any DOM mutation.
+  const flexParents = new Map();
+  for (const plan of plans) {
+    if (plan.hasWords && !flexParents.has(plan.parent)) {
+      flexParents.set(plan.parent, FLEX_OR_GRID.test(String(window.getComputedStyle(plan.parent).display)));
+    }
   }
-  parent.replaceChild(replacement, node);
-  nameIconOnly(parent, firstIcon);
+  // Phase 2 (Write): apply replacements without interleaving layout reads.
+  for (const plan of plans) {
+    /** @type {DocumentFragment | HTMLElement} */
+    let replacement = plan.frag;
+    if (plan.hasWords && flexParents.get(plan.parent)) {
+      replacement = document.createElement('span');
+      replacement.className = 'zi-run';
+      replacement.appendChild(plan.frag);
+    }
+    plan.parent.replaceChild(replacement, plan.node);
+    nameIconOnly(plan.parent, plan.firstIcon);
+  }
+}
+
+function convertTextNode(node) {
+  const plan = buildTextPlan(node);
+  if (plan) applyTextPlans([plan]);
 }
 
 function cleanAttributes(el) {
@@ -163,7 +181,12 @@ export function iconizeTree(root) {
       cleanAttributes(n);
     }
   }
-  texts.forEach(convertTextNode);
+  const plans = [];
+  for (const tNode of texts) {
+    const plan = buildTextPlan(tNode);
+    if (plan) plans.push(plan);
+  }
+  applyTextPlans(plans);
 }
 
 let unwatch = null;

@@ -6,9 +6,14 @@
  * then forwards to the real function. A window that was open before a reload is
  * restored once its module has loaded.
  */
-import { OPEN_WINDOWS_KEY } from './components/dock.js';
+import { OPEN_WINDOWS_KEY } from './components/dock/window-state.js';
 
 const _entries = {};
+const _extraPrefetch = {};
+const _PREFETCH_ALIASES = {
+  fm: 'file-manager-window',
+  kib: 'kib-window',
+};
 // A window builds its markup with t() once, when its module first loads. A window reopened after a
 // reload (or preloaded by hovering its icon) could load before the language did, and stayed English
 // (the window sweep of 18 Nov: the whole Apps window in Chinese). Its module now waits for the texts.
@@ -28,12 +33,50 @@ function wasOpen(id) {
   }
 }
 
-export function lazyWindow({ id, iconId, load, init, globals = [], openGlobal }) {
+export function registerPrefetch(id, loader) {
+  if (!id || typeof loader !== 'function') return;
+  let chunkPromise = null;
+  _extraPrefetch[id] = () => {
+    if (!chunkPromise) {
+      chunkPromise = Promise.resolve()
+        .then(() => loader())
+        .catch(() => {
+          chunkPromise = null;
+        });
+    }
+    return chunkPromise;
+  };
+}
+
+/** Downloads a window's JS/CSS chunks on hover without running DOM/init work yet. */
+export function prefetchWindow(id) {
+  if (!id) return undefined;
+  const key = _PREFETCH_ALIASES[id] || id;
+  const entry = _entries[key] || _entries[id];
+  if (entry && typeof entry.prefetch === 'function') return entry.prefetch();
+  const extra = _extraPrefetch[key] || _extraPrefetch[id];
+  if (typeof extra === 'function') return extra();
+  return undefined;
+}
+
+export function lazyWindow({ id, iconId = '', load, init, globals = [], openGlobal }) {
+  let chunkPromise = null;
   let promise = null;
   const stubs = {};
+  const prefetch = () => {
+    if (!chunkPromise) {
+      chunkPromise = Promise.resolve()
+        .then(() => load())
+        .catch((err) => {
+          chunkPromise = null; // allow a retry after a network blip
+          throw err;
+        });
+    }
+    return chunkPromise;
+  };
   const ensure = () => {
     if (!promise) {
-      promise = Promise.all([load(), _textsReady]).then(([mod]) => {
+      promise = Promise.all([prefetch(), _textsReady]).then(([mod]) => {
         mod[init]();
         if (icon) EVENTS.forEach((ev) => icon.removeEventListener(ev, onIcon));
         return mod;
@@ -65,13 +108,19 @@ export function lazyWindow({ id, iconId, load, init, globals = [], openGlobal })
   }
   if (icon) {
     EVENTS.forEach((ev) => icon.addEventListener(ev, onIcon));
-    icon.addEventListener('pointerenter', () => ensure(), { once: true });
+    icon.addEventListener(
+      'pointerenter',
+      () => {
+        prefetch().catch(() => {});
+      },
+      { once: true }
+    );
   }
   if (id && wasOpen(id)) {
     const w = /** @type {any} */ (window);
     ensure().then(() => openGlobal && w[openGlobal] && w[openGlobal]());
   }
-  _entries[id || iconId] = { ensure };
+  _entries[id || iconId] = { ensure, prefetch };
   return ensure;
 }
 

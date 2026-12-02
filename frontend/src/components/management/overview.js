@@ -263,24 +263,21 @@ export async function renderStatusSummary(root = document) {
   if (!box.dataset.read) box.innerHTML = statusBoxHtml(statusState({}));
   box.hidden = false;
   keepStatusCurrent(root);
-  let summary;
-  try {
-    summary = await api.get('/api/system/status-summary');
-  } catch (err) {
+  const [summaryRes, protectionRes] = await Promise.allSettled([
+    api.get('/api/system/status-summary'),
+    api.get('/api/system/protection'),
+  ]);
+  if (summaryRes.status === 'rejected') {
     // no box read as "nothing wrong": it now says that the status is not known, and why
-    const state = statusState({ error: err });
+    const state = statusState({ error: summaryRes.reason });
     box.innerHTML = statusBoxHtml(state);
     delete box.dataset.read;
     announceChange('status-summary', statusSaid(state));
     return null;
   }
+  const summary = summaryRes.value;
   import('../update-mark.js').then((m) => m.refreshUpdateMark(root)).catch(() => {}); // the mark on General (decision 5)
-  let protection = null;
-  try {
-    protection = await api.get('/api/system/protection');
-  } catch {
-    // not allowed or not reachable: the status alone still shows
-  }
+  const protection = protectionRes.status === 'fulfilled' ? protectionRes.value : null;
   box.dataset.read = '1';
   box.innerHTML = statusHtml(summary, protection) + protectionHtml(protection);
   hubTiles()

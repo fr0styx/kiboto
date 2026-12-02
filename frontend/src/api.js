@@ -278,33 +278,71 @@ async function request(endpoint, options = {}) {
   return res;
 }
 
+const _inflightGets = new Map();
+const _getCache = new Map();
+
+function invalidateGetCache(prefix = '') {
+  if (!prefix) {
+    _getCache.clear();
+    return;
+  }
+  for (const k of _getCache.keys()) {
+    if (k.startsWith(prefix)) _getCache.delete(k);
+  }
+}
+
 export const api = {
   request,
+  invalidateCache: invalidateGetCache,
   async get(url, options = {}) {
-    const res = await request(url, { method: 'GET', ...options });
-    if (!res.ok) throw await ApiError.from(res);
-    return res.json();
+    const { ttlMs = 0, dedupe = true, ...fetchOpts } = /** @type {any} */ (options || {});
+    const canDedupe = dedupe && !fetchOpts.signal && !fetchOpts.headers && !fetchOpts._confirmRetry;
+    if (ttlMs > 0 && canDedupe) {
+      const hit = _getCache.get(url);
+      if (hit && Date.now() - hit.ts < ttlMs) return hit.data;
+    }
+    if (canDedupe && _inflightGets.has(url)) {
+      return _inflightGets.get(url);
+    }
+    const run = (async () => {
+      const res = await request(url, { method: 'GET', ...fetchOpts });
+      if (!res.ok) throw await ApiError.from(res);
+      const data = await res.json();
+      if (ttlMs > 0 && canDedupe) _getCache.set(url, { ts: Date.now(), data });
+      return data;
+    })();
+    if (canDedupe) {
+      _inflightGets.set(url, run);
+      const clear = () => _inflightGets.delete(url);
+      run.then(clear, clear);
+    }
+    return run;
   },
   async post(url, body = {}, options = {}) {
+    invalidateGetCache();
     const res = await request(url, { method: 'POST', body, ...options });
     if (!res.ok) throw await ApiError.from(res);
     return res.json();
   },
   async put(url, body = {}, options = {}) {
+    invalidateGetCache();
     const res = await request(url, { method: 'PUT', body, ...options });
     if (!res.ok) throw await ApiError.from(res);
     return res.json();
   },
   /** POST a FormData or Blob body and return the Response as is (uploads). */
   async postRaw(url, body, options = {}) {
+    invalidateGetCache();
     return request(url, { method: 'POST', body, ...options });
   },
   async patch(url, body = {}, options = {}) {
+    invalidateGetCache();
     const res = await request(url, { method: 'PATCH', body, ...options });
     if (!res.ok) throw await ApiError.from(res);
     return res.json();
   },
   async delete(url, options = {}) {
+    invalidateGetCache();
     const res = await request(url, { method: 'DELETE', ...options });
     if (!res.ok) throw await ApiError.from(res);
     return res.json();

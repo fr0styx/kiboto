@@ -17,7 +17,10 @@ describe('a folder on a sleeping disk', () => {
     expect(fm.fileList).toEqual([]);
     get.mockRejectedValueOnce(new Error('stop'));
     fm.list.querySelector('button').click();
-    expect(get).toHaveBeenLastCalledWith('/api/browse?path=%2Fmnt%2Fuser%2Fvault&dirs_only=0', expect.anything());
+    expect(get).toHaveBeenLastCalledWith(
+      '/api/browse?path=%2Fmnt%2Fuser%2Fvault&dirs_only=0&limit=200&offset=0',
+      expect.anything()
+    );
     get.mockRestore();
   });
 });

@@ -4,6 +4,9 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 ## Unreleased
 
+- Desktop window opening speed: chunk-only hover prefetch on desktop icons and dock buttons, parallel Settings DOM+JS loading, decoupled Ask Kib window loader, scoped i18n sweeps, two-phase batched iconizer reads, compositor-only focus pulse, CSS window containment, lazy container/stack modals with instant telemetry paint, cached VM host KVM/bridge probes, parallel Drive Health with deferred details history/attributes, paginated /api/browse first-page loading, and in-flight GET deduplication.
+- Consumer UX/UI & a11y polish: extracted shared bundles/Zero-VPN lazy stylesheet, fixed loading skeleton tokens and Settings lazy-section retry states, restored active-vs-inactive window focus distinction under no-specular-glow, hid topbar Beta badge on Companion (kept on Kiboto OS), restored text selection in content panes/chat/tables/code, made Ask Kib window resizable and dock-inset-aware, added dialog ARIA semantics to mobile bottom sheets, distinguished mobile Ask Kib vs Kib Settings tiles, added Retry now + Reconnected feedback on offline banner, and added guided structured Step 6 alert inputs across all 5 locales.
+
 - Setup Wizard & Ask Kib: unlocked first-boot storage pool creation and direct restore from Step 2, restricted Ask Kib web browsing strictly to explicit online-search requests, streamed live tool progress over SSE, and expanded container self-protection.
 
 - Security & reliability: hardened root archive/SSH file ownership against symlink races, enforced root-verified tickets for SSH admin keys, fixed AI Pack idle/warm-up concurrency and AI-for-apps stream slot release, and prevented premature full-locale downloads on English sessions.

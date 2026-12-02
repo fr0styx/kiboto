@@ -6,6 +6,7 @@
 import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
+import '../styles/bundles-lazy.css';
 
 const BUNDLE_COPY = {
   replace_google_photos: {

@@ -2278,7 +2278,7 @@ export class FileManagerWindow {
 
     try {
       this._lastLoadTs = Date.now();
-      const res = await api.get(`/api/browse?path=${encodeURIComponent(path)}&dirs_only=0`, {
+      const res = await api.get(`/api/browse?path=${encodeURIComponent(path)}&dirs_only=0&limit=200&offset=0`, {
         signal: this.abortController.signal,
       });
       this.currentPath = res.current;
@@ -2388,6 +2388,34 @@ export class FileManagerWindow {
 
       if (this.spacer)
         this.spacer.style.height = this.fileList.length * (this.viewMode === 'compact' ? 28 : ROW_HEIGHT) + 'px';
+
+      // Progressively stream remaining directory entries in background so large folders paint fast.
+      if (typeof res.total === 'number' && res.total > this.allEntries.length) {
+        const expectedPath = this.currentPath;
+        const sig = this.abortController.signal;
+        (async () => {
+          let nextOffset = this.allEntries.length;
+          while (nextOffset < res.total && !sig.aborted && this.currentPath === expectedPath) {
+            try {
+              const page = await api.get(
+                `/api/browse?path=${encodeURIComponent(expectedPath)}&dirs_only=0&limit=1000&offset=${nextOffset}`,
+                { signal: sig }
+              );
+              const more = Array.isArray(page?.dirs) ? page.dirs : [];
+              if (!more.length || sig.aborted || this.currentPath !== expectedPath) break;
+              this.allEntries = this.allEntries.concat(more);
+              nextOffset += more.length;
+              this.applyHidden();
+              if (this.spacer)
+                this.spacer.style.height =
+                  this.fileList.length * (this.viewMode === 'compact' ? 28 : ROW_HEIGHT) + 'px';
+              if (typeof this.renderViewport === 'function') this.renderViewport();
+            } catch {
+              break;
+            }
+          }
+        })();
+      }
       if (this.viewport) this.viewport.scrollTop = 0;
       if (this.sidebarTree) {
         this.sidebarTree.updateActive(this.currentPath);

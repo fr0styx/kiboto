@@ -35,6 +35,15 @@ export async function detectServerZone(user) {
   if (!(scopes.includes('*') || scopes.includes('system:config'))) return null;
   _checkedServer = true;
   try {
+    const brandBadge = typeof document !== 'undefined' ? document.getElementById('suite-brand-badge') : null;
+    if (brandBadge) {
+      api
+        .get('/api/system/about')
+        .then((about) => {
+          if (about && typeof about.edition === 'string') brandBadge.hidden = about.edition !== 'os';
+        })
+        .catch(() => {});
+    }
     const id = await api.get('/api/system/identity');
     if (!id || id.timezone) return null;
     return await api.post('/api/system/identity/detected-timezone', { timezone: browserZone() });

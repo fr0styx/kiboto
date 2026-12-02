@@ -123,6 +123,23 @@ body, body.studio-workbench:not(.lcd-direct) {
   transition: background-color 0.35s ease, color 0.35s ease;
 }
 
+/* Allow natural text selection inside content panes, chat messages, tables, and logs */
+:is(
+  .mgmt-detail-card,
+  .kib-window-body,
+  .ai-chat-messages,
+  .ai-chat-bubble,
+  .ai-rag-answer,
+  .cw-table,
+  .fm-list-container,
+  pre,
+  code,
+  textarea,
+  input
+) {
+  user-select: text;
+}
+
 /* Lagoon light (APP-A): the palette's light values for the same names */
 body.theme-light:not(.lcd-direct) {
   --c-bg: #f3f6f6; --c-raised: #e8eeee;

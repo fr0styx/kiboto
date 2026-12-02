@@ -28,7 +28,7 @@ export function ensureDrawerDom() {
           else document.body.insertAdjacentHTML('beforeend', markup);
           slot?.remove();
         }
-        applyTranslations();
+        applyTranslations(document.getElementById('led-drawer') || document);
         KibotoEventBus.emit('dom:drawer-ready');
       }
     );

@@ -4,6 +4,7 @@
  * and first-paint bundle (FE-01 / B6).
  */
 import { KibotoEventBus } from './event-bus.js';
+import { registerPrefetch } from './lazy-windows.js';
 
 export function initFanControl() {
   return import('./components/fan-control.js').then((m) => m.initFanControl()).catch(() => {});
@@ -44,6 +45,7 @@ export function initManagementExtrasLazy() {
  * 37 kB Drive Health module onto the sign-in screen.
  */
 export function initDriveHealthLazy() {
+  registerPrefetch('smart', () => import('./components/drive-health.js'));
   KibotoEventBus.addEventListener('modal:smart:open', (e) => {
     const d = /** @type {CustomEvent} */ (e).detail;
     const dev = d && typeof d === 'object' ? d.dev : d;

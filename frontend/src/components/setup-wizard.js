@@ -293,22 +293,116 @@ export function initWizardStepper(modal, { onStep2Advance = null } = {}) {
   };
 }
 
-/** Bind guided consumer alert preset chips on Step 6 (Batch 2.2). */
+const ALERT_FIELD_SCHEMAS = {
+  mailto: {
+    fields: [
+      {
+        id: 'email',
+        type: 'email',
+        label: () => t('setup.alert_email_addr', 'Email address'),
+        placeholder: 'you@gmail.com',
+      },
+      {
+        id: 'pass',
+        type: 'password',
+        label: () => t('setup.alert_app_pass', 'App password'),
+        placeholder: 'xxxx-xxxx-xxxx-xxxx',
+      },
+    ],
+    build: (v) => {
+      const [user = '', host = ''] = (v.email || '').trim().split('@');
+      return user && host
+        ? `mailto://${encodeURIComponent(user)}:${encodeURIComponent((v.pass || '').trim())}@${host}`
+        : '';
+    },
+  },
+  ntfy: {
+    fields: [
+      {
+        id: 'topic',
+        type: 'text',
+        label: () => t('setup.alert_ntfy_topic', 'Private topic name'),
+        placeholder: 'my-home-nas-alerts',
+      },
+    ],
+    build: (v) => ((v.topic || '').trim() ? `ntfy://${(v.topic || '').trim()}` : ''),
+  },
+  tgram: {
+    fields: [
+      { id: 'token', type: 'text', label: () => t('setup.alert_tg_token', 'Bot token'), placeholder: '000000:token' },
+      { id: 'chat', type: 'text', label: () => t('setup.alert_tg_chat', 'Chat ID'), placeholder: '987654321' },
+    ],
+    build: (v) =>
+      (v.token || '').trim() && (v.chat || '').trim()
+        ? `tgram://${(v.token || '').trim()}/${(v.chat || '').trim()}`
+        : '',
+  },
+  discord: {
+    fields: [
+      {
+        id: 'hook',
+        type: 'url',
+        label: () => t('setup.alert_discord_url', 'Discord webhook URL'),
+        placeholder: 'https://discord.com/api/webhooks/...',
+      },
+    ],
+    build: (v) => {
+      const raw = (v.hook || '').trim();
+      const m = raw.match(/webhooks\/(\d+)\/([^/?\s]+)/i);
+      return m ? `discord://${m[1]}/${m[2]}` : raw;
+    },
+  },
+};
+
+/** Bind guided consumer alert preset chips on Step 6 with structured consumer inputs. */
 export function wireAlertPresets(root = document) {
   const wrap = root.getElementById ? root.getElementById('setup-alert-presets') : null;
   const input = /** @type {HTMLInputElement | null} */ (
     root.getElementById ? root.getElementById('setup-notif-url') : null
   );
+  const structured = root.getElementById ? root.getElementById('setup-alert-structured') : null;
   if (!wrap || !input || wrap.dataset.bound === '1') return;
   wrap.dataset.bound = '1';
   wrap.addEventListener('click', (ev) => {
     const btn = /** @type {HTMLElement | null} */ (ev.target)?.closest?.('[data-alert-preset]');
     if (!btn) return;
     const tpl = btn.getAttribute('data-alert-preset') || '';
-    if (tpl) {
+    const scheme = tpl.split('://')[0] || '';
+    const schema = structured ? ALERT_FIELD_SCHEMAS[scheme] : null;
+    if (schema && structured) {
+      structured.hidden = false;
+      structured.replaceChildren();
+      const values = {};
+      for (const f of schema.fields) {
+        const lbl = document.createElement('label');
+        lbl.className = 'setup-label';
+        lbl.textContent = f.label();
+        const inp = document.createElement('input');
+        inp.type = f.type;
+        inp.className = 'input-text setup-input';
+        inp.placeholder = f.placeholder;
+        inp.dataset.alertField = f.id;
+        inp.addEventListener('input', () => {
+          values[f.id] = inp.value;
+          const built = schema.build(values);
+          if (built) input.value = built;
+        });
+        structured.appendChild(lbl);
+        structured.appendChild(inp);
+      }
       input.value = tpl;
-      input.focus();
-      input.select?.();
+      const firstInput = /** @type {HTMLElement | null} */ (structured.querySelector('input'));
+      firstInput?.focus();
+    } else {
+      if (structured) {
+        structured.hidden = true;
+        structured.replaceChildren();
+      }
+      if (tpl) {
+        input.value = tpl;
+        input.focus();
+        input.select?.();
+      }
     }
   });
 }

@@ -23,9 +23,10 @@ export function openConsoleWindow() {
       consoleModal.style.removeProperty('display');
       bringToFront(consoleModal);
       consoleModal.classList.remove('window-focus-pulse');
-      void consoleModal.offsetWidth; // trigger reflow
-      consoleModal.classList.add('window-focus-pulse');
-      setTimeout(() => consoleModal.classList.remove('window-focus-pulse'), 850);
+      requestAnimationFrame(() => {
+        consoleModal.classList.add('window-focus-pulse');
+        setTimeout(() => consoleModal.classList.remove('window-focus-pulse'), 220);
+      });
     }
     if (window.updateLcdPages && state.latestStats) {
       window.updateLcdPages(state.latestStats);

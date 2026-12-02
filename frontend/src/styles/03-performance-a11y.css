@@ -49,6 +49,18 @@
   background: rgb(var(--win-tint, 18, 31, 33)) !important;
 }
 
+/* Window paint/layout containment and background window de-blurring */
+.os-window,
+.management-window {
+  contain: layout style paint;
+}
+
+.os-window:not(.active-window),
+.management-window:not(.active-window) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* Transient Dragging & Resizing De-blurring */
 .window-dragging,
 .window-resizing {
@@ -442,9 +454,9 @@ body.lcd-direct.lcd-theme-light.text-clarity-on #screen {
   border-radius: 8px;
   background: linear-gradient(
     90deg,
-    var(--surface-soft) 25%,
-    var(--surface-hover) 50%,
-    var(--surface-soft) 75%
+    var(--kb-glaze-5) 25%,
+    var(--kb-glaze-12) 50%,
+    var(--kb-glaze-5) 75%
   );
   background-size: 200% 100%;
   animation: kb-skeleton-shimmer 1.4s ease-in-out infinite;

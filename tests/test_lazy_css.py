@@ -34,6 +34,12 @@ LAZY = {
         os.path.join(COMPONENTS, "photo-import.js"),
         os.path.join(COMPONENTS, "icloud-photos.js"),
     ],
+    "bundles-lazy.css": [
+        os.path.join(COMPONENTS, "catalog-bundles.js"),
+        os.path.join(COMPONENTS, "zero-vpn-dialog.js"),
+        os.path.join(COMPONENTS, "containers-manager.js"),
+        os.path.join(COMPONENTS, "management.js"),
+    ],
 }
 # state classes shared by unrelated components; a rule pair must share another class to collide
 GENERIC = {"active", "open", "show", "visible", "hidden", "collapsed", "disabled", "danger", "ok", "warn", "crit"}
