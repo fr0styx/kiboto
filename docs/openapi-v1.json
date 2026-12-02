@@ -76412,7 +76412,7 @@
   },
   "/api/v1/system/machine/boot-environments/promote": {
    "post": {
-    "description": "Permanently promote a btrfs boot environment copy to become @rootfs (keeping the previous @rootfs as a rollback copy).",
+    "description": "This copy becomes the main system at the next start; the current system is kept as a copy.\nThe copy swaps itself in at that start (the running system can't be swapped while it runs).\nKiboto never restarts the machine: the person does, when ready.",
     "operationId": "promote_boot_environment_api_v1_system_machine_boot_environments_promote_post",
     "requestBody": {
      "content": {

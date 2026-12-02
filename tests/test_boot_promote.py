@@ -1,0 +1,316 @@
+"""Making a copy the main system: staged by root, swapped in by the copy itself at the next start.
+
+The running system can't be swapped while it runs (renaming @rootfs under it and running update-grub
+there rebuilt the menu from the renamed subvolume, and a power cut between two renames left no
+@rootfs). Root snapshots the copy to @kiboto-staged and chooses it for the next start; that start
+runs kiboto-promote-finish, which exchanges @rootfs and the staged copy in one step and names the
+old system a rollback copy."""
+
+import json
+import os
+import stat
+import subprocess
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from backend.errors import SaidError
+from backend.services import boot_environments as be
+
+COPY = "@kiboto-pre-2.1.1-20261201-010203"
+OLD = "@kiboto-pre-packages-20261130-010203"
+LAYOUT = {"root_fs": "btrfs", "root_source": "/dev/vda2", "root_subvol": "@rootfs", "menu_entries": True}
+
+
+def _system(root: Path, kernel: str, fstab_subvol: str, mark: dict | None = None) -> None:
+    (root / "boot" / "grub" / "x86_64-efi").mkdir(parents=True)
+    (root / "boot" / f"vmlinuz-{kernel}").write_bytes(b"k")
+    (root / "boot" / f"initrd.img-{kernel}").write_bytes(b"i")
+    (root / "etc" / "kiboto").mkdir(parents=True)
+    (root / "etc" / "fstab").write_text(
+        f"UUID=abc / btrfs defaults,subvol={fstab_subvol} 0 0\nUUID=abc /var/lib/docker btrfs subvol=@docker 0 0\n",
+        encoding="utf-8",
+    )
+    if mark is not None:
+        (root / be.MARK).write_text(json.dumps(mark), encoding="utf-8")
+
+
+@pytest.fixture
+def disk(tmp_path, monkeypatch):
+    top = tmp_path / "top"
+    _system(top / "@rootfs", "6.12.60", "@rootfs")
+    (top / "@rootfs" / "boot" / "grub" / "x86_64-efi" / "normal.mod").write_text("new grub", encoding="utf-8")
+    _system(top / COPY, "6.12.48", COPY, {"name": COPY, "made_at": 1764550923, "kind": "kiboto", "before": "2.1.1"})
+    (top / COPY / "boot" / "grub" / "x86_64-efi" / "normal.mod").write_text("old grub", encoding="utf-8")
+    _system(top / OLD, "6.12.41", OLD, {"name": OLD, "made_at": 1764464523, "kind": "apt", "before": "packages"})
+    esp = tmp_path / "esp"
+    esp.mkdir()
+    data = tmp_path / "data"
+    data.mkdir()
+    calls: list[list[str]] = []
+    env: dict[str, str] = {}
+
+    def run(cmd):
+        calls.append(list(cmd))
+        if cmd[1:3] == ["subvolume", "snapshot"]:
+            subprocess.run(["cp", "-R", cmd[-2], cmd[-1]], check=True)
+        elif cmd[1:3] == ["subvolume", "delete"]:
+            subprocess.run(["rm", "-rf", cmd[-1]], check=True)
+        elif cmd[0] == "blkid":
+            return SimpleNamespace(returncode=0, stdout="1111-2222\n", stderr="")
+        elif cmd[0] == "findmnt":
+            return SimpleNamespace(returncode=0, stdout="AAAA-BBBB\n", stderr="")
+        elif cmd[0].endswith("grub-editenv"):
+            if cmd[2] == "set":
+                k, v = cmd[3].split("=", 1)
+                env[k] = v
+            elif cmd[2] == "unset":
+                env.pop(cmd[3], None)
+            elif cmd[2] == "create":
+                Path(cmd[1]).write_text("", encoding="utf-8")
+            return SimpleNamespace(returncode=0, stdout="".join(f"{k}={v}\n" for k, v in env.items()), stderr="")
+        return SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(be, "TOP_LOCK", str(tmp_path / "be.lock"))
+    monkeypatch.setattr(be, "TOP", str(top))
+    monkeypatch.setattr(be, "GRUB_SCRIPT", str(tmp_path / "42_kiboto"))
+    monkeypatch.setattr(be, "detect_root_layout", lambda **kw: dict(LAYOUT))
+    monkeypatch.setattr(be, "_kernel_cmdline", lambda default_grub=None: "quiet")
+    return SimpleNamespace(top=top, esp=esp, data=data, run=run, calls=calls, env=env, grub=tmp_path / "42_kiboto")
+
+
+def _promote(d, name=COPY, **kw):
+    return be.promote_copy(
+        name,
+        layout=dict(LAYOUT, **kw.pop("layout", {})),
+        run_fn=d.run,
+        top=str(d.top),
+        esp=str(d.esp),
+        grub_script_path=str(d.grub),
+        data_dir=str(d.data),
+        now=1796169600,
+        **kw,
+    )
+
+
+def test_the_copy_is_staged_and_chosen_for_the_next_start(disk):
+    res = _promote(disk)
+    backup = res["previous_saved_as"]
+    assert res["ok"] and res["promote"] == COPY and backup == "@kiboto-pre-rollback-20261202-000000"
+    staged = disk.top / be.STAGED
+    # nothing renamed under the running system: @rootfs and the copy are as they were
+    assert (disk.top / "@rootfs" / "boot" / "vmlinuz-6.12.60").exists() and (disk.top / COPY).is_dir()
+    assert not (staged / be.MARK).exists()  # the staged copy is not "a copy" once started
+    assert "subvol=@kiboto-staged" in (staged / "etc" / "fstab").read_text(encoding="utf-8")
+    assert "subvol=@docker" in (staged / "etc" / "fstab").read_text(encoding="utf-8")
+    # GRUB's modules match the core installed from the current system
+    assert (staged / "boot" / "grub" / "x86_64-efi" / "normal.mod").read_text(encoding="utf-8") == "new grub"
+    pending = json.loads((staged / be.PENDING).read_text(encoding="utf-8"))
+    assert pending["from"] == COPY and pending["backup"] == backup
+    script = staged / be.FINISH_SCRIPT
+    assert script.stat().st_mode & stat.S_IXUSR and backup in script.read_text(encoding="utf-8")
+    assert "Before=docker.service kiboto.service" in (staged / be.FINISH_UNIT).read_text(encoding="utf-8")
+    assert os.readlink(staged / be.FINISH_WANTS) == "/" + be.FINISH_UNIT
+    # the menu the new main system will have: the old system as a copy (its own kernel), and the copies
+    # (the one made main among them: it is still on the disk, as it was)
+    after = (staged / be.GRUB_SCRIPT_IN_COPY).read_text(encoding="utf-8")
+    assert f"linux /{backup}/boot/vmlinuz-6.12.60" in after and f"rootflags=subvol={backup}" in after
+    assert "Before a copy was made the main system" in after
+    assert f"/{OLD}/boot/vmlinuz-6.12.41" in after and f"/{COPY}/boot/vmlinuz-6.12.48" in after
+    # this system's menu: an entry that starts the staged copy, chosen for the next start only
+    menu = disk.grub.read_text(encoding="utf-8")
+    assert "--id 'kiboto-promote'" in menu and "linux /@kiboto-staged/boot/vmlinuz-6.12.48" in menu
+    assert "rootflags=subvol=@kiboto-staged" in menu and be.ONCE_MARK in menu
+    assert ["update-grub"] in disk.calls
+    assert disk.env == {be.ONCE_VAR: be.PROMOTE_ID}
+    assert be.noted_promote(str(disk.data), booted_at=0) == COPY
+    status = be.boot_environment_status(layout=dict(LAYOUT), data_dir=str(disk.data))
+    assert status["promote_pending"] == COPY
+
+
+def test_it_is_refused_from_a_copy_for_a_name_not_on_the_disk_and_without_an_efi_partition(disk, monkeypatch):
+    with pytest.raises(SaidError) as e:
+        _promote(disk, layout={"root_subvol": COPY, "started_from_copy": True})
+    assert e.value.text["msg_key"] == "srv.boot_promote_in_copy"
+    with pytest.raises(SaidError):
+        _promote(disk, name="@kiboto-pre-not-there-20261201-000000")
+    with pytest.raises(SaidError):
+        _promote(disk, name="../@rootfs")
+    monkeypatch.setattr(be, "esp_uuid", lambda runner, esp=be.ESP: "")
+    with pytest.raises(SaidError) as e:
+        _promote(disk)
+    assert e.value.text["msg_key"] == "srv.boot_once_no_esp"
+    assert not (disk.top / be.STAGED).exists() and ["update-grub"] not in disk.calls
+
+
+def test_a_copy_without_a_kernel_leaves_nothing_staged(disk):
+    for f in (disk.top / COPY / "boot").glob("vmlinuz-*"):
+        f.unlink()
+    with pytest.raises(SaidError) as e:
+        _promote(disk)
+    assert e.value.text["msg_key"] == "srv.boot_promote_no_kernel"
+    assert not (disk.top / be.STAGED).exists() and not disk.grub.exists()
+
+
+def test_a_failed_menu_update_takes_it_all_back(disk):
+    real = disk.run
+
+    def run(cmd):
+        if cmd == ["update-grub"] and not any(c == ["update-grub"] for c in disk.calls):
+            disk.calls.append(cmd)
+            raise subprocess.CalledProcessError(1, cmd, stderr="grub-mkconfig failed")
+        return real(cmd)
+
+    disk.run = run
+    with pytest.raises(subprocess.CalledProcessError):
+        _promote(disk)
+    assert not (disk.top / be.STAGED).exists()
+    assert "kiboto-promote" not in disk.grub.read_text(encoding="utf-8")
+    assert disk.env == {} and be.noted_promote(str(disk.data), booted_at=0) == ""
+
+
+def test_cancelling_the_next_start_drops_the_staged_copy(disk, monkeypatch):
+    _promote(disk)
+    monkeypatch.setattr(be, "_default_run", disk.run)
+    (disk.esp / be.ONCE_ENV).parent.mkdir(parents=True, exist_ok=True)
+    (disk.esp / be.ONCE_ENV).write_text("", encoding="utf-8")
+    be.cancel_once(run_fn=disk.run, esp=str(disk.esp), data_dir=str(disk.data))
+    assert not (disk.top / be.STAGED).exists()
+    assert "kiboto-promote" not in disk.grub.read_text(encoding="utf-8")
+    assert disk.env == {} and be.noted_promote(str(disk.data), booted_at=0) == ""
+
+
+def test_start_once_waits_while_a_copy_is_becoming_the_main_system(disk):
+    _promote(disk)
+    with pytest.raises(SaidError) as e:
+        be.start_once(
+            OLD, layout=dict(LAYOUT), run_fn=disk.run, esp=str(disk.esp), top=str(disk.top), data_dir=str(disk.data)
+        )
+    assert e.value.text["msg_key"] == "srv.boot_once_promoting"
+
+
+def test_the_list_of_copies_keeps_the_note(disk):
+    _promote(disk)
+    be.save_list(str(disk.data), be._copies(str(disk.top)))
+    assert json.loads((disk.data / be.STATUS_NAME).read_text(encoding="utf-8"))["promote"]["name"] == COPY
+
+
+# --- the finishing step, run as the copy runs it (with stand-ins for findmnt, mount and mv) -------
+
+
+def _bin(tmp_path: Path, fsroot: str) -> Path:
+    b = tmp_path / "bin"
+    b.mkdir()
+    tools = {
+        "findmnt": f'case "$*" in *FSROOT*) echo "{fsroot}" ;; *) echo "/dev/vda2[/x]" ;; esac\n',
+        "mount": "exit 0\n",
+        "umount": "exit 0\n",
+        "update-grub": 'echo ran >> "$KIBOTO_PROMOTE_ROOT/update-grub.log"\n',
+        # GNU mv as it behaves: without -T a folder target is a folder to move INTO (the VM trial
+        # found the finishing step exchanging @rootfs with a path inside the copy)
+        "mv": (
+            'x=; t=; while [ $# -gt 2 ]; do case "$1" in --exchange) x=1 ;; -T) t=1 ;; esac; shift; done\n'
+            '[ -z "$t" ] && [ -d "$2" ] && { echo "mv: target is a folder (no -T)"; exit 1; }\n'
+            'if [ -n "$x" ]; then\n'
+            '  [ -n "${KB_NO_EXCHANGE:-}" ] && exit 1\n'
+            '  /bin/mv "$1" "$1.x" && /bin/mv "$2" "$1" && /bin/mv "$1.x" "$2"\n'
+            'else /bin/mv "$1" "$2"; fi\n'
+        ),
+    }
+    for name, body in tools.items():
+        (b / name).write_text("#!/bin/sh\n" + body, encoding="utf-8")
+        (b / name).chmod(0o755)
+    return b
+
+
+def _finishing_root(tmp_path: Path, backup: str) -> Path:
+    """The running copy (/) and the disk's top level as the finishing start sees them."""
+    root = tmp_path / "root"
+    top = root / "run" / "kiboto-promote-top"
+    _system(top / "@rootfs", "6.12.60", "@rootfs")
+    _system(top / be.STAGED, "6.12.48", be.STAGED)
+    (root / "etc" / "kiboto").mkdir(parents=True)
+    (root / "etc" / "fstab").write_text("UUID=abc / btrfs defaults,subvol=@kiboto-staged 0 0\n", encoding="utf-8")
+    (root / be.PENDING).write_text(json.dumps({"from": COPY, "backup": backup}), encoding="utf-8")
+    wants = root / be.FINISH_WANTS
+    wants.parent.mkdir(parents=True)
+    wants.write_text("", encoding="utf-8")
+    return root
+
+
+def _finish(tmp_path: Path, fsroot: str, root: Path, backup: str, **env: str):
+    mark = json.dumps({"name": backup, "made_at": 1764633600, "kind": "rollback", "before": ""})
+    script = tmp_path / "finish.sh"
+    script.write_text(be.finish_script(backup, mark), encoding="utf-8")
+    path = f"{_bin(tmp_path, fsroot)}:{os.environ['PATH']}"
+    return subprocess.run(
+        ["sh", str(script)],
+        env={**os.environ, "PATH": path, "KIBOTO_PROMOTE_ROOT": str(root), **env},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+BACKUP = "@kiboto-pre-rollback-20261202-000000"
+
+
+def test_the_finishing_start_swaps_the_copy_in_and_keeps_the_old_system_as_a_copy(tmp_path):
+    root = _finishing_root(tmp_path, BACKUP)
+    top = root / "run" / "kiboto-promote-top"
+    out = _finish(tmp_path, "/@kiboto-staged", root, BACKUP)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert (top / "@rootfs" / "boot" / "vmlinuz-6.12.48").exists()  # the copy is @rootfs now
+    assert (top / BACKUP / "boot" / "vmlinuz-6.12.60").exists()  # the old system is the rollback copy
+    assert not (top / be.STAGED).exists()
+    assert "subvol=@rootfs" in (root / "etc" / "fstab").read_text(encoding="utf-8")
+    old_fstab = (top / BACKUP / "etc" / "fstab").read_text(encoding="utf-8")
+    assert f"defaults\tsubvol={BACKUP}" in old_fstab or f"defaults,subvol={BACKUP}" in old_fstab
+    assert "subvol=@docker" in old_fstab
+    assert json.loads((top / BACKUP / be.MARK).read_text(encoding="utf-8"))["kind"] == "rollback"
+    assert not (root / be.PENDING).exists() and not (root / be.FINISH_WANTS).exists()
+    assert (root / "update-grub.log").read_text(encoding="utf-8") == "ran\n"
+
+
+def test_a_failed_exchange_leaves_the_old_system_to_start_next(tmp_path):
+    root = _finishing_root(tmp_path, BACKUP)
+    top = root / "run" / "kiboto-promote-top"
+    out = _finish(tmp_path, "/@kiboto-staged", root, BACKUP, KB_NO_EXCHANGE="1")
+    assert out.returncode == 1 and "could not be swapped in" in out.stdout
+    assert (top / "@rootfs" / "boot" / "vmlinuz-6.12.60").exists() and (top / be.STAGED).is_dir()
+    assert "subvol=@kiboto-staged" in (root / "etc" / "fstab").read_text(encoding="utf-8")
+
+
+def test_a_power_cut_after_the_exchange_is_finished_at_the_next_start(tmp_path):
+    root = _finishing_root(tmp_path, BACKUP)
+    top = root / "run" / "kiboto-promote-top"
+    # the exchange happened, then the power went: @rootfs is the copy, the staged name the old system
+    (top / "@rootfs").rename(top / "old")
+    (top / be.STAGED).rename(top / "@rootfs")
+    (top / "old").rename(top / be.STAGED)
+    (root / "etc" / "fstab").write_text("UUID=abc / btrfs defaults,subvol=@rootfs 0 0\n", encoding="utf-8")
+    out = _finish(tmp_path, "/@rootfs", root, BACKUP)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert (top / BACKUP / "boot" / "vmlinuz-6.12.60").exists() and not (top / be.STAGED).exists()
+    assert not (root / be.PENDING).exists()
+
+
+def test_the_finishing_step_does_nothing_on_another_system(tmp_path):
+    root = _finishing_root(tmp_path, BACKUP)
+    out = _finish(tmp_path, f"/{OLD}", root, BACKUP)
+    assert out.returncode == 0 and (root / be.PENDING).exists()
+    (root / be.PENDING).unlink()
+    assert (
+        _finish(
+            tmp_path / "again" if (tmp_path / "again").mkdir() is None else tmp_path, "/@kiboto-staged", root, BACKUP
+        ).returncode
+        == 0
+    )
+
+
+def test_the_finishing_script_refuses_a_name_it_could_not_quote():
+    with pytest.raises(ValueError):
+        be.finish_script("@kiboto-pre-x'; rm -rf /'", "{}")
+    with pytest.raises(ValueError):
+        be.finish_script("@rootfs", "{}")

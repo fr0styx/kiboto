@@ -160,61 +160,13 @@ def test_uid_isolation_private_pids_and_vm_runtime_user(tmp_path, monkeypatch):
     assert vm_passthrough._vm_runtime_user() == web_user.USER
 
 
-def test_promote_copy_guards_separate_boot_rewrites_rollback_fstab_and_runs_update_grub(tmp_path, monkeypatch):
-    # Separate /boot (menu_entries=False) must refuse promotion
-    with pytest.raises(ValueError, match="separate partition"):
+def test_promote_copy_refuses_a_separate_boot(tmp_path, monkeypatch):
+    # Separate /boot (menu_entries=False) must refuse promotion; the rest: tests/test_boot_promote.py
+    with pytest.raises(ValueError, match="start menu"):
         be.promote_copy(
             "@kiboto-pre-20261201-010203",
             layout={"root_fs": "btrfs", "root_source": "/dev/sda2", "menu_entries": False},
         )
-
-    top = tmp_path / "top"
-    snap_name = "@kiboto-pre-20261201-010203"
-    cur = top / "@rootfs"
-    snap = top / snap_name
-    (cur / "etc").mkdir(parents=True)
-    (cur / "etc" / "fstab").write_text("UUID=abc / btrfs subvol=@rootfs 0 0\n", encoding="utf-8")
-    (snap / "boot").mkdir(parents=True)
-    (snap / "etc" / "kiboto").mkdir(parents=True)
-    (snap / "boot" / "vmlinuz-6.12.0").write_bytes(b"k")
-    (snap / "boot" / "initrd.img-6.12.0").write_bytes(b"i")
-    (snap / "etc" / "fstab").write_text(f"UUID=abc / btrfs subvol={snap_name} 0 0\n", encoding="utf-8")
-    (snap / "etc" / "kiboto" / "boot-env.json").write_text(
-        json.dumps({"name": snap_name, "made_at": 1700000000, "kind": "kiboto", "before": "2.1.1"}),
-        encoding="utf-8",
-    )
-    grub_out = tmp_path / "45_kiboto"
-    data_dir = tmp_path / "data"
-    data_dir.mkdir()
-    calls: list[list[str]] = []
-
-    def fake_run(cmd):
-        calls.append(list(cmd))
-        if len(cmd) >= 5 and cmd[1:3] == ["subvolume", "snapshot"]:
-            src, dst = Path(cmd[-2]), Path(cmd[-1])
-            dst.mkdir(parents=True, exist_ok=True)
-            (dst / "etc" / "kiboto").mkdir(parents=True, exist_ok=True)
-            (dst / "etc" / "fstab").write_text((src / "etc" / "fstab").read_text(encoding="utf-8"), encoding="utf-8")
-            (dst / "etc" / "kiboto" / "boot-env.json").write_text("{}", encoding="utf-8")
-        if cmd[0] == "blkid":
-            return SimpleNamespace(returncode=0, stdout="1111-2222\n", stderr="")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    monkeypatch.setattr(be, "TOP_LOCK", str(tmp_path / "be.lock"))
-    res = be.promote_copy(
-        snap_name,
-        layout={"root_fs": "btrfs", "root_source": "/dev/sda2", "root_subvol": "@rootfs", "menu_entries": True},
-        run_fn=fake_run,
-        top=str(top),
-        grub_script_path=str(grub_out),
-        data_dir=str(data_dir),
-        now=1700001000,
-    )
-    assert res["ok"] is True
-    assert ["update-grub"] in calls
-    bk_name = res["previous_saved_as"]
-    assert f"subvol={bk_name}" in (top / bk_name / "etc" / "fstab").read_text(encoding="utf-8")
-    assert (data_dir / be.STATUS_NAME).exists()
 
 
 def test_luks_current_key_wiring_offline_bundle_and_ovmf_vars_snapshot(tmp_path, monkeypatch):

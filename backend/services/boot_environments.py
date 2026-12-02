@@ -15,6 +15,7 @@ disk keeps its snapshots (kiboto-pre-*) but gets no menu entries. ext4 has neith
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import json
 import os
@@ -77,6 +78,7 @@ def _acquire_top_lock(lock_path: str = TOP_LOCK):
 
 
 GRUB_SCRIPT = "/etc/grub.d/42_kiboto_boot_envs"
+GRUB_SCRIPT_IN_COPY = "etc/grub.d/42_kiboto_boot_envs"  # the same file inside a copy
 APT_HOOK = "/etc/apt/apt.conf.d/51kiboto-boot-env"
 MARK = "etc/kiboto/boot-env.json"  # inside each copy: what it is, for the copy once started
 STATUS_NAME = "boot-environments.json"
@@ -303,6 +305,8 @@ def _label(copy: dict[str, Any]) -> str:
     when = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(copy["made_at"]))
     if copy["kind"] == "kiboto" and copy["before"]:
         return f"Before Kiboto {copy['before']} ({when})"
+    if copy["kind"] == "rollback":
+        return f"Before a copy was made the main system ({when})"
     return f"Before package updates ({when})"
 
 
@@ -332,22 +336,30 @@ def grub_script(
     copies: list[dict[str, Any]],
     esp_uuid: str = "",
     cmdline: str | None = None,
+    staged: dict[str, Any] | None = None,
 ) -> str:
-    """The /etc/grub.d script that lists the copies (a fixed menu, written again with every change)."""
+    """The /etc/grub.d script that lists the copies (a fixed menu, written again with every change).
+    A copy may name its kernel ("kver": the system made a copy only at the next start); `staged` is
+    the copy that becomes the main system at the next start (its entry is chosen for that start)."""
     kargs = _kernel_cmdline() if cmdline is None else cmdline
-    entries = []
-    for c in copies:
-        kver = _kernel(os.path.join(top, c["name"], "boot"), os.path.join(top, c["name"]))
-        if not kver:
-            continue
-        sub = c["name"]
-        entries.append(
-            f"  menuentry '{_label(c)}' --id 'kiboto-be-{sub}' {{\n"
+
+    def entry(title: str, entry_id: str, sub: str, kver: str) -> str:
+        return (
+            f"  menuentry '{title}' --id '{entry_id}' {{\n"
             "    insmod part_gpt\n    insmod part_msdos\n    insmod btrfs\n"
             f"    search --no-floppy --fs-uuid --set=root {uuid}\n"
             f"    linux /{sub}/boot/vmlinuz-{kver} root=UUID={uuid} ro rootflags=subvol={sub} {kargs}\n"
             f"    initrd /{sub}/boot/initrd.img-{kver}\n  }}\n"
         )
+
+    entries = []
+    if staged and staged.get("kver"):
+        entries.append(entry("Make the chosen copy the main system", PROMOTE_ID, STAGED, str(staged["kver"])))
+    for c in copies:
+        kver = str(c.get("kver") or "") or _kernel(os.path.join(top, c["name"], "boot"), os.path.join(top, c["name"]))
+        if not kver:
+            continue
+        entries.append(entry(_label(c), f"kiboto-be-{c['name']}", c["name"], kver))
     body = ""
     if entries:
         body = "submenu 'Kiboto: start from before an update' --id kiboto-boot-envs {\n" + "".join(entries) + "}\n"
@@ -444,90 +456,294 @@ def _btrfs_copy(
             runner(["umount", top])
 
 
+# --- Making a copy the main system ("Make permanent") ---------------------------------------------
+#
+# The running system can't be swapped while it runs: renaming @rootfs under it and running
+# update-grub there builds the menu from the renamed subvolume (the old system starts again, now
+# counted as a copy), and a power cut between two renames leaves no @rootfs at all. So the swap is
+# done by the copy itself, at the start after "Make permanent":
+#   1. root (here) snapshots the copy to @kiboto-staged, gives it GRUB's modules from the current
+#      system (they must match the GRUB core already installed), its fstab for that start, the menu it
+#      will need afterwards and a one-time unit; the current system's menu gets an entry that starts
+#      @kiboto-staged, chosen for the next start only (the same EFI-variable choice as "start once").
+#   2. that start runs kiboto-promote-finish before Kiboto and Docker: fstab to @rootfs, then one
+#      atomic exchange of @rootfs and @kiboto-staged (renameat2 RENAME_EXCHANGE, `mv --exchange`),
+#      then the old system is renamed to a rollback copy and update-grub runs in the new @rootfs.
+# A power cut before the exchange: the next start is the old system, unchanged. After it: the new
+# @rootfs starts from its own menu and the unit finishes the rest. Kiboto never restarts the machine.
+
+STAGED = "@kiboto-staged"
+PROMOTE_ID = "kiboto-promote"
+PENDING = "etc/kiboto/promote-pending.json"
+FINISH_SCRIPT = "usr/local/sbin/kiboto-promote-finish"
+FINISH_UNIT_NAME = "kiboto-promote-finish.service"
+FINISH_UNIT = "etc/systemd/system/" + FINISH_UNIT_NAME
+FINISH_WANTS = "etc/systemd/system/multi-user.target.wants/" + FINISH_UNIT_NAME
+_GRUB_PLATFORMS = ("x86_64-efi", "i386-pc", "arm64-efi", "fonts")
+
+FINISH_UNIT_TEXT = f"""[Unit]
+Description=Kiboto: finish making a copy the main system
+After=local-fs.target
+Before=docker.service kiboto.service kiboto-door.service
+ConditionPathExists=/{PENDING}
+
+[Service]
+Type=oneshot
+ExecStart=/{FINISH_SCRIPT}
+TimeoutStartSec=15min
+
+[Install]
+WantedBy=multi-user.target
+"""
+
+
+def finish_script(backup: str, mark: str) -> str:
+    """The shell script the copy runs at the start after "Make permanent" (it may be a copy from
+    before this Kiboto version, so it carries everything it needs)."""
+    if not _COPY_NAME.fullmatch(backup) or "'" in mark:
+        raise ValueError("bad rollback name")
+    return f"""#!/bin/sh
+# Written by Kiboto: makes this copy the main system (@rootfs). Runs once, at the start that
+# "Make permanent" chose; the system that was main becomes the copy {backup}.
+set -u
+R="${{KIBOTO_PROMOTE_ROOT:-}}"  # "" on the machine; a test's folder in tests
+PENDING="$R/{PENDING}"
+[ -f "$PENDING" ] || exit 0
+BACKUP='{backup}'
+TOP="$R/run/kiboto-promote-top"
+say() {{ echo "kiboto-promote: $*"; }}
+# fstab ($1) with / on subvolume $2, written whole then renamed into place
+root_on() {{
+  awk -v sv="$2" 'BEGIN {{ OFS = "\\t" }}
+    !/^[[:space:]]*#/ && NF >= 4 && $2 == "/" {{
+      n = split($4, o, ","); s = ""
+      for (i = 1; i <= n; i++) if (o[i] !~ /^subvol(id)?=/) s = s (s == "" ? "" : ",") o[i]
+      $4 = s (s == "" ? "" : ",") "subvol=" sv
+    }}
+    {{ print }}' "$1" > "$1.kbpromote" && mv "$1.kbpromote" "$1"
+}}
+here=$(findmnt -no FSROOT /)
+dev=$(findmnt -no SOURCE / | sed 's/\\[.*$//')
+mkdir -p "$TOP" && chmod 700 "$TOP"
+mount -o subvolid=5 "$dev" "$TOP" || {{ say "the system disk could not be opened"; exit 1; }}
+trap 'umount "$TOP" 2>/dev/null' EXIT
+case "$here" in
+  /{STAGED})
+    root_on "$R/etc/fstab" @rootfs || {{ say "fstab could not be written"; exit 1; }}
+    # -T: both are folders, and mv would otherwise exchange @rootfs with a path inside the copy
+    if ! mv --exchange -T "$TOP/@rootfs" "$TOP/{STAGED}"; then
+      say "the copy could not be swapped in: the next start is the system as it was"
+      root_on "$R/etc/fstab" {STAGED}
+      exit 1
+    fi
+    ;;
+  /@rootfs)
+    # started again after a power cut that came after the exchange
+    [ -d "$TOP/{STAGED}" ] || {{ rm -f "$PENDING"; exit 0; }}
+    ;;
+  *)
+    say "not started from the copy being made the main system ($here)"
+    exit 0
+    ;;
+esac
+mv -T "$TOP/{STAGED}" "$TOP/$BACKUP" || {{ say "the previous system could not be named $BACKUP"; exit 1; }}
+root_on "$TOP/$BACKUP/etc/fstab" "$BACKUP"
+mkdir -p "$TOP/$BACKUP/etc/kiboto"
+printf '%s\\n' '{mark}' > "$TOP/$BACKUP/{MARK}"
+rm -f "$PENDING" "$R/{FINISH_WANTS}"
+update-grub || say "update-grub failed: the start menu is the one this copy had"
+say "this copy is the main system now; the previous one is $BACKUP"
+exit 0
+"""
+
+
+def _status_note(data_dir: str, key: str, booted_at: float | None = None) -> str:
+    note = _read_status(data_dir).get(key)
+    if not isinstance(note, dict) or not note.get("name"):
+        return ""
+    boot = _booted_at() if booted_at is None else booted_at
+    return str(note["name"]) if float(note.get("at") or 0) > boot else ""
+
+
+def noted_promote(data_dir: str = "", booted_at: float | None = None) -> str:
+    """The copy chosen to become the main system at the next start ("" when none, or used)."""
+    return _status_note(data_dir, "promote", booted_at)
+
+
+def _note(data_dir: str, key: str, value: dict[str, Any] | None) -> None:
+    status = _read_status(data_dir)
+    if value:
+        status[key] = value
+    else:
+        status.pop(key, None)
+    try:
+        _write(_status_file(data_dir), json.dumps(status, indent=1))
+    except OSError:
+        logger.warning("[Boot envs] the list of copies could not be written", exc_info=True)
+
+
+def _grub_modules_from(current: str, staged: str) -> None:
+    """GRUB's modules as the current system has them: the GRUB core on the disk loads them from
+    @rootfs/boot/grub, and a copy from before a GRUB update has others."""
+    for sub in _GRUB_PLATFORMS:
+        src = os.path.join(current, "boot", "grub", sub)
+        if not os.path.isdir(src) or os.path.islink(src):
+            continue
+        dst = os.path.join(staged, "boot", "grub", sub)
+        if os.path.lexists(dst):
+            if os.path.isdir(dst) and not os.path.islink(dst):
+                shutil.rmtree(dst)
+            else:
+                os.remove(dst)
+        shutil.copytree(src, dst, symlinks=True)
+
+
+def _drop_staged(top: str, runner: Run, btrfs: str) -> None:
+    if os.path.isdir(os.path.join(top, STAGED)):
+        runner([btrfs, "subvolume", "delete", os.path.join(top, STAGED)])
+
+
 def promote_copy(
     name: str,
     *,
     layout: dict[str, Any] | None = None,
     run_fn: Run | None = None,
     top: str = TOP,
+    esp: str = ESP,
     grub_script_path: str = GRUB_SCRIPT,
     data_dir: str = "",
     now: float | None = None,
 ) -> dict[str, Any]:
-    """Permanently promotes a btrfs boot environment copy to become the primary @rootfs subvolume."""
-    if not _COPY_NAME.fullmatch(str(name or "")):
-        raise ValueError("Invalid boot environment copy name.")
+    """Root: `name` becomes the main system at the next start; the current one is kept as a copy.
+    Nothing restarts here: the person restarts when they are ready."""
     info = detect_root_layout() if layout is None else layout
-    if info.get("root_fs") != "btrfs":
-        raise ValueError("Permanent boot environment promotion requires a btrfs system disk.")
-    if not info.get("menu_entries"):
-        raise ValueError("Permanent boot environment promotion is unavailable when /boot is on a separate partition.")
     runner = run_fn or _default_run
+    if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
+        raise SaidError("This system disk keeps no copies the start menu can start.", "boot_once_no_menu")
+    if info.get("started_from_copy") or str(info.get("root_subvol") or "") != "@rootfs":
+        raise SaidError(
+            "This start is from a copy. Restart into the current system, then make the copy permanent.",
+            "boot_promote_in_copy",
+        )
+    if not _COPY_NAME.fullmatch(str(name or "")):
+        raise SaidError("There is no such copy.", "boot_once_unknown")
+    uuid_esp = esp_uuid(runner, esp)
+    if not uuid_esp:
+        raise SaidError("This machine has no EFI partition to keep the choice on.", "boot_once_no_esp")
     btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
-    target_root = str(info.get("root_subvol") or "@rootfs")
-    backup_name = f"@{BOOT_ENV_PREFIX}rollback-{_stamp(now)}"
+    made = time.time() if now is None else now
+    backup = f"@{BOOT_ENV_PREFIX}rollback-{_stamp(made)}"
+    root = str(info["root_source"])
     with _acquire_top_lock():
         os.makedirs(top, mode=0o700, exist_ok=True)
-        runner(["mount", "-o", "subvolid=5", str(info["root_source"]), top])
+        runner(["mount", "-o", "subvolid=5", root, top])
         try:
-            src_copy = os.path.join(top, name)
-            if not os.path.isdir(src_copy):
-                raise ValueError(f"Boot environment {name} was not found.")
-            cur_root = os.path.join(top, target_root)
-            staged_root = os.path.join(top, f"{target_root}.new")
-            if os.path.exists(staged_root):
-                runner([btrfs, "subvolume", "delete", staged_root])
-            snap_res = runner([btrfs, "subvolume", "snapshot", src_copy, staged_root])
-            if snap_res.returncode != 0 or not os.path.isdir(staged_root):
-                why = (snap_res.stderr or snap_res.stdout or "snapshot failed").strip()[:200]
-                raise RuntimeError(f"Could not prepare promoted boot environment: {why}")
-            mark_file = os.path.join(staged_root, MARK)
-            if os.path.exists(mark_file):
-                os.remove(mark_file)
-            fstab_path = os.path.join(staged_root, "etc", "fstab")
-            if os.path.exists(fstab_path):
-                with open(fstab_path, encoding="utf-8") as f:
-                    _write(fstab_path, _fstab_for(f.read(), name, target_root))
-            backup_path = os.path.join(top, backup_name)
-            moved_old = False
+            copies = _copies(top)
+            if name not in [c["name"] for c in copies]:
+                raise SaidError("There is no such copy.", "boot_once_unknown")
+            current = os.path.join(top, "@rootfs")
+            staged = os.path.join(top, STAGED)
+            disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
+            _drop_staged(top, runner, btrfs)  # one left by an earlier choice that never started
+            runner([btrfs, "subvolume", "snapshot", os.path.join(top, name), staged])
+            staged_ok = False
             try:
-                if os.path.isdir(cur_root):
-                    os.rename(cur_root, backup_path)
-                    moved_old = True
-                os.rename(staged_root, cur_root)
-            except OSError:
-                if moved_old and not os.path.exists(cur_root) and os.path.exists(backup_path):
-                    os.rename(backup_path, cur_root)
-                raise
-            if moved_old:
-                os.makedirs(os.path.join(backup_path, "etc", "kiboto"), exist_ok=True)
+                kver = _kernel(os.path.join(staged, "boot"), staged)
+                if not os.path.isdir(staged) or not kver:
+                    raise SaidError("This copy has no kernel to start.", "boot_promote_no_kernel")
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(os.path.join(staged, MARK))
+                fstab = os.path.join(staged, "etc", "fstab")
+                _write(fstab, _fstab_for(_read_first(fstab), name, STAGED))
+                _grub_modules_from(current, staged)
+                # the menu the new main system needs: the copies, and the system that is main now
+                rollback = {
+                    "name": backup,
+                    "made_at": made,
+                    "kind": "rollback",
+                    "before": "",
+                    "kver": _kernel(os.path.join(current, "boot"), current),
+                }
+                after = [rollback, *copies][:MAX_BOOT_ENVS]  # the copy made main stays a copy too
+                os.makedirs(os.path.join(staged, "etc", "grub.d"), exist_ok=True)
+                _write(os.path.join(staged, GRUB_SCRIPT_IN_COPY), grub_script(top, disk, after, uuid_esp), 0o755)
+                mark = json.dumps({"name": backup, "made_at": made, "kind": "rollback", "before": ""})
+                os.makedirs(os.path.dirname(os.path.join(staged, FINISH_SCRIPT)), exist_ok=True)
+                _write(os.path.join(staged, FINISH_SCRIPT), finish_script(backup, mark), 0o755)
+                os.makedirs(os.path.dirname(os.path.join(staged, FINISH_UNIT)), exist_ok=True)
+                _write(os.path.join(staged, FINISH_UNIT), FINISH_UNIT_TEXT)
+                wants = os.path.join(staged, FINISH_WANTS)
+                os.makedirs(os.path.dirname(wants), exist_ok=True)
+                if os.path.lexists(wants):
+                    os.remove(wants)
+                os.symlink("/" + FINISH_UNIT, wants)
+                os.makedirs(os.path.join(staged, "etc", "kiboto"), exist_ok=True)
+                _write(os.path.join(staged, PENDING), json.dumps({"from": name, "backup": backup, "at": made}))
+                # this system's menu: an entry that starts the staged copy, chosen for the next start
                 _write(
-                    os.path.join(backup_path, MARK),
-                    json.dumps(
-                        {
-                            "name": backup_name,
-                            "made_at": time.time() if now is None else now,
-                            "kind": "rollback",
-                            "before": target_root,
-                        }
-                    ),
+                    grub_script_path,
+                    grub_script(top, disk, copies, uuid_esp, staged={"name": STAGED, "kver": kver, "from": name}),
+                    0o755,
                 )
-                bk_fstab = os.path.join(backup_path, "etc", "fstab")
-                if os.path.exists(bk_fstab):
-                    with open(bk_fstab, encoding="utf-8") as f:
-                        _write(bk_fstab, _fstab_for(f.read(), target_root, backup_name))
-            kept = _copies(top)
-            uuid = (runner(["blkid", "-s", "UUID", "-o", "value", str(info["root_source"])]).stdout or "").strip()
-            _write(grub_script_path, grub_script(top, uuid, kept, esp_uuid(runner)), 0o755)
-            try:
-                runner(["update-grub"])
-            except (OSError, subprocess.SubprocessError):
-                logger.warning("[Boot envs] update-grub failed after promoting %s", name, exc_info=True)
-            cancel_once(run_fn=runner, data_dir=data_dir)
-            save_list(data_dir, kept, once={})
-            return {"ok": True, "promoted": name, "previous_saved_as": backup_name, "kept": kept}
+                staged_ok = True
+            finally:
+                if not staged_ok:  # half made: nothing of it stays
+                    _drop_staged(top, runner, btrfs)
         finally:
             runner(["umount", top])
+        try:
+            runner(["update-grub"])
+            env = os.path.join(esp, ONCE_ENV)
+            if not os.path.isfile(env):
+                os.makedirs(os.path.dirname(env), exist_ok=True)
+                _editenv(runner, env, "create")
+            res = _editenv(runner, env, "set", f"{ONCE_VAR}={PROMOTE_ID}")
+            if res.returncode != 0:
+                raise SaidError(
+                    "The choice could not be saved: " + (res.stderr or res.stdout or "").strip()[:200],
+                    "boot_once_not_saved",
+                    why=(res.stderr or res.stdout or "").strip()[:200],
+                )
+        except (OSError, subprocess.SubprocessError, ValueError):
+            _undo_promote(info, runner, top, esp, grub_script_path, data_dir)
+            raise
+    _note(data_dir, "once", None)
+    _note(data_dir, "promote", {"name": name, "at": time.time(), "backup": backup})
+    return {"ok": True, "promote": name, "previous_saved_as": backup}
+
+
+def _undo_promote(info: dict[str, Any], runner: Run, top: str, esp: str, grub_script_path: str, data_dir: str) -> bool:
+    """The staged copy gone, this system's menu without its entry and the next start the usual one
+    (root; called by cancel_once and when "Make permanent" fails half way). True when there was one."""
+    btrfs = shutil.which("btrfs") or "/usr/bin/btrfs"
+    root = str(info.get("root_source") or "")
+    if not root or info.get("root_fs") != "btrfs":
+        return False
+    found = False
+    with _acquire_top_lock():
+        os.makedirs(top, mode=0o700, exist_ok=True)
+        runner(["mount", "-o", "subvolid=5", root, top])
+        try:
+            found = os.path.isdir(os.path.join(top, STAGED))
+            _drop_staged(top, runner, btrfs)
+            if found or PROMOTE_ID in _read_first(grub_script_path):
+                disk = (runner(["blkid", "-s", "UUID", "-o", "value", root]).stdout or "").strip()
+                _write(grub_script_path, grub_script(top, disk, _copies(top), esp_uuid(runner, esp)), 0o755)
+                found = True
+        finally:
+            runner(["umount", top])
+    if found:
+        try:
+            runner(["update-grub"])
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("[Boot envs] update-grub failed after taking back a copy made permanent", exc_info=True)
+    env = os.path.join(esp, ONCE_ENV)
+    if os.path.isfile(env):
+        out = _editenv(runner, env, "list").stdout or ""
+        if f"{ONCE_VAR}={PROMOTE_ID}" in out:
+            _editenv(runner, env, "unset", ONCE_VAR)
+    _note(data_dir, "promote", None)
+    return found
 
 
 def create_pre_upgrade_snapshot(
@@ -611,6 +827,10 @@ def start_once(
     # what the page shows, and anyone running as that user could have put a name of theirs in it
     if not _COPY_NAME.fullmatch(name or ""):
         raise SaidError("There is no such copy.", "boot_once_unknown")
+    if noted_promote(data_dir):
+        raise SaidError(
+            "A copy is chosen to become the main system at the next start. Cancel that first.", "boot_once_promoting"
+        )
     uuid = esp_uuid(runner, esp)
     if not uuid:
         raise SaidError("This machine has no EFI partition to keep the choice on.", "boot_once_no_esp")
@@ -643,10 +863,16 @@ def start_once(
 
 
 def cancel_once(run_fn: Run | None = None, esp: str = ESP, data_dir: str = "") -> dict[str, Any]:
-    """Root: the next start is the usual system after all."""
+    """Root: the next start is the usual system after all (a copy chosen to become the main system
+    included: its staged copy and menu entry go)."""
+    runner = run_fn or _default_run
+    if _read_status(data_dir).get("promote"):
+        info = detect_root_layout()
+        if not info.get("started_from_copy"):
+            _undo_promote(info, runner, TOP, esp, GRUB_SCRIPT, data_dir)
     env = os.path.join(esp, ONCE_ENV)
     if os.path.isfile(env):
-        _editenv(run_fn or _default_run, env, "unset", ONCE_VAR)
+        _editenv(runner, env, "unset", ONCE_VAR)
     status = _read_status(data_dir)
     if status.get("once"):
         status.pop("once")
@@ -677,10 +903,13 @@ def save_list(data_dir: str, kept: list[dict[str, Any]], once: dict[str, Any] | 
     """The list the web process shows (it cannot open the disk's top level, nor the EFI partition
     where the one-time choice is: that is noted here too)."""
     rows = [{"name": c["name"], "made_at": c["made_at"], "before": c["before"], "kind": c["kind"]} for c in kept]
+    status = _read_status(data_dir)
     data: dict[str, Any] = {"copies": rows}
-    keep_once = _read_status(data_dir).get("once") if once is None else once
+    keep_once = status.get("once") if once is None else once
     if keep_once:
         data["once"] = keep_once
+    if isinstance(status.get("promote"), dict):
+        data["promote"] = status["promote"]
     try:
         _write(_status_file(data_dir), json.dumps(data, indent=1))
     except OSError:
@@ -825,6 +1054,7 @@ def boot_environment_status(
         "snapshots": snaps,
         "started_from": started_from(info),
         "start_once": noted_once(data_dir) if info.get("menu_entries") else "",
+        "promote_pending": noted_promote(data_dir) if info.get("menu_entries") else "",
         "offline_cache_present": os.path.isdir(offline_cache_dir),
     }
 

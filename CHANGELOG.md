@@ -213,6 +213,8 @@ AI pack: the AMD image is pinned like the others, NVIDIA cards are sized by thei
 
 Weekly report: its tests pass whether or not the machine running them has the report switched off.
 
+Boot copies: "Make permanent" no longer leaves the machine starting the old system as a copy. The chosen copy swaps itself in at the next start, in one step that a power cut cannot leave half done, and the system before it is kept as a copy to start from. It is offered only from the current system, and Cancel takes it back.
+
 #### Security
 
 Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.

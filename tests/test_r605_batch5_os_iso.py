@@ -52,64 +52,7 @@ def test_boot_environments_cmdline_inheritance_and_promote(tmp_path, monkeypatch
     bad_grub.write_text('GRUB_CMDLINE_LINUX_DEFAULT="quiet; rm -rf /"\n', encoding="utf-8")
     assert be._kernel_cmdline(str(bad_grub)) == "quiet"
 
-    # Set up fake btrfs top-level mount dir with @rootfs and a pre-upgrade copy
-    top = tmp_path / "top"
-    rootfs = top / "@rootfs"
-    (rootfs / "etc").mkdir(parents=True)
-    (rootfs / "etc" / "fstab").write_text("UUID=abc / btrfs subvol=@rootfs 0 0\n", encoding="utf-8")
-
-    snap_name = "@kiboto-pre-20261201-010203"
-    snap = top / snap_name
-    (snap / "boot").mkdir(parents=True)
-    (snap / "etc" / "kiboto").mkdir(parents=True)
-    (snap / "boot" / "vmlinuz-6.12.0").write_bytes(b"k")
-    (snap / "boot" / "initrd.img-6.12.0").write_bytes(b"i")
-    (snap / "etc" / "fstab").write_text(f"UUID=abc / btrfs subvol={snap_name} 0 0\n", encoding="utf-8")
-    (snap / "etc" / "kiboto" / "boot-env.json").write_text(
-        json.dumps({"name": snap_name, "made_at": 1700000000, "kind": "kiboto", "before": "2.1.1"}),
-        encoding="utf-8",
-    )
-
-    grub_out = tmp_path / "45_kiboto"
-    calls: list[list[str]] = []
-
-    def fake_run(cmd):
-        calls.append(list(cmd))
-        if cmd[:3] == ["/usr/bin/btrfs", "subvolume", "snapshot"] or (
-            len(cmd) >= 5 and cmd[1:3] == ["subvolume", "snapshot"]
-        ):
-            src, dst = Path(cmd[-2]), Path(cmd[-1])
-            dst.mkdir(parents=True, exist_ok=True)
-            (dst / "etc" / "kiboto").mkdir(parents=True, exist_ok=True)
-            (dst / "etc" / "fstab").write_text((src / "etc" / "fstab").read_text(encoding="utf-8"), encoding="utf-8")
-            (dst / "etc" / "kiboto" / "boot-env.json").write_text("{}", encoding="utf-8")
-        if cmd[0] == "blkid":
-            return SimpleNamespace(returncode=0, stdout="1111-2222\n", stderr="")
-        return SimpleNamespace(returncode=0, stdout="", stderr="")
-
-    monkeypatch.setattr(be, "GRUB_DEFAULT_FILE", str(grub_default))
-    monkeypatch.setattr(be, "TOP_LOCK", str(tmp_path / "be.lock"))
-
-    res = be.promote_copy(
-        snap_name,
-        layout={"root_fs": "btrfs", "root_source": "/dev/sda2", "menu_entries": True},
-        run_fn=fake_run,
-        top=str(top),
-        grub_script_path=str(grub_out),
-        now=1700001000,
-    )
-    assert res["ok"] is True
-    assert res["promoted"] == snap_name
-    assert res["previous_saved_as"].startswith("@kiboto-pre-rollback-")
-    assert (top / res["previous_saved_as"]).is_dir()
-    # Promoted @rootfs should have boot-env marker removed and fstab rewritten back to @rootfs
-    assert not (top / "@rootfs" / "etc" / "kiboto" / "boot-env.json").exists()
-    assert "subvol=@rootfs" in (top / "@rootfs" / "etc" / "fstab").read_text(encoding="utf-8")
-    # Generated GRUB menu inherits GRUB_CMDLINE_LINUX_DEFAULT
-    assert "intel_iommu=on iommu=pt" in grub_out.read_text(encoding="utf-8")
-
-    with pytest.raises(ValueError):
-        be.promote_copy("not-a-valid-name")
+    # making a copy the main system is tested in tests/test_boot_promote.py
 
 
 def test_offline_iso_scripts_and_btrfs_luks_preseed():
@@ -149,15 +92,37 @@ async def test_promote_boot_environment_api_and_door_op(monkeypatch):
 
     # Active machine_key delegates through door.via -> boot.promote_copy
     monkeypatch.setattr(machine_key, "active", lambda: True)
+    monkeypatch.setattr(boot_environments, "running_from_copy", lambda: False)
     monkeypatch.setattr(
         door,
         "via",
-        lambda op, fn, **kw: {"ok": True, "promoted": kw["name"], "previous_saved_as": "@kiboto-pre-rollback-1"},
+        lambda op, fn, **kw: {"ok": True, "promote": kw["name"], "previous_saved_as": "@kiboto-pre-rollback-1"},
     )
-    monkeypatch.setattr(boot_environments, "boot_environment_status", lambda: {"root_fs": "btrfs", "snapshots": []})
+    monkeypatch.setattr(
+        boot_environments,
+        "boot_environment_status",
+        lambda: {"root_fs": "btrfs", "snapshots": [], "promote_pending": "@kiboto-pre-20261201-010203"},
+    )
     res = await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"))
-    assert res["promoted"] == "@kiboto-pre-20261201-010203"
+    assert res["promote_pending"] == "@kiboto-pre-20261201-010203"
     assert res["previous_saved_as"] == "@kiboto-pre-rollback-1"
+
+    # refused while this start is from a copy, and a failure in the root service is a said error
+    from backend.errors import ApiError
+
+    monkeypatch.setattr(boot_environments, "running_from_copy", lambda: True)
+    with pytest.raises(ApiError) as said_exc:
+        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"))
+    assert said_exc.value.status_code == 409
+    monkeypatch.setattr(boot_environments, "running_from_copy", lambda: False)
+
+    def broken(op, fn, **kw):
+        raise RuntimeError("btrfs said no")
+
+    monkeypatch.setattr(door, "via", broken)
+    with pytest.raises(ApiError) as said_exc:
+        await promote_boot_environment(StartOnceRequest(name="@kiboto-pre-20261201-010203"))
+    assert said_exc.value.status_code == 500
 
     # ValueError surfaces as 409 ApiError
     monkeypatch.setattr(door, "via", lambda *a, **kw: (_ for _ in ()).throw(ValueError("not found")))

@@ -25,7 +25,7 @@ export function fsName(fs) {
 function copyTitle(s) {
   if (s.kind === 'kiboto' && s.before) return t('hbe.copy_kiboto', 'Before Kiboto {version}', { version: s.before });
   if (s.kind === 'apt') return t('hbe.copy_apt', 'Before package updates');
-  if (s.kind === 'rollback') return t('hbe.copy_rollback', 'Previous system before rollback');
+  if (s.kind === 'rollback') return t('hbe.copy_rollback', 'Before a copy was made the main system');
   return t('hbe.copy_other', 'A copy of the system'); // its snapshot path says nothing to a person
 }
 
@@ -77,18 +77,21 @@ export function renderBootEnvironmentsBox(env) {
     </p>`;
   } else {
     // "Start from this copy once" (A4) and permanent rollback promote: only where the start menu lists the copies
+    // made permanent from the current system only: the copy swaps itself in at the next start
     const canChoose = raw === 'btrfs' && env.menu_entries !== false && !env.started_from;
-    const canPromote = raw === 'btrfs' && env.menu_entries !== false;
+    const pending = env.promote_pending || '';
+    const canPromote = canChoose && !env.start_once && !pending;
     list = snaps.map((s) => {
       const chosen = env.start_once && env.start_once === s.name;
+      const promoting = pending && pending === s.name;
       const buttons = [];
-      if (chosen) {
+      if (chosen || promoting) {
         buttons.push(
           html`<button type="button" class="btn-pill-toggle is-small" data-hbe-cancel-once>
             ${t('hbe.once_cancel', 'Cancel')}
           </button>`
         );
-      } else if (canChoose && !env.start_once) {
+      } else if (canChoose && !env.start_once && !pending) {
         buttons.push(
           html`<button type="button" class="btn-pill-toggle is-small" data-hbe-once="${s.name}">
             ${t('hbe.once_start', 'Start from this copy once')}
@@ -105,6 +108,11 @@ export function renderBootEnvironmentsBox(env) {
       return html`<div class="cpool-box hbe-copy">
         <p><strong>${copyTitle(s)}</strong> · ${when(s.made_at, s.created)}</p>
         ${chosen ? html`<p class="hbe-once-chosen">${t('hbe.once_chosen', 'Chosen for the next start')}</p>` : null}
+        ${
+          promoting
+            ? html`<p class="hbe-once-chosen">${t('hbe.promote_chosen', 'Becomes the main system at the next start')}</p>`
+            : null
+        }
         ${buttons.length ? html`<div class="kb-bundle-pills">${buttons}</div>` : null}
       </div>`;
     });
@@ -119,10 +127,20 @@ export function renderBootEnvironmentsBox(env) {
         )}
       </p>`
     : '';
+  const promoted = snaps.find((s) => env.promote_pending && s.name === env.promote_pending);
+  const promoteNote = promoted
+    ? html`<p class="hbe-notice" role="status" id="hbe-promote-note">
+        ${t(
+          'hbe.promote_note',
+          'At the next start, the copy made {when} becomes the main system, and the current system is kept as a copy to start from. Kiboto does not restart the machine: restart it when you are ready.',
+          { when: when(promoted.made_at, promoted.created) }
+        )}
+      </p>`
+    : '';
   return html`<div class="cpool-box" id="hbt-boot-envs-box">
       <div class="kb-bundle-pills">${badges}</div>
     </div>
-    ${from}${onceNote}${note}${list}`;
+    ${from}${onceNote}${promoteNote}${note}${list}`;
 }
 
 /** Opens the dialog of copies kept before updates. */
@@ -217,18 +235,21 @@ export async function openBootEnvironmentsDialog() {
     if (promote) {
       const name = promote.getAttribute('data-hbe-promote') || '';
       showDangerConfirm(
-        t('hbe.promote_confirm_title', 'Make this copy the permanent system?'),
+        t('hbe.promote_confirm_title', 'Make this copy the main system?'),
         t(
           'hbe.promote_confirm',
-          'After you restart, this copy becomes your main system. The current system is saved as a rollback copy and your apps keep their data. Kiboto does not restart the machine automatically.'
+          "At the next start this copy becomes the main system: Debian's packages, Kiboto and its settings as they were then. Apps keep their current data. The current system is kept as a copy you can start from. Kiboto does not restart the machine; restart it when you are ready."
         ),
         async () => {
           try {
             show(await api.post('/api/system/machine/boot-environments/promote', { name }));
-            showToast(t('hbe.promote_done', 'Copy promoted. Restart the machine when you are ready.'), 'success');
+            showToast(
+              t('hbe.promote_done', 'Chosen. The copy becomes the main system when you restart the machine.'),
+              'success'
+            );
           } catch (err) {
             showToast(
-              t('hbe.promote_failed', "Couldn't promote this copy: {why}", {
+              t('hbe.promote_failed', "Couldn't make this copy the main system: {why}", {
                 why: serverSaid(err?.body, err?.message || ''),
               }),
               'error'

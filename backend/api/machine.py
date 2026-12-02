@@ -1,6 +1,7 @@
 """The machine itself, where Kiboto is its interface: the clock and the SSH switch."""
 
 import asyncio
+import subprocess
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -961,22 +962,29 @@ async def cancel_start_from_copy_once():
 
 @router.post("/system/machine/boot-environments/promote", dependencies=[Depends(require_scope("system:config"))])
 async def promote_boot_environment(req: StartOnceRequest):
-    """Permanently promote a btrfs boot environment copy to become @rootfs (keeping the previous @rootfs as a rollback copy)."""
+    """This copy becomes the main system at the next start; the current system is kept as a copy.
+    The copy swaps itself in at that start (the running system can't be swapped while it runs).
+    Kiboto never restarts the machine: the person does, when ready."""
     from backend import door
+    from backend.config import logger
     from backend.services import boot_environments
 
     if not machine_key.active():
         raise HTTPException(status_code=404, detail="Not found")
+    if boot_environments.running_from_copy():
+        sentence, said_as = boot_environments.FROM_COPY_SAID
+        raise ApiError(409, sentence, "boot_promote", text=said(said_as))
     try:
         res = await asyncio.to_thread(door.via, "boot.promote_copy", boot_environments.promote_copy, name=req.name)
     except ValueError as e:
         raise ApiError(409, str(e), "boot_promote", text=getattr(e, "text", None)) from e
+    except (RuntimeError, OSError, subprocess.SubprocessError) as e:
+        logger.warning("[Boot envs] making %s the main system failed: %s", req.name, e)
+        raise ApiError(
+            500, "The copy could not be made the main system. The next start is the current system.", "boot_promote"
+        ) from e
     status = await asyncio.to_thread(boot_environments.boot_environment_status)
-    return {
-        **status,
-        "promoted": res.get("promoted", req.name),
-        "previous_saved_as": res.get("previous_saved_as", ""),
-    }
+    return {**status, "previous_saved_as": res.get("previous_saved_as", "")}
 
 
 class SshAdminKeysRequest(BaseModel):

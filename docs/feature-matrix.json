@@ -563,7 +563,7 @@
           "beside": "no",
           "linux": "view",
           "os": "yes",
-          "note": "The install image formats the system disk as btrfs (including encrypted Btrfs-on-LUKS installs). Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. From Settings, This machine, a copy can be started once or permanently promoted to become the main system while keeping the previous system as a rollback copy. Permanent promotion requires /boot inside the btrfs root subvolume (guarded on separate-/boot LUKS installs)."
+          "note": "The install image formats the system disk as btrfs (including encrypted Btrfs-on-LUKS installs). Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. From Settings, This machine, a copy can be started once, or made the main system: from the current system, the copy is chosen for the next start and swaps itself in then (one atomic exchange), and the previous system is kept as a copy to start from. Both need /boot inside the btrfs system subvolume (not on separate-/boot LUKS installs)."
         },
         {
           "id": "host_failed_units",
