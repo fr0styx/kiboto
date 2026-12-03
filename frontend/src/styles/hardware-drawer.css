@@ -146,6 +146,37 @@ body.hwd-is-open #os-dock-container {
   }
 }
 
+/* Phones: the panel covers the whole screen, the bottom tabs and the shell's Back too (z-index above
+   their 10050 and 10060), so nothing of the page shows round it. Messages (10070) and questions
+   (11000) still come in front of it. The close button stays at the top while the sections scroll
+   inside, and the last one ends above the home indicator. :root: these rules win over the stacked
+   and tablet sheets' whatever order the sheets load in (all of them load on demand). */
+:root body.phone-shell .hwd {
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: calc(12px + env(safe-area-inset-top, 0px)) 16px 0;
+  z-index: 10065;
+}
+:root body.phone-shell .hwd-backdrop {
+  z-index: 10064;
+}
+:root body.phone-shell .hwd-body {
+  padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  overscroll-behavior: contain;
+}
+:root body.phone-shell .hwd-close {
+  border: 1px solid var(--kb-line-strong);
+  border-radius: 22px;
+  font-size: var(--kb-fs-lg);
+}
+/* a pop-up the panel's own sections open comes in front of the panel, not behind it (Settings, the
+   page under the panel, stays under it) */
+:root body.phone-shell.hwd-is-open .smart-modal-backdrop:not(#management-modal-overlay) {
+  z-index: 10066;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .hwd,
   .hwd-backdrop {

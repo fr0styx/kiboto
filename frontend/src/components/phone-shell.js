@@ -246,14 +246,17 @@ function stepBack(page) {
   return Boolean(page && typeof page.zettBack === 'function' && page.zettBack());
 }
 
-// UX-15: one history entry stands for "a page is open", so the phone's own Back closes it
-const DIALOGS = '#confirm-toast-modal, [role="dialog"][aria-modal="true"], [role="alertdialog"]';
+// UX-15: one history entry stands for "a page is open", so the phone's own Back closes it.
+// A pop-up over a page that is not modal (VM Create and Edit can be minimised) is closed before the
+// page too: Back closed the page under it and left the pop-up floating over the launcher.
+const DIALOGS =
+  '#confirm-toast-modal, [role="dialog"][aria-modal="true"], [role="alertdialog"], .smart-modal-window[role="dialog"]';
 let backEntry = false;
 let ignorePop = false;
 
-function dialogOpen() {
+function openDialogs() {
   // checkVisibility also sees a hidden ancestor (a dialog inside a closed overlay)
-  return Array.from(document.querySelectorAll(DIALOGS)).some((el) => {
+  return Array.from(document.querySelectorAll(DIALOGS)).filter((el) => {
     // a page that calls itself a dialog (Settings does) is the page, not a question on top of
     // it: Back sent it Escape, which closes nothing, so Back did not close Settings (SET-12)
     if (el.matches(PAGE_SELECTOR) || el.querySelector(PAGE_SELECTOR)) return false;
@@ -261,6 +264,65 @@ function dialogOpen() {
       ? el.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && isOpen(el)
       : isOpen(el);
   });
+}
+
+function dialogOpen() {
+  return openDialogs().length > 0;
+}
+
+const CLOSE_BUTTON = '.win-btn.close-btn, .close-btn, .modal-close-btn, .modal-close, [data-close]';
+
+/** The z-index an element is drawn at: its own, else that of the nearest ancestor that sets one. */
+function stackZ(el) {
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    const z = parseInt(window.getComputedStyle(n).zIndex, 10);
+    if (!Number.isNaN(z)) return z;
+  }
+  return 0;
+}
+
+/** Closes the dialog on top as the phone's own Back does: most dialogs close themselves on Escape,
+ *  and one with changes it would throw away (VM Create and Edit) asks first. Escape starts at the
+ *  dialog, so a dialog listening on itself (Add a person) hears it as well as one listening on the
+ *  page. One that does not answer Escape (Save preset) is closed with its own close button. */
+function closeTopDialog() {
+  const before = openDialogs();
+  const top = before.reduce((a, d) => (stackZ(d) >= stackZ(a) ? d : a), before[0]);
+  (top || document).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const after = openDialogs();
+  if (!top || after.length !== before.length || after.some((d) => !before.includes(d))) return;
+  /** @type {HTMLElement | null} */ (top.querySelector(CLOSE_BUTTON))?.click();
+}
+
+const DIALOG_WAIT_MS = 400; // a dialog that fades out is still on screen for a moment
+
+/** Runs `done` once one of the dialogs `before` has gone. Nothing runs when a question came up
+ *  instead (keep or throw away the changes?) or nothing closed: the person answers it first. */
+function afterDialogCloses(before, done, waited = 0) {
+  const after = openDialogs();
+  if (after.some((d) => !before.includes(d))) return;
+  if (after.length < before.length) done();
+  else if (waited < DIALOG_WAIT_MS) setTimeout(() => afterDialogCloses(before, done, waited + 50), 50);
+}
+
+/** A tab tapped while a dialog is open closes the dialog, as Back does, then opens the tab; a dialog
+ *  stacked on another closes one after the other. */
+function tabTapped(id, tries = 5) {
+  const before = openDialogs();
+  if (!before.length) {
+    openTab(id);
+    return;
+  }
+  if (tries <= 0) return;
+  closeTopDialog();
+  schedule();
+  afterDialogCloses(before, () => tabTapped(id, tries - 1));
+}
+
+/** The Hardware panel is a full-screen sheet on a phone: the phone's own Back closes it, also when
+ *  it was opened from the launcher with no page under it. */
+function hardwarePanelOpen() {
+  return document.body.classList.contains('hwd-is-open');
 }
 
 function followBackEntry(page) {
@@ -285,7 +347,7 @@ export function onPhoneBack() {
   backEntry = false; // the browser just used it
   if (dialogOpen()) {
     // Back closes the dialog first, as on any phone app
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    closeTopDialog();
   } else if (!stepBack(topPage())) {
     const page = topPage();
     closePage(page);
@@ -296,7 +358,7 @@ export function onPhoneBack() {
 
 function sync() {
   const page = topPage();
-  followBackEntry(page);
+  followBackEntry(page || hardwarePanelOpen());
   if (!document.body.classList.contains('phone-shell')) return; // 601-768 px: only Back
   const back = document.getElementById('phone-back');
   // only real changes: rewriting the same value would wake the observer again
@@ -452,7 +514,7 @@ export function enablePhoneShell(on) {
       if (dialogOpen()) {
         // a question open on the page closes first, as the phone's own Back does: closing the
         // page under it left the dialog floating over the launcher
-        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        closeTopDialog();
         schedule();
         return;
       }
@@ -466,7 +528,7 @@ export function enablePhoneShell(on) {
       if (ROUTES[route]) ROUTES[route]();
       schedule();
     } else if (tab) {
-      openTab(tab.dataset.phoneTab);
+      tabTapped(tab.dataset.phoneTab);
     } else if (tile && ROUTES[tile.dataset.phoneOpen]) {
       openedFrom = launcherView;
       ROUTES[tile.dataset.phoneOpen]();

@@ -142,6 +142,25 @@ describe('The panel', () => {
     document.removeEventListener('keydown', behind);
   });
 
+  it('leaves Escape to a pop-up its own sections opened over it (Save preset)', async () => {
+    await openHardwareDrawer(['cooling']);
+    const preset = document.createElement('div');
+    preset.className = 'smart-modal-backdrop open';
+    preset.style.display = 'flex';
+    document.body.append(preset);
+    // Settings, the page the panel may lie over, is no pop-up above it
+    const settings = document.createElement('div');
+    settings.id = 'management-modal-overlay';
+    settings.className = 'smart-modal-backdrop';
+    document.body.append(settings);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isOpen()).toBe(true);
+    preset.remove();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(isOpen()).toBe(false);
+    settings.remove();
+  });
+
   it('closes from the close button, the backdrop and the page note', async () => {
     await openHardwareDrawer(['cooling']);
     document.querySelector('.hwd-close').click();

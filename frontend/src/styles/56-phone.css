@@ -42,10 +42,9 @@ body.phone-shell .file-manager-window { background-color: var(--bg); backdrop-fi
   height: auto !important;
   max-height: calc(100dvh - 109px - env(safe-area-inset-bottom, 0px)) !important;
 }
-/* The Hardware panel stays a full-height sheet; its last section scrolls clear of the tabs */
-:root body.phone-shell .hwd-body {
-  padding-bottom: calc(28px + 61px + env(safe-area-inset-bottom, 0px));
-}
+/* Add a person too: its backdrop lay over the tabs at their own z-index, so no tab could be tapped
+   (a tab tapped over a dialog closes it and opens the tab, phone-shell.js) */
+:root body.phone-shell .ap-backdrop { bottom: calc(61px + env(safe-area-inset-bottom, 0px)); }
 
 .phone-launcher { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; overflow-y: auto; padding: var(--kb-space-3); z-index: 500; background: var(--bg); }
 /* Home: the person's widgets, as on the desktop; the Settings tab: every section as a tile */

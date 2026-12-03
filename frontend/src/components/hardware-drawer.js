@@ -109,9 +109,24 @@ function focusables(root) {
   );
 }
 
+// Pop-ups the panel's own sections open (Save preset, a folder to copy to) and questions come in
+// front of the panel; Settings, the page it may have been opened from, stays behind it
+const POPUPS = '.smart-modal-backdrop:not(#management-modal-overlay), #confirm-toast-modal, .prompt-toast-modal';
+
+function popupAbove(drawer) {
+  return [...document.querySelectorAll(POPUPS)].some((n) => {
+    if (drawer.contains(n)) return false;
+    const st = getComputedStyle(n);
+    return st.display !== 'none' && st.visibility !== 'hidden' && parseFloat(st.opacity) > 0.05;
+  });
+}
+
 function onKey(e) {
   if (!_open) return;
   const drawer = document.getElementById('hw-drawer');
+  // Escape (and the phone's Back, which sends it) is the pop-up's while one is open over the panel:
+  // closing the panel under it left the pop-up alone on the page
+  if (e.key === 'Escape' && popupAbove(drawer)) return;
   if (e.key === 'Escape') {
     // the panel is on top: Escape closes it and nothing behind it
     e.preventDefault();

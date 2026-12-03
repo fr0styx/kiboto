@@ -36,6 +36,10 @@ Tests: the Samba account on/off test no longer fails when a storage check from a
 
 Ask Kib on a phone lays out its chats again: the header takes two lines, and the messages get the room between it and the message box.
 
+The installed iPhone app no longer draws the page under the clock, so the top bar is no longer covered.
+
+Back closes Add a person, Save preset and VM pop-ups instead of the page under them, and Escape no longer closes the Hardware panel under an open pop-up.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -55,6 +59,12 @@ Restores from off-site backups can't bring back set-user-ID programs, and a virt
 Built-in HTTPS no longer vouches for the machine's bare name. Its certificate authority is made again once, so devices that trusted it need to trust the new one.
 
 Connections that never send anything can no longer hold the web page from everyone.
+
+#### Changed
+
+On a phone, tapping a tab while a dialog is open closes the dialog and opens the tab; VM Create and Edit ask first when they have unsaved changes.
+
+On a phone the Hardware panel fills the whole screen, tabs included, with its close button at the top; the phone's Back closes it.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
