@@ -490,6 +490,27 @@ PART_SUFFIX = ".kiboto-part"
 CHUNK = 4 * 1024 * 1024
 
 
+def _keep_replaced(path: str) -> str:
+    """A file an import overwrites goes to its share's Recycle Bin first (REL-14), or, with no bin
+    there, is renamed beside it ("name (before import <time>).ext"): an overwrite never deletes
+    the only copy of a photo. Returns where it went."""
+    from backend.services import recycle_bin
+
+    try:
+        if recycle_bin.move_to_bin(path, original=path, rename_only=True):
+            return "bin"
+    except OSError:
+        logger.debug("[Kiboto] the replaced file could not go to the Recycle Bin", exc_info=True)
+    stem, ext = os.path.splitext(path)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for n in range(100):
+        aside = f"{stem} (before import {stamp}{f' {n}' if n else ''}){ext}"
+        if not os.path.lexists(aside):
+            os.rename(path, aside)
+            return aside
+    raise OSError(errno.EEXIST, "No free name to keep the file the import replaces", path)
+
+
 async def copy_one_file(src_f: str, dst_f: str, verify_checksum: bool = True) -> bool:
     """Copies one file through "<dst>.kiboto-part" next to it, verifies it, then moves it into
     place. A file being overwritten stays untouched until the new copy is complete, so a pulled
@@ -542,6 +563,8 @@ async def copy_one_file(src_f: str, dst_f: str, verify_checksum: bool = True) ->
                 raise OSError(f"Checksum mismatch for {os.path.basename(src_f)}")
 
         shutil.copystat(src_f, tmp)
+        if os.path.lexists(dst_f):
+            _keep_replaced(dst_f)
         os.replace(tmp, dst_f)
         return True
     finally:

@@ -123,6 +123,10 @@ def used_drives(run: Run, at_least: int = 0) -> list[dict[str, Any]]:
     from backend.hardware.pal import pool_registry
 
     mounted_uuids |= pool_registry.luks_uuids()  # a locked encrypted pool's drives are in use too
+    # a recorded pool's drives too, mounted or not: one that failed to mount or import, or was
+    # ejected, was offered for erasing (lsblk gives ZFS's pool id in decimal, btrfs's in lower case)
+    known = pool_registry.pool_uuids()
+    mounted_uuids |= {n.get("uuid") for d in devices for n in _walk(d) if str(n.get("uuid") or "").lower() in known}
     found = []
     for d in devices:
         nodes = _walk(d)

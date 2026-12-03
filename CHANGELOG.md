@@ -22,6 +22,16 @@ Install: the network moves to networkd only from a plain wired port, and the mov
 
 Updates: a degraded new version is recognised and rolled back after a minute of it, and the root service's long first start is waited for. The weekly-report receiver refuses negative lengths and stalled senders.
 
+Making a share snapshot-ready and rolling one back by a swap no longer lose writes: the apps using the share stop, Samba and NFS close for the time it takes, and the old folder is kept.
+
+Restoring an app keeps what its folders held before, beside them, starts the app again even if the restore fails, and a damaged backup changes nothing.
+
+After a suspected ransomware attack, the newest snapshot and replication copy from before it are kept for 14 days after the freeze is lifted, and the Recycle Bins aren't emptied while writes are frozen.
+
+Saving a cloud drive can no longer wipe the other cloud drives' settings when rclone.conf can't be read, and the file is written whole and private. A failed btrfs replication leaves no half-made copy behind, and drives of a pool that didn't come up are never offered for erasing.
+
+ZFS system snapshots keep the copy from before the last Kiboto update, and a card import that overwrites a photo keeps the old one in the Recycle Bin.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

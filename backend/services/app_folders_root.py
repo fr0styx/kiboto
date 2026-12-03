@@ -20,6 +20,7 @@ import secrets
 import shutil
 import stat
 import tarfile
+import time
 from typing import Any
 
 from backend.config import logger
@@ -237,6 +238,71 @@ def _place_into_dirfd(src_path: str, dir_fd: int, name: str) -> None:
         _unlink_in_dirfd(dir_fd, aside)
 
 
+KEPT_INFIX = ".before-restore-"
+
+
+def _undo_dir(dir_fd: int, real: str, root: str, rel: str) -> tuple[int, int, str, str]:
+    """The folder that keeps what the app's folder held before a restore: beside it when that is
+    the same filesystem (the app never sees it), else inside it, hidden. Returns (the parent's fd or
+    -1, its fd, its name, its path)."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    parent_fd = _open_dir_nofollow(root, os.path.dirname(rel))
+    if os.fstat(parent_fd).st_dev == os.fstat(dir_fd).st_dev:
+        holder, name, where = parent_fd, f"{os.path.basename(real)}{KEPT_INFIX}{stamp}", os.path.dirname(real)
+    else:
+        os.close(parent_fd)
+        parent_fd = -1
+        holder, name, where = dir_fd, f".kiboto{KEPT_INFIX}{stamp}", real
+    for n in range(100):
+        cand = name if not n else f"{name}-{n}"
+        try:
+            os.mkdir(cand, mode=0o700, dir_fd=holder)
+        except FileExistsError:
+            continue
+        fd = os.open(cand, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=holder)
+        st = os.fstat(dir_fd)
+        with contextlib.suppress(PermissionError):
+            os.fchown(fd, *_safe_nonroot_ids(st.st_uid, st.st_gid))  # Kiboto can remove it later
+        return parent_fd, fd, cand, os.path.join(where, cand)
+    if parent_fd >= 0:
+        os.close(parent_fd)
+    raise FileExistsError("No free name for the copy of the app's folder before the restore.")
+
+
+def _swap_entries(dir_fd: int, stage_fd: int, stage_name: str, real: str, root: str, rel: str) -> str:
+    """What the folder holds goes into a kept folder, then what was unpacked takes its place: the
+    folder itself stays (a container's bind keeps pointing at it), its contents are the backup's,
+    and nothing that was there is deleted. On a failure everything goes back. Returns the kept
+    folder's path ("" when the folder was empty)."""
+    live = [e for e in os.listdir(dir_fd) if e != stage_name]
+    parent_fd = undo_fd = -1
+    kept, moved, placed = "", [], []
+    try:
+        if live:
+            parent_fd, undo_fd, undo_name, kept = _undo_dir(dir_fd, real, root, rel)
+            live = [e for e in live if e != undo_name]
+        try:
+            for e in live:
+                os.rename(e, e, src_dir_fd=dir_fd, dst_dir_fd=undo_fd)
+                moved.append(e)
+            for e in os.listdir(stage_fd):
+                os.rename(e, e, src_dir_fd=stage_fd, dst_dir_fd=dir_fd)
+                placed.append(e)
+        except OSError:
+            for e in placed:
+                with contextlib.suppress(OSError):
+                    os.rename(e, e, src_dir_fd=dir_fd, dst_dir_fd=stage_fd)
+            for e in moved:
+                with contextlib.suppress(OSError):
+                    os.rename(e, e, src_dir_fd=undo_fd, dst_dir_fd=dir_fd)
+            raise
+    finally:
+        for fd in (undo_fd, parent_fd):
+            if fd >= 0:
+                os.close(fd)
+    return kept
+
+
 def _stage_in(dir_fd: int) -> tuple[str, int]:
     """A root-only 0700 folder inside the target folder itself (the same filesystem, so entries
     are renamed into place, never copied through RAM or /run), pinned by its fd."""
@@ -358,9 +424,10 @@ def _keep_owner(member: tarfile.TarInfo, dest: str) -> tarfile.TarInfo:
 
 def restore_here(part: str, target: str) -> dict[str, Any]:
     """Root: a part unpacked into the app's folder with non-root owners kept. It is extracted into
-    a root-only 0700 folder inside the target (same filesystem, pinned by its fd), then each entry
-    is renamed into place through the target's fd; what was there is replaced only once the new
-    entry is in. The archive's own top folder gives the target its mode and (non-root) owner."""
+    a root-only 0700 folder inside the target (same filesystem, pinned by its fd); only once all of
+    it is out, what the folder held moves into a kept folder beside it and the unpacked entries are
+    renamed into place through the target's fd (_swap_entries). The archive's own top folder gives
+    the target its mode and (non-root) owner. Returns the kept folder as "kept"."""
     path = _part_path(part)
     real = app_folder(target, mounted=False)
     root, rel = _matching_root(real, _apps_roots())
@@ -373,7 +440,7 @@ def restore_here(part: str, target: str) -> dict[str, Any]:
         # Walk every component under apps_root with O_DIRECTORY | O_NOFOLLOW.
         dir_fd = _open_dir_nofollow(root, rel, create=True)
         stage_name, stage_fd = "", -1
-        count = 0
+        count, kept = 0, ""
         try:
             stage_name, stage_fd = _stage_in(dir_fd)
             staging = _fd_path(stage_fd, os.path.join(real, stage_name))
@@ -391,8 +458,8 @@ def restore_here(part: str, target: str) -> dict[str, Any]:
                             top = m  # the staging folder stays root's; its attributes go to the target
                     tar.extraction_filter = _keep_owner
                     tar.extractall(staging, members=inner, numeric_owner=True)
-            for entry in os.listdir(stage_fd):
-                _place_into_dirfd(os.path.join(staging, entry), dir_fd, entry)
+            # unpacked whole first: a damaged archive stops above with the folder untouched
+            kept = _swap_entries(dir_fd, stage_fd, stage_name, real, root, rel)
             if top is not None:
                 os.fchmod(dir_fd, top.mode & 0o777)
                 safe_uid, safe_gid = _safe_nonroot_ids(int(top.uid), int(top.gid))
@@ -405,8 +472,8 @@ def restore_here(part: str, target: str) -> dict[str, Any]:
     finally:
         if part_fd >= 0:
             os.close(part_fd)
-    logger.info("[App Backup] %s restored by the root service (%d entries)", real, count)
-    return {"entries": count}
+    logger.info("[App Backup] %s restored by the root service (%d entries); before: %s", real, count, kept or "-")
+    return {"entries": count, "kept": kept}
 
 
 def _web_ids() -> set[int]:

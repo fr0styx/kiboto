@@ -194,6 +194,7 @@ def seal_key(pool_id: str, key: str, do: Run | None = None, *, strict_pcr7: bool
             os.remove(part)
         raise RuntimeError(f"The pool key could not be sealed to this machine: {said or 'systemd-creds failed'}")
     os.chmod(part, 0o600)
+    _fsync_path(part)  # the sealed key is on the disk before it replaces the old one
     marker = _pcr7_marker_path(pool_id)
     # the mark is written before the sealed key takes its place: a failed mark leaves the old
     # sealed key as it was, never a new one that opens nothing yet
@@ -201,17 +202,30 @@ def seal_key(pool_id: str, key: str, do: Run | None = None, *, strict_pcr7: bool
         if strict_pcr7:
             with open(marker, "w", encoding="utf-8") as mf:
                 mf.write("7\n")
+                mf.flush()
+                os.fsync(mf.fileno())
             os.chmod(marker, 0o600)
     except OSError:
         with contextlib.suppress(OSError):
             os.remove(part)
         raise
     os.replace(part, target)
+    _fsync_path(os.path.dirname(target))  # and the rename too: a power cut after this never brings the old key back
     if strict_pcr7:
         return "chip+pcr7"
     with contextlib.suppress(OSError):
         os.remove(marker)
     return "chip" if chip else "disk"
+
+
+def _fsync_path(path: str) -> None:
+    """A file's data, or a folder's entries, written to the disk."""
+    flags = os.O_RDONLY | (getattr(os, "O_DIRECTORY", 0) if os.path.isdir(path) else 0)
+    fd = os.open(path, flags)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 def unseal_key(pool_id: str, do: Run | None = None) -> str:

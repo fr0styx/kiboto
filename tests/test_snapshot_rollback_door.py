@@ -87,7 +87,7 @@ def test_a_conversion_is_checked_here_then_done_by_the_door(monkeypatch, via_doo
     assert via_door == [("snapshots.convert", {"share": "media"})]
 
 
-def test_the_door_checks_the_share_again_and_removes_the_old_folder(monkeypatch, tmp_path):
+def test_the_door_checks_the_share_again_and_keeps_the_old_folder(monkeypatch, tmp_path):
     old = tmp_path / "media.before-subvolume-1"
     old.mkdir()
     (old / "f").write_text("x")
@@ -97,13 +97,15 @@ def test_the_door_checks_the_share_again_and_removes_the_old_folder(monkeypatch,
         def can_convert(self, path):
             return ok["convert"]
 
-        def convert_to_subvolume(self, path):
+        def convert_to_subvolume(self, path, before_swap=None):
             return str(old)
 
     monkeypatch.setattr(ss, "_pal", Pal)
     monkeypatch.setattr(ss, "share_root", lambda share, pal=None, pool_id=None: str(tmp_path / share))
-    assert ss.convert_here("media") == {"share": "media"}
-    assert not old.exists()
+    monkeypatch.setattr("backend.services.share_quiet.apps_on", lambda root: [])
+    res = ss.convert_here("media")
+    assert res["share"] == "media" and res["kept"] == str(old) and str(old) in res["detail"]
+    assert (old / "f").read_text() == "x"  # kept, never removed by the conversion
     ok["convert"] = False
     with pytest.raises(ValueError):
         ss.convert_here("media")

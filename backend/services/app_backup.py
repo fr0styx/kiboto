@@ -16,6 +16,7 @@ import shutil
 import tarfile
 import time
 import uuid
+import zlib
 from collections.abc import Callable
 from typing import Any, Optional
 
@@ -344,30 +345,119 @@ def _add_mounts(tar: tarfile.TarFile, mounts: list[dict[str, Any]], backup_dir: 
             tar.add(src, arcname=f"{prefix}/{os.path.basename(src)}")
 
 
-def _restore_root_part(tar: tarfile.TarFile, prefix: str, target: str, backup_dir: str) -> bool:
-    """A folder archived by the root service, unpacked by it into `target` with its owners. False
-    when the archive has no such part."""
+def _restore_root_part(tar: tarfile.TarFile, prefix: str, target: str, backup_dir: str) -> str | None:
+    """A folder archived by the root service, unpacked by it into `target` with its owners. None
+    when the archive has no such part, else where what the folder held before is kept ("" when it
+    was empty)."""
     from backend import door
 
     try:
         member = tar.getmember(f"{prefix}.root.tar")
     except KeyError:
-        return False
+        return None
     src = tar.extractfile(member)
     if src is None:
-        return False
+        return None
     part = os.path.join(backup_dir, f".restore-{uuid.uuid4().hex[:8]}.root.tar")
     try:
         fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "wb") as f:
             shutil.copyfileobj(src, f)
-        door.call("apps.restore_folder", part=part, target=target)
+        res = door.call("apps.restore_folder", part=part, target=target)
     except door.DoorError as e:
         raise OSError(f"The root service did not restore {target}: {e}") from None
     finally:
         with contextlib.suppress(OSError):
             os.remove(part)
-    return True
+    return str((res or {}).get("kept") or "") if isinstance(res, dict) else ""
+
+
+def _check_whole(tar: tarfile.TarFile) -> None:
+    """Every file in the archive read to its end before anything is changed: a damaged archive
+    (cut short, bad blocks) raises here, with the app and its folders untouched."""
+    try:
+        for member in tar.getmembers():
+            if member.isfile():
+                f = tar.extractfile(member)
+                while f is not None and f.read(1 << 20):
+                    pass
+    except (tarfile.TarError, EOFError, zlib.error, OSError) as e:
+        raise ValueError(f"The backup archive is damaged ({e}); nothing was changed.") from None
+
+
+KEPT_INFIX = ".before-restore-"
+STAGE_PREFIX = ".kiboto-restore-"
+
+
+def _undo_folder(src: str) -> str:
+    """Where what an app's folder holds is kept during a restore: beside it on the same filesystem
+    (the app never sees it), else inside it, hidden."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    parent = os.path.dirname(src.rstrip(os.sep))
+    if os.stat(parent).st_dev == os.stat(src).st_dev:
+        base = f"{src.rstrip(os.sep)}{KEPT_INFIX}{stamp}"
+    else:
+        base = os.path.join(src, f".kiboto{KEPT_INFIX}{stamp}")
+    for n in range(100):
+        cand = base if not n else f"{base}-{n}"
+        try:
+            os.mkdir(cand, 0o700)
+        except FileExistsError:
+            continue
+        return cand
+    raise FileExistsError("No free name for the copy of the app's folder before the restore.")
+
+
+def _swap_in(stage: str, src: str) -> str:
+    """What `src` holds moves into a kept folder, then what was unpacked into `stage` takes its
+    place: the folder itself stays (a container's bind keeps pointing at it) and nothing that was
+    there is deleted. On a failure everything goes back. Returns the kept folder ("" when empty)."""
+    live = [e for e in os.listdir(src) if e != os.path.basename(stage)]
+    kept = _undo_folder(src) if live else ""
+    live = [e for e in live if os.path.join(src, e) != kept]
+    moved, placed = [], []
+    try:
+        for e in live:
+            os.rename(os.path.join(src, e), os.path.join(kept, e))
+            moved.append(e)
+        for e in os.listdir(stage):
+            os.rename(os.path.join(stage, e), os.path.join(src, e))
+            placed.append(e)
+    except OSError:
+        for e in placed:
+            with contextlib.suppress(OSError):
+                os.rename(os.path.join(src, e), os.path.join(stage, e))
+        for e in moved:
+            with contextlib.suppress(OSError):
+                os.rename(os.path.join(kept, e), os.path.join(src, e))
+        raise
+    return kept
+
+
+def _restore_mount(tar: tarfile.TarFile, arc_prefix: str, src: str) -> str:
+    """One folder of the app put back from the archive: unpacked whole into a folder inside it
+    first, then swapped in (_swap_in). Returns where what it held before is kept."""
+    import copy
+
+    prefix_with_slash = arc_prefix if arc_prefix.endswith("/") else (arc_prefix + "/")
+    stage = os.path.join(src, STAGE_PREFIX + uuid.uuid4().hex[:12])
+    os.mkdir(stage, 0o700)
+    try:
+        members = []
+        for member in tar.getmembers():
+            if member.name.startswith(prefix_with_slash):
+                rel = member.name[len(prefix_with_slash) :]
+                if not rel:
+                    continue
+                m_copy = copy.copy(member)
+                m_copy.name = rel
+                if is_safe_tar_member(m_copy, stage):
+                    members.append(m_copy)
+        # Safe extraction (Python 3.12+; never fall back to unfiltered extraction, SEC-03)
+        tar.extractall(stage, members=members, filter="data")
+        return _swap_in(stage, src)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
 
 
 def _drop_partial(path: str) -> None:
@@ -703,6 +793,15 @@ def _release_app(name: str, held: dict[str, Any]) -> str:
     return "running_again" if status in (200, 204, 304) else "start_failed"
 
 
+def _release_safely(name: str, held: dict[str, Any]) -> str:
+    """_release_app that never raises (it runs in a finally, after a restore that may have failed)."""
+    try:
+        return _release_app(name, held)
+    except RuntimeError as e:  # Docker went away meanwhile
+        logger.warning("[App Backup] %s could not be started again: %s", name, e)
+        return "start_failed"
+
+
 def _combined(outcomes: list[str]) -> str:
     """What became of an app of several parts: gone (files_only), some gone (parts_missing), or the
     worst of the rest."""
@@ -759,9 +858,17 @@ def restore_app_backup(
 
     manifest = None
     compose_yaml = None
-    extracted_mounts = []
+    extracted_mounts: list[str] = []
+    kept_before: list[str] = []  # what each folder held before, kept (never deleted by a restore)
+    held: dict[str, dict[str, Any]] = {}
+    released: list[str] = []
 
-    with tarfile.open(filepath, "r:gz") as tar:
+    try:
+        tar = tarfile.open(filepath, "r:gz")  # noqa: SIM115 - closed in the finally below, after the swap
+    except (tarfile.TarError, EOFError, zlib.error, OSError) as e:
+        raise ValueError(f"The backup archive is damaged ({e}); nothing was changed.") from None
+    try:
+        _check_whole(tar)  # a damaged archive stops here, before anything is read from it or changed
         # Extract and parse manifest
         with contextlib.suppress(KeyError):
             manifest_file = tar.extractfile("manifest.json")
@@ -793,27 +900,24 @@ def restore_app_backup(
                 continue
 
             os.makedirs(src, exist_ok=True)
+            kept = (
+                _restore_root_part(tar, arc_prefix.rstrip("/"), src, os.path.dirname(filepath))
+                if m.get("root")
+                else None
+            )  # unpacked by the root service, owners kept (B3-8)
+            if kept is None:
+                kept = _restore_mount(tar, arc_prefix, src)
             extracted_mounts.append(src)
-            if m.get("root") and _restore_root_part(tar, arc_prefix.rstrip("/"), src, os.path.dirname(filepath)):
-                continue  # unpacked by the root service, owners kept (B3-8)
-
-            # Extract members matching arc_prefix into target host folder
-            import copy
-
-            members_to_extract = []
-            for member in tar.getmembers():
-                prefix_with_slash = arc_prefix if arc_prefix.endswith("/") else (arc_prefix + "/")
-                if member.name.startswith(prefix_with_slash):
-                    rel = member.name[len(prefix_with_slash) :]
-                    if not rel:
-                        continue
-                    m_copy = copy.copy(member)
-                    m_copy.name = rel
-                    if is_safe_tar_member(m_copy, src):
-                        members_to_extract.append(m_copy)
-
-            # Safe extraction (Python 3.12+; never fall back to unfiltered extraction, SEC-03)
-            tar.extractall(src, members=members_to_extract, filter="data")
+            if kept:
+                kept_before.append(kept)
+    finally:
+        tar.close()
+        if held:  # the app runs again whatever happened above
+            released = [_release_safely(n, h) for n, h in held.items()]
+        if kept_before:
+            logger.warning(
+                "[App Backup] what the folders held before the restore is kept in %s", ", ".join(kept_before)
+            )
 
     app_name = manifest.get("app_name", "app")
     logger.info("[App Backup] Restored data for '%s' from backup '%s'.", app_name, backup_id)
@@ -829,7 +933,7 @@ def restore_app_backup(
         compose_path = os.path.join(stack_dir, "docker-compose.yml")
         with open(compose_path, "w", encoding="utf-8") as f:
             f.write(compose_yaml)
-    outcome = _combined([_release_app(n, h) for n, h in held.items()]) if recreate_container else "files_only"
+    outcome = _combined(released) if recreate_container else "files_only"
     detail = ""
     if outcome == "files_only" and recreate_container and compose_yaml:
         base = str(manifest.get("working_dir") or "") or os.path.dirname(compose_path)
@@ -840,6 +944,7 @@ def restore_app_backup(
         "backup_id": backup_id,
         "app_name": app_name,
         "restored_mounts": extracted_mounts,
+        "kept_before": kept_before,
         "has_compose": bool(compose_yaml),
         "recreate_requested": recreate_container,
         "recreated": outcome == "brought_back",
@@ -847,7 +952,8 @@ def restore_app_backup(
         "outcome": outcome,
         "detail": detail,
         "compose_path": compose_path,
-        "message": f"Restored {len(extracted_mounts)} folder(s) for '{app_name}' ({outcome}).",
+        "message": f"Restored {len(extracted_mounts)} folder(s) for '{app_name}' ({outcome})."
+        + (f" What they held before is kept in {', '.join(kept_before)}." if kept_before else ""),
     }
 
 

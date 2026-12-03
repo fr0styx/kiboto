@@ -168,6 +168,12 @@ def luks_uuids() -> set[str]:
     return {u for r in load() for u in (r.get("luks") or []) if isinstance(u, str)}
 
 
+def pool_uuids() -> set[str]:
+    """The file system (or ZFS pool) UUID of every recorded pool, lower case: a drive that carries
+    one belongs to a pool Kiboto knows, mounted or not (it failed to come up, or was ejected)."""
+    return {str(r.get("uuid")).strip().lower() for r in load() if str(r.get("uuid") or "").strip()}
+
+
 def forget(name: str) -> bool:
     rows = load()
     kept = [r for r in rows if r["name"] != name]

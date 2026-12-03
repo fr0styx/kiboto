@@ -15,6 +15,7 @@ disk keeps its snapshots (kiboto-pre-*) but gets no menu entries. ext4 has neith
 
 from __future__ import annotations
 
+import calendar
 import contextlib
 import glob
 import json
@@ -223,12 +224,41 @@ def _zfs_list(dataset: str, runner: Run) -> list[dict[str, str]]:
     return out
 
 
-def _zfs_snapshot(dataset: str, name: str, runner: Run) -> dict[str, Any]:
+APT_TAG = "packages"  # apt's hook names its copies kiboto-pre-packages-<time>
+_ZFS_STAMP = re.compile(r"-(\d{8}-\d{6})$")
+
+
+def _zfs_copies(dataset: str, runner: Run) -> list[dict[str, Any]]:
+    """The system's ZFS snapshots as _copies gives btrfs copies (newest first, with made_at and
+    kind), so the same retention keeps them: the time and the kind are in the name."""
+    out = []
+    for snap in _zfs_list(dataset, runner):
+        m = _ZFS_STAMP.search(snap["name"])
+        try:
+            made = float(calendar.timegm(time.strptime(m.group(1), "%Y%m%d-%H%M%S"))) if m else 0.0
+        except ValueError:
+            made = 0.0
+        kind = "apt" if snap["name"].startswith(f"{BOOT_ENV_PREFIX}{APT_TAG}-") else "kiboto"
+        out.append({**snap, "made_at": made, "kind": kind})
+    return sorted(out, key=lambda c: c["made_at"], reverse=True)
+
+
+def _zfs_snapshot(
+    dataset: str, name: str, runner: Run, kind: str = "kiboto", now: float | None = None
+) -> dict[str, Any]:
+    """A snapshot of the ZFS system dataset, kept as btrfs copies are (to_prune): the newest one made
+    before a Kiboto update always stays, and apt's hook makes at most one in APT_GAP_S. Daily
+    security fixes pushed the copy from before an update out within a few days."""
     zfs_bin = shutil.which("zfs") or "/usr/sbin/zfs"
+    made = time.time() if now is None else now
+    if kind == "apt":
+        newest = next(iter(_zfs_copies(dataset, runner)), None)
+        if newest and made - newest["made_at"] < APT_GAP_S:
+            return {"ok": False, "skipped": True, "reason": "recent_copy", "name": newest["name"]}
     target = f"{dataset}@{name}"
     runner([zfs_bin, "snapshot", target])
     pruned = []
-    for old in _zfs_list(dataset, runner)[MAX_BOOT_ENVS:]:
+    for old in to_prune(_zfs_copies(dataset, runner)):
         runner([zfs_bin, "destroy", old["target"]])
         pruned.append(old["name"])
     return {"ok": True, "name": name, "target": target, "fs": "zfs", "pruned": pruned}
@@ -771,7 +801,8 @@ def create_pre_upgrade_snapshot(
         dataset = str(info.get("root_source") or "")
         if not dataset:
             return {"ok": False, "skipped": True, "reason": "unknown_zfs_root"}
-        return _zfs_snapshot(dataset, f"{BOOT_ENV_PREFIX}{_clean_tag(target_version)}-{_stamp(now)}", runner)
+        name = f"{BOOT_ENV_PREFIX}{_clean_tag(target_version)}-{_stamp(now)}"
+        return _zfs_snapshot(dataset, name, runner, kind=kind, now=now)
     if fs != "btrfs":
         return {"ok": False, "skipped": True, "reason": f"unsupported_root_fs:{fs}"}
     res = _btrfs_copy(info, kind, target_version, runner, now, top, grub_script_path, data_dir=data_dir)

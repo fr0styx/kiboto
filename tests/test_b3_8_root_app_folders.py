@@ -143,8 +143,9 @@ def test_the_part_goes_into_the_backup_and_back(monkeypatch, tmp_path):
     assert not list(tmp_path.glob(".abk_x*"))  # the part does not stay beside the backup
     with tarfile.open(archive, "r:gz") as tar:
         assert tar.getnames() == ["data/mount_0.root.tar"]
-        assert app_backup._restore_root_part(tar, "data/mount_0", "/apps/db", str(tmp_path)) is True
-        assert app_backup._restore_root_part(tar, "data/mount_9", "/apps/db", str(tmp_path)) is False
+        # restored, and nothing was there to keep
+        assert app_backup._restore_root_part(tar, "data/mount_0", "/apps/db", str(tmp_path)) == ""
+        assert app_backup._restore_root_part(tar, "data/mount_9", "/apps/db", str(tmp_path)) is None
     assert calls[-1][0] == "apps.restore_folder" and calls[-1][1]["target"] == "/apps/db"
     assert not list(tmp_path.glob(".restore-*"))
 

@@ -18,6 +18,7 @@ from typing import Any
 from backend import owned
 from backend.config import DATA_DIR, logger
 from backend.fsutil import ENCRYPTED_HIDDEN_NAMES, atomic_write_json, child_path, json_locked, read_json, resolve_within
+from backend.ignored_errors import ignored
 
 SCHEDULES_FILE = os.path.join(DATA_DIR, "snapshot_schedules.json")
 EVERY = {"hourly": 3600, "daily": 86400, "weekly": 7 * 86400}
@@ -341,10 +342,12 @@ def to_keep(names: list[str], keep: int, keep_daily: int = 0) -> set[str]:
 def prune(share: str, keep: int, pool_id: str, pal: Any, keep_daily: int = 0) -> list[str]:
     """The share's oldest automatic snapshots beyond what is kept go. Not while the guard has
     frozen writes: the snapshots from before an attack are the good ones, and an hourly schedule
-    keeping 24 would have pruned every one of them within a day (B3-3; off-site already waits)."""
-    from backend.services.ransomware_guard import writes_frozen
+    keeping 24 would have pruned every one of them within a day (B3-3; off-site already waits).
+    After the freeze, the newest snapshot from before it stays for a while too (restore_pins)."""
+    from backend.services import restore_pins
+    from backend.services.ransomware_guard import frozen_on_disk, writes_frozen
 
-    if writes_frozen():
+    if writes_frozen() or frozen_on_disk():  # the file too: the guard object may be another process's
         logger.warning("[Snapshots] %s: writes are frozen, old snapshots are kept", share)
         return []
     auto = sorted(
@@ -352,16 +355,23 @@ def prune(share: str, keep: int, pool_id: str, pal: Any, keep_daily: int = 0) ->
         key=lambda s: s["name"],
         reverse=True,
     )
-    kept = to_keep([s["name"] for s in auto], keep, keep_daily)
+    names = [s["name"] for s in auto]
+    kept = to_keep(names, keep, keep_daily) | restore_pins.kept_before(
+        names, lambda n: restore_pins.stamp_time(n, utc=True)
+    )
     removed = []
     for s in [x for x in auto if x["name"] not in kept]:
         if s.get("is_immutable"):
             continue
         try:
-            pal.delete_snapshot(pool_id, s["name"])
-            removed.append(s["name"])
+            res = pal.delete_snapshot(pool_id, s["name"])
         except Exception as e:
             logger.info(f"[Snapshots] kept {s['name']}: {e}")
+            continue
+        if isinstance(res, dict) and (res.get("status") == "error" or res.get("success") is False):
+            logger.info("[Snapshots] kept %s: %s", s["name"], res.get("message") or res.get("error") or "not deleted")
+            continue  # still there: not counted as pruned
+        removed.append(s["name"])
     return removed
 
 
@@ -660,6 +670,13 @@ def _rollback_job(job_id: str, share: str, name: str, src_root: str, live_root: 
     job_manager.finish(job_id)
 
 
+def _take_safety(pal: Any, pool_id: str, share: str, safety: str) -> None:
+    """The snapshot of how the share is now, taken before a rollback changes anything."""
+    res = pal.create_snapshot(pool_id, share, safety, readonly=True)
+    if not (res.get("status") in ("created", "ok") or res.get("success") is True):
+        raise RuntimeError("The snapshot of the current state could not be taken, so nothing was changed.")
+
+
 def _safety_name(share: str) -> str:
     """The snapshot of how a share is just before a rollback."""
     return f"{share}@before-rollback-{time.strftime(NAME_FORMAT, time.gmtime())}"
@@ -708,16 +725,26 @@ def rollback(
         )
     # a share that is a btrfs subvolume gets the snapshot swapped in: no copy, no room needed
     swap = bool(getattr(pal, "can_swap_in", None) and pal.can_swap_in(live_root, src_root))
-    _rollback_checks(share, src_root, live_root, wanted, need_room=not swap)
     safety = safety or _safety_name(share)
-    res = pal.create_snapshot(pool_id, share, safety, readonly=True)
-    if not (res.get("status") in ("created", "ok") or res.get("success") is True):
-        raise RuntimeError("The snapshot of the current state could not be taken, so nothing was changed.")
     out = {"share": share, "snapshot": name, "safety_snapshot": safety}
     if swap:
-        pal.swap_in_snapshot(live_root, src_root, KEEP_ON_ROLLBACK)
-        logger.warning("[Snapshots] %s rolled back to %s by a swap; the state before is %s", share, name, safety)
-        return {**out, "method": "swap"}
+        # the swap renames the share's subvolume away and removes it, so nothing may still write
+        # into it: its apps stop and Samba and NFS close before the snapshot of the current state,
+        # which then holds every write. An app that can't be stopped: the copy below instead.
+        from backend.services import share_quiet
+
+        try:
+            with share_quiet.quiet_share(share, live_root, share_quiet.runner_of(pal)):
+                _rollback_checks(share, src_root, live_root, wanted, need_room=False)
+                _take_safety(pal, pool_id, share, safety)
+                pal.swap_in_snapshot(live_root, src_root, KEEP_ON_ROLLBACK)
+        except share_quiet.NotQuiet as e:
+            logger.warning("[Snapshots] %s is rolled back by a copy instead of a swap: %s", share, e)
+        else:
+            logger.warning("[Snapshots] %s rolled back to %s by a swap; the state before is %s", share, name, safety)
+            return {**out, "method": "swap"}
+    _rollback_checks(share, src_root, live_root, wanted, need_room=True)
+    _take_safety(pal, pool_id, share, safety)
     if background:
         from backend.services.jobs import job_manager
 
@@ -756,11 +783,13 @@ def _in_a_job(kind: str, name: str, owner: str | None, work: Callable[[], Any]) 
 
     def run() -> None:
         try:
-            work()
+            res = work()
         except (OSError, RuntimeError, ValueError) as e:  # a DoorError is a RuntimeError
             logger.error("[Snapshots] %s of %s stopped: %s", kind, name, e)
             job_manager.finish(job.id, "error", str(e))
             return
+        if isinstance(res, dict) and res.get("detail"):
+            job_manager.update(job.id, detail=str(res["detail"]))  # where the old folder is kept
         logger.warning("[Snapshots] %s of %s done by the root service", kind, name)
         job_manager.finish(job.id)
 
@@ -793,19 +822,42 @@ def convertible(pal: Any = None) -> list[str]:
     return out
 
 
+def _kept_note(share: str, old: str) -> str:
+    return (
+        f"{share} is snapshot-ready. Its files as they were before are kept in {old}; "
+        "delete that folder once you have checked the share."
+    )
+
+
+def _convert_quietly(share: str, root: str, pal: Any) -> str:
+    """The conversion with nobody writing to the share (share_quiet: its apps stopped, Samba and NFS
+    closed, the folder held read-only while it is copied). The old folder is kept, never removed
+    here: whatever reached it after all is in it. Returns where it is."""
+    from backend.services import share_quiet
+
+    with share_quiet.quiet_share(share, root, share_quiet.runner_of(pal), freeze=True) as q:
+        old = pal.convert_to_subvolume(root, before_swap=q.thaw)
+    logger.warning("[Snapshots] %s is a subvolume now; its old folder is kept as %s", share, old)
+    try:
+        from backend.state import add_event
+
+        add_event("info", "Snapshots", _kept_note(share, old))
+    except (ImportError, OSError, RuntimeError, ValueError, TypeError):
+        ignored("snapshots.kept_folder_event")  # the job and the log still say where it is
+    return old
+
+
 def _convert_job(job_id: str, share: str, root: str, pal: Any) -> None:
     from backend.services.jobs import job_manager
 
     try:
         job_manager.update(job_id, detail="Moving the files into a subvolume or dataset")
-        old = pal.convert_to_subvolume(root)
-        job_manager.update(job_id, percent=80.0, detail="Removing the old folder")
-        shutil.rmtree(old)
+        old = _convert_quietly(share, root, pal)
     except (OSError, RuntimeError) as e:
         logger.error("[Snapshots] making %s a subvolume stopped: %s", share, e)
         job_manager.finish(job_id, "error", str(e))
         return
-    logger.warning("[Snapshots] %s is a subvolume now", share)
+    job_manager.update(job_id, percent=100.0, detail=_kept_note(share, old))
     job_manager.finish(job_id)
 
 
@@ -833,14 +885,13 @@ def convert(share: str, pal: Any = None, owner: str | None = None) -> dict[str, 
 
 def convert_here(share: str) -> dict[str, Any]:
     """convert's own work, now (the root service's operation "snapshots.convert"): the share is
-    looked up and checked again here, then made a subvolume or dataset and the old folder removed."""
+    looked up and checked again here, then made a subvolume or dataset; the old folder is kept."""
     pal: Any = _pal()  # can_convert and convert_to_subvolume exist on the adapters that convert
     root = share_root(share, pal)
     if not (hasattr(pal, "convert_to_subvolume") and pal.can_convert(root)):
         raise ValueError("This share can't be made snapshot-ready here.")
-    shutil.rmtree(pal.convert_to_subvolume(root))
-    logger.warning("[Snapshots] %s is a subvolume now", share)
-    return {"share": share}
+    old = _convert_quietly(share, root, pal)
+    return {"share": share, "kept": old, "detail": _kept_note(share, old)}
 
 
 def _set_previous_versions(share: str, on: bool) -> None:

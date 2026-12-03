@@ -718,6 +718,17 @@ def made_by_a_job(name: str, subvol: str) -> bool:
     return bool(re.fullmatch(re.escape(subvol) + r"_\d{8}_\d{6}", name))
 
 
+_JOB_STAMP = re.compile(r"(\d{8})[-_](\d{6})$")
+
+
+def _job_snapshot_age(snap: dict[str, Any]) -> str:
+    """The time in a job snapshot's own name ("…@backup-YYYYMMDD-HHMMSS", or "…_YYYYMMDD_HHMMSS"
+    before), which sorts oldest first. created_at was not it: a folder's time on some adapters, a
+    string on others, and a mix of the two stopped every prune."""
+    m = _JOB_STAMP.search(str(snap.get("name") or ""))
+    return m.group(1) + m.group(2) if m else ""
+
+
 def prune_job_snapshots(pool_id: str, subvol_name: str, retention_count: int) -> list[str]:
     """Enforces rotation policy by deleting oldest snapshots exceeding retention_count."""
     if retention_count <= 0 or not subvol_name:
@@ -728,8 +739,7 @@ def prune_job_snapshots(pool_id: str, subvol_name: str, retention_count: int) ->
         snapshots = pal.list_snapshots(pool_id)
         # only what a job of this folder made: never a hand-made snapshot or another share's
         matching = [s for s in snapshots if made_by_a_job(s.get("name", ""), subvol_name)]
-        # Sort oldest first
-        matching.sort(key=lambda x: x.get("created_at", 0) or x.get("name", ""))
+        matching.sort(key=_job_snapshot_age)  # oldest first, by the time in the name
 
         if len(matching) > retention_count:
             excess = len(matching) - retention_count
@@ -737,7 +747,10 @@ def prune_job_snapshots(pool_id: str, subvol_name: str, retention_count: int) ->
                 snap_name = to_delete.get("name")
                 if snap_name:
                     logger.info("[HYPER-BACKUP] Pruning excess snapshot: %s", snap_name)
-                    pal.delete_snapshot(pool_id, snap_name)
+                    res = pal.delete_snapshot(pool_id, snap_name)
+                    if isinstance(res, dict) and (res.get("status") == "error" or res.get("success") is False):
+                        logger.info("[HYPER-BACKUP] %s was not deleted: %s", snap_name, res.get("message") or "")
+                        continue
                     pruned.append(snap_name)
     except Exception as e:
         logger.warning(f"[HYPER-BACKUP] Snapshot pruning error: {e}")

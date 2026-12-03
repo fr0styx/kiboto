@@ -48,12 +48,12 @@ class FakeZfs:
 
     def __call__(self, cmd):
         self.calls.append(cmd)
-        if cmd[0] == "cp":  # cp -a src/. dst
+        if cmd[0] == "cp":  # cp -a [-u ...] src/. dst
             import shutil
 
             if "cp" in self.fail:
                 return 1, "", "no space left"
-            shutil.copytree(cmd[2].rstrip("."), cmd[3], dirs_exist_ok=True)
+            shutil.copytree(cmd[-2].rstrip("."), cmd[-1], dirs_exist_ok=True)
             return 0, "", ""
         verb = cmd[1]
         if verb in self.fail:

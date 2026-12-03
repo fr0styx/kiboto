@@ -264,9 +264,13 @@ def _adopt_base(job: dict[str, Any]) -> None:
 
 def _prune(names: list[str], keep: int, newest: str) -> list[str]:
     """The job's snapshots to delete, oldest first: all but the newest `keep` (at least one), and
-    never `newest`, the snapshot just sent and the next run's base."""
+    never `newest`, the snapshot just sent and the next run's base, nor the newest one from before
+    a freeze of the ransomware guard (restore_pins; the names carry local time)."""
+    from backend.services import restore_pins
+
+    pinned = restore_pins.kept_before(names, lambda n: restore_pins.stamp_time(n, utc=False))
     old = sorted(names)[: max(0, len(names) - max(1, keep))]
-    return [n for n in old if n != newest]
+    return [n for n in old if n != newest and n not in pinned]
 
 
 class _Zfs:
@@ -471,7 +475,29 @@ class _Btrfs:
         path = os.path.join(self.snapdir, snap)
         _run(["btrfs", "subvolume", "snapshot", "-r", "--", self.src, path])
         send = ["btrfs", "send", *(["-p", os.path.join(self.snapdir, str(base))] if has_base else []), "--", path]
-        return _pipe(send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps"))
+        try:
+            return _pipe(
+                send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps")
+            )
+        except ReplicationError:
+            self._drop_partial(snap, path)
+            raise
+
+    def _drop_partial(self, snap: str, path: str) -> None:
+        """A receive that stopped leaves a half-made copy on the target, which later looked like a
+        good one (the next run's base, and counted toward the copies kept). It goes, and so does the
+        snapshot made for it here; the target held no copy of that name before (checked above)."""
+        got = os.path.join(self.tgt, snap)
+        if self.side.ok(["test", "-e", got]):
+            try:
+                self.side.run(["btrfs", "subvolume", "delete", "--", got])
+            except ReplicationError as e:
+                logger.warning("[Replication] the half-made copy %s could not be removed: %s", got, e)
+        if os.path.isdir(path):
+            try:
+                _run(["btrfs", "subvolume", "delete", "--", path])
+            except ReplicationError as e:
+                logger.warning("[Replication] the snapshot %s for a failed copy could not be removed: %s", path, e)
 
     def _nested(self, depth: int = 2) -> list[str]:
         """The subvolumes inside the source, two folders deep (where shares and private folders

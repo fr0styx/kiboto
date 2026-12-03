@@ -370,7 +370,13 @@ def auto_empty(recycle_dir: str, now: float | None = None, force: bool = False) 
 def sweep(share_folders: list[str] | None = None) -> int:
     """The daily pass (E5): every bin the index knows and each share's own bin, emptied as when it
     is used. Whether its disk is asleep is asked before anything on it is read, so a sleeping disk
-    is never woken; it is emptied on a later day. Returns how many items went."""
+    is never woken; it is emptied on a later day. Not while the ransomware guard has frozen writes:
+    what was deleted in an attack may be the only good copy. Returns how many items went."""
+    from backend.services.ransomware_guard import frozen_on_disk
+
+    if frozen_on_disk():
+        logger.warning("[Recycle Bin] writes are frozen: the bins are not emptied")
+        return 0
     bins = set(_index().get("bins") or {})
     bins.update(os.path.join(folder, BIN) for folder in share_folders or [] if folder)
     # what people delete over SMB in their own folders (B8); the homes folder is listed only once its

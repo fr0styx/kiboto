@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from enum import Enum, StrEnum
 from typing import Any, Optional
 
@@ -488,12 +489,21 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             return storage_tools()["zfs"] and not zfs_dataset_at(path) and bool(zfs_dataset_at(parent))
         return False
 
-    def convert_to_subvolume(self, path: str) -> str:
+    def _catch_up(self, old: str, path: str) -> None:
+        """After the swap: what changed in the old folder while it was copied (a write that came in
+        before the share was held, or between the hold and the rename) is copied into the share,
+        never over a newer file. The old folder stays either way."""
+        code, _, err = self._run_cmd(["cp", "-a", "-u", "--reflink=auto", os.path.join(old, "."), path])
+        if code:
+            logger.warning("[PAL] what changed in %s while it was copied was not all carried over: %s", old, err)
+
+    def convert_to_subvolume(self, path: str, before_swap: Callable[[], None] | None = None) -> str:
         """Makes a folder share a subvolume with the same name and files: a new subvolume gets a
-        copy that shares their blocks, then the two swap names. Returns the old folder, for the
-        caller to remove; on failure the share is left as it was. On ZFS it becomes a dataset."""
+        copy that shares their blocks, then the two swap names (before_swap runs just before, once
+        the copy is made: the caller lifts its read-only hold there). Returns the old folder, which
+        the caller keeps; on failure the share is left as it was. On ZFS it becomes a dataset."""
         if fs_of(path) == "zfs":
-            return self._convert_to_dataset(path)
+            return self._convert_to_dataset(path, before_swap)
         stamp = time.strftime("%Y%m%d-%H%M%S")
         new, old = f"{path}.subvolume-{stamp}", f"{path}.before-subvolume-{stamp}"
         code, _, err = self._run_cmd(["btrfs", "subvolume", "create", new])
@@ -503,16 +513,23 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         if code:
             self._run_cmd(["btrfs", "subvolume", "delete", new])
             raise RuntimeError(f"The files could not be copied over ({err}); nothing was changed.")
-        os.rename(path, old)
+        try:
+            if before_swap is not None:
+                before_swap()
+            os.rename(path, old)
+        except (OSError, RuntimeError):
+            self._run_cmd(["btrfs", "subvolume", "delete", new])
+            raise
         try:
             os.rename(new, path)
         except OSError:
             os.rename(old, path)
             self._run_cmd(["btrfs", "subvolume", "delete", new])
             raise
+        self._catch_up(old, path)
         return old
 
-    def _convert_to_dataset(self, path: str) -> str:
+    def _convert_to_dataset(self, path: str, before_swap: Callable[[], None] | None = None) -> str:
         """A folder share on a ZFS pool becomes a dataset with the same name and files: a dataset
         beside it gets a copy (ZFS can't share blocks across datasets, so there must be room), the
         folder steps aside and the dataset is renamed into its place. Returns the old folder."""
@@ -538,12 +555,19 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             self._run_cmd(["zfs", "destroy", "-r", tmp_ds])
             raise RuntimeError(f"The files could not be copied over ({err}); nothing was changed.")
         old = os.path.join(parent, f"{name}.before-dataset-{stamp}")
-        os.rename(path, old)
+        try:
+            if before_swap is not None:
+                before_swap()
+            os.rename(path, old)
+        except (OSError, RuntimeError):
+            self._run_cmd(["zfs", "destroy", "-r", tmp_ds])
+            raise
         code, _, err = self._run_cmd(["zfs", "rename", tmp_ds, f"{parent_ds}/{name}"])
         if code:
             os.rename(old, path)
             self._run_cmd(["zfs", "destroy", "-r", tmp_ds])
             raise RuntimeError(f"The dataset could not take the share's place ({err}); nothing was changed.")
+        self._catch_up(old, path)
         return old
 
     def _make_share_dir(self, full_path: str) -> str:

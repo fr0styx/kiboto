@@ -108,33 +108,26 @@ def _add_rclone_remote(conf: str, location: str) -> None:
     remote = location.split(":", 2)[1]
     if not new.has_section(remote):
         raise KitError(f"The kit's rclone settings have no remote called {remote}.")
-    cur = configparser.RawConfigParser()
-    try:
-        cur.read(RCLONE_CONFIG_FILE, encoding="utf-8")
-    except (OSError, configparser.Error):
-        cur = configparser.RawConfigParser()
-    if cur.has_section(remote):
-        if dict(cur.items(remote)) != dict(new.items(remote)):
-            raise KitError(f"An rclone remote called {remote} already exists with other settings.")
-        return
-    cur.add_section(remote)
-    for k, v in new.items(remote):
-        cur.set(remote, k, v)
-    os.makedirs(os.path.dirname(RCLONE_CONFIG_FILE) or ".", exist_ok=True)
-    lines: list[str] = []
-    for section in cur.sections():
-        lines.append(f"[{section}]")
-        lines += [f"{k} = {v}" for k, v in cur.items(section)]
-        lines.append("")
-    atomic_write_text(RCLONE_CONFIG_FILE, "\n".join(lines))
-    os.chmod(RCLONE_CONFIG_FILE, 0o600)
+    from backend.services import rclone_conf
+
+    with rclone_conf.locked(RCLONE_CONFIG_FILE):
+        try:
+            cur = rclone_conf.read(RCLONE_CONFIG_FILE)  # unreadable: refused, never written back emptied
+        except rclone_conf.ConfError as e:
+            raise KitError(str(e)) from None
+        if cur.has_section(remote):
+            if dict(cur.items(remote)) != dict(new.items(remote)):
+                raise KitError(f"An rclone remote called {remote} already exists with other settings.")
+            return
+        cur.add_section(remote)
+        for k, v in new.items(remote):
+            cur.set(remote, k, v)
+        rclone_conf.write(RCLONE_CONFIG_FILE, cur)  # 0600 from the first byte, fsynced
 
 
 def _write_key(repo_id: str, key: str) -> None:
     os.makedirs(ob.KEY_DIR, mode=0o700, exist_ok=True)
-    fd = os.open(ob._key_file(repo_id), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(key)
+    atomic_write_text(ob._key_file(repo_id), key, 0o600)  # whole or not at all, fsynced
 
 
 def connect(kit_text: str) -> dict[str, Any]:

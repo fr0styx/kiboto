@@ -700,14 +700,11 @@ class RcloneEngine:
         if remote_type == "onedrive" and not parameters.get("drive_id") and parameters.get("token"):
             parameters = self._resolve_onedrive_metadata(parameters)
 
-        with self._lock:
+        from backend.services import rclone_conf
+
+        with self._lock, rclone_conf.locked(self.config_file):
             self._ensure_directories()
-            cfg = configparser.RawConfigParser()
-            if os.path.exists(self.config_file):
-                try:
-                    cfg.read(self.config_file)
-                except Exception as e:
-                    logger.warning(f"[RCLONE] Reading existing rclone.conf failed: {e}")
+            cfg = rclone_conf.read(self.config_file)  # unreadable: refused, never written back emptied
 
             if not cfg.has_section(name):
                 cfg.add_section(name)
@@ -733,11 +730,7 @@ class RcloneEngine:
                         v = v_str
                 cfg.set(name, k, str(v))
 
-            # Atomic write
-            tmp_conf = f"{self.config_file}.tmp.{uuid.uuid4().hex[:8]}"
-            with open(tmp_conf, "w") as f:
-                cfg.write(f)
-            os.replace(tmp_conf, self.config_file)
+            rclone_conf.write(self.config_file, cfg)
 
             logger.info("[RCLONE] Successfully saved remote '%s' (type=%s) to config.", name, remote_type)
             return {"status": "ok", "name": name, "type": remote_type}
@@ -774,20 +767,14 @@ class RcloneEngine:
             except Exception as e:
                 logger.warning(f"[RCLONE] Error unmounting {name} prior to deletion: {e}")
 
-        with self._lock:
+        from backend.services import rclone_conf
+
+        with self._lock, rclone_conf.locked(self.config_file):
             self._ensure_directories()
-            if os.path.exists(self.config_file):
-                cfg = configparser.RawConfigParser()
-                try:
-                    cfg.read(self.config_file)
-                    if cfg.has_section(name):
-                        cfg.remove_section(name)
-                        tmp_conf = f"{self.config_file}.tmp.{uuid.uuid4().hex[:8]}"
-                        with open(tmp_conf, "w") as f:
-                            cfg.write(f)
-                        os.replace(tmp_conf, self.config_file)
-                except Exception as e:
-                    logger.error(f"[RCLONE] Error removing remote from config: {e}")
+            cfg = rclone_conf.read(self.config_file)  # unreadable: refused, the other remotes stay
+            if cfg.has_section(name):
+                cfg.remove_section(name)
+                rclone_conf.write(self.config_file, cfg)
 
             return {"status": "ok", "deleted": name}
 

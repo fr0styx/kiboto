@@ -177,7 +177,9 @@ class SwapPal(FakePal):
     def can_convert(self, path):
         return not self.converted
 
-    def convert_to_subvolume(self, path):
+    def convert_to_subvolume(self, path, before_swap=None):
+        if before_swap:
+            before_swap()
         old = path + ".before-subvolume-x"
         os.mkdir(old)
         self.converted.append(path)
@@ -191,6 +193,7 @@ def pal(tmp_path, monkeypatch):
     monkeypatch.setattr(snaps, "SCHEDULES_FILE", str(tmp_path / "schedules.json"))
     monkeypatch.setattr(snaps, "_set_previous_versions", lambda share, on: None)
     monkeypatch.setattr("backend.services.encrypted_folders.listing", lambda: [])
+    monkeypatch.setattr("backend.services.share_quiet.apps_on", lambda root: [])  # never this machine's Docker
     return p
 
 
@@ -224,7 +227,9 @@ def test_a_scheduled_folder_share_is_offered_and_converted(pal, monkeypatch):
     res = snaps.convert("photos", pal=pal, owner="ana")
     job = _wait(res["job_id"])
     assert job and job["status"] == "done" and job["title_id"] == "jobs.t.convert"
-    assert pal.converted == [str(pal.live.resolve())] and not os.path.exists(pal.converted[0] + ".before-subvolume-x")
+    # the folder from before is kept (writes that reached it after all are in it), and the job says where
+    assert pal.converted == [str(pal.live.resolve())] and os.path.isdir(pal.converted[0] + ".before-subvolume-x")
+    assert ".before-subvolume-x" in job["detail"]
     with pytest.raises(ValueError):
         snaps.convert("photos", pal=pal)  # a subvolume now
     assert snaps.convertible(FakePal.__new__(FakePal)) == []
@@ -238,7 +243,7 @@ def test_converting_refuses_with_an_encrypted_folder_open_and_reports_failures(p
         snaps.convert("photos", pal=pal)
     monkeypatch.setattr("backend.services.encrypted_folders.listing", lambda: [])
 
-    def boom(path):
+    def boom(path, **kw):
         raise RuntimeError("The files could not be copied over (no space); nothing was changed.")
 
     monkeypatch.setattr(pal, "convert_to_subvolume", boom)

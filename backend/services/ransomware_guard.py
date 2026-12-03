@@ -517,9 +517,13 @@ class RansomwareGuard:
     # --- response ------------------------------------------------------
     def _lockdown(self, reason: str, source: dict[str, Any]) -> None:
         logger.critical("[RansomwareGuard] %s (%s). Freezing writes.", reason, source)
+        frozen_at = time.time()
         with self._lock:
-            self.state.update(frozen=True, frozen_at=time.time(), reason=reason, source=source)
+            self.state.update(frozen=True, frozen_at=frozen_at, reason=reason, source=source)
             self._save()
+        from backend.services import restore_pins
+
+        restore_pins.record_freeze(frozen_at)  # the copies from before now stay, past the freeze too
         _apply_share_freeze(True)
         snaps = _snapshot_pools()
         with self._lock:
@@ -561,6 +565,9 @@ class RansomwareGuard:
         with self._lock:
             self.state.update(frozen=False, reason="", source={}, frozen_at=None)
             self._save()
+        from backend.services import restore_pins
+
+        restore_pins.record_release()
         _apply_share_freeze(False)
         if self.state.get("canaries"):
             self.place_canaries()
