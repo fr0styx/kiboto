@@ -91,6 +91,7 @@ DEFAULT_NOTIFICATION_CONFIG: dict[str, Any] = {
     "digest_mode": "off",  # "off" or "daily"
     "digest_hour": 8,
     "weekly_report": True,  # a health summary on Sunday mornings (B12a, FEAT-05)
+    "drive_digest": False,  # a drive report on the 1st of the month (services/drive_digest.py)
     "language": "en",  # the language alerts are written in (NUX-3)
 }
 

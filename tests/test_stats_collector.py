@@ -4,6 +4,7 @@ import time
 
 import pytest
 
+from backend import drive_health
 from backend.services import fan_control as fc
 from backend.services import stats_collector as sc
 from backend.state import Z_STATE
@@ -169,7 +170,7 @@ class TestFanControl:
         assert hw["events"].count(crit) == 2
 
     def test_a_hot_disk_stays_forced_until_3_degrees_under(self, hw):
-        hot = fc.HDD_CRITICAL_TEMP
+        hot = drive_health.critical_for("sda", False)  # the one limit (drive_health.limits_for)
         run([hdd("sda", hot, bay=1)])
         run([hdd("sda", hot - 2, bay=1)])
         assert Z_STATE.critical_temp_active
@@ -474,37 +475,12 @@ class TestCollect:
         assert data["status"] == "3 OK" and data["unraid"] == {"available": False}
 
 
-class TestSmartVelocity:
-    @pytest.fixture
-    def velo(self, monkeypatch):
-        sent = []
-        monkeypatch.setattr("backend.hardware.disks._discover_disks", lambda: [{"dev": "sda"}, {"dev": "sdb"}, {}])
-        monkeypatch.setattr("backend.services.notifications.send_notification", lambda payload: sent.append(payload))
-        monkeypatch.setattr("backend.state.add_event", lambda *a, **k: None)
-        monkeypatch.setattr(sc, "_SMART_VELOCITY_LAST_ALERT", {})
-        return sent
-
-    def test_alerts_once_a_day_per_drive(self, velo, monkeypatch):
-        values = {"sda": {"realloc_7d_delta": 3, "failure_risk": "high"}, "sdb": {"realloc_7d_delta": 0}}
-        monkeypatch.setattr("backend.db.query_smart_velocity", lambda dev: values[dev])
-        first = sc.evaluate_smart_velocity_alerts()
-        assert [a["dev"] for a in first] == ["sda"] and len(velo) == 1
-        assert sc.evaluate_smart_velocity_alerts() == []  # deduplicated
-        assert Z_STATE.disk_risk["sdb"]["risk"] == "low"
-
-    def test_errors_are_contained(self, velo, monkeypatch):
-        def boom(dev):
-            raise RuntimeError("db gone")
-
-        monkeypatch.setattr("backend.db.query_smart_velocity", boom)
-        assert sc.evaluate_smart_velocity_alerts() == []
-
-
 def test_smart_poller_runs_a_cycle(monkeypatch):
     calls = []
     monkeypatch.setattr(sc, "poll_all_disks_smart", lambda force=False: calls.append(("smart", force)))
     monkeypatch.setattr(sc, "read_ups_status", lambda force=False: calls.append(("ups", force)))
-    monkeypatch.setattr(sc, "evaluate_smart_velocity_alerts", lambda: calls.append(("velocity",)))
+    monkeypatch.setattr("backend.hardware.drive_signals.refresh", lambda: calls.append(("signals",)))
+    monkeypatch.setattr("backend.hardware.disks.refresh_drive_verdicts", lambda: calls.append(("verdicts",)))
     monkeypatch.setattr("backend.hardware.disks.check_active_smart_tests", lambda: calls.append(("tests",)))
     monkeypatch.setattr(Z_STATE, "shutting_down", False)
     sleeps = []
@@ -517,6 +493,7 @@ def test_smart_poller_runs_a_cycle(monkeypatch):
     monkeypatch.setattr(sc.time, "sleep", fake_sleep)
     sc.smart_poller_daemon()
     assert ("smart", True) in calls and ("smart", False) in calls and ("tests",) in calls
+    assert calls.index(("signals",)) < calls.index(("verdicts",))  # verdicts see the fresh signals
 
 
 def test_notifications_go_to_a_worker(monkeypatch):

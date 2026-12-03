@@ -93,6 +93,8 @@ declare global {
     openContainersWindow: any;
     openDeletePresetModal: any;
     openDrawer: any;
+    openDriveCheck: any;
+    openDriveReplace: any;
     openEventDetailModal: any;
     openFileManager: any;
     openFilePreviewModal: any;
@@ -175,7 +177,7 @@ declare global {
     _userClosing?: any;
     _vmId?: any;
     _vmName?: any;
-    zettBack?: any; // the file manager's Back for the phone's back gesture
+    pageBack?: any; // a page's own Back for the phone's back gesture (File Explorer's folders, Drive Health's list)
   }
 
   // A string selector in this frontend finds HTML elements: typed so, as TypeScript's own

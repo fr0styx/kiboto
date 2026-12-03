@@ -1,0 +1,272 @@
+{
+ "about": "Annualized failure rates per drive model, from Backblaze's Drive Stats for 2025 (1 Jan to 31 Dec 2025). Only models with at least 100,000 drive days that year. The table on Backblaze's page is a picture; the figures were read from StorageReview's text copy of it and checked: failures / (drive days / 365) gives each rate to two decimals, and the rows together give Backblaze's fleet rate of 1.36 %.",
+ "period": "2025",
+ "source_url": "https://www.backblaze.com/blog/backblaze-drive-stats-for-2025/",
+ "copy_url": "https://www.storagereview.com/news/backblaze-2025-year-end-drive-stats-annual-afr-falls-to-1-36-as-high-capacity-drives-dominate-fleet",
+ "read_on": "2026-12-03",
+ "fleet_afr_pct": 1.36,
+ "min_drive_days": 100000,
+ "models": [
+  {
+   "vendor": "HGST",
+   "model": "HMS5C4040BLE640",
+   "size_tb": 4,
+   "drive_count": 4121,
+   "drive_days": 375277,
+   "failures": 5,
+   "afr_pct": 0.49
+  },
+  {
+   "vendor": "HGST",
+   "model": "HUH728080ALE600",
+   "size_tb": 8,
+   "drive_count": 1084,
+   "drive_days": 389340,
+   "failures": 38,
+   "afr_pct": 3.56
+  },
+  {
+   "vendor": "HGST",
+   "model": "HUH721212ALE600",
+   "size_tb": 12,
+   "drive_count": 2623,
+   "drive_days": 951081,
+   "failures": 17,
+   "afr_pct": 0.65
+  },
+  {
+   "vendor": "HGST",
+   "model": "HUH721212ALE604",
+   "size_tb": 12,
+   "drive_count": 13656,
+   "drive_days": 4853717,
+   "failures": 358,
+   "afr_pct": 2.69
+  },
+  {
+   "vendor": "HGST",
+   "model": "HUH721212ALN604",
+   "size_tb": 12,
+   "drive_count": 10195,
+   "drive_days": 3628418,
+   "failures": 393,
+   "afr_pct": 3.95
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST8000DM002",
+   "size_tb": 8,
+   "drive_count": 9078,
+   "drive_days": 3276650,
+   "failures": 156,
+   "afr_pct": 1.74
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST8000NM0055",
+   "size_tb": 8,
+   "drive_count": 13533,
+   "drive_days": 4870236,
+   "failures": 291,
+   "afr_pct": 2.18
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST10000NM0086",
+   "size_tb": 10,
+   "drive_count": 1044,
+   "drive_days": 367460,
+   "failures": 57,
+   "afr_pct": 5.66
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST12000NM0007",
+   "size_tb": 12,
+   "drive_count": 1083,
+   "drive_days": 366658,
+   "failures": 55,
+   "afr_pct": 5.48
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST12000NM0008",
+   "size_tb": 12,
+   "drive_count": 19145,
+   "drive_days": 6877112,
+   "failures": 486,
+   "afr_pct": 2.58
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST12000NM000J",
+   "size_tb": 12,
+   "drive_count": 1075,
+   "drive_days": 347582,
+   "failures": 4,
+   "afr_pct": 0.42
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST12000NM001G",
+   "size_tb": 12,
+   "drive_count": 13347,
+   "drive_days": 4817914,
+   "failures": 127,
+   "afr_pct": 0.96
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST14000NM000J",
+   "size_tb": 14,
+   "drive_count": 421,
+   "drive_days": 117113,
+   "failures": 7,
+   "afr_pct": 2.18
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST14000NM001G",
+   "size_tb": 14,
+   "drive_count": 10668,
+   "drive_days": 3849616,
+   "failures": 142,
+   "afr_pct": 1.35
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST14000NM0138",
+   "size_tb": 14,
+   "drive_count": 1322,
+   "drive_days": 467111,
+   "failures": 68,
+   "afr_pct": 5.31
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST16000NM001G",
+   "size_tb": 16,
+   "drive_count": 34563,
+   "drive_days": 12381689,
+   "failures": 182,
+   "afr_pct": 0.54
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST16000NM002J",
+   "size_tb": 16,
+   "drive_count": 466,
+   "drive_days": 168586,
+   "failures": 1,
+   "afr_pct": 0.22
+  },
+  {
+   "vendor": "Seagate",
+   "model": "ST24000NM002H",
+   "size_tb": 24,
+   "drive_count": 8549,
+   "drive_days": 1941010,
+   "failures": 146,
+   "afr_pct": 2.75
+  },
+  {
+   "vendor": "Toshiba",
+   "model": "MG07ACA14TA",
+   "size_tb": 14,
+   "drive_count": 37705,
+   "drive_days": 13654728,
+   "failures": 432,
+   "afr_pct": 1.15
+  },
+  {
+   "vendor": "Toshiba",
+   "model": "MG07ACA14TEY",
+   "size_tb": 14,
+   "drive_count": 1015,
+   "drive_days": 324488,
+   "failures": 20,
+   "afr_pct": 2.25
+  },
+  {
+   "vendor": "Toshiba",
+   "model": "MG08ACA16TA",
+   "size_tb": 16,
+   "drive_count": 40411,
+   "drive_days": 14623715,
+   "failures": 362,
+   "afr_pct": 0.9
+  },
+  {
+   "vendor": "Toshiba",
+   "model": "MG08ACA16TE",
+   "size_tb": 16,
+   "drive_count": 6324,
+   "drive_days": 2188375,
+   "failures": 79,
+   "afr_pct": 1.32
+  },
+  {
+   "vendor": "Toshiba",
+   "model": "MG08ACA16TEY",
+   "size_tb": 16,
+   "drive_count": 5197,
+   "drive_days": 1843841,
+   "failures": 318,
+   "afr_pct": 6.3
+  },
+  {
+   "vendor": "Toshiba",
+   "model": "MG10ACA20TE",
+   "size_tb": 20,
+   "drive_count": 18083,
+   "drive_days": 4909379,
+   "failures": 80,
+   "afr_pct": 0.59
+  },
+  {
+   "vendor": "Toshiba",
+   "model": "MG11ACA24TE",
+   "size_tb": 24,
+   "drive_count": 4806,
+   "drive_days": 374087,
+   "failures": 7,
+   "afr_pct": 0.68
+  },
+  {
+   "vendor": "WDC",
+   "model": "WUH721414ALE6L4",
+   "size_tb": 14,
+   "drive_count": 8707,
+   "drive_days": 3141290,
+   "failures": 70,
+   "afr_pct": 0.81
+  },
+  {
+   "vendor": "WDC",
+   "model": "WUH721816ALE6L0",
+   "size_tb": 16,
+   "drive_count": 3029,
+   "drive_days": 1092886,
+   "failures": 59,
+   "afr_pct": 1.97
+  },
+  {
+   "vendor": "WDC",
+   "model": "WUH721816ALE6L4",
+   "size_tb": 16,
+   "drive_count": 26856,
+   "drive_days": 9671421,
+   "failures": 176,
+   "afr_pct": 0.66
+  },
+  {
+   "vendor": "WDC",
+   "model": "WUH722222ALE6L4",
+   "size_tb": 22,
+   "drive_count": 44577,
+   "drive_days": 13612879,
+   "failures": 177,
+   "afr_pct": 0.47
+  }
+ ]
+}

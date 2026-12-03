@@ -569,6 +569,12 @@
   "styles": 4,
   "templates": 6
  },
+ "frontend/src/direct-loaders.js": {
+  "buttons": 0,
+  "globals": 2,
+  "styles": 0,
+  "templates": 0
+ },
  "frontend/src/file-preview-loader.js": {
   "buttons": 0,
   "globals": 1,

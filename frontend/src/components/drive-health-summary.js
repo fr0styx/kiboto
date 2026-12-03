@@ -1,0 +1,200 @@
+/**
+ * Drive Health: the top of a drive's page. The verdict in one sentence and what to do, the 0-100
+ * score with why it is not 100, how its risk compares with drives in large fleets, what its model
+ * is known for, how long an SSD's rated writes last, and its warranty.
+ *
+ * Every part is drawn only when the server sends it (score, risk, model_note, forecast, signals,
+ * warranty.ends): an older server, or a drive with too little history, shows the verdict alone.
+ */
+import { escapeHtml } from '../utils.js';
+import { t } from '../i18n.js';
+import { formatDate, formatNumber } from '../format.js';
+import { findingText, summaryText } from './drive-health-report.js';
+
+const SEVERITY = { now: 3, soon: 2, watch: 1, ok: 0 };
+
+/** A reason the server sends ({text, text_key, params}) in the reader's language. */
+export function reasonText(r) {
+  if (!r) return '';
+  if (!r.text_key || !String(r.text_key).includes('.')) return r.text || '';
+  const said = t(r.text_key, r.text || '', r.params || {});
+  // a key this page does not know, sent without English words, says nothing (not the key itself)
+  return said === r.text_key ? r.text || '' : said;
+}
+
+/** The finding that leads: the most severe one still counted (not acknowledged). */
+export function leadFinding(health) {
+  const open = (health.findings || []).filter((f) => !f.acknowledged && f.severity && f.severity !== 'ok');
+  return open.sort((a, b) => (SEVERITY[b.severity] || 0) - (SEVERITY[a.severity] || 0))[0] || null;
+}
+
+/** The 0-100 score with "Why not 100?" (the points each reason took off), or '' without one. */
+export function scoreHtml(health) {
+  const score = Number(health.score);
+  if (!Number.isFinite(score) || health.score === null) return '';
+  const reasons = (health.score_reasons || []).filter((r) => r && reasonText(r));
+  const why = reasons.length
+    ? `<details class="dh-score-why"><summary>${escapeHtml(t('dhp.score_why', 'Why not 100?'))}</summary><ul>${reasons
+        .map(
+          (r) =>
+            `<li><span class="dh-score-pts">${escapeHtml(t('dhp.score_pts', '−{n}', { n: Math.abs(Number(r.points) || 0) }))}</span> ${escapeHtml(reasonText(r))}</li>`
+        )
+        .join('')}</ul></details>`
+    : score < 100
+      ? ''
+      : `<p class="dh-hint">${escapeHtml(t('dhp.score_full', 'Nothing takes points off.'))}</p>`;
+  const band = score > 85 ? 'ok' : score > 60 ? 'watch' : score > 30 ? 'soon' : 'now';
+  return `<div class="dh-score is-${band}">
+    <p class="dh-score-num" aria-label="${escapeHtml(t('dhp.score_label', 'Health score {n} out of 100', { n: Math.round(score) }))}"><span class="dh-score-value" aria-hidden="true">${escapeHtml(String(Math.round(score)))}</span><span class="dh-score-of" aria-hidden="true">/100</span></p>
+    ${why}
+  </div>`;
+}
+
+/** "About 3× the usual risk: …", or the usual-risk line; '' without a risk from the server. */
+export function riskLine(risk) {
+  if (!risk || !risk.band) return '';
+  const reasons = (risk.reasons || []).map(reasonText).filter(Boolean).join('; ');
+  const times = formatNumber(Number(risk.times) || 1, { maximumFractionDigits: 1 });
+  if (risk.band === 'typical')
+    return t('dhp.risk_typical', 'About the usual risk for a drive: nothing in its readings raises it.');
+  return reasons
+    ? t('dhp.risk_times', 'About {x}× the usual risk: {why}.', { x: times, why: reasons })
+    : t('dhp.risk_times_plain', 'About {x}× the usual risk.', { x: times });
+}
+
+/** "This model: about 1.2% a year fail in large fleets (Backblaze, 2025)", or '' when unknown. */
+export function modelNoteHtml(note) {
+  if (!note || note.afr_pct == null) return '';
+  const text = t('dhp.model_note', 'This model: about {p}% a year fail in large fleets (Backblaze, {period}).', {
+    p: formatNumber(note.afr_pct, { maximumFractionDigits: 2 }),
+    period: note.period || '',
+  });
+  const link = /^https:\/\//.test(String(note.source_url || ''))
+    ? ` <a href="${escapeHtml(note.source_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('dhp.model_source', 'Source'))}</a>`
+    : '';
+  return `${escapeHtml(text)}${link}`;
+}
+
+/** "March 2031" from "2031-03". */
+export function monthText(ym) {
+  const m = /^(\d{4})-(\d{2})/.exec(String(ym || ''));
+  return m ? formatDate(new Date(Number(m[1]), Number(m[2]) - 1, 1), { year: 'numeric', month: 'long' }, '') : '';
+}
+
+/** How long an SSD's rated writes last at its pace, or '' without a forecast. */
+export function forecastLine(f) {
+  if (!f || f.years_left == null) return '';
+  const params = { y: Math.round(Number(f.years_left) * 10) / 10, month: monthText(f.replace_by) };
+  if (f.capped)
+    return t(
+      'dhp.forecast_capped',
+      'More than {y, plural, one {# year} other {# years}} of rated writes left at this pace.',
+      params
+    );
+  if (!params.month)
+    return t(
+      'dhp.forecast_short',
+      'About {y, plural, one {# year} other {# years}} of rated writes left at this pace.',
+      params
+    );
+  return f.basis === 'tbw'
+    ? t(
+        'dhp.forecast_tbw',
+        "By the maker's write rating: about {y, plural, one {# year} other {# years}} left, until around {month}.",
+        params
+      )
+    : t(
+        'dhp.forecast_wear',
+        'At the pace of its wear so far: about {y, plural, one {# year} other {# years}} left, until around {month}.',
+        params
+      );
+}
+
+/** The warranty end and the days left, from the server or from the owner's details. */
+export function warrantyInfo(health, notes, now = new Date()) {
+  const w = health && health.warranty;
+  if (w && w.ends) return { ends: w.ends, days: Number(w.days_left) };
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String((notes && notes.warranty_until) || ''));
+  if (!m) return null;
+  const end = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return { ends: notes.warranty_until, days: Math.round((end.getTime() - today.getTime()) / 86400000) };
+}
+
+/** The warranty badge: "Warranty until …", "Warranty ends in 12 days" or "Warranty ended …". */
+export function warrantyBadge(info) {
+  if (!info || !info.ends) return '';
+  const date = formatDate(`${info.ends}T12:00:00`, { dateStyle: 'medium' }, info.ends);
+  let text;
+  let cls = 'is-ok';
+  if (info.days < 0) {
+    text = t('dhp.warranty_ended', 'Warranty ended {date}', { date });
+    cls = 'is-unknown';
+  } else if (info.days <= 60) {
+    text = t('dhp.warranty_soon', 'Warranty ends in {n, plural, one {# day} other {# days}}', { n: info.days });
+    cls = 'is-watch';
+  } else {
+    text = t('dhp.warranty_until', 'Warranty until {date}', { date });
+  }
+  return `<span class="dh-badge ${cls}">${escapeHtml(text)}</span>`;
+}
+
+/** What else points at trouble, beyond the drive's own readings, or '' when not sent. */
+export function signalsLine(s) {
+  return signalLines(s).join(' ');
+}
+
+/**
+ * The same as lines: the server's own sentences when it sends them (they say more: how slow), else
+ * the counts in one line, else that there is nothing; [] when the server sends no signals.
+ */
+export function signalLines(s) {
+  if (!s) return [];
+  const notes = (s.notes || []).map(reasonText).filter(Boolean);
+  if (notes.length) return notes;
+  const bits = [];
+  if (s.kernel_io_errors > 0)
+    bits.push(
+      t('dhp.sig_io', '{n, plural, one {# read or write error} other {# read or write errors}} in the system log', {
+        n: s.kernel_io_errors,
+      })
+    );
+  if (s.pool_checksum_errors > 0)
+    bits.push(
+      t('dhp.sig_pool', '{n, plural, one {# checksum error} other {# checksum errors}} in its pool', {
+        n: s.pool_checksum_errors,
+      })
+    );
+  if (s.slow) bits.push(t('dhp.sig_slow', 'slow to answer'));
+  return [
+    bits.length
+      ? t('dhp.sig_some', 'Beyond its own readings: {list}.', { list: bits.join('; ') })
+      : t('dhp.sig_none', 'Beyond its own readings: no errors in the system log or its pool.'),
+  ];
+}
+
+/** The whole head card: sentence, what to do, score, and the lines under it that apply. */
+export function summaryCardHtml(health, notes) {
+  const lead = leadFinding(health);
+  const todo = lead
+    ? findingText(lead, 'action')
+    : health.verdict === 'unknown'
+      ? t('dhp.todo_unknown', 'Wait for its first reading, or press "Read now".')
+      : t('dhp.todo_none', 'Nothing to do.');
+  const lines = [
+    ['risk', escapeHtml(riskLine(health.risk))],
+    ['model', modelNoteHtml(health.model_note)],
+    ['forecast', escapeHtml(forecastLine(health.forecast))],
+    ...signalLines(health.signals).map((line) => ['signals', escapeHtml(line)]),
+  ].filter(([, html]) => html);
+  const badge = warrantyBadge(warrantyInfo(health, notes));
+  return `<div class="dh-summary">
+    <div class="dh-summary-main">
+      <p class="dh-sentence">${escapeHtml(summaryText(health) || t('dhp.no_reading', 'No reading of this drive yet.'))}</p>
+      <p class="dh-todo"><strong>${escapeHtml(t('dh.what_to_do', 'What to do:'))}</strong> ${escapeHtml(todo)}</p>
+      ${lines.length ? `<ul class="dh-lines">${lines.map(([k, html]) => `<li data-dh-line="${k}">${html}</li>`).join('')}</ul>` : ''}
+      ${badge ? `<div class="dh-badges">${badge}</div>` : ''}
+    </div>
+    ${scoreHtml(health)}
+  </div>`;
+}

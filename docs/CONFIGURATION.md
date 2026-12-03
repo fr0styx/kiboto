@@ -139,8 +139,8 @@ name set beside an old one wins.
 | `SMART_POLL_NVME` | `60` | Seconds between SMART reads of NVMe disks. (5–86400) |
 | `SMART_IDLE_ADAPTIVE` | `on` | Read SMART less often from spinning disks with no recent activity, so they can spin down. |
 | `SMART_IDLE_POLL` | `1800` | Seconds between SMART reads of an idle spinning disk. (60–86400) |
-| `HDD_WARN_TEMP` | `50` | Hard disk temperature that raises a warning, °C. (20–100) |
-| `HDD_CRITICAL_TEMP` | `55` | Hard disk temperature that forces full fan speed, °C. (20–100) |
+| `HDD_WARN_TEMP` | `50` | Hard disk temperature that counts as warm, °C, until a level is set under Notifications. (20–100) |
+| `HDD_CRITICAL_TEMP` | `55` | Hard disk temperature that forces full fan speed and counts as too hot in Drive Health and alerts, °C (lower for a drive rated lower). (20–100) |
 | `NVME_WARN_TEMP` | `70` | NVMe temperature that raises a warning, °C. (20–110) |
 | `NVME_CRITICAL_TEMP` | `75` | NVMe temperature that forces full fan speed, °C. (20–110) |
 | `COLLECTOR_WATCHDOG_SECS` | `20` | Seconds without fresh stats before health reports degraded. (5–3600) |

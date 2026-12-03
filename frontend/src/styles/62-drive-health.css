@@ -6,7 +6,7 @@
 .dh-detail { padding: 16px 20px; overflow-y: auto; }
 .dh-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dh-card {
-  width: 100%; display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: start; text-align: left;
+  width: 100%; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 10px; align-items: start; text-align: left;
   padding: 10px 12px; border-radius: 10px; border: 1px solid var(--track); background: var(--card); color: var(--kb-text); cursor: pointer;
 }
 .dh-card:hover, .dh-card.is-selected { border-color: var(--accent, var(--ok2)); background: var(--card-hi); }
@@ -17,13 +17,14 @@
 .dh-asleep { margin-left: 6px; padding: 0 6px; border-radius: 6px; background: var(--track); font-size: var(--kb-fs-xs); }
 .dh-dot { width: 10px; height: 10px; border-radius: 50%; margin-top: 5px; background: var(--muted); }
 .dh-pill { padding: 2px 10px; border-radius: 999px; font-size: var(--kb-fs-xs); font-weight: 700; white-space: nowrap; background: var(--track); }
-.is-ok .dh-dot, .dh-pill.is-ok, .is-ok > .dh-pill { background: var(--ok2, #10b981); }
-.is-watch .dh-dot, .dh-pill.is-watch, .is-watch > .dh-pill { background: var(--warn); }
+.is-ok .dh-dot, .dh-pill.is-ok, .is-ok > .dh-pill, .is-ok > .dh-card-side > .dh-pill { background: var(--ok2, #10b981); }
+.is-watch .dh-dot, .dh-pill.is-watch, .is-watch > .dh-pill, .is-watch > .dh-card-side > .dh-pill { background: var(--warn); }
 /* three colours, with the word beside them: "replace soon" is amber like "watch" (SET-09) */
-.is-soon .dh-dot, .dh-pill.is-soon, .is-soon > .dh-pill { background: var(--warn); }
-.is-now .dh-dot, .dh-pill.is-now, .is-now > .dh-pill { background: var(--crit); }
-.dh-pill.is-ok, .is-ok > .dh-pill, .dh-pill.is-watch, .is-watch > .dh-pill, .dh-pill.is-soon, .is-soon > .dh-pill { color: #111; }
-.dh-pill.is-now, .is-now > .dh-pill { color: var(--kb-text-strong); }
+.is-soon .dh-dot, .dh-pill.is-soon, .is-soon > .dh-pill, .is-soon > .dh-card-side > .dh-pill { background: var(--warn); }
+.is-now .dh-dot, .dh-pill.is-now, .is-now > .dh-pill, .is-now > .dh-card-side > .dh-pill { background: var(--crit); }
+.dh-pill.is-ok, .is-ok > .dh-pill, .dh-pill.is-watch, .is-watch > .dh-pill, .dh-pill.is-soon, .is-soon > .dh-pill,
+.is-ok > .dh-card-side > .dh-pill, .is-watch > .dh-card-side > .dh-pill, .is-soon > .dh-card-side > .dh-pill { color: #111; }
+.dh-pill.is-now, .is-now > .dh-pill, .is-now > .dh-card-side > .dh-pill { color: var(--kb-text-strong); }
 .dh-overall { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--card); border-left: 4px solid var(--muted); font-weight: 700; }
 .dh-overall.is-ok { border-left-color: var(--ok2, #10b981); }
 .dh-overall.is-watch { border-left-color: var(--warn); }
@@ -116,3 +117,120 @@ th[aria-sort] .dh-sort { text-decoration: underline; text-underline-offset: 3px;
 /* Check this new drive */
 .dc-bar { width: 100%; height: 10px; }
 .dc-verdict { margin: 8px 0 2px; font-weight: 600; }
+
+/* Drive Health rebuild: the head card (sentence, what to do, score, risk, model, forecast, warranty) */
+.dh-card-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.dh-card-score { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dh-back { display: none; }
+.dh-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--kb-space-3); align-items: start; margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--track); }
+.dh-sentence { margin: 0; font-size: var(--kb-fs-lg, 16px); font-weight: 700; }
+.dh-todo { margin: 6px 0 0; }
+.dh-lines { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm, 13px); color: var(--kb-text-soft, var(--muted)); }
+.dh-lines a { color: var(--kb-text-accent); }
+.dh-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dh-badge { padding: 2px 10px; border-radius: 999px; font-size: var(--kb-fs-xs); font-weight: 600; border: 1px solid var(--track); }
+.dh-badge.is-watch { border-color: var(--warn); color: var(--warn); }
+.dh-badge.is-ok { border-color: var(--ok2); color: var(--ok2); }
+.dh-badge.is-unknown { color: var(--muted); }
+.dh-score { min-width: 104px; text-align: center; }
+.dh-score-num { margin: 0; line-height: 1; }
+.dh-score-value { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.dh-score-of { font-size: var(--kb-fs-sm, 13px); color: var(--muted); margin-left: 2px; }
+.dh-score.is-ok .dh-score-value { color: var(--ok2); }
+.dh-score.is-watch .dh-score-value, .dh-score.is-soon .dh-score-value { color: var(--warn); }
+.dh-score.is-now .dh-score-value { color: var(--crit); }
+.dh-score-why { margin-top: 6px; text-align: left; font-size: var(--kb-fs-xs); }
+.dh-score-why > summary { cursor: pointer; color: var(--kb-text-accent); text-align: center; }
+.dh-score-why ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-width: 260px; }
+.dh-score-pts { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dh-hooks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.dh-hooks:not(:has(button:not([hidden]))) { display: none; }
+.dh-report-row { margin-top: 18px; }
+
+/* What changed */
+.dh-timeline, .dh-tl-events { list-style: none; margin: 0; padding: 0; }
+.dh-tl-day + .dh-tl-day { margin-top: 10px; }
+.dh-tl-day h5 { margin: 0 0 4px; font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
+.dh-tl-event { display: grid; grid-template-columns: 4.5em 7em minmax(0, 1fr); gap: 8px; padding: 6px 10px; border-left: 3px solid var(--track); background: var(--card); border-radius: 0 8px 8px 0; margin-bottom: 4px; font-size: var(--kb-fs-sm, 13px); }
+.dh-tl-event.is-verdict, .dh-tl-event.is-first_error, .dh-tl-event.is-temperature { border-left-color: var(--warn); }
+.dh-tl-event.is-test { border-left-color: var(--accent, var(--ok2)); }
+.dh-tl-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.dh-tl-kind { font-weight: 600; }
+.dh-timeline + .btn-pill-toggle { margin-top: 6px; }
+
+/* Self-tests: the merged list */
+.dh-test { grid-template-columns: 1fr auto auto; row-gap: 2px; }
+.dh-test-extra { grid-column: 1 / -1; font-size: var(--kb-fs-xs); color: var(--muted); }
+.dh-tests + .btn-pill-toggle { margin-top: 6px; }
+.dhs-row select[hidden] { display: none; }
+.dh-digest { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 0; font-size: var(--kb-fs-sm, 13px); }
+
+/* Charts with axes (drive-charts.js timeChart) */
+.dh-range { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.dh-tchart { margin: 10px 0 14px; }
+.dh-tc { display: block; overflow: visible; color: var(--accent, var(--kb-text-accent)); border-radius: 6px; }
+.dh-tc:focus-visible { outline: 2px solid var(--kb-text-accent); outline-offset: 2px; }
+.dh-tchart.is-rising .dh-tc { color: var(--warn); }
+.dh-tc-grid line { stroke: var(--track); stroke-width: 1; }
+.dh-tc-tick { fill: var(--muted); font-size: var(--kb-fs-xs); font-variant-numeric: tabular-nums; }
+.dh-tc-limit line { stroke-width: 1.5; stroke-dasharray: 5 4; }
+.dh-tc-limit.is-warm line { stroke: var(--warn); }
+.dh-tc-limit.is-hot line { stroke: var(--crit); }
+.dh-tc-limit-label { font-size: var(--kb-fs-xs); font-weight: 600; }
+.dh-tc-limit.is-warm .dh-tc-limit-label { fill: var(--warn); }
+.dh-tc-limit.is-hot .dh-tc-limit-label { fill: var(--crit); }
+.dh-tc-guide { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; }
+.dh-tc-dot { fill: currentColor; stroke: var(--card); stroke-width: 2; }
+.dh-tc-readout { margin: 2px 0 0; font-size: var(--kb-fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.dh-tc-values > summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--kb-text-accent); }
+.dh-tc-scroll { max-width: 420px; max-height: 220px; overflow-y: auto; }
+
+/* All readings: a card per reading */
+.dhr-cards { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.dhr-card { padding: 10px 12px; border-radius: 10px; background: var(--card); border-left: 4px solid var(--track); }
+.dhr-card.is-watch { border-left-color: var(--warn); }
+.dhr-card.is-soon { border-left-color: var(--orange, var(--warn)); }
+.dhr-card h5 { margin: 0 0 6px; font-size: var(--kb-fs-sm, 13px); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dhr-card dl { margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); }
+.dhr-card dt { color: var(--muted); font-weight: 600; }
+.dhr-card dd { margin: 0; }
+.dh-raw-wrap { margin-top: 10px; }
+.dh-raw-wrap > summary { cursor: pointer; color: var(--kb-text-accent); font-size: var(--kb-fs-sm, 13px); }
+
+/* Compare: a wide table scrolls on its own; the bay map */
+.dh-compare-scroll { overflow-x: auto; }
+:root body.phone-shell .dh-compare-table > tbody > tr { border-bottom: 1px solid var(--track); }
+:root body.phone-shell .dh-compare-table > tbody > tr > th { display: block; padding: 0 0 4px; border: 0; font-weight: 700; }
+:root body.phone-shell .dh-compare-table > tbody > tr > td { border: 0; }
+.dh-bays { margin: 10px 0; }
+.dh-bays h4 { margin: 0 0 6px; font-size: 14px; }
+.dh-bay-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.dh-bay { width: 100%; min-height: 72px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--track); border-left-width: 4px; background: var(--card); color: var(--kb-text); text-align: left; font: inherit; }
+button.dh-bay { cursor: pointer; }
+button.dh-bay:hover, button.dh-bay:focus-visible { background: var(--card-hi); }
+.dh-bay.is-ok { border-left-color: var(--ok2); }
+.dh-bay.is-watch, .dh-bay.is-soon { border-left-color: var(--warn); }
+.dh-bay.is-now { border-left-color: var(--crit); }
+.dh-bay.is-empty { opacity: 0.6; border-style: dashed; }
+.dh-bay-label { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
+.dh-bay-drive { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+
+/* The report printed from a hidden frame */
+.dh-print-frame { position: fixed; width: 0; height: 0; border: 0; visibility: hidden; }
+
+/* Phone: the list and a drive's page are two views; Back (or the button on the page) returns */
+/* a phone page is opaque (56-phone.css): the window's see-through background let the launcher show through */
+:root body.phone-shell .drive-health-window .dh-body { grid-template-columns: minmax(0, 1fr); background: var(--bg); }
+:root body.phone-shell .drive-health-window .dh-side { max-height: none; border-bottom: 0; }
+:root body.phone-shell .drive-health-window:not(.dh-show-detail) .dh-detail { display: none; }
+:root body.phone-shell .drive-health-window.dh-show-detail .dh-side { display: none; }
+:root body.phone-shell .drive-health-window .dh-detail { padding: 12px 16px; }
+:root body.phone-shell .drive-health-window .dh-back { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; margin-bottom: 8px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--kb-line-strong); background: var(--card); color: var(--kb-text); font: inherit; font-weight: 600; }
+:root body.phone-shell .drive-health-window .dh-back::before { content: "‹"; font-size: 20px; line-height: 1; }
+:root body.phone-shell .drive-health-window .dh-summary { grid-template-columns: minmax(0, 1fr); }
+:root body.phone-shell .drive-health-window .dh-score { display: flex; align-items: center; gap: 12px; text-align: left; }
+:root body.phone-shell .drive-health-window .dh-score-why > summary { text-align: left; }
+:root body.phone-shell .drive-health-window .dh-tl-event { grid-template-columns: 4em minmax(0, 1fr); }
+:root body.phone-shell .drive-health-window .dh-tl-text { grid-column: 1 / -1; }
+:root body.phone-shell .drive-health-window .dhr-cards { grid-template-columns: minmax(0, 1fr); }
+:root body.phone-shell .drive-health-window .dh-card, :root body.phone-shell .drive-health-window .dh-test-buttons .btn-pill-toggle { min-height: 44px; }

@@ -83,7 +83,7 @@ def test_disks_standby_and_wake_helpers(monkeypatch):
     from backend.hardware import disks
 
     monkeypatch.setattr(disks, "get_latest_smart_test_result", lambda d: None)
-    monkeypatch.setattr(disks, "query_smart_velocity", lambda d: {})
+    monkeypatch.setattr(disks.drive_prediction, "prediction", lambda d: {})
     monkeypatch.setattr(disks, "drive_health_for", lambda d, s: {})
     st = disks._standby_smart_detail("sda", 31)
     assert st["health"] == "STANDBY" and st["is_standby"] is True and st["temp"] == 31

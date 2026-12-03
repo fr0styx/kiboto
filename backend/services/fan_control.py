@@ -6,6 +6,7 @@ safety logic (ARC-5). tests/test_arc5_fan_control_characterization.py pins its b
 
 import time
 
+from backend import drive_health
 from backend.config import (
     FAN_CPU_HOLD_SECS,
     FAN_DISK_HOLD_SECS,
@@ -17,8 +18,6 @@ from backend.config import (
     FAN_ZERO_RPM_DEFAULT_START_TEMP,
     FAN_ZERO_RPM_DEFAULT_STOP_TEMP,
     FAN_ZERO_RPM_STOP_DELAY,
-    HDD_CRITICAL_TEMP,
-    NVME_CRITICAL_TEMP,
     logger,
 )
 from backend.fsutil import SETTINGS_RECHECK_SECS, read_json_cached
@@ -191,7 +190,8 @@ def _critical_override(cpu_temp, disks) -> bool:
             is_nvme = (
                 d.get("is_nvme", False) or d.get("dev", "").startswith("nvme") or d.get("name", "").startswith("nv")
             )
-            crit_thresh = NVME_CRITICAL_TEMP if is_nvme else HDD_CRITICAL_TEMP
+            # the same "too hot" as Drive Health and the alerts, lower for a drive rated lower
+            crit_thresh = drive_health.critical_for(str(d.get("dev") or ""), bool(is_nvme))
             if t >= crit_thresh - (DISK_RELEASE_C if active else 0):
                 hot_disks.append((d, crit_thresh))
     cpu_critical = _cpu_critical(cpu_temp, active)

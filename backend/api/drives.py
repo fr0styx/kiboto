@@ -34,6 +34,7 @@ CACHE_SECS = 30 * 60
 STALE_SECS = 2 * 3600  # a reading this young is shown at once while a fresh one is taken
 MAX_PARALLEL = 4
 ORDER = {"now": 0, "soon": 1, "watch": 2, "unknown": 3, "ok": 4}
+HISTORY_MAX_DAYS = 90  # smart_history keeps 90 days
 _inflight: dict[str, Any] = {"task": None}
 
 
@@ -65,6 +66,24 @@ def _summary(disk: dict[str, Any], detail: dict[str, Any]) -> dict[str, Any]:
         "reading_ts": health.get("reading_ts"),
         "active_test": active,
         "error": detail.get("error"),
+        **_record(health, dev, serial or disk.get("serial") or ""),
+    }
+
+
+def _record(health: dict[str, Any], dev: Any, serial: str) -> dict[str, Any]:
+    """The score, fleet risk, model note, forecast, signals and warranty of a drive's record;
+    signals and warranty read fresh (a stored reading may be up to two hours old)."""
+    from backend.drive_notes import warranty_for
+    from backend.hardware.drive_signals import signals_for
+
+    return {
+        "score": health.get("score"),
+        "score_reasons": health.get("score_reasons") or [],
+        "risk": health.get("risk"),
+        "model_note": health.get("model_note"),
+        "forecast": health.get("forecast"),
+        "signals": signals_for(str(dev or "")) if dev else health.get("signals"),
+        "warranty": warranty_for(serial) if serial else health.get("warranty"),
     }
 
 
@@ -146,7 +165,7 @@ def drive_history(dev: str, days: int = 30) -> dict[str, Any]:
     dev = dev.removeprefix("/dev/")
     if not re.fullmatch(r"(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)", dev):
         raise HTTPException(status_code=400, detail="Invalid device parameter.")
-    days = max(1, min(int(days), 45))
+    days = max(1, min(int(days), HISTORY_MAX_DAYS))
     samples = get_smart_history_samples(dev, days=days, bucket_secs=max(3600, days * 86400 // 120))
     return {
         "dev": dev,
@@ -154,6 +173,43 @@ def drive_history(dev: str, days: int = 30) -> dict[str, Any]:
         "history": drive_health.history_view(samples),
         "life": drive_health.life_outlook(samples),
     }
+
+
+DEV_RE = re.compile(r"(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)")
+
+
+def _dev_and_serial(key: str) -> tuple[str | None, str]:
+    """A drive's kernel name and serial from either one (the drive must be present for a dev)."""
+    from backend.hardware.disks import drive_serials_by_dev
+    from backend.services.drive_notes import SERIAL_RE
+
+    key = key.strip().removeprefix("/dev/")
+    by_dev = drive_serials_by_dev()
+    if DEV_RE.fullmatch(key):
+        return key, by_dev.get(key, "")
+    if not SERIAL_RE.match(key):
+        raise HTTPException(status_code=400, detail="Invalid drive.")
+    dev = next((d for d, s in by_dev.items() if s.strip().upper() == key.upper()), None)
+    return dev, key
+
+
+@router.get("/drives/{key}/timeline", dependencies=[Depends(require_scope("storage:read", "system:view"))])
+def drive_timeline(key: str, days: int = 90) -> dict[str, Any]:
+    """A drive's story, newest first: verdict changes, first errors, self-tests, firmware and
+    device-name changes, hot days and the owner's dates. `key` is its serial number (or its
+    kernel name while it is in the box). From stored records only: no drive is woken."""
+    from backend import drive_timeline as timeline
+
+    dev, serial = _dev_and_serial(key)
+    days = max(1, min(int(days), HISTORY_MAX_DAYS))
+    events = timeline.build(serial, dev, days)
+    if serial:  # the drive's finished new-drive checks (their certificates) belong on it too
+        from backend.services import drive_burn_in
+
+        since = time.time() - days * 86400
+        events += [e for e in drive_burn_in.timeline_events(str(serial)) if e["ts"] >= since]
+        events.sort(key=lambda e: -e["ts"])
+    return {"serial": serial, "dev": dev, "days": days, "events": events}
 
 
 class DriveNotes(BaseModel):

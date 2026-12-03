@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
+import { weekdayName } from './drive-health-tests.js';
 
 const SHORT = ['disabled', 'daily', 'weekly', 'monthly'];
 const LONG = ['disabled', 'monthly'];
@@ -19,8 +20,8 @@ function word(every) {
   );
 }
 
-function select(name, options, value, label) {
-  return `<select data-dhs="${name}" aria-label="${escapeHtml(label)}">${options
+function select(name, options, value, label, extra = '') {
+  return `<select data-dhs="${name}" aria-label="${escapeHtml(label)}"${extra}>${options
     .map(
       (o) =>
         `<option value="${escapeHtml(String(o.value))}"${String(o.value) === String(value) ? ' selected' : ''}>${escapeHtml(o.label)}</option>`
@@ -30,6 +31,15 @@ function select(name, options, value, label) {
 
 const hours = () => Array.from({ length: 24 }, (_, h) => ({ value: h, label: `${String(h).padStart(2, '0')}:00` }));
 const days = () => Array.from({ length: 28 }, (_, d) => ({ value: d + 1, label: String(d + 1) }));
+const weekdays = () => Array.from({ length: 7 }, (_, d) => ({ value: d, label: weekdayName(d) }));
+
+/** The short test's day: a day of the month when monthly, a weekday when weekly, none when daily. */
+function shortDaySelects(every, day) {
+  const monthDay = every === 'monthly' ? day || 1 : 1;
+  const weekDay = every === 'weekly' ? (day ?? 0) % 7 : 0;
+  return `${select('short_test_day', days(), monthDay, t('dhp.short_day', 'On what day of the month'), ` data-dhs-when="monthly"${every === 'monthly' ? '' : ' hidden'}`)}
+      ${select('short_test_day', weekdays(), weekDay, t('dhp.short_weekday', 'On what day of the week'), ` data-dhs-when="weekly"${every === 'weekly' ? '' : ' hidden'}`)}`;
+}
 
 /** The form, filled from the schedule as the server sends it. */
 export function scheduleFormHtml(cfg) {
@@ -44,6 +54,7 @@ export function scheduleFormHtml(cfg) {
         shortEvery,
         t('dhs.short_every', 'How often the short test runs')
       )}
+      ${shortDaySelects(shortEvery, c.short_test_day)}
       ${select('short_test_hour', hours(), c.short_test_hour ?? 2, t('dhs.short_hour', 'At what hour'))}</div>
     <div class="dhs-row"><span>${escapeHtml(t('dh.test_long', 'Long test'))}</span>
       ${select(
@@ -63,6 +74,7 @@ export function scheduleFormHtml(cfg) {
 export function readScheduleForm(root) {
   const out = {};
   root.querySelectorAll('[data-dhs]').forEach((el) => {
+    if (/** @type {HTMLElement} */ (el).hidden) return; // the day picker that does not apply
     const v = /** @type {HTMLSelectElement} */ (el).value;
     const key = /** @type {HTMLElement} */ (el).dataset.dhs || '';
     out[key] = /hour|day/.test(key) ? parseInt(v, 10) : v;
@@ -74,6 +86,12 @@ export function readScheduleForm(root) {
 export function mountScheduleEditor(host, cfg, onSaved) {
   if (!host || !cfg) return;
   host.innerHTML = scheduleFormHtml(cfg);
+  const every = /** @type {HTMLSelectElement | null} */ (host.querySelector('[data-dhs="short_test_interval"]'));
+  every?.addEventListener('change', () => {
+    host.querySelectorAll('[data-dhs-when]').forEach((el) => {
+      /** @type {HTMLElement} */ (el).hidden = /** @type {HTMLElement} */ (el).dataset.dhsWhen !== every.value;
+    });
+  });
   const btn = /** @type {HTMLButtonElement | null} */ (host.querySelector('[data-dhs-save]'));
   if (!btn) return;
   btn.onclick = async () => {

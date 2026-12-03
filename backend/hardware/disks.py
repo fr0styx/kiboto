@@ -9,6 +9,7 @@ import threading
 import time
 from typing import Any, Optional
 
+from backend import drive_health, drive_prediction
 from backend.config import (
     DATA_DIR,
     DISKS,
@@ -32,7 +33,6 @@ from backend.db import (
     log_smart_attributes,
     log_smart_metrics,
     log_smart_test_result,
-    query_smart_velocity,
 )
 from backend.fsutil import atomic_write_json
 from backend.hardware import smart_read
@@ -371,8 +371,7 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
             )
             offline = int(uncorr_read) + int(uncorr_write)
 
-    crit_temp = NVME_CRITICAL_TEMP if is_nvme else 60
-    warn_temp = NVME_WARN_TEMP if is_nvme else 50
+    warn_temp, crit_temp = drive_health.usual_limits(is_nvme)  # the verdict's, the fans' and the alerts'
     health = "ok"
     if (
         passed is False
@@ -556,8 +555,7 @@ def _parse_smart_text(text: str, is_nvme: bool):
         elif temp_from_190 is not None:
             temp = temp_from_190
 
-    crit_temp = NVME_CRITICAL_TEMP if is_nvme else 60
-    warn_temp = NVME_WARN_TEMP if is_nvme else 50
+    warn_temp, crit_temp = drive_health.usual_limits(is_nvme)  # the verdict's, the fans' and the alerts'
     health = "ok"
     if (
         passed is False
@@ -1163,21 +1161,36 @@ def _parse_self_test_info(doc: dict | None, raw_text: str):
 def drive_health_for(dev_name: str, doc: dict | None) -> dict:
     """Drive Health's verdict for a drive: from smartctl's JSON when it was read now, else from its
     stored history (a sleeping drive is never woken for this)."""
-    from backend import drive_acks, drive_health, drive_notes
+    from backend import drive_acks, drive_notes, drive_record
+    from backend.hardware import drive_signals
 
     try:
         readings = drive_health.read_smartctl(doc) if doc else None
+        serials = tuple(dict.fromkeys([(readings or {}).get("serial") or "", *_drive_serials(dev_name)]))
         if readings:
-            readings["temp_limit"] = drive_notes.temp_limit_for(readings.get("serial"), *_drive_serials(dev_name))
+            readings["temp_limit"] = drive_notes.temp_limit_for(*serials)
+            drive_health.note_rated_max(dev_name, readings.get("temp_rated_max"))
             log_smart_attributes(int(time.time()), readings.get("serial") or "", drive_health.attribute_rows(readings))
-        result = drive_health.assess(readings, get_smart_history_samples(dev_name), get_smart_test_history(dev_name, 5))
-
-        result = drive_acks.apply_acks(result, (readings or {}).get("serial"), *_drive_serials(dev_name))
+        samples = get_smart_history_samples(dev_name)
+        result = drive_health.assess(readings, samples, get_smart_test_history(dev_name, 5))
+        result = drive_acks.apply_acks(result, *serials)
+        if readings is None and samples:  # a sleeping drive is judged on its history (assess)
+            readings = drive_health.from_history(samples[-1])
+        result.update(drive_record.extras(readings, samples, _drive_model(dev_name), tuple(s for s in serials if s)))
+        result["signals"] = drive_signals.signals_for(dev_name)
     except Exception:
         logger.debug("backend.hardware.disks.drive_health_for: could not assess %s", dev_name, exc_info=True)
         return {"verdict": "unknown", "label": "Not read yet", "label_key": "unknown", "summary": "", "findings": []}
     remember_verdict(dev_name, result)
     return result
+
+
+def _drive_model(dev_name: str) -> str:
+    """The model discovery knows a drive by (also while it sleeps)."""
+    for d in _discover_disks():
+        if d.get("dev") == dev_name:
+            return str(d.get("model") or "")
+    return ""
 
 
 def drive_identity(dev_name: str) -> str:
@@ -1239,17 +1252,49 @@ def remember_verdict(dev_name: str, result: dict) -> None:
     except Exception:
         logger.debug("backend.hardware.disks.remember_verdict: alert not sent", exc_info=True)
     top = next((f for f in result.get("findings") or [] if f.get("severity") == result.get("verdict")), None)
+    verdict = result.get("verdict", "unknown")
     Z_STATE.smart.set_verdict(
         dev_name,
         {
-            "verdict": result.get("verdict", "unknown"),
+            "verdict": verdict,
             "kind": (top or {}).get("kind", ""),
             "summary": result.get("summary", ""),
             "summary_key": result.get("summary_key", ""),
             "summary_params": result.get("summary_params") or {},
+            "score": result.get("score"),
+            "risk_band": (result.get("risk") or {}).get("band"),
+            "risk_times": (result.get("risk") or {}).get("times"),
             "ts": time.time(),
         },
     )
+    # the desktop tile and the front screen say "likely to fail" from the verdict (the separate
+    # velocity estimate is retired): replace now -> critical, replace soon -> high
+    replace = (top or {}).get("kind") == "replace"
+    level = "critical" if verdict == "now" and replace else "high" if verdict == "soon" and replace else "low"
+    Z_STATE.smart.set_risk(
+        dev_name, {"risk": level, "probability": None, "advice": str(result.get("summary") or "")[:200]}
+    )
+    _note_timeline(dev_name, result)
+
+
+def _note_timeline(dev_name: str, result: dict) -> None:
+    """Writes verdict, firmware and device-name changes into the drive's timeline."""
+    from backend import drive_timeline
+
+    serials = _drive_serials(dev_name)
+    if not serials:
+        return
+    seen = {
+        "dev": dev_name,
+        "verdict": result.get("verdict"),
+        "label_key": result.get("label_key"),
+        "summary_key": result.get("summary_key"),
+        "firmware": (result.get("identity") or {}).get("firmware"),
+    }
+    try:
+        drive_timeline.note(serials[0], seen)
+    except (OSError, ValueError, TypeError):
+        logger.debug("backend.hardware.disks._note_timeline: not noted for %s", dev_name, exc_info=True)
 
 
 # The latest S.M.A.R.T. reading per drive, shared by Drive Health's list, its detail pane and the
@@ -1354,8 +1399,8 @@ def _standby_smart_detail(dev_name: str, cached_temp: int | None) -> dict[str, A
         "self_test_log": [],
         "latest_report": get_latest_smart_test_result(dev_name),
         "metrics": {},
-        "degradation": query_smart_velocity(dev_name),
-        "drive_health": drive_health_for(dev_name, None),
+        "drive_health": drive_health_for(dev_name, None),  # first: the outlook below reads its verdict
+        "degradation": drive_prediction.prediction(dev_name),
         "nvme_endurance": None,
         "raw": "Device is in low-power STANDBY mode. Platters are not spinning.\nIssue a wake command to inspect live SMART counters.",
     }
@@ -1526,7 +1571,6 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
         Z_STATE.smart.set_time(dev_name, time.time())
         log_smart_metrics(int(time.time()), dev_name, temp, metrics)
 
-    velocity = query_smart_velocity(dev_name)
     self_test_progress, self_test_log = _parse_self_test_info(doc, raw_text)
 
     return {
@@ -1542,8 +1586,8 @@ def fetch_disk_smart_detail(dev_name: str, wake_if_standby: bool = False):
         "self_test_log": self_test_log,
         "latest_report": get_latest_smart_test_result(dev_name),
         "metrics": metrics,
-        "degradation": velocity,
-        "drive_health": drive_health_for(dev_name, doc),
+        "drive_health": drive_health_for(dev_name, doc),  # first: the outlook below reads its verdict
+        "degradation": drive_prediction.prediction(dev_name),
         "nvme_endurance": (
             {
                 "tbw_tb": metrics.get("tbw_tb"),

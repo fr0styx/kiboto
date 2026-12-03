@@ -243,7 +243,7 @@ export async function openAlertsPage() {
 
 /** A page with its own way back (File Explorer's folder history) goes back there first. */
 function stepBack(page) {
-  return Boolean(page && typeof page.zettBack === 'function' && page.zettBack());
+  return Boolean(page && typeof page.pageBack === 'function' && page.pageBack());
 }
 
 // UX-15: one history entry stands for "a page is open", so the phone's own Back closes it.

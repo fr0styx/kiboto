@@ -126,10 +126,16 @@ def check_temperatures(
     drives: list[dict], hdd_warn: int, send: Callable[..., None], limits: dict[str, int] | None = None
 ) -> list[str]:
     """Alerts each drive once when it crosses its warning or critical temperature; re-arms after it
-    has cooled TEMP_REARM_C below the warning level. Returns the drives alerted now. `limits` are
-    the owners' own warning levels by dev (Drive Health details); critical is 10 °C above them."""
-    from backend.config import NVME_CRITICAL_TEMP, NVME_WARN_TEMP
+    has cooled TEMP_REARM_C below the warning level. Returns the drives alerted now. `hdd_warn` is
+    the hard-drive warning level set under Notifications; `limits` are the owners' own warning
+    levels by dev (Drive Health details). The levels are the ones the verdict and the fans use
+    (drive_health.limits_for): critical is HDD_CRITICAL_TEMP / NVME_CRITICAL_TEMP, or 10 °C above
+    an owner's level, and never above the drive's rated maximum. It was 60 °C here before, while
+    the fans and the verdict said "too hot" at 55."""
+    from backend import drive_health
 
+    if hdd_warn is not None:
+        drive_health.set_hdd_warn(hdd_warn)
     alerted = []
     for d in drives or []:
         dev = d.get("dev") or d.get("name")
@@ -137,9 +143,7 @@ def check_temperatures(
         if not dev or temp is None or d.get("standby"):
             continue
         nvme = bool(d.get("is_nvme"))
-        own = (limits or {}).get(dev)
-        warn = own or (NVME_WARN_TEMP if nvme else int(hdd_warn or 50))
-        crit = own + 10 if own else (NVME_CRITICAL_TEMP if nvme else max(60, warn + 5))
+        warn, crit = drive_health.limits_for(nvme, (limits or {}).get(dev), drive_health.rated_max(dev))
         level = "crit" if temp >= crit else "warn" if temp >= warn else ""
         prev = _hot.get(dev, "")
         if level and (not prev or (level == "crit" and prev == "warn")):
@@ -164,6 +168,75 @@ def check_temperatures(
             )
         elif not level and prev and temp <= warn - TEMP_REARM_C:
             _hot.pop(dev, None)
+    return alerted
+
+
+WARRANTY_DAYS = 30
+WARRANTY_EVERY_S = 3600
+_warranty_check = {"at": 0.0}
+
+
+def check_warranties(
+    now: float | None = None, send: Callable[..., None] | None = None, drives: dict[str, str] | None = None
+) -> list[str]:
+    """Once per drive and warranty end: an alert when a drive in the box has WARRANTY_DAYS or
+    fewer days of warranty left (from the owner's details). Hourly from the scheduler. `drives` is
+    dev -> serial (discovery's, by default). Returns the serials alerted now."""
+    import datetime as dt
+
+    from backend import drive_notes, i18n
+
+    now = time.time() if now is None else now
+    if send is None and drives is None:
+        if now - _warranty_check["at"] < WARRANTY_EVERY_S:
+            return []
+        _warranty_check["at"] = now
+    if drives is None:
+        from backend.hardware.disks import drive_serials_by_dev
+
+        drives = drive_serials_by_dev()
+    send = send or _send
+    today = dt.date.fromtimestamp(now)
+    due = []
+    for dev, serial in sorted(drives.items()):
+        w = drive_notes.warranty_for(serial, today=today)
+        if w and 0 <= w["days_left"] <= WARRANTY_DAYS:
+            due.append((dev, serial, w))
+    if not due:
+        return []
+    alerted = []
+    from backend.services.notifications import alert_language
+
+    lang = alert_language()
+    with _lock, locked_json(_state_file()):
+        state = read_json(_state_file(), {}) or {}
+        told = state.setdefault("_warranty", {})
+        for dev, serial, w in due:
+            if told.get(serial.upper()) == w["ends"]:
+                continue
+            told[serial.upper()] = w["ends"]
+            p = {"dev": dev, "serial": serial, "days": w["days_left"], "date": w["ends"]}
+            send(
+                title=i18n.t(
+                    "alert.drive_warranty.title",
+                    "The warranty of drive {dev} ends in {days, plural, one {# day} other {# days}}",
+                    p,
+                    lang,
+                ),
+                message=i18n.t(
+                    "alert.drive_warranty.msg",
+                    "Drive {dev} ({serial}) is under warranty until {date}. If it shows any problem in Drive "
+                    "Health, claim it before then.",
+                    p,
+                    lang,
+                ),
+                level="warning",
+                event_type="smart",
+                dedup_key=f"drive_warranty_{serial.upper()}_{w['ends']}",
+            )
+            alerted.append(serial)
+        if alerted:
+            atomic_write_json(_state_file(), state)
     return alerted
 
 

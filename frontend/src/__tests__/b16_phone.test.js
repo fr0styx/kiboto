@@ -103,7 +103,7 @@ describe('UX-37: phones and tablets', () => {
     fm.style.zIndex = '1000';
     fm.innerHTML = '<button class="close-btn"></button>';
     let depth = 2;
-    fm.zettBack = () => (depth > 0 ? ((depth -= 1), true) : false);
+    fm.pageBack = () => (depth > 0 ? ((depth -= 1), true) : false);
     fm.querySelector('.close-btn').onclick = () => {
       fm.style.display = 'none';
     };

@@ -143,9 +143,10 @@ describe('Drive Health', () => {
     expect(api.get).toHaveBeenCalledWith('/api/drives/history?dev=sdc&days=30');
     expect(win.querySelector('#dh-about').textContent).toContain('3.6 years left');
     const details = win.querySelector('#dh-history');
-    expect(details.querySelector('.dh-history-body').textContent).toContain('Loading');
+    expect(details.querySelector('.dh-history-host').textContent).toContain('Loading');
     details.open = true;
     details.dispatchEvent(new Event('toggle'));
+    await flush();
     await flush();
     expect(details.querySelector('.dh-history-body').textContent).toContain('No readings stored yet');
     expect(api.get.mock.calls.filter(([u]) => u.startsWith('/api/drives/history'))).toHaveLength(1);

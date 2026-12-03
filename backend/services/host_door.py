@@ -252,6 +252,21 @@ def _self_test(dev_name: str, action: str) -> tuple[int, str, str]:
     return disks.self_test(dev_name, action)
 
 
+def _write_span(dev: str, start: int, length: int, phase: str, confirm: str) -> dict[str, Any]:
+    """One span of a new-drive check's write pass: only a drive that may be erased (Kiboto OS, in no
+    pool, empty, not the system's), only with its serial number, re-checked for every span."""
+    from backend.services import drive_write_pass
+
+    return drive_write_pass.span(dev, start, length, phase, confirm)
+
+
+def _may_erase(dev: str, confirm: str) -> str:
+    """Whether a new-drive check may erase this drive now (probing it for signatures is root's)."""
+    from backend.services import drive_write_pass
+
+    return drive_write_pass.check(dev, confirm)
+
+
 def _sleep_after(minutes: int) -> list[dict[str, Any]]:
     from backend.hardware import drive_sleep
 
@@ -1360,6 +1375,11 @@ OPERATIONS: dict[str, Operation] = {
     "packages.debian_updates": Operation(_debian_updates, {}),
     "disks.smartctl": Operation(_smartctl, {"args": LIST, "limit": (int, float)}, max_len=64),
     "smart.self_test": Operation(_self_test, {"dev_name": TEXT, "action": TEXT}, max_len=32),
+    # the new-drive check's write pass: drive_write_pass.span checks the drive again every time
+    "drive_check.may_erase": Operation(_may_erase, {"dev": TEXT, "confirm": TEXT}, max_len=128),
+    "drive_check.write_span": Operation(
+        _write_span, {"dev": TEXT, "start": NUMBER, "length": NUMBER, "phase": TEXT, "confirm": TEXT}, max_len=128
+    ),
     "drives.sleep_after": Operation(_sleep_after, {"minutes": NUMBER}),
     "storage.share_limit": Operation(
         _storage("set_share_limit", _share_folder), {"path": TEXT, "quota_bytes": NUMBER}, max_len=4096

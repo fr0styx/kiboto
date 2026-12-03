@@ -71,6 +71,31 @@ def temp_limit_for(*serials: Any) -> int | None:
     return None
 
 
+def notes_for(*serials: Any) -> dict[str, Any]:
+    """The owner's details for a drive known by any of these serial spellings ({} when none)."""
+    wanted = {str(s or "").strip().upper() for s in serials} - {""}
+    if not wanted:
+        return {}
+    for serial, entry in all_notes().items():
+        if serial.strip().upper() in wanted:
+            return entry
+    return {}
+
+
+def warranty_for(*serials: Any, today: dt.date | None = None) -> dict[str, Any] | None:
+    """{ends, days_left} (and bought, when known) for a drive whose warranty end was entered;
+    days_left is negative once it has ended. None without a warranty end."""
+    entry = notes_for(*serials)
+    try:
+        ends = dt.date.fromisoformat(str(entry.get("warranty_until") or ""))
+    except ValueError:
+        return None
+    out: dict[str, Any] = {"ends": ends.isoformat(), "days_left": (ends - (today or dt.date.today())).days}
+    if entry.get("bought"):
+        out["bought"] = entry["bought"]
+    return out
+
+
 def temp_limits_for_devs(serial_by_dev: dict[str, str]) -> dict[str, int]:
     """dev -> the owner's temperature limit, for the drives that have one."""
     by_serial = {k.strip().upper(): v.get("temp_limit") for k, v in all_notes().items()}

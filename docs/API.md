@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-956 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+963 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -266,15 +266,22 @@ request and response schemas.
 | `POST` | `/api/v1/drives/acks` | any of `storage:write`, `storage:admin` | Marks a finding as known: it stops setting the drive's verdict (and its alerts) until its numbers change |
 | `POST` | `/api/v1/drives/acks/forget` | any of `storage:write`, `storage:admin` | Shows an acknowledged finding again, and lets it set the verdict |
 | `GET` | `/api/v1/drives/attributes` | any of `storage:read`, `system:view` | Every S.M.A.R.T |
-| `GET` | `/api/v1/drives/check` | any of `storage:read`, `system:view` | Every drive with whether it may be checked, the check that is going, and its last result |
+| `POST` | `/api/v1/drives/burn-in/discard` | `storage:admin` | Forgets a paused check, also one of a drive that is no longer connected |
+| `GET` | `/api/v1/drives/check` | any of `storage:read`, `system:view` | Every drive with whether it may be checked, the check that is going, its last result, its full new-drive check and certificates, and whet… |
 | `GET` | `/api/v1/drives/health` | any of `storage:read`, `system:view` | Every drive with its verdict, reason and what to do; worst first |
 | `GET` | `/api/v1/drives/history` | any of `storage:read`, `system:view` | A drive's temperature and error counters over time, and its age and wear outlook, from the stored readings: a sleeping drive is not touch… |
 | `GET` | `/api/v1/drives/notes` | any of `storage:read`, `system:view` | When each drive was bought, until when its warranty runs and a note, by serial number |
 | `PUT` | `/api/v1/drives/notes` | any of `storage:write`, `storage:admin` | Stores a drive's purchase date, warranty end and note; all empty removes them |
 | `GET` | `/api/v1/drives/retired` | any of `storage:read`, `system:view` | Drives seen before that aren't in the box now: model, size, last verdict, when last seen |
 | `POST` | `/api/v1/drives/retired/forget` | any of `storage:write`, `storage:admin` | Drops the record of a drive that was taken out |
+| `POST` | `/api/v1/drives/{dev}/burn-in` | `storage:admin` | Starts the full check of a drive that is not in use: SMART, long self-test, full read, long self-test, SMART again, then a result and a c… |
+| `POST` | `/api/v1/drives/{dev}/burn-in/erase` | `storage:admin` | The full check with a write pass that erases the drive: Kiboto OS only, a drive in no pool with nothing on it, and only with its serial n… |
+| `POST` | `/api/v1/drives/{dev}/burn-in/resume` | `storage:admin` | Goes on with a paused check from its step and place; when erasing is still ahead, only with the serial number typed again |
+| `POST` | `/api/v1/drives/{dev}/burn-in/stop` | `storage:admin` | Pauses the full check of this drive where it is (a running self-test is broken off) |
 | `POST` | `/api/v1/drives/{dev}/check` | `storage:admin` | Starts reading the whole surface of a drive that is not in use |
 | `POST` | `/api/v1/drives/{dev}/check/stop` | `storage:admin` | Stops a check that is going |
+| `GET` | `/api/v1/drives/{dev}/replace-guide` | any of `storage:read`, `system:view` | What "Replace this drive" shows: its bay, its pool and what the pool's copies mean now, an empty drive to take its place, and a replaceme… |
+| `GET` | `/api/v1/drives/{key}/timeline` | any of `storage:read`, `system:view` | A drive's story, newest first: verdict changes, first errors, self-tests, firmware and device-name changes, hot days and the owner's dates |
 
 ### File System & Shares
 
@@ -959,8 +966,8 @@ request and response schemas.
 | `GET` | `/api/v1/storage/shares/{name}/limit` | any of `storage:read`, `shares:manage` | A shared folder's size limit as chosen (B14) |
 | `PUT` | `/api/v1/storage/shares/{name}/limit` | any of `shares:manage`, `storage:admin` | Changes a shared folder's size limit (B14): set in its filesystem where it can hold one, else kept for Kiboto's own uploads; the answer s… |
 | `PUT` | `/api/v1/storage/shares/{name}/time-machine` | `shares:manage` | Shares R3: changes a folder's Mac-backup size limit, or stops Mac backups to it, keeping every other setting of the share (the share rout… |
-| `GET` | `/api/v1/storage/smart/failure-predictions` | any of `storage:read`, `system:view` | Scrutiny-style failure probability analytics and historical attribute velocity for all discovered storage drives |
-| `GET` | `/api/v1/storage/smart/schedule` | any of `storage:read`, `system:view` | Returns current SMART test schedule, intervals, and last execution timestamps |
+| `GET` | `/api/v1/storage/smart/failure-predictions` | any of `storage:read`, `system:view` | Every drive's failure outlook, from its Drive Health verdict and how drives with the same counters fared in Backblaze's fleet (the separa… |
+| `GET` | `/api/v1/storage/smart/schedule` | any of `storage:read`, `system:view` | Returns current SMART test schedule, intervals, and last execution timestamps, plus short_test_when / extended_test_when: {every, day, da… |
 | `POST` | `/api/v1/storage/smart/schedule` | `storage:admin` | Configures automated Short and Extended SMART test schedules |
 | `GET` | `/api/v1/storage/time-machine` | `shares:manage` | Shares R3: the folders Macs back up to, with their size limits, where Kiboto runs the shares |
 | `GET` | `/api/v1/storage/unraid-api/status` | any of `storage:read`, `system:view` | Array, disks, shares and parity check from the Unraid API (the API link, D5) |

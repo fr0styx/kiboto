@@ -1,4 +1,3 @@
-import time
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -8,10 +7,6 @@ from backend.services.scheduler import (
     DEFAULT_SMART_SCHEDULE,
     get_smart_schedule,
     save_smart_schedule,
-)
-from backend.services.stats_collector import (
-    _SMART_VELOCITY_LAST_ALERT,
-    evaluate_smart_velocity_alerts,
 )
 
 
@@ -89,47 +84,3 @@ def test_scheduler_scrub_gating_on_unraid():
         # Even if scheduled, trigger_scrub should NEVER be called on Unraid
         assert not mock_caps.can_trigger_scrub
         mock_adapter.trigger_scrub.assert_not_called()
-
-
-def test_smart_velocity_alerting_and_24h_deduplication():
-    _SMART_VELOCITY_LAST_ALERT.clear()
-
-    mock_disks = [{"dev": "sdb", "name": "sdb"}]
-    mock_velocity = {
-        "dev": "sdb",
-        "shedding_sectors": True,
-        "realloc_7d_delta": 12,
-        "failure_risk": "critical",
-        "recommendation": "Accelerating sector decay. Replace disk immediately.",
-        "predictive_velocity": {"is_accelerating": True},
-    }
-
-    mock_notifications = []
-
-    def mock_send(n):
-        mock_notifications.append(n)
-
-    with (
-        patch("backend.hardware.disks._discover_disks", return_value=mock_disks),
-        patch("backend.db.query_smart_velocity", return_value=mock_velocity),
-        patch("backend.services.notifications.send_notification", side_effect=mock_send),
-    ):
-        # 1. First run -> should trigger alert
-        alerts = evaluate_smart_velocity_alerts()
-        assert len(alerts) == 1
-        assert alerts[0]["dev"] == "sdb"
-        assert alerts[0]["realloc_7d_delta"] == 12
-        assert len(mock_notifications) == 1
-        assert "sdb" in mock_notifications[0]["title"]
-        assert mock_notifications[0]["level"] == "critical"
-
-        # 2. Second run immediately -> should be deduplicated by 24h backoff
-        alerts2 = evaluate_smart_velocity_alerts()
-        assert len(alerts2) == 0
-        assert len(mock_notifications) == 1  # No duplicate alert sent
-
-        # 3. Simulate 25 hours later -> should alert again
-        _SMART_VELOCITY_LAST_ALERT["sdb"] = time.time() - 90000
-        alerts3 = evaluate_smart_velocity_alerts()
-        assert len(alerts3) == 1
-        assert len(mock_notifications) == 2

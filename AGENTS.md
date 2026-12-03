@@ -57,7 +57,7 @@ kiboto/
 │   ├── main.py                     # Entry point: the FastAPI app, middleware, routers and daemons
 │   ├── auth.py                     # Session validation, cookie handling, reverse proxy auth
 │   ├── users_db.py                 # SQLite WAL multi-user store, Argon2id, RBAC roles
-│   ├── db.py                       # Time-series SQLite database (metrics, SMART velocity)
+│   ├── db.py                       # Time-series SQLite database (metrics, SMART history)
 │   ├── api/                        # REST API routers
 │   │   ├── auth.py                 # Login, logout, TOTP 2FA, session management
 │   │   ├── docker.py               # Containers, Compose stacks, updates, terminal, prune

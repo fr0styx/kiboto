@@ -566,7 +566,7 @@ export class FileManagerWindow {
     this.titleFolderSpan = this.windowEl.querySelector('.fm-title-folder');
     this.backBtn = this.windowEl.querySelector('.fm-back-btn');
     // a phone's or tablet's Back goes back a folder before it leaves Files (UX-37)
-    this.windowEl.zettBack = () => {
+    this.windowEl.pageBack = () => {
       if (this.historyIndex > 0) {
         this.goBack();
         return true;

@@ -132,6 +132,19 @@ describe('alert settings pane', () => {
     expect($('notif-master-status-badge').textContent).toBe('Active');
   });
 
+  it('keeps the monthly drive report off unless it is ticked, and saves the tick', async () => {
+    document
+      .getElementById('notif-weekly-report')
+      .insertAdjacentHTML('afterend', '<input type="checkbox" id="notif-drive-digest">');
+    await load({});
+    expect($('notif-drive-digest').checked).toBe(false);
+    await load({ drive_digest: true });
+    expect($('notif-drive-digest').checked).toBe(true);
+    $('notif-drive-digest').checked = false;
+    await n.saveNotificationsConfig();
+    expect(post.mock.calls[0][1].drive_digest).toBe(false);
+  });
+
   it('leaves out numbers that are not numbers and says why a save failed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     await load({ hdd_temp_threshold: 41 });

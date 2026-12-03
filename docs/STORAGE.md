@@ -77,6 +77,42 @@ If the drive gets within 3 °C of the temperature Kiboto treats as critical, the
 itself and says so; let the drive cool and see to its airflow before starting again. The last
 5 results of each drive are kept, and the end of every check is written to the activity log.
 
+### The full check of a new drive
+
+**Full new-drive check**, in the same section, goes further. In order: what the drive reports
+about itself, its own long self-test, the read of every part described above, a second long
+self-test, and what the drive reports again. Kiboto waits for each self-test without reading any
+other drive. On a large drive it takes a day or more. It ends with one of:
+
+- **Ready to use**: every step passed and nothing got worse.
+- **Return it** when any of these grew: moved sectors (5), errors the drive could not correct
+  (187), sectors waiting to be moved (197) or sectors it could not read (198), on an NVMe drive
+  its media errors; or a self-test failed, or a part could not be read or written. Once the
+  answer is clear, the hours left are not spent: the drive's counters are read once more and the
+  check ends.
+
+Damaged transfers (199) are said beside the result: that is usually the cable or the bay. The
+result is kept as a certificate (the last 10 of each drive), shown in Drive Health and saved as
+a text file from there.
+
+**Pause the check** stops it where it is; **Resume** goes on from the same step and place, also
+after Kiboto restarted. A check counts towards the two that may run at once.
+
+On Kiboto OS the check can also erase the drive and use that: a pattern is written over every
+part and read back. It is offered only for a drive in no pool with nothing on it (no partition,
+no file system or other signature, not the system's own), only after you type its serial number
+(or its model when it reports none), and the root service checks all of that again before every
+4 GiB it writes. Kiboto Companion leaves the drives to the system it runs beside or on, so there
+the check only reads.
+
+### Replacing a drive
+
+**Replace this drive** in Drive Health shows, for one drive: its bay (and **Light its bay**),
+its pool and what the pool's copies mean for your files right now, whether an empty drive large
+enough is connected, then the steps. Where Kiboto runs the pools, the pool's own **Replace a
+drive** does the work; beside Unraid or TrueNAS the guide gives that system's steps. While the
+pool rebuilds, the guide shows how far it is.
+
 ## Watching it from your own dashboard
 
 How full the NAS is can be read outside Kiboto, without waking a drive. The metrics page

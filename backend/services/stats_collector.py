@@ -222,10 +222,13 @@ def _check_health(bad, cpu_temp, ctrl_cpu_fan, fans, has_crit, now, all_disks=No
     # Drives: a temperature alert once per crossing; their condition is alerted by Drive Health
     # when its verdict changes (REL-7), not every half hour from here.
     try:
+        from backend import drive_health
         from backend.hardware.disks import drive_serials_by_dev
         from backend.services import drive_alerts
         from backend.services.drive_notes import temp_limits_for_devs
 
+        # the warning level set under Notifications is the one the verdict and the alerts use
+        drive_health.set_hdd_warn(notif_cfg.get("hdd_temp_threshold"))
         drive_alerts.check_temperatures(
             all_disks or bad,
             notif_cfg.get("hdd_temp_threshold", 50),
@@ -847,87 +850,10 @@ def collect():
     return data
 
 
-_SMART_VELOCITY_LAST_ALERT: dict[str, float] = {}
-
-
-def evaluate_smart_velocity_alerts() -> list[dict[str, Any]]:
-    """
-    Evaluates 7-day degradation velocity for all discovered disks.
-    If accelerating sector decay or active sector shedding is detected (realloc_7d_delta > 0 or shedding_sectors=True),
-    dispatches a CRITICAL_DRIVE_DEGRADATION push notification via Apprise with 24-hour alert deduplication.
-    """
-    from backend.db import query_smart_velocity
-    from backend.hardware.disks import _discover_disks
-    from backend.services.notifications import send_notification
-    from backend.state import add_event, event_text
-
-    now = time.time()
-    triggered_alerts: list[dict[str, Any]] = []
-    try:
-        disks = _discover_disks()
-        for d in disks:
-            dev = d.get("dev")
-            if not dev:
-                continue
-            v = query_smart_velocity(dev)
-            if not isinstance(v, dict):
-                continue
-
-            realloc_7d = v.get("realloc_7d_delta", 0)
-            shedding = bool(v.get("shedding_sectors", False))
-            risk = str(v.get("failure_risk", "")).lower()
-            pred = v.get("predictive_velocity", {})
-            is_accel = bool(pred.get("is_accelerating", False))
-            # Shown on the desktop and the front LCD (D6)
-            Z_STATE.smart.set_risk(
-                dev,
-                {
-                    "risk": risk or "low",
-                    "probability": v.get("failure_probability"),
-                    "advice": str(v.get("recommendation") or "")[:200],
-                },
-            )
-
-            if shedding or realloc_7d > 0 or risk == "critical" or is_accel:
-                last_alert_time = _SMART_VELOCITY_LAST_ALERT.get(dev, 0)
-                # 24-hour deduplication window (86400 seconds)
-                if now - last_alert_time >= 86400:
-                    _SMART_VELOCITY_LAST_ALERT[dev] = now
-                    title = f"⚠️ Critical Drive Degradation Detected: {dev}"
-                    msg = (
-                        f"Drive {dev} shows active media degradation: "
-                        f"{realloc_7d} reallocated sectors in the last 7 days. "
-                        f"Risk level: {risk.upper()}. "
-                        f"{v.get('recommendation', 'Plan replacement.')}"
-                    )
-                    said = event_text(
-                        "drive_degrading",
-                        dev=dev,
-                        sectors=realloc_7d,
-                        risk=risk.upper(),
-                        advice=v.get("recommendation", "Plan replacement."),
-                    )
-                    add_event("critical", "Drive Degradation", msg, said)
-                    send_notification(
-                        {
-                            "type": "smart",
-                            "level": "critical",
-                            "title": title,
-                            "record": False,
-                            "message": msg,
-                            "text": said,
-                        }
-                    )
-                    triggered_alerts.append({"dev": dev, "realloc_7d_delta": realloc_7d, "risk": risk})
-    except Exception as ex:
-        logger.debug("[SMART Velocity] Alert evaluation error: %s", ex)
-
-    return triggered_alerts
-
-
 SMART_POLL_TICK_SECS = 10.0
-SMART_VELOCITY_EVERY_SECS = 300.0
-DRIVE_VERDICTS_EVERY_SECS = 1800.0  # Drive Health verdicts for the Overview
+# Drive Health verdicts for the Overview, the desktop and the front screen; they replaced the
+# separate failure estimate from sector trends and its alert
+DRIVE_VERDICTS_EVERY_SECS = 1800.0
 
 
 def smart_poller_daemon():
@@ -939,11 +865,9 @@ def smart_poller_daemon():
     try:
         poll_all_disks_smart(force=True)
         read_ups_status(force=True)
-        evaluate_smart_velocity_alerts()
     except Exception as e:
         logger.debug(f"[SMART/UPS Poller] Initial scan error: {e}")
 
-    last_velocity = time.monotonic()
     last_verdicts = None
     last_pack = time.monotonic()
     while not Z_STATE.shutting_down:
@@ -968,14 +892,13 @@ def smart_poller_daemon():
                     ai_pack.idle_tick(engine.get_config(), indexing=bool(getattr(engine, "_is_indexing", False)))
                 except Exception:
                     logger.debug("[SMART/UPS Poller] AI pack idle check failed", exc_info=True)
-            if time.monotonic() - last_velocity >= SMART_VELOCITY_EVERY_SECS:
-                evaluate_smart_velocity_alerts()  # SMART history changes slowly
-                last_velocity = time.monotonic()
             if last_verdicts is None or time.monotonic() - last_verdicts >= DRIVE_VERDICTS_EVERY_SECS:
                 last_verdicts = time.monotonic()
                 try:
+                    from backend.hardware import drive_signals
                     from backend.hardware.disks import refresh_drive_verdicts
 
+                    drive_signals.refresh()  # the kernel log and request counters, for all drives
                     refresh_drive_verdicts()  # never wakes a sleeping drive
                 except Exception as dv_e:
                     logger.debug(f"[SMART Poller] drive verdicts threw: {dv_e}")

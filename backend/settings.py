@@ -407,10 +407,21 @@ class Settings:
         "SMART_IDLE_POLL", 1800, "Seconds between SMART reads of an idle spinning disk.", lo=60, hi=86400, group="Disks"
     )
     hdd_warn_temp: int = _s(
-        "HDD_WARN_TEMP", 50, "Hard disk temperature that raises a warning, °C.", lo=20, hi=100, group="Disks"
+        "HDD_WARN_TEMP",
+        50,
+        "Hard disk temperature that counts as warm, °C, until a level is set under Notifications.",
+        lo=20,
+        hi=100,
+        group="Disks",
     )
     hdd_critical_temp: int = _s(
-        "HDD_CRITICAL_TEMP", 55, "Hard disk temperature that forces full fan speed, °C.", lo=20, hi=100, group="Disks"
+        "HDD_CRITICAL_TEMP",
+        55,
+        "Hard disk temperature that forces full fan speed and counts as too hot in Drive Health and alerts, °C "
+        "(lower for a drive rated lower).",
+        lo=20,
+        hi=100,
+        group="Disks",
     )
     nvme_warn_temp: int = _s(
         "NVME_WARN_TEMP", 70, "NVMe temperature that raises a warning, °C.", lo=20, hi=110, group="Disks"

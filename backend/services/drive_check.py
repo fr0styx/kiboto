@@ -13,6 +13,7 @@ import os
 import re
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 from backend.config import DATA_DIR, HDD_CRITICAL_TEMP, HOST_PROC, HOST_SYS, NVME_CRITICAL_TEMP, OS_NVME, logger
@@ -28,6 +29,8 @@ BAD_PLACES_LISTED = 50
 HEAT_MARGIN_C = 3  # stop this many degrees before the temperature Kiboto calls critical
 SPEED_WINDOW_SECS = 5.0
 VALID_DEV = re.compile(r"^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$")
+# what a piece that could not be read raises (EREMOTEIO is Linux's own)
+UNREADABLE = tuple(getattr(errno, n) for n in ("EIO", "ENODATA", "EILSEQ", "EBADMSG", "EREMOTEIO") if hasattr(errno, n))
 WATCHED = ("realloc", "pending", "offline", "crc", "nvme_media_err")  # the counters compared before and after
 
 _LOCK = threading.Lock()
@@ -56,7 +59,7 @@ def size_bytes(dev: str) -> int:
     return int(sectors) * 512 if sectors.isdigit() else 0
 
 
-def _parts(dev: str) -> list[str]:
+def parts(dev: str) -> list[str]:
     """The drive and its partitions, as the kernel names them (sdb, sdb1; nvme0n1, nvme0n1p1)."""
     try:
         inside = os.listdir(os.path.join(HOST_SYS, "block", dev))
@@ -91,20 +94,20 @@ def in_use(dev: str) -> str | None:
     Read from the kernel's tables and the pool list Kiboto already keeps: no drive is woken."""
     if any(d["dev"] == dev and d["role"] == "os" for d in drives()):
         return "os"
-    parts = _parts(dev)
+    names = parts(dev)
     try:
         from backend.hardware.pal_storage import get_storage_platform
 
         for pool in get_storage_platform().list_pools():
             for member in getattr(pool, "members", None) or []:
-                if str(getattr(member, "device", "")).removeprefix("/dev/") in parts:
+                if str(getattr(member, "device", "")).removeprefix("/dev/") in names:
                     return "pool"
     except (OSError, RuntimeError, ValueError):
         logger.debug("[DriveCheck] the pools could not be read", exc_info=True)
         return "pool"  # not known to be free: not offered
-    if _mounted() & set(parts):
+    if _mounted() & set(names):
         return "mounted"
-    for part in parts:
+    for part in names:
         base = os.path.join(HOST_SYS, "block", dev) if part == dev else os.path.join(HOST_SYS, "block", dev, part)
         try:
             if os.listdir(os.path.join(base, "holders")):
@@ -142,7 +145,7 @@ def counters(dev: str) -> dict[str, Any]:
     return found
 
 
-def _temperature(dev: str) -> float | None:
+def temperature(dev: str) -> float | None:
     with Z_STATE.lock:
         seen = (Z_STATE.cached_smart_data or {}).get(dev)
     temp = seen[0] if isinstance(seen, (tuple, list)) and seen else None
@@ -204,8 +207,10 @@ def kernel_name(dev: str) -> str | None:
     return next((name for name in names if name == dev), None)
 
 
-def start(dev: str, who: str = "") -> dict[str, Any]:
-    """Starts the check in the background. Raises NotNow: no such drive, in use, running, or too many."""
+def start(dev: str, who: str = "", also_running: Callable[[], list[str]] | None = None) -> dict[str, Any]:
+    """Starts the check in the background. Raises NotNow: no such drive, in use, running, or too many.
+    `also_running`: the drives other checks read now (the full new-drive check, drive_burn_in); they
+    count towards MAX_AT_ONCE and such a drive is not checked twice."""
     name = kernel_name(dev)
     if name is None or size_bytes(name) <= 0 or not os.path.exists(os.path.join(DEV_DIR, name)):
         raise NotNow("no_drive", "There is no such drive.")
@@ -213,10 +218,11 @@ def start(dev: str, who: str = "") -> dict[str, Any]:
     why = in_use(dev)
     if why:
         raise NotNow(f"in_use_{why}", "This drive is in use, so it is not checked this way.")
+    others = also_running() if also_running else []
     with _LOCK:
-        if dev in _ACTIVE:
+        if dev in _ACTIVE or dev in others:
             raise NotNow("running", "This drive is already being checked.")
-        if len(_ACTIVE) >= MAX_AT_ONCE:
+        if len(_ACTIVE) + len(others) >= MAX_AT_ONCE:
             raise NotNow("busy", "Two drives are being checked already. Start this one when one has finished.")
         run: dict[str, Any] = {
             "dev": dev,
@@ -248,14 +254,17 @@ def stop(dev: str) -> bool:
     return True
 
 
-def _read_surface(run: dict[str, Any], path: str) -> None:
-    """Reads the drive from start to end past the page cache, so every piece really comes off it."""
+def read_surface(run: dict[str, Any], path: str, on_progress: Callable[[], None] | None = None) -> None:
+    """Reads the drive from start to end past the page cache, so every piece really comes off it.
+    It starts where `read_bytes` says (0 for a new check; where a paused new-drive check stopped),
+    and `on_progress` is called each time the speed is measured (the new-drive check saves then)."""
     dev, size = run["dev"], run["size_bytes"]
     limit = heat_limit(dev)
     buf = mmap.mmap(-1, CHUNK)  # page-aligned, as reading past the cache needs
     fd, direct = _open(path)
     try:
-        offset, mark_at, mark_bytes = 0, time.time(), 0
+        first = offset = mark_bytes = int(run.get("read_bytes") or 0)
+        mark_at = time.time()
         while offset < size:
             if run["stop"].is_set():
                 run["state"] = "stopped"
@@ -264,11 +273,11 @@ def _read_surface(run: dict[str, Any], path: str) -> None:
             try:
                 got = min(want, os.preadv(fd, [buf], offset))
             except OSError as e:
-                if e.errno == errno.EINVAL and direct and offset == 0:
+                if e.errno == errno.EINVAL and direct and offset == first:
                     os.close(fd)  # this kind of storage cannot be read past the cache: read it plainly
                     fd, direct = os.open(path, os.O_RDONLY), False
                     continue
-                if e.errno not in (errno.EIO, errno.ENODATA, errno.EILSEQ, errno.EBADMSG, errno.EREMOTEIO):
+                if e.errno not in UNREADABLE:
                     raise  # the drive is gone or cannot be read at all: that is the result
                 run["unreadable"] += 1
                 if len(run["bad_places"]) < BAD_PLACES_LISTED:
@@ -276,7 +285,7 @@ def _read_surface(run: dict[str, Any], path: str) -> None:
                 got = want  # counted, and on to the next piece
             if got <= 0:
                 break
-            if not direct:  # what was read does not stay in memory in place of something useful
+            if not direct and hasattr(os, "posix_fadvise"):  # what was read does not stay in memory
                 os.posix_fadvise(fd, offset, got, os.POSIX_FADV_DONTNEED)
             offset += got
             run["read_bytes"] = offset
@@ -287,7 +296,9 @@ def _read_surface(run: dict[str, Any], path: str) -> None:
                 run["slowest_bps"] = speed if run["slowest_bps"] is None else min(run["slowest_bps"], speed)
                 run["eta_secs"] = (size - offset) / speed if speed > 0 else None
                 mark_at, mark_bytes = now, offset
-                temp = _temperature(dev)
+                if on_progress is not None:
+                    on_progress()
+                temp = temperature(dev)
                 if temp is not None and temp >= limit:
                     run["state"], run["why"] = "too_hot", f"{temp:.0f}"
                     return
@@ -299,8 +310,11 @@ def _read_surface(run: dict[str, Any], path: str) -> None:
 
 def _open(path: str) -> tuple[int, bool]:
     """The drive opened for reading past the page cache where that is possible; (fd, past the cache?)."""
+    past_cache = getattr(os, "O_DIRECT", 0)  # Linux has it; elsewhere (a developer's Mac) a plain read
+    if not past_cache:
+        return os.open(path, os.O_RDONLY), False
     try:
-        return os.open(path, os.O_RDONLY | os.O_DIRECT), True
+        return os.open(path, os.O_RDONLY | past_cache), True
     except OSError as e:
         if e.errno != errno.EINVAL:
             raise
@@ -311,7 +325,7 @@ def _check(run: dict[str, Any]) -> None:
     dev = run["dev"]
     try:
         run["before"] = counters(dev)
-        _read_surface(run, os.path.join(DEV_DIR, dev))
+        read_surface(run, os.path.join(DEV_DIR, dev))
     except OSError as e:
         run["state"], run["why"] = "failed", e.strerror or str(e)
         logger.warning("[DriveCheck] %s could not be read: %s", dev, e)

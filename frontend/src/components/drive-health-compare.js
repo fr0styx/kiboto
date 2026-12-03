@@ -1,18 +1,48 @@
 /**
- * Drive Health: every drive side by side in one sortable table (health, temperature, age, size,
- * warranty), to see at a glance which one is hottest, oldest or out of warranty. A row opens
- * that drive. Built from what the list already has: nothing is read from the drives for it.
+ * Drive Health: every drive side by side in one sortable table (health, score, risk, temperature,
+ * wear, errors, age, size, warranty), to see at a glance which one is hottest, oldest, most worn
+ * or out of warranty. A row opens that drive. Built from what the list already has and the stored
+ * values (`extra.attrs`, by serial): nothing is read from the drives for it. A column no drive has
+ * a value for (an older server sends no score or risk) is left out.
  */
 import { t } from '../i18n.js';
-import { formatBytes } from '../format.js';
+import { formatBytes, formatNumber } from '../format.js';
 import { labelText, monthsLeft, warrantyText } from './drive-health-report.js';
 
 const SEVERITY = { now: 0, soon: 1, watch: 2, unknown: 3, ok: 4 };
 const YEAR_HOURS = 8766;
+const ERROR_IDS = ['5', '187', '197', '198', 'nvme.media_errors']; // the counts that mean the disk itself
 
-/** The columns: header text, the cell text, and the value to sort by. */
-export function columns(notes) {
+const raw = (attrs, id) => (attrs && attrs[id] && attrs[id].raw != null ? Number(attrs[id].raw) : null);
+
+/** Rated writes used (%): NVMe's own figure, or 100 minus a SATA SSD's life-left value. */
+export function wearOf(d, attrs) {
+  if (d.wear_pct != null) return Number(d.wear_pct);
+  const nvme = raw(attrs, 'nvme.percentage_used');
+  if (nvme != null) return nvme;
+  for (const id of ['231', '233', '177']) {
+    const v = attrs && attrs[id] && attrs[id].value;
+    if (v != null && v <= 100) return 100 - Number(v);
+  }
+  return null;
+}
+
+/** The sum of the counters that mean trouble with the disk itself (not the cable). */
+export function errorsOf(d, attrs) {
+  if (d.error_count != null) return Number(d.error_count);
+  const counts = ERROR_IDS.map((id) => raw(attrs, id)).filter((v) => v != null);
+  return counts.length ? counts.reduce((a, b) => a + b, 0) : null;
+}
+
+const scoreOf = (d) => (d.score != null ? Number(d.score) : null);
+const riskOf = (d) => (d.risk && d.risk.times != null ? Number(d.risk.times) : null);
+const warrantyEnd = (d, note) => (d.warranty && d.warranty.ends) || note(d).warranty_until || '';
+
+/** The columns: header text, the cell text, the value to sort by, and whether to show it. */
+export function columns(notes, extra = {}) {
   const note = (d) => (d.serial && notes && notes[d.serial]) || {};
+  const attrs = (d) => (extra.attrs && d.serial && extra.attrs[d.serial]) || null;
+  const dash = '–';
   return [
     {
       key: 'name',
@@ -27,10 +57,43 @@ export function columns(notes) {
       value: (d) => SEVERITY[d.verdict] ?? 3,
     },
     {
+      key: 'score',
+      head: t('dhp.c_score', 'Score'),
+      text: (d) => (scoreOf(d) != null ? String(Math.round(scoreOf(d))) : dash),
+      value: (d) => scoreOf(d) ?? Infinity,
+      optional: (d) => scoreOf(d) != null,
+    },
+    {
+      key: 'risk',
+      head: t('dhp.c_risk', 'Risk'),
+      text: (d) =>
+        riskOf(d) == null
+          ? dash
+          : d.risk.band === 'typical'
+            ? t('dhp.c_risk_usual', 'usual')
+            : t('dhp.c_risk_times', '{x}× usual', { x: formatNumber(riskOf(d), { maximumFractionDigits: 1 }) }),
+      value: (d) => (riskOf(d) != null ? -riskOf(d) : Infinity),
+      optional: (d) => riskOf(d) != null,
+    },
+    {
       key: 'temp',
       head: t('dh.c_temp', 'Temperature'),
       text: (d) => (d.temp != null ? `${Math.round(d.temp)} °C` : '–'),
       value: (d) => (d.temp != null ? -d.temp : Infinity),
+    },
+    {
+      key: 'wear',
+      head: t('dhp.c_wear', 'Wear'),
+      text: (d) => (wearOf(d, attrs(d)) != null ? `${formatNumber(wearOf(d, attrs(d)))}%` : dash),
+      value: (d) => (wearOf(d, attrs(d)) != null ? -wearOf(d, attrs(d)) : Infinity),
+      optional: (d) => wearOf(d, attrs(d)) != null,
+    },
+    {
+      key: 'errors',
+      head: t('dhp.c_errors', 'Errors'),
+      text: (d) => (errorsOf(d, attrs(d)) != null ? formatNumber(errorsOf(d, attrs(d))) : dash),
+      value: (d) => (errorsOf(d, attrs(d)) != null ? -errorsOf(d, attrs(d)) : Infinity),
+      optional: (d) => errorsOf(d, attrs(d)) != null,
     },
     {
       key: 'age',
@@ -52,15 +115,19 @@ export function columns(notes) {
     {
       key: 'warranty',
       head: t('dh.n_warranty', 'Warranty'),
-      text: (d) => (note(d).warranty_until ? warrantyText(note(d).warranty_until) : '–'),
-      value: (d) => (note(d).warranty_until ? monthsLeft(note(d).warranty_until) : Infinity),
+      text: (d) => (warrantyEnd(d, note) ? warrantyText(warrantyEnd(d, note)) : dash),
+      value: (d) => (warrantyEnd(d, note) ? monthsLeft(warrantyEnd(d, note)) : Infinity),
     },
   ];
 }
 
+/** The columns worth showing for these drives: an optional one only when some drive has a value. */
+export const shownColumns = (drives, notes, extra = {}) =>
+  columns(notes, extra).filter((c) => !c.optional || (drives || []).some(c.optional));
+
 /** The drives in the order of `key` (worst, hottest, oldest, biggest or soonest first), then by name. */
-export function sortDrives(drives, notes, key = 'health', reverse = false) {
-  const cols = columns(notes);
+export function sortDrives(drives, notes, key = 'health', reverse = false, extra = {}) {
+  const cols = columns(notes, extra);
   const col = cols.find((c) => c.key === key) || cols[1];
   const byName = cols[0].value;
   const out = [...(drives || [])].sort((a, b) => {
@@ -77,7 +144,7 @@ export function sortDrives(drives, notes, key = 'health', reverse = false) {
  * The table, as an element. `onPick(dev)` opens a drive; a header button sorts by its column
  * (again: the other way round).
  */
-export function compareTable(drives, notes, onPick, key = 'health', reverse = false) {
+export function compareTable(drives, notes, onPick, key = 'health', reverse = false, extra = {}) {
   const box = document.createElement('div');
   box.className = 'dh-compare';
   const title = document.createElement('h3');
@@ -85,8 +152,10 @@ export function compareTable(drives, notes, onPick, key = 'health', reverse = fa
   title.textContent = t('dh.compare', 'All drives side by side');
   const table = document.createElement('table');
   table.className = 'dh-readings dh-compare-table';
+  table.dataset.cards = ''; // a phone shows each drive as a card, each value under its heading (61-touch.css)
   const head = document.createElement('tr');
-  for (const c of columns(notes)) {
+  const cols = shownColumns(drives, notes, extra);
+  for (const c of cols) {
     const th = document.createElement('th');
     th.scope = 'col';
     if (c.key === key) th.setAttribute('aria-sort', reverse ? 'descending' : 'ascending');
@@ -95,7 +164,7 @@ export function compareTable(drives, notes, onPick, key = 'health', reverse = fa
     b.className = 'dh-sort';
     b.textContent = c.head;
     b.addEventListener('click', () =>
-      box.replaceWith(compareTable(drives, notes, onPick, c.key, c.key === key ? !reverse : false))
+      box.replaceWith(compareTable(drives, notes, onPick, c.key, c.key === key ? !reverse : false, extra))
     );
     th.append(b);
     head.append(th);
@@ -103,12 +172,12 @@ export function compareTable(drives, notes, onPick, key = 'health', reverse = fa
   const thead = document.createElement('thead');
   thead.append(head);
   const body = document.createElement('tbody');
-  const cols = columns(notes);
-  for (const d of sortDrives(drives, notes, key, reverse)) {
+  for (const d of sortDrives(drives, notes, key, reverse, extra)) {
     const tr = document.createElement('tr');
     tr.className = `dh-compare-row is-${d.verdict || 'unknown'}`;
     cols.forEach((c, i) => {
       const cell = document.createElement(i === 0 ? 'th' : 'td');
+      if (i) cell.dataset.label = c.head;
       if (i === 0) {
         cell.scope = 'row';
         const open = document.createElement('button');
@@ -133,6 +202,14 @@ export function compareTable(drives, notes, onPick, key = 'health', reverse = fa
   const hint = document.createElement('p');
   hint.className = 'dh-hint';
   hint.textContent = t('dh.compare_hint', 'Sort by a column; choose a drive to open it.');
-  box.append(title, hint, table);
+  const scroll = document.createElement('div');
+  scroll.className = 'dh-compare-scroll';
+  scroll.tabIndex = 0;
+  scroll.setAttribute('role', 'region');
+  scroll.setAttribute('aria-label', t('dh.compare', 'All drives side by side'));
+  scroll.append(table);
+  box.append(title, hint);
+  if (extra.bays) box.append(extra.bays);
+  box.append(scroll);
   return box;
 }

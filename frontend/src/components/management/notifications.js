@@ -61,6 +61,8 @@ export function renderNotificationConfigUI() {
   if (digestHour) digestHour.value = String(cfg.digest_hour ?? 8);
   const weekly = /** @type {HTMLInputElement} */ (document.getElementById('notif-weekly-report'));
   if (weekly) weekly.checked = cfg.weekly_report !== false;
+  const driveDigest = /** @type {HTMLInputElement | null} */ (document.getElementById('notif-drive-digest'));
+  if (driveDigest) driveDigest.checked = cfg.drive_digest === true;
   const lang = /** @type {HTMLSelectElement | null} */ (document.getElementById('notif-language'));
   if (lang) {
     // the household's language for pushes and e-mails (NUX-3); each language under its own name
@@ -206,6 +208,8 @@ export async function saveNotificationsConfig({ quiet = false } = {}) {
   if (!isNaN(dh)) cfg.digest_hour = Math.max(0, Math.min(23, dh));
   const weekly = /** @type {HTMLInputElement} */ (document.getElementById('notif-weekly-report'));
   if (weekly) cfg.weekly_report = weekly.checked;
+  const driveDigest = /** @type {HTMLInputElement | null} */ (document.getElementById('notif-drive-digest'));
+  if (driveDigest) cfg.drive_digest = driveDigest.checked;
   const lang = /** @type {HTMLSelectElement | null} */ (document.getElementById('notif-language'));
   if (lang && lang.value) cfg.language = lang.value;
 

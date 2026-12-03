@@ -1,0 +1,144 @@
+/**
+ * Drive Health, self-tests: the runs Kiboto started and the drive's own self-test log in one list
+ * (a run in both is shown once, matched by the drive's powered-on hours), with how long each took
+ * and the temperatures when Kiboto stored them; and the schedule in words, with its day.
+ */
+import { escapeHtml } from '../utils.js';
+import { t } from '../i18n.js';
+import { currentLocale, formatDate, formatDateTime, formatNumber } from '../format.js';
+
+const SHOWN = 6;
+const isLong = (s) => /long|extended/i.test(String(s || ''));
+
+/** Did a run pass: the stored flag, else smartctl's words ("Completed without error"). */
+export function passedOf(h) {
+  if (h.passed != null) return Boolean(h.passed);
+  const status = String(h.status || '');
+  return /pass|without error/i.test(status) || (/complet/i.test(status) && !/fail|error/i.test(status));
+}
+
+/**
+ * Kiboto's runs and the drive's own log as one list, newest first. A log entry within two
+ * powered-on hours of one of Kiboto's runs of the same kind is that run: Kiboto's has more to say.
+ */
+export function mergeTests(runs, log) {
+  const ours = (runs || []).map((r) => ({
+    source: 'kiboto',
+    long: isLong(r.test_type),
+    passed: passedOf(r),
+    status: r.status || '',
+    ts: r.ts || null,
+    hours: Number(r.power_on_hours) || null,
+    duration: Number(r.duration_sec) || null,
+    tempStart: r.temp_start ?? null,
+    tempEnd: r.temp_end ?? null,
+    lba: r.lba_first_error,
+  }));
+  const theirs = (log || [])
+    .map((e) => ({
+      source: 'drive',
+      long: isLong(e.type),
+      passed: passedOf(e),
+      status: e.status || '',
+      ts: null,
+      hours: Number(e.lifetime_hours) || null,
+      lba: e.lba_first_error,
+    }))
+    .filter((e) => !/in progress/i.test(e.status))
+    .filter((e) => !ours.some((o) => o.hours && e.hours && o.long === e.long && Math.abs(o.hours - e.hours) <= 2));
+  // by powered-on hours when every run has them; else Kiboto's dated runs first
+  if (ours.every((o) => o.hours)) return [...ours, ...theirs].sort((a, b) => (b.hours || 0) - (a.hours || 0));
+  return [...ours.sort((a, b) => (b.ts || 0) - (a.ts || 0)), ...theirs.sort((a, b) => (b.hours || 0) - (a.hours || 0))];
+}
+
+/** "2 min", "3 h 10 min". */
+export function durationText(secs) {
+  const m = Math.max(1, Math.round(secs / 60));
+  if (m < 60) return t('dhp.dur_min', '{m} min', { m });
+  return t('dhp.dur_hours', '{h} h {m} min', { h: Math.floor(m / 60), m: m % 60 });
+}
+
+function testRow(r) {
+  const kind = r.long ? t('dh.test_long', 'Long test') : t('dh.test_short', 'Short test');
+  const result = r.passed ? t('dh.test_passed', 'Passed') : r.status || t('dh.test_failed', 'Failed');
+  const when = r.ts
+    ? formatDateTime(r.ts, undefined, '')
+    : r.hours
+      ? t('dhp.test_at_hours', 'at {h} hours on', { h: formatNumber(r.hours) })
+      : '';
+  const extra = [
+    r.duration ? t('dhp.test_took', 'took {d}', { d: durationText(r.duration) }) : '',
+    r.tempStart != null && r.tempEnd != null
+      ? t('dhp.test_temps', '{a}→{b} °C', { a: Math.round(r.tempStart), b: Math.round(r.tempEnd) })
+      : '',
+    !r.passed && r.lba && r.lba !== '-' ? t('dhp.test_lba', 'first error at block {lba}', { lba: r.lba }) : '',
+    r.source === 'drive' ? t('dhp.test_from_drive', "from the drive's own log") : '',
+  ].filter(Boolean);
+  return `<li class="dh-test ${r.passed ? 'is-ok' : 'is-now'}"><span>${escapeHtml(kind)}</span><span>${escapeHtml(result)}</span><span class="dh-when">${escapeHtml(when)}</span>${
+    extra.length ? `<span class="dh-test-extra">${escapeHtml(extra.join(' · '))}</span>` : ''
+  }</li>`;
+}
+
+/** The list items: the newest runs, or all of them. */
+export function testRowsHtml(rows, showAll = false) {
+  if (!rows || !rows.length)
+    return `<li class="dh-empty">${escapeHtml(t('dh.no_tests', 'No self-test has been run from Kiboto yet.'))}</li>`;
+  return (showAll ? rows : rows.slice(0, SHOWN)).map(testRow).join('');
+}
+
+/** "Show all (14)" under the list when there are more than fit. */
+export const testsMoreHtml = (rows) =>
+  rows && rows.length > SHOWN
+    ? `<button type="button" class="btn-pill-toggle is-small" data-dh-tests-all>${escapeHtml(t('dhp.tests_all', 'Show all ({n})', { n: rows.length }))}</button>`
+    : '';
+
+// --- the schedule in words -------------------------------------------------------------------
+
+function ordinalKind(day) {
+  try {
+    return new Intl.PluralRules(currentLocale(), { type: 'ordinal' }).select(day);
+  } catch (e) {
+    return 'other'; // an engine without ordinal rules: the plain form
+  }
+}
+
+/** "1st", "1.", "1er", "1日": a day of the month as the reader's language writes it. */
+export function dayOfMonth(day) {
+  const kind = ordinalKind(day);
+  const forms = {
+    one: t('dhp.ord_one', '{n}st', { n: day }),
+    two: t('dhp.ord_two', '{n}nd', { n: day }),
+    few: t('dhp.ord_few', '{n}rd', { n: day }),
+  };
+  return forms[kind] || t('dhp.ord_other', '{n}th', { n: day });
+}
+
+/** Monday..Sunday for the scheduler's 0..6 (0 = Monday). */
+export const weekdayName = (wd) => formatDate(new Date(2024, 0, 1 + (Number(wd) % 7)), { weekday: 'long' }, '');
+
+const hourText = (h) => `${String(h ?? 2).padStart(2, '0')}:00`;
+
+function partText(cfg, kind) {
+  const field = kind === 'long' ? 'extended' : 'short';
+  const every = cfg[`${field}_test_interval`];
+  if (!every || every === 'disabled') return null;
+  const time = hourText(cfg[`${field}_test_hour`] ?? (kind === 'long' ? 3 : 2));
+  const name = kind === 'long' ? t('dh.test_long', 'Long test') : t('dh.test_short', 'Short test');
+  const day = cfg[`${field}_test_day`] ?? (kind === 'long' ? 15 : 1);
+  if (every === 'daily') return t('dhp.sched_daily', '{name} every day at {time}', { name, time });
+  if (every === 'weekly')
+    return t('dhp.sched_weekly', '{name} every {weekday} at {time}', { name, time, weekday: weekdayName(day) });
+  if (every === 'monthly')
+    return t('dhp.sched_monthly', '{name} on the {day} of each month at {time}', { name, time, day: dayOfMonth(day) });
+  return `${name} ${every}, ${time}`;
+}
+
+/** "Automatic tests: Short test on the 1st of each month at 02:00; Long test on the 15th …". */
+export function scheduleText(cfg) {
+  if (!cfg) return '';
+  if (cfg.enabled === false) return t('dh.sched_off', 'Automatic self-tests are off.');
+  const parts = [partText(cfg, 'short'), partText(cfg, 'long')].filter(Boolean);
+  return parts.length
+    ? t('dhp.sched', 'Automatic tests: {list}. Sleeping drives are skipped.', { list: parts.join('; ') })
+    : t('dh.sched_off', 'Automatic self-tests are off.');
+}

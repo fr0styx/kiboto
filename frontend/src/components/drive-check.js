@@ -88,6 +88,51 @@ function stopLooking() {
   _timer = null;
 }
 
+function fullButton(label) {
+  const b = el('button', { type: 'button', className: 'btn-pill-toggle', textContent: label });
+  b.dataset.dcAct = 'full';
+  return b;
+}
+
+/** The full new-drive check (drive-burn-in.js) in this section: one going or paused, and the last
+ * certificate, each with a button that opens it. */
+export function fullCheckLines(drive) {
+  const out = [];
+  const run = drive.burn_in;
+  if (run) {
+    const said =
+      run.state === 'paused'
+        ? t('dc.full_paused', 'The full new-drive check is paused at step {n} of {all}.', {
+            n: (run.step || 0) + 1,
+            all: (run.steps || []).length,
+          })
+        : t('dc.full_going', 'The full new-drive check runs: step {n} of {all}.', {
+            n: (run.step || 0) + 1,
+            all: (run.steps || []).length,
+          });
+    out.push(
+      el('p', { className: 'dh-hint', textContent: said }),
+      el('div', { className: 'dh-test-buttons' }, fullButton(t('dc.full_open', 'Open')))
+    );
+  }
+  const cert = (drive.certificates || [])[0];
+  if (cert) {
+    const word = cert.result === 'ready' ? t('dc.full_ready', 'Ready to use') : t('dc.full_return', 'Return it');
+    out.push(
+      el('p', {
+        className: `dc-verdict is-${cert.result === 'ready' ? 'good' : 'bad'}`,
+        textContent: t('dc.full_last', 'Full new-drive check {when}: {result}', {
+          when: formatDateTime(cert.ended),
+          result: word,
+        }),
+      })
+    );
+    if (!run)
+      out.push(el('div', { className: 'dh-test-buttons' }, fullButton(t('dc.full_cert', 'Show the certificate'))));
+  }
+  return out;
+}
+
 function draw(box, drive) {
   const kids = [
     el('h4', { textContent: t('dc.title', 'Check this new drive') }),
@@ -115,15 +160,16 @@ function draw(box, drive) {
       el('p', { className: 'dh-hint', id: 'dc-progress', textContent: progressSaid(run) }),
       el('div', { className: 'dh-test-buttons' }, stop)
     );
-  } else if (drive.free) {
+  } else if (drive.free && !drive.burn_in) {
     const start = el('button', {
       type: 'button',
       className: 'btn-pill-toggle is-primary',
       textContent: t('dc.start', 'Check this drive'),
     });
     start.dataset.dcAct = 'start';
-    kids.push(el('div', { className: 'dh-test-buttons' }, start));
+    kids.push(el('div', { className: 'dh-test-buttons' }, start, fullButton(t('dc.full', 'Full new-drive check'))));
   }
+  kids.push(...fullCheckLines(drive));
   if (drive.last) {
     const last = drive.last;
     kids.push(
@@ -161,7 +207,7 @@ export async function mountDriveCheck(box, dev) {
     box.hidden = true;
     return false;
   }
-  if (!drive || !(drive.free || drive.check || drive.last)) {
+  if (!drive || !(drive.free || drive.check || drive.last || drive.burn_in || (drive.certificates || []).length)) {
     box.hidden = true; // a drive in use, never checked: the section is not for it
     return false;
   }
@@ -172,11 +218,12 @@ export async function mountDriveCheck(box, dev) {
     } catch {
       return; // the next look tries again
     }
-    if (!drive || !drive.check) stopLooking(); // it ended: the result is on the page
+    if (!going()) stopLooking(); // it ended: the result is on the page
   };
+  const going = () => Boolean(drive && (drive.check || drive.burn_in?.state === 'running'));
   const watch = () => {
     stopLooking();
-    if (drive && drive.check) _timer = setInterval(again, POLL_MS);
+    if (going()) _timer = setInterval(again, POLL_MS);
   };
   draw(box, drive);
   watch();
@@ -185,6 +232,11 @@ export async function mountDriveCheck(box, dev) {
     box.addEventListener('click', async (e) => {
       const act = /** @type {HTMLElement} */ (e.target).dataset?.dcAct;
       if (!act) return;
+      if (act === 'full') {
+        const { openDriveCheck } = await import('./drive-burn-in.js');
+        await openDriveCheck(box.dataset.dev || dev);
+        return;
+      }
       const path = `/api/drives/${encodeURIComponent(box.dataset.dev || dev)}/check`;
       try {
         if (act === 'start') {

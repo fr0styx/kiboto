@@ -50,6 +50,8 @@ The Hardware panel shows the front screen preview on a phone, and the card copy 
 
 Drives no longer get a short self-test every hour: the monthly test for an awake drive is noted, so it runs once a month and a spinning drive can sleep again. A long test owed to a drive that slept through it now runs once the drive is awake.
 
+A weekly self-test runs on the chosen weekday, and switching between weekly and monthly no longer leaves a day that never comes.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -103,6 +105,28 @@ Adding an administrator, making someone one, or resetting another administrator'
 The security check folds the passed checks under one line, with Show and Hide, so what needs a look stands out.
 
 Design documents for the next round of Apps and Virtual Machines work: app data in backups and whole-box restore, image scans, per-person apps, Git stacks, start order, GPU passthrough, USB hot-plug, scheduled VM backups, console share links and a remote-desktop console.
+
+Drive Health gives each drive a 0-100 score with the reasons, how often drives with the same counters failed in Backblaze's fleet, and its model's 2025 failure rate.
+
+Drive Health shows read and write errors from the kernel log and the pools, a slow-drive flag, when an SSD will be worn out, a timeline of each drive, and history up to 90 days.
+
+A reminder 30 days before a drive's warranty ends, and an optional monthly drive report (off by default, under Notifications).
+
+One temperature limit for Drive Health, alerts and fans (alerts said too hot at 60 C while fans and Drive Health said 55), lowered for drives rated lower; the separate trend-line failure estimate and its alert are retired.
+
+A full check for a new drive in Drive Health: long self-tests, a read of every part and a before/after comparison, ending in Ready to use or Return it with a certificate; it can be paused and resumed.
+
+On Kiboto OS the full check can also write a pattern over an empty drive and read it back, which erases the drive, only after its serial number is typed.
+
+Replace this drive in Drive Health shows the drive's bay, what its pool's copies mean right now, whether a spare is there, and the steps, with rebuild progress.
+
+Drive Health opens each drive with its verdict in one sentence, what to do, a 0-100 score with why it isn't 100, its risk against large drive fleets, its model's failure rate, an SSD wear forecast and a warranty badge.
+
+Drive Health charts have dates, units, the warm and too-hot limits, a readout, a 7/30/90-day switch and a table of every value; each drive shows what changed, Kiboto's and the drive's own self-tests together, and every reading explained in plain words.
+
+A drive's health report can be printed or saved as a PDF; Compare shows score, risk, wear and errors with a map of the bays; on a phone the list comes first and a drive opens as its own page.
+
+The self-test schedule names the day (every Sunday at 02:00, on the 15th), and weekly tests let you pick the weekday.
 
 #### Kiboto OS
 

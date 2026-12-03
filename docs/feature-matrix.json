@@ -46,7 +46,7 @@
           "beside": "host",
           "linux": "yes",
           "os": "check",
-          "note": "Replace a drive of a ZFS, btrfs or mdadm pool that keeps a second copy, while the pool stays in use; each drive shows its model and serial number. A used drive that nothing uses can be erased first, after its serial number is typed. A notification says when the new drive is filled. Tried on a virtual machine (ZFS, btrfs, an mdadm mirror on loop devices), not yet with a real drive."
+          "note": "Replace a drive of a ZFS, btrfs or mdadm pool that keeps a second copy, while the pool stays in use; each drive shows its model and serial number. A used drive that nothing uses can be erased first, after its serial number is typed. A notification says when the new drive is filled. Drive Health's \"Replace this drive\" guide shows the drive's bay (and lights it), what the pool's copies mean for the files now, an empty drive to take its place, and the steps. Tried on a virtual machine (ZFS, btrfs, an mdadm mirror on loop devices), not yet with a real drive."
         },
         {
           "id": "pool_encryption",
@@ -198,7 +198,16 @@
           "name": "Drive Health: checks, warnings, history",
           "beside": "yes",
           "linux": "yes",
-          "os": "yes"
+          "os": "yes",
+          "note": "One verdict and a 0-100 score per drive; how often drives with the same counters failed in Backblaze's fleet, and its model's published failure rate; read and write errors from the kernel log and the pools; when an SSD will be worn out; a reminder 30 days before a warranty ends; a 90-day timeline; and, if turned on, a monthly drive report. Never wakes a sleeping drive."
+        },
+        {
+          "id": "drive_burn_in",
+          "name": "Full check of a new drive, with a certificate",
+          "beside": "partly",
+          "linux": "partly",
+          "os": "check",
+          "note": "For a drive in no pool: its SMART counters, its own long self-test, a read of every part, a second long self-test and the counters again, then \"Ready to use\" or \"Return it\" and a certificate in Drive Health. It runs in the background, pauses and resumes from where it stopped, also after a restart. On Kiboto OS it can also write a pattern over an empty drive and read it back, which erases it, only after its serial number is typed; Companion only reads. Tried in tests, not yet on a real drive."
         },
         {
           "id": "disk_io_live",
@@ -207,6 +216,14 @@
           "linux": "yes",
           "os": "yes",
           "note": "Samples /proc/diskstats for real-time per-drive read/write MB/s, IOPS, % busy, and in-flight queue depth without ever waking sleeping hard drives."
+        },
+        {
+          "id": "drive_health_page",
+          "name": "Drive Health: each drive's page, charts and printable report",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "A drive's page says the verdict in one sentence, what to do and its score; charts with dates, units and the warm and too-hot limits over 7, 30 or 90 days, each with its values as a table; what changed; Kiboto's and the drive's own self-tests in one list; every reading explained in plain words; every drive side by side with a map of the bays; a report to print or save as a PDF. On a phone the list and a drive's page are two views."
         },
         {
           "id": "block_topology",

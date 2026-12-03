@@ -71,6 +71,16 @@
    "linux": "yes",
    "os": "yes"
   },
+  "drive_burn_in": {
+   "beside": "partly",
+   "linux": "partly",
+   "os": "check"
+  },
+  "drive_health_page": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "drive_replace": {
    "beside": "host",
    "linux": "yes",

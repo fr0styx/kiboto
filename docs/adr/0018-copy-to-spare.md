@@ -1,0 +1,135 @@
+# ADR 0018: Copying a failing drive to a spare before it dies
+
+- **Status:** Proposed (design only; nothing of it is built. The owner asked for the plan on 3 Dec 2026)
+- **Date:** 2026-12-03
+- **Decides:** how Kiboto could move a pool's data off a drive that Drive Health says is failing,
+  onto an empty drive that is already in the machine, while the failing drive still reads, and
+  what keeps that from ever happening without the owner
+
+## Context
+
+Today a failing drive is replaced after the fact or by hand: Drive Health says "soon" or "now",
+the replacement guide (`services/drive_replace_guide.py`) shows the bay, the pool's copies and
+the steps, and the pool's own "Replace a drive" (`hardware/pal/drive_replace.py`) rebuilds onto
+an empty drive. For a ZFS pool and an mdadm array that rebuild already reads from the old drive
+while it is still attached (`zpool replace` keeps it in a `replacing-N` group; `mdadm --replace`
+copies it before it is failed), so the pool never loses a copy. For btrfs, `btrfs replace start`
+does the same.
+
+What is missing is the step before: a drive whose counters grow is often readable for days or
+weeks. A copy started then is a copy *from the drive itself*, with the pool's redundancy intact
+the whole time. A copy started after the drive dies is a rebuild from parity or mirrors, with no
+redundancy left while it runs (RAIDZ1, a two-way mirror, single-parity mdadm and Unraid arrays),
+and the most likely moment for a second drive of the same batch to fail.
+
+## Decision (proposed)
+
+### When it is offered
+
+All of these, read from records only (no drive is woken to decide):
+
+1. The drive's Drive Health verdict is `now` or `soon`, or its new score (contract field `score`)
+   is at or below 30, or its `risk.band` is `very_high`.
+2. It is a member of a pool Kiboto runs (`caps.can_destroy_pools`, not an observer), whose own
+   tool can replace a drive in place (the replace guide's `replaceable`), not read-only, not
+   locked, and no scrub, balance, resilver or replacement runs on it now.
+3. A spare is present: a whole drive in no pool with nothing on it, at least as large as the
+   failing one (`drive_replace.free_drives`), and either it passed a full new-drive check
+   (a `ready` certificate in `drive_certificates.json`) or the owner says to use it anyway.
+4. The pool would not be made worse: the failing drive is still `ONLINE` (or `DEGRADED` with
+   reads succeeding) in the pool's own status.
+
+Then Drive Health and the replace guide show **Copy to the spare now** beside the reason, and one
+notification says so (deduplicated per drive and spare, at most once a week).
+
+### Never without the owner
+
+Proposed rule: **never automatic.** Every copy is started by a person who can change storage
+(`storage:admin`), with the server's confirmation token (`storage.drive.copy_to_spare`, naming
+the pool, the failing drive and the spare by serial number). Reasons:
+
+- The spare may be meant for something else (a new pool, a backup drive that is only waiting).
+- A copy keeps the failing drive and the spare busy for hours and slows the pool; on a NAS used
+  at that moment (a film, a backup run) the owner chooses when.
+- A wrong verdict (a counter that jumped once and stays still) would cost a spare and a long copy.
+
+An opt-in "copy by itself when a drive needs attention now and a checked spare is present" could
+come later as a separate setting, off by default, with its own decision. It is not part of this
+design.
+
+### What it does on each kind of storage
+
+| Pool | Copy | While it runs | Afterwards |
+| --- | --- | --- | --- |
+| ZFS mirror / RAIDZ / dRAID | `zpool replace <pool> <failing> <spare>` with the failing drive still attached: ZFS reads each block from the failing drive or rebuilds it from the others, whichever works | `zpool status` shows `replacing-N`; progress from the resilver line (already read by `drive_replace.zfs_progress`) | ZFS detaches the failing drive by itself when the resilver ends |
+| ZFS with a hot spare already added (`zfs_aux`) | ZFS's own spare activation (`zpool replace <pool> <failing> <hot spare>`) | same | the owner then replaces the failing drive for good, or detaches it and the spare stays |
+| btrfs RAID1/1C3/1C4/10/5/6 | `btrfs replace start -r <devid> <spare> <mount>`: `-r` reads from the failing drive only when no other copy exists | `btrfs replace status` (`drive_replace.btrfs_progress`) | the failing drive is out of the file system; `mirror_again` checks the profiles after |
+| mdadm RAID1/4/5/6/10 | `mdadm <md> --add <spare>` then `mdadm <md> --replace <failing> --with <spare>`: the array copies the drive before it marks it failed | `/proc/mdstat` (`md_detail`) | the failing drive is left as faulty; `mdadm --remove` once the copy ended |
+| Unraid array, TrueNAS, other systems Kiboto sits beside | not done by Kiboto: that system owns the drives | | the guide says what that system does (Unraid has no in-place copy for a data drive: a new drive is rebuilt from parity after the old one is taken out; its "parity swap" is for a larger drive; TrueNAS uses `zpool replace` from its own page) |
+| Single drive, RAID0, btrfs single/JBOD | not offered as a rebuild (no copy to fall back on); a file copy to a new pool is a different feature | | |
+
+All of it reuses `drive_replace.start` (it already chooses `zpool replace`, `btrfs replace` or
+`mdadm --replace` and keeps encrypted pools' keys), run through the host door as today
+(`storage.replace_drive`). The new part is only the trigger, the checks above and the watcher.
+
+### What the person sees
+
+1. Drive Health, the failing drive: the verdict and **Copy to the spare now** with one line of
+   why ("Sectors waiting to be moved grew from 0 to 24 this week. The spare in bay 6 passed its
+   check on 2 Dec.").
+2. A dialog: the pool and what its copies mean now (the replace guide's `redundancy`), the
+   failing drive and the spare (model, serial, bay; **Light its bay** for both), the time it
+   will take (pool's used space over the measured speed), "keep the server on", and the server's
+   confirmation.
+3. While it runs: progress in Drive Health, Storage and the replace guide (they read the same
+   plan). The failing drive stays in until the copy ends.
+4. At the end: one notification ("The data of the failing drive is on the spare. Take the old
+   drive out of bay 3."), the replace guide turns to its "Check that it worked" step, and the
+   spare's Drive Health history notes it joined the pool.
+
+### Safety rules
+
+- The spare must be empty when the copy starts, checked again in the door the way the new-drive
+  check's write pass checks a drive (`drive_write_pass.check` with `probe=True`, minus the typed
+  serial: the confirmation names it), so a drive that got a file system in between is refused.
+- One copy per pool at a time, and none while that pool scrubs, balances or rebuilds.
+- Nothing is copied to a drive in another pool, the system disk, or a drive smaller than the
+  failing one (the pool's own tool also refuses).
+- An encrypted pool: the spare is encrypted with the pool's key first (`_luks_target`), as today.
+- Kiboto never powers anything off or detaches the failing drive itself before the pool's tool
+  has finished; a copy interrupted by a restart is resumed by the pool's own tool (ZFS and mdadm
+  resume a resilver; btrfs resumes a replace on mount).
+- Temperatures: the copy stops being offered when the failing drive is near its limit; ZFS and
+  mdadm have no pause, so a running copy is not stopped, but the alert says so.
+
+## Risks
+
+- **The failing drive gets worse under load.** A copy reads every used block; a drive with a
+  failing head can die during it. Still better than the alternative (a rebuild with no
+  redundancy), but the dialog says the backup should be current first.
+- **btrfs `-r`** reads only from the failing drive where no copy exists; without it, btrfs may
+  read the failing drive for every block. The design uses `-r`.
+- **mdadm `--replace` on a degraded array** behaves like a plain rebuild; the trigger requires
+  the array to be complete.
+- **A spare that is not really spare** (an empty drive meant for a backup): the confirmation and
+  the "never automatic" rule cover it.
+- **Unraid**: Kiboto beside Unraid must not touch the array; the button is not shown there.
+
+## What needs testing on virtual machines
+
+On the Kiboto OS test machine, with loop or virtual disks, and failures injected with `dmsetup`
+(a `dm-flakey` or `dm-error` target over the "failing" disk):
+
+1. ZFS mirror, RAIDZ1, RAIDZ2: copy to a spare while the source returns read errors on some
+   blocks; the pool stays `ONLINE`/`DEGRADED`, never loses a file (checksums after), and the
+   failing disk is detached at the end.
+2. ZFS with a hot spare already added: the spare is used, and the guide offers to replace for good.
+3. btrfs RAID1 and RAID10: `btrfs replace start -r` with read errors on the source; `scrub`
+   finds nothing after; the profiles are still mirrored (`mirror_again`).
+4. mdadm RAID1 and RAID5: `--replace --with`; the array is never degraded during the copy;
+   the old member ends faulty and is removed.
+5. Encrypted btrfs (LUKS) and encrypted ZFS: the spare is opened with the pool's key.
+6. A restart in the middle of each: the copy resumes and the screen shows it.
+7. Refusals: the spare got a partition table in between; the spare is smaller; a scrub runs; the
+   pool is read-only; Companion beside Unraid (no button).
+8. That no other drive is woken by deciding whether to offer it (drives asleep, `hdparm -C`).

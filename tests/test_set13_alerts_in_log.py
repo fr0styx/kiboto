@@ -124,7 +124,6 @@ OPT_OUT = {
     "backend/services/ransomware_guard.py": 1,
     "backend/services/security_alerts.py": 1,
     "backend/services/self_updater.py": 1,
-    "backend/services/stats_collector.py": 1,
     "backend/services/ups_watchdog.py": 3,
 }
 

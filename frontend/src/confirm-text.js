@@ -111,6 +111,16 @@ const ACTIONS = {
     'Read the whole surface of drive {target}? It takes hours, and the drive stays awake and busy until it ends. Nothing is written to it.',
     false,
   ],
+  'disk.burn_in': [
+    'Check the drive',
+    'Check drive {target} from start to end? It runs its own long self-tests and every part of it is read, which takes a day or more. The drive stays awake and busy until it ends. Nothing is written to it.',
+    false,
+  ],
+  'disk.burn_in_erase': [
+    'Check and erase',
+    'Check drive {target} and erase it? Everything on it is overwritten by the check, for good. It takes days, and the drive stays awake and busy until it ends.',
+    true,
+  ],
   'docker.prune.volumes': [
     'Delete unused volumes',
     "Delete every Docker volume that no app uses? What is in them is lost. This can't be undone.",

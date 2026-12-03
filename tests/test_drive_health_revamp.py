@@ -105,6 +105,6 @@ def test_history_endpoint(client, auth_headers, monkeypatch):
         lambda dev, days, bucket_secs: seen.append((dev, days, bucket_secs)) or _samples(crc_errors=(0, 1)),
     )
     res = client.get("/api/drives/history?dev=/dev/sdb&days=90", headers=auth_headers).json()
-    assert seen == [("sdb", 45, 45 * DAY // 120)]
+    assert seen == [("sdb", 90, 90 * DAY // 120)]  # smart_history keeps 90 days
     assert res["history"]["counters"]["crc_errors"]["last"] == 9 and res["life"]["age_years"]
     assert client.get("/api/drives/history?dev=../etc", headers=auth_headers).status_code == 400

@@ -4,19 +4,22 @@ import '../styles/drive-health-lazy.css';
  * self-tests and, for whoever wants them, all the readings. It replaces the S.M.A.R.T. window:
  * everything that opened that one (the dashboard, the drive bays, the storage list, Spotlight)
  * opens this. A sleeping drive is shown from its last reading and is only woken when someone
- * presses "Read now". The rules live in backend/services/drive_health.py.
+ * presses "Read now". The rules live in backend/drive_health.py.
  *
- * Also: the fleet at a glance, each drive's make-up, age and wear outlook, 30 days of
- * temperature and error counters from the stored readings (no drive is woken for them), the
- * self-test schedule, and a report to save (Drive Health revamp).
+ * A drive's page opens with the verdict in one sentence, what to do, its 0-100 score and how its
+ * risk, model, wear and warranty stand (drive-health-summary.js); then what changed
+ * (drive-health-timeline.js), the self-tests (drive-health-tests.js), charts with dates and units
+ * over 7, 30 or 90 days (drive-health-history.js) and every reading in words
+ * (drive-health-readings.js). Each part the server does not send is left out.
  *
- * Reports are saved into a NAS folder from Kiboto's own dialog, and each drive can carry when it
- * was bought, its warranty and a note (drive-health-report.js).
+ * Also: the fleet at a glance, every drive side by side with a map of the bays, the self-test
+ * schedule and the monthly digest, a report to save or print (drive-health-report.js,
+ * drive-health-print.js). On a phone the list and a drive's page are two views: tapping a drive
+ * opens its page, Back returns to the list.
  */
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { formatBytes, formatDateTime } from '../format.js';
-import { lineChart } from './drive-charts.js';
 import { t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
 
@@ -55,8 +58,13 @@ import {
   notesForm,
   underWarranty,
 } from './drive-health-report.js';
+import { summaryCardHtml } from './drive-health-summary.js';
+import { mountTimeline, timelineSectionHtml } from './drive-health-timeline.js';
+import { mergeTests, testRowsHtml, testsMoreHtml, scheduleText } from './drive-health-tests.js';
+import { latestValues, readingCards, readingCardsHtml } from './drive-health-readings.js';
+import { counterName, historyBody, mountHistory, tempLimits } from './drive-health-history.js';
 
-export { labelText, summaryText, reportCsv };
+export { labelText, summaryText, reportCsv, historyBody, scheduleText };
 
 const DOCK_ID = 'drive-health';
 const LIST_POLL_MS = 60000;
@@ -69,7 +77,8 @@ let _listTimer = null;
 let _testTimer = null;
 let _notes = {}; // serial -> {bought, warranty_until, note, temp_limit}
 let _retired = []; // drives seen before that aren't in the box now
-let _current = null; // the chosen drive as last read: {drive, detail, tests, history, identity, life}
+// the chosen drive as last read: {drive, detail, tests, history, identity, life, serial, attrs, timeline}
+let _current = null;
 
 const VERDICT_CLASS = { ok: 'is-ok', watch: 'is-watch', soon: 'is-soon', now: 'is-now', unknown: 'is-unknown' };
 const verdictClass = (v) => VERDICT_CLASS[v] || 'is-unknown';
@@ -83,6 +92,10 @@ export function driveCardHtml(d, selected) {
   const bits = [d.dev, roleWord(d.role), d.temp != null ? `${Math.round(d.temp)} °C` : ''].filter(Boolean).join(' · ');
   const asleep = d.asleep ? `<span class="dh-asleep">${escapeHtml(t('dh.asleep', 'Asleep'))}</span>` : '';
   const testing = d.active_test ? `<span class="dh-asleep">${escapeHtml(t('dh.testing', 'Testing'))}</span>` : '';
+  const score =
+    d.score != null
+      ? `<span class="dh-card-score" title="${escapeHtml(t('dhp.score_title', 'Health score out of 100'))}" data-i18n-title="dhp.score_title">${escapeHtml(String(Math.round(d.score)))}</span>`
+      : '';
   return `<li><button type="button" class="dh-card ${verdictClass(d.verdict)}${selected ? ' is-selected' : ''}" data-dh-dev="${escapeHtml(d.dev)}"${selected ? ' aria-current="true"' : ''}>
     <span class="dh-dot" aria-hidden="true"></span>
     <span class="dh-card-main">
@@ -90,7 +103,7 @@ export function driveCardHtml(d, selected) {
       <span class="dh-card-meta">${escapeHtml(bits)}${asleep}${testing}</span>
       <span class="dh-card-summary">${escapeHtml(summaryText(d))}</span>
     </span>
-    <span class="dh-pill">${escapeHtml(labelText(d))}</span>
+    <span class="dh-card-side"><span class="dh-pill">${escapeHtml(labelText(d))}</span>${score}</span>
   </button></li>`;
 }
 
@@ -150,27 +163,8 @@ export function findingHtml(f, canAck = false) {
   </li>`;
 }
 
-function testRowsHtml(history) {
-  if (!history || !history.length)
-    return `<li class="dh-empty">${escapeHtml(t('dh.no_tests', 'No self-test has been run from Kiboto yet.'))}</li>`;
-  return history
-    .slice(0, 6)
-    .map((h) => {
-      // the stored pass flag; smartctl's normal pass text is "Completed without error"
-      const status = String(h.status || '');
-      const ok =
-        h.passed != null
-          ? Boolean(h.passed)
-          : /pass|without error/i.test(status) || (/complet/i.test(status) && !/fail|error/i.test(status));
-      const kind = /long|extended/i.test(String(h.test_type || ''))
-        ? t('dh.test_long', 'Long test')
-        : t('dh.test_short', 'Short test');
-      return `<li class="dh-test ${ok ? 'is-ok' : 'is-now'}"><span>${escapeHtml(kind)}</span><span>${escapeHtml(ok ? t('dh.test_passed', 'Passed') : status || t('dh.test_failed', 'Failed'))}</span><span class="dh-when">${escapeHtml(when(h.ts))}</span></li>`;
-    })
-    .join('');
-}
-
-function readingsHtml(detail) {
+/** The raw readings table (model, serial, the counters), kept under the cards. */
+function rawReadingsHtml(detail) {
   const m = (detail && detail.metrics) || {};
   const rows = [
     [t('dh.r_model', 'Model'), shownSerial(detail?.model)],
@@ -192,47 +186,102 @@ function readingsHtml(detail) {
   return `<table class="dh-readings">${table}</table>${detail?.raw ? `<pre class="dh-raw" data-no-icons>${escapeHtml(detail.raw)}</pre>` : ''}`;
 }
 
-export function detailHtml(drive, detail, tests) {
-  if (!drive) return `<p class="dh-empty">${escapeHtml(t('dh.pick', 'Choose a drive.'))}</p>`;
-  const health = (detail && detail.drive_health) || drive;
-  const findings = (health.findings || []).filter((f) => f.severity !== 'ok' || f.kind === 'test');
-  const info = (health.findings || []).filter((f) => f.severity === 'ok' && f.kind !== 'test');
-  const asleep = detail ? detail.is_standby : drive.asleep;
-  const sleepNote = asleep
-    ? `<div class="dh-note">${escapeHtml(
-        health.reading_ts
-          ? t(
-              'dh.asleep_note',
-              'This drive is asleep. What you see is from its last reading ({when}); it was not woken.',
-              { when: when(health.reading_ts) }
-            )
-          : t('dh.asleep_never', 'This drive is asleep and has not been read yet; it was not woken.')
-      )} <button type="button" class="btn-pill-toggle is-small" data-dh-wake>${escapeHtml(t('dh.read_now', 'Read now (wakes it)'))}</button></div>`
-    : '';
-  const active = (tests && tests.active_test) || drive.active_test;
-  const progress = active
-    ? `<div class="dh-progress" role="status">${escapeHtml(/long|extended/i.test(String(active.test_type || active.type || '')) ? t('dh.running_long', 'A long test is running') : t('dh.running_short', 'A short test is running'))}${
-        active.percent_remaining != null
-          ? ` · ${escapeHtml(t('dh.left', '{p}% left', { p: active.percent_remaining }))}`
-          : ''
-      }</div>`
-    : '';
-  const serial = serialOf(drive, detail);
-  const notes = _notes[serial] || null;
-  const claim =
-    ['soon', 'now'].includes(health.verdict) && underWarranty(notes)
-      ? `<div class="dh-note">${escapeHtml(t('dh.claim', 'It is still under warranty until {date}: the maker may replace it. Save a full report for the claim.', { date: notes.warranty_until }))} <button type="button" class="btn-pill-toggle is-small" data-dh-report="drive">${escapeHtml(t('dh.export', 'Save a report'))}</button></div>`
+const isNvme = (drive, detail) =>
+  Boolean(detail?.is_nvme) || drive?.transport === 'nvme' || String(drive?.dev || '').startsWith('nvme');
+
+/** The reading cards for a drive, from its stored values when read, else its live metrics. */
+function cardsFor(drive, detail, health, attrs) {
+  const [warm, hot] = tempLimits(health, _notes[serialOf(drive, detail)], isNvme(drive, detail)).map((l) => l.value);
+  return readingCards(latestValues(attrs || {}, (detail && detail.metrics) || {}, detail?.temp ?? null), {
+    warm,
+    hot,
+  });
+}
+
+function readingsHtml(drive, detail, health) {
+  const cards = readingCardsHtml(cardsFor(drive, detail, health, null));
+  return `<div id="dh-cards">${cards}</div>
+    <details class="dh-raw-wrap"><summary>${escapeHtml(t('dhp.raw_table', 'The numbers'))}</summary>${rawReadingsHtml(detail)}</details>`;
+}
+
+/** The test-running line, or ''. */
+function progressHtml(active) {
+  if (!active) return '';
+  const kind = /long|extended/i.test(String(active.test_type || active.type || ''))
+    ? t('dh.running_long', 'A long test is running')
+    : t('dh.running_short', 'A short test is running');
+  const left =
+    active.percent_remaining != null
+      ? ` · ${escapeHtml(t('dh.left', '{p}% left', { p: active.percent_remaining }))}`
       : '';
-  return `
+  return `<div class="dh-progress">${escapeHtml(kind)}${left}</div>`;
+}
+
+function sleepNoteHtml(health, asleep) {
+  if (!asleep) return '';
+  const text = health.reading_ts
+    ? t('dh.asleep_note', 'This drive is asleep. What you see is from its last reading ({when}); it was not woken.', {
+        when: when(health.reading_ts),
+      })
+    : t('dh.asleep_never', 'This drive is asleep and has not been read yet; it was not woken.');
+  return `<div class="dh-note">${escapeHtml(text)} <button type="button" class="btn-pill-toggle is-small" data-dh-wake>${escapeHtml(t('dh.read_now', 'Read now (wakes it)'))}</button></div>`;
+}
+
+/**
+ * The slot for the new-drive check and the replace flow (drive-check.js, drive-replace.js): each
+ * button shows once its window.openDriveCheck / window.openDriveReplace is there (syncHooks).
+ */
+const hooksHtml = () =>
+  `<div class="dh-hooks" id="dh-hooks">
+    <button type="button" class="btn-pill-toggle is-small" data-dh-hook="check" hidden>${escapeHtml(t('dhp.hook_check', 'Check a new drive'))}</button>
+    <button type="button" class="btn-pill-toggle is-small" data-dh-hook="replace" hidden>${escapeHtml(t('dhp.hook_replace', 'Replace this drive'))}</button>
+  </div>`;
+
+/** Shows the hook buttons whose flow is loaded. */
+export function syncHooks(root) {
+  const win = /** @type {any} */ (window);
+  const fns = { check: win.openDriveCheck, replace: win.openDriveReplace };
+  root?.querySelectorAll('[data-dh-hook]').forEach((b) => {
+    /** @type {HTMLElement} */ (b).hidden =
+      typeof fns[/** @type {HTMLElement} */ (b).dataset.dhHook || ''] !== 'function';
+  });
+}
+
+function testsSectionHtml(tests, detail, active) {
+  const rows = mergeTests(tests && tests.history, detail && detail.self_test_log);
+  return `<section class="dh-section">
+      <h4>${escapeHtml(t('dh.self_tests', 'Self-tests'))}</h4>
+      <p class="dh-hint">${escapeHtml(t('dh.tests_hint', 'A short test takes about two minutes; a long one reads the whole drive and can take hours. The drive stays usable meanwhile.'))}</p>
+      ${progressHtml(active)}
+      <div class="dh-test-buttons">
+        <button type="button" class="btn-pill-toggle" data-dh-test="short"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_short', 'Run a short test'))}</button>
+        <button type="button" class="btn-pill-toggle" data-dh-test="long"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_long', 'Run a long test'))}</button>
+        <button type="button" class="btn-pill-toggle" data-dh-find>${escapeHtml(t('dh.find', 'Find this drive'))}</button>
+      </div>
+      <ul class="dh-tests" id="dh-tests">${testRowsHtml(rows)}</ul>${testsMoreHtml(rows)}
+    </section>`;
+}
+
+function headHtml(drive, health) {
+  return `<button type="button" class="dh-back" data-dh-back>${escapeHtml(t('dhp.back', 'All drives'))}</button>
     <div class="dh-head">
       <div>
-        <h3 class="dh-title">${escapeHtml(shownSerial(drive.model) || drive.dev)}</h3>
+        <h3 class="dh-title" id="dh-detail-title" tabindex="-1">${escapeHtml(shownSerial(drive.model) || drive.dev)}</h3>
         <div class="dh-sub">${escapeHtml([drive.dev, roleWord(drive.role), shownSerial(drive.serial)].filter(Boolean).join(' · '))}</div>
       </div>
       <span class="dh-pill ${verdictClass(health.verdict)}">${escapeHtml(labelText(health))}</span>
-    </div>
-    ${sleepNote}${claim}
-    <section class="dh-section">
+    </div>`;
+}
+
+function claimHtml(health, notes) {
+  if (!['soon', 'now'].includes(health.verdict) || !underWarranty(notes)) return '';
+  return `<div class="dh-note">${escapeHtml(t('dh.claim', 'It is still under warranty until {date}: the maker may replace it. Save a full report for the claim.', { date: notes.warranty_until }))} <button type="button" class="btn-pill-toggle is-small" data-dh-report="drive">${escapeHtml(t('dh.export', 'Save a report'))}</button> <button type="button" class="btn-pill-toggle is-small" data-dh-print>${escapeHtml(t('dhp.print', 'Print or save as PDF'))}</button></div>`;
+}
+
+function findingsSectionHtml(health, serial) {
+  const findings = (health.findings || []).filter((f) => f.severity !== 'ok' || f.kind === 'test');
+  const info = (health.findings || []).filter((f) => f.severity === 'ok' && f.kind !== 'test');
+  return `<section class="dh-section">
       <h4>${escapeHtml(t('dh.verdict', 'What we found'))}</h4>
       ${
         findings.length
@@ -240,33 +289,70 @@ export function detailHtml(drive, detail, tests) {
           : `<p class="dh-allgood">${escapeHtml(t('dh.all_good', 'No sign of trouble. Nothing to do.'))}</p>`
       }
       ${info.length ? `<ul class="dh-findings is-info">${info.map((f) => findingHtml(f, Boolean(serial))).join('')}</ul>` : ''}
-    </section>
-    <section class="dh-section">
-      <h4>${escapeHtml(t('dh.self_tests', 'Self-tests'))}</h4>
-      <p class="dh-hint">${escapeHtml(t('dh.tests_hint', 'A short test takes about two minutes; a long one reads the whole drive and can take hours. The drive stays usable meanwhile.'))}</p>
-      ${progress}
-      <div class="dh-test-buttons">
-        <button type="button" class="btn-pill-toggle" data-dh-test="short"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_short', 'Run a short test'))}</button>
-        <button type="button" class="btn-pill-toggle" data-dh-test="long"${active ? ' disabled' : ''}>${escapeHtml(t('dh.run_long', 'Run a long test'))}</button>
-        <button type="button" class="btn-pill-toggle" data-dh-find>${escapeHtml(t('dh.find', 'Find this drive'))}</button>
-      </div>
-      <ul class="dh-tests">${testRowsHtml(tests && tests.history)}</ul>
-    </section>
+    </section>`;
+}
+
+export function detailHtml(drive, detail, tests) {
+  if (!drive) return `<p class="dh-empty">${escapeHtml(t('dh.pick', 'Choose a drive.'))}</p>`;
+  const health = (detail && detail.drive_health) || drive;
+  const asleep = detail ? detail.is_standby : drive.asleep;
+  const active = (tests && tests.active_test) || drive.active_test;
+  const serial = serialOf(drive, detail);
+  const notes = _notes[serial] || null;
+  return `
+    ${headHtml(drive, health)}
+    ${summaryCardHtml(health, notes)}
+    ${hooksHtml()}
+    ${sleepNoteHtml(health, asleep)}${claimHtml(health, notes)}
+    ${findingsSectionHtml(health, serial)}
+    ${timelineSectionHtml()}
+    ${testsSectionHtml(tests, detail, active)}
     <section class="dh-section" id="dh-newcheck" hidden></section>
     <div class="dh-schedule" id="dh-schedule"></div>
     <div id="dh-schedule-edit"></div>
+    <div id="dh-digest" hidden></div>
     <section class="dh-section" id="dh-about">${aboutSectionHtml((health && health.identity) || {}, null, serial)}</section>
     <details class="dh-section dh-more" id="dh-history">
-      <summary>${escapeHtml(t('dh.history', 'History (30 days)'))}</summary>
-      <div class="dh-history-body"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></div>
+      <summary>${escapeHtml(t('dhp.history', 'History'))}</summary>
+      <div class="dh-history-host"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></div>
     </details>
     <details class="dh-section dh-more" id="dh-readings-details">
       <summary>${escapeHtml(t('dh.all_readings', 'All readings'))}</summary>
-      ${detail ? readingsHtml(detail) : `<p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p>`}
+      ${detail ? readingsHtml(drive, detail, health) : `<p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p>`}
       <h4 class="dh-values-title">${escapeHtml(t('dh.v_title', 'Every value'))}</h4>
       <div id="dh-values"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></div>
-    </details>`;
+    </details>
+    <div class="dh-test-buttons dh-report-row">
+      <button type="button" class="btn-pill-toggle is-small" data-dh-print>${escapeHtml(t('dhp.print', 'Print or save as PDF'))}</button>
+      <button type="button" class="btn-pill-toggle is-small" data-dh-report="drive">${escapeHtml(t('dh.export', 'Save a report'))}</button>
+    </div>`;
 }
+
+// --- the status line read out to screen readers: the verdict and the test, only on a change ---
+
+/** What the status region says for the chosen drive: its verdict and whether a test runs. */
+export function statusText(drive, health, active) {
+  if (!drive) return '';
+  const name = shownSerial(drive.model) || drive.dev;
+  const test = active
+    ? /long|extended/i.test(String(active.test_type || active.type || ''))
+      ? t('dh.running_long', 'A long test is running')
+      : t('dh.running_short', 'A short test is running')
+    : '';
+  return [`${name}: ${labelText(health || drive)}`, test].filter(Boolean).join('. ');
+}
+
+let _said = { dev: '', text: '' };
+
+/** Says `text` in the status region when the same drive's verdict or test changed (choosing
+ *  another drive is not news: its page says it). */
+function setStatus(dev, text) {
+  const el = _win?.querySelector('#dh-status');
+  if (el && _said.dev === dev && _said.text !== text) el.textContent = text;
+  _said = { dev, text };
+}
+
+// --- the list, a drive's page, the phone views ---
 
 function renderList() {
   if (!_win) return;
@@ -310,6 +396,20 @@ export async function loadDrives(refresh = false) {
   }
 }
 
+const onPhone = () => typeof document !== 'undefined' && document.body.classList.contains('phone-shell');
+
+/** On a phone: the drive's page (true) or the list (false); a desktop shows both side by side. */
+export function showDetailView(on) {
+  if (!_win) return;
+  _win.classList.toggle('dh-show-detail', Boolean(on));
+  if (!onPhone()) return;
+  if (on) /** @type {HTMLElement | null} */ (_win.querySelector('#dh-detail-title, #dh-detail .dh-title'))?.focus();
+  else
+    /** @type {HTMLElement[]} */ (Array.from(_win.querySelectorAll('[data-dh-dev]')))
+      .find((b) => b.dataset.dhDev === _selected)
+      ?.focus();
+}
+
 async function loadDetail(dev, wake = false) {
   const pane = _win?.querySelector('#dh-detail');
   const drive = _drives.find((d) => d.dev === dev);
@@ -318,7 +418,7 @@ async function loadDetail(dev, wake = false) {
   try {
     const [detail, tests] = await Promise.all([
       api.get(`/api/disk_detail?dev=${encodeURIComponent(dev)}${wake ? '&wake=true' : ''}`),
-      api.get(`/api/disk/smart_tests?dev=${encodeURIComponent(dev)}&limit=10`).catch(() => null),
+      api.get(`/api/disk/smart_tests?dev=${encodeURIComponent(dev)}&limit=50`).catch(() => null),
     ]);
     if (_selected !== dev) return; // another drive was chosen meanwhile
     _current = {
@@ -329,11 +429,21 @@ async function loadDetail(dev, wake = false) {
       life: null,
       identity: {},
       serial: serialOf(drive, detail),
+      attrs: null,
+      timeline: null,
     };
+    const hadFocus = pane.contains(document.activeElement); // the phone moved focus to the title
     pane.innerHTML = detailHtml(drive || { dev }, detail, tests);
+    if (hadFocus) /** @type {HTMLElement | null} */ (pane.querySelector('#dh-detail-title'))?.focus();
+    const health = (detail && detail.drive_health) || drive || {};
+    setStatus(dev, statusText(drive || { dev }, health, (tests && tests.active_test) || null));
     loadExtras(dev, (detail && detail.drive_health && detail.drive_health.identity) || {});
     // the check for a drive that is not in use yet (shown only for such a drive, or one with a result)
-    import('./drive-check.js').then((m) => m.mountDriveCheck(pane.querySelector('#dh-newcheck'), dev)).catch(() => {});
+    import('./drive-check.js')
+      .then((m) => m.mountDriveCheck(pane.querySelector('#dh-newcheck'), dev))
+      .catch(() => {})
+      .finally(() => syncHooks(pane));
+    syncHooks(pane);
     clearInterval(_testTimer);
     if (tests && tests.active_test) _testTimer = setInterval(() => refreshTests(dev), TEST_POLL_MS);
   } catch (e) {
@@ -345,7 +455,7 @@ async function loadDetail(dev, wake = false) {
 
 async function refreshTests(dev) {
   try {
-    const tests = await api.get(`/api/disk/smart_tests?dev=${encodeURIComponent(dev)}&limit=10`);
+    const tests = await api.get(`/api/disk/smart_tests?dev=${encodeURIComponent(dev)}&limit=50`);
     if (!tests || !tests.active_test) {
       clearInterval(_testTimer);
       await loadDrives(true);
@@ -359,7 +469,9 @@ async function refreshTests(dev) {
 export function selectDrive(dev) {
   _selected = dev;
   renderList();
-  return loadDetail(dev);
+  const done = loadDetail(dev);
+  showDetailView(true);
+  return done;
 }
 
 async function runTest(kind) {
@@ -393,6 +505,7 @@ function windowHtml() {
         <button class="win-btn close-btn" id="drive-health-close" title="${escapeHtml(t('window.close', 'Close'))}" data-i18n-title="window.close" aria-label="${escapeHtml(t('window.close', 'Close'))}" data-i18n-aria-label="window.close"></button>
       </div>
     </div>
+    <p id="dh-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>
     <div class="dh-body">
       <aside class="dh-side">
         <div id="dh-overall"></div>
@@ -401,8 +514,33 @@ function windowHtml() {
         <ul id="dh-list" class="dh-list" aria-label="${escapeHtml(t('dh.drives', 'Drives'))}" data-i18n-aria-label="dh.drives"></ul>
         <div id="dh-retired"></div>
       </aside>
-      <section id="dh-detail" class="dh-detail" aria-live="polite"></section>
+      <section id="dh-detail" class="dh-detail" aria-labelledby="drive-health-title"></section>
     </div>`;
+}
+
+/** The click on a drive card, a hook, the tests' "Show all" and the other buttons of the page. */
+function onWindowClick(e) {
+  const target = /** @type {HTMLElement} */ (e.target);
+  const win = /** @type {any} */ (window);
+  const card = /** @type {HTMLElement | null} */ (target.closest('[data-dh-dev]'));
+  if (card) return void selectDrive(card.dataset.dhDev);
+  const test = /** @type {HTMLElement | null} */ (target.closest('[data-dh-test]'));
+  if (test) return void runTest(test.dataset.dhTest);
+  const hook = /** @type {HTMLElement | null} */ (target.closest('[data-dh-hook]'));
+  if (hook) return void (hook.dataset.dhHook === 'check' ? win.openDriveCheck : win.openDriveReplace)?.(_selected);
+  if (target.closest('[data-dh-back]')) return void showDetailView(false);
+  if (target.closest('[data-dh-tests-all]')) return void showAllTests();
+  if (target.closest('[data-dh-find]')) return void findDrive(_selected);
+  if (target.closest('[data-dh-wake]')) return void loadDetail(_selected, true);
+  if (target.closest('[data-dh-print]')) return void printCurrent();
+  if (target.closest('[data-dh-report]')) return void openReport('drive');
+  if (target.closest('[data-dh-notes]')) return void editNotes();
+  if (target.closest('[data-dh-compare]')) return void showCompare();
+  const ack = /** @type {HTMLElement | null} */ (target.closest('[data-dh-ack], [data-dh-unack]'));
+  if (ack) return void ackFinding(ack.dataset.dhAck || ack.dataset.dhUnack || '', Boolean(ack.dataset.dhAck));
+  const open = /** @type {HTMLElement | null} */ (target.closest('[data-dh-open]'));
+  if (open?.dataset.dhOpen === 'fans') win.openDrawer?.('tab-fans');
+  if (open?.dataset.dhOpen === 'bays') win.openManagementSection?.('mgmt-sec-storage');
 }
 
 function ensureWindow() {
@@ -416,6 +554,12 @@ function ensureWindow() {
   el.innerHTML = windowHtml();
   document.body.appendChild(el);
   _win = el;
+  // The phone's own Back: from a drive's page back to the list first, then it closes the window
+  /** @type {any} */ (el).pageBack = () => {
+    if (!el.classList.contains('dh-show-detail')) return false;
+    showDetailView(false);
+    return true;
+  };
   const on = (sel, fn) =>
     el.querySelector(sel)?.addEventListener('click', (e) => {
       e.preventDefault();
@@ -429,24 +573,7 @@ function ensureWindow() {
     await loadDrives(true);
     if (_selected) loadDetail(_selected);
   });
-  el.addEventListener('click', (e) => {
-    const target = /** @type {HTMLElement} */ (e.target);
-    const win = /** @type {any} */ (window);
-    const card = /** @type {HTMLElement | null} */ (target.closest('[data-dh-dev]'));
-    if (card) return void selectDrive(card.dataset.dhDev);
-    const test = /** @type {HTMLElement | null} */ (target.closest('[data-dh-test]'));
-    if (test) return void runTest(test.dataset.dhTest);
-    if (target.closest('[data-dh-find]')) return void findDrive(_selected);
-    if (target.closest('[data-dh-wake]')) return void loadDetail(_selected, true);
-    if (target.closest('[data-dh-report]')) return void openReport('drive');
-    if (target.closest('[data-dh-notes]')) return void editNotes();
-    if (target.closest('[data-dh-compare]')) return void showCompare();
-    const ack = /** @type {HTMLElement | null} */ (target.closest('[data-dh-ack], [data-dh-unack]'));
-    if (ack) return void ackFinding(ack.dataset.dhAck || ack.dataset.dhUnack || '', Boolean(ack.dataset.dhAck));
-    const open = /** @type {HTMLElement | null} */ (target.closest('[data-dh-open]'));
-    if (open?.dataset.dhOpen === 'fans') win.openDrawer?.('tab-fans');
-    if (open?.dataset.dhOpen === 'bays') win.openManagementSection?.('mgmt-sec-storage');
-  });
+  el.addEventListener('click', onWindowClick);
   try {
     makeDraggable(el, el.querySelector('.os-window-header'));
   } catch (e) {
@@ -468,6 +595,8 @@ export async function openDriveHealth(dev = null) {
   } catch (e) {
     /* tests */
   }
+  // a phone opens on the list, unless a drive was asked for (from the Storage page or a bay)
+  win.classList.toggle('dh-show-detail', Boolean(dev));
   if (dev) {
     _selected = String(dev).replace(/^\/dev\//, '');
     await Promise.all([loadDrives(), loadDetail(_selected)]);
@@ -599,59 +728,6 @@ export function aboutHtml(id, life, notes = null) {
   return `<table class="dh-readings">${table}</table>${lines.map((n) => `<p class="dh-life">${escapeHtml(n)}</p>`).join('')}`;
 }
 
-const COUNTER_NAMES = {
-  reallocated_sectors: () => t('dh.r_realloc', 'Replaced sectors'),
-  pending_sectors: () => t('dh.r_pending', 'Sectors waiting to be replaced'),
-  offline_uncorrectable: () => t('dh.r_offline', 'Unreadable sectors'),
-  crc_errors: () => t('dh.r_crc', 'Cable transfer errors'),
-  command_timeouts: () => t('dh.r_timeouts', 'Command timeouts'),
-  spin_retries: () => t('dh.r_spin', 'Spin-up retries'),
-  nvme_media_errors: () => t('dh.r_media', 'Media errors'),
-};
-
-/** The History body: temperature line and one line per error counter that ever moved. */
-export function historyBody(h) {
-  const box = document.createElement('div');
-  if (!h || !h.samples) {
-    const p = document.createElement('p');
-    p.className = 'dh-hint';
-    p.textContent = t('dh.history_none', 'No readings stored yet; they build up over the next days.');
-    box.append(p);
-    return box;
-  }
-  const head = (text) => {
-    const p = document.createElement('p');
-    p.className = 'dh-chart-label';
-    p.textContent = text;
-    return p;
-  };
-  if (h.temp) {
-    const label = t('dh.h_temp', 'Temperature: {min}–{max} °C, average {avg} °C', {
-      min: Math.round(h.temp.min),
-      max: Math.round(h.temp.max),
-      avg: h.temp.avg,
-    });
-    box.append(head(label), lineChart(h.temp.points, { label, className: 'is-temp' }));
-  }
-  const names = Object.keys(h.counters || {});
-  for (const key of names) {
-    const c = h.counters[key];
-    const name = (COUNTER_NAMES[key] || (() => key))();
-    const label =
-      c.last > c.first
-        ? t('dh.h_rose', '{name}: rose from {a} to {b}', { name, a: c.first, b: c.last })
-        : t('dh.h_steady', '{name}: steady at {b}', { name, b: c.last });
-    box.append(head(label), lineChart(c.points, { label, height: 48, className: c.last > c.first ? 'is-rising' : '' }));
-  }
-  if (!names.length) {
-    const p = document.createElement('p');
-    p.className = 'dh-allgood';
-    p.textContent = t('dh.h_clean', 'No error counter has moved in this time.');
-    box.append(p);
-  }
-  return box;
-}
-
 export function aboutSectionHtml(id, life, serial = '') {
   const notes = serial ? _notes[serial] || null : null;
   const edit = serial
@@ -668,13 +744,33 @@ function openReport(preset) {
     () => ({
       drives: _drives,
       notes: _notes,
-      current:
-        _current && _current.drive?.dev === _selected
-          ? { ..._current, counterName: (k) => (COUNTER_NAMES[k] || (() => k))() }
-          : null,
+      current: _current && _current.drive?.dev === _selected ? { ..._current, counterName } : null,
+      print: printCurrent,
     }),
     preset
   );
+}
+
+/** The chosen drive's report as a page to print or keep as a PDF. */
+async function printCurrent() {
+  if (!_current || _current.drive?.dev !== _selected) return;
+  const { printReport } = await import('./drive-health-print.js');
+  // every reading in words needs the stored values: read them when "All readings" was not opened
+  if (!_current.attrs && _current.serial) {
+    const data = await api
+      .get(`/api/drives/attributes?serial=${encodeURIComponent(_current.serial)}&days=30`)
+      .catch(() => null);
+    if (_current) _current.attrs = (data && data.attributes) || null;
+  }
+  if (!_current) return;
+  const { drive, detail } = _current;
+  const health = (detail && detail.drive_health) || drive;
+  printReport({
+    ..._current,
+    notes: _notes[_current.serial] || null,
+    cards: cardsFor(drive, detail, health, _current.attrs),
+    counterName,
+  });
 }
 
 /** Acknowledges a finding of the chosen drive (on) or takes that back, then shows the new verdict. */
@@ -700,10 +796,43 @@ export async function ackFinding(code, on) {
   }
 }
 
-/** Every drive side by side in the right-hand pane; a row opens that drive. */
-export function showCompare() {
+/** Every drive's stored values (latest day), by serial, for the compare table's wear and errors. */
+async function attrsBySerial(drives) {
+  const out = {};
+  await Promise.all(
+    drives
+      .filter((d) => d.serial)
+      .map((d) =>
+        api
+          .get(`/api/drives/attributes?serial=${encodeURIComponent(d.serial)}&days=1`)
+          .then((r) => {
+            if (r && r.attributes) out[d.serial] = r.attributes;
+          })
+          .catch(() => {})
+      )
+  );
+  return out;
+}
+
+/** Every drive side by side in the right-hand pane, with a map of the bays; a row opens that drive. */
+export async function showCompare() {
   const pane = _win?.querySelector('#dh-detail');
-  if (pane) pane.replaceChildren(compareTable(_drives, _notes, (dev) => selectDrive(dev)));
+  if (!pane) return;
+  const drives = _drives;
+  const pick = (dev) => selectDrive(dev);
+  pane.replaceChildren(compareTable(drives, _notes, pick));
+  showDetailView(true);
+  const back = document.createElement('button');
+  back.type = 'button';
+  back.className = 'dh-back';
+  back.dataset.dhBack = '';
+  back.textContent = t('dhp.back', 'All drives');
+  const [attrs, bays] = await Promise.all([
+    attrsBySerial(drives),
+    import('./drive-health-bays.js').then(async (m) => m.bayMap(await m.readBays(), drives, pick)),
+  ]);
+  if (!pane.querySelector('.dh-compare')) return; // a drive was opened meanwhile
+  pane.replaceChildren(back, compareTable(drives, _notes, pick, 'health', false, { attrs, bays }));
 }
 
 /** The purchase and warranty form in place of "About this drive". */
@@ -719,112 +848,89 @@ function editNotes() {
   });
 }
 
-/** "Automatic tests: …" from /api/storage/smart/schedule. The server calls the long test
- *  "extended"; the page read "long_test_*", which the server never sends (SET-09). */
-export function scheduleText(cfg) {
-  if (!cfg) return '';
-  if (cfg.enabled === false) return t('dh.sched_off', 'Automatic self-tests are off.');
-  const part = (kind) => {
-    const field = kind === 'long' ? 'extended' : kind;
-    const every = cfg[`${field}_test_interval`];
-    if (!every || every === 'disabled') return null;
-    const name = kind === 'long' ? t('dh.test_long', 'Long test') : t('dh.test_short', 'Short test');
-    const freq =
-      {
-        daily: t('dh.every_day', 'every day'),
-        weekly: t('dh.every_week', 'every week'),
-        monthly: t('dh.every_month', 'every month'),
-      }[every] || every;
-    return `${name} ${freq}, ${String(cfg[`${field}_test_hour`] ?? 2).padStart(2, '0')}:00`;
-  };
-  const parts = [part('short'), part('long')].filter(Boolean);
-  return parts.length
-    ? t('dh.sched', 'Automatic tests: {list}. Sleeping drives are skipped.', { list: parts.join(' · ') })
-    : t('dh.sched_off', 'Automatic self-tests are off.');
+/** Every self-test of the chosen drive instead of the newest ones. */
+function showAllTests() {
+  const list = _win?.querySelector('#dh-tests');
+  if (!list || !_current) return;
+  const rows = mergeTests(_current.tests && _current.tests.history, _current.detail && _current.detail.self_test_log);
+  list.innerHTML = testRowsHtml(rows, true);
+  _win?.querySelector('[data-dh-tests-all]')?.remove();
 }
 
 let _schedule = null;
 
+async function loadSchedule(pane) {
+  // the address was /api/smart/schedule, which no route answers: the line always said "off"
+  if (!_schedule) _schedule = await api.get('/api/storage/smart/schedule', { ttlMs: 15000 }).catch(() => null);
+  const sched = pane.querySelector('#dh-schedule');
+  if (sched)
+    sched.textContent = _schedule
+      ? scheduleText(_schedule)
+      : t('dh.sched_unknown', 'The schedule of the automatic tests could not be read.');
+  if (_schedule) {
+    const { mountScheduleEditor } = await import('./drive-health-schedule.js');
+    mountScheduleEditor(pane.querySelector('#dh-schedule-edit'), _schedule, (saved) => {
+      _schedule = saved;
+      const line = pane.querySelector('#dh-schedule');
+      if (line) line.textContent = scheduleText(saved);
+    });
+  }
+  import('./drive-health-digest.js').then((m) => m.mountDigest(pane.querySelector('#dh-digest'))).catch(() => {});
+}
+
+/** Runs `fn` the first time the <details> `el` is opened (at once when it is open already). */
+function onFirstOpen(el, fn) {
+  if (!el) return;
+  if (el.open) return void fn();
+  el.addEventListener('toggle', () => {
+    if (el.open && !el.dataset.loaded) {
+      el.dataset.loaded = '1';
+      fn();
+    }
+  });
+}
+
 async function loadExtras(dev, id) {
   const pane = _win?.querySelector('#dh-detail');
   if (!pane) return;
+  const isCurrent = () => _selected === dev && pane.isConnected;
+  // by serial (it follows the drive to another bay), else by device name
+  mountTimeline(pane.querySelector('#dh-timeline'), _current?.serial || dev, isCurrent).then((events) => {
+    if (_current && isCurrent()) _current.timeline = events;
+  });
   try {
-    // the address was /api/smart/schedule, which no route answers: the line always said "off"
-    if (!_schedule) _schedule = await api.get('/api/storage/smart/schedule', { ttlMs: 15000 }).catch(() => null);
-    const sched = pane.querySelector('#dh-schedule');
-    if (sched)
-      sched.textContent = _schedule
-        ? scheduleText(_schedule)
-        : t('dh.sched_unknown', 'The schedule of the automatic tests could not be read.');
-    if (_schedule) {
-      const { mountScheduleEditor } = await import('./drive-health-schedule.js');
-      mountScheduleEditor(pane.querySelector('#dh-schedule-edit'), _schedule, (saved) => {
-        _schedule = saved;
-        const line = pane.querySelector('#dh-schedule');
-        if (line) line.textContent = scheduleText(saved);
-      });
-    }
-    const historyDetails = /** @type {HTMLDetailsElement | null} */ (pane.querySelector('#dh-history'));
-    const readingsDetails = /** @type {HTMLDetailsElement | null} */ (pane.querySelector('#dh-readings-details'));
-
+    await loadSchedule(pane);
     // The history is read right away: "About this drive" (age, wear, years left) and the warranty
-    // report need it. Only drawing the History list waits until that section is opened.
-    let history = null;
-    let historyFailed = false;
-    const drawHistory = () => {
-      const body = pane.querySelector('#dh-history .dh-history-body');
-      if (!body) return;
-      if (historyFailed) body.textContent = t('dh.history_failed', 'Could not load the history.');
-      else if (history) body.replaceChildren(historyBody(history));
-    };
-    const historyRead = api
-      .get(`/api/drives/history?dev=${encodeURIComponent(dev)}&days=30`)
+    // report need it. Only drawing the charts waits until that section is opened.
+    const historyRead = api.get(`/api/drives/history?dev=${encodeURIComponent(dev)}&days=30`);
+    historyRead
       .then((data) => {
         if (_selected !== dev) return;
-        history = data.history || [];
         const about = pane.querySelector('#dh-about');
         if (_current && _current.drive?.dev === dev)
           Object.assign(_current, { history: data.history, life: data.life, identity: id });
         if (about) about.innerHTML = aboutSectionHtml(id, data.life, _current?.serial || '');
       })
-      .catch(() => {
-        historyFailed = true;
-      });
-
-    if (historyDetails) {
-      if (historyDetails.open) historyRead.then(drawHistory);
-      else
-        historyDetails.addEventListener('toggle', () => {
-          if (historyDetails.open && !historyDetails.dataset.loaded) {
-            historyDetails.dataset.loaded = '1';
-            historyRead.then(drawHistory);
-          }
-        });
-    }
-
-    if (readingsDetails) {
-      if (readingsDetails.open) {
-        loadValues(dev);
-      } else {
-        readingsDetails.addEventListener(
-          'toggle',
-          () => {
-            if (readingsDetails.open && !readingsDetails.dataset.loaded) {
-              readingsDetails.dataset.loaded = '1';
-              loadValues(dev);
-            }
-          },
-          { once: false }
-        );
-      }
-    }
+      .catch(() => {});
+    const drive = _current?.drive || { dev };
+    const health = _current?.detail?.drive_health || drive;
+    onFirstOpen(pane.querySelector('#dh-history'), () =>
+      mountHistory(pane.querySelector('#dh-history .dh-history-host'), {
+        dev,
+        serial: _current?.serial || '',
+        limits: tempLimits(health, _notes[_current?.serial || ''], isNvme(drive, _current?.detail)),
+        first: historyRead,
+        isCurrent,
+      })
+    );
+    onFirstOpen(pane.querySelector('#dh-readings-details'), () => loadValues(dev));
   } catch (e) {
-    const body = pane.querySelector('#dh-history .dh-history-body');
+    const body = pane.querySelector('#dh-history .dh-history-host');
     if (body) body.textContent = t('dh.history_failed', 'Could not load the history.');
   }
 }
 
-/** "Every value" of the chosen drive, from the stored readings. */
+/** "Every value" of the chosen drive and its reading cards, from the stored readings. */
 async function loadValues(dev) {
   const host = _win?.querySelector('#dh-values');
   const serial = _current?.serial;
@@ -832,7 +938,15 @@ async function loadValues(dev) {
   if (!serial) return void host.replaceChildren(valuesTable({}));
   try {
     const data = await api.get(`/api/drives/attributes?serial=${encodeURIComponent(serial)}&days=30`);
-    if (_selected === dev) host.replaceChildren(valuesTable((data && data.attributes) || {}));
+    if (_selected !== dev) return;
+    const attrs = (data && data.attributes) || {};
+    host.replaceChildren(valuesTable(attrs));
+    if (_current) _current.attrs = attrs;
+    const cards = _win?.querySelector('#dh-cards');
+    if (cards && _current) {
+      const health = _current.detail?.drive_health || _current.drive;
+      cards.innerHTML = readingCardsHtml(cardsFor(_current.drive, _current.detail, health, attrs));
+    }
   } catch (e) {
     host.textContent = t('dh.history_failed', 'Could not load the history.');
   }
@@ -869,6 +983,7 @@ export const _test = {
     _notes = {};
     _retired = [];
     _current = null;
+    _said = { dev: '', text: '' };
     clearInterval(_listTimer);
     clearInterval(_testTimer);
   },

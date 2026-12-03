@@ -10,6 +10,7 @@ const { scheduleFormHtml, readScheduleForm, mountScheduleEditor } =
 
 const CFG = {
   short_test_interval: 'weekly',
+  short_test_day: 0, // the weekday (0 = Monday) is asked for and sent with a weekly test
   short_test_hour: 2,
   extended_test_interval: 'monthly',
   extended_test_day: 15,

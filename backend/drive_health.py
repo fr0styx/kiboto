@@ -23,11 +23,27 @@ ORDER = {OK: 0, WATCH: 1, SOON: 2, NOW: 3}
 # What a finding asks for: replacing the drive, or something around it
 REPLACE, COOLING, CABLE, TEST, INFO = "replace", "cooling", "cable", "test", "info"
 
-# Fallbacks only: the limits are the ones the alerts and the fans act on (settings: warn and
-# critical temperature per kind). Drive Health had its own, 60 and 80 °C for "too hot", so a drive
-# the fans already ran at full speed for was still "warm" here (SET-09).
+# Fallbacks only. One pair of limits serves the verdict, the temperature alerts and the fans
+# (limits_for): "warm" is the warning level (for hard drives the one the person sets under
+# Notifications, else HDD_WARN_TEMP), "too hot" the critical one (HDD_CRITICAL_TEMP /
+# NVME_CRITICAL_TEMP), lowered to the drive's own rated maximum when smartctl reports one.
+# Drive Health had its own, 60 and 80 °C for "too hot", so a drive the fans already ran at full
+# speed for was still "warm" here (SET-09); the alerts had a third, 60 °C.
 HDD_HOT_C, HDD_CRITICAL_C = 50, 55
 NVME_HOT_C, NVME_CRITICAL_C = 70, 75
+RATED_MIN_C, RATED_MAX_C = 40, 100  # a reported rated maximum outside this is not believed
+_HDD_WARN: dict[str, int | None] = {"c": None}  # the warning level set under Notifications (set_hdd_warn)
+_RATED: dict[str, int] = {}  # dev -> the drive's rated maximum, as last read
+
+
+def set_hdd_warn(value: Any) -> None:
+    """The hard-drive warning level the person chose under Notifications (stats collector)."""
+    try:
+        c = int(value)
+    except (TypeError, ValueError):
+        _HDD_WARN["c"] = None
+        return
+    _HDD_WARN["c"] = c if 30 <= c <= 80 else None
 
 
 def usual_limits(nvme: bool) -> tuple[int, int]:
@@ -37,9 +53,47 @@ def usual_limits(nvme: bool) -> tuple[int, int]:
     try:
         if nvme:
             return int(SETTINGS.nvme_warn_temp), int(SETTINGS.nvme_critical_temp)
-        return int(SETTINGS.hdd_warn_temp), int(SETTINGS.hdd_critical_temp)
+        crit = int(SETTINGS.hdd_critical_temp)
+        warn = _HDD_WARN["c"] if _HDD_WARN["c"] is not None else int(SETTINGS.hdd_warn_temp)
+        return min(warn, crit), crit
     except (AttributeError, TypeError, ValueError):
         return (NVME_HOT_C, NVME_CRITICAL_C) if nvme else (HDD_HOT_C, HDD_CRITICAL_C)
+
+
+def _rated(value: Any) -> int | None:
+    return value if isinstance(value, int) and RATED_MIN_C <= value <= RATED_MAX_C else None
+
+
+def limits_for(nvme: bool, own: Any = None, rated_max: Any = None) -> tuple[int, int]:
+    """(warm, too hot) for one drive: the owner's own limit for it (and 10 °C above it), else the
+    usual ones for its kind; "too hot" never above the drive's rated maximum when it is known."""
+    if isinstance(own, int) and 30 <= own <= 90:
+        warm, hot = own, own + 10
+    else:
+        warm, hot = usual_limits(nvme)
+    rated = _rated(rated_max)
+    if rated is not None and rated < hot:
+        hot = rated
+        warm = min(warm, hot - 5)
+    return warm, hot
+
+
+def note_rated_max(dev: str, value: Any) -> None:
+    """Remembers a drive's rated maximum temperature (read with its S.M.A.R.T. values)."""
+    rated = _rated(value)
+    if dev and rated is not None:
+        _RATED[dev] = rated
+
+
+def rated_max(dev: str) -> int | None:
+    """A drive's rated maximum temperature as last read, or None."""
+    return _RATED.get(dev)
+
+
+def critical_for(dev: str, nvme: bool) -> int:
+    """The temperature at which the fans run flat out for this drive: the usual critical one,
+    lower when the drive is rated lower. An owner's own limit never raises it (fan safety)."""
+    return limits_for(nvme, None, _RATED.get(dev))[1]
 
 
 OLD_HDD_HOURS = 5 * 365 * 24  # five years powered on
@@ -75,6 +129,8 @@ def read_smartctl(doc: dict[str, Any] | None) -> dict[str, Any]:
         "rotation_rpm": doc.get("rotation_rate"),
         "smart_passed": (doc.get("smart_status") or {}).get("passed"),
         "temp_c": (doc.get("temperature") or {}).get("current"),
+        # the maker's highest operating temperature (ATA SCT status, NVMe WCTEMP), when reported
+        "temp_rated_max": (doc.get("temperature") or {}).get("op_limit_max"),
         "power_on_hours": (doc.get("power_on_time") or {}).get("hours"),
         "attributes": {},
         "failing_attributes": [],
@@ -269,11 +325,9 @@ def attribute_rows(r: dict[str, Any]) -> list[dict[str, Any]]:
 
 def temp_limits(r: dict[str, Any], nvme: bool) -> tuple[int, int]:
     """When a drive counts as warm and as too hot: the owner's limit for it (r["temp_limit"], from
-    its Drive Health details) and 10 °C above it, else the usual ones for its kind."""
-    own = r.get("temp_limit")
-    if isinstance(own, int) and 30 <= own <= 90:
-        return own, own + 10
-    return usual_limits(nvme)
+    its Drive Health details) and 10 °C above it, else the usual ones for its kind; never above
+    the drive's rated maximum (limits_for)."""
+    return limits_for(nvme, r.get("temp_limit"), r.get("temp_rated_max"))
 
 
 def _rules_own_verdict(out: list[dict[str, Any]], r: dict[str, Any]) -> None:
@@ -730,6 +784,8 @@ def assess(
             "summary_params": {},
             "findings": [],
             "from_history": False,
+            "score": None,
+            "score_reasons": [],
         }
     findings = findings_for(readings, growth(history, now), tests, now)
     return {
@@ -759,7 +815,92 @@ def summarize(findings: list[dict[str, Any]]) -> dict[str, Any]:
         "summary_key": top["key"] if trouble and top else "fine",
         "summary_params": top["params"] if trouble and top else {},
         "findings": findings,
+        **score_for(findings, worst),
     }
+
+
+# --- the 0-100 score ------------------------------------------------------------------------------
+# The same findings as the verdict, as a number: each finding takes points off, and the verdict
+# keeps the score in its band (a drive to replace now never reads 70).
+POINTS = {NOW: 70, SOON: 40, WATCH: 15, OK: 2}  # one finding of a kind lands on its band's top
+ACK_POINTS = 3  # a finding the owner acknowledged still costs a little
+BANDS = {NOW: (0, 30), SOON: (31, 60), WATCH: (61, 85), OK: (86, 100)}
+
+
+def _reason(key: str, points: int, text: str, text_key: str, params: dict[str, Any]) -> dict[str, Any]:
+    return {"key": key, "points": points, "text": text, "text_key": text_key, "params": params}
+
+
+def score_for(findings: list[dict[str, Any]], verdict: str) -> dict[str, Any]:
+    """{score, score_reasons}: 100 minus what each finding takes off, kept in the verdict's band.
+    Each reason says how many points it took; a last one says when the verdict lowered it more."""
+    reasons = []
+    for f in findings:
+        pts = ACK_POINTS if f.get("acknowledged") else POINTS.get(f.get("severity", OK), 0)
+        if pts:
+            key = str(f.get("key") or f.get("code") or "")
+            reasons.append(_reason(key, pts, str(f.get("title") or ""), f"dh.f.{key}.title", f.get("params") or {}))
+    low, high = BANDS.get(verdict, BANDS[OK])
+    raw = 100 - sum(r["points"] for r in reasons)
+    score = max(low, min(high, raw))
+    if score < raw:
+        reasons.append(
+            _reason(
+                "verdict",
+                raw - score,
+                f"Kept at {high} or below because of its verdict",
+                "dh.score.cap",
+                {"max": high, "verdict": verdict},
+            )
+        )
+    return {"score": int(score), "score_reasons": reasons}
+
+
+# --- when an SSD will be worn out -----------------------------------------------------------------
+FORECAST_MIN_DAYS = 14
+FORECAST_MAX_YEARS = 30.0  # further out than this says "30" and capped
+DAY = 86400
+
+
+def _replace_by(years: float, now: float) -> str:
+    return time.strftime("%Y-%m", time.localtime(now + years * 365.25 * DAY))
+
+
+def _forecast(years: float, basis: str, now: float) -> dict[str, Any]:
+    capped = years > FORECAST_MAX_YEARS
+    years = min(years, FORECAST_MAX_YEARS)
+    out = {"years_left": round(years, 1), "replace_by": _replace_by(years, now), "basis": basis}
+    if capped:
+        out["capped"] = True
+    return out
+
+
+def wear_forecast(points: list[tuple[float, float]], now: float | None = None) -> dict[str, Any] | None:
+    """From (ts, % of rated life used) readings: when 100 % is reached, at the pace of the
+    stored readings. None until they span FORECAST_MIN_DAYS and the figure has moved."""
+    now = now or time.time()
+    pts = sorted((float(t), float(v)) for t, v in points if t and v is not None)
+    if len(pts) < 2:
+        return None
+    (t0, v0), (t1, v1) = pts[0], pts[-1]
+    if t1 - t0 < FORECAST_MIN_DAYS * DAY or v1 <= v0:
+        return None
+    per_year = (v1 - v0) / ((t1 - t0) / (365.25 * DAY))
+    return _forecast(max(0.0, 100.0 - v1) / per_year, "wear", now)
+
+
+def tbw_forecast(
+    written_bytes: Any, power_on_hours: Any, rated_tb: float | None, now: float | None = None
+) -> dict[str, Any] | None:
+    """From the terabytes written so far over the drive's powered-on life and the maker's rated
+    terabytes written: when the rating is reached at the same pace. None without all three."""
+    if not rated_tb or not isinstance(written_bytes, (int, float)) or not isinstance(power_on_hours, int):
+        return None
+    if written_bytes <= 0 or power_on_hours < 24 * FORECAST_MIN_DAYS:
+        return None
+    written_tb = written_bytes / 1e12
+    per_year = written_tb / (power_on_hours / HOURS_PER_YEAR)
+    return _forecast(max(0.0, rated_tb - written_tb) / per_year, "tbw", now or time.time())
 
 
 IDENTITY_KEYS = (

@@ -1263,11 +1263,13 @@ class SmartScheduleUpdateRequest(BaseModel):
 @router.get("/smart/schedule", dependencies=[Depends(require_scope("storage:read", "system:view"))])
 def get_smart_test_schedule() -> dict[str, Any]:
     """
-    Returns current SMART test schedule, intervals, and last execution timestamps.
+    Returns current SMART test schedule, intervals, and last execution timestamps, plus
+    short_test_when / extended_test_when: {every, day, day_kind ("weekday" 0 = Monday .. 6 =
+    Sunday, "month_day" 1-28, or null), hour}.
     """
-    from backend.services.scheduler import get_smart_schedule
+    from backend.services.scheduler import get_smart_schedule, schedule_view
 
-    return get_smart_schedule()
+    return schedule_view(get_smart_schedule())
 
 
 @router.post("/smart/schedule", dependencies=[Depends(require_scope("storage:admin"))])
@@ -1276,10 +1278,10 @@ def update_smart_test_schedule(req: SmartScheduleUpdateRequest) -> dict[str, Any
     Configures automated Short and Extended SMART test schedules.
     Preserves skip_if_standby=True invariant to never spin up sleeping drives.
     """
-    from backend.services.scheduler import save_smart_schedule
+    from backend.services.scheduler import save_smart_schedule, schedule_view
 
     payload = {k: v for k, v in req.model_dump().items() if v is not None}
-    return save_smart_schedule(payload)
+    return schedule_view(save_smart_schedule(payload))
 
 
 @router.get("/damaged-files", dependencies=[Depends(require_scope("storage:read", "system:view"))])
@@ -1294,10 +1296,11 @@ def get_damaged_files() -> dict[str, Any]:
 @router.get("/smart/failure-predictions", dependencies=[Depends(require_scope("storage:read", "system:view"))])
 def get_smart_failure_predictions() -> list[dict[str, Any]]:
     """
-    Scrutiny-style failure probability analytics and historical attribute velocity
-    for all discovered storage drives.
+    Every drive's failure outlook, from its Drive Health verdict and how drives with the same
+    counters fared in Backblaze's fleet (the separate trend-line estimate is retired; the
+    answer keeps its shape).
     """
-    from backend.db import query_smart_velocity
+    from backend.drive_prediction import prediction
     from backend.hardware.disks import _discover_disks
 
     disks = _discover_disks()
@@ -1305,7 +1308,7 @@ def get_smart_failure_predictions() -> list[dict[str, Any]]:
     for d in disks:
         dev_name = d.get("dev", "")
         if dev_name:
-            v_data = query_smart_velocity(dev_name)
+            v_data = prediction(dev_name)
             v_data["model"] = d.get("model", "")
             v_data["serial"] = d.get("serial", "")
             v_data["type"] = d.get("type", "hdd")

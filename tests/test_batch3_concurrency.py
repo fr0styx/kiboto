@@ -4,7 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from backend.db import get_db_connection, init_db, query_smart_velocity
+from backend.db import get_db_connection, init_db
+from backend.drive_prediction import prediction
 from backend.services.broadcaster import broadcaster
 from backend.state import Z_STATE, add_event
 
@@ -44,11 +45,11 @@ def test_sqlite_busy_timeout_and_wal():
         conn.close()
 
 
-def test_query_smart_velocity_connection_reuse():
-    """Verify query_smart_velocity accepts an external connection to prevent connection churn."""
+def test_failure_outlook_connection_reuse():
+    """The failure outlook accepts an external connection to prevent connection churn."""
     conn = get_db_connection()
     try:
-        res = query_smart_velocity("sda", conn=conn)
+        res = prediction("sda", conn=conn)
         assert isinstance(res, dict)
         assert res["dev"] == "sda"
         assert "status" in res

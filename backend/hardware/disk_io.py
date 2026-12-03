@@ -55,6 +55,11 @@ def _read_diskstats(proc_roots: tuple[str, ...] | None = None) -> dict[str, dict
     return {}
 
 
+def read_diskstats(proc_roots: tuple[str, ...] | None = None) -> dict[str, dict[str, int]]:
+    """The whole disks' counters now (kernel memory only: no drive is touched)."""
+    return _read_diskstats(proc_roots)
+
+
 def compute_rates(
     before: dict[str, dict[str, int]],
     after: dict[str, dict[str, int]],

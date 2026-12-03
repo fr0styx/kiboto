@@ -173,7 +173,8 @@ class TestV13Features(unittest.TestCase):
 
         from fastapi.testclient import TestClient
 
-        from backend.db import init_db, log_smart_metrics, query_smart_velocity
+        from backend.db import init_db, log_smart_metrics
+        from backend.drive_prediction import prediction
         from backend.hardware.disks import _parse_smart
         from backend.hardware.docker_stats import read_docker_containers
         from backend.main import app
@@ -186,15 +187,15 @@ class TestV13Features(unittest.TestCase):
             for field in ("cpu_pct", "mem_used", "mem_limit", "mem_pct", "net_rx", "net_tx"):
                 self.assertIn(field, c)
 
-        # 2. Test SMART history logging and velocity calculation
+        # 2. SMART history logging and the failure outlook (the trend-line estimate is retired)
         init_db()
         now = int(time.time())
         log_smart_metrics(now - 700000, "nvme_test_drive", 33.0, {"realloc": 0, "pending": 0, "offline": 0, "crc": 0})
         log_smart_metrics(now, "nvme_test_drive", 35.0, {"realloc": 3, "pending": 0, "offline": 0, "crc": 0})
-        vel = query_smart_velocity("nvme_test_drive")
+        vel = prediction("nvme_test_drive")
         self.assertEqual(vel["dev"], "nvme_test_drive")
         self.assertTrue(vel["shedding_sectors"])
-        self.assertEqual(vel["status"], "critical")
+        self.assertEqual(vel["status"], "insufficient_data")  # set by Drive Health's verdict, none yet
         self.assertEqual(vel["realloc_7d_delta"], 3)
 
         # 3. Test NVMe endurance attributes parsing

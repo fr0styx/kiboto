@@ -360,12 +360,30 @@ export async function saveTextToNas(dir, name, text, type = 'text/plain') {
   return `${folder === '/' ? '' : folder}/${file}`;
 }
 
+/** Keeps Tab and Shift+Tab inside the dialog `box`. */
+export function trapTab(box, e) {
+  const items = /** @type {HTMLElement[]} */ (
+    Array.from(box.querySelectorAll('button, input, select, textarea, a[href]'))
+  ).filter((el) => !(/** @type {any} */ (el).disabled) && !el.closest('[hidden]'));
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (e.shiftKey && document.activeElement === first) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && document.activeElement === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 /**
  * Kiboto's "Save a report" dialog, inside `host` (the Drive Health window). `ctx()` gives
  * { drives, notes, current: {drive, detail, tests, history} | null } at the moment of saving.
  */
 export function openReportDialog(host, ctx, preset = 'all') {
   host.querySelector('.dh-dialog-wrap')?.remove();
+  const opener = /** @type {HTMLElement | null} */ (document.activeElement);
   const state = ctx();
   const wrap = document.createElement('div');
   wrap.className = 'dh-dialog-wrap';
@@ -413,6 +431,12 @@ export function openReportDialog(host, ctx, preset = 'all') {
     ),
     !current
   );
+  const page = choice(
+    'print',
+    t('dhp.rep_print', 'A page to print or save as PDF'),
+    t('dhp.rep_print_hint', 'The same report laid out for paper; choose "Save as PDF" in the print window to keep it.'),
+    !current || typeof state.print !== 'function'
+  );
   (preset === 'drive' && current ? one : all).input.checked = true;
 
   const defaultName = (kind) => {
@@ -447,6 +471,13 @@ export function openReportDialog(host, ctx, preset = 'all') {
     c.input.addEventListener('change', () => {
       name.value = defaultName(c.input.value);
     });
+  // printing needs no folder or file name
+  const fileFields = [];
+  for (const c of [all, one, page])
+    c.input.addEventListener('change', () => {
+      for (const f of fileFields) f.hidden = page.input.checked;
+      save.textContent = page.input.checked ? t('dhp.print_btn', 'Print') : t('dh.n_save', 'Save');
+    });
 
   const status = document.createElement('p');
   status.className = 'dh-hint';
@@ -460,12 +491,14 @@ export function openReportDialog(host, ctx, preset = 'all') {
   const close = () => {
     wrap.remove();
     host.removeEventListener('keydown', onKey, true);
+    if (opener && opener.isConnected) opener.focus(); // back where the dialog was opened from
   };
   const onKey = (e) => {
-    if (e.key === 'Escape' && host.contains(wrap)) {
+    if (!host.contains(wrap)) return;
+    if (e.key === 'Escape') {
       e.stopPropagation();
       close();
-    }
+    } else if (e.key === 'Tab') trapTab(box, e);
   };
   host.addEventListener('keydown', onKey, true);
   cancel.addEventListener('click', close);
@@ -474,6 +507,10 @@ export function openReportDialog(host, ctx, preset = 'all') {
   });
 
   save.addEventListener('click', async () => {
+    if (page.input.checked) {
+      close();
+      return void ctx().print?.();
+    }
     const kind = one.input.checked ? 'drive' : 'all';
     const now = ctx();
     const text =
@@ -511,15 +548,11 @@ export function openReportDialog(host, ctx, preset = 'all') {
     }
   });
 
-  box.append(
-    title,
-    all.label,
-    one.label,
+  fileFields.push(
     field(t('dh.rep_folder', 'Folder on the NAS'), dirRow, dir),
-    field(t('dh.rep_name', 'File name'), name),
-    status,
-    actions
+    field(t('dh.rep_name', 'File name'), name)
   );
+  box.append(title, all.label, one.label, page.label, ...fileFields, status, actions);
   wrap.append(box);
   host.append(wrap);
   save.focus();

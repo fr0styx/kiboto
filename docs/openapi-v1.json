@@ -2126,6 +2126,19 @@
     "title": "BuiltinIn",
     "type": "object"
    },
+   "BurnInRequest": {
+    "properties": {
+     "confirm": {
+      "default": "",
+      "description": "The drive's serial number (or model), typed",
+      "maxLength": 128,
+      "title": "Confirm",
+      "type": "string"
+     }
+    },
+    "title": "BurnInRequest",
+    "type": "object"
+   },
    "ButtonConfigRequest": {
     "properties": {
      "action": {
@@ -6102,6 +6115,21 @@
      }
     },
     "title": "DisableMfaResponse",
+    "type": "object"
+   },
+   "DiscardRequest": {
+    "properties": {
+     "key": {
+      "maxLength": 160,
+      "minLength": 1,
+      "title": "Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "title": "DiscardRequest",
     "type": "object"
    },
    "DisconnectMeResponse": {
@@ -29509,6 +29537,11 @@
       "maxLength": 512,
       "title": "Discord Webhook Url",
       "type": "string"
+     },
+     "drive_digest": {
+      "default": false,
+      "title": "Drive Digest",
+      "type": "boolean"
      },
      "email_enabled": {
       "default": false,
@@ -53040,9 +53073,55 @@
     ]
    }
   },
+  "/api/v1/drives/burn-in/discard": {
+   "post": {
+    "description": "Forgets a paused check, also one of a drive that is no longer connected.",
+    "operationId": "discard_burn_in_api_v1_drives_burn_in_discard_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DiscardRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Discard Burn In Api V1 Drives Burn In Discard Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Discard Burn In",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/drives/check": {
    "get": {
-    "description": "Every drive with whether it may be checked, the check that is going, and its last result.\nNever wakes a drive.",
+    "description": "Every drive with whether it may be checked, the check that is going, its last result, its\nfull new-drive check and certificates, and whether erasing would be offered. Never wakes a drive.",
     "operationId": "drive_checks_api_v1_drives_check_get",
     "responses": {
      "200": {
@@ -53341,6 +53420,230 @@
     ]
    }
   },
+  "/api/v1/drives/{dev}/burn-in": {
+   "post": {
+    "description": "Starts the full check of a drive that is not in use: SMART, long self-test, full read, long\nself-test, SMART again, then a result and a certificate. Nothing is written to the drive.",
+    "operationId": "start_burn_in_api_v1_drives__dev__burn_in_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Burn In Api V1 Drives  Dev  Burn In Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Start Burn In",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/drives/{dev}/burn-in/erase": {
+   "post": {
+    "description": "The full check with a write pass that erases the drive: Kiboto OS only, a drive in no pool\nwith nothing on it, and only with its serial number (or model) typed in `confirm`.",
+    "operationId": "start_burn_in_erasing_api_v1_drives__dev__burn_in_erase_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BurnInRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Burn In Erasing Api V1 Drives  Dev  Burn In Erase Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Start Burn In Erasing",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/drives/{dev}/burn-in/resume": {
+   "post": {
+    "description": "Goes on with a paused check from its step and place; when erasing is still ahead, only with\nthe serial number typed again.",
+    "operationId": "resume_burn_in_api_v1_drives__dev__burn_in_resume_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BurnInRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Resume Burn In Api V1 Drives  Dev  Burn In Resume Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Resume Burn In",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/drives/{dev}/burn-in/stop": {
+   "post": {
+    "description": "Pauses the full check of this drive where it is (a running self-test is broken off).",
+    "operationId": "stop_burn_in_api_v1_drives__dev__burn_in_stop_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Stop Burn In Api V1 Drives  Dev  Burn In Stop Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Stop Burn In",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/drives/{dev}/check": {
    "post": {
     "description": "Starts reading the whole surface of a drive that is not in use. It only reads.",
@@ -53440,6 +53743,119 @@
     ],
     "x-required-scopes": [
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/drives/{dev}/replace-guide": {
+   "get": {
+    "description": "What \"Replace this drive\" shows: its bay, its pool and what the pool's copies mean now, an\nempty drive to take its place, and a replacement under way. Never wakes a drive.",
+    "operationId": "replace_guide_api_v1_drives__dev__replace_guide_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Replace Guide Api V1 Drives  Dev  Replace Guide Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Replace Guide",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/drives/{key}/timeline": {
+   "get": {
+    "description": "A drive's story, newest first: verdict changes, first errors, self-tests, firmware and\ndevice-name changes, hot days and the owner's dates. `key` is its serial number (or its\nkernel name while it is in the box). From stored records only: no drive is woken.",
+    "operationId": "drive_timeline_api_v1_drives__key__timeline_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 90,
+       "title": "Days",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Drive Timeline Api V1 Drives  Key  Timeline Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Drive Timeline",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
     ]
    }
   },
@@ -75464,7 +75880,7 @@
   },
   "/api/v1/storage/smart/failure-predictions": {
    "get": {
-    "description": "Scrutiny-style failure probability analytics and historical attribute velocity\nfor all discovered storage drives.",
+    "description": "Every drive's failure outlook, from its Drive Health verdict and how drives with the same\ncounters fared in Backblaze's fleet (the separate trend-line estimate is retired; the\nanswer keeps its shape).",
     "operationId": "get_smart_failure_predictions_api_v1_storage_smart_failure_predictions_get",
     "responses": {
      "200": {
@@ -75501,7 +75917,7 @@
   },
   "/api/v1/storage/smart/schedule": {
    "get": {
-    "description": "Returns current SMART test schedule, intervals, and last execution timestamps.",
+    "description": "Returns current SMART test schedule, intervals, and last execution timestamps, plus\nshort_test_when / extended_test_when: {every, day, day_kind (\"weekday\" 0 = Monday .. 6 =\nSunday, \"month_day\" 1-28, or null), hour}.",
     "operationId": "get_smart_test_schedule_api_v1_storage_smart_schedule_get",
     "responses": {
      "200": {

@@ -44,13 +44,14 @@ describe('Drive Health revamp', () => {
   });
 
   it('draws the history', () => {
+    const h = (n) => Math.round(Date.now() / 1000) - n * 3600; // n hours ago
     const box = historyBody({
       samples: 3,
       temp: {
         points: [
-          [1, 30],
-          [2, 33],
-          [3, 31],
+          [h(3), 30],
+          [h(2), 33],
+          [h(1), 31],
         ],
         min: 30,
         max: 33,
@@ -59,17 +60,17 @@ describe('Drive Health revamp', () => {
       counters: {
         crc_errors: {
           points: [
-            [1, 0],
-            [2, 2],
-            [3, 6],
+            [h(3), 0],
+            [h(2), 2],
+            [h(1), 6],
           ],
           first: 0,
           last: 6,
         },
         pending_sectors: {
           points: [
-            [1, 2],
-            [3, 2],
+            [h(3), 2],
+            [h(1), 2],
           ],
           first: 2,
           last: 2,
@@ -79,7 +80,7 @@ describe('Drive Health revamp', () => {
     expect(box.querySelectorAll('svg').length).toBe(3);
     expect(box.textContent).toContain('Temperature: 30–33 °C');
     expect(box.textContent).toContain('Cable transfer errors: rose from 0 to 6');
-    expect(box.querySelector('svg.is-rising title').textContent).toContain('rose');
+    expect(box.querySelector('.dh-tchart.is-rising figcaption').textContent).toContain('rose');
     expect(historyBody({ samples: 2, temp: null, counters: {} }).textContent).toContain('No error counter');
     expect(historyBody(null).textContent).toContain('No readings stored yet');
   });
@@ -132,12 +133,12 @@ describe('Drive Health revamp', () => {
     expect(scheduleText({ enabled: false })).toContain('off');
     expect(
       scheduleText({ short_test_interval: 'monthly', short_test_hour: 2, extended_test_interval: 'disabled' })
-    ).toBe('Automatic tests: Short test every month, 02:00. Sleeping drives are skipped.');
+    ).toBe('Automatic tests: Short test on the 1st of each month at 02:00. Sleeping drives are skipped.');
     expect(scheduleText(null)).toBe('');
     // the long test is "extended" in the server's answer; it never showed (SET-09)
     expect(
       scheduleText({ short_test_interval: 'disabled', extended_test_interval: 'monthly', extended_test_hour: 3 })
-    ).toBe('Automatic tests: Long test every month, 03:00. Sleeping drives are skipped.');
+    ).toBe('Automatic tests: Long test on the 15th of each month at 03:00. Sleeping drives are skipped.');
     expect(scheduleText({ short_test_interval: 'disabled', extended_test_interval: 'disabled' })).toContain('off');
   });
 

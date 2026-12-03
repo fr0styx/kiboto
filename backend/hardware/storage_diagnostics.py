@@ -2,7 +2,7 @@
 Storage Diagnostics Engine for Kiboto.
 Collects non-blocking filesystem, disk topology, PAL pools, mounts with ro/rw audit,
 I/O diskstats, FreeDesktop RecycleBin audit, Btrfs chunk allocations, ZFS status,
-and zero-wake S.M.A.R.T. telemetry with SQLite degradation velocity and executive reports.
+and zero-wake S.M.A.R.T. telemetry with each drive's verdict-based failure outlook and executive reports.
 
 CRITICAL INVARIANT:
 Never wake sleeping hard drives. Only read cached SMART telemetry, query persistent SQLite
@@ -18,7 +18,8 @@ import time
 from typing import Any, Optional
 
 from backend.config import HOST_PROC, POOL_PATH, logger
-from backend.db import db_session, get_latest_smart_test_result, query_smart_velocity
+from backend.db import db_session, get_latest_smart_test_result
+from backend.drive_prediction import prediction
 from backend.hardware.disks import _discover_disks, read_disk_temps_and_io
 from backend.hardware.pal_storage import get_storage_platform
 from backend.hardware.unraid import read_unraid_status
@@ -174,7 +175,7 @@ def get_mdstat_summary() -> dict[str, Any] | None:
 
 def _collect_smart_diagnostics(discovered_disks: list[dict[str, Any]]) -> dict[str, Any]:
     """
-    Queries persistent SQLite SMART history, linear regression velocity, and
+    Queries persistent SQLite SMART history, each drive's failure outlook, and
     latest self-test executive reports without waking sleeping drive platters.
     """
     smart_map: dict[str, Any] = {}
@@ -204,12 +205,12 @@ def _collect_smart_diagnostics(discovered_disks: list[dict[str, Any]]) -> dict[s
                 except Exception as e:
                     logger.debug("[DIAGNOSTICS] smart_history query failed for %s: %s", dev, e)
 
-                # 2. Linear regression degradation velocity
+                # 2. The failure outlook from the drive's Drive Health verdict and fleet risk
                 velocity: dict[str, Any] = {}
                 try:
-                    velocity = query_smart_velocity(dev, conn=conn)
+                    velocity = prediction(dev, conn=conn)
                 except Exception as e:
-                    logger.debug(f"[DIAGNOSTICS] velocity query failed for {dev}: {e}")
+                    logger.debug(f"[DIAGNOSTICS] failure outlook failed for {dev}: {e}")
 
                 # 3. Latest self-test executive report
                 latest_test = None
@@ -413,7 +414,7 @@ def collect_storage_diagnostics() -> dict[str, Any]:
     # 3. Mounts audit
     mounts = get_mounts_audit()
 
-    # 4. Zero-wake S.M.A.R.T. Telemetry & Regression Velocity
+    # 4. Zero-wake S.M.A.R.T. Telemetry & failure outlook
     smart_diagnostics = _collect_smart_diagnostics(discovered)
 
     # 5. Platform Abstraction Layer (PAL) telemetry & Snapshots

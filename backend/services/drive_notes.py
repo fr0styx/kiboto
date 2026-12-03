@@ -11,9 +11,11 @@ from backend.drive_notes import (
     BadNotes,
     all_notes,
     clean_note,
+    notes_for,
     save,
     temp_limit_for,
     temp_limits_for_devs,
+    warranty_for,
 )
 
 __all__ = [
@@ -24,9 +26,11 @@ __all__ = [
     "SERIAL_RE",
     "all_notes",
     "clean_note",
+    "notes_for",
     "save",
     "temp_limit_for",
     "temp_limits_for_devs",
+    "warranty_for",
 ]
 
 _sys.modules[__name__] = _core

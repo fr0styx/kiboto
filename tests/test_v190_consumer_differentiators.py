@@ -11,7 +11,8 @@ import configparser
 from contextlib import contextmanager
 from unittest.mock import MagicMock, patch
 
-from backend.db import init_db, query_smart_velocity
+from backend.db import init_db
+from backend.drive_prediction import prediction
 from backend.services.app_catalog import generate_compose_for_app
 from backend.services.rclone_engine import RcloneEngine
 from backend.services.scheduler import (
@@ -212,14 +213,14 @@ def test_smart_velocity_and_scrutiny_failure_predictions(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.db.DB_PATH", test_db)
     init_db()
 
-    v = query_smart_velocity("sda")
+    v = prediction("sda")
     assert v["dev"] == "sda"
     assert "failure_probability" in v
     assert 0.0 <= v["failure_probability"] <= 1.0
     assert v["failure_risk"] in ("low", "moderate", "high", "critical")
     assert "key_attributes" in v
-    assert "reallocated_sectors" in v["key_attributes"]
-    assert "pending_sectors" in v["key_attributes"]
+    assert "05_reallocated_sectors" in v["key_attributes"]
+    assert "c5_pending_sectors" in v["key_attributes"]
 
 
 def test_api_security_posture_endpoint(client, token):

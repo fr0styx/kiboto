@@ -1,3 +1,4 @@
+import sqlite3
 import threading
 import time
 from typing import Any
@@ -19,7 +20,7 @@ _SCHEDULER_THREAD: threading.Thread | None = None
 DEFAULT_SMART_SCHEDULE: dict[str, Any] = {
     "enabled": True,
     "short_test_interval": "monthly",  # "disabled", "daily", "weekly", "monthly"
-    "short_test_day": 1,  # Day of month (1-28) or day of week (0=Mon, 6=Sun)
+    "short_test_day": 1,  # monthly: day of month (1-28); weekly: day of week (0=Mon .. 6=Sun)
     "short_test_hour": 2,  # 0-23
     "extended_test_interval": "monthly",  # "disabled", "monthly"
     "extended_test_day": 15,  # 15th of the month
@@ -44,6 +45,50 @@ def get_smart_schedule() -> dict[str, Any]:
     return merged
 
 
+def run_day(interval: str, day: Any) -> int:
+    """The day a test runs on, as its interval reads it: 0 (Monday) to 6 (Sunday) for a weekly
+    one, 1 to 28 of the month for a monthly one (every month has those). A day saved for the
+    other kind is moved into range: a monthly "1st" became Tuesday when the test was switched
+    to weekly (1 % 7), and a weekly Monday (0) never ran once switched to monthly."""
+    try:
+        d = int(day)
+    except (TypeError, ValueError):
+        d = -1
+    if interval == "weekly":
+        return d if 0 <= d <= 6 else 0
+    return d if 1 <= d <= 28 else (28 if d > 28 else 1)
+
+
+def short_test_due(cfg: dict[str, Any], t: time.struct_time, now: float) -> bool:
+    """Whether the scheduled short test starts now: at its hour, every day, on its weekday
+    (tm_wday: 0 = Monday, as the page and the file count) or on its day of the month, and not
+    twice within a day."""
+    every = str(cfg.get("short_test_interval", "monthly"))
+    if every == "disabled" or now - float(cfg.get("last_short_run", 0)) <= 86400:
+        return False
+    if t.tm_hour != int(cfg.get("short_test_hour", 2)):
+        return False
+    day = run_day(every, cfg.get("short_test_day", 1))
+    return every == "daily" or (every == "weekly" and t.tm_wday == day) or (every == "monthly" and t.tm_mday == day)
+
+
+def schedule_view(cfg: dict[str, Any]) -> dict[str, Any]:
+    """The schedule as saved, plus when each test runs in words the page can use:
+    short_test_when / extended_test_when = {every, day, day_kind, hour}; day_kind is "weekday"
+    (0 = Monday .. 6 = Sunday), "month_day" (1-28), or null for daily and off."""
+    out = dict(cfg)
+    for field, every in (("short", cfg.get("short_test_interval")), ("extended", cfg.get("extended_test_interval"))):
+        every = str(every or "disabled")
+        kind = {"weekly": "weekday", "monthly": "month_day"}.get(every)
+        out[f"{field}_test_when"] = {
+            "every": every,
+            "day": run_day(every, cfg.get(f"{field}_test_day")) if kind else None,
+            "day_kind": kind,
+            "hour": int(cfg.get(f"{field}_test_hour") or 0),
+        }
+    return out
+
+
 PER_DRIVE_NOTES = ("last_short_by_disk", "long_owed")
 
 
@@ -64,6 +109,7 @@ def _drive_times(value: Any) -> dict[str, float]:
 def save_smart_schedule(cfg: dict[str, Any]) -> dict[str, Any]:
     """Persist updated SMART test and storage scrub schedule configuration."""
     current = get_smart_schedule()
+    was_short = str(current.get("short_test_interval") or "")
 
     # Validate interval options
     valid_short = {"disabled", "daily", "weekly", "monthly"}
@@ -83,10 +129,15 @@ def save_smart_schedule(cfg: dict[str, Any]) -> dict[str, Any]:
 
     current["enabled"] = bool(cfg.get("enabled", current.get("enabled", True)))
     current["short_test_interval"] = short_int
-    current["short_test_day"] = max(0, min(31, int(cfg.get("short_test_day", current["short_test_day"]))))
+    # a new interval without a day starts on its first one (Monday, the 1st), not on whatever the
+    # old interval's day means to it
+    short_day = cfg.get("short_test_day")
+    if short_day is None:
+        short_day = current["short_test_day"] if short_int == was_short else 0
+    current["short_test_day"] = run_day(short_int, short_day)
     current["short_test_hour"] = max(0, min(23, int(cfg.get("short_test_hour", current["short_test_hour"]))))
     current["extended_test_interval"] = ext_int
-    current["extended_test_day"] = max(1, min(31, int(cfg.get("extended_test_day", current["extended_test_day"]))))
+    current["extended_test_day"] = run_day(ext_int, cfg.get("extended_test_day", current["extended_test_day"]))
     current["extended_test_hour"] = max(0, min(23, int(cfg.get("extended_test_hour", current["extended_test_hour"]))))
     current["skip_if_standby"] = bool(cfg.get("skip_if_standby", True))
     current["scrub_interval"] = scrub_int
@@ -218,6 +269,17 @@ def _run_pool_checks(now: float) -> None:
         protection_jobs.run_scrubs_due(now)  # monthly scrubs where Kiboto owns the pools (REL-12)
     except Exception as e:
         logger.warning("[Scheduler] Monthly scrub failed: %s", e)
+
+
+def _run_drive_notes(now: float) -> None:
+    """A drive's warranty about to end (once), and the monthly drive report when turned on."""
+    try:
+        from backend.services import drive_alerts, drive_digest
+
+        drive_alerts.check_warranties(now)
+        drive_digest.send_monthly_if_due(now)
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, sqlite3.Error) as e:
+        logger.warning("[Scheduler] Drive notes failed: %s", e)
 
 
 def _run_usb_disks() -> None:
@@ -414,7 +476,7 @@ def _catch_up_long_smart(cfg: dict[str, Any], now: float) -> list[str]:
 def _maybe_run_long_smart(cfg: dict[str, Any], t: time.struct_time, now: float, skip_standby: bool) -> None:
     """The monthly long SMART test, and the ones owed to drives that slept through it (B13)."""
     ext_interval = cfg.get("extended_test_interval", "monthly")
-    ext_day = int(cfg.get("extended_test_day", 15))
+    ext_day = run_day("monthly", cfg.get("extended_test_day", 15))
     ext_hour = int(cfg.get("extended_test_hour", 3))
     last_ext = float(cfg.get("last_extended_run", 0))
 
@@ -670,6 +732,7 @@ def _run_scheduled_tasks():
             logger.warning(f"[Scheduler] Offsite backups failed: {e}")
         on_its_own("alert digest", _run_digest, now)
         _run_pool_checks(now)
+        _run_drive_notes(now)
         on_its_own("alert retries", _run_alert_retries, now)
         _run_replication(now)
         _run_usb_disks()
@@ -690,25 +753,7 @@ def _run_scheduled_tasks():
 
         # 1. Short SMART Test evaluation
         short_interval = cfg.get("short_test_interval", "monthly")
-        short_day = int(cfg.get("short_test_day", 1))
-        short_hour = int(cfg.get("short_test_hour", 2))
-        last_short = float(cfg.get("last_short_run", 0))
-
-        should_run_short = False
-        if short_interval != "disabled" and (now - last_short > 86400):
-            if (
-                short_interval == "daily"
-                and t.tm_hour == short_hour
-                or short_interval == "weekly"
-                and t.tm_wday == (short_day % 7)
-                and t.tm_hour == short_hour
-                or short_interval == "monthly"
-                and t.tm_mday == short_day
-                and t.tm_hour == short_hour
-            ):
-                should_run_short = True
-
-        if should_run_short:
+        if short_test_due(cfg, t, now):
             unraid = read_unraid_status()
             if not unraid.get("parity_check_running"):
                 logger.info("[Scheduler] Starting scheduled SMART short tests")

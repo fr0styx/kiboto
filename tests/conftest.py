@@ -385,10 +385,14 @@ def _no_registry_lookups(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _fresh_smart_velocity_cache():
-    from backend import db
+def _fresh_smart_caches():
+    from backend import db, drive_health, drive_timeline
+    from backend.hardware import drive_signals
 
-    db._VELOCITY_CACHE.clear()
+    drive_signals.reset()
+    drive_health._RATED.clear()
+    drive_health.set_hdd_warn(None)
+    drive_timeline._last.clear()
     db._SMART_STORED.clear()
     db._SMART_PRUNED.clear()
     db._METRICS_COLS.clear()

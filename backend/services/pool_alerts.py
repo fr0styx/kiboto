@@ -179,10 +179,12 @@ def problems(pools: list[Any], scrubs: dict[str, dict[str, Any] | None] | None =
 
 
 def _read() -> tuple[list[Any], dict[str, dict[str, Any] | None]]:
+    from backend.hardware import drive_signals
     from backend.hardware.pal_storage import get_storage_platform
 
     adapter = get_storage_platform()
     pools = list(adapter.list_pools())
+    drive_signals.note_pools(pools)  # per-drive error counts for Drive Health, read here anyway
     scrubs: dict[str, dict[str, Any] | None] = {}
     for p in pools:
         try:

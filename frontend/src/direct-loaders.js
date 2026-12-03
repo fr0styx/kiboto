@@ -51,4 +51,8 @@ export function initDriveHealthLazy() {
     const dev = d && typeof d === 'object' ? d.dev : d;
     import('./components/drive-health.js').then((m) => m.openDriveHealth(dev)).catch(() => {});
   });
+  // Drive Health's "Check this new drive" and "Replace this drive" buttons call these; the dialogs
+  // load on the first press
+  window.openDriveCheck = (dev) => import('./components/drive-burn-in.js').then((m) => m.openDriveCheck(dev));
+  window.openDriveReplace = (dev) => import('./components/drive-replace-guide.js').then((m) => m.openReplaceGuide(dev));
 }

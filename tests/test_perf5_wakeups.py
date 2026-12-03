@@ -17,17 +17,20 @@ def test_the_backlight_is_written_when_it_changes(monkeypatch, tmp_path):
     assert len(writes) == 4
 
 
-def test_the_smart_poller_checks_trends_every_five_minutes(monkeypatch):
+def test_the_smart_poller_judges_drives_every_half_hour(monkeypatch):
+    """The separate five-minute trend check is retired: the poller reads the disks every 10 s and
+    takes Drive Health's verdicts (with the kernel log and request counters) every 30 minutes."""
+    from backend.hardware import disks, drive_signals
     from backend.services import stats_collector as sc
     from backend.state import Z_STATE
 
     clock = {"t": 0.0}
-    calls = {"poll": 0, "velocity": 0}
+    calls = {"poll": 0, "verdicts": 0, "signals": 0}
     monkeypatch.setattr(sc, "poll_all_disks_smart", lambda force=False: calls.__setitem__("poll", calls["poll"] + 1))
     monkeypatch.setattr(sc, "read_ups_status", lambda force=False: {})
-    monkeypatch.setattr(
-        sc, "evaluate_smart_velocity_alerts", lambda: calls.__setitem__("velocity", calls["velocity"] + 1)
-    )
+    monkeypatch.setattr(disks, "refresh_drive_verdicts", lambda: calls.__setitem__("verdicts", calls["verdicts"] + 1))
+    monkeypatch.setattr(drive_signals, "refresh", lambda: calls.__setitem__("signals", calls["signals"] + 1))
+    monkeypatch.setattr(disks, "check_active_smart_tests", lambda: None)
     monkeypatch.setattr(sc.time, "monotonic", lambda: clock["t"])
     ticks = {"n": 0}
 
@@ -35,14 +38,15 @@ def test_the_smart_poller_checks_trends_every_five_minutes(monkeypatch):
         assert s == sc.SMART_POLL_TICK_SECS  # one long sleep per tick, no slices
         clock["t"] += s
         ticks["n"] += 1
-        if ticks["n"] > 61:  # ten minutes and a bit
+        if ticks["n"] > 361:  # an hour and a bit
             monkeypatch.setattr(Z_STATE, "shutting_down", True)
 
     monkeypatch.setattr(sc.time, "sleep", sleep)
     monkeypatch.setattr(Z_STATE, "shutting_down", False)
     sc.smart_poller_daemon()
-    # the start-up scan counts once; then every 10 s a poll, every 300 s the trends
-    assert calls["poll"] >= 60 and 2 <= calls["velocity"] <= 3
+    assert not hasattr(sc, "evaluate_smart_velocity_alerts")
+    assert calls["poll"] >= 360
+    assert calls["verdicts"] == calls["signals"] == 3  # at start, after 30 and after 60 minutes
 
 
 def test_idle_intervals():
