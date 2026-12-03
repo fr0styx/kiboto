@@ -1,5 +1,5 @@
 {
-  "important": 3351,
+  "important": 3357,
   "buttonClasses": 76,
   "inlineStyles": 1059,
   "emojiIcons": 2,
@@ -47,7 +47,7 @@
     "frontend/src/styles/44-file-explorer.css": 17,
     "frontend/src/styles/45-ai-history.css": 21,
     "frontend/src/styles/47-containers-bulk.css": 11,
-    "frontend/src/styles/56-phone.css": 8,
+    "frontend/src/styles/56-phone.css": 14,
     "frontend/src/styles/containers-lazy.css": 47,
     "frontend/src/styles/files-lazy.css": 1,
     "frontend/src/styles/kib-window.css": 4,

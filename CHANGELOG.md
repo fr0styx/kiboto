@@ -2,6 +2,12 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
+## Unreleased
+
+#### Fixes
+
+Phones: messages come in under the top bar instead of half behind the tabs, and the strip of the next photos in Quick Look is no longer hidden by them.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 
