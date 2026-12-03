@@ -1475,6 +1475,52 @@ def edition_line() -> str:
 
 _SUBJECT_RE = re.compile(r"\b(?:of|in|for)\s+(?:the\s+)?[^?!.,;]{2,60}$", re.I)
 _TRAILING_TIME = re.compile(r"\s+(?:now|today|currently|right now|these days)$", re.I)
+_QUESTION_WORDS = frozenset(
+    [
+        "who",
+        "whos",
+        "what",
+        "whats",
+        "which",
+        "where",
+        "when",
+        "why",
+        "how",
+        "is",
+        "are",
+        "was",
+        "were",
+        "was",
+        "it",
+        "its",
+        "it's",
+        "he",
+        "she",
+        "they",
+        "that",
+        "this",
+        "so",
+        "and",
+        "or",
+        "then",
+        "now",
+        "today",
+        "currently",
+        "again",
+        "please",
+        "tell",
+        "me",
+        "about",
+        "the",
+        "a",
+        "an",
+        "do",
+        "does",
+        "did",
+        "can",
+        "could",
+    ]
+)
 
 
 def follow_up_web_query(question: str, history: list[dict[str, Any]] | None) -> str:
@@ -1486,10 +1532,16 @@ def follow_up_web_query(question: str, history: list[dict[str, Any]] | None) -> 
     bare = q.rstrip("?!. ")
     if len(bare.split()) > 6 or _SUBJECT_RE.search(bare):
         return q
+    # nothing but question words ("Who is?", "and now?"): the previous question whole. Taking only
+    # its "of the United States" searched "Who is of the United States", found the article on the
+    # country, and the model, finding no president there, gave one from memory.
+    only_asks = not [w for w in re.findall(r"[^\W\d_]+", bare.lower()) if w not in _QUESTION_WORDS]
     for h in reversed(history or []):
         if not isinstance(h, dict) or h.get("role") != "user":
             continue
         prev = _TRAILING_TIME.sub("", str(h.get("content") or "").strip().rstrip("?!. "))
+        if only_asks and prev and not _same_question(prev, bare):
+            return prev
         m = _SUBJECT_RE.search(prev)
         if m and not _same_question(prev, bare):
             return f"{bare} {m.group(0)}"
@@ -1563,7 +1615,11 @@ def _turn_build_prompt(*, accel, active_model, clean_msg, history, is_self_ident
             f"(Active Model: {active_model}, Hardware: {model_hw_dev}). "
             f"Answer the user's question directly, accurately, and conversationally. "
             f"Ground your response in the verified web search sources and live NAS tool outputs provided below. "
-            f"Cite web sources with [1], [2] when referencing specific information from them. Never wake sleeping hard drives."
+            f"Cite web sources with [1], [2] when referencing specific information from them. Never wake sleeping hard drives.\n"
+            f"Today is {time.strftime('%d %B %Y')}. Your own knowledge stops well before that: who holds an office, "
+            f"prices, versions and other facts that change come only from the sources below. Look in every source, "
+            f'including its facts line ("President: ..."). If none of them states the answer, say the sources found '
+            f"don't say, and don't fill it in from your own knowledge; never write \"as of my latest information\"."
         )
     elif any(tr.get("tool") == "search_nas_knowledge" for tr in tool_results):
         system_prompt = (

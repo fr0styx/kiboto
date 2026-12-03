@@ -8,6 +8,8 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 Phones: messages come in under the top bar instead of half behind the tabs, and the strip of the next photos in Quick Look is no longer hidden by them.
 
+Ask Kib with Web on: a short follow-up ("Who is?") searches the question it follows, a country's leaders reach Kib by name, and Kib answers from the sources found instead of from its own older knowledge.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

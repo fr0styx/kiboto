@@ -269,6 +269,10 @@ def _extract_wikipedia_infobox_facts(wikitext: str) -> dict[str, str]:
         "incumbentsince",
         "leader_name1",
         "leader_title1",
+        "leader_name2",
+        "leader_title2",
+        "leader_name3",
+        "leader_title3",
         "president",
         "prime_minister",
         "chancellor",
@@ -302,6 +306,61 @@ def _extract_wikipedia_infobox_facts(wikitext: str) -> dict[str, str]:
             if cleaned and len(cleaned) <= 140:
                 facts[key] = cleaned
     return facts
+
+
+# Fields a country or office article often fills from a template ("{{Current leader|United States|
+# President}}", "{{Incumbent VPOTUS}}"): their wikitext holds no name, and stripping the template left
+# "President" with nobody beside it, so the model said the source did not name the president.
+_TEMPLATED_FIELDS = ("leader_name1", "leader_name2", "leader_name3", "incumbent", "president", "prime_minister")
+
+
+def templated_fields(wikitext: str) -> dict[str, str]:
+    """The fields above whose whole value is a template, as written ({{...}}), to be expanded."""
+    out: dict[str, str] = {}
+    for key in _TEMPLATED_FIELDS:
+        m = re.search(rf"^\s*\|\s*{re.escape(key)}\s*=\s*(\{{\{{.+\}}\}})\s*$", wikitext or "", flags=re.I | re.M)
+        if m and len(m.group(1)) <= 200:
+            out[key] = m.group(1)
+    return out
+
+
+def expand_templates(
+    fields: dict[str, str], title: str, headers: dict[str, str], timeout: float = 4.0
+) -> dict[str, str]:
+    """Wikipedia expands the templates (one request for all of them); each comes back as clean text."""
+    if not fields:
+        return {}
+    keys = list(fields)
+    sep = "\n@@KIBOTO@@\n"
+    params = urllib.parse.urlencode(
+        {
+            "action": "expandtemplates",
+            "text": sep.join(fields[k] for k in keys),
+            "title": title or "Main Page",
+            "prop": "wikitext",
+            "format": "json",
+        }
+    )
+    req = urllib.request.Request(f"https://en.wikipedia.org/w/api.php?{params}", headers=headers)
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="replace"))
+    parts = str((data.get("expandtemplates") or {}).get("wikitext") or "").split(sep.strip())
+    out: dict[str, str] = {}
+    for key, part in zip(keys, parts, strict=False):
+        value = _clean_wikitext_value(part)
+        if value and len(value) <= 140:
+            out[key] = value
+    return out
+
+
+def leader_lines(ibox: dict[str, str]) -> list[str]:
+    """ "President: Donald Trump", "Vice President: JD Vance": each title with its holder."""
+    out = []
+    for i in (1, 2, 3):
+        title, name = ibox.get(f"leader_title{i}"), ibox.get(f"leader_name{i}")
+        if title and name:
+            out.append(f"{title}: {name}")
+    return out
 
 
 def _normalize_web_query_and_topic(raw_query: str) -> tuple[str, str]:
@@ -410,6 +469,10 @@ def _browse_wikipedia(
                         if revs and isinstance(revs[0], dict):
                             wikitext = str(revs[0].get("*") or revs[0].get("slots", {}).get("main", {}).get("*") or "")
                         ibox = _extract_wikipedia_infobox_facts(wikitext)
+                        try:
+                            ibox.update(expand_templates(templated_fields(wikitext), resolved_title, wiki_headers))
+                        except (OSError, ValueError) as e:
+                            logger.debug("[AIChatAgent] infobox templates not expanded: %s", e)
                         if ibox:
                             extracted_facts.update(ibox)
                             extracted_facts["article_title"] = resolved_title
@@ -453,14 +516,13 @@ def _browse_wikipedia(
                                 "wikipedia",
                             )
                         elif extract_text:
-                            fact_summary_parts = []
+                            fact_summary_parts = leader_lines(ibox)
                             for fk in (
                                 "capital",
                                 "ceo",
                                 "founder",
                                 "developer",
                                 "latest_release_version",
-                                "leader_name1",
                             ):
                                 if ibox.get(fk):
                                     fact_summary_parts.append(f"{fk.replace('_', ' ').title()}: {ibox[fk]}")
