@@ -2,256 +2,245 @@
 
 Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep that name.
 
-## Unreleased
-
-- **Security (CodeQL hardening):** Hardened VM console query-parameter validation and same-origin API endpoint enforcement, confined VM socket creation/cleanup with canonical `realpath` prefix checks, tightened USB passthrough udev rules to root-only `0600`, switched single-use SSH admin ticket digests to PBKDF2-HMAC-SHA256, and enforced allowlisted commands and replica-owned snapshot lookups in replication restore.
-- **Help Improve Kiboto:** Enabled the anonymous weekly health report by default (one-click opt-out in Settings -> General still immediately stops reports and forgets the random install id) and updated privacy/feature documentation accordingly.
-- **AI & RAG (Batch 8):** Full Ollama CUDA/ROCm AI Pack lifecycle with VRAM sizing, model-aware batch embedding parity, strict 5-locale explicit-web privacy gate, atomic ReAct context trimming, zero-HDD-wake thumbnail vision captioning, pre-TOP_K photo RBAC filtering, and benchmark/AI-apps hardening.
-- **Security & OS (Batch 7):** Fd-pinned app-folder restore/chown, policy-validated Docker elevation tickets, dedicated VM/script UID isolation with `PrivatePIDs=yes` and `yama.ptrace_scope=1`, guarded atomic boot-environment promotion, LUKS `current_key` rotation, offline ISO verification, and UEFI `OVMF_VARS.qcow2` offline snapshot parity.
-- App Catalog & UX: added official cloudflared catalog template for Zero-VPN, fixed multi-app starter pack sequencing and server-side OIDC staging, lifted toasts above modal dialogs, improved bottom-sheet focus trapping, and cleaned up Setup Wizard Step 6 alert inputs.
-
-- Desktop & Ask Kib: Ask Kib now loads its own AI stylesheet independently of Settings, background windows properly disable backdrop blur, API caching is epoch-safe across mutations and sign-out, and large folder streaming preserves active search filters.
-
-- App Catalog & Remote Access: multi-app starter packs now create recommended folders, queue every app in the pack, and pre-wire One family sign-in (OIDC); Zero-VPN Family Access dialog adds live Tailscale Funnel and Cloudflare Tunnel setup buttons, link copy, and inline phone QR codes.
-
-- Kiboto OS & VMs: UEFI VMs now use qcow2 OVMF_VARS NVRAM for live/scheduled snapshots; btrfs boot environments support permanent rollback promotion and preserve kernel cmdline flags; OS installer consumes KIBOTO_OFFLINE_CACHE and supports Btrfs-on-LUKS.
-
-- AI Pack & Ask Kib: multi-vendor NVIDIA/AMD/Intel runtime provisioning, dedicated vision endpoint with interleaved scanned-PDF OCR and spindown-safe scan limits, model-aware embedding formatting, chunked SQLite search batches, streaming pull progress, and automatic warming-state polling.
-
-- Security & storage hardening (ADR-0006): isolated VM and user-script systemd units with ProtectProc=invisible, ProcSubset=pid, and InaccessiblePaths; moved VM runtime sockets into private 0700 per-VM directories; added kernel.yama.ptrace_scope=1 drop-in helper; hardened app backup restore with O_DIRECTORY|O_NOFOLLOW and 0700 staging; added confined apps.chown_app_dir host-door op; added single-use root-signed Docker proxy elevation tickets and narrow built-in sidecar profiles; scoped firewall 100.64.0.0/10 to tailscale*/wt* interfaces; mounted ZFS pool datasets per-pool on unlock; added LUKS key rotation with current_key and mid-loop luksAddKey rollback; routed legacy smartctl fallback through smart_read.run.
-
-- Desktop window opening speed: chunk-only hover prefetch on desktop icons and dock buttons, parallel Settings DOM+JS loading, decoupled Ask Kib window loader, scoped i18n sweeps, two-phase batched iconizer reads, compositor-only focus pulse, CSS window containment, lazy container/stack modals with instant telemetry paint, cached VM host KVM/bridge probes, parallel Drive Health with deferred details history/attributes, paginated /api/browse first-page loading, and in-flight GET deduplication.
-- Consumer UX/UI & a11y polish: extracted shared bundles/Zero-VPN lazy stylesheet, fixed loading skeleton tokens and Settings lazy-section retry states, restored active-vs-inactive window focus distinction under no-specular-glow, hid topbar Beta badge on Companion (kept on Kiboto OS), restored text selection in content panes/chat/tables/code, made Ask Kib window resizable and dock-inset-aware, added dialog ARIA semantics to mobile bottom sheets, distinguished mobile Ask Kib vs Kib Settings tiles, added Retry now + Reconnected feedback on offline banner, and added guided structured Step 6 alert inputs across all 5 locales.
-
-- Setup Wizard & Ask Kib: unlocked first-boot storage pool creation and direct restore from Step 2, restricted Ask Kib web browsing strictly to explicit online-search requests, streamed live tool progress over SSE, and expanded container self-protection.
-
-- Security & reliability: hardened root archive/SSH file ownership against symlink races, enforced root-verified tickets for SSH admin keys, fixed AI Pack idle/warm-up concurrency and AI-for-apps stream slot release, and prevented premature full-locale downloads on English sessions.
-
-#### Changes
-
-Virtual machines: take or delete a snapshot while the machine runs (memory and disk); going back to one still needs it off.
-
-On phones, wide tables show each row as a card with its headings instead of scrolling sideways.
-
-Change a shared folder's size limit and the drive self-test schedule from their pages.
-
-Alerts when Kiboto's root service stops, when a virtual machine stops by itself and when a snapshot schedule fails.
-
-Dynamic DNS also points at this machine's IPv6 address; Kib knows whether it runs on Kiboto OS.
-
-Kiboto OS: Debian's own monthly ZFS scrub is turned off on Kiboto's pools; scrubs run when chosen on the Protection page.
-
-Security: a switch to show the people on the sign-in page (off by default).
-
-Kiboto OS: an app image is not downloaded while less than 4 GB is free on the system disk; 64 GB is the advised size.
-
-Get apps: a switch for the community catalog (about 800 apps not reviewed by Kiboto), off by default.
-
-Drive Health: a long self-test missed because a drive slept runs once the drive is awake, never waking it.
-
-Kiboto OS: start from a copy of the system kept before an update for the next start only, from Settings, This machine.
-
-Private folders have their own Recycle Bin, also for deletes over SMB, and the ransomware guard watches inside them.
-
-Every release is published as the latest once its install check passes, without a beta wait.
-
-Kiboto OS install image: the installer asks for your keyboard layout.
-
-Kiboto OS: each virtual machine runs as a service of its own, so Kiboto updates and restarts leave it running.
-
-Kiboto OS: USB and PCI devices are handed to a virtual machine as it starts; a hub, a bridge or the system disk's controller never is.
-
-Kiboto OS: Debian's other updates are counted on the Updates card and installed on a click, with a copy of the system first.
-
-Kiboto OS: the machine's own network, time and power settings go with the settings copy and are offered back, one click, after a restore on a new system disk.
-
-A CUPS app in the catalog shares a USB or network printer with every computer and phone at home.
-
-Kiboto OS: btrfs and ext4 pools can be encrypted too, with the same recovery key and automatic unlock as a ZFS pool.
-
-Replication: Bring back… returns one of the replica's copies as a new folder beside the original.
-
-Kiboto OS: the named volumes of a Compose app keep their files in the app's folder on its pool, so snapshots and backups keep them.
-
-Kiboto OS: SSH keys go on an administrator account of their own, never on root's; saving them asks for your password and second sign-in step again.
-
-Kiboto OS: each person's private folder is snapshotted hourly like a shared folder; only someone who may open the folder restores out of it.
-
-Kiboto OS: the machine's recovery key also opens an encrypted pool that unlocks by itself, so setup finds the settings copy on it after a new system disk.
-
-A pool's running check shows how far it is and about how long it still needs, on the pool's card in Storage and in Jobs.
-
-The CUPS app's description says how computers add the printer, and that phones don't find it by themselves yet.
-
-Node.js 26.14.0 in the image build; Trivy 0.77.0 checks the images.
-
-Screen savers: each style shows a moving preview; five more styles (Aurora, Fireflies, Constellation, Bubbles, Black); Speed and Amount sliders.
-
-#### Fixes
-
-English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.
-
-Creating a pool never offers a drive of a mounted btrfs pool as empty.
-
-The ransomware guard's emergency snapshots are taken of every shared folder, and SFTP stops while writes are frozen.
-
-WebDAV and SFTP refuse a sign-in whose own folder can't be made instead of opening all of the storage.
-
-Scheduled snapshots wait while the drives sleep instead of waking them every hour.
-
-Editing a virtual machine keeps its extra disks; a renamed disk no longer comes back empty.
-
-Kiboto OS: the firewall is loaded as soon as the root service runs, not only once Kiboto has started.
-
-Going back to the version before hands back to the running one if the older version does not start.
-
-Kiboto OS: ZFS hot spares take over when a drive fails (ZFS's event daemon is installed, held at the tested version).
-
-Kiboto OS: while a ZFS pool is missing or locked, its empty folder can't be written to, so apps don't fill the system disk.
-
-The virtual machine, Apps, Kib and ISO library windows follow the see-through setting chosen in Appearance.
-
-Settings, Virtual machines: the button that opens the VM window no longer runs past its edge.
-
-Apps: a stack's band runs across every column, not just Name.
-
-Kib: a web answer is no longer overruled by its own earlier answers in the chat, and subtitles found in your files are not taken as real-world facts.
-
-The Solid window look stays solid after the page is refreshed; windows came back see-through until Appearance was opened.
-
-Unraid: "Check for errors" said a check was started and nothing ran; Unraid runs its own checks, so the button is gone there, and the running parity check shows on the array's card.
-
-The Jobs window has the same title bar as the other windows.
-
-Unraid: a folder opened through a pool or a disk in the File Explorer shows only the files kept on that drive; a bar now says so and opens the whole shared folder, and the path bar keeps the pool's name.
-
-File Explorer: searching no longer shows a "Searching for {q}" and a "Found N items" toast each time; the list shows the results.
-
-Kiboto OS: encrypted btrfs and ext4 pools can be made; the root service refused them.
-
-Encrypted pools: a new or rotated recovery key is always shown, also when automatic unlock could not be set up.
-
-While writes are frozen after a suspected attack, scheduled snapshots and replication keep their old copies.
-
-Kiboto OS: an SFTP account without folders, and the WebDAV fallback, use the person's real home folder.
-
-Kib no longer stops or restarts Kiboto's own containers, its AI model servers among them.
-
-Ransomware guard: ejecting or locking a pool, a pool not back at the start, or removing a person no longer freezes every shared folder.
-
-Kiboto OS: an app's backup no longer fails because of a folder Kiboto can't read (a database's own folder); that folder is named as left out, and app updates go ahead.
-
-Replication refuses a pool or folder whose shared or private folders are datasets or subvolumes of their own (a copy of it left them empty); replicate each of them instead.
-
-Kiboto OS: after settings came back from a pool copy, the search index is rebuilt and the apps started once, not at every start while a pool is still away.
-
-Kiboto OS: an update whose root service does not start is rolled back; `kiboto revert` and `kiboto update-status` at the console.
-
-Kiboto OS: the copy chosen to start once is not pruned before that start.
-
-Encrypted pools: unlocking after a new system disk keeps the pool's key box, and turning on automatic unlock checks the key first (the machine's recovery key stands for the pool's own).
-
-Virtual machines: a storage pool's controller, the NAS's own network port and the graphics card it shows its screen on can't be passed through.
-
-Ransomware guard: each private folder gets its guard file in the hourly pass, not only when the settings are saved.
-
-The daily Recycle Bin sweep no longer reads the homes folder while its drive sleeps.
-
-Kiboto OS: starting from a copy of the system from before an update uses a kernel that has ZFS, and while running from that copy the pools' settings copy is left as it is and updates wait.
-
-Virtual machines on Kiboto OS: a USB device passed through keeps working after it resets or is plugged in again.
-
-Settings: a page's tab strip stays solid in the Solid look when the page opens already scrolled (from a widget, for one).
-
-Setup: looking on the drives for earlier settings asks for the recovery key first, so encrypted pools are looked into too.
-
-Kiboto OS: uninstalling removes Kiboto's apt pin and hooks, start-menu entries, the SSH admin's sudo rule and its SSH settings, and puts Debian's Samba settings back.
-
-Kiboto OS: an app's image download stops before it fills the system disk.
-
-Kiboto OS: when Secure Boot is turned on after the install, the machine's key is asked for at the next start, so ZFS pools come back.
-
-Going back to the version before an update waits while a backup, restore or replication runs.
-
-SFTP: an account with several folders sees each of them, and a read-only account can sign in and only read.
-
-Virtual machines: the USB re-plug rule never covers disks or hubs; passthrough also refuses the port under Kiboto's network bridge and controllers of pools imported without a record.
-
-Replication copies a plain folder at a pool's top again; `kiboto revert` never goes back to the release running now.
-
-Going back to an earlier version can be asked anyway while work runs, and is refused while running from a boot copy.
-
-Replication: Bring back opens an encrypted copy with the pool's own key when the pool unlocks by itself, or says how to open it with the recovery key.
-
-Kiboto OS: started from a copy of the system from before an update, Debian's security fixes wait for the restart into the current system, and the Updates card says so.
-
-Kiboto OS: a copy of the system chosen to start once is no longer kept after that start has been used.
-
-Kiboto OS: app backups keep a database's folder too (the root service archives and restores it with its owners), so updates and "keep a copy" have the app's data.
-
-AI: the stats no longer stop for a moment while the AI index is encrypted again (after a new data key, or the first start with encryption).
-
-The front panel gets its sign-in again; a change saved while the session runs out is sent after signing in again; Drive Health shows age, wear and the warranty report's history without opening History; Settings no longer jumps as it opens; windows behind others keep their glass; the dialogs beside Settings are translated; the dock opens a container's details again; Setup keeps the password it saved; starter packs install their apps one after another.
-
-Virtual machines kept in Kiboto's data folder start again; on Kiboto OS a machine can use its own sockets and disks; a UEFI machine's snapshots hold its disk and its UEFI variables together; checking KVM again reads it afresh.
-
-Photo captions and text from scans are made from the photo itself again (the small preview only while its drive sleeps, redone later), and go to the vision model, not the chat model; captions made from previews since 2 Dec are redone.
-
-Ask Kib searches the web only when asked to in so many words, or for something public; questions about your own server, files or photos stay on the NAS.
-
-AI search: what is sent to the embedding model is again the form the index was built in, so nomic and Qwen3 indexes match their questions again.
-
-Virtual machines: the step that lets a machine write its own disks is tested the same way whoever runs the tests.
-
-AI pack: the AMD image is pinned like the others, NVIDIA cards are sized by their own memory, and a machine without a GPU hands its NPU to the pack again.
-
-**Root service and installs (review fixes):** App folders are handed to an app's user only for its own volume folders and never to Kiboto's user; restores are staged next to the target instead of in memory and never lose what was there; starter packs make their folder in the pool and no longer touch family sign-in; Cloudflare Tunnel asks for its token and publishes no port; Docker elevation tickets are never signed for what would be the host's root; offline installs check the cached image against the digest named and drop the unsigned package source afterwards; ptrace_scope is never lowered; SSH key tickets are bound to their account.
-
-**Apps with full control of the machine (Kiboto OS):** changing or applying your own container or Compose file that asks to be privileged, to use the Docker socket, the host's processes or system folders now asks for an admin's password (and second-step code), which the root service checks itself before it allows exactly those containers, once.
-
-**Help improve Kiboto (weekly report, schema 2):** the basic report (version and build channel, edition, platform, processor, install-age and drive ranges) stays on by default; new usage details (features, ranges for memory, cores, storage, apps and people, GPU maker, sharing protocols, catalog app ids, AI server kind, language) are off until turned on. The first report waits for a day of running, `HEALTH_SIGNAL=off` switches it off (set in the project's CI), all eight features are detected, and the receiver and its dashboard take schema 2 with filters, new/returning installs, version adoption, retention and its own refusal counts.
-
-Weekly report: its tests pass whether or not the machine running them has the report switched off.
-
-Boot copies: "Make permanent" no longer leaves the machine starting the old system as a copy. The chosen copy swaps itself in at the next start, in one step that a power cut cannot leave half done, and the system before it is kept as a copy to start from. It is offered only from the current system, and Cancel takes it back.
-
-Boot copies: if the start menu cannot be updated while a copy is being made the main system, it is taken back at once instead of the root service waiting for ever.
-
-**Built-in HTTPS:** the web port (8082) answers `https://` with a certificate from the NAS's own certificate authority (made at the first start, limited to home-network names and addresses), and plain `http://` from other devices is sent on to `https://` on the same port. Settings, Away from home, shows how to trust this NAS on each device so the browser stops warning. The redirect can be switched off; `KIBOTO_BUILTIN_HTTPS=false` turns it off for installs behind their own TLS proxy.
-
-Built-in HTTPS: only a browser opening a page is sent on to https://; scripts, apps and API calls keep working over http://.
-
-Ask Kib: with Web on, a question about the world ("who is the president of the United States?") goes to the web again; questions about the NAS or your own things stay on the NAS.
-
-#### Security
-
-Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
-
-Virtual machines: a machine's screen is served on a socket of its own, and on Kiboto OS a machine on private networking can no longer reach the NAS's own local services (other machines' screens among them).
-
-Kiboto OS: the root service reads and hands over files in the web user's folder more carefully (no links, no blocking files), and replication sees a freeze that started after the service did.
-
-Kiboto OS: a person can't be named like one of the machine's own accounts (sshd, backup, kibadmin and the like), and such an account is never replaced.
-
-Erasing an encrypted pool confirms each drive against the pool's open containers.
-
-Setting the SSH admin keys asks a passkey account for an authenticator code, and every try goes to the security log.
-
-Kiboto OS: an update unpacks exactly the image whose signature was checked.
-
-Replication: an encrypted ZFS pool is copied still encrypted, and a job says when its copy is not (a copy started plain, or a btrfs pool on encrypted drives).
-
-Kiboto OS: SSH admin keys are set only with a one-time confirmation the root service gives after checking your password and code itself.
-
-Recovery key: "Replace the key everywhere" gives the machine a new data key and recovery key; the encrypted pools, the AI data and the settings copies move to it, and copies made before still open with the recovery key of before.
+## v2.1.2 (2026-12-03)
+### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
+
+Every install now answers `https://` on its usual port with a certificate from its own small
+certificate authority, and a browser opening `http://` is sent on to it. On Kiboto OS a copy of
+the system kept before an update can be made the main system, swapping itself in at the next
+start. The weekly report has two levels: a basic one, on unless you switch it off, and usage
+details that stay off until you turn them on; Settings shows exactly what each sends. Ask Kib with
+Web on looks up questions about the world on the web again while anything about your NAS stays
+home. An app of your own that wants full control of a Kiboto OS machine now needs an
+administrator's password, and the root service checks much more carefully what it is asked to do.
+Private folders get their own earlier versions, a dead drive of an encrypted btrfs mirror can be
+replaced from the app, encrypted ZFS pools replicate still encrypted, and "Replace the key
+everywhere" gives the machine a new data key.
+
+#### Before you upgrade
+
+- The basic weekly report is on unless you switch it off (Settings, General, Help improve Kiboto);
+  the first report goes out after a day of running. Usage details stay off until you turn them on.
+- Browsers warn once about the new HTTPS certificate until a device trusts this NAS: Settings, Away
+  from home, Trust this NAS on your devices. Bookmarks with `http://` keep working.
+- Kiboto OS: changing your own app that runs privileged or uses Docker's socket asks for an
+  administrator's password; an automatic update of such an app waits until someone allows it.
 
 #### New
 
-Private folders: each person opens their own folder's earlier versions from the File Explorer and gets files back into it themselves.
+- Built-in HTTPS: the web port (8082) answers `https://` with a certificate from this NAS's own certificate authority, made at the first start and limited to home-network names and addresses; a browser opening `http://` from another device is sent on to `https://` on the same port, while scripts, apps and API calls keep working over `http://`. Settings, Away from home, shows how to trust this NAS on each device so the browser stops warning. The redirect can be switched off; `KIBOTO_BUILTIN_HTTPS=false` turns HTTPS off behind your own TLS proxy.
 
-Private folders: Windows' Previous Versions show each person the earlier versions of their own folder.
+- Kiboto OS: a copy of the system kept before an update can be made the main system. It swaps itself in at the next start, in one step a power cut can't leave half done, and the system before it is kept as a copy to start from. It is offered from the current system only, and Cancel takes it back.
 
-Storage: a dead drive of an encrypted btrfs mirror can be replaced from the app; the new drive is encrypted with the pool's key first.
+- Help improve Kiboto, two levels: the basic weekly report (version and build channel, edition, platform, processor, how long the install has run and a range for the drives) is on unless you switch it off, and goes out only after a day of running; usage details (features in use, ranges for memory, cores, storage, apps and people, the graphics maker, sharing protocols, catalog apps, the AI server kind, the language) are off until you turn them on. Settings, General shows exactly what each sends; `HEALTH_SIGNAL=off` switches it off for good.
+
+- AI pack for NVIDIA, AMD and Intel: the right Ollama build for the card, sized by the card's own memory, with the NPU handed over on a machine without a GPU; scanned PDFs are read by the vision model page by page.
+
+- Starter packs make their folder on the pool, install their apps one after another and pick that folder for them; a Cloudflare Tunnel app asks for its token before it installs and publishes no port.
+
+- UEFI virtual machines keep their firmware settings with each snapshot, so going back to one restores both.
+
+- Kiboto OS can be installed from an offline package cache; the cached image is checked against the signed digest before it is used.
+
+- Private folders: each person opens their own folder's earlier versions from the File Explorer and gets files back into it themselves.
+
+- Private folders: Windows' Previous Versions show each person the earlier versions of their own folder.
+
+- Storage: a dead drive of an encrypted btrfs mirror can be replaced from the app; the new drive is encrypted with the pool's key first.
+
+#### Changes
+
+- Ask Kib with Web on: a question about the world goes to the web first, with your files searched only if the web finds nothing; a question about the NAS or anything of yours (my, mein, mi, mon, 我的 …) never goes to the web.
+
+- Opening windows is quicker: their code is fetched as the pointer reaches an icon, Settings loads its page and its code together, and Ask Kib loads on its own.
+
+- Virtual machines: take or delete a snapshot while the machine runs (memory and disk); going back to one still needs it off.
+
+- On phones, wide tables show each row as a card with its headings instead of scrolling sideways.
+
+- Change a shared folder's size limit and the drive self-test schedule from their pages.
+
+- Alerts when Kiboto's root service stops, when a virtual machine stops by itself and when a snapshot schedule fails.
+
+- Dynamic DNS also points at this machine's IPv6 address; Kib knows whether it runs on Kiboto OS.
+
+- Kiboto OS: Debian's own monthly ZFS scrub is turned off on Kiboto's pools; scrubs run when chosen on the Protection page.
+
+- Security: a switch to show the people on the sign-in page (off by default).
+
+- Kiboto OS: an app image is not downloaded while less than 4 GB is free on the system disk; 64 GB is the advised size.
+
+- Get apps: a switch for the community catalog (about 800 apps not reviewed by Kiboto), off by default.
+
+- Drive Health: a long self-test missed because a drive slept runs once the drive is awake, never waking it.
+
+- Kiboto OS: start from a copy of the system kept before an update for the next start only, from Settings, This machine.
+
+- Private folders have their own Recycle Bin, also for deletes over SMB, and the ransomware guard watches inside them.
+
+- Every release is published as the latest once its install check passes, without a beta wait.
+
+- Kiboto OS install image: the installer asks for your keyboard layout.
+
+- Kiboto OS: each virtual machine runs as a service of its own, so Kiboto updates and restarts leave it running.
+
+- Kiboto OS: USB and PCI devices are handed to a virtual machine as it starts; a hub, a bridge or the system disk's controller never is.
+
+- Kiboto OS: Debian's other updates are counted on the Updates card and installed on a click, with a copy of the system first.
+
+- Kiboto OS: the machine's own network, time and power settings go with the settings copy and are offered back, one click, after a restore on a new system disk.
+
+- A CUPS app in the catalog shares a USB or network printer with every computer and phone at home.
+
+- Kiboto OS: btrfs and ext4 pools can be encrypted too, with the same recovery key and automatic unlock as a ZFS pool.
+
+- Replication: Bring back… returns one of the replica's copies as a new folder beside the original.
+
+- Kiboto OS: the named volumes of a Compose app keep their files in the app's folder on its pool, so snapshots and backups keep them.
+
+- Kiboto OS: SSH keys go on an administrator account of their own, never on root's; saving them asks for your password and second sign-in step again.
+
+- Kiboto OS: each person's private folder is snapshotted hourly like a shared folder; only someone who may open the folder restores out of it.
+
+- Kiboto OS: the machine's recovery key also opens an encrypted pool that unlocks by itself, so setup finds the settings copy on it after a new system disk.
+
+- A pool's running check shows how far it is and about how long it still needs, on the pool's card in Storage and in Jobs.
+
+- The CUPS app's description says how computers add the printer, and that phones don't find it by themselves yet.
+
+- Node.js 26.14.0 in the image build; Trivy 0.77.0 checks the images.
+
+- Screen savers: each style shows a moving preview; five more styles (Aurora, Fireflies, Constellation, Bubbles, Black); Speed and Amount sliders.
+
+#### Fixes
+
+- English: alerts, job titles and drive findings use Kiboto's own wording instead of the server's.
+
+- Creating a pool never offers a drive of a mounted btrfs pool as empty.
+
+- The ransomware guard's emergency snapshots are taken of every shared folder, and SFTP stops while writes are frozen.
+
+- WebDAV and SFTP refuse a sign-in whose own folder can't be made instead of opening all of the storage.
+
+- Scheduled snapshots wait while the drives sleep instead of waking them every hour.
+
+- Editing a virtual machine keeps its extra disks; a renamed disk no longer comes back empty.
+
+- Kiboto OS: the firewall is loaded as soon as the root service runs, not only once Kiboto has started.
+
+- Going back to the version before hands back to the running one if the older version does not start.
+
+- Kiboto OS: ZFS hot spares take over when a drive fails (ZFS's event daemon is installed, held at the tested version).
+
+- Kiboto OS: while a ZFS pool is missing or locked, its empty folder can't be written to, so apps don't fill the system disk.
+
+- The virtual machine, Apps, Kib and ISO library windows follow the see-through setting chosen in Appearance.
+
+- Settings, Virtual machines: the button that opens the VM window no longer runs past its edge.
+
+- Apps: a stack's band runs across every column, not just Name.
+
+- Kib: a web answer is no longer overruled by its own earlier answers in the chat, and subtitles found in your files are not taken as real-world facts.
+
+- The Solid window look stays solid after the page is refreshed; windows came back see-through until Appearance was opened.
+
+- Unraid: "Check for errors" said a check was started and nothing ran; Unraid runs its own checks, so the button is gone there, and the running parity check shows on the array's card.
+
+- The Jobs window has the same title bar as the other windows.
+
+- Unraid: a folder opened through a pool or a disk in the File Explorer shows only the files kept on that drive; a bar now says so and opens the whole shared folder, and the path bar keeps the pool's name.
+
+- File Explorer: searching no longer shows a "Searching for {q}" and a "Found N items" toast each time; the list shows the results.
+
+- Kiboto OS: encrypted btrfs and ext4 pools can be made; the root service refused them.
+
+- Encrypted pools: a new or rotated recovery key is always shown, also when automatic unlock could not be set up.
+
+- While writes are frozen after a suspected attack, scheduled snapshots and replication keep their old copies.
+
+- Kiboto OS: an SFTP account without folders, and the WebDAV fallback, use the person's real home folder.
+
+- Kib no longer stops or restarts Kiboto's own containers, its AI model servers among them.
+
+- Ransomware guard: ejecting or locking a pool, a pool not back at the start, or removing a person no longer freezes every shared folder.
+
+- Kiboto OS: an app's backup no longer fails because of a folder Kiboto can't read (a database's own folder); that folder is named as left out, and app updates go ahead.
+
+- Replication refuses a pool or folder whose shared or private folders are datasets or subvolumes of their own (a copy of it left them empty); replicate each of them instead.
+
+- Kiboto OS: after settings came back from a pool copy, the search index is rebuilt and the apps started once, not at every start while a pool is still away.
+
+- Kiboto OS: an update whose root service does not start is rolled back; `kiboto revert` and `kiboto update-status` at the console.
+
+- Kiboto OS: the copy chosen to start once is not pruned before that start.
+
+- Encrypted pools: unlocking after a new system disk keeps the pool's key box, and turning on automatic unlock checks the key first (the machine's recovery key stands for the pool's own).
+
+- Virtual machines: a storage pool's controller, the NAS's own network port and the graphics card it shows its screen on can't be passed through.
+
+- Ransomware guard: each private folder gets its guard file in the hourly pass, not only when the settings are saved.
+
+- The daily Recycle Bin sweep no longer reads the homes folder while its drive sleeps.
+
+- Kiboto OS: starting from a copy of the system from before an update uses a kernel that has ZFS, and while running from that copy the pools' settings copy is left as it is and updates wait.
+
+- Virtual machines on Kiboto OS: a USB device passed through keeps working after it resets or is plugged in again.
+
+- Settings: a page's tab strip stays solid in the Solid look when the page opens already scrolled (from a widget, for one).
+
+- Setup: looking on the drives for earlier settings asks for the recovery key first, so encrypted pools are looked into too.
+
+- Kiboto OS: uninstalling removes Kiboto's apt pin and hooks, start-menu entries, the SSH admin's sudo rule and its SSH settings, and puts Debian's Samba settings back.
+
+- Kiboto OS: an app's image download stops before it fills the system disk.
+
+- Kiboto OS: when Secure Boot is turned on after the install, the machine's key is asked for at the next start, so ZFS pools come back.
+
+- Going back to the version before an update waits while a backup, restore or replication runs.
+
+- SFTP: an account with several folders sees each of them, and a read-only account can sign in and only read.
+
+- Virtual machines: the USB re-plug rule never covers disks or hubs; passthrough also refuses the port under Kiboto's network bridge and controllers of pools imported without a record.
+
+- Replication copies a plain folder at a pool's top again; `kiboto revert` never goes back to the release running now.
+
+- Going back to an earlier version can be asked anyway while work runs, and is refused while running from a boot copy.
+
+- Replication: Bring back opens an encrypted copy with the pool's own key when the pool unlocks by itself, or says how to open it with the recovery key.
+
+- Kiboto OS: started from a copy of the system from before an update, Debian's security fixes wait for the restart into the current system, and the Updates card says so.
+
+- Kiboto OS: a copy of the system chosen to start once is no longer kept after that start has been used.
+
+- Kiboto OS: app backups keep a database's folder too (the root service archives and restores it with its owners), so updates and "keep a copy" have the app's data.
+
+- AI: the stats no longer stop for a moment while the AI index is encrypted again (after a new data key, or the first start with encryption).
+
+#### Security
+
+- Kiboto OS: an app of your own that asks for full control of the machine (privileged, Docker's socket, the host's processes or system folders) installs or changes only after an administrator confirms with their password, which the root service checks itself; Kiboto's own apps are unaffected.
+
+- Kiboto OS: virtual machines and scripts run as services of their own with their own users and no view of other processes; the root service signs a Docker request only after checking exactly what it asks for, hands an app's folder only to that app's user, restores an app's folder next to it and never deletes the old one before the new one is in place, and never lowers the kernel's ptrace protection.
+
+- Kiboto OS: root no longer writes through links in the web user's data folder (the boot copies list, the settings-copy look, the Docker proxy log); "Start once" checks the copy on the disk.
+
+- Virtual machines: a machine's screen is served on a socket of its own, and on Kiboto OS a machine on private networking can no longer reach the NAS's own local services (other machines' screens among them).
+
+- Kiboto OS: the root service reads and hands over files in the web user's folder more carefully (no links, no blocking files), and replication sees a freeze that started after the service did.
+
+- Kiboto OS: a person can't be named like one of the machine's own accounts (sshd, backup, kibadmin and the like), and such an account is never replaced.
+
+- Erasing an encrypted pool confirms each drive against the pool's open containers.
+
+- Setting the SSH admin keys asks a passkey account for an authenticator code, and every try goes to the security log.
+
+- Kiboto OS: an update unpacks exactly the image whose signature was checked.
+
+- Replication: an encrypted ZFS pool is copied still encrypted, and a job says when its copy is not (a copy started plain, or a btrfs pool on encrypted drives).
+
+- Kiboto OS: SSH admin keys are set only with a one-time confirmation the root service gives after checking your password and code itself.
+
+- Recovery key: "Replace the key everywhere" gives the machine a new data key and recovery key; the encrypted pools, the AI data and the settings copies move to it, and copies made before still open with the recovery key of before.
 
 ## v2.1.1 (2026-12-01)
 ### 🔧 A safer Kiboto OS, app updates with a way back, and groups of people
