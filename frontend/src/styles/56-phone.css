@@ -144,6 +144,21 @@ body.phone-shell #ai-chat-sidebar:not(.collapsed) { position: absolute; inset: 0
 body.phone-shell .ai-chat-composer-row { flex-wrap: wrap; }
 body.phone-shell .ai-chat-composer-row #ai-chat-input { flex: 1 0 100%; min-width: 0; }
 
+/* AI chat: a two-line header so the messages keep the room. The list button and the title share
+   the first line; the model, Export and Clear the second, the two buttons as icons (their
+   titles still name them). */
+body.phone-shell #mgmt-pane-ai-chat .ai-chat-header-row { gap: 8px; }
+body.phone-shell #mgmt-pane-ai-chat .ai-chat-header-row > .aic-row,
+body.phone-shell #mgmt-pane-ai-chat .ai-chat-header-row > .aic-row-3 { display: contents; }
+body.phone-shell #mgmt-pane-ai-chat .ai-active-title-wrapper { flex: 1 1 calc(100% - 52px); min-width: 0; }
+body.phone-shell #mgmt-pane-ai-chat .ai-chat-active-title { max-width: none; min-width: 0; }
+body.phone-shell #mgmt-pane-ai-chat #ai-chat-active-model-badge { flex: 0 1 auto; min-width: 0; }
+body.phone-shell #mgmt-pane-ai-chat .ai-chat-header-row .aic-x { margin-left: auto; }
+body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-export-toggle > span:not([aria-hidden]),
+body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-clear > span:not([aria-hidden]) { display: none; }
+body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-export-toggle,
+body.phone-shell #mgmt-pane-ai-chat #btn-ai-chat-clear { padding: 0; width: 44px; }
+
 /* UX-16: words in windows, dialogs and messages can be selected and copied. Window chrome,
    buttons, icons and the file grid (which drags a selection box) stay unselectable. */
 .os-window, .smart-modal-window, .mgmt-app-window, #confirm-toast-modal, .top-toast-item, #phone-shell {

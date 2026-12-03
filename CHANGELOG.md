@@ -34,6 +34,8 @@ ZFS system snapshots keep the copy from before the last Kiboto update, and a car
 
 Tests: the Samba account on/off test no longer fails when a storage check from another test runs at the same moment.
 
+Ask Kib on a phone lays out its chats again: the header takes two lines, and the messages get the room between it and the message box.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
