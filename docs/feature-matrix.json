@@ -394,6 +394,14 @@
           "os": "yes"
         },
         {
+          "id": "desktop_follows_person",
+          "name": "Each person's desktop on every browser and address",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "The dock, the widgets and the weather place, the glass and wallpaper dimming, the screen saver, the language, desktop icons and shortcuts are kept with the person's account, so another browser or another address of the same NAS shows them after sign-in. Window sizes and places stay with each browser. A change made in one browser shows in another at its next sign-in or page load."
+        },
+        {
           "name": "Tokens for scripts and apps that end when unused",
           "beside": "yes",
           "linux": "yes",

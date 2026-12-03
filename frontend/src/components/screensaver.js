@@ -6,6 +6,7 @@
 import { onManagementDom } from '../management-dom.js';
 import { showToast } from '../toast.js';
 import { state } from '../state.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 import { t } from '../i18n.js';
 import { formatDate, formatTime } from '../format.js';
@@ -65,6 +66,7 @@ export function applyScreensaverSettings(enabled, timeoutMinutes, mode, requireL
       localStorage.setItem('kiboto_screensaver_mode', _mode);
       localStorage.setItem('kiboto_screensaver_require_lock', String(_requireLock));
     } catch (e) {}
+    KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account too
   }
 }
 
@@ -79,14 +81,12 @@ export function applyScreensaverMotion(speed, amount, persist = true) {
       localStorage.setItem('kiboto_screensaver_speed', String(_speed));
       localStorage.setItem('kiboto_screensaver_amount', String(_amount));
     } catch (e) {}
+    KibotoEventBus.emit('desktop-prefs:changed');
   }
 }
 
-export function initScreensaverSystem() {
-  if (_screensaverInitialized || isLcdMode()) return;
-  _screensaverInitialized = true;
-
-  // Load persisted configuration
+/** The screen saver's settings as this browser's storage says (the person's own once signed in). */
+function loadSavedScreensaver() {
   try {
     const sEnabled = localStorage.getItem('kiboto_screensaver_enabled');
     if (sEnabled !== null) _enabled = sEnabled === 'true';
@@ -110,6 +110,18 @@ export function initScreensaverSystem() {
       false
     );
   } catch (e) {}
+}
+
+// the person's screen saver from their account, read after the screen saver started
+KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
+  if (_screensaverInitialized && (d?.keys || []).some((k) => k.startsWith('kiboto_screensaver_')))
+    loadSavedScreensaver();
+});
+
+export function initScreensaverSystem() {
+  if (_screensaverInitialized || isLcdMode()) return;
+  _screensaverInitialized = true;
+  loadSavedScreensaver();
 
   // Idle Activity listeners
   const recordActivity = () => {

@@ -133,11 +133,20 @@ export function saveWidgetConfig(newConfig) {
   } catch (e) {
     console.warn('Failed to persist widget config:', e);
   }
+  KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account too (the weather place...)
   applyWidgetConfig();
   syncWidgetSettingsUI();
   return _config;
 }
 window.saveWidgetConfig = saveWidgetConfig;
+
+// the person's widgets from their account (another browser or address), after they were drawn
+KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
+  if (!(d?.keys || []).includes(STORAGE_KEY) || !_config) return;
+  loadWidgetConfig();
+  applyWidgetConfig();
+  syncWidgetSettingsUI();
+});
 
 // The names live in their own small file, so the desktop's right-click menu has them before
 // this module loads (it loads after the first paint, PERF-9)

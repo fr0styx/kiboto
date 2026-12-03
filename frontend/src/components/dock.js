@@ -9,16 +9,19 @@
 import { onManagementDom } from '../management-dom.js';
 import { state } from '../state.js';
 import { t } from '../i18n.js';
+import { KibotoEventBus } from '../event-bus.js';
 import { _isConsoleMaximized, openConsoleWindow, toggleConsoleMaximize } from './dock/console-window.js';
 import { initDraggableDesktopIcons } from './dock/desktop-icons.js';
 import { DockManager } from './dock/dock-manager.js';
 import {
   applyDockSettings,
+  applySavedDockSettings,
   getDockSettings,
   initDockSettingsControls,
   initParabolicDockMagnification,
 } from './dock/dock-settings.js';
 import {
+  DOCK_PINNED_KEY,
   isEventChecked,
   markEventChecked,
   renderNotificationCenter,
@@ -120,6 +123,7 @@ export function initDockSystem() {
     return;
   initSnapAssistFlyout();
   initTopbarUserPill();
+  applySavedDockSettings(); // the dock's size and place from the first paint, not once Mission Control loads
   onManagementDom(initDockSettingsControls, 'mgmt-sec-wallpaper'); // dock settings are in Mission Control (FE-04)
   initWindowKeyboardShortcuts();
   const consoleModal = document.getElementById('console-window');
@@ -141,6 +145,10 @@ export function initDockSystem() {
       DockManager.windows['management'].title = t('dock.management', 'Settings');
     }
     DockManager.render();
+  });
+  // the apps the person pinned, from their account, after the dock was drawn
+  KibotoEventBus.on('desktop-prefs:applied', (d) => {
+    if ((d?.keys || []).includes(DOCK_PINNED_KEY)) DockManager.render();
   });
 
   const consoleMin = document.getElementById('console-min');

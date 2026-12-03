@@ -2,6 +2,7 @@
 // Part of dock.js, split out by ARC-5.
 
 import { eventView } from '../../event-view.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { escapeHtml } from '../../utils.js';
 import { state } from '../../state.js';
 import { t } from '../../i18n.js';
@@ -50,6 +51,7 @@ export const DockManager = {
     if (!list.includes(id)) {
       list.push(id);
       localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(list));
+      KibotoEventBus.emit('desktop-prefs:changed');
       this.render();
       const appName = KNOWN_APPS[id]?.getTitle ? KNOWN_APPS[id].getTitle() : this.windows[id]?.title || '';
       const toastMsg = appName
@@ -65,6 +67,7 @@ export const DockManager = {
     if (list.includes(id)) {
       list = list.filter((item) => item !== id);
       localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(list));
+      KibotoEventBus.emit('desktop-prefs:changed');
       if (this.windows[id] && this.windows[id].closed) {
         delete this.windows[id];
       }

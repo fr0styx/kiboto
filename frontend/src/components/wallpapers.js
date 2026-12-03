@@ -189,6 +189,7 @@ export function applyWallpaperReadability(dimPercent, blurPx, persist = true) {
       localStorage.setItem('kiboto_wallpaper_dim', dimPercent.toString());
       localStorage.setItem('kiboto_wallpaper_blur', blurPx.toString());
     } catch (e) {}
+    KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account too
   }
 }
 if (typeof window !== 'undefined') window.applyWallpaperReadability = applyWallpaperReadability;
@@ -250,6 +251,35 @@ export function applyGlassSettings(blurPx, opacityPercent, radiusPx, glowEnabled
       localStorage.setItem('kiboto_window_radius', radiusPx);
       localStorage.setItem('kiboto_window_glow', glowEnabled ? 'true' : 'false');
     } catch (e) {}
+    KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account too
   }
 }
 if (typeof window !== 'undefined') window.applyGlassSettings = applyGlassSettings;
+
+function stored(key, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+/** The wallpaper's dimming and blur, the glass and the Solid look as this browser's storage says:
+ *  the person's own once their account was read after the page drew them. */
+export function applySavedLook() {
+  applyWallpaperReadability(stored('kiboto_wallpaper_dim', 15), stored('kiboto_wallpaper_blur', 0), false);
+  applyGlassSettings(
+    stored('kiboto_glass_blur', 24),
+    stored('kiboto_glass_opacity', 72),
+    stored('kiboto_window_radius', '12px'),
+    stored('kiboto_window_glow', 'false') === 'true',
+    false
+  );
+  restoreSolidLook();
+}
+
+const LOOK_KEYS = /^kiboto_(wallpaper_|glass_|window_radius|window_glow|eco_mode)/;
+KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
+  if ((d?.keys || []).some((k) => LOOK_KEYS.test(k))) applySavedLook();
+});

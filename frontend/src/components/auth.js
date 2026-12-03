@@ -10,6 +10,7 @@ import { state } from '../state.js';
 import { escapeHtml } from '../utils.js';
 import { showToast } from '../toast.js';
 import { fetchCurrentProfile, getCurrentUser, setCurrentUser, promptRequiredMfa } from './session.js';
+import { flushDesktopPrefs } from '../account-desktop-prefs.js';
 import { openSetupWizard } from './setup-wizard-gate.js';
 import { afterSignIn } from './first-password.js';
 import { passkeysAvailable } from '../passkeys-check.js';
@@ -839,6 +840,7 @@ function updateLockClock() {
 }
 
 export function switchUser() {
+  flushDesktopPrefs(); // a change of the last second is saved for the person leaving
   const lockOverlay = document.getElementById('lock-overlay');
   if (lockOverlay) lockOverlay.style.display = 'none';
   clearInterval(_clockInterval);
@@ -864,6 +866,8 @@ export function switchUser() {
 }
 
 export async function logout() {
+  // a change of the last second is saved while the session is still theirs (never waits long)
+  await Promise.race([flushDesktopPrefs(), new Promise((r) => setTimeout(r, 1500))]);
   sessionStorage.removeItem('kiboto_desktop_locked');
   document.documentElement.classList.remove('is-desktop-locked');
   document.body.classList.remove('desktop-locked');

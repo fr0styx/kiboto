@@ -29338,6 +29338,29 @@
       ],
       "title": "Clock Format"
      },
+     "desktop": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "anyOf": [
+          {
+           "type": "string"
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "maxProperties": 64,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The person's desktop settings by their browser storage name; only the names sent change, null forgets one.",
+      "title": "Desktop"
+     },
      "events_seen": {
       "anyOf": [
        {

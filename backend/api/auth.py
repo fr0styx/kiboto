@@ -10,7 +10,7 @@ from typing import Any, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
 import backend.config as config
@@ -455,6 +455,8 @@ def _build_session_response(
             "must_change_password": must_change,
             "avatar_url": user.get("avatar_url", ""),
             "home_directory": user.get("home_directory", ""),
+            # the person's own settings, so their desktop is put back before it is drawn
+            "preferences": user.get("preferences") or {},
         },
         "must_change_password": must_change,
         "is_default_password": is_def_pwd,
@@ -1056,6 +1058,41 @@ class MyPreferences(BaseModel):
     # when the newest event-log entry the person has seen was reported: read marks follow the
     # account, not the browser (SET-13)
     events_seen: float | None = Field(default=None, ge=0, le=4e10)
+    # the person's desktop (dock, widgets and the weather place, glass, screen saver, icons...): each
+    # setting as the browser stores it, so every browser and address shows the same desktop. Only the
+    # names sent change; a name sent as null is forgotten. Names: backend/services/desktop_prefs.py
+    desktop: dict[str, str | None] | None = Field(
+        default=None,
+        max_length=64,
+        description="The person's desktop settings by their browser storage name; only the names sent change, null forgets one.",
+    )
+
+    @field_validator("desktop")
+    @classmethod
+    def _desktop_names(cls, v: dict[str, str | None] | None) -> dict[str, str | None] | None:
+        from backend.services import desktop_prefs
+
+        if v is None:
+            return v
+        unknown = desktop_prefs.unknown_keys(v)
+        if unknown:
+            raise ValueError(f"Not a desktop setting: {', '.join(unknown[:5])}")
+        if desktop_prefs.size_of({k: x or "" for k, x in v.items()}) > desktop_prefs.DESKTOP_MAX_BYTES:
+            raise ValueError("The desktop settings are too large.")
+        return v
+
+
+def _merge_desktop(prefs: dict[str, Any], changes: dict[str, Any]) -> JSONResponse | None:
+    """Merges the desktop settings sent into the account's (only the names sent change)."""
+    from backend.services import desktop_prefs
+
+    if "desktop" not in changes:
+        return None
+    merged = desktop_prefs.merge(prefs.get("desktop"), changes["desktop"])
+    if desktop_prefs.size_of(merged) > desktop_prefs.DESKTOP_MAX_BYTES:
+        return error_response(400, "The desktop settings are too large to keep.", error="desktop_too_large")
+    changes["desktop"] = merged
+    return None
 
 
 @router.put("/auth/me/preferences", response_model=None)
@@ -1073,6 +1110,9 @@ def put_my_preferences(req: MyPreferences, request: Request) -> dict[str, Any] |
 
         if changes["timezone"] != "auto" and not known_timezone(changes["timezone"]):
             return error_response(400, f"Unknown time zone: {changes['timezone']}", error="bad_timezone")
+    refused = _merge_desktop(prefs, changes)
+    if refused is not None:
+        return refused
     prefs.update(changes)
     update_user_profile(user["id"], preferences=prefs)
     return {"preferences": prefs, "advanced": advanced_for({**user, "preferences": prefs})}
@@ -1298,6 +1338,15 @@ def create_new_user(
         return error_response(400, str(e), error="invalid_request")
 
 
+def _keep_desktop(before: dict[str, Any], prefs: dict[str, Any] | None) -> dict[str, Any] | None:
+    """Settings replaced through the account form keep the person's desktop, which that form
+    never shows."""
+    desktop = (before.get("preferences") or {}).get("desktop")
+    if prefs is None or not desktop or "desktop" in prefs:
+        return prefs
+    return {**prefs, "desktop": desktop}
+
+
 def _sanitize_user_dict(u: dict[str, Any] | None) -> dict[str, Any] | None:
     if not u:
         return None
@@ -1309,6 +1358,8 @@ def _sanitize_user_dict(u: dict[str, Any] | None) -> dict[str, Any] | None:
     from backend.signin_hours import from_json
 
     res["signin_hours"] = from_json(res.pop("signin_hours_json", None))
+    if isinstance(res.get("preferences"), dict):  # the person's own desktop (weather place...) is theirs
+        res["preferences"] = {k: v for k, v in res["preferences"].items() if k != "desktop"}
     return res
 
 
@@ -1400,7 +1451,7 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
         role_id=role_to_set,
         status=status_to_set,
         storage_quota_bytes=quota_to_set,
-        preferences=data.preferences,
+        preferences=_keep_desktop(before, data.preferences),
         signin_hours=hours_to_set,
     )
     if not ok:

@@ -19,6 +19,7 @@ import { applyGlassSettings, applyWallpaperReadability } from './wallpapers.js';
 import { applyDockSettings } from './dock.js';
 import { initGlassTimePickers } from './time-picker.js';
 import { setIconLabel } from '../ui/primitives.js';
+import { DESKTOP_KEYS } from '../account-desktop-prefs.js';
 import {
   DEFAULT_LOOK,
   THEMES,
@@ -1857,7 +1858,10 @@ export async function syncClientPreferencesFromServerIfEmpty() {
       if (res.ok) {
         const data = await res.json();
         if (data.preferences && Object.keys(data.preferences).length > 0) {
-          applyClientPreferences(data.preferences);
+          // the household's copy never replaces a person's own desktop, which follows their account
+          applyClientPreferences(
+            Object.fromEntries(Object.entries(data.preferences).filter(([k]) => !DESKTOP_KEYS.includes(settingKey(k))))
+          );
           if (
             !hasOwnLook() &&
             (data.preferences.desktop_theme || data.preferences.desktop_custom_accent !== undefined)

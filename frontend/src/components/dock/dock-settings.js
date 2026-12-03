@@ -5,6 +5,7 @@ import { prefersReducedMotion } from '../../motion.js';
 import { t } from '../../i18n.js';
 import { showDockToast } from './notifications.js';
 import { formatFixed } from '../../format.js';
+import { KibotoEventBus } from '../../event-bus.js';
 
 let _magnificationEnabled = true;
 let _magnificationScale = 1.45;
@@ -160,6 +161,7 @@ export function applyDockSettings(
       localStorage.setItem('kiboto_dock_size', _dockSize);
       localStorage.setItem('kiboto_dock_autohide', _dockAutohide ? 'true' : 'false');
     } catch (e) {}
+    KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account too
   }
 }
 
@@ -173,7 +175,8 @@ export function getDockSettings() {
   };
 }
 
-export function initDockSettingsControls() {
+/** Draws the dock as this browser's storage says (the account's choice once signed in). */
+export function applySavedDockSettings() {
   let savedPos = 'bottom';
   let savedMag = true;
   let savedScale = 1.45;
@@ -194,6 +197,16 @@ export function initDockSettingsControls() {
   } catch (e) {}
 
   applyDockSettings(savedPos, savedMag, savedScale, savedSize, savedAutohide, false);
+}
+
+// the person's dock from their account, put into this browser after the dock was drawn
+KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
+  if ((d?.keys || []).some((k) => k.startsWith('kiboto_dock_') && k !== 'kiboto_dock_pinned_apps_v1'))
+    applySavedDockSettings();
+});
+
+export function initDockSettingsControls() {
+  applySavedDockSettings();
 
   const dockEl = document.getElementById('os-dock');
   if (dockEl) {

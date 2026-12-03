@@ -227,7 +227,9 @@ export function t(key, fallback = '', params = null) {
   return str;
 }
 
-export async function setLanguage(lang) {
+/** Shows the page in `lang`; `remember: false` (the browser's own language before anyone chose one)
+ *  does not store it, so it never becomes the person's choice on their other browsers. */
+export async function setLanguage(lang, { remember = true } = {}) {
   if (!isSupportedLanguage(lang)) {
     lang = 'en';
   }
@@ -243,7 +245,7 @@ export async function setLanguage(lang) {
   }
   _currentLang = lang;
   try {
-    localStorage.setItem(STORAGE_KEY, lang);
+    if (remember) localStorage.setItem(STORAGE_KEY, lang);
   } catch (e) {
     // Ignore localStorage write error
   }
@@ -348,9 +350,10 @@ export function initI18n() {
     saved = localStorage.getItem(STORAGE_KEY);
   } catch (e) {}
 
+  const chosen = Boolean(saved);
   if (!saved) saved = _browserLanguage();
 
-  const ready = setLanguage(saved || 'en');
+  const ready = setLanguage(saved || 'en', { remember: chosen });
 
   bindLanguageMenus();
   return ready;

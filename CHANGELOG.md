@@ -58,6 +58,10 @@ A new-drive check that pauses by itself no longer shows "paused by a restart" fo
 
 Family sign-in keeps working from away: per-app access no longer takes away the address its sign-in page has in your private network.
 
+Signing in on another browser, or at another address of the same NAS, no longer resets your desktop: the weather place and widgets, dock, glass and wallpaper dimming, screen saver and lock, language, desktop icons and folded sections now follow your account.
+
+Desktop icons placed on a large screen keep their spot when a smaller window draws them inside its edges, and the dock's size applies from the first paint after a reload.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

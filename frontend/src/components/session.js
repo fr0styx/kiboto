@@ -4,7 +4,8 @@
  */
 import { apiFetch, setSessionUserProvider } from '../api.js';
 import { setServerAdvanced } from '../advanced.js';
-import { t } from '../i18n.js';
+import { followAccountDesktop } from '../account-desktop-prefs.js';
+import { setLanguage, t } from '../i18n.js';
 import { formatRole } from './role-names.js';
 import { KibotoEventBus } from '../event-bus.js';
 
@@ -12,6 +13,8 @@ let _currentUser = null;
 
 export function setCurrentUser(user) {
   _currentUser = user;
+  // their dock, widgets and the rest, before anything reads them for this person
+  if (followAccountDesktop(user).includes('kiboto_language')) followLanguage();
   setServerAdvanced(user?.advanced); // UX-23: Advanced is the person's own setting
   updateUserInterfaceElements();
   if (user) {
@@ -21,6 +24,16 @@ export function setCurrentUser(user) {
 }
 
 setSessionUserProvider(() => _currentUser?.username || null);
+
+/** The language the person chose, from their account (another browser or address). */
+function followLanguage() {
+  try {
+    const lang = localStorage.getItem('kiboto_language');
+    if (lang) setLanguage(lang);
+  } catch {
+    /* storage blocked: the page's language stays */
+  }
+}
 
 let _mfaPrompted = false;
 

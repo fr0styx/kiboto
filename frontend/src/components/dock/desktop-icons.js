@@ -4,7 +4,14 @@
 import { escapeHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 import { openSpotlight, initSpotlight } from '../spotlight.js';
-import { initDesktopShortcuts, removeDesktopShortcut, openAddDesktopShortcutModal } from '../desktop-shortcuts.js';
+import {
+  SHORTCUTS_STORAGE_KEY,
+  getCustomShortcuts,
+  initDesktopShortcuts,
+  removeDesktopShortcut,
+  openAddDesktopShortcutModal,
+} from '../desktop-shortcuts.js';
+import { KibotoEventBus } from '../../event-bus.js';
 import { hideDesktopContextMenu } from '../desktop-context-menu.js';
 import { KNOWN_APPS } from './apps.js';
 import { initDesktopLasso } from './lasso.js';
@@ -13,13 +20,16 @@ import { isCompact } from '../../device.js';
 
 export function initDraggableDesktopIcons() {
   const storageKey = 'kiboto_desktop_icon_positions_v3'; // gitleaks:allow (a storage key name)
-  let savedPositions = {};
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (raw) savedPositions = JSON.parse(raw) || {};
-  } catch (e) {
-    savedPositions = {};
-  }
+  const readSaved = () => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+      return {};
+    }
+  };
+  let savedPositions = readSaved();
 
   // Initialize stored custom shortcuts into DOM
   initDesktopShortcuts();
@@ -167,6 +177,7 @@ export function initDraggableDesktopIcons() {
       savedPositions[id] = { left: snapLeft, top: snapTop };
     });
     localStorage.setItem(storageKey, JSON.stringify(savedPositions));
+    KibotoEventBus.emit('desktop-prefs:changed');
     hideMenu();
   };
   window.alignDesktopGrid = alignGrid;
@@ -206,6 +217,7 @@ export function initDraggableDesktopIcons() {
       currentY += height + GAP;
     });
     localStorage.setItem(storageKey, JSON.stringify(savedPositions));
+    KibotoEventBus.emit('desktop-prefs:changed');
     hideMenu();
   };
   window.sortDesktopIcons = sortByName;
@@ -484,6 +496,7 @@ export function initDraggableDesktopIcons() {
 
       let clampedLeft = Math.max(24, Math.min(maxLeft, curLeft));
       let clampedTop = Math.max(77, Math.min(maxTop, curTop));
+      const squeezed = clampedLeft !== curLeft || clampedTop !== curTop; // this screen is too small for the spot
 
       // An icon pushed up from below the window lands off the grid, where the test for icons a
       // person placed (which allows them close together) let it sit a few pixels into the icon
@@ -505,7 +518,10 @@ export function initDraggableDesktopIcons() {
       el.style.left = `${clampedLeft}px`;
       el.style.top = `${clampedTop}px`;
 
-      if (!saved || saved.left !== clampedLeft || saved.top !== clampedTop) {
+      // a spot the person chose is kept as chosen: a smaller screen only draws the icon inside it
+      // (the spots follow the account, so a small window must not move them on the big screen); two
+      // icons saved on the same spot are parted for good
+      if (!saved || (!squeezed && (saved.left !== clampedLeft || saved.top !== clampedTop))) {
         savedPositions[id] = { left: clampedLeft, top: clampedTop };
         hasChanges = true;
       }
@@ -514,6 +530,7 @@ export function initDraggableDesktopIcons() {
     if (hasChanges) {
       try {
         localStorage.setItem(storageKey, JSON.stringify(savedPositions));
+        KibotoEventBus.emit('desktop-prefs:changed');
       } catch (err) {
         console.error('Failed to update desktop icon positions after collision resolution', err);
       }
@@ -599,6 +616,7 @@ export function initDraggableDesktopIcons() {
           savedPositions[id] = { left: finalLeft, top: finalTop };
           try {
             localStorage.setItem(storageKey, JSON.stringify(savedPositions));
+            KibotoEventBus.emit('desktop-prefs:changed');
           } catch (err) {
             console.error('Failed to save desktop icon position', err);
           }
@@ -637,6 +655,20 @@ export function initDraggableDesktopIcons() {
   window.addEventListener('resize', () => {
     refreshIconPositions();
     restoreWindowsAfterWiden();
+  });
+
+  // the person's icons and shortcuts from their account (another browser or address)
+  KibotoEventBus.on('desktop-prefs:applied', (d) => {
+    const keys = d?.keys || [];
+    if (!keys.includes(storageKey) && !keys.includes(SHORTCUTS_STORAGE_KEY)) return;
+    savedPositions = readSaved();
+    const keep = new Set(getCustomShortcuts().map((sc) => sc.id));
+    document.querySelectorAll('.custom-desktop-shortcut').forEach((el) => {
+      if (!keep.has(el.id)) el.remove();
+    });
+    initDesktopShortcuts();
+    getAllIconElements().forEach(({ el, id }) => makeIconDraggable(el, id));
+    refreshIconPositions();
   });
 
   initDesktopLasso();

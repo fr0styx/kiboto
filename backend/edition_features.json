@@ -71,6 +71,11 @@
    "linux": "view",
    "os": "yes"
   },
+  "desktop_follows_person": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "disk_io_live": {
    "beside": "yes",
    "linux": "yes",
