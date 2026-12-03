@@ -56,11 +56,23 @@ def _react_web(monkeypatch, user_text, history, query):
     return res, seen
 
 
-def test_the_model_cannot_search_after_a_question_about_own_things(monkeypatch):
+def test_the_model_cannot_search_after_a_question_about_own_things_without_asking(monkeypatch):
+    from backend.services import chat_web_confirm
+
     hist = _hist("Who signed the lease in my documents folder?")
     hist[1]["content"] = "The lease was signed by Maria Gonzalez [1]."
-    res, seen = _react_web(monkeypatch, "Who is that?", hist, "Maria Gonzalez")
-    assert res["status"] == "blocked" and "before was about your own things" in res["error"]
+    seen = []
+    monkeypatch.setattr(agent, "model_web_query", lambda q, typed, private: seen.append(private) or (q, False, ""))
+    with pytest.raises(chat_web_confirm.WebQueryNeedsOk) as asked:  # the person sees the words first
+        _react_web(monkeypatch, "Who is that?", hist, "Maria Gonzalez")
+    assert asked.value.query == "Maria Gonzalez"
+    # once this turn's search was approved, another one carrying those words is refused
+    token = chat_web_confirm.APPROVED.set("lease law")
+    try:
+        res, seen = _react_web(monkeypatch, "Who is that?", hist, "Maria Gonzalez")
+    finally:
+        chat_web_confirm.APPROVED.reset(token)
+    assert res["status"] == "blocked"
     # and the earlier turns are given to the shingle check as private text
     assert any("Maria Gonzalez" in p for p in seen[0])
 

@@ -66,6 +66,7 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("two_factor_off", "users"),
     ("lost_device", "users"),
     ("security", "settings"),
+    ("tokens_", "settings"),  # tokens for scripts and apps: on Connections, in Settings
     ("drive_", "drives"),
     ("smart_", "drives"),
     ("sched_", "drives"),

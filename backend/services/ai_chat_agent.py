@@ -43,7 +43,7 @@ from backend.ai_defaults import DEFAULT_CHAT_MODEL
 from backend.config import FAN_STATE_FILE, logger
 from backend.fsutil import atomic_write_json, read_json
 from backend.ignored_errors import ignored
-from backend.services import chat_reask
+from backend.services import chat_reask, chat_web_confirm
 from backend.services.ai_safeguards import compose_warning_for_reply, model_web_query
 from backend.services.chat_context import (  # noqa: E402, F401
     _CJK_RE,
@@ -806,17 +806,30 @@ def run_agentic_chat(
     model_override: str | None = None,
     principal: Any = None,
     focus_path: str | None = None,
+    web_query: str | None = None,
+    earlier_from_files: bool | None = None,
 ) -> dict[str, Any]:
-    """Runs one chat turn in its own context, so its web permission can't leak to later calls."""
+    """Runs one chat turn in its own context, so its web permission can't leak to later calls.
+    `web_query`: the search text the person approved after Kib asked (chat_web_confirm);
+    `earlier_from_files`: whether the answer before drew on the files (None: not known, as if it did)."""
     from backend.services.chat_nas_tools import FOCUS_PATH
 
     if getattr(principal, "role_id", "") in ("kid", "guest"):
         allow_web_search = False  # family roles stay on the NAS (Batch 6)
     ctx = contextvars.copy_context()
     ctx.run(FOCUS_PATH.set, focus_path or None)
-    return ctx.run(
-        _run_agentic_chat_turn, message, history, allow_web_search, allow_nas_tools, model_override, principal
-    )
+    ctx.run(chat_web_confirm.APPROVED.set, (web_query or None) if allow_web_search else None)
+    ctx.run(chat_web_confirm.EARLIER_FROM_FILES.set, True if earlier_from_files is None else earlier_from_files)
+    return ctx.run(_turn_or_ask, message, history, allow_web_search, allow_nas_tools, model_override, principal)
+
+
+def _turn_or_ask(message, history, allow_web_search, allow_nas_tools, model_override, principal) -> dict[str, Any]:
+    """One chat turn, or the question that comes before its web search (chat_web_confirm)."""
+    try:
+        return _run_agentic_chat_turn(message, history, allow_web_search, allow_nas_tools, model_override, principal)
+    except chat_web_confirm.WebQueryNeedsOk as e:
+        logger.info("[Kib] A web search waits for the person to approve its words")
+        return chat_web_confirm.confirm_response(str(message or "").strip(), e.query, str(model_override or ""))
 
 
 # --- One chat turn, step by step (ARC-5). _run_agentic_chat_turn calls these in order; each
@@ -1360,18 +1373,24 @@ def _turn_classify(
 
     # --- Step 2: Live Internet Browsing (asked for, or a question about the world with Web on) ---
     explicit_web_mention = _web_allowed(clean_msg, msg_lower, bool(allow_web_search), tools_called)
+    approved_query = chat_web_confirm.approved()  # the person approved this search text
 
-    if (
-        allow_web_search
-        and not is_self_identity
-        and not is_pure_conversational
-        and not is_math_query
-        and not is_weather_query
-        and not is_meta_diagnostic
-        and explicit_web_mention
+    if allow_web_search and (
+        approved_query
+        or (
+            not is_self_identity
+            and not is_pure_conversational
+            and not is_math_query
+            and not is_weather_query
+            and not is_meta_diagnostic
+            and explicit_web_mention
+        )
     ):
+        # words borrowed from the question before (which may have been answered from the files)
+        # are shown to the person first: WebQueryNeedsOk ends the turn with the search text to approve
+        query = approved_query or chat_web_confirm.ask_unless_own(follow_up_web_query(clean_msg, history), clean_msg)
         _emit_stream_tool("tool_start", {"tool": "browse_internet", "summary": "Searching the web..."})
-        res_web = tool_browse_internet(follow_up_web_query(clean_msg, history), max_results=5)
+        res_web = tool_browse_internet(query, max_results=5)
         if res_web.get("sources"):
             tool_results.append(res_web)
             tools_called.append("browse_internet")
@@ -1798,32 +1817,14 @@ def _execute_react_tool_call(
         return execute_nas_tool(t_name, t_args, principal=principal)
     if t_name == "browse_internet":
         # everything the model saw, not just the 320-character excerpt (AI-6)
-        private = [
+        files = [
             " ".join(str(c.get(k) or "") for k in ("full_parent_context", "excerpt", "raw_chunk_text"))
             for c in (citations or [])
         ]
-        private += [  # all of it, not the first 4,000 characters (NAI-3)
+        files += [  # all of it, not the first 4,000 characters (NAI-3)
             json.dumps(tr, default=str) for tr in tool_results if tr.get("tool") != "browse_internet"
         ]
-        # the earlier turns the model sees: a name from an earlier answer about the person's files
-        # must not go out as a search either
-        private += [
-            str(h.get("content") or "")
-            for h in history or []
-            if isinstance(h, dict) and h.get("role") in ("user", "assistant") and h.get("content")
-        ]
-        # search, but fetch only a page the person typed, and none after reading files (SEC-31)
-        q_safe, may_fetch, why = model_web_query(str(t_args.get("query") or ""), user_text, private)
-        # the model is offered the web only with Web on: a question about the person's own things
-        # still never goes out
-        if q_safe is not None and not _web_allowed(user_text, user_text.lower(), True):
-            q_safe, why = None, "this question is about your own things"
-        if q_safe is not None and not _explicitly_asked_for_web(user_text, user_text.lower()):
-            if _about_own_things(_last_user_turn(history)):  # "who is that?" after a question about files
-                q_safe, why = None, "the question before was about your own things"
-        if q_safe is None:
-            return {"tool": "browse_internet", "status": "blocked", "error": f"Web search refused: {why}."}
-        return execute_nas_tool(t_name, {**t_args, "query": q_safe, "_allow_fetch": may_fetch}, principal=principal)
+        return _react_web_search(t_args, principal=principal, user_text=user_text, files=files, history=history)
     if t_name == "get_weather" and not weather_place_ok(str(t_args.get("location") or ""), user_text):
         # the place goes out in a URL: only one the person typed (NAI-2)
         return {"tool": "get_weather", "status": "blocked", "error": "Weather only for a place you name."}
@@ -1831,6 +1832,44 @@ def _execute_react_tool_call(
     if key not in done_by_args:  # the same tool with other arguments runs again (NAI-5)
         done_by_args[key] = execute_nas_tool(t_name, t_args, principal=principal)
     return done_by_args[key]
+
+
+def _react_web_search(
+    t_args: dict[str, Any], *, principal: Any, user_text: str, files: list[str], history: list[dict[str, Any]] | None
+) -> dict[str, Any]:
+    """A web search the model asks for. A question about the person's own things never goes out.
+    One whose words come from earlier answers or the person's files (not from this message) asks
+    the person first (chat_web_confirm), unless they already approved this turn's search: then it
+    is refused, so a turn asks at most once. `files`: this turn's file passages and tool results."""
+    query = str(t_args.get("query") or "")
+    turns = [h for h in history or [] if isinstance(h, dict) and h.get("role") in ("user", "assistant")]
+    # the earlier turns the model sees: a name from an earlier answer about the person's files
+    # must not go out as a search either
+    private = files + [str(h.get("content") or "") for h in turns if h.get("content")]
+    # search, but fetch only a page the person typed, and none after reading files (SEC-31)
+    q_safe, may_fetch, why = model_web_query(query, user_text, private)
+    # the model is offered the web only with Web on: a question about the person's own things
+    # still never goes out
+    if not _web_allowed(user_text, user_text.lower(), True):
+        return {
+            "tool": "browse_internet",
+            "status": "blocked",
+            "error": "Web search refused: this question is about your own things.",
+        }
+    answers = [str(h.get("content") or "") for h in turns if h.get("role") == "assistant"]
+    after_own = not _explicitly_asked_for_web(user_text, user_text.lower()) and _about_own_things(
+        _last_user_turn(history)
+    )  # "who is that?" after a question about files
+    earlier = answers if chat_web_confirm.EARLIER_FROM_FILES.get() else []
+    if q_safe is None or after_own or chat_web_confirm.from_private(query, user_text, earlier + files):
+        shown = chat_web_confirm.proposal(query)
+        if chat_web_confirm.approved() is None and shown:
+            raise chat_web_confirm.WebQueryNeedsOk(shown)
+        why = why or "the search would carry words from an earlier answer or your files"
+        return {"tool": "browse_internet", "status": "blocked", "error": f"Web search refused: {why}."}
+    return execute_nas_tool(
+        "browse_internet", {**t_args, "query": q_safe, "_allow_fetch": may_fetch}, principal=principal
+    )
 
 
 def _turn_call_model(
@@ -2694,6 +2733,19 @@ def _persist_stream_cancellation(conversation_id: str, principal: Any) -> None:
         ignored("backend.services.ai_chat_agent.stream_agentic_chat")
 
 
+def _unstreamed_tool_events(res: dict[str, Any], streamed_tools: set[str]) -> list[str]:
+    """The tool events that were not already streamed live while the turn ran."""
+    events = []
+    for tc in res.get("tools_called", []):
+        tool_name = str(tc.get("tool") or "tool")
+        if tool_name in streamed_tools:
+            continue
+        tool_summary = str(tc.get("summary") or f"Running {tool_name}...")
+        events.append(f"event: tool_start\ndata: {json.dumps({'tool': tool_name, 'summary': tool_summary})}\n\n")
+        events.append(f"event: tool_done\ndata: {json.dumps(tc)}\n\n")
+    return events
+
+
 async def stream_agentic_chat(
     message: str,
     history: list[dict[str, Any]] | None = None,
@@ -2703,6 +2755,8 @@ async def stream_agentic_chat(
     principal: Any = None,
     conversation_id: str | None = None,
     focus_path: str | None = None,
+    web_query: str | None = None,
+    earlier_from_files: bool | None = None,
 ) -> AsyncGenerator[str, None]:
     """
     Streams conversational tokens, tool events, and execution telemetry via Server-Sent Events (SSE).
@@ -2712,7 +2766,7 @@ async def stream_agentic_chat(
       - event: tool_done  (when a tool finishes executing)
       - event: think      (tokens inside <think> tags)
       - event: token      (conversational answer tokens)
-      - event: done       (final execution payload & telemetry)
+      - event: done       (final payload & telemetry; status "web_query_confirm": a search waits)
       - event: error      (on failure)
     """
     if getattr(principal, "role_id", "") in ("kid", "guest"):
@@ -2754,6 +2808,8 @@ async def stream_agentic_chat(
                     model_override,
                     principal,
                     focus_path,
+                    web_query,
+                    earlier_from_files,
                 )
             )
         finally:
@@ -2794,15 +2850,13 @@ async def stream_agentic_chat(
         while not queue.empty():
             yield _event(*queue.get_nowait())
         res = chat_task.result()
+        if res.get("status") == chat_web_confirm.STATUS:
+            # nothing answered yet: the page asks the person about the search text, nothing is saved
+            yield f"event: done\ndata: {json.dumps(res)}\n\n"
+            return
 
-        # Emit any remaining tool events that were not already streamed live during execution
-        for tc in res.get("tools_called", []):
-            tool_name = str(tc.get("tool") or "tool")
-            if tool_name in streamed_tools:
-                continue
-            tool_summary = str(tc.get("summary") or f"Running {tool_name}...")
-            yield f"event: tool_start\ndata: {json.dumps({'tool': tool_name, 'summary': tool_summary})}\n\n"
-            yield f"event: tool_done\ndata: {json.dumps(tc)}\n\n"
+        for event in _unstreamed_tool_events(res, streamed_tools):
+            yield event
 
         reply = res.get("reply", "")
 

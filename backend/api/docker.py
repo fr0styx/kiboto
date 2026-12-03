@@ -490,6 +490,24 @@ class DockerContainerUpdateRequest(BaseModel):
     # Kiboto OS: an admin's password (and code) when the container has full control of the machine
     current_password: str = Field(default="", max_length=256)
     mfa_code: str = Field(default="", max_length=32)
+    # the person confirmed moving its database to another major version (after the 409 that asks)
+    confirm_database_upgrade: bool = False
+
+
+def _database_waiting(app: str, databases: list[dict[str, Any]]):
+    """The 409 the page knows: an update moves a database to another major version, which can
+    convert its data files; the page offers a backup and sends confirm_database_upgrade."""
+    from backend.errors import error_response
+
+    moves = ", ".join(f"{d.get('from')} -> {d.get('to')}" for d in databases)
+    return error_response(
+        409,
+        f"Updating {app} moves its database to another major version ({moves}). Back it up first, then confirm.",
+        error="database_upgrade_waiting",
+        text=said("database_upgrade_waiting", app=app, moves=moves),
+        app=app,
+        databases=databases,
+    )
 
 
 @router.post(
@@ -507,7 +525,7 @@ async def post_docker_container_update_image(
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
     from backend.api.elevation_auth import check_person
     from backend.services import elevation_password
-    from backend.services.docker_updates import UpdateRunning, update_single_container
+    from backend.services.docker_updates import DatabaseUpgradeWaiting, UpdateRunning, update_single_container
 
     body = req or DockerContainerUpdateRequest()
     reauth = (
@@ -516,9 +534,12 @@ async def post_docker_container_update_image(
         else None
     )
     try:
-        res = await asyncio.to_thread(update_single_container, container_id, False, reauth)
+        confirmed = (True,) if body.confirm_database_upgrade else ()
+        res = await asyncio.to_thread(update_single_container, container_id, False, reauth, *confirmed)
         elevation_password.used(reauth)
         return res
+    except DatabaseUpgradeWaiting as e:
+        return _database_waiting(e.name, [{"name": e.name, "from": e.old, "to": e.new}])
     except elevation_password.PasswordNeeded as e:
         return elevation_password.answer(container_id, e.reasons, principal.user_id or "")
     except elevation_password.PasswordRefused as e:  # the root service did not take the password
@@ -778,19 +799,33 @@ async def post_docker_app_backup(stack_name: str):
     return {"status": "ok", "backup": record}
 
 
+class DockerAppUpdateRequest(BaseModel):
+    # the person confirmed moving a part's database to another major version
+    confirm_database_upgrade: bool = False
+
+
 @router.post(
     "/docker/stacks/{stack_name}/update",
     dependencies=[Depends(require_scope("containers:manage"))],
 )
-async def post_docker_app_update(stack_name: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Updates every part of an app that has a newer image, as a job (Apps decision 2)."""
+async def post_docker_app_update(
+    stack_name: str,
+    req: DockerAppUpdateRequest | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    """Updates every part of an app that has a newer image, as a job (Apps decision 2). A part whose
+    database would move to another major version asks first (409 database_upgrade_waiting); the
+    copy of the app made before every whole-app update is its backup."""
     _app_name_ok(stack_name)
     from backend.services.whole_app import start_app_update
 
+    confirmed = {"database_ok": True} if req and req.confirm_database_upgrade else {}
     try:
-        res = await asyncio.to_thread(start_app_update, stack_name, getattr(principal, "username", None))
+        res = await asyncio.to_thread(start_app_update, stack_name, getattr(principal, "username", None), **confirmed)
     except ValueError as e:
         raise ApiError(400, str(e), "app_refused", text=getattr(e, "text", None)) from e
+    if res.get("status") == "database_upgrade_waiting":
+        return _database_waiting(stack_name, res.get("databases") or [])
     if res.get("status") == "already_updating":
         raise ApiError(
             409, f"{stack_name} is being updated already.", "app_updating", text=said("app_updating", app=stack_name)

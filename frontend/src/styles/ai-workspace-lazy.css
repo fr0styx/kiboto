@@ -4,3 +4,22 @@
 @import './45-ai-history.css';
 @import './42-ai-workspace.css';
 @import './84-kib.css';
+/* Kib asks before a web search carrying words from an earlier answer (chat_web_confirm) */
+.ai-web-confirm {
+  align-self: flex-start;
+  max-width: 85%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--kb-line-12);
+  background: var(--kb-glaze-4);
+  color: var(--kb-text-strong);
+  font-size: var(--kb-fs-xs);
+}
+.ai-web-confirm.is-done { color: var(--kb-text-muted); }
+.ai-web-confirm-title { font-weight: 700; }
+.ai-web-confirm-hint, .ai-web-confirm-label { color: var(--kb-text-soft); }
+.ai-web-confirm-input { width: 100%; }
+.ai-web-confirm-actions { display: flex; gap: 8px; flex-wrap: wrap; }

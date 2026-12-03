@@ -17,6 +17,7 @@ A marker file in DATA_DIR makes this run once.
 import json
 import logging
 import os
+import sqlite3
 import time
 
 from backend import config
@@ -281,3 +282,29 @@ def run_2_0_2_once() -> list[str]:
         return []
     atomic_write_json(marker, {"at": time.time(), "people": people})
     return people
+
+
+def end_forever_tokens_at_start() -> int:
+    """Every token ends (at most a year after it was made): tokens made before that get an end a
+    year from now, and the owner is told once how many. Later starts find none and say nothing."""
+    from backend.users_db import TOKEN_MAX_DAYS, end_forever_tokens
+
+    try:
+        count = end_forever_tokens()
+    except (OSError, RuntimeError, ValueError, sqlite3.Error):
+        logger.warning(
+            "[SecurityUpgrade] Tokens without an end were not changed; trying at the next start", exc_info=True
+        )
+        return 0
+    if count:
+        from backend.state import add_event, event_text
+
+        add_event(
+            "warning",
+            "Tokens now end",
+            f"{count} token(s) for scripts and apps never ended. Each now ends in {TOKEN_MAX_DAYS} days "
+            "unless it is used: a token in use renews itself.",
+            event_text("tokens_given_an_end", count=count, days=TOKEN_MAX_DAYS),
+        )
+        logger.warning("[SecurityUpgrade] %d token(s) without an end now end in %d days", count, TOKEN_MAX_DAYS)
+    return count

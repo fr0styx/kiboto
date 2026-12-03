@@ -2166,6 +2166,13 @@ export function tokenRights(scopes) {
   return t('tokens.kind_custom', '{n, plural, one {# chosen right} other {# chosen rights}}', { n: have.length });
 }
 
+/** When a token ends: unused, on its date; in use, it renews itself, so nothing that uses it breaks. */
+export function tokenEndsSaid(tok) {
+  return t('tokens.ends', 'Ends {when} unless used; renews itself while in use', {
+    when: formatDateTime(tok.expires_at),
+  });
+}
+
 export function tokenRowHtml(tok) {
   const folders = Array.isArray(tok.folders) ? tok.folders : [];
   const reach = folders.length
@@ -2184,6 +2191,7 @@ export function tokenRowHtml(tok) {
       <div class="kb-sub" title="${escapeHtml((tok.scopes || []).join(', '))}">${escapeHtml(t('tokens.may', 'May: {what}', { what: tokenRights(tok.scopes) }))}</div>
       <div class="kb-sub">${reach}</div>
       <div class="kb-sub" data-token-used>${escapeHtml(used)}</div>
+      ${tok.expires_at ? `<div class="kb-sub" data-token-ends>${escapeHtml(tokenEndsSaid(tok))}</div>` : ''}
     </div>
     <div class="kb-actions"><button type="button" class="btn-rect danger" data-id="${escapeHtml(tok.id)}">${escapeHtml(t('tokens.revoke', 'Revoke'))}</button></div>`;
 }
@@ -2296,6 +2304,7 @@ whenDomReady(() =>
     const inputName = /** @type {HTMLInputElement | null} */ (document.getElementById('new-token-name'));
     const inputFolders = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('new-token-folders'));
     const inputKind = /** @type {HTMLSelectElement | null} */ (document.getElementById('new-token-kind'));
+    const inputDays = /** @type {HTMLSelectElement | null} */ (document.getElementById('new-token-days'));
     const created = document.getElementById('api-token-created');
 
     if (btnGen && inputName) {
@@ -2306,7 +2315,13 @@ whenDomReady(() =>
 
         try {
           // NSEC-2: a token gets the rights its app needs, read-only files unless chosen otherwise
-          const body = { name, preset: inputKind?.value || 'files-read', ...(folders.length ? { folders } : {}) };
+          // every token ends: 90 days unless chosen otherwise, at most a year
+          const body = {
+            name,
+            preset: inputKind?.value || 'files-read',
+            expires_in_days: Number(inputDays?.value) || 90,
+            ...(folders.length ? { folders } : {}),
+          };
           const res = await api.post('/api/tokens', body);
           inputName.value = '';
           if (inputFolders) inputFolders.value = '';

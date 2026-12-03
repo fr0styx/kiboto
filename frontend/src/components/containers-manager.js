@@ -34,9 +34,11 @@ const openStackModal = (...args) => import('./stack-modal.js').then((m) => m.ope
 const openStackPickerModal = (...args) => import('./stack-modal.js').then((m) => m.openStackPickerModal(...args));
 import {
   appMenu,
+  appNeedsPassword,
   appUpdateChoice,
   appUpdateInfo,
   askAppUpdate,
+  confirmDatabaseUpgrade,
   askGoBack,
   isAppRow,
   mergeApps,
@@ -1316,14 +1318,20 @@ function onAppRowAct(app, act) {
   if (act === 'update-single') return askAppUpdate(app, reload);
   if (act === 'delete') return runAppAction(app, 'remove', { reload });
   if (['start', 'stop', 'restart', 'unpause', 'backup'].includes(act)) return runAppAction(app, act, { reload });
+  // Kiboto OS: an app that needs an admin's password never updates by itself
+  const needsPassword = appNeedsPassword(app, _cwUpdatesCache);
   const run = (action) => {
     if (action === 'update') return askAppUpdate(app, reload);
     if (action === 'go-back') return askGoBack(app, reload);
-    return runAppAction(app, action, { reload });
+    return runAppAction(app, action, { reload, needsPassword });
   };
   const openPart = (part) => openContainerInspector(part.id, part.name, 'overview');
   // E3: whether the last update can be undone; E2: what the app does with new versions
-  const extra = { wayBack: Boolean(_cwWayBack[app.stack]), choice: appUpdateChoice(app, _cwUpdatesCache) };
+  const extra = {
+    wayBack: Boolean(_cwWayBack[app.stack]),
+    choice: appUpdateChoice(app, _cwUpdatesCache),
+    needsPassword,
+  };
   return showBottomSheet(
     /** @type {any} */ ({ title: app.name, items: appMenu(app, hasUpdate, run, openPart, extra) })
   );
@@ -1491,9 +1499,7 @@ function bindCwTableEvents(tbody) {
             );
             try {
               // Kiboto OS: a container with full control of the machine asks for an admin's password
-              await withElevationPassword((extra) =>
-                api.post(`/api/docker/containers/${encodeURIComponent(cid)}/update-image`, extra)
-              );
+              await withElevationPassword((extra) => updateImageAsking(cid, cname, extra));
               showToast(
                 t(
                   'toast.container_updated_and_restarted_successfully',
@@ -1658,6 +1664,34 @@ export function runItems(c, actBtn) {
 }
 
 /** The "..." menu of the simple view, in the report's order (SET-25, section 4). */
+/**
+ * One container to its newest image. A database moving to another major version asks first and
+ * offers a backup (the app backup this window makes with 💾) before it goes ahead.
+ * @param {string} cid
+ * @param {string} cname
+ * @param {Record<string, unknown>} extra an admin's password, when one was asked for
+ */
+export async function updateImageAsking(cid, cname, extra) {
+  const url = `/api/docker/containers/${encodeURIComponent(cid)}/update-image`;
+  try {
+    return await api.post(url, extra);
+  } catch (err) {
+    if (/** @type {any} */ (err)?.error !== 'database_upgrade_waiting') throw err;
+    const choice = await confirmDatabaseUpgrade(/** @type {any} */ (err).body, cname);
+    if (!choice) {
+      throw Object.assign(new Error(t('common.cancel', 'Cancel')), {
+        error: 'cancelled',
+        body: { error: 'cancelled' },
+      });
+    }
+    if (choice === 'backup') {
+      showToast(t('toast.creating_backup_for_2', 'Creating backup for {cname}…', { cname }), 'info');
+      await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/backup`);
+    }
+    return api.post(url, { ...extra, confirm_database_upgrade: true });
+  }
+}
+
 export function householdMenu(c, actBtn, hasUpdate) {
   const press = (action) => () => actBtn.parentElement?.querySelector(`[data-action="${action}"]`)?.click();
   const items = runItems(c, actBtn);

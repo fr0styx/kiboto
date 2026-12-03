@@ -57,6 +57,19 @@ def parts_with_updates(stack: str) -> list[str]:
     return out
 
 
+def database_upgrades(parts: list[str]) -> list[dict[str, str]]:
+    """The parts whose update moves a database to another major version, from the last update
+    check (update_holds): {name, from, to}."""
+    from backend.services.docker_updates import get_cached_update_status
+
+    known = get_cached_update_status().get("containers") or {}
+    return [
+        {"name": name, **known[name]["database_upgrade"]}
+        for name in parts
+        if (known.get(name) or {}).get("database_upgrade")
+    ]
+
+
 def _tell_not_updated(job_id: str, stack: str, name: str, reason: str, done: list[dict[str, Any]]) -> None:
     """A part failed: the parts already updated go back, the job and the activity log say so,
     in the reader's language (the English stays for the log file)."""
@@ -80,12 +93,14 @@ def _tell_not_updated(job_id: str, stack: str, name: str, reason: str, done: lis
     job_manager.finish(job_id, "error", error, error_id=f"jobs.e.{key}", error_params=params)
 
 
-def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
+def start_app_update(stack: str, owner: str | None = None, database_ok: bool = False) -> dict[str, Any]:
     """Updates every part of an app that has a newer image, one after the other in start order,
     as a job. Each part must keep running on its new version; a part that fails stops the rest and
     the parts already updated go back to their old versions, so the app never runs half updated.
     A copy of the app's folders is made first (E3: no copy, no update), and after the update the
-    old containers stay for app_way_back.WAY_BACK_DAYS so the app can go back to the version before."""
+    old containers stay for app_way_back.WAY_BACK_DAYS so the app can go back to the version before.
+    A part whose database would move to another major version makes it wait for the person
+    ("database_upgrade_waiting") unless database_ok: they confirmed, the copy made first is the backup."""
     from backend.services.docker_updates import claim_update, release_update, update_single_container
     from backend.services.jobs import job_manager
     from backend.state import add_event, event_text
@@ -93,6 +108,9 @@ def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
     parts = parts_with_updates(stack)
     if not parts:
         return {"status": "up_to_date", "parts": []}
+    waiting = [] if database_ok else database_upgrades(parts)
+    if waiting:
+        return {"status": "database_upgrade_waiting", "parts": parts, "databases": waiting}
     if not claim_update(f"app:{stack}"):
         return {"status": "already_updating", "parts": parts}
     job = job_manager.register(
@@ -121,6 +139,7 @@ def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
             _tell_not_updated(job.id, stack, stack, f"a copy of it could not be made first ({e})".rstrip("."), [])
             return
         done: list[dict[str, Any]] = []
+        confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
         for i, name in enumerate(parts):
             job_manager.update(
                 job.id,
@@ -130,7 +149,7 @@ def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
                 percent=float(100 * i / len(parts)),
             )
             try:
-                done.append(update_single_container(name, keep_backup=True) or {})
+                done.append(update_single_container(name, keep_backup=True, **confirmed) or {})
             except admin_needed_errors():
                 # the thread used to die here: the job stayed "running" and the parts already
                 # updated stayed on their new versions

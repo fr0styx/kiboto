@@ -105,9 +105,10 @@ def get_current_session(token: str) -> dict[str, Any] | None:
             if not allowed(tok["signin_hours"]):
                 return None  # the account's sign-in hours hold for its tokens too (COMP-13, NSEC-7)
         if tok:
-            from backend.users_db import note_token_use
+            from backend.users_db import note_token_use, renew_token_if_due
 
             note_token_use(tok.get("token_id", ""), CLIENT_IP_CTX.get())  # COMP-06; never raises for the db
+            renew_token_if_due(tok)  # a token in use moves its end on: nothing that uses it breaks
             return {
                 "user_id": tok["user_id"],
                 "username": tok["username"],

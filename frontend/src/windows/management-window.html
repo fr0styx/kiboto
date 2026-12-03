@@ -2881,6 +2881,15 @@
                     </select>
                   </div>
                   <div class="conn-token-field">
+                    <label for="new-token-days" class="kb-sub" data-i18n="tokens.days_label">Ends after</label>
+                    <select id="new-token-days" class="tz-select-input kb-token-kind">
+                      <option value="30" data-i18n="tokens.days_30">30 days</option>
+                      <option value="90" selected data-i18n="tokens.days_90">90 days</option>
+                      <option value="180" data-i18n="tokens.days_180">180 days</option>
+                      <option value="365" data-i18n="tokens.days_365">1 year</option>
+                    </select>
+                  </div>
+                  <div class="conn-token-field">
                     <label for="new-token-folders" class="kb-sub" data-i18n="tokens.folders_label">Only these folders (optional, one per line)</label>
                     <textarea id="new-token-folders" class="tz-select-input kb-token-folders" rows="2" placeholder="/mnt/user/Documents" data-i18n-placeholder="tokens.folders_placeholder"></textarea>
                   </div>

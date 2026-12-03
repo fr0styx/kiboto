@@ -70,11 +70,19 @@ A version's image is signed and the beta channel moves only after the Kiboto OS 
 
 Rotating an encrypted pool's recovery key takes two steps: the new key works beside the old one until you type it back, and one not confirmed within 24 hours is removed while the old key keeps working.
 
+With Web ticked, Ask Kib shows the exact search text and asks before a web search that would carry words from an earlier answer from your files.
+
+Every token for scripts and apps has a lifetime of at most a year (90 days by default) and ends on its date when unused; a token in use renews itself, so nothing that uses it breaks. Tokens that never ended now have a year's lifetime from the update, and you are told how many.
+
 #### Changed
 
 On a phone, tapping a tab while a dialog is open closes the dialog and opens the tab; VM Create and Edit ask first when they have unsaved changes.
 
 On a phone the Hardware panel fills the whole screen, tabs included, with its close button at the top; the phone's Back closes it.
+
+On Kiboto OS, an app that needs an admin's password to change is never updated by itself; it says once per new version that its update waits for your password.
+
+Database images move by themselves only within their major version; a major jump (postgres 15 to 16, or tags like lts) waits, shows Database upgrade waiting, and offers a backup before it goes ahead.
 
 #### Kiboto OS
 

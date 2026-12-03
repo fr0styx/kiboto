@@ -292,7 +292,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Once a day each app's new version is told about once, or installed by itself where the app is set to; nothing installs by itself unless chosen. A whole-app update makes a copy of the app's folders first, and the version before stays for 7 days so the app can go back."
+          "note": "Once a day each app's new version is told about once, or installed by itself where the app is set to; nothing installs by itself unless chosen. A whole-app update makes a copy of the app's folders first, and the version before stays for 7 days so the app can go back. On Kiboto OS an app that needs an admin's password to change (full control of the machine) never updates by itself: it is told once per new version and updated with the password. A database moves by itself only within its major version; a major jump (postgres 15 to 16, a tag such as lts) waits and asks, with a backup offered first."
         },
         {
           "id": "consumer_bundles",
@@ -350,7 +350,8 @@
           "name": "Kib: answers from your own files, on your own hardware",
           "beside": "yes",
           "linux": "yes",
-          "os": "yes"
+          "os": "yes",
+          "note": "Nothing leaves the machine unless Web is ticked. With Web ticked, a web search that would carry words from an earlier answer from your files asks first: it shows the exact search text, to send, change or cancel."
         },
         {
           "id": "ai_pack_multivendor",
@@ -365,6 +366,13 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes"
+        },
+        {
+          "name": "Tokens for scripts and apps that end when unused",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "A token gets only the rights (and folders) its app needs and ends after 30, 90 (the default), 180 or 365 days; none lasts for ever. Unused, it ends on its date; in use, it renews itself (when less than half its lifetime is left, at most once a day), so nothing that uses it breaks. Tokens made before this got a year's lifetime from the update, renewing the same way."
         },
         {
           "name": "Groups of people, given a level on a shared folder at once",

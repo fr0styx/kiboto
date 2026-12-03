@@ -778,7 +778,8 @@ class TokenCreateRequest(BaseModel):
     name: str
     scopes: list[str] | None = None
     role_id: str | None = None
-    expires_in_days: int | None = None
+    # every token ends: 90 days when none is chosen, at most a year (users_db.TOKEN_MAX_DAYS)
+    expires_in_days: int | None = Field(default=None, ge=1, le=365)
     # COMP-06: only these folders (and what is inside them); empty means every folder the account may open
     folders: list[str] | None = None
     # NSEC-2: what the token is for; "full" is everything its creator holds
@@ -954,6 +955,7 @@ def create_token(req: TokenCreateRequest, principal: AuthenticatedPrincipal = De
             "scopes": meta["scopes"],
             "folders": meta.get("folders") or [],
             "masked_token": meta["masked_token"],
+            "expires_at": meta.get("expires_at"),
         }
     except HTTPException:
         raise

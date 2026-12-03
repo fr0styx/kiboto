@@ -47,7 +47,8 @@ export function selectAllContainers(containerIds) {
  * Used by updateContainerRow to verify if tr.innerHTML must be re-rendered without a full page reload.
  */
 export function computeContainerRowSignature(c, updateInfo) {
-  const hasUpdate = updateInfo?.has_update ? '1' : '0';
+  // a database's major upgrade waiting draws another badge
+  const hasUpdate = updateInfo?.has_update ? (updateInfo?.database_upgrade ? 'db' : '1') : '0';
   const portsSig = (c.ports || []).map((p) => `${p.public_port || ''}:${p.private_port || ''}`).join(',');
   const hwSig = (c.hardware_badges || []).map((b) => b.id || '').join(',');
   const stack = c.stack || '';
@@ -137,9 +138,13 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
 
   // Column 7: Actions
   const hasUpdate = Boolean(updateInfo?.has_update);
-  const updateBadge = hasUpdate
-    ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="update-single" title="${escapeHtml(t('dkt.click_update', 'Click to update {name} to latest image', { name: c.name }))}">⬆️ ${escapeHtml(t('dkt.update_badge', 'Update'))}</button>`
-    : '';
+  // a database's move to another major version waits for the person: the badge says so and asks
+  const updateBadge =
+    hasUpdate && updateInfo?.database_upgrade
+      ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="update-single" title="${escapeHtml(t('dkt.db_upgrade_title', 'A new major version of the database is waiting. Back the app up, then update it.'))}" data-i18n-title="dkt.db_upgrade_title">🗄️ ${escapeHtml(t('dkt.db_upgrade_badge', 'Database upgrade waiting'))}</button>`
+      : hasUpdate
+        ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="update-single" title="${escapeHtml(t('dkt.click_update', 'Click to update {name} to latest image', { name: c.name }))}">⬆️ ${escapeHtml(t('dkt.update_badge', 'Update'))}</button>`
+        : '';
 
   const inspectBtn = `<button class="btn-container-act btn-docker-inspect" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="inspect" title="${escapeHtml(t('dkt.inspect', 'Inspect {name}', { name: c.name }))}">🔍</button>`;
   const editBtn = `<button class="btn-container-act btn-docker-edit" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="edit" title="${escapeHtml(t('dkt.edit', 'Edit {name}', { name: c.name }))}">✏️</button>`;
@@ -213,6 +218,7 @@ export function createContainerRow(c, currentHost, updateInfo = null) {
   tr.dataset.state = c.state || '';
   const hasUpdate = updateInfo?.has_update ? '1' : '0';
   tr.dataset.hasUpdate = hasUpdate;
+  tr.dataset.dbUpgrade = updateInfo?.database_upgrade ? '1' : '0';
   tr.dataset.rowSig = computeContainerRowSignature(c, updateInfo);
   tr.innerHTML = buildContainerRowInner(c, currentHost, updateInfo);
   if (_selectedContainerIds.has(c.id)) {
@@ -253,6 +259,7 @@ export function updateContainerRow(tr, c, currentHost, updateInfo = null) {
   ) {
     tr.dataset.state = c.state || '';
     tr.dataset.hasUpdate = hasUpdate ? '1' : '0';
+    tr.dataset.dbUpgrade = updateInfo?.database_upgrade ? '1' : '0';
     tr.dataset.rowSig = newSig;
     tr.innerHTML = buildContainerRowInner(c, currentHost, updateInfo);
     if (isChecked) {

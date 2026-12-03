@@ -455,6 +455,28 @@ def clear_all_conversations(
         return cur.rowcount
 
 
+def last_answer_from_files(conv_id: str, user_id: str, db_path: str | None = None) -> bool:
+    """Whether the last saved answer of a conversation drew on the person's files or this NAS
+    (chat_web_confirm.answer_from_files): a web search after it asks before carrying its words."""
+    from backend.services.chat_web_confirm import answer_from_files
+
+    clean_uid = str(user_id or "admin").strip().lower()
+    with get_conv_db_connection(db_path) as conn:
+        row = conn.execute(
+            "SELECT citations_json, tools_called_json FROM conversation_messages "
+            "WHERE conversation_id = ? AND user_id = ? AND role = 'assistant' ORDER BY created_at DESC LIMIT 1",
+            (conv_id, clean_uid),
+        ).fetchone()
+    if not row:
+        return False
+    try:
+        citations = json.loads(row["citations_json"] or "[]")
+        tools = json.loads(row["tools_called_json"] or "[]")
+    except (TypeError, ValueError):
+        return True  # can't tell: ask
+    return answer_from_files(citations, tools)
+
+
 def append_message(
     conv_id: str,
     user_id: str,

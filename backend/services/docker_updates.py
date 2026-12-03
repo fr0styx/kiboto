@@ -80,6 +80,15 @@ class UpdateRunning(ValueError):
     stopped and renamed the same containers, and a way back could restore the wrong copy."""
 
 
+class DatabaseUpgradeWaiting(RuntimeError):
+    """The update moves a database to another major version (update_holds.database_jump): it is
+    made only when the person confirmed it, after being offered a backup."""
+
+    def __init__(self, name: str, old: str, new: str):
+        self.name, self.old, self.new = name, old, new
+        super().__init__(f"{name}: its database would move from {old} to {new}, which can convert its data files.")
+
+
 _UPDATING: set[str] = set()
 _UPDATING_LOCK = threading.Lock()
 
@@ -235,6 +244,17 @@ def query_remote_registry_v2_manifest(img: str, timeout: float = 10.0) -> str | 
 
 
 def _check_container_image_update(c: dict) -> dict[str, Any]:
+    """One container's entry in the update check, with what holds its update for the person
+    (update_holds: an admin's password, a database major-version jump)."""
+    from backend.services import update_holds
+
+    res = _check_image_of(c)
+    if res.get("status") != "policy_off":
+        update_holds.mark(res, c, str(res.get("tested_image") or c.get("Image") or ""))
+    return res
+
+
+def _check_image_of(c: dict) -> dict[str, Any]:
     """
     Checks if a newer image exists on the remote registry for a single container.
     Queries GET /distribution/{image}/json over the Docker socket with authenticated
@@ -360,6 +380,8 @@ def check_all_container_updates(force: bool = False) -> dict[str, Any]:
     Caches the results to prevent repeated registry hits.
     """
     global _update_cache
+    from backend.services import update_holds
+
     now = time.time()
 
     with _update_lock:
@@ -380,7 +402,9 @@ def check_all_container_updates(force: bool = False) -> dict[str, Any]:
         container_map: dict[str, Any] = {}
         updates_count = 0
         for r in results:
-            if r.get("has_update") and r.get("update_policy") == "auto":
+            # an update that waits for the person (an admin's password, a database major jump) is
+            # never tried here: it stays "update available" and app_updates tells about it
+            if r.get("has_update") and r.get("update_policy") == "auto" and not update_holds.held(r):
                 cname = r.get("name")
                 if cname and not legacy_names.is_app_container(cname):
                     try:
@@ -451,12 +475,15 @@ def _repin(img: str) -> str:
 UPDATE_GRACE_SECS = 15.0
 
 
-def update_single_container(cid: str, keep_backup: bool = False, reauth: Any = None) -> dict[str, Any]:
+def update_single_container(
+    cid: str, keep_backup: bool = False, reauth: Any = None, database_ok: bool = False
+) -> dict[str, Any]:
     """
     Pulls the latest image for a container and recreates it with automated rollback. An app that
     was running must keep running for UPDATE_GRACE_SECS on the new version, or the old one comes
     back (before, an image that crashed at start replaced the old container for good). With
     keep_backup the old container stays (stopped, renamed) so a whole-app update can go back.
+    A database moving to another major version raises DatabaseUpgradeWaiting unless database_ok.
     """
     from backend.services.compose_synthesizer import fetch_container_raw_inspect
 
@@ -468,13 +495,13 @@ def update_single_container(cid: str, keep_backup: bool = False, reauth: Any = N
     if not claim_update(f"container:{orig_name}"):
         raise UpdateRunning(f"{orig_name} is being updated already.")
     try:
-        return _update_claimed(cid, inspect_data, orig_name, keep_backup, reauth)
+        return _update_claimed(cid, inspect_data, orig_name, keep_backup, reauth, database_ok)
     finally:
         release_update(f"container:{orig_name}")
 
 
 def _update_claimed(
-    cid: str, inspect_data: dict[str, Any], orig_name: str, keep_backup: bool, reauth: Any
+    cid: str, inspect_data: dict[str, Any], orig_name: str, keep_backup: bool, reauth: Any, database_ok: bool = False
 ) -> dict[str, Any]:
     """update_single_container, once this container is claimed for the update."""
     from backend import runtime
@@ -493,6 +520,7 @@ def _update_claimed(
     was_pinned = "@" in img and legacy_names.follows_tag(inspect_data.get("Config", {}).get("Labels"))
     if was_pinned:
         img = _update_target(img)
+    _refuse_database_jump(orig_name, inspect_data.get("Config", {}).get("Image", ""), img, database_ok)
     logger.info("[Docker Updates] Pulling newest image for '%s' (%s)...", orig_name, img)
     pull_container_image(img, timeout=240.0)
     if was_pinned:
@@ -521,6 +549,16 @@ def _update_claimed(
                 _update_cache["updates_available_count"] = max(0, _update_cache.get("updates_available_count", 1) - 1)
 
     return res
+
+
+def _refuse_database_jump(name: str, old: str, new: str, database_ok: bool) -> None:
+    """Before anything is pulled: a database's major-version jump only once the person said so."""
+    from backend.services.image_ref import name_and_tag
+    from backend.services.update_holds import database_jump
+
+    old_ref, new_ref = name_and_tag(old), name_and_tag(new)
+    if not database_ok and database_jump(old_ref, new_ref):
+        raise DatabaseUpgradeWaiting(name, old_ref, new_ref)
 
 
 def mark_update_pending(name: str) -> None:
@@ -563,6 +601,9 @@ def update_all_containers() -> dict[str, Any]:
         try:
             res = update_single_container(name)
             updated.append({"name": name, "new_id": res.get("new_id")})
+        except DatabaseUpgradeWaiting as exc:
+            # "Update all" never moves a database to another major version: that is asked app by app
+            skipped.append({"name": name, "reason": str(exc), "database_upgrade": {"from": exc.old, "to": exc.new}})
         except Exception as exc:
             logger.error(f"[Docker Updates] Failed to update '{name}': {exc}")
             failed.append({"name": name, "error": str(exc)})

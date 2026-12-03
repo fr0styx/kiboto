@@ -37,7 +37,8 @@ def test_daily_skips_an_app_that_needs_an_admin_and_tells_it_instead(files, monk
 
     monkeypatch.setattr(au, "_install", install)
     res = au.daily()
-    assert res == {"installed": ["quiet"], "told": ["kuma"]}  # the run went on past kuma
+    # the run went on past kuma, which waits for an admin's password
+    assert res == {"installed": ["quiet"], "told": ["kuma"], "waiting_password": ["kuma"]}
     assert sent and "kuma" in sent[0]["message"]
     assert (files / "announced.json").exists()
 

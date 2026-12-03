@@ -280,6 +280,37 @@ class AiChatRequest(BaseModel):
     new_conversation: bool = False
     # "Ask Kib about this" in File Explorer: answer from this file or folder (missing feature 6)
     focus_path: str | None = Field(default=None, max_length=4096)
+    # the web search text the person approved after Kib asked (status "web_query_confirm"); this
+    # request is that same question again
+    web_query: str | None = Field(default=None, max_length=300)
+
+
+def _saved_history(req: "AiChatRequest", uid: str, read_history, append_message) -> list[dict[str, Any]]:
+    """The saved conversation as history, and this question saved into it. A request that carries
+    an approved web search repeats the question Kib asked about: it is saved already, and is not
+    history of itself."""
+    from backend.services.chat_web_confirm import drop_asked_turn
+
+    history = read_history(req.conversation_id, uid, model_name=req.model)
+    if req.web_query:
+        return drop_asked_turn(history, req.message)
+    append_message(req.conversation_id, uid, "user", req.message)
+    return history
+
+
+def _earlier_from_files(req: "AiChatRequest", uid: str) -> bool | None:
+    """Whether the saved answer before this question drew on the person's files (None: no saved
+    conversation, or it can't be read): a web search carrying its words asks first."""
+    if not req.conversation_id:
+        return None
+    from backend.db_crypto import sqlite3
+    from backend.services.ai_conversations_db import last_answer_from_files
+
+    try:
+        return last_answer_from_files(req.conversation_id, uid)
+    except (OSError, RuntimeError, ValueError, sqlite3.Error):
+        logger.warning("[AI Chat] Could not read the answer before this question", exc_info=True)
+        return None
 
 
 def _checked_focus(req: "AiChatRequest", principal: AuthenticatedPrincipal) -> str | None:
@@ -1386,8 +1417,7 @@ async def chat_with_kib_agent(
             from backend.services.ai_conversations_db import append_message, get_token_budgeted_history
 
             # The stored conversation is the only history trusted for a saved chat (AI-19).
-            history = get_token_budgeted_history(req.conversation_id, uid, model_name=req.model)
-            append_message(req.conversation_id, uid, "user", req.message)
+            history = _saved_history(req, uid, get_token_budgeted_history, append_message)
         except Exception as _db_ex:
             history = []
             logger.warning(f"[AI Chat] Failed persisting user prompt: {_db_ex}")
@@ -1403,9 +1433,13 @@ async def chat_with_kib_agent(
             req.model,
             principal,
             focus,
+            req.web_query,
+            _earlier_from_files(req, uid),
         )
 
-        if req.conversation_id:
+        if req.conversation_id and res.get("status") == "web_query_confirm":
+            res["conversation_id"] = req.conversation_id  # nothing answered yet: nothing saved
+        elif req.conversation_id:
             res["conversation_id"] = req.conversation_id
             try:
                 from backend.services.ai_conversations_db import append_message, update_auto_title_if_not_customized
@@ -1474,8 +1508,7 @@ async def chat_with_kib_agent_stream(
             from backend.services.ai_conversations_db import append_message, get_token_budgeted_history
 
             # The stored conversation is the only history trusted for a saved chat (AI-19).
-            history = get_token_budgeted_history(req.conversation_id, uid, model_name=req.model)
-            append_message(req.conversation_id, uid, "user", req.message)
+            history = _saved_history(req, uid, get_token_budgeted_history, append_message)
         except Exception as _stream_db_ex:
             history = []
             logger.warning(f"[AI Chat Stream] Failed user message prep: {_stream_db_ex}")
@@ -1489,6 +1522,8 @@ async def chat_with_kib_agent_stream(
         principal=principal,
         conversation_id=req.conversation_id,
         focus_path=focus,
+        web_query=req.web_query,
+        earlier_from_files=_earlier_from_files(req, uid),
     )
     return StreamingResponse(
         _logged_stream(generator, principal, req, time.monotonic()),

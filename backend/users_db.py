@@ -227,7 +227,8 @@ def init_users_db(db_path: str | None = None) -> None:
                 last_used_at REAL,
                 last_used_ip TEXT DEFAULT '',
                 folders_json TEXT DEFAULT '[]',
-                last_client TEXT DEFAULT ''
+                last_client TEXT DEFAULT '',
+                lifetime_days REAL DEFAULT 0
             );
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_api_tokens_token_hash ON api_tokens(token_hash);")
@@ -1359,6 +1360,20 @@ def list_user_sessions(user_id: str, db_path: str | None = None) -> list[dict[st
 # ==============================================================================
 
 
+# Token lifetimes: every token ends, at most a year after it was made (or last renewed)
+TOKEN_MAX_DAYS = 365
+TOKEN_DEFAULT_DAYS = 90
+_DAY = 86400.0
+
+
+def token_lifetime_days(expires_in_days: int | None) -> int:
+    """The lifetime of a new token: the default when none is chosen, never "for ever"."""
+    days = TOKEN_DEFAULT_DAYS if expires_in_days is None else int(expires_in_days)
+    if not 1 <= days <= TOKEN_MAX_DAYS:
+        raise ValueError(f"A token lasts from 1 to {TOKEN_MAX_DAYS} days.")
+    return days
+
+
 def create_scoped_api_token(
     user_id: str,
     name: str,
@@ -1367,12 +1382,16 @@ def create_scoped_api_token(
     db_path: str | None = None,
     folders: list[str] | None = None,
 ) -> tuple[str, dict[str, Any]]:
+    """A new token, shown once. Its lifetime is `expires_in_days` (TOKEN_DEFAULT_DAYS when None, at
+    most TOKEN_MAX_DAYS): unused, it ends then; in use, it renews itself (renew_token_if_due), so
+    nothing that uses it breaks."""
     raw_token = "zat_" + secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
     masked = raw_token[:8] + "..." + raw_token[-4:]
     token_id = str(uuid.uuid4())
     now = time.time()
-    expires_at = (now + (expires_in_days * 86400)) if expires_in_days else None
+    days = token_lifetime_days(expires_in_days)
+    expires_at = now + days * _DAY
 
     # A token says what it may do; it never silently becomes "everything" (SEC-4)
     granted_scopes = [s for s in (scopes or []) if isinstance(s, str) and s.strip()]
@@ -1385,8 +1404,8 @@ def create_scoped_api_token(
             """
             INSERT INTO api_tokens (
                 token_id, user_id, name, token_hash, masked_token, scopes_json,
-                created_at, expires_at, folders_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                created_at, expires_at, folders_json, lifetime_days
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
             (
                 token_id,
@@ -1398,6 +1417,7 @@ def create_scoped_api_token(
                 now,
                 expires_at,
                 json.dumps(allowed),
+                days,
             ),
         )
 
@@ -1409,8 +1429,54 @@ def create_scoped_api_token(
         "folders": allowed,
         "created_at": now,
         "expires_at": expires_at,
+        "lifetime_days": days,
     }
     return raw_token, token_meta
+
+
+_TOKEN_RENEWED: dict[str, float] = {}
+
+
+def renew_token_if_due(tok: dict[str, Any], db_path: str | None = None, now: float | None = None) -> bool:
+    """A token in use: when less than half its lifetime is left, its end moves to a full lifetime
+    from now (never past TOKEN_MAX_DAYS), so nothing that uses it breaks; an unused one still ends at
+    its date. Written at most once a day per token, never on every request. Returns whether it renewed."""
+    if not tok.get("expires_at"):
+        return False
+    now = time.time() if now is None else now
+    days = min(float(tok.get("lifetime_days") or TOKEN_DEFAULT_DAYS), TOKEN_MAX_DAYS)
+    token_id = str(tok.get("token_id") or "")
+    if float(tok["expires_at"]) - now >= days * _DAY / 2:
+        return False
+    with _TOKEN_CACHE_LOCK:
+        if now - _TOKEN_RENEWED.get(token_id, 0.0) < _DAY:
+            return False
+        _TOKEN_RENEWED[token_id] = now
+    new_end = now + days * _DAY
+    try:
+        with users_db_session(db_path) as conn:
+            conn.execute("UPDATE api_tokens SET expires_at = ? WHERE token_id = ?", (new_end, token_id))
+    except sqlite3.Error:  # renewing never blocks the request it came with
+        ignored("backend.users_db.renew_token_if_due")
+        return False
+    tok["expires_at"] = new_end  # the cached copy too
+    return True
+
+
+def end_forever_tokens(db_path: str | None = None, now: float | None = None) -> int:
+    """Tokens made before every token had an end get one, a year (TOKEN_MAX_DAYS) from now, and a
+    year's lifetime to renew by while in use. Returns how many."""
+    now = time.time() if now is None else now
+    with users_db_session(db_path) as conn:
+        res = conn.execute(
+            "UPDATE api_tokens SET expires_at = ?, lifetime_days = ? WHERE expires_at IS NULL OR expires_at <= 0",
+            (now + TOKEN_MAX_DAYS * _DAY, TOKEN_MAX_DAYS),
+        )
+        count = res.rowcount or 0
+    if count:
+        with _TOKEN_CACHE_LOCK:
+            _TOKEN_CACHE.clear()
+    return count
 
 
 MAX_TOKEN_FOLDERS = 20
@@ -1519,6 +1585,7 @@ def validate_scoped_api_token(raw_token: str, db_path: str | None = None) -> dic
             ),
             "name": row["name"],
             "expires_at": row["expires_at"],
+            "lifetime_days": _lifetime_of(row),
             "folders": _folders_of(row),
             "signin_hours": _signin_hours_of(row),  # the account's sign-in hours apply to its tokens (NSEC-7)
             "is_api_token": True,
@@ -1528,6 +1595,22 @@ def validate_scoped_api_token(raw_token: str, db_path: str | None = None) -> dic
             _TOKEN_CACHE[token_hash] = token_data
 
         return token_data
+
+
+def _column(row: Any, name: str, default: Any) -> Any:
+    try:
+        return row[name]
+    except (IndexError, KeyError):
+        return default
+
+
+def _lifetime_of(row: Any) -> float:
+    """A token's lifetime in days: as kept, or (a token made with an end before lifetimes were kept)
+    from its end and when it was made, never more than TOKEN_MAX_DAYS."""
+    days = float(_column(row, "lifetime_days", 0) or 0)
+    if not days and row["expires_at"] and row["created_at"]:
+        days = (float(row["expires_at"]) - float(row["created_at"])) / _DAY
+    return min(max(days, 1.0), TOKEN_MAX_DAYS) if days else TOKEN_DEFAULT_DAYS
 
 
 def _folders_of(row: Any) -> list[str]:

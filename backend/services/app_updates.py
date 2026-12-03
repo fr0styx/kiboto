@@ -69,50 +69,97 @@ def _install(app: str, stack: str, parts: list[dict[str, Any]]) -> None:
     remember_way_back(app, [res])
 
 
+def _hold(parts: list[dict[str, Any]]) -> str:
+    """Why an "auto" app waits for the person (update_holds): "password" when a part needs an
+    admin's password to change (Kiboto OS), "database" when a part's database would move to
+    another major version, "" when it may update by itself."""
+    from backend.services.update_holds import held
+
+    holds = {held(p) for p in parts}
+    return "password" if "password" in holds else "database" if "database" in holds else ""
+
+
+# what each kind of waiting app is told: (alert, English title, English message)
+_SAID = {
+    "": (
+        "app_updates",
+        "New versions of your apps",
+        "New versions are ready for: {names}. Update them under Apps, or let an app update by itself.",
+    ),
+    "password": (
+        "app_updates_password",
+        "App updates wait for your password",
+        "An update is waiting for: {names}. These apps have full control of the machine, so they never "
+        "update by themselves: update them under Apps with your password.",
+    ),
+    "database": (
+        "app_updates_database",
+        "Database upgrade waiting",
+        "A new major version of the database is waiting for: {names}. It can convert the data files, so it "
+        "is not installed by itself: under Apps, back the app up and update it.",
+    ),
+}
+
+
+def _tell(waiting: dict[str, list[str]]) -> None:
+    from backend.services.notifications import alert_text, send_notification
+
+    for hold, apps in waiting.items():
+        if not apps:
+            continue
+        alert, title, message = _SAID[hold]
+        names = ", ".join(apps)
+        send_notification(
+            title=title,
+            message=message.format(names=names),
+            level="info",
+            event_type="container",
+            dedup_key=f"{alert.replace('_', '-')}:{names}",
+            text=alert_text(alert, names=names),
+        )
+
+
 @json_locked(lambda *a, **k: ANNOUNCED_FILE)
 def daily() -> dict[str, list[str]]:
-    """The daily look (E2): new versions are installed for "auto" apps and told once for the rest."""
+    """The daily look (E2): new versions are installed for "auto" apps and told once for the rest.
+    An "auto" app that waits for the person (an admin's password, a database major jump) is not
+    even tried: it is told once per new version, with what to do."""
+    from backend.services.container_mutator import admin_needed_errors
     from backend.services.docker_updates import check_all_container_updates
-    from backend.services.notifications import alert_text, send_notification
 
     found = check_all_container_updates(force=True) or {}
     entries = [e for e in (found.get("containers") or {}).values() if e.get("has_update")]
     # an entry can be keyed by name and by id: one per container
     entries = list({str(e.get("name")): e for e in entries}.values())
-    from backend.services.container_mutator import admin_needed_errors
-
     announced = read_json(ANNOUNCED_FILE, {}) or {}
-    installed, told = [], []
+    installed: list[str] = []
+    waiting: dict[str, list[str]] = {"": [], "password": [], "database": []}
     for app, info in sorted(_apps_of(entries).items()):
         parts = info["parts"]
         choice = _choice(parts)
         if choice == "off":
             continue
-        if choice == "auto":
+        hold = _hold(parts) if choice == "auto" else ""
+        if choice == "auto" and not hold:
             try:
                 _install(app, info["stack"], parts)
                 installed.append(app)
                 continue
-            except admin_needed_errors() as e:
-                # full control of the machine: only an administrator's password updates it, so it is
-                # told like an app that waits for its update (it used to stop the whole daily run)
+            except admin_needed_errors() as e:  # the container changed since the check
                 logger.info("[Apps] %s needs an administrator to update it (%s); told instead", app, e)
+                hold = "password"
             except _FAILS as e:
                 logger.warning("[Apps] %s was not updated by itself: %s", app, e)
                 continue
         key = ",".join(sorted(str(p.get("remote_digest") or p.get("image") or "") for p in parts))
-        if announced.get(app) != key:
+        if announced.get(app) != key:  # once per new version
             announced[app] = key
-            told.append(app)
+            waiting[hold].append(app)
     atomic_write_json(ANNOUNCED_FILE, announced)
-    if told:
-        names = ", ".join(told)
-        send_notification(
-            title="New versions of your apps",
-            message=f"New versions are ready for: {names}. Update them under Apps, or let an app update by itself.",
-            level="info",
-            event_type="container",
-            dedup_key=f"app-updates:{names}",
-            text=alert_text("app_updates", names=names),
-        )
-    return {"installed": installed, "told": told}
+    _tell(waiting)
+    told = sorted(a for apps in waiting.values() for a in apps)
+    out: dict[str, list[str]] = {"installed": installed, "told": told}
+    for hold in ("password", "database"):
+        if waiting[hold]:
+            out[f"waiting_{hold}"] = waiting[hold]
+    return out

@@ -7,6 +7,7 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { api, auth } from '../../api.js';
 import { showToast, showConfirmToast, showPromptToast } from '../../toast.js';
 import { escapeHtml, copyText } from '../../utils.js';
+import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { immichResultsHtml } from '../immich-settings.js';
 import { installDocFilters, selectedTags } from './doc-filters.js';
@@ -4260,7 +4261,63 @@ export function askKibAbout(path, name = '') {
 }
 if (typeof window !== 'undefined') window.askKibAbout = askKibAbout;
 
-export async function sendAiChatMessage(rawMessage = null) {
+/**
+ * Kib asks before a web search whose words come from an earlier answer from the files: a card with
+ * the exact search text in a field, to send as it is, edit, or cancel.
+ * @param {string} query the search text the server proposes
+ * @param {{ onSend: (text: string) => unknown, onCancel: () => unknown }} handlers
+ */
+export function webQueryCard(query, { onSend, onCancel }) {
+  const card = document.createElement('div');
+  card.className = 'ai-chat-msg ai-web-confirm';
+  card.setAttribute('role', 'group');
+  const fieldId = `ai-web-q-${Date.now().toString(36)}`;
+  card.innerHTML = html`
+    <div class="ai-web-confirm-title" id="${fieldId}-t">🌐 ${t('aiweb.title', 'Search the web for this?')}</div>
+    <div class="ai-web-confirm-hint">${t('aiweb.hint', 'These words come from an earlier answer or your files. Send them as they are, change them, or cancel.')}</div>
+    <label class="ai-web-confirm-label" for="${fieldId}">${t('aiweb.label', 'Search text')}</label>
+    <input type="text" id="${fieldId}" class="tz-select-input ai-web-confirm-input" maxlength="300" autocomplete="off">
+    <div class="ai-web-confirm-actions">
+      <button type="button" class="btn-pill-toggle is-primary is-small" data-aiweb-send>${t('aiweb.send', 'Send')}</button>
+      <button type="button" class="btn-pill-toggle is-ghost is-small" data-aiweb-cancel>${t('common.cancel', 'Cancel')}</button>
+    </div>`;
+  card.setAttribute('aria-labelledby', `${fieldId}-t`);
+  const input = /** @type {HTMLInputElement} */ (card.querySelector('input'));
+  input.value = query;
+  const sendBtn = /** @type {HTMLButtonElement} */ (card.querySelector('[data-aiweb-send]'));
+  const say = (text) => {
+    card.className = 'ai-chat-msg ai-web-confirm is-done';
+    card.textContent = text;
+  };
+  const send = () => {
+    const text = input.value.trim();
+    if (!text) return;
+    say(t('aiweb.sent', 'Searching the web for: {query}', { query: text }));
+    onSend(text);
+  };
+  sendBtn.addEventListener('click', send);
+  input.addEventListener('input', () => {
+    sendBtn.disabled = !input.value.trim();
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      send();
+    }
+  });
+  card.querySelector('[data-aiweb-cancel]')?.addEventListener('click', () => {
+    say(t('aiweb.cancelled', 'Not searched.'));
+    onCancel();
+  });
+  return card;
+}
+
+/**
+ * @param {string | null} [rawMessage]
+ * @param {{ webQuery?: string, again?: boolean }} [opts] webQuery: the search text the person
+ *   approved after Kib asked; again: the question is on the screen already
+ */
+export async function sendAiChatMessage(rawMessage = null, opts = {}) {
   const inputEl = /** @type {HTMLInputElement} */ (document.getElementById('ai-chat-input'));
   const sendBtn = /** @type {HTMLButtonElement} */ (document.getElementById('btn-ai-chat-send'));
   const listEl = document.getElementById('ai-chat-messages-list');
@@ -4290,14 +4347,15 @@ export async function sendAiChatMessage(rawMessage = null) {
   /** @type {HTMLElement | null} */
   let streamBotMsgEl = null;
 
-  if (listEl) {
+  if (listEl && !opts.again) {
     const userMsgEl = document.createElement('div');
     userMsgEl.className = 'ai-chat-msg ai-chat-msg-user';
     userMsgEl.style.cssText =
       'align-self: flex-end; max-width: 85%; padding: 9px 13px; border-radius: 10px; background: rgba(51, 205, 184, 0.22); border: 1px solid rgba(79, 216, 196, 0.45); color: #f5f9f9; font-size: var(--kb-fs-xs); line-height: 1.45;';
     userMsgEl.innerHTML = `<div style="font-size:var(--kb-fs-xs); font-weight:700; color:var(--lt-t-93e6d9ff, #93e6d9); margin-bottom:3px;">🧑 ${t('aiq.you', 'You')}</div><div>${escapeHtml(msg)}</div>`;
     listEl.appendChild(userMsgEl);
-
+  }
+  if (listEl) {
     const pendingEl = document.createElement('div');
     pendingEl.className = 'ai-chat-msg ai-chat-msg-pending';
     pendingEl.dataset.isThinking = isThinking ? '1' : '0';
@@ -4349,6 +4407,7 @@ export async function sendAiChatMessage(rawMessage = null) {
         conversation_id: _activeConversationId,
         new_conversation: !_activeConversationId,
         focus_path: _aiFocus?.path || undefined,
+        web_query: opts.webQuery || undefined,
       });
       if (res && res.conversation_title && _activeConversationId) {
         _activeConversationTitle = res.conversation_title;
@@ -4388,6 +4447,7 @@ export async function sendAiChatMessage(rawMessage = null) {
             allow_nas_tools: allowTools,
             conversation_id: currentConvId,
             new_conversation: !currentConvId,
+            web_query: opts.webQuery || undefined,
           }),
           signal: _aiActiveAbortController.signal,
         });
@@ -4665,6 +4725,7 @@ export async function sendAiChatMessage(rawMessage = null) {
             conversation_id: _activeConversationId,
             new_conversation: !_activeConversationId,
             focus_path: _aiFocus?.path || undefined,
+            web_query: opts.webQuery || undefined,
           });
         }
       } finally {
@@ -4684,6 +4745,21 @@ export async function sendAiChatMessage(rawMessage = null) {
     if (!_activeConversationId && res.conversation_id) {
       _activeConversationId = res.conversation_id;
       fetchAndRenderAiConversations().catch(() => {});
+    }
+
+    if (res.status === 'web_query_confirm') {
+      // nothing answered yet: Kib asks about the words of its web search first
+      if (streamBotMsgEl) streamBotMsgEl.remove();
+      if (listEl) {
+        const card = webQueryCard(String(res.web_query || ''), {
+          onSend: (text) => sendAiChatMessage(msg, { webQuery: text, again: true }),
+          onCancel: () => {},
+        });
+        listEl.appendChild(card);
+        listEl.scrollTop = listEl.scrollHeight;
+        /** @type {HTMLInputElement | null} */ (card.querySelector('input'))?.focus();
+      }
+      return res;
     }
 
     const replyMd = res.reply || res.answer || 'No response generated.';

@@ -92,11 +92,54 @@ export function mergeApps(list) {
   return out;
 }
 
-/** Whether any part of an app has a newer image, from the update check's cache. */
+/** Whether any part of an app has a newer image, from the update check's cache, and whether one
+ * of them moves a database to another major version (it then waits for the person). */
 export function appUpdateInfo(app, cache) {
   const known = cache?.containers || {};
-  const has = app.parts.some((p) => (known[p.name] || known[p.id])?.has_update);
-  return { has_update: has };
+  const entries = app.parts.map((p) => known[p.name] || known[p.id]).filter(Boolean);
+  const has = entries.some((e) => e.has_update);
+  const db = entries.some((e) => e.has_update && e.database_upgrade);
+  return db ? { has_update: has, database_upgrade: true } : { has_update: has };
+}
+
+/** Kiboto OS: a part of this app needs an admin's password to change, so it never updates by
+ * itself (the server's update check says so per container). */
+export function appNeedsPassword(app, cache) {
+  const known = cache?.containers || {};
+  return app.parts.some((p) => (known[p.name] || known[p.id])?.needs_password);
+}
+
+/**
+ * Asks before an update that moves a database to another major version, which can convert its
+ * data files. Resolves "backup" (back it up first), "update" or null (cancelled).
+ * @param {any} body the server's 409 database_upgrade_waiting
+ * @param {string} name
+ * @param {{ wholeApp?: boolean }} [opts] a whole app is copied before every update anyway
+ */
+export function confirmDatabaseUpgrade(body, name, opts = {}) {
+  const moves = (body?.databases || [])
+    .map((/** @type {any} */ d) => t('dbup.move', '{from} to {to}', { from: d.from, to: d.to }))
+    .join(', ');
+  const items = opts.wholeApp
+    ? [{ key: 'update', label: t('dbup.update_app', 'Update (a copy of the app is made first)') }]
+    : [
+        { key: 'backup', label: t('dbup.backup_first', 'Back up first, then update') },
+        { key: 'update', label: t('dbup.no_backup', 'Update without a backup') },
+      ];
+  return new Promise((resolve) => {
+    showBottomSheet(
+      /** @type {any} */ ({
+        title: t('dbup.title', 'Database upgrade waiting'),
+        subtitle: t(
+          'dbup.msg',
+          '{name}: its database moves from {moves}. This can convert its data files, and going back to the version before does not undo that.',
+          { name, moves }
+        ),
+        items: items.map((i) => ({ label: i.label, onClick: () => resolve(i.key) })),
+        onCancel: () => resolve(null),
+      })
+    );
+  });
 }
 
 /** What an app does with a new version (E2), from its parts' choices in the update check: any part
@@ -142,9 +185,14 @@ export function appMenu(app, hasUpdate, run, openPart, extra = {}) {
       label: t('appmenu.go_back', 'Go back to the version before'),
       onClick: () => run('go-back'),
     });
+  const choiceWord = updateChoiceWord(extra.choice || 'notify');
   items.push({
     icon: '🔔',
-    label: t('appmenu.updates', 'New versions: {choice}', { choice: updateChoiceWord(extra.choice || 'notify') }),
+    // Kiboto OS: an app with full control of the machine waits for an admin's password
+    label:
+      extra.needsPassword && extra.choice === 'auto'
+        ? t('appmenu.updates_password', 'New versions: {choice}, after your password', { choice: choiceWord })
+        : t('appmenu.updates', 'New versions: {choice}', { choice: choiceWord }),
     onClick: () => run('updates'),
   });
   items.push({ icon: '💾', label: t('appmenu.backup', 'Back up now'), onClick: () => run('backup') });
@@ -171,7 +219,8 @@ export function doneSaid(action, name) {
  * Does one action on a whole app and says how it went.
  * @param {any} app
  * @param {string} action start | stop | restart | unpause | update | backup | remove | updates | go-back
- * @param {{ reload?: () => unknown, follow?: typeof followJob }} [opts]
+ * @param {{ reload?: () => unknown, follow?: typeof followJob, needsPassword?: boolean }} [opts] needsPassword:
+ *   a part needs an admin's password to change (Kiboto OS), said when choosing what new versions do
  */
 export async function runAppAction(app, action, opts = {}) {
   const reload = opts.reload || (() => {});
@@ -179,7 +228,7 @@ export async function runAppAction(app, action, opts = {}) {
   const name = app.name;
   const enc = encodeURIComponent(app.stack);
   try {
-    if (action === 'updates') return chooseUpdates(app, reload);
+    if (action === 'updates') return chooseUpdates(app, reload, opts.needsPassword);
     if (action === 'go-back') {
       const res = await api.post(`/api/docker/apps/${enc}/go-back`);
       if (res?.stuck?.length)
@@ -216,7 +265,8 @@ export async function runAppAction(app, action, opts = {}) {
       return true;
     }
     if (action === 'update') {
-      const res = await api.post(`/api/docker/stacks/${enc}/update`);
+      const res = await updateWholeApp(app, enc);
+      if (!res) return false; // the person did not confirm a database's upgrade
       if (res?.status === 'up_to_date') {
         showToast(t('approw.up_to_date', '{name} is up to date.', { name }), 'info');
         return true;
@@ -262,8 +312,21 @@ export async function runAppAction(app, action, opts = {}) {
   }
 }
 
-/** The three choices for an app's new versions (E2); the choice is kept for each of its parts. */
-export function chooseUpdates(app, reload = () => {}) {
+/** Starts a whole-app update; a part whose database moves to another major version asks first. */
+async function updateWholeApp(app, enc) {
+  try {
+    return await api.post(`/api/docker/stacks/${enc}/update`);
+  } catch (err) {
+    if (/** @type {any} */ (err)?.error !== 'database_upgrade_waiting') throw err;
+    const ok = await confirmDatabaseUpgrade(/** @type {any} */ (err).body, app.name, { wholeApp: true });
+    if (!ok) return null;
+    return api.post(`/api/docker/stacks/${enc}/update`, { confirm_database_upgrade: true });
+  }
+}
+
+/** The three choices for an app's new versions (E2); the choice is kept for each of its parts.
+ * An app that needs an admin's password to change says it updates only after that password. */
+export function chooseUpdates(app, reload = () => {}, needsPassword = false) {
   const pick = async (choice) => {
     const policies = Object.fromEntries(app.parts.map((p) => [p.name, choice]));
     try {
@@ -280,6 +343,12 @@ export function chooseUpdates(app, reload = () => {}) {
   return showBottomSheet(
     /** @type {any} */ ({
       title: t('aupd.title', 'New versions of {name}', { name: app.name }),
+      subtitle: needsPassword
+        ? t(
+            'aupd.password_note',
+            'This app has full control of the machine, so it updates only when you approve it with your password.'
+          )
+        : undefined,
       items: ['notify', 'auto', 'off'].map((choice) => ({
         label: updateChoiceWord(choice),
         onClick: () => pick(choice),

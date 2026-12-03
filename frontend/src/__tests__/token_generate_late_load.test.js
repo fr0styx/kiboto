@@ -26,6 +26,10 @@ describe('The API token form when settings.js loads late', () => {
     await import('../components/settings.js');
     document.getElementById('btn-generate-token').click();
     await new Promise((r) => setTimeout(r, 0));
-    expect(post).toHaveBeenCalledWith('/api/tokens', { name: 'Home Assistant', preset: 'monitoring' });
+    expect(post).toHaveBeenCalledWith('/api/tokens', {
+      name: 'Home Assistant',
+      preset: 'monitoring',
+      expires_in_days: 90,
+    });
   });
 });
