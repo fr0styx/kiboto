@@ -6,9 +6,10 @@ owned by `kiboto:kiboto` (mode 644, read-only over SMB/NFS) and cannot create mo
 folder-limited scripts.
 
 Here the host door runs each script as a transient systemd service (`kiboto-script-<id>`) under
-`User=kiboto`, `Group=users`, `SupplementaryGroups=kiboto`, `UMask=0002`, and `NoNewPrivileges=yes`,
-so files written in shared folders are writable by people over SMB/NFS while the script still never
-runs as root. For a folder-limited script, systemd enforces `ProtectSystem=strict`, `PrivateTmp=yes`,
+its own user `kiboto-script` where the install made one (fresh installs since 2.1.2; else `kiboto`),
+with `Group=users`, `UMask=0002` and `NoNewPrivileges=yes`, so files written in shared folders are
+writable by people over SMB/NFS, the script never runs as root, and it can't read Kiboto's own data
+folder (the web user's). For a folder-limited script, systemd enforces `ProtectSystem=strict`, `PrivateTmp=yes`,
 `PrivateDevices=yes`, `ReadWritePaths=<folder>`, and `InaccessiblePaths` over Kiboto's data folder,
 the host door's run folder, and Docker sockets. Output is streamed over `--pipe` and truncated in
 memory to the rolling tail limit so a noisy script never fills a drive."""

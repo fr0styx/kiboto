@@ -8,6 +8,10 @@ Kiboto was called ZettNAS before 2.0; the sections for earlier releases keep tha
 
 Phones: messages come in under the top bar instead of half behind the tabs, and the strip of the next photos in Quick Look is no longer hidden by them.
 
+#### Changes
+
+Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

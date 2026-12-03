@@ -260,9 +260,13 @@ def check_scripts(admin, pool):
         call("POST", f"/api/scripts/{sid}/run", {}, admin)
         run = wait_done(sid)
         st = sh(f"stat -c '%U:%G %a' {pool}/school/from-script.txt")
+        # scripts run as their own user where the install made one (fresh installs since 2.1.2:
+        # a script can't read Kiboto's own data); before that as the web user. Either way the file
+        # is in the users group and group-writable, so people change it over SMB and NFS.
+        runs_as = "kiboto-script" if sh("id -u kiboto-script >/dev/null 2>&1 && echo yes") == "yes" else "kiboto"
         say(
-            c == 200 and run.get("ok") and st == "kiboto:users 664",
-            "unrestricted script writes kiboto:users 664",
+            c == 200 and run.get("ok") and st == f"{runs_as}:users 664",
+            f"unrestricted script writes {runs_as}:users 664",
             f"{run} {st}",
         )
         sh(f"rm -f {pool}/school/from-script.txt")
