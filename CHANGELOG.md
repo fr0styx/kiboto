@@ -32,6 +32,8 @@ Saving a cloud drive can no longer wipe the other cloud drives' settings when rc
 
 ZFS system snapshots keep the copy from before the last Kiboto update, and a card import that overwrites a photo keeps the old one in the Recycle Bin.
 
+Tests: the Samba account on/off test no longer fails when a storage check from another test runs at the same moment.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

@@ -1,6 +1,8 @@
 """SET-10: a person who is turned off loses their network folders at once. Turning off ended only
 the web session."""
 
+import threading
+
 import pytest
 
 from backend import users_db
@@ -51,7 +53,16 @@ def test_the_switch_keeps_the_password_and_refuses_odd_names(monkeypatch):
     class Done:
         returncode = 0
 
-    monkeypatch.setattr(samba_engine.subprocess, "run", lambda cmd, **kw: ran.append(cmd) or Done())
+    me = threading.get_ident()
+
+    def run(cmd, **kw):
+        # subprocess.run is patched for the whole process; a storage poll on another test's thread
+        # may call it meanwhile, so only this thread's commands count
+        if threading.get_ident() == me:
+            ran.append(cmd)
+        return Done()
+
+    monkeypatch.setattr(samba_engine.subprocess, "run", run)
     engine = samba_engine.SambaEngine()
     assert engine.set_account_enabled("otto", False) and engine.set_account_enabled("otto", True)
     assert ran == [["smbpasswd", "-d", "otto"], ["smbpasswd", "-e", "otto"]]  # off and on: never removed
