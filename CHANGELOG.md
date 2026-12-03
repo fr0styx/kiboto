@@ -10,6 +10,8 @@ Phones: messages come in under the top bar instead of half behind the tabs, and 
 
 Ask Kib with Web on: a short follow-up ("Who is?") searches the question it follows, a country's leaders reach Kib by name, and Kib answers from the sources found instead of from its own older knowledge.
 
+Tests: a drive's predicted-failure risk from one test no longer changes the next test's result (random-order nightly).
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

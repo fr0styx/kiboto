@@ -217,8 +217,8 @@ def _web_off():
 @pytest.fixture(autouse=True)
 def _fresh_hardware_state():
     """Fan hold trackers, thermal fail-safe flags, standby caches, the detected chassis model,
-    drive verdicts, the last published stats and the remembered default UPS settings start empty
-    (ARC-13; the last four found by the random-order nightly)."""
+    drive verdicts and risks, the last published stats and the remembered default UPS settings start
+    empty (ARC-13; the last five found by the random-order nightly)."""
     from backend.hardware import ups
     from backend.services import rag_standby, stats_collector
     from backend.state import Z_STATE
@@ -239,6 +239,9 @@ def _fresh_hardware_state():
     Z_STATE.cached_smart_data.clear()
     Z_STATE.cached_chassis_model = None
     Z_STATE.drive_verdicts.clear()
+    # a drive's predicted-failure risk one test's SMART poll left ("high" for sda) turned the next
+    # test's stale reading into "warn" (random-order nightly, three nights)
+    Z_STATE.smart.disk_risk.clear()
     rag_standby._SMARTCTL_STANDBY_CACHE.clear()
     rag_standby._UNRAID_INI_CACHE.update({"ts": 0.0, "disks": {}, "shares": {}})
 
