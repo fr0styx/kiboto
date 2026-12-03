@@ -2036,6 +2036,7 @@ export default {
   "srv.ssh_admin_needs_code": "Changing SSH keys asks for a code from an authenticator app. Set one up under Security first.",
   "srv.elevation_needs_password": "{app} asks for full control of this machine ({reasons}). An admin's password is needed to allow it.",
   "srv.elevation_reauth": "The password or the code is not right.",
+  "srv.app_updating": "{app} is being updated already.",
   "srv.elevation_needs_code": "Allowing full control asks for a code from an authenticator app. Set one up under Security first.",
   "srv.elevation_wait": "Too many wrong passwords: wait a few minutes, then try again.",
   "elev.title": "Allow full control?",

@@ -2036,6 +2036,7 @@ export default {
   "srv.ssh_admin_needs_code": "Modifier les clés SSH demande un code d’une application d’authentification. Configurez-en une d’abord dans Sécurité.",
   "srv.elevation_needs_password": "{app} demande le contrôle total de cette machine ({reasons}). Le mot de passe d'un administrateur est nécessaire pour l'autoriser.",
   "srv.elevation_reauth": "Le mot de passe ou le code n'est pas correct.",
+  "srv.app_updating": "{app} est déjà en cours de mise à jour.",
   "srv.elevation_needs_code": "Autoriser le contrôle total demande un code d’une application d’authentification. Configurez-en une d’abord dans Sécurité.",
   "srv.elevation_wait": "Trop de mots de passe incorrects : attendez quelques minutes, puis réessayez.",
   "elev.title": "Autoriser le contrôle total ?",

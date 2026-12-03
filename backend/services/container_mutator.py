@@ -228,6 +228,16 @@ class ElevationNeeded(Exception):
         super().__init__(", ".join(reasons))
 
 
+def admin_needed_errors() -> tuple[type[Exception], ...]:
+    """What an update raises when only an administrator can make it: full control of the machine
+    (PasswordNeeded, Kiboto OS) or more access to the host than before (ElevationNeeded).
+    Unattended updates catch these, skip the app and tell the person instead of failing (or
+    dying in a thread)."""
+    from backend.services.elevation_password import PasswordNeeded
+
+    return (PasswordNeeded, ElevationNeeded)
+
+
 def _image_repo(image: str) -> str:
     """'registry:5000/team/app:1.2@sha256:..' -> 'registry:5000/team/app' (a tag change keeps the repo)."""
     ref = (image or "").split("@", 1)[0]
@@ -306,6 +316,65 @@ def _refuse_hidden_text(env: list[str] | None, current: list[str]) -> None:
             f"{', '.join(bad[:6])} still {'holds' if len(bad) == 1 else 'hold'} hidden text (••••••••), which would "
             "be written into the app as it is. Nothing was changed. Open Edit again: it shows the real values."
         )
+
+
+# What an image sets for its containers: copied into a new container on a new image, the old
+# image's PATH, entrypoint or working folder overrode the new image's (self_updater does the same
+# for Kiboto itself)
+_IMAGE_DEFAULTS = ("Cmd", "Entrypoint", "WorkingDir", "User")
+# What a container's own run or Compose file sets and recreate dropped: a healthcheck from Compose
+# or the catalog was gone after the first update
+_CARRIED_OVER = ("Healthcheck", "Tty", "OpenStdin", "Domainname")
+
+
+def _old_image_config(inspect_data: dict[str, Any]) -> dict[str, Any]:
+    """The image the container was made from: its own Config ({} when Docker can't say)."""
+    ref = str(inspect_data.get("Image") or "")
+    if not ref:
+        return {}
+    try:
+        st, info = _docker_request("GET", f"/images/{urllib.parse.quote(ref, safe=':@')}/json", timeout=10.0)
+    except OSError:
+        return {}
+    return dict(info.get("Config") or {}) if st == 200 and isinstance(info, dict) else {}
+
+
+def _without_image_defaults(
+    create_body: dict[str, Any], config: dict[str, Any], image_cfg: dict[str, Any], container_id: str
+) -> dict[str, Any]:
+    """Only what the container itself set: the new image brings its own defaults."""
+    if not image_cfg:
+        return create_body
+    for key in _IMAGE_DEFAULTS:
+        if key in create_body and create_body[key] == image_cfg.get(key):
+            create_body.pop(key)
+    image_env = set(image_cfg.get("Env") or [])
+    create_body["Env"] = [e for e in create_body.get("Env") or [] if e not in image_env]
+    image_labels = image_cfg.get("Labels") or {}
+    create_body["Labels"] = {k: v for k, v in (create_body.get("Labels") or {}).items() if image_labels.get(k) != v}
+    for key in _CARRIED_OVER:
+        if config.get(key) not in (None, "", False) and config.get(key) != image_cfg.get(key):
+            create_body[key] = config[key]
+    hostname = str(config.get("Hostname") or "")
+    if hostname and not container_id.startswith(hostname):  # Docker's default is the id's start
+        create_body["Hostname"] = hostname
+    return create_body
+
+
+def _anonymous_volumes(inspect_data: dict[str, Any], host_config: dict[str, Any]) -> list[str]:
+    """Binds for the volumes Docker made for the image's VOLUMEs (no name given): a new container
+    got new empty ones, and the old, left behind, could be pruned with the data (docker run mysql
+    with no -v, then Update: an empty database)."""
+    taken = {str(b).split(":")[1] for b in host_config.get("Binds") or [] if str(b).count(":") >= 1}
+    taken |= {str(m.get("Target") or "") for m in host_config.get("Mounts") or [] if isinstance(m, dict)}
+    out = []
+    for m in inspect_data.get("Mounts") or []:
+        if not isinstance(m, dict) or m.get("Type") != "volume":
+            continue
+        name, dest = str(m.get("Name") or ""), str(m.get("Destination") or "")
+        if len(name) == 64 and all(c in "0123456789abcdef" for c in name) and dest and dest not in taken:
+            out.append(f"{name}:{dest}")
+    return out
 
 
 def _recreate_payload(cloned_exposed_ports: Any, config: Any, env: Any, new_host_config: Any, target_image: Any) -> Any:
@@ -441,7 +510,13 @@ def _build_recreate_create_body(
         if pol in ("no", "always", "unless-stopped", "on-failure"):
             new_host_config["RestartPolicy"] = {"Name": pol}
 
+    anonymous = _anonymous_volumes(inspect_data, new_host_config)
+    if anonymous:
+        new_host_config["Binds"] = [*(new_host_config.get("Binds") or []), *anonymous]
     create_body = _recreate_payload(cloned_exposed_ports, config, env, new_host_config, target_image)
+    create_body = _without_image_defaults(
+        create_body, config, _old_image_config(inspect_data), str(inspect_data.get("Id") or "")
+    )
     if new_host_config.get("NetworkMode", "") not in ("host", "none"):
         networks = inspect_data.get("NetworkSettings", {}).get("Networks", {})
         if networks:

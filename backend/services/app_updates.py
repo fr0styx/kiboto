@@ -79,6 +79,8 @@ def daily() -> dict[str, list[str]]:
     entries = [e for e in (found.get("containers") or {}).values() if e.get("has_update")]
     # an entry can be keyed by name and by id: one per container
     entries = list({str(e.get("name")): e for e in entries}.values())
+    from backend.services.container_mutator import admin_needed_errors
+
     announced = read_json(ANNOUNCED_FILE, {}) or {}
     installed, told = [], []
     for app, info in sorted(_apps_of(entries).items()):
@@ -90,9 +92,14 @@ def daily() -> dict[str, list[str]]:
             try:
                 _install(app, info["stack"], parts)
                 installed.append(app)
+                continue
+            except admin_needed_errors() as e:
+                # full control of the machine: only an administrator's password updates it, so it is
+                # told like an app that waits for its update (it used to stop the whole daily run)
+                logger.info("[Apps] %s needs an administrator to update it (%s); told instead", app, e)
             except _FAILS as e:
                 logger.warning("[Apps] %s was not updated by itself: %s", app, e)
-            continue
+                continue
         key = ",".join(sorted(str(p.get("remote_digest") or p.get("image") or "") for p in parts))
         if announced.get(app) != key:
             announced[app] = key

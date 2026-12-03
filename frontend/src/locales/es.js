@@ -2036,6 +2036,7 @@ export default {
   "srv.ssh_admin_needs_code": "Para cambiar las claves SSH hace falta un código de una app de autenticación. Configúrala primero en Seguridad.",
   "srv.elevation_needs_password": "{app} pide el control total de esta máquina ({reasons}). Hace falta la contraseña de un administrador para permitirlo.",
   "srv.elevation_reauth": "La contraseña o el código no son correctos.",
+  "srv.app_updating": "{app} ya se está actualizando.",
   "srv.elevation_needs_code": "Permitir el control total pide un código de una app de autenticación. Configure una primero en Seguridad.",
   "srv.elevation_wait": "Demasiadas contraseñas incorrectas: espere unos minutos y vuelva a intentarlo.",
   "elev.title": "¿Permitir el control total?",

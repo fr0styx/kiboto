@@ -2036,6 +2036,7 @@ export default {
   "srv.ssh_admin_needs_code": "更改 SSH 密钥需要验证器应用中的验证码。请先在“安全”中设置。",
   "srv.elevation_needs_password": "{app} 要求完全控制这台机器（{reasons}）。需要管理员密码才能允许。",
   "srv.elevation_reauth": "密码或验证码不正确。",
+  "srv.app_updating": "{app} 已在更新中。",
   "srv.elevation_needs_code": "允许完全控制需要验证器应用中的验证码。请先在“安全”中设置。",
   "srv.elevation_wait": "密码错误次数过多：请等几分钟再试。",
   "elev.title": "允许完全控制？",

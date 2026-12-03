@@ -84,6 +84,7 @@ def test_update_single_container(mock_inspect, mock_recreate, mock_pull):
         keep_backup=False,
         grace_period_seconds=0.0,
         starting_ok=True,
+        reauth=None,  # an admin's password, when the Update button was given one
     )
 
 

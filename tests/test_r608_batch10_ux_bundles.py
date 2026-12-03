@@ -10,7 +10,7 @@ def test_cloudflared_template_registered_in_catalog():
 
     tpl = app_catalog.get_catalog_app("cloudflared")
     assert tpl is not None
-    assert tpl["image"] == "cloudflare/cloudflared:latest"
+    assert tpl["image"].startswith("cloudflare/cloudflared:latest@sha256:")  # pinned like every catalog image
     assert "TUNNEL_TOKEN" in (tpl.get("env") or {}) and tpl["ask_env"] == ["TUNNEL_TOKEN"]
     assert tpl.get("command") == ["tunnel", "--no-autoupdate", "run"]
     assert tpl["webui_path"] is None and tpl["no_port"] is True

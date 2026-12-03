@@ -73,6 +73,31 @@ _update_cache: dict[str, Any] = {
     "containers": {},
 }
 _update_lock = threading.Lock()
+
+
+class UpdateRunning(ValueError):
+    """This container (or its app) is being updated already: a second update at the same time
+    stopped and renamed the same containers, and a way back could restore the wrong copy."""
+
+
+_UPDATING: set[str] = set()
+_UPDATING_LOCK = threading.Lock()
+
+
+def claim_update(key: str) -> bool:
+    """Marks `key` (a container or an app) as being updated; False when it already is."""
+    with _UPDATING_LOCK:
+        if key in _UPDATING:
+            return False
+        _UPDATING.add(key)
+        return True
+
+
+def release_update(key: str) -> None:
+    with _UPDATING_LOCK:
+        _UPDATING.discard(key)
+
+
 CACHE_TTL_SECS = 300  # 5 minutes
 
 
@@ -426,7 +451,7 @@ def _repin(img: str) -> str:
 UPDATE_GRACE_SECS = 15.0
 
 
-def update_single_container(cid: str, keep_backup: bool = False) -> dict[str, Any]:
+def update_single_container(cid: str, keep_backup: bool = False, reauth: Any = None) -> dict[str, Any]:
     """
     Pulls the latest image for a container and recreates it with automated rollback. An app that
     was running must keep running for UPDATE_GRACE_SECS on the new version, or the old one comes
@@ -440,6 +465,18 @@ def update_single_container(cid: str, keep_backup: bool = False) -> dict[str, An
         raise ValueError(f"Container '{cid}' not found.")
 
     orig_name = inspect_data.get("Name", "").lstrip("/")
+    if not claim_update(f"container:{orig_name}"):
+        raise UpdateRunning(f"{orig_name} is being updated already.")
+    try:
+        return _update_claimed(cid, inspect_data, orig_name, keep_backup, reauth)
+    finally:
+        release_update(f"container:{orig_name}")
+
+
+def _update_claimed(
+    cid: str, inspect_data: dict[str, Any], orig_name: str, keep_backup: bool, reauth: Any
+) -> dict[str, Any]:
+    """update_single_container, once this container is claimed for the update."""
     from backend import runtime
 
     self_hostname = runtime.own_container_hostname()
@@ -470,6 +507,7 @@ def update_single_container(cid: str, keep_backup: bool = False) -> dict[str, An
         keep_backup=keep_backup,
         grace_period_seconds=UPDATE_GRACE_SECS if was_running else 0.0,
         starting_ok=True,
+        reauth=reauth,
     )
 
     # Invalidate / update cache for this container

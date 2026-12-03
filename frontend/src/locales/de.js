@@ -2036,6 +2036,7 @@ export default {
   "srv.ssh_admin_needs_code": "Zum Ändern der SSH-Schlüssel wird ein Code aus einer Authenticator-App gebraucht. Zuerst unter Sicherheit einrichten.",
   "srv.elevation_needs_password": "{app} verlangt die volle Kontrolle über diesen Rechner ({reasons}). Dafür ist das Passwort eines Admins nötig.",
   "srv.elevation_reauth": "Das Passwort oder der Code stimmt nicht.",
+  "srv.app_updating": "{app} wird bereits aktualisiert.",
   "srv.elevation_needs_code": "Für die volle Kontrolle wird ein Code aus einer Authenticator-App gebraucht. Richten Sie zuerst unter Sicherheit eine ein.",
   "srv.elevation_wait": "Zu viele falsche Passwörter: Warten Sie ein paar Minuten und versuchen Sie es dann erneut.",
   "elev.title": "Volle Kontrolle erlauben?",

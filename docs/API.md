@@ -234,7 +234,7 @@ request and response schemas.
 | `POST` | `/api/v1/docker/containers/{container_id}/ports` | `containers:manage` | Post Docker Container Ports |
 | `POST` | `/api/v1/docker/containers/{container_id}/recreate` | `containers:manage` | Post Docker Container Recreate |
 | `POST` | `/api/v1/docker/containers/{container_id}/resources` | `containers:manage` | Post Docker Container Resources |
-| `POST` | `/api/v1/docker/containers/{container_id}/update-image` | `containers:manage` | Post Docker Container Update Image |
+| `POST` | `/api/v1/docker/containers/{container_id}/update-image` | `containers:manage` | Updates one container to its newest image |
 | `GET` | `/api/v1/docker/networks/topology` | any of `containers:read`, `containers:manage`, `system:view` | Docker networks with their attached containers and IPs, for the Network Map |
 | `GET` | `/api/v1/docker/stacks` | any of `containers:read`, `containers:manage` | Get Docker Stacks |
 | `DELETE` | `/api/v1/docker/stacks/{stack_name}` | `containers:manage` | Removes every part of an app; one archive of it is kept first unless asked not to |

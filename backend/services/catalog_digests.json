@@ -15,6 +15,7 @@
   "buanet/iobroker:latest": "sha256:723297a54558ade6f7f9397af0299c65a5b9d15ae2522988a5147ec6a6654d58",
   "caddy:2": "sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b",
   "ckulka/baikal:nginx": "sha256:1a901125d121a3e414cda87c617bd322c57ae86b9d2aedbff7b3a7ac84bb23aa",
+  "cloudflare/cloudflared:latest": "sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6",
   "codeberg.org/forgejo/forgejo:17": "sha256:879f4f10a98e3e167b32cde5f7ae3af0163d50bfacf567559a27a0e95a95670c",
   "codeberg.org/readeck/readeck:latest": "sha256:1bc8b0ad2c43fff8bababce4b586e5eaa1a0ad835abdbfadeeaef3330956d90d",
   "corentinth/it-tools:latest": "sha256:8b8128748339583ca951af03dfe02a9a4d7363f61a216226fc28030731a5a61f",

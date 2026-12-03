@@ -59,7 +59,7 @@ describe('Containers window row actions', () => {
     const onOk = showConfirmToast.mock.calls.at(-1)[2];
     const post = vi.spyOn(api, 'post').mockResolvedValueOnce({});
     await onOk();
-    expect(post).toHaveBeenCalledWith('/api/docker/containers/c1/update-image');
+    expect(post).toHaveBeenCalledWith('/api/docker/containers/c1/update-image', {}); // a password only when asked
     expect(showToast.mock.calls.some(([m, k]) => k === 'success' && m.includes('web'))).toBe(true);
 
     const again = rowButton('update-single');

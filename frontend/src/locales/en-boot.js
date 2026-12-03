@@ -488,6 +488,7 @@ export default {
   "srv.app_backup_failed": "The app was not removed: its backup failed ({error}).",
   "srv.app_is_kiboto": "This app holds Kiboto itself, which is never removed or replaced from inside.",
   "srv.app_not_found": "There is no app named {name}.",
+  "srv.app_updating": "{app} is being updated already.",
   "srv.apply_part_failed": "{part} could not be started: {error}. Everything is back as it was.",
   "srv.apply_part_restarting": "{part} keeps restarting (exit code {code}). Everything is back as it was.",
   "srv.apply_part_slow": "{part} did not start in time. Everything is back as it was.",

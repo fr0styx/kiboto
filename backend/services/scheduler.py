@@ -562,7 +562,7 @@ def _maybe_check_app_updates(now: float) -> None:
 
             app_way_back.expire()
             app_updates.daily()
-        except (OSError, ValueError, RuntimeError):
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError):
             logger.debug("[Scheduler] app update check failed", exc_info=True)
         finally:
             _APP_UPDATES["running"] = False

@@ -486,18 +486,45 @@ async def post_docker_updates_check():
     return await asyncio.to_thread(check_all_container_updates, force=True)
 
 
+class DockerContainerUpdateRequest(BaseModel):
+    # Kiboto OS: an admin's password (and code) when the container has full control of the machine
+    current_password: str = Field(default="", max_length=256)
+    mfa_code: str = Field(default="", max_length=32)
+
+
 @router.post(
     "/docker/containers/{container_id}/update-image",
     dependencies=[Depends(require_scope("containers:manage"))],
 )
-async def post_docker_container_update_image(container_id: str):
+async def post_docker_container_update_image(
+    container_id: str,
+    req: DockerContainerUpdateRequest | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    """Updates one container to its newest image. One with full control of the machine asks, on
+    Kiboto OS, for an admin's password first (the 409 the page knows), like a recreate."""
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
-    from backend.services.docker_updates import update_single_container
+    from backend.api.elevation_auth import check_person
+    from backend.services import elevation_password
+    from backend.services.docker_updates import UpdateRunning, update_single_container
 
+    body = req or DockerContainerUpdateRequest()
+    reauth = (
+        await asyncio.to_thread(check_person, principal, body.current_password, body.mfa_code)
+        if body.current_password
+        else None
+    )
     try:
-        res = await asyncio.to_thread(update_single_container, container_id)
+        res = await asyncio.to_thread(update_single_container, container_id, False, reauth)
+        elevation_password.used(reauth)
         return res
+    except elevation_password.PasswordNeeded as e:
+        return elevation_password.answer(container_id, e.reasons, principal.user_id or "")
+    except elevation_password.PasswordRefused as e:  # the root service did not take the password
+        raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
+    except UpdateRunning as e:
+        raise ApiError(409, str(e), "app_updating", text=said("app_updating", app=container_id)) from None
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except Exception as e:
@@ -761,9 +788,14 @@ async def post_docker_app_update(stack_name: str, principal: AuthenticatedPrinci
     from backend.services.whole_app import start_app_update
 
     try:
-        return await asyncio.to_thread(start_app_update, stack_name, getattr(principal, "username", None))
+        res = await asyncio.to_thread(start_app_update, stack_name, getattr(principal, "username", None))
     except ValueError as e:
         raise ApiError(400, str(e), "app_refused", text=getattr(e, "text", None)) from e
+    if res.get("status") == "already_updating":
+        raise ApiError(
+            409, f"{stack_name} is being updated already.", "app_updating", text=said("app_updating", app=stack_name)
+        )
+    return res
 
 
 @router.get("/docker/apps/way-back", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])

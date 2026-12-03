@@ -86,13 +86,15 @@ def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
     the parts already updated go back to their old versions, so the app never runs half updated.
     A copy of the app's folders is made first (E3: no copy, no update), and after the update the
     old containers stay for app_way_back.WAY_BACK_DAYS so the app can go back to the version before."""
-    from backend.services.docker_updates import update_single_container
+    from backend.services.docker_updates import claim_update, release_update, update_single_container
     from backend.services.jobs import job_manager
     from backend.state import add_event, event_text
 
     parts = parts_with_updates(stack)
     if not parts:
         return {"status": "up_to_date", "parts": []}
+    if not claim_update(f"app:{stack}"):
+        return {"status": "already_updating", "parts": parts}
     job = job_manager.register(
         "app_update",
         f"Update {stack}",
@@ -102,8 +104,15 @@ def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
     )
 
     def run() -> None:
+        try:
+            _run()
+        finally:
+            release_update(f"app:{stack}")
+
+    def _run() -> None:
         from backend.services import app_way_back
         from backend.services.app_backup import create_stack_backup
+        from backend.services.container_mutator import admin_needed_errors
 
         job_manager.update(job.id, detail="Keeping a copy first", detail_id="jobs.d.app_copy_first", detail_params={})
         try:
@@ -122,6 +131,13 @@ def start_app_update(stack: str, owner: str | None = None) -> dict[str, Any]:
             )
             try:
                 done.append(update_single_container(name, keep_backup=True) or {})
+            except admin_needed_errors():
+                # the thread used to die here: the job stayed "running" and the parts already
+                # updated stayed on their new versions
+                _tell_not_updated(
+                    job.id, stack, name, "it has full control of the machine, so an administrator must update it", done
+                )
+                return
             except _FAILS as e:
                 _tell_not_updated(job.id, stack, name, str(e).rstrip("."), done)
                 return

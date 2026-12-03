@@ -18,6 +18,7 @@ import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { showToast, showConfirmToast, showBottomSheet } from '../toast.js';
+import { withElevationPassword } from './elevation-password.js';
 import { t } from '../i18n.js';
 import { actionSaid, appsSummary, canStop, canResume } from './app-condition.js';
 import { appsDetailsOn, saveAppsDetails } from './apps-details-pref.js';
@@ -1489,7 +1490,10 @@ function bindCwTableEvents(tbody) {
               'info'
             );
             try {
-              await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/update-image`);
+              // Kiboto OS: a container with full control of the machine asks for an admin's password
+              await withElevationPassword((extra) =>
+                api.post(`/api/docker/containers/${encodeURIComponent(cid)}/update-image`, extra)
+              );
               showToast(
                 t(
                   'toast.container_updated_and_restarted_successfully',
@@ -1502,7 +1506,10 @@ function bindCwTableEvents(tbody) {
               await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
               renderContainersWindowTable(_cwContainersList);
             } catch (err) {
-              showToast(t('toast.update_failed', 'Update failed: {error}', { error: err.message }), 'error');
+              // a password dialog closed with Cancel: nothing changed, nothing to say
+              if (/** @type {any} */ (err)?.body?.error !== 'cancelled') {
+                showToast(t('toast.update_failed', 'Update failed: {error}', { error: err.message }), 'error');
+              }
               actBtn.disabled = false;
               actBtn.innerHTML = originalContent;
             }

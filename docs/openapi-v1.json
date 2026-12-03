@@ -6568,6 +6568,24 @@
     "title": "DockerContainerRecreateRequest",
     "type": "object"
    },
+   "DockerContainerUpdateRequest": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
+      "type": "string"
+     }
+    },
+    "title": "DockerContainerUpdateRequest",
+    "type": "object"
+   },
    "DockerNetworkCreateRequest": {
     "properties": {
      "driver": {
@@ -51583,6 +51601,7 @@
   },
   "/api/v1/docker/containers/{container_id}/update-image": {
    "post": {
+    "description": "Updates one container to its newest image. One with full control of the machine asks, on\nKiboto OS, for an admin's password first (the 409 the page knows), like a recreate.",
     "operationId": "post_docker_container_update_image_api_v1_docker_containers__container_id__update_image_post",
     "parameters": [
      {
@@ -51595,6 +51614,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/DockerContainerUpdateRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {

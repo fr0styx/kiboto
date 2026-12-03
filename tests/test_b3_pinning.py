@@ -72,7 +72,8 @@ def test_only_the_built_in_catalog_is_pinned(lock, monkeypatch):
 
 
 def test_the_shipped_catalog_is_pinned():
-    """Every lock entry is a real digest, and nearly every catalog image has one."""
+    """Every lock entry is a real digest, and every catalog image has one (a tunnel image holding
+    its token went in unpinned, following :latest, while the test asked for only 90%)."""
     import os
 
     from backend.services.catalog_templates import CURATED_APP_CATALOG
@@ -85,7 +86,12 @@ def test_the_shipped_catalog_is_pinned():
     with open(os.path.join(os.path.dirname(image_ref.__file__), "catalog_digests.json"), encoding="utf-8") as f:
         data = json.load(f)
     assert all(image_ref.DIGEST_RE.match(v) for v in data.values())
-    assert len(images & set(data)) >= 0.9 * len(images), "run scripts/pin_catalog_images.py --missing"
+    unpinned = sorted(images - set(data) - UNPINNED_ON_PURPOSE)
+    assert not unpinned, f"run scripts/pin_catalog_images.py --missing: {unpinned}"
+
+
+# Images a template may leave unpinned on purpose, each with its reason. Empty: every one is pinned.
+UNPINNED_ON_PURPOSE: set[str] = set()
 
 
 def _fake_docker(remote, repo_digests):
