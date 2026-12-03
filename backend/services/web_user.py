@@ -275,12 +275,7 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
     _ensure_sandbox_users(do, data_dir, on_host=(drop_in == DROP_IN))
     if drop_in == DROP_IN:
         ensure_ptrace_scope(do=do)
-        try:
-            os.makedirs(os.path.dirname(ELEVATION_TICKET_MARK), mode=0o755, exist_ok=True)
-            with open(ELEVATION_TICKET_MARK, "w", encoding="utf-8") as f:
-                f.write("enabled\n")
-        except OSError:
-            logger.debug("[WebUser] could not write elevation ticket marker", exc_info=True)
+        _write_elevation_marker(ELEVATION_TICKET_MARK)
     os.makedirs(os.path.dirname(drop_in), exist_ok=True)
     with open(drop_in + ".new", "w", encoding="utf-8") as f:
         f.write(UNIT)
@@ -288,6 +283,39 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
     do(["systemctl", "daemon-reload"], timeout=60)
     logger.warning("[WebUser] kiboto.service runs as %s from its next start", USER)
     return problems
+
+
+def _write_elevation_marker(mark: str) -> bool:
+    """The marker the Docker proxy reads: with it, an elevated request needs a ticket from the root
+    service, never the bare header the web process could send itself. Written whole; True when it
+    was written now."""
+    if os.path.isfile(mark) and not os.path.islink(mark) and os.path.getsize(mark) == len("enabled\n"):
+        return False  # there already (a link in its place is replaced, never written through)
+    try:
+        os.makedirs(os.path.dirname(mark), mode=0o755, exist_ok=True)
+        part = f"{mark}.part"
+        with open(part, "w", encoding="utf-8") as f:
+            f.write("enabled\n")
+        os.replace(part, mark)
+        return True
+    except OSError:
+        logger.warning("[WebUser] the Docker proxy's ticket marker could not be written", exc_info=True)
+        return False
+
+
+def ensure_elevation_marker(drop_in: str = DROP_IN, managed: str = MANAGED, mark: str = ELEVATION_TICKET_MARK) -> bool:
+    """At every start of the root service: a machine Kiboto runs, whose web process runs as its own
+    user, has the marker. turn_on wrote it only on a fresh install (the hand-over runs once), so a
+    machine updated in place from before 2.1.2 kept accepting the bare header from the web process:
+    a privileged container, and root, for whoever took the web process over. Kiboto's own elevated
+    containers (the GPU for the AI pack, the VPN helpers, the tier mover) get their ticket from the
+    root service, so nothing of Kiboto's own needs the header alone."""
+    if not os.path.exists(managed) or not is_on(drop_in):
+        return False
+    wrote = _write_elevation_marker(mark)
+    if wrote:
+        logger.warning("[WebUser] Docker requests for elevated containers now need the root service's ticket")
+    return wrote
 
 
 def _ensure_sandbox_users(do: Run, data_dir: str, *, on_host: bool = False) -> None:

@@ -1602,6 +1602,7 @@ def main() -> int:
         from backend.services import web_user
 
         web_user.ensure_ptrace_scope(do=web_user.run)
+        web_user.ensure_elevation_marker()  # machines updated in place from before 2.1.2 too
     except (OSError, ImportError):
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()

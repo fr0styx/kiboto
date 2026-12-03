@@ -22,6 +22,10 @@ App updates: an app that needs an administrator's password is told about instead
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
 
+#### Security
+
+Kiboto OS: machines updated in place now get the Docker proxy's ticket marker, so the web process can no longer make a privileged container with a bare header.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 
