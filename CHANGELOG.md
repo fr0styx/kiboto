@@ -18,6 +18,10 @@ Ask Kib: a follow-up never carries an earlier question about your own things to 
 
 App updates: an app that needs an administrator's password is told about instead of stopping the daily updates or leaving a whole-app update half done, and its Update button asks for the password. An update no longer carries the old image's settings into the new one or empties unnamed volumes. Two updates of one app can't run at once, and the Cloudflare Tunnel image is pinned like the others.
 
+Install: the network moves to networkd only from a plain wired port, and the move is reported done only while its way back has not run; a second run with Secure Boot on keeps the waiting code.
+
+Updates: a degraded new version is recognised and rolled back after a minute of it, and the root service's long first start is waited for. The weekly-report receiver refuses negative lengths and stalled senders.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

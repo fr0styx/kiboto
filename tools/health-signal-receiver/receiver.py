@@ -452,6 +452,7 @@ def _json(handler: BaseHTTPRequestHandler, status: int, data: Any, extra: dict[s
 
 
 class _Quiet(BaseHTTPRequestHandler):
+    timeout = 15  # a connection that stalls (sends a byte a minute) gives its thread back
     store: Store
     server_version = "kiboto-health"
     sys_version = ""
@@ -472,7 +473,7 @@ class PublicHandler(_Quiet):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = MAX_BODY_BYTES + 1
-        if length > MAX_BODY_BYTES:
+        if length < 0 or length > MAX_BODY_BYTES:  # -1 read until the sender closed: no limit at all
             return self._refuse(413, "too large")
         try:
             body = json.loads(self.rfile.read(length) or b"null")

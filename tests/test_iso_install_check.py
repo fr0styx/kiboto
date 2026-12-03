@@ -64,6 +64,33 @@ def test_stable_waits_for_an_install_from_the_releases_image():
     assert release["with"]["ref"] == "${{ steps.pick.outputs.tag }}" and release["with"]["path"] == "release"
 
 
+def test_stable_waits_for_the_update_from_the_previous_release_with_default_settings():
+    """CI's own update trial runs before the release is signed, so it tells the machine to take
+    unsigned images. Promotion also tries the update a real machine on the previous release
+    takes: its own settings, the release's tag signature."""
+    import yaml
+
+    wf = yaml.safe_load(_read(".github", "workflows", "promote.yml"))
+    steps = wf["jobs"]["promote"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    upd = names.index("Update from the previous release with default settings")
+    assert names.index("Install Kiboto OS from the release's install image") < upd
+    assert upd < names.index("Verify and retag the soaked images")
+    run = steps[upd]["run"]
+    assert 'KB_OS_FROM="$IMAGE@$from" KB_OS_SIGNED=1 sh scripts/os_install_check.sh "$IMAGE@$digest"' in run
+    assert "$0 == v {exit}" in run  # only a release before this one
+
+
+def test_a_signed_update_keeps_the_machines_own_settings():
+    with open(os.path.join(ROOT, "scripts", "os_install_check.sh"), encoding="utf-8") as f:
+        text = f.read()
+    start = text.index('stage "The update to this build through the root service"')
+    block = text[start : text.index("before=$(", start)]
+    signed = block.index('if [ "${KB_OS_SIGNED:-0}" = 1 ]; then')
+    loosen = block.index("KIBOTO_ACCEPT_MAIN_BUILDS=1")
+    assert block.index("else", signed) < loosen < block.index("fi", loosen)
+
+
 def test_a_releases_tree_gets_everything_the_image_build_reads(tmp_path):
     """v2.1.1's promotion stopped at "can't cd to .../brand": the copy of the release's installer
     files left out the branding (and the encrypted entry's answers) that build-image.sh reads."""
@@ -95,3 +122,17 @@ def test_a_releases_tree_gets_everything_the_image_build_reads(tmp_path):
     (rel / "packaging" / "brand" / "banner.png").write_text("release")
     subprocess.run(["sh", "-c", "say() { :; }\n" + block], env=env, check=True)
     assert (src / "brand" / "banner.png").read_text() == "release"  # the release's own when it has them
+
+
+def test_it_waits_for_the_first_start_and_checks_the_network_after_a_restart():
+    """/api/health answers before the first start has finished, and the network moves to networkd
+    after it: the checks ran before the move, never saw networkd manage the port, and never
+    restarted the machine, so a broken .network or .link file would have shipped green."""
+    sh = _read("scripts", "iso_install_check.sh")
+    wait = sh.index("systemctl show -p ActiveState --value kiboto-firstboot")
+    assert wait < sh.index('check "Kiboto\'s service and its root service are running"')
+    assert "systemctl show -p Result --value kiboto-firstboot" in sh and "/etc/kiboto/install-started" in sh
+    assert sh.count("networkctl list --no-legend") == 2  # before and after the restart
+    restart = sh.index('$SSH "systemctl reboot"')
+    assert restart < sh.index('check "after a restart: systemd-networkd manages the network port"')
+    assert sh.index('stage "Result"') > restart

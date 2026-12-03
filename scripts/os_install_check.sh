@@ -31,6 +31,10 @@
 #                 are checked again; this build then makes a new pool with a shared folder on a third
 #                 drive, and everything is checked once more after a restart. The update a real
 #                 machine takes.
+#   KB_OS_SIGNED=1  with KB_OS_FROM: the update keeps the machine's own settings, so the earlier
+#                 release takes <image> only as a real machine would: a release signed for its tag
+#                 (promote.yml, once the release is signed). Without it the machine is told to take
+#                 main builds and unsigned images, so CI can try a build that is not signed yet.
 #   KB_OS_SECURE_BOOT=1  the machine starts with Secure Boot on (OVMF with Microsoft's keys): the
 #                 install queues the machine's key, ZFS waits for it, and at the restart the firmware's
 #                 key manager is answered through QEMU's monitor as a person at the screen would
@@ -308,7 +312,11 @@ if [ -n "${KB_OS_FROM:-}" ]; then
   wait_for_build
   stage "The update to this build through the root service"
   EARLIER=0
-  $SSH "printf 'KIBOTO_ACCEPT_MAIN_BUILDS=1\nUPDATE_SIGNATURES=off\n' >> /etc/kiboto/kiboto.env && systemctl restart kiboto-door kiboto"
+  if [ "${KB_OS_SIGNED:-0}" = 1 ]; then
+    say "  with the machine's own settings: only a signed release is taken"
+  else
+    $SSH "printf 'KIBOTO_ACCEPT_MAIN_BUILDS=1\nUPDATE_SIGNATURES=off\n' >> /etc/kiboto/kiboto.env && systemctl restart kiboto-door kiboto"
+  fi
   i=0
   until $SSH "curl -fs -m 5 -o /dev/null http://127.0.0.1:8082/api/health" 2>/dev/null; do
     i=$((i + 1)); [ "$i" -gt 36 ] && break; sleep 5

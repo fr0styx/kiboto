@@ -139,6 +139,31 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq xorriso
           digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
           KB_ISO_FROM="$GITHUB_WORKSPACE/release" sh scripts/iso_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+      # The update every machine on the previous release takes, with that machine's own settings:
+      # the earlier release must accept this one's tag signature and switch to it through the root
+      # service, keeping a pool, a shared folder and a file (scripts/os_install_check.sh with
+      # KB_OS_FROM and KB_OS_SIGNED). CI's own update trial runs before signing, so it lets the
+      # machine take unsigned images; this one does not. Nothing is retagged when it fails.
+      - name: Update from the previous release with default settings
+        if: steps.pick.outputs.go == 'true'
+        env:
+          VERSION: ${{ steps.pick.outputs.version }}
+        run: |
+          set -euo pipefail
+          prev=$(git ls-remote --tags --refs "https://github.com/${{ github.repository }}" 'v*' \
+            | sed 's#.*refs/tags/v##' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+            | sort -t. -k1,1n -k2,2n -k3,3n | awk -v v="$VERSION" '$0 == v {exit} {print}' \
+            | while read -r t; do
+                docker buildx imagetools inspect "$IMAGE:$t" >/dev/null 2>&1 && echo "$t"
+              done | tail -1)
+          if [ -z "$prev" ]; then
+            echo "- no published release before $VERSION: the update from it was not tried" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          from=$(docker buildx imagetools inspect "$IMAGE:$prev" --format '{{json .Manifest}}' | jq -r .digest)
+          digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)
+          echo "- the update from $prev ($from) with default settings:" >> "$GITHUB_STEP_SUMMARY"
+          KB_OS_FROM="$IMAGE@$from" KB_OS_SIGNED=1 sh scripts/os_install_check.sh "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install cosign
         if: steps.pick.outputs.go == 'true'
         uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4

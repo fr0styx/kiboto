@@ -174,7 +174,7 @@ def test_the_install_script_takes_only_a_release():
 def test_a_machine_on_ifupdown_moves_to_networkd_with_a_timed_way_back():
     sh = _read("install.sh")
     step = sh[sh.index("network_to_networkd() {") : sh.index("uninstall() {")]
-    assert step.index("systemd-run --quiet --collect --unit kiboto-network-back --on-active=90") < step.index(
+    assert step.index("systemd-run --quiet --collect --unit kiboto-network-back --on-active=120") < step.index(
         "systemctl disable -q networking"
     )  # the way back is armed before anything changes
     assert (

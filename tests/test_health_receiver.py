@@ -284,3 +284,19 @@ def test_the_admin_summary_takes_filters_from_the_query(servers):
     assert _post(f"{public}/v1/report", {**V2, "serial": "x"}) == 400
     with urllib.request.urlopen(f"{admin}/api/summary", timeout=5) as r:
         assert json.load(r)["health"]["days"][-1]["unknown field"] == 1
+
+
+def test_a_negative_length_or_a_stalled_sender_holds_nothing(servers):
+    """Content-Length: -1 passed the size check, and rfile.read(-1) read until the sender closed: no
+    limit at all. A sender that stalls gives its thread back after the handler's timeout."""
+    import socket
+
+    public, _admin = servers
+    host, port = public.removeprefix("http://").split(":")
+    with socket.create_connection((host, int(port)), timeout=5) as s:
+        s.sendall(
+            b"POST /v1/report HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: -1\r\n\r\n"
+        )
+        answer = s.recv(200).decode("latin-1")
+    assert answer.startswith("HTTP/1.0 413") or answer.startswith("HTTP/1.1 413")
+    assert rx.PublicHandler.timeout == 15 and rx.AdminHandler.timeout == 15

@@ -143,6 +143,15 @@ until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -
   sleep 5
 done
 
+# /api/health answers before the first start has finished: the network still moves to networkd
+# after it. What is checked below is the machine once that setup is over.
+i=0
+until [ "$($SSH 'systemctl show -p ActiveState --value kiboto-firstboot' 2>/dev/null)" = inactive ]; do
+  i=$((i + 1))
+  [ "$i" -gt 120 ] && { say "FAILED: the first start's setup was still running ten minutes after Kiboto answered."; exit 1; }
+  sleep 5
+done
+
 check() {
   what=$1; shift
   if out=$($SSH "$@" 2>&1); then say "  ok      $what"; else
@@ -160,6 +169,27 @@ check "Debian's security fixes are set to install by themselves" "grep -q Debian
 check "ZFS is loaded and its tools answer" "modprobe zfs && zpool list >/dev/null"
 check "no service of the machine has failed" "test -z \"\$(systemctl --failed --no-legend --plain)\" || { systemctl --failed --no-legend --plain; false; }"
 check "Kiboto waits for its first sign-in" "curl -fs -m 10 http://127.0.0.1:8082/api/auth/first-run | grep -q '\"waiting\": *true'"
+check "the first start's setup finished and was turned off" "test \"\$(systemctl show -p Result --value kiboto-firstboot)\" = success && test ! -e /etc/kiboto/install-started"
+check "systemd-networkd manages the network port" "iface=\$(ip -4 route show default | sed -n \"s/.* dev \\([^ ]*\\).*/\\1/p\" | head -1); networkctl list --no-legend \"\$iface\" | grep -q configured"
+
+# The network moved from ifupdown to networkd at the first start; the next start is the first one
+# on networkd alone. A broken .network or .link file cut every install-image machine off there.
+stage "The same after a restart"
+$SSH "systemctl reboot" >/dev/null 2>&1 || true
+sleep 20
+i=0
+until $SSH "curl -fs -m 5 http://127.0.0.1:8082/api/health" 2>/dev/null | grep -q '"status": *"ok"'; do
+  i=$((i + 1))
+  if [ "$i" -gt 72 ]; then  # six minutes
+    say "FAILED: after a restart the machine did not answer over SSH with Kiboto healthy. The screen said last:"
+    tail -c 2000 "$WORK/console.log" | tr -d '\033' | tail -15
+    exit 1
+  fi
+  sleep 5
+done
+check "after a restart: Kiboto and its root service are running" "systemctl is-active -q kiboto kiboto-door"
+check "after a restart: systemd-networkd manages the network port" "iface=\$(ip -4 route show default | sed -n \"s/.* dev \\([^ ]*\\).*/\\1/p\" | head -1); networkctl list --no-legend \"\$iface\" | grep -q configured"
+check "after a restart: no service of the machine has failed" "test -z \"\$(systemctl --failed --no-legend --plain)\" || { systemctl --failed --no-legend --plain; false; }"
 
 stage "Result"
 if [ "$failed" != 0 ]; then

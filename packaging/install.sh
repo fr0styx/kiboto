@@ -80,13 +80,26 @@ secure_boot_key() {
   if mokutil --test-key "$SB_KEY" 2>/dev/null | grep -q "already enrolled"; then
     die "ZFS was built and signed with this machine's key, which the firmware knows, but it still does not load on this kernel."
   fi
-  sb_code=$(od -An -N8 -tu8 /dev/urandom | tr -dc 0-9 | cut -c1-8)
+  # this script run again in the same start (a retry after a failed download): the key is already
+  # waiting for the firmware under the code shown the first time. A new code over it left the
+  # firmware asking for the old one while the screen showed the new one, and ZFS never loaded.
+  sb_code=$(cat "$ETC/secure-boot-code" 2>/dev/null | tr -dc 0-9)
+  if [ "${#sb_code}" = 8 ] && mokutil --test-key "$SB_KEY" 2>/dev/null | grep -q "enrollment request"; then
+    sb_pending=1
+  else
+    sb_pending=""
+    # a request waiting under a code no longer known: withdrawn, so only the new one is asked for
+    mokutil --test-key "$SB_KEY" 2>/dev/null | grep -q "enrollment request" && mokutil --revoke-import >/dev/null 2>&1
+    sb_code=$(od -An -N8 -tu8 /dev/urandom | tr -dc 0-9 | cut -c1-8)
+  fi
   [ "${#sb_code}" = 8 ] || die "no code could be made for the Secure Boot key."
-  ( umask 077; mkdir -p "$ETC" && printf '%s\n' "$sb_code" > "$ETC/secure-boot-code" )
-  mokutil --generate-hash="$sb_code" > "$ETC/secure-boot.hash" 2>/dev/null \
-    && mokutil --import "$SB_KEY" --hash-file "$ETC/secure-boot.hash" >/dev/null 2>&1 \
-    || { rm -f "$ETC/secure-boot.hash" "$ETC/secure-boot-code"; die "Secure Boot is on, and the key ZFS is signed with could not be handed to the firmware (mokutil). Turn Secure Boot off in the firmware settings and run this again."; }
-  rm -f "$ETC/secure-boot.hash"
+  if [ -z "$sb_pending" ]; then
+    ( umask 077; mkdir -p "$ETC" && printf '%s\n' "$sb_code" > "$ETC/secure-boot-code" )
+    mokutil --generate-hash="$sb_code" > "$ETC/secure-boot.hash" 2>/dev/null \
+      && mokutil --import "$SB_KEY" --hash-file "$ETC/secure-boot.hash" >/dev/null 2>&1 \
+      || { rm -f "$ETC/secure-boot.hash" "$ETC/secure-boot-code"; die "Secure Boot is on, and the key ZFS is signed with could not be handed to the firmware (mokutil). Turn Secure Boot off in the firmware settings and run this again."; }
+    rm -f "$ETC/secure-boot.hash"
+  fi
   mkdir -p /etc/issue.d
   cat > /etc/issue.d/kiboto-secure-boot.issue <<ISSUE
 
@@ -500,13 +513,17 @@ service() {
 
 wait_up() {
   i=0
-  until curl -fs -m 3 -o /dev/null http://127.0.0.1:8082/api/health; do
+  # 200 is "ok"; 503 is "degraded" (Kiboto answers, with a part that failed). curl -f took a 503
+  # for no answer and, two minutes later, said Kiboto did not start.
+  until st=$(curl -s -m 3 -o /dev/null -w '%{http_code}' http://127.0.0.1:8082/api/health) \
+    && { [ "$st" = 200 ] || [ "$st" = 503 ]; }; do
     i=$((i + 1))
     [ "$i" -gt 60 ] && die "Kiboto did not start. Look at: journalctl -u kiboto -n 50"
     sleep 2
   done
   addr=$(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -1)
   say ""
+  [ "$st" = 503 ] && say "Kiboto is running, and reports a part that did not start: see its Health page, or journalctl -u kiboto -n 50."
   say "Kiboto is running. Open https://${addr:-this-machine}:8082 in a browser (it warns once: this NAS makes its own certificate)."
   if [ -r "$DATA/initial-admin-password" ]; then
     say "The first sign-in is the user  admin  with this code:"
@@ -526,6 +543,29 @@ say_where() {
   return 0
 }
 
+# Whether the port is a plain wired one networkd can take over as it is: a real card (a device
+# behind it), not Wi-Fi, a bond, a bridge or a VLAN, and with nothing of those in ifupdown's stanza
+# for it. Those keep running through the move (wpa_supplicant, the bond's driver), so the trial
+# passed, and after the next restart nothing brought them up: no network at all.
+plain_wired_port() {
+  pw_net="${KIBOTO_SYS_NET:-/sys/class/net}/$1"
+  pw_ifs="${KIBOTO_IFUPDOWN:-/etc/network/interfaces}"
+  [ -e "$pw_net/device" ] || return 1
+  [ -e "$pw_net/wireless" ] || [ -e "$pw_net/phy80211" ] || [ -e "$pw_net/bonding" ] || [ -e "$pw_net/bridge" ] && return 1
+  case "$1" in *.*) return 1 ;; esac  # eth0.10: a VLAN
+  # the options of this port's stanza in ifupdown's files: none of Wi-Fi, bonds, bridges or VLANs
+  for pw_f in "$pw_ifs" "$pw_ifs".d/*; do
+    [ -f "$pw_f" ] || continue
+    awk -v ifc="$1" '
+      $1 == "iface" { inside = ($2 == ifc); next }
+      $1 ~ /^(auto|allow-|mapping|source)/ { inside = 0; next }
+      inside && $1 ~ /^(wpa-|wireless-|bond-|bond_|bridge_|bridge-|vlan-|vlan_raw_device)/ { found = 1 }
+      END { exit found ? 0 : 1 }
+    ' "$pw_f" && return 1
+  done
+  return 0
+}
+
 # A Debian set up with Debian's own installer runs its network with ifupdown. Kiboto changes the
 # network only through systemd-networkd, so the same settings move there, as a trial: a timer of the
 # machine puts ifupdown back after a while unless this script still reaches the router afterwards.
@@ -533,6 +573,10 @@ network_to_networkd() {
   systemctl is-active -q networking 2>/dev/null || return 0
   iface=$(ip -4 route show default | sed -n 's/.* dev \([^ ]*\).*/\1/p' | head -1)
   [ -n "$iface" ] || { say "The network was left with ifupdown: no default route to move."; return 0; }
+  plain_wired_port "$iface" || {
+    say "The network was left with ifupdown: $iface is not a plain wired port (Wi-Fi, a bond, a bridge or a VLAN)."
+    return 0
+  }
   # networkd may run without managing anything (it starts when anything asks it): what counts is
   # whether it manages the port the default route goes through
   [ "$(networkctl list --no-legend "$iface" 2>/dev/null | awk '{print $NF}')" = configured ] && return 0
@@ -596,7 +640,7 @@ systemctl enable -q networking; systemctl restart networking
 ifup "$iface"  # an allow-hotplug port (what Debian's installer writes) is not brought up by the restart
 BACK
   chmod 700 "$ETC/network-back.sh"
-  systemd-run --quiet --collect --unit kiboto-network-back --on-active=90 sh "$ETC/network-back.sh" \
+  systemd-run --quiet --collect --unit kiboto-network-back --on-active=120 sh "$ETC/network-back.sh" \
     || { rm -f "$file"; say "  No way back could be set up; the network stays with ifupdown."; return 0; }
   printf 'auto lo\niface lo inet loopback\n' > /etc/network/interfaces
   systemctl disable -q networking
@@ -604,10 +648,12 @@ BACK
   systemctl enable -q --now systemd-networkd systemd-resolved
   ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
   networkctl reconfigure "$iface" 2>/dev/null || true
-  i=0
+  # the router is tried for a minute at most, well inside the way back's two minutes: slow DHCP (a
+  # switch port with STP takes 30-50 s) succeeded after the timer had fired, and "Done" was said
+  # while network-back.sh put ifupdown back
+  t0=$(date +%s)
   until [ -n "$gw" ] && ping -c1 -W2 "$gw" >/dev/null 2>&1; do
-    i=$((i + 1))
-    if [ "$i" -gt 20 ]; then
+    if [ $(($(date +%s) - t0)) -ge 60 ]; then
       say "  The router did not answer on systemd-networkd: going back to ifupdown now."
       systemctl stop kiboto-network-back.timer 2>/dev/null
       sh "$ETC/network-back.sh"
@@ -615,6 +661,10 @@ BACK
     fi
     sleep 2
   done
+  if ! systemctl is-active -q kiboto-network-back.timer 2>/dev/null; then
+    say "  The way back to ifupdown already ran: the network stays with ifupdown."
+    return 0
+  fi
   systemctl stop kiboto-network-back.timer 2>/dev/null
   say "  Done: Kiboto can now change this machine's address under Network. ifupdown's settings are kept in /etc/network/interfaces.kiboto-before."
 }

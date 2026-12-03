@@ -137,7 +137,7 @@ const json = (data, status = 200, extra = {}) =>
 
 async function handleReport(request, env, now) {
   const length = Number(request.headers.get('Content-Length') || 0);
-  if (length > MAX_BODY_BYTES) return json({ error: 'too large' }, 413);
+  if (length < 0 || length > MAX_BODY_BYTES) return json({ error: 'too large' }, 413);
   const text = await request.text();
   if (text.length > MAX_BODY_BYTES) return json({ error: 'too large' }, 413);
   let body;

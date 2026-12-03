@@ -196,6 +196,7 @@ def test_healthy_means_ok_and_staying_ok(monkeypatch):
     _health(monkeypatch, [None, "starting", "ok"])
     assert nu.healthy(8082, timeout=5, dwell=0, sleep=lambda s: None) == (True, "ok for 0 s")
     _health(monkeypatch, ["ok", "degraded"])
+    monkeypatch.setattr(nu, "DEGRADED_FOR_SECS", 0.0)  # "degraded" for its whole minute
     assert nu.healthy(8082, timeout=5, dwell=60, sleep=lambda s: None) == (
         False,
         "the app reported a failed part (degraded)",
@@ -1002,3 +1003,60 @@ def test_the_update_unpacks_what_it_is_told_to(monkeypatch, tmp_path):
         unpack="repo@sha256:x",
     )
     assert seen == ["repo@sha256:x"]
+
+
+def test_a_503_with_degraded_is_read_and_a_passing_one_is_waited_out(monkeypatch):
+    """The app answers "degraded" with a 503: urlopen raises, and the status is in the error's body.
+    It was read as no answer, so a broken version was rolled back only after the whole wait, said as
+    "did not answer". A part that is only slow to come up (degraded, then ok) is waited out."""
+    import urllib.error
+
+    answers = ["degraded", "degraded", "ok"]
+
+    def urlopen(url, timeout=5):
+        a = answers.pop(0) if len(answers) > 1 else answers[0]
+        body = io.BytesIO(json.dumps({"status": a}).encode())
+        if a == "degraded":
+            raise urllib.error.HTTPError(url, 503, "Service Unavailable", {}, body)
+
+        class Res:
+            def __enter__(self):
+                return io.StringIO(json.dumps({"status": a}))
+
+            def __exit__(self, *e):
+                return False
+
+        return Res()
+
+    monkeypatch.setattr(nu.urllib.request, "urlopen", urlopen)
+    assert nu._health_status(8082) == "degraded"
+    assert nu.healthy(8082, timeout=5, dwell=0, sleep=lambda s: None) == (True, "ok for 0 s")
+    answers[:] = ["degraded"]
+    monkeypatch.setattr(nu, "DEGRADED_FOR_SECS", 0.0)
+    assert nu.healthy(8082, timeout=5, dwell=0, sleep=lambda s: None) == (
+        False,
+        "the app reported a failed part (degraded)",
+    )
+
+
+def test_the_root_service_is_waited_for_before_kiboto_starts(monkeypatch, tmp_path):
+    """An update from a version whose web process ran as root: the door's first start hands the
+    data folder over (chown -R), longer than the 120 s Kiboto's start is given, and the update was
+    rolled back as "could not be started". The door's start job is waited for first, as long as the
+    unit allows it."""
+    (tmp_path / "kiboto-door.service").write_text("[Service]\n", encoding="utf-8")
+    monkeypatch.setattr(nu, "UNIT_DIR", str(tmp_path))
+    monkeypatch.setattr(nu, "healthy", lambda port, **k: (True, "ok for 20 s"))
+    ran = []
+
+    def run(cmd, timeout=0):
+        ran.append((cmd, timeout))
+        return 0, ""
+
+    assert nu._start_and_check(8082, run) == (True, "ok for 20 s")
+    assert ran[0] == (["systemctl", "start", "kiboto-door.service"], nu.DOOR_START_SECS)
+    assert ran[1][0] == ["systemctl", "start", nu.SERVICE]
+    ran.clear()
+    (tmp_path / "kiboto-door.service").unlink()  # the Companion, or a machine without the door
+    nu._start_and_check(8082, run)
+    assert ran[0][0] == ["systemctl", "start", nu.SERVICE]

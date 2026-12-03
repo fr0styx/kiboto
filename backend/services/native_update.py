@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tarfile
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -467,9 +468,19 @@ def _named_by_its_build(rel: str) -> str:
 ROOTS_LOGS = ("door-audit.log", "docker-proxy-audit.log")  # written by root: they stay root's
 
 
+DOOR_START_SECS = 1800  # kiboto-door.service's TimeoutStartSec: its first hand-over chowns the data folder
+
+
 def _start_and_check(port: int, run: Any) -> tuple[bool, str]:
     """Starts the service and waits for it to hold; a start systemd refuses (a masked or broken
-    unit) is an answer at once, not after the whole wait."""
+    unit) is an answer at once, not after the whole wait.
+
+    The root service is waited for first: kiboto.service starts after it, and an update from a
+    version whose web process ran as root makes the door's first start hand the data folder over
+    (chown -R, before-update copies included), which can take far longer than the 120 s this start
+    is given; the update was then rolled back as "could not be started"."""
+    if os.path.exists(os.path.join(UNIT_DIR, "kiboto-door.service")):
+        run(["systemctl", "start", "kiboto-door.service"], timeout=DOOR_START_SECS)
     code, said = run(["systemctl", "start", SERVICE], timeout=120)
     if code != 0:
         return False, f"the new version could not be started: {said.strip()[-200:] or code}"
@@ -608,6 +619,24 @@ def restarts(run: Any = None) -> int:
     return int(said) if code == 0 and said.strip().isdigit() else 0
 
 
+DEGRADED_FOR_SECS = 60.0  # "degraded" this long in a row: the new version has a failed part
+
+
+def _health_status(port: int) -> str:
+    """The status the app reports: "ok", "degraded" (a 503 with its body) or "" (no answer)."""
+    url = f"http://127.0.0.1:{port}/api/health"
+    try:
+        with urllib.request.urlopen(url, timeout=5) as r:  # noqa: S310 (this machine)
+            return str(json.load(r).get("status") or "")
+    except urllib.error.HTTPError as e:  # a 503: the answer is in its body
+        try:
+            return str(json.loads(e.read() or b"{}").get("status") or "")
+        except (OSError, ValueError):
+            return ""
+    except (OSError, ValueError):
+        return ""
+
+
 def healthy(
     port: int,
     timeout: float = HEALTH_TIMEOUT_SECS,
@@ -619,15 +648,19 @@ def healthy(
     says how often the service has stopped and been started again: three times is an answer."""
     deadline = time.time() + timeout
     good_since: float | None = None
+    degraded_since: float | None = None
     said = "the new version did not answer"
     while time.time() < deadline:
-        try:
-            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/health", timeout=5) as r:  # noqa: S310 (this machine)
-                status = str(json.load(r).get("status") or "")
-        except (OSError, ValueError):
-            status = ""
+        status = _health_status(port)
         if status == "degraded":
-            return False, "the app reported a failed part (degraded)"
+            # answered 503 with "degraded": a part failed. Read as "no answer" before (urlopen raises
+            # on a 503), so a broken version was rolled back only after the whole wait, said as "did
+            # not answer". A part can be slow to come up, so only a minute of it is an answer.
+            degraded_since = degraded_since or time.time()
+            if time.time() - degraded_since >= DEGRADED_FOR_SECS:
+                return False, "the app reported a failed part (degraded)"
+        else:
+            degraded_since = None
         if not status and stopped and stopped() >= 3:
             return False, "the new version stops as soon as it starts"
         if status == "ok":
