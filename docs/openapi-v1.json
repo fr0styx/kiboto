@@ -37938,6 +37938,18 @@
     "title": "StoragePoolAutoUnlockRequest",
     "type": "object"
    },
+   "StoragePoolConfirmKeyRequest": {
+    "properties": {
+     "recovery_key": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Recovery Key",
+      "type": "string"
+     }
+    },
+    "title": "StoragePoolConfirmKeyRequest",
+    "type": "object"
+   },
    "StoragePoolCreateRequest": {
     "properties": {
      "auto_unlock": {
@@ -73198,7 +73210,7 @@
   },
   "/api/v1/storage/pools/{pool_id}/rotate-key": {
    "post": {
-    "description": "Rotates the recovery key of an unlocked encrypted ZFS pool and returns the new key once.",
+    "description": "Step 1 of a key rotation: a new recovery key for an unlocked encrypted pool, returned once.\nThe old key keeps working until the new one is confirmed (rotate-key/confirm) within a day.",
     "operationId": "rotate_storage_pool_key_api_v1_storage_pools__pool_id__rotate_key_post",
     "parameters": [
      {
@@ -73249,6 +73261,118 @@
      }
     },
     "summary": "Rotate Storage Pool Key",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/rotate-key/cancel": {
+   "post": {
+    "description": "Drops a new key that waits to be confirmed; the old key stays the pool's key.",
+    "operationId": "cancel_storage_pool_key_api_v1_storage_pools__pool_id__rotate_key_cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Cancel Storage Pool Key Api V1 Storage Pools  Pool Id  Rotate Key Cancel Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Cancel Storage Pool Key",
+    "tags": [
+     "Storage Subsystem & PAL"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/storage/pools/{pool_id}/rotate-key/confirm": {
+   "post": {
+    "description": "Step 2: the new key typed back; only then does the old key stop working. 400 for a key that\nis not the new one, 410 when no new key waits (confirmed, cancelled, or not confirmed in time).",
+    "operationId": "confirm_storage_pool_key_api_v1_storage_pools__pool_id__rotate_key_confirm_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pool_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_/][A-Za-z0-9_./:-]{0,127}$",
+       "title": "Pool Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StoragePoolConfirmKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Confirm Storage Pool Key Api V1 Storage Pools  Pool Id  Rotate Key Confirm Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Confirm Storage Pool Key",
     "tags": [
      "Storage Subsystem & PAL"
     ],

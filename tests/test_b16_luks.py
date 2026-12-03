@@ -188,25 +188,58 @@ def test_a_mirror_opens_without_a_drive_that_is_gone(box):
         pool_luks.open_all(row, "K", m)
 
 
+def _slots_do(order):
+    """cryptsetup that knows two slots: 0 opens with OLD, 1 with any other key."""
+
+    def do(cmd, feed=None, timeout=60):
+        if cmd[:1] == ["cryptsetup"]:
+            order.append(cmd[1])
+        if cmd[:2] == ["cryptsetup", "open"] and "--test-passphrase" in cmd:
+            return 0, f"Key slot {0 if feed == 'OLD' else 1} unlocked.\nCommand successful.\n", ""
+        return 0, "", ""
+
+    return do
+
+
 def test_rotating_seals_the_new_key_before_the_old_one_goes(box, monkeypatch):
     row = {"name": "vault", "fs_type": "btrfs", "uuid": "abcd", "mountpoint": str(box / "vault"), "luks": [U1]}
+    monkeypatch.setattr(pe, "KEY_DIR", str(box / "keys"))
     monkeypatch.setattr(pool_registry, "find", lambda name: dict(row))
     monkeypatch.setattr(pe, "encryption_status", lambda pool_id, do=None: (True, False))
     monkeypatch.setattr(pe, "has_saved_key", lambda pool_id: True)
     monkeypatch.setattr(pe, "has_pcr7_lock", lambda pool_id: False)
     monkeypatch.setattr(pe, "unseal_key", lambda pool_id, do=None: "OLD")
+    monkeypatch.setattr(pe, "_keep_box", lambda *a, **k: None)
     order = []
     monkeypatch.setattr(pe, "seal_key", lambda pool_id, key, do=None, strict_pcr7=False: order.append("seal") or "chip")
-    m = Machine(str(box / "mapper"))
-    real = m.__call__
-
-    def do(cmd, feed=None, timeout=60):
-        if cmd[:1] == ["cryptsetup"]:
-            order.append(cmd[1])
-        return real(cmd, feed)
-
+    do = _slots_do(order)
     out = pe.rotate_key_here("vault", do=do)
-    assert order == ["luksAddKey", "seal", "luksRemoveKey"] and out["recovery_key"]
+    assert out["status"] == "pending" and "luksKillSlot" not in order and "seal" not in order
+    pe.confirm_key_here("vault", out["recovery_key"], do=do)
+    assert order.index("luksAddKey") < order.index("seal") < order.index("luksKillSlot")
+
+
+def test_a_rotation_whose_new_key_cannot_be_sealed_keeps_the_old_key(box, monkeypatch):
+    """The old key is never taken off before the new one is sealed (B3-2); the start still waits."""
+    row = {"name": "vault", "fs_type": "btrfs", "uuid": "abcd", "mountpoint": str(box / "vault"), "luks": [U1]}
+    monkeypatch.setattr(pe, "KEY_DIR", str(box / "keys"))
+    monkeypatch.setattr(pool_registry, "find", lambda name: dict(row))
+    monkeypatch.setattr(pe, "encryption_status", lambda pool_id, do=None: (True, False))
+    monkeypatch.setattr(pe, "has_saved_key", lambda pool_id: True)
+    monkeypatch.setattr(pe, "has_pcr7_lock", lambda pool_id: False)
+    monkeypatch.setattr(pe, "unseal_key", lambda pool_id, do=None: "OLD")
+
+    def no_seal(pool_id, key, do=None, strict_pcr7=False):
+        raise RuntimeError("TPM in lockout")
+
+    monkeypatch.setattr(pe, "seal_key", no_seal)
+    order = []
+    do = _slots_do(order)
+    new = pe.rotate_key_here("vault", do=do)["recovery_key"]
+    with pytest.raises(RuntimeError, match="lockout"):
+        pe.confirm_key_here("vault", new, do=do)
+    assert "luksKillSlot" not in order
+    assert pe.key_status_here("vault")["rotation"]["state"] == "pending"  # can be confirmed again or undone
 
 
 def test_grow_replace_rename_and_eject_are_refused_on_luks_pools(monkeypatch):
@@ -226,24 +259,3 @@ def test_grow_replace_rename_and_eject_are_refused_on_luks_pools(monkeypatch):
     ):
         with pytest.raises(RuntimeError, match="lock it instead"):
             call()
-
-
-def test_a_rotation_whose_new_key_cannot_be_sealed_takes_the_new_key_off_again(box, monkeypatch):
-    """Nobody was shown the new key: it leaves the drives, and the old one stays the one (B3-2)."""
-    row = {"name": "vault", "fs_type": "btrfs", "uuid": "abcd", "mountpoint": str(box / "vault"), "luks": [U1]}
-    monkeypatch.setattr(pool_registry, "find", lambda name: dict(row))
-    monkeypatch.setattr(pe, "encryption_status", lambda pool_id, do=None: (True, False))
-    monkeypatch.setattr(pe, "has_saved_key", lambda pool_id: True)
-    monkeypatch.setattr(pe, "has_pcr7_lock", lambda pool_id: False)
-    monkeypatch.setattr(pe, "unseal_key", lambda pool_id, do=None: "OLD")
-
-    def no_seal(pool_id, key, do=None, strict_pcr7=False):
-        raise RuntimeError("TPM in lockout")
-
-    monkeypatch.setattr(pe, "seal_key", no_seal)
-    removed = []
-    monkeypatch.setattr(pool_luks, "change_key", lambda row, old, new, do, remove_old=True: None)
-    monkeypatch.setattr(pool_luks, "remove_key", lambda row, key, do: removed.append(key))
-    with pytest.raises(RuntimeError, match="lockout"):
-        pe.rotate_key_here("vault", do=Machine(str(box / "mapper")))
-    assert len(removed) == 1 and removed[0] != "OLD"

@@ -389,49 +389,13 @@ KEPT_INFIX = ".before-restore-"
 STAGE_PREFIX = ".kiboto-restore-"
 
 
-def _undo_folder(src: str) -> str:
-    """Where what an app's folder holds is kept during a restore: beside it on the same filesystem
-    (the app never sees it), else inside it, hidden."""
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    parent = os.path.dirname(src.rstrip(os.sep))
-    if os.stat(parent).st_dev == os.stat(src).st_dev:
-        base = f"{src.rstrip(os.sep)}{KEPT_INFIX}{stamp}"
-    else:
-        base = os.path.join(src, f".kiboto{KEPT_INFIX}{stamp}")
-    for n in range(100):
-        cand = base if not n else f"{base}-{n}"
-        try:
-            os.mkdir(cand, 0o700)
-        except FileExistsError:
-            continue
-        return cand
-    raise FileExistsError("No free name for the copy of the app's folder before the restore.")
-
-
 def _swap_in(stage: str, src: str) -> str:
     """What `src` holds moves into a kept folder, then what was unpacked into `stage` takes its
-    place: the folder itself stays (a container's bind keeps pointing at it) and nothing that was
-    there is deleted. On a failure everything goes back. Returns the kept folder ("" when empty)."""
-    live = [e for e in os.listdir(src) if e != os.path.basename(stage)]
-    kept = _undo_folder(src) if live else ""
-    live = [e for e in live if os.path.join(src, e) != kept]
-    moved, placed = [], []
-    try:
-        for e in live:
-            os.rename(os.path.join(src, e), os.path.join(kept, e))
-            moved.append(e)
-        for e in os.listdir(stage):
-            os.rename(os.path.join(stage, e), os.path.join(src, e))
-            placed.append(e)
-    except OSError:
-        for e in placed:
-            with contextlib.suppress(OSError):
-                os.rename(os.path.join(src, e), os.path.join(stage, e))
-        for e in moved:
-            with contextlib.suppress(OSError):
-                os.rename(os.path.join(kept, e), os.path.join(src, e))
-        raise
-    return kept
+    place (folder_swap.swap_entries): the folder itself stays and nothing that was there is
+    deleted. Returns the kept folder ("" when empty)."""
+    from backend.services import folder_swap
+
+    return folder_swap.swap_entries(stage, src, KEPT_INFIX)
 
 
 def _restore_mount(tar: tarfile.TarFile, arc_prefix: str, src: str) -> str:
@@ -779,7 +743,9 @@ def _hold_app(name: str) -> dict[str, Any]:
         return {"exists": False, "was_running": False}
     running = bool((info.get("State") or {}).get("Running"))
     if running:
-        _docker_request("POST", f"/containers/{name}/stop?t=10", timeout=30.0)
+        status, _ = _docker_request("POST", f"/containers/{name}/stop?t=10", timeout=30.0)
+        if status not in (200, 204, 304):  # never unpack under an app that still runs
+            raise RuntimeError(f"The app {name} could not be stopped, so nothing was restored.")
     return {"exists": True, "was_running": running}
 
 
@@ -850,7 +816,8 @@ def restore_app_backup(
     Restores application data and configuration from a .tar.gz archive.
     1. Validates archive integrity and Tar-Slip safety.
     2. Extracts appdata files back into their original host source directories.
-    3. Optionally restarts or recreates the container using synthesized compose specification.
+    3. Stops the app's containers first and starts them again after (also when it fails); a removed
+       app is brought back from its saved Compose file when recreate_container is set.
     """
     filepath = get_app_backup_path(backup_id)
     if not filepath:
@@ -883,7 +850,8 @@ def restore_app_backup(
         if not manifest:
             raise ValueError("Corrupt backup archive: Missing manifest.json.")
         names = [str(n) for n in (manifest.get("containers") or [manifest.get("container_name") or ""]) if n]
-        held = {n: _hold_app(n) for n in names} if recreate_container else {}
+        for n in names:  # always stopped first, also when the containers are not recreated after
+            held[n] = _hold_app(n)
 
         mounts = manifest.get("mounts", [])
         for m in mounts:
@@ -933,7 +901,7 @@ def restore_app_backup(
         compose_path = os.path.join(stack_dir, "docker-compose.yml")
         with open(compose_path, "w", encoding="utf-8") as f:
             f.write(compose_yaml)
-    outcome = _combined(released) if recreate_container else "files_only"
+    outcome = _combined(released)
     detail = ""
     if outcome == "files_only" and recreate_container and compose_yaml:
         base = str(manifest.get("working_dir") or "") or os.path.dirname(compose_path)

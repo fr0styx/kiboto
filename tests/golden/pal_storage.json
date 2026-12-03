@@ -538,6 +538,7 @@
     "fs_profile",
     "fs_type",
     "id",
+    "key_rotation_until",
     "locked",
     "members",
     "mountpoint",

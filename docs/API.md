@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-954 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+956 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -928,7 +928,9 @@ request and response schemas.
 | `POST` | `/api/v1/storage/pools/{pool_id}/rename` | `storage:admin` | Renames an existing storage pool (OpenZFS or Btrfs) and creates an atomic backwards-compatibility symlink to preserve Docker container vo… |
 | `GET` | `/api/v1/storage/pools/{pool_id}/replace` | `storage:admin` | Whether the pool can rebuild onto a new drive, its drives, the empty drives that fit, and a rebuild that is running now |
 | `POST` | `/api/v1/storage/pools/{pool_id}/replace` | `storage:admin` | Starts rebuilding one of the pool's drives onto an empty one |
-| `POST` | `/api/v1/storage/pools/{pool_id}/rotate-key` | `storage:admin` | Rotates the recovery key of an unlocked encrypted ZFS pool and returns the new key once |
+| `POST` | `/api/v1/storage/pools/{pool_id}/rotate-key` | `storage:admin` | Step 1 of a key rotation: a new recovery key for an unlocked encrypted pool, returned once |
+| `POST` | `/api/v1/storage/pools/{pool_id}/rotate-key/cancel` | `storage:admin` | Drops a new key that waits to be confirmed; the old key stays the pool's key |
+| `POST` | `/api/v1/storage/pools/{pool_id}/rotate-key/confirm` | `storage:admin` | Step 2: the new key typed back; only then does the old key stop working |
 | `GET` | `/api/v1/storage/pools/{pool_id}/snapshots` | any of `storage:read`, `storage:admin` | Lists filesystem subvolume snapshots for a storage pool |
 | `POST` | `/api/v1/storage/pools/{pool_id}/snapshots` | `storage:admin` | Creates an atomic Btrfs subvolume snapshot |
 | `POST` | `/api/v1/storage/pools/{pool_id}/snapshots/break-glass-delete` | `storage:admin` | Overrides Governance-mode WORM lock to delete a snapshot with mandatory audit logging |

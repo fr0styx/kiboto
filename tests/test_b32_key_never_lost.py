@@ -31,19 +31,26 @@ def zfs_pool(tmp_path, monkeypatch):
     return tmp_path
 
 
+def _rotate(pool_id):
+    """Both steps (3 Dec): the new key, then it typed back."""
+    do = lambda cmd, feed=None: (0, "", "")  # noqa: E731
+    new = pe.rotate_key_here(pool_id, do=do)["recovery_key"]
+    return {**pe.confirm_key_here(pool_id, new, do=do), "recovery_key": new}
+
+
 def test_a_zfs_rotation_answers_the_new_key_when_it_cannot_be_sealed(zfs_pool, monkeypatch):
     def no_seal(pool_id, key, do=None, strict_pcr7=False):
         raise RuntimeError("TPM in lockout")
 
     monkeypatch.setattr(pe, "seal_key", no_seal)
-    out = pe.rotate_key_here("vault", do=lambda cmd, feed=None: (0, "", ""))
+    out = _rotate("vault")
     assert out["recovery_key"] and out["auto_unlock"] is False and out["auto_unlock_failed"] is True
     assert not (zfs_pool / "vault.cred").exists()  # the old key sealed opens nothing any more
 
 
 def test_a_zfs_rotation_that_seals_says_so(zfs_pool, monkeypatch):
     monkeypatch.setattr(pe, "seal_key", lambda pool_id, key, do=None, strict_pcr7=False: "chip")
-    out = pe.rotate_key_here("vault", do=lambda cmd, feed=None: (0, "", ""))
+    out = _rotate("vault")
     assert out["auto_unlock"] is True and out["sealed_to"] == "chip" and "auto_unlock_failed" not in out
 
 
@@ -57,7 +64,7 @@ def test_a_failed_zfs_rotation_takes_the_pcr7_mark_and_the_box_with_the_sealed_k
         raise RuntimeError("TPM in lockout")
 
     monkeypatch.setattr(pe, "seal_key", no_seal)
-    out = pe.rotate_key_here("vault", do=lambda cmd, feed=None: (0, "", ""))
+    out = _rotate("vault")
     assert out["auto_unlock_failed"] is True
     assert not (zfs_pool / "vault.pcr7").exists() and not (zfs_pool / "vault.cred").exists()
     assert boxes == [False]  # the box is kept after the seal, as the pool now asks at each start

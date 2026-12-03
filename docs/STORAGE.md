@@ -9,6 +9,11 @@ early signs), with when it was checked and **Check again**.
 Kiboto never wakes a sleeping drive to look at it. A sleeping drive shows its last reading
 and says so ("it was not woken"); one that has never been read yet says that too.
 
+Scheduled snapshots, replication jobs, backup jobs and off-site backups wait while the drives
+they read (or, on this machine, write) are asleep, and start at the first minute they are
+awake. A job whose last good run is older than three of its intervals (at least a day) runs
+anyway, so a copy never falls far behind.
+
 ## The bays
 
 The picture of the NAS shows each bay with its drive and Drive Health's verdict. Where
@@ -106,6 +111,12 @@ On Kiboto OS (and plain Linux with OpenZFS), a new ZFS pool can be created with 
 `/etc/kiboto/keys/pools/<pool>.cred` (outside the data folder, never included in backups) so
 the pool unlocks automatically at boot. Pools can be locked, unlocked, rotated to a new
 recovery key, or switched between TPM auto-unlock and manual unlock through the Storage API.
+
+A rotation has two steps. The first shows the new key once; the old key keeps working (a pool
+on LUKS drives gets the new key as an extra key slot, a ZFS pool changes nothing yet). The
+second takes the new key typed back, and only then is the old key removed and the sealed copy
+renewed. A new key not confirmed within 24 hours is removed again and the old key stays the
+pool's key; for a LUKS pool that waits until its drives are awake.
 
 ## ZFS cache, write log, and hot spares
 

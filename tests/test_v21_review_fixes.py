@@ -115,7 +115,8 @@ def _sealing(monkeypatch, tmp_path: Path):
 
 def test_a_new_recovery_key_stays_locked_to_secure_boot(monkeypatch, tmp_path: Path):
     do, seen = _sealing(monkeypatch, tmp_path)
-    res = pool_encryption.rotate_key_here("tank", do=do)
+    new = pool_encryption.rotate_key_here("tank", do=do)["recovery_key"]
+    res = pool_encryption.confirm_key_here("tank", new, do=do)
     assert res["sealed_to"] == "chip+pcr7"
     assert any("--tpm2-pcrs=7" in cmd for cmd in seen)
     assert pool_encryption.has_pcr7_lock("tank") is True

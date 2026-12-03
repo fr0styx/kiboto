@@ -1371,6 +1371,10 @@ class StoragePoolRotateKeyRequest(BaseModel):
     current_key: str = Field(default="", max_length=256)
 
 
+class StoragePoolConfirmKeyRequest(BaseModel):
+    recovery_key: str = Field(default="", max_length=256)
+
+
 class StoragePoolAutoUnlockRequest(BaseModel):
     enabled: bool
     recovery_key: str = Field(default="", max_length=256)
@@ -1439,21 +1443,33 @@ def lock_storage_pool(pool_id: PoolId) -> dict[str, Any]:
 SEALED_TO = ("chip+pcr7", "chip", "disk")  # pool_encryption.seal_key's answers
 
 
-def _rotated_answer(pool_id: str, res: Any) -> dict[str, Any]:
+def _pending_answer(pool_id: str, res: Any) -> dict[str, Any]:
     """Only the fields the page shows, each in its known form: nothing else the root service's answer
     carries (an error's words, say) reaches the browser; what does not fit is logged, not shown."""
     from backend import machine_key
 
     got = res if isinstance(res, dict) else {}
     key = machine_key.tidy(str(got.get("recovery_key") or ""))
-    if got.get("status") != "rotated" or not key:
+    if got.get("status") != "pending" or not key:
         logger.error("[StorageAPI] Rotate pool key: unexpected answer for %s", pool_id)
-        raise RuntimeError("the root service's answer was not a rotated key")
+        raise RuntimeError("the root service's answer was not a new key")
+    return {
+        "status": "pending",
+        "pool_id": pool_id,
+        "recovery_key": key,
+        "expires_at": float(got.get("expires_at") or 0),
+    }
+
+
+def _confirmed_answer(pool_id: str, res: Any) -> dict[str, Any]:
+    got = res if isinstance(res, dict) else {}
+    if got.get("status") != "rotated":
+        logger.error("[StorageAPI] Confirm pool key: unexpected answer for %s", pool_id)
+        raise RuntimeError("the root service's answer was not a confirmed key")
     sealed = str(got.get("sealed_to") or "")
     answer: dict[str, Any] = {
         "status": "rotated",
         "pool_id": pool_id,
-        "recovery_key": key,
         "auto_unlock": bool(got.get("auto_unlock")),
         "sealed_to": sealed if sealed in SEALED_TO else "",
     }
@@ -1471,7 +1487,8 @@ def rotate_storage_pool_key(
     req: StoragePoolRotateKeyRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
-    """Rotates the recovery key of an unlocked encrypted ZFS pool and returns the new key once."""
+    """Step 1 of a key rotation: a new recovery key for an unlocked encrypted pool, returned once.
+    The old key keeps working until the new one is confirmed (rotate-key/confirm) within a day."""
     from backend.hardware.pal import pool_encryption
 
     _require_manageable_pool_adapter()
@@ -1482,12 +1499,46 @@ def rotate_storage_pool_key(
             if req.current_key
             else pool_encryption.rotate_key(pool_id)
         )
-        return _rotated_answer(pool_id, res)
+        return _pending_answer(pool_id, res)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
         logger.error("[StorageAPI] Rotate pool key failed: %s", one_line(str(e)))
         raise HTTPException(status_code=500, detail="Could not rotate the pool recovery key.") from e
+
+
+@router.post("/pools/{pool_id}/rotate-key/confirm", dependencies=[Depends(require_scope("storage:admin"))])
+def confirm_storage_pool_key(pool_id: PoolId, req: StoragePoolConfirmKeyRequest) -> dict[str, Any]:
+    """Step 2: the new key typed back; only then does the old key stop working. 400 for a key that
+    is not the new one, 410 when no new key waits (confirmed, cancelled, or not confirmed in time)."""
+    from backend.hardware.pal import pool_encryption
+
+    _require_manageable_pool_adapter()
+    try:
+        return _confirmed_answer(pool_id, pool_encryption.confirm_key(pool_id, req.recovery_key))
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=410, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] Confirm pool key failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not confirm the new recovery key.") from e
+
+
+@router.post("/pools/{pool_id}/rotate-key/cancel", dependencies=[Depends(require_scope("storage:admin"))])
+def cancel_storage_pool_key(pool_id: PoolId) -> dict[str, Any]:
+    """Drops a new key that waits to be confirmed; the old key stays the pool's key."""
+    from backend.hardware.pal import pool_encryption
+
+    _require_manageable_pool_adapter()
+    try:
+        pool_encryption.cancel_key(pool_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        logger.error("[StorageAPI] Cancel pool key failed: %s", one_line(str(e)))
+        raise HTTPException(status_code=500, detail="Could not cancel the new recovery key.") from e
+    return {"status": "cancelled", "pool_id": pool_id}
 
 
 @router.put("/pools/{pool_id}/auto-unlock", dependencies=[Depends(require_scope("storage:admin"))])

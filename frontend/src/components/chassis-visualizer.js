@@ -966,6 +966,7 @@ function bindTopologyTreeEvents(tree, container) {
           id: encBtn.dataset.poolId,
           name: encBtn.dataset.poolName,
           auto_unlock: encBtn.dataset.autoUnlock === '1',
+          key_rotation_until: Number(encBtn.dataset.keyRotationUntil) || 0,
         },
         () => fetchAndRenderStorageTopology(container)
       );
@@ -4013,7 +4014,11 @@ export function encryptionBadgeHtml(pool) {
   if (pool.locked) {
     return `<span class="topo-status-pill status-degraded">${escapeHtml(t('pe.badge_locked', 'Locked'))}</span>`;
   }
-  return `<span class="topo-parity-badge">${escapeHtml(t('pe.badge_encrypted', 'Encrypted'))}</span>`;
+  const waiting =
+    Number(pool.key_rotation_until) * 1000 > Date.now()
+      ? ` <span class="topo-status-pill status-degraded">${escapeHtml(t('pe.newkey_badge', 'New key not confirmed'))}</span>`
+      : '';
+  return `<span class="topo-parity-badge">${escapeHtml(t('pe.badge_encrypted', 'Encrypted'))}</span>${waiting}`;
 }
 
 /** Unlock or Encryption management button for an encrypted pool card. */
@@ -4024,7 +4029,8 @@ export function encryptionButtonHtml(pool, isObserver = false) {
   if (pool.locked) {
     return `<button class="btn-pool-unlock btn-pill-toggle is-primary" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}">${escapeHtml(t('pe.unlock', 'Unlock'))}</button>`;
   }
-  return `<button class="btn-pool-encryption btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}">${escapeHtml(t('pe.encryption_btn', 'Encryption'))}</button>`;
+  const until = Number(pool.key_rotation_until) || 0;
+  return `<button class="btn-pool-encryption btn-pill-toggle" data-pool-id="${escapeHtml(pool.id)}" data-pool-name="${name}" data-auto-unlock="${auto}" data-key-rotation-until="${until}">${escapeHtml(t('pe.encryption_btn', 'Encryption'))}</button>`;
 }
 
 /** "Cache & spares": ZFS L2ARC, SLOG, and hot spare management on writable unlocked ZFS pools. */

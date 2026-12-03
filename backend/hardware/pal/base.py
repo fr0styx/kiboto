@@ -167,6 +167,7 @@ class StoragePool(BaseModel):
     encrypted: bool = False  # ZFS native encryption enabled on this pool
     locked: bool = False  # encrypted pool whose key is not currently loaded
     auto_unlock: bool = False  # sealed auto-unlock key saved on this machine
+    key_rotation_until: float = 0.0  # a new recovery key waits to be confirmed until then (epoch), else 0
 
 
 class NetworkShare(BaseModel):

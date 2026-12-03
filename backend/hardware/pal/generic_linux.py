@@ -79,6 +79,12 @@ def _mount_rows(mounts: str = "/proc/mounts") -> list[tuple[str, str, str]]:
     return [(r[0].replace("\\040", " "), r[1].replace("\\040", " "), r[2]) for r in rows if len(r) >= 3]
 
 
+def _rotation_until(keys: dict) -> float:
+    """Until when a new recovery key waits to be confirmed (key_status's "rotation"), else 0."""
+    rot = keys.get("rotation") if isinstance(keys, dict) else None
+    return float(rot.get("expires_at") or 0) if isinstance(rot, dict) else 0.0
+
+
 def is_mount_point(path: str, mounts: str = "/proc/mounts") -> bool:
     """Whether something is mounted at path. os.path.ismount() also says yes for every btrfs
     subvolume (it has a device number of its own), which kept the swap rollback from ever running."""
@@ -898,7 +904,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
             from backend.hardware.pal import pool_encryption
 
             pool.encrypted, pool.locked = True, not there
-            pool.auto_unlock = bool(pool_encryption.key_status(row["name"]).get("auto_unlock"))
+            keys = pool_encryption.key_status(row["name"])
+            pool.auto_unlock, pool.key_rotation_until = bool(keys.get("auto_unlock")), _rotation_until(keys)
             if not there and members and all(m.status != "MISSING" for m in members):
                 pool.status = "ONLINE"  # its drives are all here: it waits for its key, as a locked ZFS pool
         if not there:
@@ -984,9 +991,8 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                         ["zfs", "get", "-Hp", "-o", "value", "mountpoint,encryption,keystatus", zp_name]
                     )
                     z_mount, z_encrypted, z_locked = pool_encryption.parse_zfs_props(zmnt, f"/{zp_name}")
-                    z_auto_unlock = (
-                        bool(pool_encryption.key_status(zp_name).get("auto_unlock")) if z_encrypted else False
-                    )
+                    z_keys = pool_encryption.key_status(zp_name) if z_encrypted else {}
+                    z_auto_unlock = bool(z_keys.get("auto_unlock"))
 
                     _, zstat, _ = self._run_cmd(["zpool", "status", zp_name])
                     z_profile = "single"
@@ -1026,6 +1032,7 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
                             encrypted=z_encrypted,
                             locked=z_locked,
                             auto_unlock=z_auto_unlock,
+                            key_rotation_until=_rotation_until(z_keys),
                         )
                     )
         return pools

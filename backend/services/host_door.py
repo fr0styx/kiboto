@@ -1105,6 +1105,10 @@ OPERATIONS: dict[str, Operation] = {
     "storage.rotate_pool_key": Operation(
         _pool_enc("rotate_key_here"), {"pool_id": TEXT, "current_key": MAYBE_TEXT}, max_len=256
     ),
+    "storage.confirm_pool_key": Operation(
+        _pool_enc("confirm_key_here"), {"pool_id": TEXT, "recovery_key": TEXT}, max_len=256
+    ),
+    "storage.cancel_pool_key": Operation(_pool_enc("cancel_key_here"), {"pool_id": TEXT}, max_len=128),
     "storage.pool_auto_unlock": Operation(
         _pool_enc("set_auto_unlock_here"),
         {

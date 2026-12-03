@@ -58,7 +58,12 @@ def test_seal_unseal_move_and_forget_key(key_dir):
     rk = machine_key.new_recovery_key()
     assert pe.seal_key("vault", rk, do=do) == "chip"
     assert pe.has_saved_key("vault") is True
-    assert pe.key_status_here("vault") == {"pool_id": "vault", "auto_unlock": True, "strict_pcr7": False}
+    assert pe.key_status_here("vault") == {
+        "pool_id": "vault",
+        "auto_unlock": True,
+        "strict_pcr7": False,
+        "rotation": None,
+    }
     assert pe.unseal_key("vault", do=do) == rk
 
     assert pe.move_key("vault", "vault2", do=do) is True
@@ -123,10 +128,12 @@ def test_unlock_lock_rotate_auto_unlock_and_boot(key_dir):
     assert res == {"status": "unlocked", "pool_id": "vault", "auto_unlock": True, "sealed_to": "disk"}
     assert pe.unlock_pool_here("vault", do=do)["status"] == "already_unlocked"
 
-    # Rotate key updates ZFS and re-seals auto-unlock
+    # Rotate key: the new key is shown and waits; confirmed, it updates ZFS and re-seals auto-unlock
     old_key = state["key"]
     rot = pe.rotate_key_here("vault", do=do)
-    assert rot["status"] == "rotated" and rot["recovery_key"] != old_key and rot["auto_unlock"] is True
+    assert rot["status"] == "pending" and rot["recovery_key"] != old_key and state["key"] == old_key
+    done = pe.confirm_key_here("vault", rot["recovery_key"], do=do)
+    assert done["status"] == "rotated" and done["auto_unlock"] is True and state["key"] == rot["recovery_key"]
     assert pe.unseal_key("vault", do=do) == rot["recovery_key"]
 
     # Lock pool -> unmounts and unloads key
@@ -174,6 +181,8 @@ def test_host_door_and_api_pool_encryption_routes(client, auth_headers, monkeypa
         "storage.unlock_pool",
         "storage.lock_pool",
         "storage.rotate_pool_key",
+        "storage.confirm_pool_key",
+        "storage.cancel_pool_key",
         "storage.pool_auto_unlock",
         "storage.pool_key_status",
     ):
@@ -200,8 +209,10 @@ def test_host_door_and_api_pool_encryption_routes(client, auth_headers, monkeypa
     monkeypatch.setattr(
         pe,
         "rotate_key",
-        lambda pid: {"status": "rotated", "pool_id": pid, "recovery_key": "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"},
+        lambda pid: {"status": "pending", "pool_id": pid, "recovery_key": "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"},
     )
+    monkeypatch.setattr(pe, "confirm_key", lambda pid, key: {"status": "rotated", "pool_id": pid, "sealed_to": "chip"})
+    monkeypatch.setattr(pe, "cancel_key", lambda pid: {"status": "cancelled", "pool_id": pid})
     monkeypatch.setattr(
         pe, "set_auto_unlock", lambda pid, enabled, recovery_key="": {"pool_id": pid, "auto_unlock": enabled}
     )
@@ -218,6 +229,18 @@ def test_host_door_and_api_pool_encryption_routes(client, auth_headers, monkeypa
 
     r3 = client.post("/api/storage/pools/vault/rotate-key", json={"current_password": "pw"}, headers=auth_headers)
     assert r3.status_code == 200 and r3.json()["recovery_key"] == "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF"
+    assert r3.json()["status"] == "pending"
+    r3b = client.post(
+        "/api/storage/pools/vault/rotate-key/confirm", json={"recovery_key": "AAAA"}, headers=auth_headers
+    )
+    assert r3b.status_code == 200 and r3b.json()["sealed_to"] == "chip" and r3b.json()["auto_unlock"] is False
+    assert client.post("/api/storage/pools/vault/rotate-key/cancel", headers=auth_headers).json()["status"] == (
+        "cancelled"
+    )
+    for exc, code in ((ValueError("not it"), 400), (FileNotFoundError("none waits"), 410)):
+        monkeypatch.setattr(pe, "confirm_key", lambda pid, key, exc=exc: (_ for _ in ()).throw(exc))
+        r = client.post("/api/storage/pools/vault/rotate-key/confirm", json={"recovery_key": "x"}, headers=auth_headers)
+        assert r.status_code == code
 
     r4 = client.put(
         "/api/storage/pools/vault/auto-unlock", json={"enabled": False, "current_password": "pw"}, headers=auth_headers
@@ -435,34 +458,42 @@ def test_a_rotated_key_answer_carries_only_its_known_fields():
     from backend.api import storage as st
 
     key = machine_key.new_recovery_key()
-    got = st._rotated_answer(
+    got = st._pending_answer(
+        "vault",
+        {
+            "status": "pending",
+            "pool_id": "other",
+            "recovery_key": key,
+            "expires_at": 1234.0,
+            "error": "systemd-creds: /run/secret failed",
+        },
+    )
+    assert got == {"status": "pending", "pool_id": "vault", "recovery_key": key, "expires_at": 1234.0}
+    confirmed = st._confirmed_answer(
         "vault",
         {
             "status": "rotated",
             "pool_id": "other",
-            "recovery_key": key,
             "auto_unlock": 1,
             "sealed_to": "Traceback (most recent call last): /etc/kiboto/keys",
             "auto_unlock_failed": True,
             "error": "systemd-creds: /run/secret failed",
         },
     )
-    assert got == {
+    assert confirmed == {
         "status": "rotated",
         "pool_id": "vault",
-        "recovery_key": key,
         "auto_unlock": True,
         "sealed_to": "",
         "auto_unlock_failed": True,
     }
-    assert (
-        st._rotated_answer("vault", {"status": "rotated", "recovery_key": key, "sealed_to": "chip"})["sealed_to"]
-        == "chip"
-    )
+    assert st._confirmed_answer("vault", {"status": "rotated", "sealed_to": "chip"})["sealed_to"] == "chip"
     for bad in (
         {"status": "failed: zfs said x", "recovery_key": key},
-        {"status": "rotated", "recovery_key": "boom"},
+        {"status": "pending", "recovery_key": "boom"},
         None,
     ):
         with pytest.raises(RuntimeError):
-            st._rotated_answer("vault", bad)
+            st._pending_answer("vault", bad)
+    with pytest.raises(RuntimeError):
+        st._confirmed_answer("vault", {"status": "pending"})

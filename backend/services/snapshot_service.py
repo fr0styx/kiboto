@@ -7,8 +7,10 @@ Windows' Previous Versions. Restores copy out of the read-only snapshot, next to
 original by default, so nothing is overwritten unless asked.
 """
 
+import contextlib
 import os
 import re
+import secrets
 import shutil
 import threading
 import time
@@ -626,47 +628,142 @@ def _rollback_checks(share: str, src_root: str, live_root: str, wanted: list[str
         )
 
 
-def _rollback_copy(src_root: str, live_root: str, wanted: list[str], progress: Callable[[int, int], Any]) -> dict:
-    """Removes what the snapshot doesn't have, then copies each of its entries back."""
-    removed = 0
-    for entry in os.listdir(live_root):
-        if entry in wanted or entry in KEEP_ON_ROLLBACK:
-            continue
-        path = os.path.join(live_root, entry)
-        if os.path.isdir(path) and not os.path.islink(path):
-            shutil.rmtree(path)
-        else:
-            os.unlink(path)
-        removed += 1
+ROLLBACK_STAGE = ".rollback-"  # the hidden copy of the snapshot, made before it takes the share's place
+BEFORE_ROLLBACK = ".before-rollback-"  # the share's files as they were, kept after a rollback by copy
+
+
+def _make_stage(live_root: str) -> tuple[str, bool]:
+    """A new hidden folder for the copy of the snapshot, on the share's filesystem: beside the share
+    when the share is not mounted on its own (then one rename swaps it in), else inside it (a ZFS
+    dataset: its entries are swapped in by renames). Returns it and whether it is beside."""
+    from backend.hardware.pal.generic_linux import is_mount_point
+
+    parent, base = os.path.split(live_root.rstrip(os.sep))
+    beside = not is_mount_point(live_root) and os.access(parent, os.W_OK)
+    where = os.path.join(parent, f".{base}") if beside else os.path.join(live_root, ".kiboto")
+    stage = f"{where}{ROLLBACK_STAGE}{time.strftime('%Y%m%d-%H%M%S')}-{secrets.token_hex(4)}"
+    os.mkdir(stage, 0o700)
+    return stage, beside
+
+
+def _copy_into(stage: str, src_root: str, wanted: list[str], progress: Callable[[int, int], Any]) -> None:
     for i, entry in enumerate(wanted, start=1):
-        src, dest = os.path.join(src_root, entry), os.path.join(live_root, entry)
-        if os.path.lexists(dest):
-            if os.path.isdir(dest) and not os.path.islink(dest):
-                shutil.rmtree(dest)
-            else:
-                os.unlink(dest)
+        src, dest = os.path.join(src_root, entry), os.path.join(stage, entry)
         if os.path.isdir(src) and not os.path.islink(src):
             shutil.copytree(src, dest, symlinks=True)
         else:
             shutil.copy2(src, dest, follow_symlinks=False)
         owned.like_source(src, dest)
         progress(i, len(wanted))
-    return {"restored": len(wanted), "removed": removed}
 
 
-def _rollback_job(job_id: str, share: str, name: str, src_root: str, live_root: str, wanted: list[str]) -> None:
+def _like_the_share(stage: str, live_root: str) -> None:
+    """The copy's own folder gets the share folder's rights and owner (it takes its place)."""
+    shutil.copystat(live_root, stage, follow_symlinks=False)
+    st = os.lstat(live_root)
+    if os.geteuid() == 0:
+        os.lchown(stage, st.st_uid, st.st_gid)
+
+
+def _swap_beside(stage: str, live_root: str) -> str:
+    """The copy takes the share's place in one rename, once the share's folder is renamed aside
+    (kept). The Recycle Bin and the encrypted folders' store move into the copy first. On a
+    failure everything goes back. Returns the kept folder."""
+    _like_the_share(stage, live_root)
+    old = f"{live_root}{BEFORE_ROLLBACK}{time.strftime('%Y%m%d-%H%M%S')}"
+    while os.path.lexists(old):
+        old += "-1"
+    moved: list[str] = []
+    try:
+        for name in KEEP_ON_ROLLBACK:
+            if os.path.lexists(os.path.join(live_root, name)):
+                os.rename(os.path.join(live_root, name), os.path.join(stage, name))
+                moved.append(name)
+        os.rename(live_root, old)
+        try:
+            os.rename(stage, live_root)
+        except OSError:
+            os.rename(old, live_root)
+            raise
+    except OSError:
+        for name in moved:
+            with contextlib.suppress(OSError):
+                os.rename(os.path.join(stage, name), os.path.join(live_root, name))
+        raise
+    return old
+
+
+def _drop_stage(stage: str) -> None:
+    """The copy that was not swapped in goes, unless something kept (the Recycle Bin) is still in it."""
+    if not os.path.lexists(stage):
+        return  # swapped in
+    left = [n for n in KEEP_ON_ROLLBACK if os.path.lexists(os.path.join(stage, n))]
+    if left:
+        logger.error("[Snapshots] %s still holds %s: it is left in place", stage, ", ".join(left))
+        return
+    shutil.rmtree(stage, ignore_errors=True)
+
+
+def _rollback_copy(
+    share: str, src_root: str, live_root: str, wanted: list[str], run: Any, progress: Callable[[int, int], Any]
+) -> dict:
+    """The snapshot is copied whole into a hidden folder on the share's filesystem first; only then,
+    with the share's apps stopped and Samba and NFS closed (share_quiet), is it swapped in by
+    renames. A stop half-way (no room, a read error) leaves the share as it was. The share's files
+    as they were are kept beside it (or hidden inside it), never deleted here."""
+    from backend.services import folder_swap, share_quiet
+
+    stage, beside = _make_stage(live_root)
+    try:
+        _copy_into(stage, src_root, wanted, progress)
+        with share_quiet.quiet_share(share, live_root, run):
+            if beside:
+                kept = _swap_beside(stage, live_root)
+            else:
+                kept = folder_swap.swap_entries(stage, live_root, BEFORE_ROLLBACK, skip=(*KEEP_ON_ROLLBACK, ".zfs"))
+    finally:
+        _drop_stage(stage)
+    _note_kept(share, kept)
+    return {"restored": len(wanted), "kept": kept, "detail": _rollback_note(share, kept)}
+
+
+def _rollback_note(share: str, kept: str) -> str:
+    if not kept:
+        return f"{share} is rolled back."
+    return (
+        f"{share} is rolled back. Its files as they were just before are kept in {kept}; "
+        "delete that folder once you have checked the share."
+    )
+
+
+def _note_kept(share: str, kept: str) -> None:
+    if not kept:
+        return
+    logger.warning("[Snapshots] %s: the files from before the rollback are kept in %s", share, kept)
+    try:
+        from backend.state import add_event
+
+        add_event("info", "Snapshots", _rollback_note(share, kept))
+    except (ImportError, OSError, RuntimeError, ValueError, TypeError):
+        ignored("snapshots.rollback_kept_event")  # the job and the log still say where it is
+
+
+def _rollback_job(
+    job_id: str, share: str, name: str, src_root: str, live_root: str, wanted: list[str], run: Any
+) -> None:
     from backend.services.jobs import job_manager
 
     def progress(done: int, total: int) -> None:
-        job_manager.update(job_id, percent=round(100.0 * done / max(1, total), 1), detail=f"{done} of {total}")
+        job_manager.update(job_id, percent=round(95.0 * done / max(1, total), 1), detail=f"{done} of {total}")
 
     try:
-        _rollback_copy(src_root, live_root, wanted, progress)
-    except OSError as e:  # shutil.Error is one
+        res = _rollback_copy(share, src_root, live_root, wanted, run, progress)
+    except (OSError, RuntimeError) as e:  # shutil.Error is an OSError, NotQuiet a RuntimeError
         logger.error("[Snapshots] rolling %s back to %s stopped: %s", share, name, e)
         job_manager.finish(job_id, "error", str(e))
         return
     logger.warning("[Snapshots] %s rolled back to %s", share, name)
+    job_manager.update(job_id, percent=100.0, detail=res["detail"])
     job_manager.finish(job_id)
 
 
@@ -693,8 +790,9 @@ def rollback(
     """Puts a whole share back as it was in one of its snapshots (FEAT-02). A snapshot of how the
     share is now ("<share>@before-rollback-<time>") is taken first, so the rollback can itself be
     undone; without it nothing is changed. The Recycle Bin and encrypted folders stay as they are,
-    and it refuses with an encrypted folder open or too little free space (NREL-7). background=True
-    copies in a job (the Jobs centre shows its progress) and returns its id. On Kiboto OS the root
+    and it refuses with an encrypted folder open or too little free space for one whole copy
+    (NREL-7). A share that can't take the snapshot by a swap gets a copy made aside first, then
+    swapped in (_rollback_copy); its files from before are kept. background=True copies in a job (the Jobs centre shows its progress) and returns its id. On Kiboto OS the root
     service does the work (snapshots.rollback): the share's folders belong to people's accounts."""
     if "@" not in name:
         raise ValueError("Only one of a share's own snapshots can roll that share back.")
@@ -731,19 +829,19 @@ def rollback(
         # the swap renames the share's subvolume away and removes it, so nothing may still write
         # into it: its apps stop and Samba and NFS close before the snapshot of the current state,
         # which then holds every write. An app that can't be stopped: the copy below instead.
+        # (a copy would need them stopped for its own swap too: an app that can't be stopped
+        # refuses the rollback, NotQuiet, with nothing changed)
         from backend.services import share_quiet
 
-        try:
-            with share_quiet.quiet_share(share, live_root, share_quiet.runner_of(pal)):
-                _rollback_checks(share, src_root, live_root, wanted, need_room=False)
-                _take_safety(pal, pool_id, share, safety)
-                pal.swap_in_snapshot(live_root, src_root, KEEP_ON_ROLLBACK)
-        except share_quiet.NotQuiet as e:
-            logger.warning("[Snapshots] %s is rolled back by a copy instead of a swap: %s", share, e)
-        else:
-            logger.warning("[Snapshots] %s rolled back to %s by a swap; the state before is %s", share, name, safety)
-            return {**out, "method": "swap"}
-    _rollback_checks(share, src_root, live_root, wanted, need_room=True)
+        with share_quiet.quiet_share(share, live_root, share_quiet.runner_of(pal)):
+            _rollback_checks(share, src_root, live_root, wanted, need_room=False)
+            _take_safety(pal, pool_id, share, safety)
+            pal.swap_in_snapshot(live_root, src_root, KEEP_ON_ROLLBACK)
+        logger.warning("[Snapshots] %s rolled back to %s by a swap; the state before is %s", share, name, safety)
+        return {**out, "method": "swap"}
+    from backend.services.share_quiet import runner_of
+
+    _rollback_checks(share, src_root, live_root, wanted, need_room=True)  # room for one whole copy
     _take_safety(pal, pool_id, share, safety)
     if background:
         from backend.services.jobs import job_manager
@@ -755,12 +853,12 @@ def rollback(
             title_id="jobs.t.rollback",
             title_params={"share": share},
         )
-        args = (job.id, share, name, src_root, live_root, wanted)
+        args = (job.id, share, name, src_root, live_root, wanted, runner_of(pal))
         threading.Thread(target=_rollback_job, args=args, daemon=True, name="snapshot-rollback").start()
         return {**out, "job_id": job.id}
-    counts = _rollback_copy(src_root, live_root, wanted, lambda done, total: None)
+    res = _rollback_copy(share, src_root, live_root, wanted, runner_of(pal), lambda done, total: None)
     logger.warning("[Snapshots] %s rolled back to %s; the state before is %s", share, name, safety)
-    return {**out, **counts}
+    return {**out, **res}
 
 
 def rollback_here(name: str, pool_id: str = "", safety: str = "") -> dict[str, Any]:

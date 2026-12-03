@@ -1127,6 +1127,20 @@ SCHEDULE_INTERVALS = {
 }
 
 
+def _held_for_sleep(job: dict[str, Any], interval: int, now: float) -> bool:
+    """A due job whose drives sleep waits (it stays due, and starts at the first minute they are
+    awake), unless it has had no good run for too long (sleep_wait)."""
+    from backend.services import sleep_wait
+
+    if job.get("kind") == "config":  # reads the system disk; writes a folder only when it is local
+        local = job.get("destination_type") == "local_folder"
+        paths = [str(job.get("local_path") or "")] if local else []
+    else:  # the pool's own snapshot, and a copy read from it
+        paths = [sleep_wait.pool_path(str(job.get("source_pool") or "default"))]
+    key = f"backup:{job.get('id')}"
+    return sleep_wait.hold(key, paths, job.get("last_success_at"), job.get("created_at"), interval, now)
+
+
 def _backup_scheduler_loop() -> None:
     """Checks every 60s for due backup jobs and launches them asynchronously."""
     logger.info("[HYPER-BACKUP] Scheduler daemon started.")
@@ -1146,7 +1160,7 @@ def _backup_scheduler_loop() -> None:
                 if is_job_running(str(job.get("id"))):
                     continue  # still running: never start it twice (ARC-1)
                 last_run = max(job.get("last_run_at") or 0, job.get("last_started_at") or 0)
-                if now - last_run >= interval:
+                if now - last_run >= interval and not _held_for_sleep(job, interval, now):
                     logger.info(f"[HYPER-BACKUP] Job '{job.get('name')}' is due (schedule: {sched}). Executing...")
                     # Run in separate thread to prevent scheduler loop blocking
                     threading.Thread(

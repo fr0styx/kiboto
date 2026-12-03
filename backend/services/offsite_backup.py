@@ -1087,6 +1087,19 @@ def backup_due(repo: dict[str, Any], now: float) -> bool:
     return at_hour or missed
 
 
+def _due_and_awake(repo: dict[str, Any], now: float) -> bool:
+    """backup_due, or owed since its drives slept; never while the drives of its folders (or of a
+    folder destination here) sleep, unless it has had no good backup for three days (sleep_wait)."""
+    from backend.services import sleep_wait
+
+    key = f"offsite:{repo['id']}"
+    if not (backup_due(repo, now) or sleep_wait.waiting(key)):
+        return False
+    location = str(repo.get("location") or "")
+    paths = [str(p) for p in repo.get("paths") or []] + ([location] if location.startswith("/") else [])
+    return not sleep_wait.hold(key, paths, repo.get("last_backup"), repo.get("created_at"), 86400, now)
+
+
 def run_due(now: float | None = None) -> list[str]:
     """Called every minute by the scheduler: daily backups at their hour (or late, once, when a day
     was missed), a weekly check."""
@@ -1096,7 +1109,7 @@ def run_due(now: float | None = None) -> list[str]:
     for repo in list_repos():
         if repo.get("hour") is None or repo["id"] in _RUNNING or repo["id"] in _BUSY:
             continue
-        if backup_due(repo, now):
+        if _due_and_awake(repo, now):
             _update(repo["id"], last_attempt=now)
             threading.Thread(target=_safe, args=(backup, repo["id"]), daemon=True, name=f"offsite-{repo['id']}").start()
             started.append(repo["id"])

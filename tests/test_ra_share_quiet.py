@@ -159,7 +159,8 @@ def test_the_swap_runs_with_the_apps_stopped_from_before_the_safety_snapshot(pal
     assert res["method"] == "swap" and order == ["stop", "safety", "swap", "start"]
 
 
-def test_an_app_that_will_not_stop_means_a_copy_instead_of_a_swap(pal, monkeypatch):
+def test_an_app_that_will_not_stop_refuses_the_rollback_with_nothing_changed(pal, monkeypatch):
+    # a copy needs the apps stopped for its own swap as well (3 Dec), so it is no way around them
     (pal.live / "a.jpg").write_text("now")
     pal.create_snapshot("tank", "photos", "photos@auto-1")
 
@@ -167,5 +168,7 @@ def test_an_app_that_will_not_stop_means_a_copy_instead_of_a_swap(pal, monkeypat
         raise share_quiet.NotQuiet("The app immich could not be stopped, so nothing was changed.")
 
     monkeypatch.setattr(share_quiet, "apps_on", refuse)
-    res = snaps.rollback("photos@auto-1", pal=pal, pool_id="tank")
-    assert res.get("method") != "swap" and not pal.swapped and res["safety_snapshot"] in pal.created
+    with pytest.raises(share_quiet.NotQuiet, match="nothing was changed"):
+        snaps.rollback("photos@auto-1", pal=pal, pool_id="tank")
+    assert not pal.swapped and not [n for n in pal.created if "before-rollback" in n]
+    assert (pal.live / "a.jpg").read_text() == "now"

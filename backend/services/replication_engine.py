@@ -996,16 +996,18 @@ class ReplicationEngine:
         )
 
     def due(self, job: dict[str, Any], now: float) -> bool:
+        """Whether a scheduled run starts now: at its time, or later when it waited for sleeping
+        drives (sleep_wait: never woken for it, unless it has had no good run for too long)."""
+        from backend.services import sleep_wait
+
         interval = INTERVALS.get(str(job.get("schedule") or ""))
         if not interval or self.is_running(str(job.get("id"))):
             return False
-        if now - float(job.get("last_run") or 0) < interval * 0.9:
+        key = f"replication:{job.get('id')}"
+        if not (_on_time(job, interval, now) or sleep_wait.waiting(key)):
             return False
-        if interval == 3600:
-            return True
-        t = time.localtime(now)
-        weekly_ok = interval != INTERVALS["weekly"] or t.tm_wday == 6
-        return t.tm_hour == int(job.get("hour", 1)) and weekly_ok
+        last_success, since = job.get("last_success"), job.get("created_at")
+        return not sleep_wait.hold(key, _drive_paths(job), last_success, since, interval, now)
 
     def run_due(self, now: float | None = None) -> list[str]:
         """Called every minute by the scheduler: starts the jobs whose time has come."""
@@ -1018,6 +1020,27 @@ class ReplicationEngine:
                 self.run_job_async(str(job["id"]))
                 started.append(str(job["id"]))
         return started
+
+
+def _on_time(job: dict[str, Any], interval: int, now: float) -> bool:
+    """A job's own time: hourly ones every hour, daily ones at their hour, weekly ones on Sundays."""
+    if now - float(job.get("last_run") or 0) < interval * 0.9:
+        return False
+    if interval == 3600:
+        return True
+    t = time.localtime(now)
+    weekly_ok = interval != INTERVALS["weekly"] or t.tm_wday == 6
+    return t.tm_hour == int(job.get("hour", 1)) and weekly_ok
+
+
+def _drive_paths(job: dict[str, Any]) -> list[str]:
+    """The pools a run reads and writes on this machine: the source, and a local target."""
+    from backend.services import sleep_wait
+
+    pools = [str(job.get("source_pool") or "")]
+    if job.get("target_type", "local") == "local":
+        pools.append(str(job.get("target_pool") or ""))
+    return [sleep_wait.pool_path(p) for p in pools if p]
 
 
 def _finished(alert: str, title: str, message: str, name: str, **params: Any) -> None:

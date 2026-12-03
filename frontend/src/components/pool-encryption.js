@@ -1,10 +1,12 @@
 /**
  * Encrypted ZFS pool dialogs (loaded on demand from Storage pool cards and Create Pool):
- * - one-time recovery key display after creation or key rotation
+ * - one-time recovery key display after creation, or after the first step of a key rotation, which
+ *   then waits for the new key to be typed back (the old key works until then, for 24 hours)
  * - unlock dialog (recovery key or saved machine/TPM key)
  * - encryption settings dialog (TPM auto-unlock toggle, key rotation, lock pool)
  */
 import { api } from '../api.js';
+import { formatDateTime } from '../format.js';
 import { html } from '../html.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
@@ -103,6 +105,165 @@ export function openRecoveryKeyDialog(poolName, recoveryKey, opts = {}) {
 
   showDialog(dlg);
   return dlg;
+}
+
+/**
+ * The second step of a key rotation: the new key (shown here once, right after the first step) is
+ * typed back, and only then does the old key stop working. Closed without that, the new key waits
+ * up to 24 hours and is then removed; the old key keeps working.
+ * @param {string} poolId
+ * @param {string} poolName
+ * @param {string} [recoveryKey] shown when the dialog follows the first step; '' when opened later
+ * @param {() => void} [done]
+ */
+export function openConfirmKeyDialog(poolId, poolName, recoveryKey = '', done = () => {}) {
+  document.getElementById('pool-recovery-key-dialog')?.remove();
+  const dlg = document.createElement('dialog');
+  dlg.id = 'pool-recovery-key-dialog';
+  dlg.className = 'drive-guide';
+  dlg.setAttribute('aria-labelledby', 'pe-rk-title');
+  const base = `/api/storage/pools/${encodeURIComponent(poolId)}/rotate-key`;
+  dlg.innerHTML = html`<h2 id="pe-rk-title" class="drive-guide-title">
+      ${
+        recoveryKey
+          ? t('pe.rk_rotated_title', 'New recovery key for {pool}', { pool: poolName })
+          : t('pe.newkey_confirm_title', 'Confirm the new key for {pool}', { pool: poolName })
+      }
+    </h2>
+    ${
+      recoveryKey
+        ? html`<p class="dr-intro">
+              ${t(
+                'pe.newkey_intro',
+                'Write down or print this new recovery key and keep it somewhere safe. The old key keeps working until you confirm the new one.'
+              )}
+            </p>
+            <div class="cpool-box">
+              <code id="pe-rk-value" translate="no">${recoveryKey}</code>
+              <button type="button" class="btn-pill-toggle is-small" id="pe-rk-copy">
+                ${t('pe.copy_key', 'Copy key')}
+              </button>
+            </div>`
+        : ''
+    }
+    <form id="pe-newkey-form">
+      <div class="cpool-box">
+        <label class="cpool-xs-bold-muted" for="pe-newkey-typed">
+          ${t('pe.newkey_type_back', 'Type the new key from your copy to confirm you saved it')}
+        </label>
+        <input
+          type="text"
+          id="pe-newkey-typed"
+          class="tz-select-input cpool-xs-strong-box"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"
+        />
+      </div>
+      <p class="fw-error" id="pe-newkey-error" role="alert" hidden></p>
+      <div class="drive-guide-actions">
+        <button type="submit" class="btn-pill-toggle is-primary" id="pe-newkey-confirm">
+          ${t('pe.newkey_confirm', 'Confirm new key')}
+        </button>
+        <button type="button" class="btn-pill-toggle" id="pe-newkey-later">${t('pe.newkey_later', 'Later')}</button>
+      </div>
+    </form>`;
+
+  const errBox = /** @type {HTMLElement | null} */ (dlg.querySelector('#pe-newkey-error'));
+  const typed = /** @type {HTMLInputElement | null} */ (dlg.querySelector('#pe-newkey-typed'));
+  const submit = /** @type {HTMLButtonElement | null} */ (dlg.querySelector('#pe-newkey-confirm'));
+  const showErr = (msg) => {
+    if (!errBox) return;
+    errBox.textContent = msg;
+    errBox.hidden = !msg;
+  };
+  const later = () => {
+    closeDialog(dlg);
+    showToast(
+      t(
+        'pe.newkey_later_toast',
+        'The new key is not confirmed yet, so the old key still works. Confirm it within 24 hours in the pool’s encryption settings, or the new key is removed.'
+      ),
+      'info'
+    );
+    done();
+  };
+
+  dlg.querySelector('#pe-rk-copy')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(recoveryKey);
+      showToast(t('pe.key_copied', 'Recovery key copied to clipboard.'), 'success');
+    } catch {
+      showToast(t('pe.copy_failed', 'Could not copy automatically. Select and copy the key manually.'), 'error');
+    }
+  });
+  dlg.querySelector('#pe-newkey-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const key = typed?.value.trim() || '';
+    if (!key) {
+      showErr(t('pe.newkey_enter', 'Type the new recovery key.'));
+      return;
+    }
+    showErr('');
+    if (submit) submit.disabled = true;
+    try {
+      const res = await api.post(`${base}/confirm`, { recovery_key: key });
+      closeDialog(dlg);
+      showToast(t('pe.newkey_done_toast', 'New recovery key confirmed. The old key no longer works.'), 'success');
+      if (res?.auto_unlock_failed) {
+        showToast(
+          t(
+            'pe.rk_auto_failed',
+            'Automatic unlock could not be set up on this machine, so you will enter this recovery key after each restart. You can turn it on again in the pool’s encryption settings.'
+          ),
+          'error'
+        );
+      }
+      done();
+    } catch (err) {
+      const status = /** @type {any} */ (err)?.status;
+      if (status === 400) {
+        showErr(t('pe.newkey_mismatch', 'That is not the new key. Check what you wrote down and type it again.'));
+      } else if (status === 410) {
+        showErr(
+          t('pe.newkey_gone', 'No new key is waiting any more, and the old key still works. Rotate the key again.')
+        );
+      } else {
+        showErr(err instanceof Error ? err.message : String(err));
+      }
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+  dlg.querySelector('#pe-newkey-later')?.addEventListener('click', later);
+  dlg.addEventListener('cancel', (e) => {
+    e.preventDefault();
+    later();
+  });
+
+  showDialog(dlg);
+  return dlg;
+}
+
+/** The notice in the encryption dialog while a new key waits to be confirmed. */
+function pendingNoticeHtml(until) {
+  return html`<div class="cpool-box" id="pe-newkey-pending">
+    <p class="dr-intro">
+      ${t(
+        'pe.newkey_pending_note',
+        'A new recovery key is waiting for you to confirm that you saved it. Until then the old key still works. If it is not confirmed by {time}, the new key is removed.',
+        { time: formatDateTime(until) }
+      )}
+    </p>
+    <div class="drive-guide-actions">
+      <button type="button" class="btn-pill-toggle is-primary" id="pe-newkey-open">
+        ${t('pe.newkey_confirm', 'Confirm new key')}
+      </button>
+      <button type="button" class="btn-pill-toggle" id="pe-newkey-cancel">
+        ${t('pe.newkey_cancel', 'Remove new key')}
+      </button>
+    </div>
+  </div>`;
 }
 
 /**
@@ -214,7 +375,7 @@ export function openUnlockPoolDialog(poolId, poolName = '', opts = {}, done = ()
 /**
  * Opens encryption management actions for an unlocked encrypted ZFS pool:
  * toggle machine/TPM auto-unlock, rotate the recovery key, or lock the pool.
- * @param {{ id: string, name?: string, auto_unlock?: boolean, strict_pcr7?: boolean }} pool
+ * @param {{ id: string, name?: string, auto_unlock?: boolean, strict_pcr7?: boolean, key_rotation_until?: number }} pool
  * @param {() => void} [done]
  */
 export function openPoolEncryptionDialog(pool, done = () => {}) {
@@ -227,6 +388,8 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
   const base = `/api/storage/pools/${encodeURIComponent(pool.id)}`;
   let autoUnlock = Boolean(pool.auto_unlock);
   let strictPcr7 = Boolean(pool.strict_pcr7);
+  const until = Number(pool.key_rotation_until) || 0;
+  const pending = until * 1000 > Date.now();
 
   const render = (error = '') => {
     dlg.innerHTML = html`<h2 id="pe-manage-title" class="drive-guide-title">
@@ -250,6 +413,7 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
               )
         }
       </p>
+      ${pending ? pendingNoticeHtml(until) : ''}
       <p class="kb-muted">
         ${t(
           'pe.threat_model_note',
@@ -331,6 +495,22 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
 
     dlg.querySelector('[data-pe-close]')?.addEventListener('click', close);
 
+    dlg.querySelector('#pe-newkey-open')?.addEventListener('click', () => {
+      close();
+      openConfirmKeyDialog(pool.id, label, '', done);
+    });
+    dlg.querySelector('#pe-newkey-cancel')?.addEventListener('click', async () => {
+      setErr('');
+      try {
+        await api.post(`${base}/rotate-key/cancel`, {});
+        close();
+        showToast(t('pe.newkey_cancelled_toast', 'The new key was removed. The old key still works.'), 'info');
+        done();
+      } catch (e) {
+        setErr(e instanceof Error ? e.message : String(e));
+      }
+    });
+
     dlg.querySelector('#pe-toggle-auto')?.addEventListener('click', async () => {
       const password = pwdInput?.value || '';
       if (!password) {
@@ -388,14 +568,8 @@ export function openPoolEncryptionDialog(pool, done = () => {}) {
         const res = await api.post(`${base}/rotate-key`, body, { confirmed: true });
         close();
         done();
-        if (res?.recovery_key) {
-          openRecoveryKeyDialog(label, res.recovery_key, {
-            autoFailed: Boolean(res.auto_unlock_failed),
-            autoUnlock: Boolean(res.auto_unlock),
-            sealedTo: res.sealed_to || '',
-            rotated: true,
-          });
-        }
+        // the new key works beside the old one until it is typed back (within 24 hours)
+        if (res?.recovery_key) openConfirmKeyDialog(pool.id, label, res.recovery_key, done);
       } catch (e) {
         if (/** @type {any} */ (e)?.error === 'cancelled') return;
         setErr(e instanceof Error ? e.message : String(e));

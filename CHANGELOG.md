@@ -40,6 +40,12 @@ The installed iPhone app no longer draws the page under the clock, so the top ba
 
 Back closes Add a person, Save preset and VM pop-ups instead of the page under them, and Escape no longer closes the Hardware panel under an open pop-up.
 
+Scheduled replication, backup jobs and off-site backups no longer wake sleeping drives; they start once the drives are awake, or anyway when the last good copy is older than three runs (at least a day).
+
+Restoring an app's files from a backup always stops the app first and starts it again afterwards, also when the restore fails.
+
+Rolling a share back by copy copies the snapshot aside first and swaps it in, with the share's apps stopped and Samba and NFS closed; a stop half-way leaves the share as it was, and its files from before are kept.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -61,6 +67,8 @@ Built-in HTTPS no longer vouches for the machine's bare name. Its certificate au
 Connections that never send anything can no longer hold the web page from everyone.
 
 A version's image is signed and the beta channel moves only after the Kiboto OS install, update and Secure Boot checks have all passed.
+
+Rotating an encrypted pool's recovery key takes two steps: the new key works beside the old one until you type it back, and one not confirmed within 24 hours is removed while the old key keeps working.
 
 #### Changed
 

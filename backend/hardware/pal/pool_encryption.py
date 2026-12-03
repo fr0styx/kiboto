@@ -21,6 +21,7 @@ from typing import Any
 
 from backend import door, machine_key
 from backend.config import logger
+from backend.hardware.pal import pool_key_rotation as rot
 from backend.hardware.pal import pool_rules
 
 KEY_DIR = "/etc/kiboto/keys/pools"
@@ -259,7 +260,10 @@ def forget_key(pool_id: str) -> bool:
 
 def move_key(old_id: str, new_id: str, do: Run | None = None) -> bool:
     """Re-seals a saved auto-unlock credential under `new_id` after a pool rename."""
-    if old_id == new_id or not has_saved_key(old_id):
+    if old_id == new_id:
+        return False
+    rot.move(KEY_DIR, old_id, new_id)
+    if not has_saved_key(old_id):
         return False
     key = unseal_key(old_id, do=do)
     seal_key(new_id, key, do=do, strict_pcr7=has_pcr7_lock(old_id))
@@ -268,11 +272,15 @@ def move_key(old_id: str, new_id: str, do: Run | None = None) -> bool:
 
 
 def key_status_here(pool_id: str) -> dict[str, Any]:
+    """Auto-unlock, the PCR 7 lock, and a new key waiting to be confirmed (rotation: None without
+    one; an unconfirmed one past its time is undone here, pool_key_rotation)."""
     pool_rules.pool_id(pool_id)
+    waiting = _settle_new_key(pool_id, machine_key.run, look=True)
     return {
         "pool_id": pool_id,
         "auto_unlock": has_saved_key(pool_id),
         "strict_pcr7": has_pcr7_lock(pool_id),
+        "rotation": rot.public(waiting) if waiting else None,
     }
 
 
@@ -376,9 +384,59 @@ def lock_pool_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
     return {"status": "locked", "pool_id": pool_id}
 
 
+# --- two-step key rotation (3 Dec): the note and the drive work are in pool_key_rotation --------
+def _new_key_note(pool_id: str) -> dict[str, Any] | None:
+    return rot.read(KEY_DIR, pool_id)
+
+
+def _save_note(pool_id: str, rec: dict[str, Any]) -> None:
+    rot.write(KEY_DIR, pool_id, rec)
+
+
+def _undo_new_key(pool_id: str, rec: dict[str, Any], do: Run) -> None:
+    """The new key stops working; the old one stays. Only a start that confirm has not begun."""
+    if rec.get("state", "pending") != "pending":
+        raise ValueError("The new key is already being put in place; confirm it again to finish.")
+    row = _luks_row(pool_id) if rec.get("kind") == "luks" else None
+    if row is not None:
+        rot.remove_new_slots(row, rec, unseal_key(pool_id, do=do) if has_saved_key(pool_id) else "", do)
+    rot.drop(KEY_DIR, pool_id)
+
+
+def _settle_new_key(pool_id: str, do: Run, look: bool = False) -> dict[str, Any] | None:
+    """The waiting new key, after one past its time is undone (None then). For a look at the pool
+    (look=True) a LUKS pool whose drives sleep is left for later and a failed undo is only logged:
+    either way the new key counts as gone. A person's action raises instead, so a new start never
+    replaces a note whose key is still on the drives."""
+    rec = _new_key_note(pool_id)
+    if rec is None or not rot.expired(rec):
+        return rec
+    row = _luks_row(pool_id) if rec.get("kind") == "luks" else None
+    if row is not None and look and rot.drives_asleep(row):
+        return None  # never woken for it
+    try:
+        _undo_new_key(pool_id, rec, do)
+    except (RuntimeError, ValueError, OSError) as e:
+        logger.warning("[Storage] %s: the unconfirmed new key could not be removed yet: %s", pool_id, e)
+        if look:
+            return None
+        raise RuntimeError(f"The new key that was not confirmed in time could not be removed yet: {e}") from None
+    logger.warning("[Storage] %s: the new recovery key was not confirmed in time; the old one stays", pool_id)
+    return None
+
+
+def _old_luks_key(pool_id: str, current_key: str, do: Run) -> str:
+    if has_saved_key(pool_id):
+        return unseal_key(pool_id, do=do)
+    if current_key.strip():
+        return normalize_key(current_key)
+    raise ValueError("Turn on automatic unlock first: the drives take a new key only with the current one.")
+
+
 def rotate_key_here(pool_id: str, do: Run | None = None, current_key: str = "") -> dict[str, Any]:
-    """Generates a new 120-bit recovery key, applies `zfs change-key` (or changes every LUKS drive's
-    key), and updates TPM auto-unlock."""
+    """Step 1 of a key rotation: a new 120-bit recovery key, shown once, that works beside the old
+    one until it is confirmed (confirm_key_here) within a day. A LUKS pool's drives get it as an
+    extra key slot (they take it only with the current key); a ZFS pool changes nothing yet."""
     pool_rules.pool_id(pool_id)
     do = do or machine_key.run
     encrypted, locked = encryption_status(pool_id, do=do)
@@ -386,65 +444,120 @@ def rotate_key_here(pool_id: str, do: Run | None = None, current_key: str = "") 
         raise ValueError(f"Pool {pool_id} is not encrypted.")
     if locked:
         raise ValueError(f"Unlock pool {pool_id} before rotating its recovery key.")
+    if _settle_new_key(pool_id, do) is not None:
+        raise ValueError("A new recovery key is waiting to be confirmed. Confirm it or cancel it first.")
     new_key = machine_key.new_recovery_key()
     row = _luks_row(pool_id)
+    rec = rot.new_note(pool_id, new_key, "luks" if row is not None else "zfs")
     if row is not None:
-        from backend.hardware.pal import pool_luks
+        rec["slots"] = rot.add_luks_key(row, _old_luks_key(pool_id, current_key, do), new_key, do)
+    try:
+        _save_note(pool_id, rec)
+    except OSError:
+        if row is not None:
+            from backend.hardware.pal import pool_luks
 
-        had_saved = has_saved_key(pool_id)
-        if had_saved:
-            old_key = unseal_key(pool_id, do=do)
-        elif current_key.strip():
-            old_key = normalize_key(current_key)
-        else:
-            raise ValueError("Turn on automatic unlock first: the drives take a new key only with the current one.")
-        # the new key is added and sealed before the old one goes: a stop half-way leaves the old one
-        # opening the drives (and sealed), never a key nobody was shown
-        pool_luks.change_key(row, old_key, new_key, do, remove_old=False)
-        sealed_to = ""
-        if had_saved:
-            try:
-                sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
-            except (RuntimeError, ValueError, OSError):
-                pool_luks.remove_key(row, new_key, do)  # nobody was shown it: the old key stays the one
-                raise
-        pool_luks.remove_key(row, old_key, do)
-        _keep_box(pool_id, new_key, do, force=True)
-        return {
-            "status": "rotated",
-            "pool_id": pool_id,
-            "recovery_key": new_key,
-            "auto_unlock": bool(sealed_to),
-            "sealed_to": sealed_to,
-        }
+            pool_luks.remove_key(row, new_key, do)  # nobody was shown it
+        raise
+    logger.warning("[Storage] %s: a new recovery key waits to be confirmed", pool_id)
+    return {"status": "pending", "pool_id": pool_id, "recovery_key": new_key, **rot.public(rec)}
+
+
+def _begin_confirm(pool_id: str, rec: dict[str, Any], new_key: str, do: Run) -> str:
+    """The note says confirm has begun (nothing undoes the new key from here), then the new key is
+    sealed for automatic unlock when that is on. A seal that fails puts the note back as it was."""
+    rec["state"] = "confirming"
+    _save_note(pool_id, rec)
+    if not has_saved_key(pool_id):
+        return ""
+    try:
+        return seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
+    except (RuntimeError, ValueError, OSError):
+        rec["state"] = "pending"
+        with contextlib.suppress(OSError):
+            _save_note(pool_id, rec)
+        raise
+
+
+def _confirm_luks(pool_id: str, row: dict[str, Any], rec: dict[str, Any], new_key: str, do: Run) -> str:
+    from backend.hardware.pal import pool_luks
+
+    if not pool_luks.check_key(row, new_key, do):
+        raise RuntimeError("The new key does not open the drives, so the old key was kept.")
+    sealed_to = _begin_confirm(pool_id, rec, new_key, do)
+    rot.remove_old_slots(row, rec, new_key, do, lambda: _save_note(pool_id, rec))
+    return sealed_to
+
+
+def _confirm_zfs(pool_id: str, rec: dict[str, Any], new_key: str, do: Run) -> tuple[str, bool]:
+    """The pool takes the confirmed key. The sealed copy, if it cannot be renewed, is the old key
+    and opens nothing: it goes, with its PCR 7 mark (B3-2). Returns (sealed_to, seal failed)."""
+    rec["state"] = "confirming"
+    _save_note(pool_id, rec)
     code, out, err = do(
         ["zfs", "change-key", "-o", "keyformat=passphrase", "-o", "keylocation=prompt", pool_id],
         feed=f"{new_key}\n{new_key}\n",
     )
     if code != 0:
+        rec["state"] = "pending"
+        with contextlib.suppress(OSError):
+            _save_note(pool_id, rec)
         raise RuntimeError(f"Could not rotate recovery key for pool {pool_id}: {(err or out)[:240]}")
-    # the pool takes only the new key from here on: it is answered whatever happens next (B3-2).
-    # The sealed copy, if it cannot be renewed, is the old key and opens nothing: it goes, with its
-    # PCR 7 mark, and the key box follows what is left (none for a pool that asks at each start)
-    sealed_to, failed = "", False
-    if has_saved_key(pool_id):
-        try:
-            sealed_to = seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id))
-        except (RuntimeError, ValueError, OSError) as e:
-            logger.warning("[Storage] %s: the new key could not be sealed: %s", pool_id, e)
-            failed = True
-            forget_key(pool_id)
+    if not has_saved_key(pool_id):
+        return "", False
+    try:
+        return seal_key(pool_id, new_key, do=do, strict_pcr7=has_pcr7_lock(pool_id)), False
+    except (RuntimeError, ValueError, OSError) as e:
+        logger.warning("[Storage] %s: the new key could not be sealed: %s", pool_id, e)
+        forget_key(pool_id)
+        return "", True
+
+
+def confirm_key_here(pool_id: str, recovery_key: str, do: Run | None = None) -> dict[str, Any]:
+    """Step 2: the new key typed back (which shows it was written down right); the old key stops
+    working, and automatic unlock and the key box take the new one."""
+    pool_rules.pool_id(pool_id)
+    do = do or machine_key.run
+    rec = _settle_new_key(pool_id, do)
+    if rec is None:
+        raise FileNotFoundError(
+            "No new recovery key is waiting: it was confirmed, cancelled, or not confirmed in time."
+        )
+    try:
+        new_key = normalize_key(recovery_key)
+    except ValueError:
+        new_key = ""
+    if not rot.matches(rec, new_key):
+        raise ValueError("That is not the new recovery key. Check what you wrote down and type it again.")
+    row = _luks_row(pool_id)
+    if row is not None:
+        sealed_to, failed = _confirm_luks(pool_id, row, rec, new_key, do), False
+    else:
+        sealed_to, failed = _confirm_zfs(pool_id, rec, new_key, do)
     _keep_box(pool_id, new_key, do, force=True)
-    answer = {
-        "status": "rotated",
-        "pool_id": pool_id,
-        "recovery_key": new_key,
-        "auto_unlock": bool(sealed_to),
-        "sealed_to": sealed_to,
-    }
+    rot.drop(KEY_DIR, pool_id)
+    logger.warning("[Storage] %s: the new recovery key is confirmed; the old one no longer works", pool_id)
+    answer = {"status": "rotated", "pool_id": pool_id, "auto_unlock": bool(sealed_to), "sealed_to": sealed_to}
     if failed:
         answer["auto_unlock_failed"] = True
     return answer
+
+
+def cancel_key_here(pool_id: str, do: Run | None = None) -> dict[str, Any]:
+    """The waiting new key is dropped now; the old one stays the pool's key."""
+    pool_rules.pool_id(pool_id)
+    rec = _new_key_note(pool_id)
+    if rec is not None:
+        _undo_new_key(pool_id, rec, do or machine_key.run)
+        logger.warning("[Storage] %s: the new recovery key was cancelled; the old one still works", pool_id)
+    return {"status": "cancelled", "pool_id": pool_id}
+
+
+def _refuse_unconfirmed(pool_id: str, key: str) -> None:
+    """A new key not confirmed yet is never sealed for automatic unlock: undone, it would open nothing."""
+    rec = _new_key_note(pool_id)
+    if rec and rec.get("state", "pending") == "pending" and rot.matches(rec, key):
+        raise ValueError("Confirm the new recovery key first; until then the old key is the one to use.")
 
 
 def set_auto_unlock_here(
@@ -480,6 +593,7 @@ def set_auto_unlock_here(
     # the machine's recovery key, typed as the guide says, stands for the pool's own (A3): sealed as
     # it was typed, it opened nothing at the next start
     key = _key_from_box(pool_id, key, do) or key
+    _refuse_unconfirmed(pool_id, key)
     luks = _luks_row(pool_id)
     if luks is not None and not locked:
         from backend.hardware.pal import pool_luks
@@ -561,6 +675,14 @@ def lock_pool(pool_id: str) -> dict[str, Any]:
 
 def rotate_key(pool_id: str, *, current_key: str = "") -> dict[str, Any]:
     return door.via("storage.rotate_pool_key", rotate_key_here, pool_id=pool_id, current_key=current_key)
+
+
+def confirm_key(pool_id: str, recovery_key: str) -> dict[str, Any]:
+    return door.via("storage.confirm_pool_key", confirm_key_here, pool_id=pool_id, recovery_key=recovery_key)
+
+
+def cancel_key(pool_id: str) -> dict[str, Any]:
+    return door.via("storage.cancel_pool_key", cancel_key_here, pool_id=pool_id)
 
 
 def set_auto_unlock(
