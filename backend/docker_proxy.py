@@ -20,6 +20,7 @@ supervisor and points the app at it via KIBOTO_DOCKER_SOCK.
 """
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import json
@@ -123,9 +124,19 @@ HOST_PATHS = (
     "/bin",
     "/sbin",
     "/lib",
+    "/lib32",
+    "/lib64",
+    "/libx32",
+    "/opt",
+    "/home",
+    "/srv",
     "/var/run",
     "/run",
 )
+# Where shared folders and apps' folders live: a bind under one of these is judged by where it
+# really leads (a link left in a shared folder can point at /etc), not by its name; /home or /srv
+# holding a storage root (a plain Linux machine's pool) stays allowed through this list.
+STORAGE_ROOTS_EXTRA = ("/mnt", "/media")
 SAFE_HOST_PATHS = (
     "/etc/localtime",
     "/etc/timezone",
@@ -172,10 +183,46 @@ def _app_folders() -> list[str]:
         return []
 
 
+def _storage_roots() -> tuple[str, ...]:
+    from backend import config
+
+    roots = [str(getattr(config, "POOL_PATH", "") or ""), *STORAGE_ROOTS_EXTRA]
+    out: list[str] = []
+    for r in roots:
+        if not r.startswith("/"):
+            continue
+        for p in (os.path.normpath(r), os.path.realpath(r)):  # a pool path that is itself a link
+            if p != "/" and p not in out:
+                out.append(p)
+    return tuple(out)
+
+
+def _under(path: str, roots: tuple[str, ...] | list[str]) -> bool:
+    return any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
+
+
 def _risky_host_path(src: str) -> str | None:
-    src = os.path.normpath(src) if src.startswith("/") else src
+    """What a bind source reaches that is the host's (None when nothing). Judged by the name it is
+    given and by where it really leads: dockerd follows links, so "share/link" -> /etc, or a real
+    folder swapped for such a link, is /etc (security re-audit, 3 Dec)."""
     if not src.startswith("/"):
         return None  # a named volume
+    norm = os.path.normpath(src)
+    if any(norm == s or norm.startswith(s + "/") for s in SAFE_HOST_PATHS):
+        return None  # root's own files (/etc/localtime leads into /usr/share/zoneinfo)
+    hit = _risky_named(norm)
+    if hit:
+        return hit
+    try:
+        real = os.path.realpath(norm)
+    except (OSError, ValueError):
+        return norm
+    if real != norm and _risky_named(real):
+        return f"{norm} (leads to {real})"
+    return None
+
+
+def _risky_named(src: str) -> str | None:
     if src == "/":
         return "/"
     if src.endswith(("docker.sock", "containerd.sock", "podman.sock")):
@@ -184,12 +231,35 @@ def _risky_host_path(src: str) -> str | None:
         return src
     if any(d.startswith(src.rstrip("/") + "/") for d in _app_folders()):
         return src  # a folder that contains Kiboto's data (NSEC-9)
-    if any(src == s or src.startswith(s + "/") for s in SAFE_HOST_PATHS):
-        return None
+    if _under(src, _storage_roots()):
+        return None  # a shared folder or an app's folder (its real target is judged too)
     for p in HOST_PATHS:
         if src == p or src.startswith(p + "/"):
             return src
     return None
+
+
+def swapped_bind_reasons(host_config: dict[str, Any]) -> list[str]:
+    """At a container's start: binds whose own name was not the host's when it was created but now
+    lead there (a folder swapped for a link between create and start). Binds that were the host's
+    by name were judged, and signed or refused, when the container was created."""
+    out: list[str] = []
+    sources = [_bind_source(str(b)) for b in host_config.get("Binds") or []]
+    sources += [
+        str(m.get("Source") or "")
+        for m in host_config.get("Mounts") or []
+        if isinstance(m, dict) and m.get("Type", "bind") == "bind"
+    ]
+    for src in sources:
+        if not src.startswith("/"):
+            continue
+        norm = os.path.normpath(src)
+        if _risky_named(norm) or any(norm == s or norm.startswith(s + "/") for s in SAFE_HOST_PATHS):
+            continue
+        hit = _risky_host_path(norm)
+        if hit:
+            out.append(f"bind {hit}")
+    return out
 
 
 def volume_reasons(body: dict[str, Any]) -> list[str]:
@@ -354,12 +424,24 @@ def _is_builtin_elevated_profile(path: str, parsed: dict[str, Any], reasons: lis
 # What no elevation ticket is ever given for, whatever the image: each of these is the host's root
 # (all its processes, its files, the Docker socket, its kernel). Kiboto OS's web process runs without
 # root (ADR 0006), so the root service never signs one of these for it. What a ticket can still be
-# had for: the host's network, GPU and other listed devices, NET_ADMIN, SYS_MODULE, PERFMON.
+# had for: the host's network, GPU and other listed devices, NET_ADMIN, PERFMON.
 # the tier mover (services/tiering), Kiboto's one helper container on Kiboto OS: its file in the
 # image and what it may do as root; tiering takes them from here (no upward import)
 TIER_MOVER = "/app/backend/services/tier_mover.py"
 TIER_MOVER_CAPS = ("CHOWN", "DAC_OVERRIDE", "DAC_READ_SEARCH", "FOWNER", "FSETID", "LEASE")
-TICKET_NEVER_CAPS = {"ALL", "SYS_ADMIN", "SYS_PTRACE", "SYS_RAWIO", "SYS_BOOT", "DAC_READ_SEARCH", "BPF", "MAC_ADMIN"}
+# SYS_MODULE loads kernel code (Docker's seccomp lets finit_module through with it): never signed
+# without a password; wg-easy's WireGuard module is loaded by the root service instead
+TICKET_NEVER_CAPS = {
+    "ALL",
+    "SYS_ADMIN",
+    "SYS_MODULE",
+    "SYS_PTRACE",
+    "SYS_RAWIO",
+    "SYS_BOOT",
+    "DAC_READ_SEARCH",
+    "BPF",
+    "MAC_ADMIN",
+}
 TICKET_DEVICES = ("device /dev/dri", "device /dev/accel", "device /dev/kfd", "device /dev/nvidia")
 _ELEVATED_PATH = re.compile(rf"^/containers/(create|{_ID}/exec)$")
 
@@ -626,6 +708,37 @@ async def _pipe(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> N
 
 
 _HIJACK_RE = re.compile(rf"^/(containers/{_ID}/attach|exec/{_ID}/start)$")
+_START_RE = re.compile(rf"^/containers/({_ID})/start$")
+
+
+async def _inspect_host_config(upstream: str, ref: str) -> dict[str, Any]:
+    """The container's HostConfig as Docker has it (HTTP/1.0: no chunked answer); {} when unknown."""
+    try:
+        r, w = await asyncio.open_unix_connection(upstream)
+    except OSError:
+        return {}
+    try:
+        w.write(f"GET /containers/{ref}/json HTTP/1.0\r\nHost: docker\r\n\r\n".encode("latin-1"))
+        await w.drain()
+        raw = await asyncio.wait_for(r.read(4 * 1024 * 1024), timeout=10)
+    except (TimeoutError, OSError):
+        return {}
+    finally:
+        with contextlib.suppress(OSError, RuntimeError):
+            w.close()
+    _head, _, payload = raw.partition(b"\r\n\r\n")
+    try:
+        data = json.loads(payload or b"{}")
+    except ValueError:
+        return {}
+    hc = data.get("HostConfig") if isinstance(data, dict) else None
+    out = dict(hc) if isinstance(hc, dict) else {}
+    if isinstance(data, dict) and isinstance(data.get("Mounts"), list):
+        out.setdefault(
+            "Mounts",
+            [{"Type": m.get("Type"), "Source": m.get("Source")} for m in data["Mounts"] if isinstance(m, dict)],
+        )
+    return out
 
 
 def _policy_body_path(path: str) -> bool:
@@ -673,6 +786,11 @@ async def handle(client_r: asyncio.StreamReader, client_w: asyncio.StreamWriter,
                 return
             body = await client_r.readexactly(n) if n else b""
         ok, msg, reasons = check_request(method, target, headers, body if needs_body else None)
+        start = _START_RE.match(path) if method == "POST" else None
+        if ok and start:
+            swapped = swapped_bind_reasons(await _inspect_host_config(upstream, start.group(1)))
+            if swapped:
+                ok, msg = False, "a bind of this container now leads to the host's files: " + ", ".join(swapped)
         if ok and path == "/images/create" and "fromSrc" in urllib.parse.parse_qs(query):
             ok, msg = False, "importing images from a request body is not allowed"
         if not ok:

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 
 from backend.api.auth import (
     build_session_response,
+    clear_failures,
     client_ip,
     lockout_remaining,
     rate_limited,
@@ -45,6 +46,54 @@ class RenameIn(BaseModel):
     name: str = Field(min_length=1, max_length=60)
 
 
+class ReauthIn(BaseModel):
+    """Adding or removing a passkey asks who you are again, like turning off two-step sign-in."""
+
+    password: str = Field(default="", max_length=1024)
+    code: str = Field(default="", max_length=64, description="The two-step code or a recovery code, when on")
+
+
+def _reauth(user: dict[str, Any], req: ReauthIn | None, request: Request, what: str):
+    """None when the password (and the code, when the account has one) is right, else the refusal.
+    A stolen session alone must not be able to add a passkey of its own, which would sign in for
+    good, or remove the owner's."""
+    from backend.passwords import verify_password
+    from backend.totp import verify_totp_code
+    from backend.users_db import consume_user_recovery_code, get_user_mfa
+
+    lock_key = f"passkey:{user['id']}"
+    wait = lockout_remaining(lock_key)
+    if wait > 0:
+        return rate_limited(wait)
+    req = req or ReauthIn()
+    mfa = get_user_mfa(user["id"]) or {}
+    code = req.code.strip()
+    valid = bool(req.password) and verify_password(req.password, user.get("password_hash", ""))
+    if valid and mfa.get("mfa_enabled"):
+        valid = bool(code) and (
+            (bool(mfa.get("mfa_secret")) and verify_totp_code(mfa["mfa_secret"], code, user_id=user["id"]))
+            or consume_user_recovery_code(user["id"], code)
+        )
+    if not valid:
+        register_failure(lock_key, is_ip=False)
+        log_security_event(
+            f"auth.passkey.{what}_failed",
+            "failure",
+            actor_id=user["id"],
+            actor_username=user["username"],
+            actor_ip=client_ip(request),
+        )
+        # 403, not 401: a 401 reads as "your session ended" in the app
+        return error_response(
+            403,
+            "Enter your password, and a current code or a recovery code when two-step sign-in is on.",
+            error="invalid_credentials",
+            code_needed=bool(mfa.get("mfa_enabled")),
+        )
+    clear_failures(lock_key)
+    return None
+
+
 def _me(principal: Any) -> dict[str, Any] | None:
     uid = getattr(principal, "user_id", None)
     if not uid or getattr(principal, "is_api_token", False) or getattr(principal, "is_system", False):
@@ -70,11 +119,19 @@ def list_passkeys(principal: AuthenticatedPrincipal = Depends(get_current_princi
 
 
 @router.post("/auth/passkeys/options")
-def passkey_register_options(request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """What the browser needs to make a passkey for you on this address."""
+def passkey_register_options(
+    request: Request,
+    req: ReauthIn | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """What the browser needs to make a passkey for you on this address, after your password (and
+    code). The ticket it gives is the only way to save one."""
     user = _me(principal)
     if not user:
         return error_response(403, "Passkeys belong to a person signed in to Kiboto.", error="not_a_person")
+    refused = _reauth(user, req, request, "add")
+    if refused is not None:
+        return refused
     try:
         return passkeys.register_options(user, _host(request))
     except passkeys.PasskeyError as e:
@@ -118,12 +175,20 @@ def passkey_rename(pk_id: str, req: RenameIn, principal: AuthenticatedPrincipal 
 
 
 @router.delete("/auth/passkeys/{pk_id}")
-def passkey_delete(pk_id: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Removes one of your passkeys. The last one goes only if a code still protects the account where
-    your role requires two-step sign-in."""
+def passkey_delete(
+    pk_id: str,
+    request: Request,
+    req: ReauthIn | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Removes one of your passkeys, after your password (and code). The last one goes only if a code
+    still protects the account where your role requires two-step sign-in."""
     user = _me(principal)
     if not user:
         return error_response(403, "Passkeys belong to a person signed in to Kiboto.", error="not_a_person")
+    refused = _reauth(user, req, request, "remove")
+    if refused is not None:
+        return refused
     from backend.services import mfa_policy
 
     mine = passkeys.list_for(user["id"])

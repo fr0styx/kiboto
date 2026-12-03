@@ -5,10 +5,46 @@
 import { api } from '../api.js';
 import '../styles/81-passkeys.css'; // loads with the card, not on every page
 import { t } from '../i18n.js';
-import { showToast, showConfirmToast } from '../toast.js';
+import { showToast, showConfirmToast, showPromptToast } from '../toast.js';
 import { escapeHtml } from '../utils.js';
 import { formatDateTime } from '../format.js';
 import { addPasskey, passkeysAvailable } from '../passkeys.js';
+
+/** Asks the person's password, and their code when two-step sign-in is on: the server wants both
+ * again before a passkey is added or removed. Resolves with {password, code}, or null when cancelled. */
+export function askWhoYouAre() {
+  const title = t('passkeys.reauth_title', "Confirm it's you");
+  const cancelText = t('common.cancel', 'Cancel');
+  return new Promise((resolve) => {
+    showPromptToast(
+      title,
+      t('passkeys.reauth_pwd', 'Enter your password to add or remove a passkey:'),
+      '',
+      async (password) => {
+        if (!password) return resolve(null);
+        // unknown (offline): asked without the code; the server says so if one was needed after all
+        const codeOn = await api.get('/api/auth/mfa/status').then(
+          (st) => Boolean(st?.mfa_enabled),
+          () => false
+        );
+        if (!codeOn) return resolve({ password, code: '' });
+        showPromptToast(
+          title,
+          t(
+            'mfa.disable_code_prompt',
+            'Enter the 6-digit code from your authenticator app, or one of your recovery codes:'
+          ),
+          '',
+          (code) => resolve(code ? { password, code: code.trim() } : null),
+          () => resolve(null),
+          { cancelText }
+        );
+      },
+      () => resolve(null),
+      { inputType: 'password', okText: t('common.next', 'Next'), cancelText }
+    );
+  });
+}
 
 const when = (ts) => (ts ? formatDateTime(ts * 1000) : t('passkeys.never', 'never'));
 
@@ -76,7 +112,9 @@ export async function loadPasskeysCard(win = window) {
           const name =
             win.prompt(t('passkeys.name_prompt', 'A name for this passkey (for example "Anna\'s phone")'), '') ?? null;
           if (name === null) return;
-          await addPasskey(api, name.trim());
+          const who = await askWhoYouAre();
+          if (!who) return;
+          await addPasskey(api, name.trim(), navigator.credentials, who);
           showToast(t('passkeys.added', 'Passkey added. Next time, choose "Sign in with a passkey".'), 'success');
         } else if (rename) {
           const name = win.prompt(t('passkeys.rename_prompt', 'New name'), '') ?? '';
@@ -89,8 +127,10 @@ export async function loadPasskeysCard(win = window) {
           showConfirmToast(
             t('passkeys.remove_confirm', 'Remove this passkey? The device stops working for signing in to Kiboto.'),
             async () => {
+              const who = await askWhoYouAre();
+              if (!who) return;
               try {
-                await api.delete(`/api/auth/passkeys/${encodeURIComponent(id)}`);
+                await api.delete(`/api/auth/passkeys/${encodeURIComponent(id)}`, { body: who });
               } catch (err) {
                 showToast(/** @type {Error} */ (err).message, 'error');
               }

@@ -1016,6 +1016,9 @@ OPERATIONS: dict[str, Operation] = {
     "host.set_power_profile": Operation(_host_power_profile_set, {"profile": TEXT}, max_len=32),
     "host.kernel_diag": Operation(_host_kernel_diag, {"include_warnings": ON, "limit": NUMBER}, max_len=64),
     "host.set_ssh": Operation(_host("set_ssh"), {"on": ON}),
+    # the WireGuard module for a WireGuard app (a fixed name, nothing to choose): the app never
+    # gets SYS_MODULE on Kiboto OS
+    "host.load_wireguard": Operation(_host("load_wireguard"), {}),
     "host.ssh_passwords": Operation(_host("set_ssh_passwords"), {"on": ON}),
     # an administrator's SSH keys, on an account of their own (A9): ssh_admin checks every key
     "host.ssh_admin_status": Operation(_ssh_admin("status_here"), {}),

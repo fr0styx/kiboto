@@ -44,6 +44,18 @@ Kiboto OS: on new installs scripts run as a user of their own, which cannot read
 
 Kiboto OS: machines updated in place now get the Docker proxy's ticket marker, so the web process can no longer make a privileged container with a bare header.
 
+The Docker gatekeeper judges each folder an app mounts by where it really leads, checks it again when the app starts, and treats /opt, /home, /srv and /lib64 as the system's.
+
+No app gets the right to load kernel code without an administrator's password. On Kiboto OS the WireGuard app's module is loaded by the system instead.
+
+Adding or removing a passkey asks for your password, and your code when two-step sign-in is on. An administrator's password reset removes the account's passkeys.
+
+Restores from off-site backups can't bring back set-user-ID programs, and a virtual machine can't be given a USB disk that holds a storage pool's drives.
+
+Built-in HTTPS no longer vouches for the machine's bare name. Its certificate authority is made again once, so devices that trusted it need to trust the new one.
+
+Connections that never send anything can no longer hold the web page from everyone.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

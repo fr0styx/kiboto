@@ -45,6 +45,7 @@ def test_the_root_service_builds_the_command_with_one_extra_right(box):
     assert ob.read_here("usb", run=run) == {"done": True}
     cmd = seen["cmd"]
     assert cmd[:2] == ["systemd-run", "--wait"] and "AmbientCapabilities=CAP_DAC_READ_SEARCH" in cmd
+    assert "RestrictSUIDSGID=yes" in cmd and "NoNewPrivileges=yes" in cmd
     assert "CapabilityBoundingSet=CAP_DAC_READ_SEARCH" in cmd and "NoNewPrivileges=yes" in cmd and "User=kiboto" in cmd
     assert cmd[-4:] == ["--exclude", ".RecycleBin", "--", str(box.storage / "tank" / "family")]
     assert (
@@ -227,6 +228,8 @@ def test_a_restore_keeps_owners_on_a_machine_read_only_but_for_its_folder(box):
     cmd = seen["cmd"]
     assert "ProtectSystem=strict" in cmd and f"ReadWritePaths={target} {rd.RUN_DIR}" in cmd
     assert f"CapabilityBoundingSet={rd.RESTORE_CAPS}" in cmd and "User=kiboto" not in " ".join(cmd)
+    # a backup holding a set-user-ID root program can't give one back through a root restore
+    assert "RestrictSUIDSGID=yes" in cmd and "NoNewPrivileges=yes" in cmd and "ProtectKernelModules=yes" in cmd
     assert cmd[-7:] == [
         "--no-lock",
         "--no-cache",

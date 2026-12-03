@@ -643,6 +643,7 @@ export default {
   "srv.vm_pci_no_iommu": "{slot} has no IOMMU group: turn on VT-d or AMD-Vi (IOMMU) in the firmware first.",
   "srv.vm_pci_pool_disk": "{slot} is the controller of a storage pool's drives.",
   "srv.vm_pci_system_disk": "{slot} is the controller of the system disk.",
+  "srv.vm_usb_pool_disk": "{device} holds drives of a storage pool.",
   "standby.apps_known": "The first NAS also told this one how its {count, plural, one {# app is} other {# apps are}} set up. After taking over you can add them here one by one, where their folders are kept in step.",
   "standby.bring_backups_count": "The copy holds {jobs, plural, one {# copy job} other {# copy jobs}} and {offsite, plural, one {# off-site backup} other {# off-site backups}}.",
   "standby.brought_backups": "{came, plural, one {# backup came along, switched off} other {# backups came along, switched off}}; {left, plural, one {# stayed behind} other {# stayed behind}}.",

@@ -4,7 +4,12 @@ vi.mock('../api.js', () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   auth: { setToken: vi.fn() },
 }));
-vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn((msg, ok) => ok()) }));
+vi.mock('../toast.js', () => ({
+  showToast: vi.fn(),
+  showConfirmToast: vi.fn((msg, ok) => ok()),
+  // the password, then the code when two-step sign-in is on
+  showPromptToast: vi.fn((title, msg, def, ok) => ok(msg.includes('password') ? 'pw' : '123456')),
+}));
 const { api } = await import('../api.js');
 const toast = await import('../toast.js');
 const pk = await import('../passkeys.js');
@@ -163,6 +168,7 @@ describe('the passkeys card', () => {
     card.querySelector('[data-pk-add]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await tick();
     await tick();
+    expect(api.post).toHaveBeenCalledWith('/api/auth/passkeys/options', { password: 'pw', code: '' });
     expect(api.post).toHaveBeenCalledWith('/api/auth/passkeys', expect.objectContaining({ name: 'Laptop' }));
     expect(toast.showToast).toHaveBeenCalledWith(expect.stringContaining('Passkey added'), 'success');
     add.mockRestore();
@@ -171,7 +177,21 @@ describe('the passkeys card', () => {
     expect(api.patch).toHaveBeenCalledWith('/api/auth/passkeys/p1', { name: 'Laptop' });
     card.querySelector('[data-pk-remove]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await tick();
-    expect(api.delete).toHaveBeenCalledWith('/api/auth/passkeys/p1');
+    await tick();
+    expect(api.delete).toHaveBeenCalledWith('/api/auth/passkeys/p1', { body: { password: 'pw', code: '' } });
+  });
+
+  it('asks for the code too when two-step sign-in is on, and stops when cancelled', async () => {
+    const { askWhoYouAre } = await import('../components/passkeys-card.js');
+    api.get.mockResolvedValueOnce({ mfa_enabled: true });
+    await expect(askWhoYouAre()).resolves.toEqual({ password: 'pw', code: '123456' });
+    expect(api.get).toHaveBeenCalledWith('/api/auth/mfa/status');
+    api.get.mockRejectedValueOnce(new Error('offline'));
+    await expect(askWhoYouAre()).resolves.toEqual({ password: 'pw', code: '' });
+    toast.showPromptToast.mockImplementationOnce((title, msg, def, ok, cancel) => cancel());
+    await expect(askWhoYouAre()).resolves.toBeNull();
+    toast.showPromptToast.mockImplementationOnce((title, msg, def, ok) => ok(''));
+    await expect(askWhoYouAre()).resolves.toBeNull();
   });
 
   it('stays quiet when the person closes the passkey window, and shows other errors', async () => {

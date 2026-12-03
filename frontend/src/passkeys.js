@@ -94,9 +94,12 @@ export async function passkeySignIn({
   return postJSON(fetchImpl, '/api/auth/passkey/login', { ticket: opts.ticket, credential: credentialJSON(cred) });
 }
 
-/** Makes a passkey for the signed-in person (api: the app's API client) and saves it under name. */
-export async function addPasskey(api, name, credentials = navigator.credentials) {
-  const opts = await api.post('/api/auth/passkeys/options', {});
+/**
+ * Makes a passkey for the signed-in person (api: the app's API client) and saves it under name.
+ * reauth: their password, and the two-step code when it is on; the server asks for them again.
+ */
+export async function addPasskey(api, name, credentials = navigator.credentials, reauth = {}) {
+  const opts = await api.post('/api/auth/passkeys/options', reauth);
   const cred = await credentials.create({ publicKey: creationOptions(opts.options.publicKey) });
   if (!cred) throw new Error('No passkey was made.');
   return api.post('/api/auth/passkeys', { ticket: opts.ticket, credential: credentialJSON(cred), name });

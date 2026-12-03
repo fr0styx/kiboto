@@ -205,6 +205,34 @@ def test_a_connection_that_never_speaks_is_closed(port, monkeypatch):
     assert _get(p).startswith(b"HTTP/1.1 200")
 
 
+@pytest.fixture
+def small_port(monkeypatch, request):
+    """The listener with room for four silent connections, the last two of them briefly."""
+    monkeypatch.setattr(web_front, "MAX_WAITING", 4)
+    monkeypatch.setattr(web_front, "BUSY_WAITING", 2)
+    monkeypatch.setattr(web_front, "PEEK_BUSY_SECS", 0.3)
+    return request.getfixturevalue("port")
+
+
+def test_connections_that_never_speak_cant_hold_the_port(small_port):
+    p, _ca = small_port
+    silent = [socket.create_connection(("127.0.0.1", p), timeout=5) for _ in range(6)]
+    try:
+        # the third and fourth were given only a moment once two were already waiting
+        silent[2].settimeout(3)
+        t0 = time.monotonic()
+        assert silent[2].recv(1) == b""
+        assert time.monotonic() - t0 < 2.5
+        # the first two still wait their full time, and a browser that speaks is still served
+        assert _get(p).startswith(b"HTTP/1.1 200")
+        silent[0].settimeout(0.2)
+        with pytest.raises(socket.timeout):
+            silent[0].recv(1)
+    finally:
+        for s in silent:
+            s.close()
+
+
 # --- the redirect ---------------------------------------------------------------------------------
 
 

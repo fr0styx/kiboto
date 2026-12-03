@@ -150,6 +150,7 @@ def read_with(
     cmd += ["--description", "Kiboto: off-site backup, reading every file of its folders"]
     cmd += ["-p", f"User={USER}", "-p", f"Group={who.pw_gid}", "-p", f"AmbientCapabilities={CAPS}"]
     cmd += ["-p", f"CapabilityBoundingSet={CAPS}", "-p", "NoNewPrivileges=yes", "-p", f"RuntimeMaxSec={LIMIT_SECS}"]
+    cmd += _hardening()
     cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/"]
     cmd += ["/bin/sh", "-c", 'r="$1"; shift; "$r" "$@" >"$KB_OUT.out" 2>"$KB_OUT.err"; echo $? >"$KB_OUT.code"']
     cmd += ["kiboto-offsite", restic, *args]
@@ -160,6 +161,22 @@ def read_with(
     if code != 0 and "code=exited" not in said:  # a restic that ended badly is in .code; this is systemd
         logger.warning("[Offsite] the reading backup of %s did not start: %s", repo_id, said[:200])
     return {"done": True}
+
+
+def _hardening() -> list[str]:
+    """What both units get on top of their rights: no set-user-ID or set-group-ID file can be made
+    (a restore runs as root with the right to change owners, so a backup holding a set-user-ID root
+    program would otherwise give one back), and no kernel, cgroup, namespace or clock changes."""
+    props = (
+        "RestrictSUIDSGID=yes",
+        "ProtectKernelModules=yes",
+        "ProtectKernelTunables=yes",
+        "ProtectControlGroups=yes",
+        "ProtectClock=yes",
+        "RestrictNamespaces=yes",
+        "LockPersonality=yes",
+    )
+    return [arg for p in props for arg in ("-p", p)]
 
 
 def stop_here(repo_id: str, run: Callable[..., tuple[int, str]] | None = None) -> bool:
@@ -217,6 +234,7 @@ def restore_with(
     cmd += ["--description", "Kiboto: restore from an off-site backup, keeping owners"]
     cmd += ["-p", f"CapabilityBoundingSet={RESTORE_CAPS}", "-p", "NoNewPrivileges=yes", "-p", "ProtectSystem=strict"]
     cmd += ["-p", f"ReadWritePaths={real} {RUN_DIR}", "-p", "PrivateTmp=yes", "-p", f"RuntimeMaxSec={LIMIT_SECS}"]
+    cmd += _hardening()
     cmd += ["-p", f"EnvironmentFile={env_file}", "--working-directory", "/"]
     cmd += ["/bin/sh", "-c", 'r="$1"; shift; "$r" "$@" >"$KB_OUT.out" 2>"$KB_OUT.err"; echo $? >"$KB_OUT.code"']
     cmd += ["kiboto-offsite", restic, *args]

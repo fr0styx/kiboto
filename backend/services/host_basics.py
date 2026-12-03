@@ -194,6 +194,21 @@ def set_ssh(on: bool, do: Run | None = None) -> bool:
     return True
 
 
+def load_wireguard(do: Run | None = None) -> bool:
+    """Root loads the WireGuard kernel module, by its fixed name, for a WireGuard app: the app
+    itself is never given SYS_MODULE on Kiboto OS (a container with it can load any kernel code)."""
+    if do is None and (via := _door("host.load_wireguard")) is not None:
+        return via
+    do = do or run
+    if not runtime.managed_host():
+        return False
+    code, said = do(["modprobe", "wireguard"])
+    if code != 0:
+        logger.warning("[Machine] The WireGuard module could not be loaded: %s", said)
+        return False
+    return True
+
+
 def ssh_passwords() -> bool | None:
     """Whether a password signs in over SSH, on a machine installed from Kiboto's image; None
     elsewhere (someone who set up their own Debian keeps their own SSH settings)."""

@@ -52,9 +52,15 @@ def _is_storage(device_dir: str) -> bool:
 
 
 def usb_nodes(
-    vid: str, pid: str, sys_root: str = SYS, dev_root: str = DEV, storage: list[str] | None = None
+    vid: str,
+    pid: str,
+    sys_root: str = SYS,
+    dev_root: str = DEV,
+    storage: list[str] | None = None,
+    dirs: list[str] | None = None,
 ) -> list[str]:
-    """The device nodes of every plugged-in USB device with that vendor and product; never a hub."""
+    """The device nodes of every plugged-in USB device with that vendor and product; never a hub.
+    `dirs` collects the devices' own folders under /sys (to find the drives under them)."""
     vid, pid = vid.lower().removeprefix("0x"), pid.lower().removeprefix("0x")
     if not (_HEX4.match(vid) and _HEX4.match(pid)):
         return []
@@ -68,6 +74,8 @@ def usb_nodes(
             continue  # a hub: everything behind it would go with it
         if storage is not None and _is_storage(d):
             storage.append(f"{vid}:{pid}")
+        if dirs is not None:
+            dirs.append(d)
         try:
             bus, num = int(_read(os.path.join(d, "busnum"))), int(_read(os.path.join(d, "devnum")))
         except ValueError:
@@ -98,6 +106,11 @@ def pool_disk_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
     drives vanish from the host mid-write and the pool is suspended. The recorded members, and what
     is live now: every imported ZFS pool's drives (a pool imported read-only, or by ZFS's own cache,
     has no members recorded) and every pool mounted under the storage folders."""
+    return block_slots(_pool_member_names(sys_root, run), sys_root)
+
+
+def _pool_member_names(sys_root: str = SYS, run: Run | None = None) -> list[str]:
+    """The block devices (sdb, sdb1, dm-3…) the storage pools are made of."""
     from backend.hardware.pal import pool_registry
 
     paths = [m for row in pool_registry.load() for m in (row.get("members") or []) if isinstance(m, str)]
@@ -109,8 +122,22 @@ def pool_disk_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
         source, _, target = line.partition(" ")
         if source.startswith("/dev/") and target.startswith(("/mnt/", "/srv/")):
             paths.append(source.split("[")[0])
-    names = [os.path.basename(os.path.realpath(p)) for p in paths if os.path.isabs(p) and os.path.exists(p)]
-    return block_slots(names, sys_root)
+    return [os.path.basename(os.path.realpath(p)) for p in paths if os.path.isabs(p) and os.path.exists(p)]
+
+
+def block_paths(disks: list[str], sys_root: str = SYS) -> set[str]:
+    """Where these block devices sit under /sys/devices, and what they are made of (slaves): an
+    encrypted or mirrored drive, the drives under it."""
+    found: set[str] = set()
+    todo, seen = [d for d in disks if d], set()
+    while todo:
+        name = todo.pop()
+        if name in seen or len(seen) > 32:
+            continue
+        seen.add(name)
+        found.add(os.path.realpath(os.path.join(sys_root, "class", "block", name)))
+        todo += [os.path.basename(x) for x in glob.glob(os.path.join(sys_root, "class", "block", name, "slaves", "*"))]
+    return found
 
 
 def network_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
@@ -147,15 +174,8 @@ def _ports_under(dev: str, sys_root: str = SYS, seen: set[str] | None = None) ->
 def block_slots(disks: list[str], sys_root: str = SYS) -> set[str]:
     """The PCI devices under these block devices, through what they are made of (slaves)."""
     found: set[str] = set()
-    todo, seen = [d for d in disks if d], set()
-    while todo:  # an encrypted or mirrored system disk: the drives under it (slaves)
-        name = todo.pop()
-        if name in seen or len(seen) > 32:
-            continue
-        seen.add(name)
-        real = os.path.realpath(os.path.join(sys_root, "class", "block", name))
+    for real in block_paths(disks, sys_root):
         found |= set(re.findall(r"([0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7])", real))
-        todo += [os.path.basename(x) for x in glob.glob(os.path.join(sys_root, "class", "block", name, "slaves", "*"))]
     return found
 
 
@@ -286,8 +306,8 @@ def grant_here(
     run: Run | None = None,
 ) -> dict[str, list[str]]:
     """Root: gives Kiboto's user the chosen USB devices and PCI devices (bound to vfio-pci first).
-    Refuses the whole request when one PCI device may not go; a USB device not plugged in is skipped
-    (QEMU waits for it as before)."""
+    Refuses the whole request when one PCI device may not go, or a USB disk holds a pool's drives; a
+    USB device not plugged in is skipped (QEMU waits for it as before)."""
     run = run or _run
     if not user:
         user = _vm_runtime_user()
@@ -298,12 +318,23 @@ def grant_here(
         if why:
             sentence, key = _PCI_WHY[why]
             raise SaidError(sentence.format(slot=slot), key, slot=slot)
-    granted: dict[str, list[str]] = {"usb": [], "pci": []}
-    ids = []
+    found = []
+    pool: set[str] | None = None
     for item in usb[:16]:
         vid, _, pid = str(item).partition(":")
         storage: list[str] = []
-        nodes = usb_nodes(vid, pid, sys_root, dev_root, storage)
+        dirs: list[str] = []
+        nodes = usb_nodes(vid, pid, sys_root, dev_root, storage, dirs)
+        if storage:  # a disk or an enclosure: never one holding a pool's drives (like the PCI rule)
+            pool = block_paths(_pool_member_names(sys_root, run), sys_root) if pool is None else pool
+            under = [os.path.realpath(d).rstrip("/") + "/" for d in dirs]
+            if any(p.startswith(u) for p in pool for u in under):
+                device = f"{vid}:{pid}"[:9]
+                raise SaidError(f"{device} holds drives of a storage pool.", "vm_usb_pool_disk", device=device)
+        found.append((vid, pid, nodes, storage))
+    granted: dict[str, list[str]] = {"usb": [], "pci": []}
+    ids = []
+    for vid, pid, nodes, storage in found:
         for node in nodes:
             if run([setfacl, "-m", f"u:{user}:rw", node]).returncode == 0:
                 granted["usb"].append(node)

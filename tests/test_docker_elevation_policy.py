@@ -2,7 +2,8 @@
 itself, and never for one that is the host's root (privileged, the host's processes, the Docker
 socket, "/" or system folders, SYS_ADMIN…), whatever the image, Kiboto's own included, except the
 one helper Kiboto still runs as a container there (the tier mover). What Kiboto's apps really ask
-for (the host's network, a GPU, NET_ADMIN/SYS_MODULE for a VPN) still gets one."""
+for (the host's network, a GPU, NET_ADMIN for a VPN) still gets one; SYS_MODULE never does (the
+WireGuard app's module is loaded by the root service instead)."""
 
 import base64
 import hashlib
@@ -51,7 +52,7 @@ def test_never_a_ticket_for_the_hosts_root(body):
             "HostConfig": {"Devices": [{"PathOnHost": "/dev/dri"}, {"PathOnHost": "/dev/accel/accel0"}]},
         },
         {"Image": "ollama/ollama:rocm", "HostConfig": {"Devices": [{"PathOnHost": "/dev/kfd"}]}},
-        {"Image": "ghcr.io/wg-easy/wg-easy:15", "HostConfig": {"CapAdd": ["NET_ADMIN", "SYS_MODULE"]}},
+        {"Image": "ghcr.io/wg-easy/wg-easy:15", "HostConfig": {"CapAdd": ["NET_ADMIN"]}},
     ],
 )
 def test_what_kibotos_apps_ask_for_still_gets_one(body):

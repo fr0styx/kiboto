@@ -28,6 +28,12 @@ from typing import Any
 from backend.config import logger
 
 PEEK_SECS = 30.0  # a browser may open a connection ahead of time and send nothing for a while
+# connections waiting for their first byte: past MAX_WAITING the port stops accepting (the kernel's
+# queue holds the rest) until one speaks or times out, and past BUSY_WAITING a new one gets only
+# PEEK_BUSY_SECS, so connections that never speak can't hold the page from everyone for long
+MAX_WAITING = 256
+BUSY_WAITING = 64
+PEEK_BUSY_SECS = 5.0
 HANDSHAKE_SECS = 15.0
 EXEMPT_PREFIXES = ("/api/health", "/health", "/healthz", "/.well-known/acme-challenge/", "/api/csp-report")
 _HOST = re.compile(r"^(\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9.\-]+)(:[0-9]{1,5})?$")
@@ -105,6 +111,8 @@ class DualListener:
         self._task: asyncio.Task[None] | None = None
         self._pending: set[asyncio.Task[None]] = set()
         self._closed = asyncio.Event()
+        self._slots: asyncio.Semaphore | None = None
+        self._waiting = 0
 
     @property
     def sockets(self) -> list[socket.socket]:
@@ -115,11 +123,14 @@ class DualListener:
 
     async def _accept_loop(self) -> None:
         loop = asyncio.get_running_loop()
+        self._slots = asyncio.Semaphore(MAX_WAITING)
         try:
             while True:
+                await self._slots.acquire()  # given back once the connection's first byte is seen
                 try:
                     conn, _addr = await loop.sock_accept(self.sock)
                 except OSError as e:
+                    self._slots.release()
                     if self.sock.fileno() < 0:
                         break
                     logger.debug("[HTTPS] accept failed: %s", e)
@@ -144,11 +155,17 @@ class DualListener:
     async def _hand_over(self, conn: socket.socket) -> None:
         loop = asyncio.get_running_loop()
         conn.setblocking(False)
+        wait = PEEK_SECS if self._waiting < BUSY_WAITING else PEEK_BUSY_SECS
+        self._waiting += 1
         try:
-            first = await asyncio.wait_for(self._peek(conn), PEEK_SECS)
+            first = await asyncio.wait_for(self._peek(conn), wait)
         except (TimeoutError, OSError):
             conn.close()
             return
+        finally:
+            self._waiting -= 1
+            if self._slots is not None:
+                self._slots.release()
         if not first:
             conn.close()
             return
@@ -230,6 +247,8 @@ def redirect_target(scope: dict[str, Any]) -> str:
     host = headers.get("host", "")
     if not _HOST.match(host):
         return ""
+    if not host.startswith("[") and "." not in host.rsplit(":", 1)[0]:
+        return ""  # the bare machine name: the certificate can't cover it (local_tls), so it stays plain
     query = scope.get("query_string") or b""
     return f"https://{host}{path}" + (f"?{query.decode('latin-1')}" if query else "")
 

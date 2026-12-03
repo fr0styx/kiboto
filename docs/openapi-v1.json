@@ -34753,6 +34753,26 @@
     "title": "RatedPowerIn",
     "type": "object"
    },
+   "ReauthIn": {
+    "description": "Adding or removing a passkey asks who you are again, like turning off two-step sign-in.",
+    "properties": {
+     "code": {
+      "default": "",
+      "description": "The two-step code or a recovery code, when on",
+      "maxLength": 64,
+      "title": "Code",
+      "type": "string"
+     },
+     "password": {
+      "default": "",
+      "maxLength": 1024,
+      "title": "Password",
+      "type": "string"
+     }
+    },
+    "title": "ReauthIn",
+    "type": "object"
+   },
    "RecoveryKeyIn": {
     "properties": {
      "recovery_key": {
@@ -47542,8 +47562,25 @@
   },
   "/api/v1/auth/passkeys/options": {
    "post": {
-    "description": "What the browser needs to make a passkey for you on this address.",
+    "description": "What the browser needs to make a passkey for you on this address, after your password (and\ncode). The ticket it gives is the only way to save one.",
     "operationId": "passkey_register_options_api_v1_auth_passkeys_options_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ReauthIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -47558,17 +47595,26 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Passkey Register Options",
     "tags": [
      "Authentication"
-    ]
+    ],
+    "x-rate-limit": {
+     "description": "Wrong passwords or codes lock passkey changes for this account for a while."
+    }
    }
   },
   "/api/v1/auth/passkeys/{pk_id}": {
    "delete": {
-    "description": "Removes one of your passkeys. The last one goes only if a code still protects the account where\nyour role requires two-step sign-in.",
+    "description": "Removes one of your passkeys, after your password (and code). The last one goes only if a code\nstill protects the account where your role requires two-step sign-in.",
     "operationId": "passkey_delete_api_v1_auth_passkeys__pk_id__delete",
     "parameters": [
      {
@@ -47581,6 +47627,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/ReauthIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -47601,12 +47664,18 @@
      },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Passkey Delete",
     "tags": [
      "Authentication"
-    ]
+    ],
+    "x-rate-limit": {
+     "description": "Wrong passwords or codes lock passkey changes for this account for a while."
+    }
    },
    "patch": {
     "operationId": "passkey_rename_api_v1_auth_passkeys__pk_id__patch",

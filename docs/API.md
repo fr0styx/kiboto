@@ -92,8 +92,8 @@ request and response schemas.
 | `POST` | `/api/v1/auth/passkey/login/options` | public ⏱ | A challenge to sign in with a passkey: any passkey on this address, or, with the token the password step gave, one of that person's own |
 | `GET` | `/api/v1/auth/passkeys` | signed in | Your passkeys, and the name passkeys made on this address belong to |
 | `POST` | `/api/v1/auth/passkeys` | signed in | Saves the passkey the browser made |
-| `POST` | `/api/v1/auth/passkeys/options` | signed in | What the browser needs to make a passkey for you on this address |
-| `DELETE` | `/api/v1/auth/passkeys/{pk_id}` | signed in | Removes one of your passkeys |
+| `POST` | `/api/v1/auth/passkeys/options` | signed in ⏱ | What the browser needs to make a passkey for you on this address, after your password (and code) |
+| `DELETE` | `/api/v1/auth/passkeys/{pk_id}` | signed in ⏱ | Removes one of your passkeys, after your password (and code) |
 | `PATCH` | `/api/v1/auth/passkeys/{pk_id}` | signed in | Passkey Rename |
 | `DELETE` | `/api/v1/users/{user_id}/passkeys` | `users:write` | Removes every passkey of a person who lost their devices (an administrator, for an account whose role they could give) |
 

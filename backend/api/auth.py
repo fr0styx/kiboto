@@ -211,6 +211,7 @@ def _rate_limited(remaining: int):
 lockout_remaining = _lockout_remaining
 register_failure = _register_failure
 rate_limited = _rate_limited
+clear_failures = _clear_failures
 
 
 def _persist_security() -> None:
@@ -1485,6 +1486,12 @@ async def change_user_password(user_id: str, data: UserPasswordChangeRequest, re
     )
     if not ok:
         raise HTTPException(status_code=404, detail="User not found.")
+    if not is_self:
+        # an administrator's reset takes the account back: a passkey someone else added while they
+        # held it would still sign in without the new password
+        from backend.services import passkeys
+
+        passkeys.forget_user(user_id)
 
     target = get_user_by_id(user_id)
     if target and _is_builtin_admin(target) and target.get("password_hash"):

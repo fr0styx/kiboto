@@ -1455,6 +1455,28 @@ def _root_from_mounts(mounts: list[Any], fallback: str) -> str:
     return parent or fallback
 
 
+# kernel modules a template needs, loaded by root under a fixed name (only these are known)
+_MODULE_LOADERS = {"wireguard": "load_wireguard"}
+
+
+def _kernel_modules(host: dict[str, Any], modules: list[str]) -> None:
+    """On Kiboto OS the root service loads the modules and the app gets no SYS_MODULE (a container
+    with it can load any kernel code: security re-audit, 3 Dec). Elsewhere (Kiboto beside another
+    system) the app keeps SYS_MODULE to load them itself, as before."""
+    from backend import runtime
+    from backend.services import host_basics
+
+    if not runtime.managed_host():
+        caps = list(host.get("CapAdd") or [])
+        if "SYS_MODULE" not in caps:
+            host["CapAdd"] = [*caps, "SYS_MODULE"]
+        return
+    for name in modules:
+        loader = _MODULE_LOADERS.get(name)
+        if loader and not getattr(host_basics, loader)():
+            logger.warning("[App Catalog] kernel module %s not loaded; the app may load it on demand", name)
+
+
 def _apply_runtime_options(create_body: dict[str, Any], app: dict[str, Any]) -> None:
     """Command, capabilities, kernel settings and devices a template asks for."""
     if app.get("host_network"):
@@ -1467,6 +1489,8 @@ def _apply_runtime_options(create_body: dict[str, Any], app: dict[str, Any]) -> 
         create_body["Cmd"] = [str(c) for c in app["command"]]
     if app.get("cap_add"):
         host["CapAdd"] = [str(c) for c in app["cap_add"]]
+    if app.get("kernel_modules"):
+        _kernel_modules(host, [str(m) for m in app["kernel_modules"]])
     if isinstance(app.get("sysctls"), dict) and app["sysctls"]:
         host["Sysctls"] = {str(k): str(v) for k, v in app["sysctls"].items()}
     if app.get("shm_size"):

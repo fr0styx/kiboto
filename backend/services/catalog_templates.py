@@ -1469,7 +1469,9 @@ MORE_APPS: list[dict[str, Any]] = [
         "webui_path": "/",
         "env": {"INSECURE": "true"},
         "volumes": {"config": "/etc/wireguard"},
-        "cap_add": ["NET_ADMIN", "SYS_MODULE"],
+        "cap_add": ["NET_ADMIN"],
+        # loaded by the root service on Kiboto OS; elsewhere the app gets SYS_MODULE to load it
+        "kernel_modules": ["wireguard"],
         "sysctls": {"net.ipv4.ip_forward": "1", "net.ipv4.conf.all.src_valid_mark": "1"},
         "credentials": {"note": "Create the admin account on the first visit, then forward UDP 51820 on your router."},
         "tags": ["vpn", "wireguard", "remote access"],

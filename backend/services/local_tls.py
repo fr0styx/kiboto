@@ -10,8 +10,10 @@ browser says once that the connection is not private; Settings offers the author
 with the steps to trust it on each kind of device.
 
 The authority is limited by name constraints to names and addresses of a home network (.local, .lan,
-.internal, home.arpa, localhost, the machine's own single-label name; private, link-local and
-loopback addresses). A device that trusts it therefore trusts it for this NAS and nothing on the
+.internal, home.arpa, localhost; private, link-local and loopback addresses). The machine's bare
+one-label name is not among them: a name constraint also permits every name under it, so a machine
+called "dev" or "app" would have let the authority vouch for a whole public top-level domain. The
+certificate lists <name>.local instead. A device that trusts it therefore trusts it for this NAS and nothing on the
 internet: even its key, should it ever be taken, could not stand in for any public site.
 
 Files, all in DATA_DIR/tls/local (0700, the web process's): ca.key and server.key (0600), ca.crt,
@@ -82,7 +84,7 @@ def wanted_names() -> tuple[list[str], list[str]]:
     single = _host_label()
     names = {"localhost", "kiboto.local"}
     if single:
-        names |= {single, f"{single}.local"}
+        names.add(f"{single}.local")  # never the bare name: the authority may not vouch for it
     with contextlib.suppress(Exception):  # the name service's names (kiboto.local and earlier ones)
         from backend.services import nas_name
 
@@ -99,7 +101,7 @@ def wanted_names() -> tuple[list[str], list[str]]:
 
         ips |= set(lan_ips())
     return (
-        sorted(n for n in names if allowed_name(n, single)),
+        sorted(n for n in names if allowed_name(n, "")),
         sorted((ip for ip in ips if ip and allowed_ip(ip)), key=lambda s: (":" in s, s)),
     )
 
@@ -133,7 +135,7 @@ def _make_ca(base: str, now: dt.datetime) -> tuple[ec.EllipticCurvePrivateKey, x
     name = x509.Name(
         [x509.NameAttribute(NameOID.COMMON_NAME, label), x509.NameAttribute(NameOID.ORGANIZATION_NAME, "Kiboto")]
     )
-    dns = [x509.DNSName(d) for d in (*PERMITTED_DNS, *([single] if single else []))]
+    dns = [x509.DNSName(d) for d in PERMITTED_DNS]
     nets = [x509.IPAddress(ipaddress.ip_network(n)) for n in PERMITTED_NETS]
     ski = x509.SubjectKeyIdentifier.from_public_key(key.public_key())
     cert = (
@@ -222,6 +224,18 @@ def _make_server(
     return cert
 
 
+def _permits_more(ca: x509.Certificate) -> bool:
+    """The authority vouches for more than home-network names: one made before 3 Dec 2026 also
+    permitted the machine's bare name, and with it every name under it. Such an authority is made
+    again (devices that trusted it trust the new one once more)."""
+    try:
+        nc = ca.extensions.get_extension_for_class(x509.NameConstraints).value
+    except x509.ExtensionNotFound:
+        return True
+    dns = {g.value for g in nc.permitted_subtrees or [] if isinstance(g, x509.DNSName)}
+    return not dns <= set(PERMITTED_DNS)
+
+
 def _covers(cert: x509.Certificate, names: list[str], ips: list[str]) -> bool:
     try:
         san = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
@@ -247,7 +261,12 @@ def ensure(
                 os.chmod(base, 0o700)
             ca_key, ca = _load_key(_path(CA_KEY, base)), _load_cert(_path(CA_CERT, base))
             changed = False
-            if ca_key is None or ca is None or ca.not_valid_after_utc - when < dt.timedelta(days=RENEW_DAYS):
+            if (
+                ca_key is None
+                or ca is None
+                or ca.not_valid_after_utc - when < dt.timedelta(days=RENEW_DAYS)
+                or _permits_more(ca)
+            ):
                 ca_key, ca = _make_ca(base, when)
                 changed = True
             names, ips = wanted if wanted is not None else wanted_names()

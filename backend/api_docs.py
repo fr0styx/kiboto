@@ -90,6 +90,8 @@ OWN_RATE_LIMITS = {
     "POST /auth/mfa/challenge": "Failed second steps lock the address and the account for a while.",
     "POST /auth/passkey/login/options": "A locked address (failed sign-ins) gets no passkey challenge for a while.",
     "POST /auth/passkey/login": "Failed passkey sign-ins count against the address like passwords.",
+    "POST /auth/passkeys/options": "Wrong passwords or codes lock passkey changes for this account for a while.",
+    "DELETE /auth/passkeys/{pk_id}": "Wrong passwords or codes lock passkey changes for this account for a while.",
     "POST /auth/mfa/enable": "Wrong passwords lock MFA changes for this account for a while.",
     "POST /auth/mfa/disable": "Wrong passwords lock MFA changes for this account for a while.",
     "POST /auth/me/smb-password": "Wrong passwords lock this for the account for a while.",

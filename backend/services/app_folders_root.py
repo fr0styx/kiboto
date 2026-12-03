@@ -20,6 +20,7 @@ import secrets
 import shutil
 import stat
 import tarfile
+import threading
 import time
 from typing import Any
 
@@ -83,7 +84,29 @@ def _part_path(part: str) -> str:
     name = os.path.basename(str(part or ""))
     if not part or not name.endswith(PART_SUFFIX) or not (folder == base or folder.startswith(base + os.sep)):
         raise PermissionError("A part is kept only in the app backups' folder.")
-    return os.path.join(folder, name)
+    # walked from the base folder with no link followed, and the folder kept open: the path given
+    # back reaches that very folder (/proc/self/fd) even if a part of it is swapped for a link
+    # after this check, which would otherwise send root's read or write somewhere else
+    try:
+        fd = _open_dir_nofollow(base, os.path.relpath(folder, base))
+    except OSError as exc:
+        raise PermissionError("A part is kept only in the app backups' folder.") from exc
+    _pinned.folder = _Pinned(fd)  # closed with the thread, or at this thread's next part
+    return os.path.join(_fd_path(fd, folder), name)
+
+
+class _Pinned:
+    """An open folder that is closed when nothing holds it any more."""
+
+    def __init__(self, fd: int) -> None:
+        self.fd = fd
+
+    def __del__(self) -> None:
+        with contextlib.suppress(OSError):
+            os.close(self.fd)
+
+
+_pinned = threading.local()
 
 
 def _owner_of(path: str) -> tuple[int, int]:
