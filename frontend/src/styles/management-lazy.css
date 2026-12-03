@@ -595,6 +595,14 @@
 .ddns-error { color: var(--kb-text-danger, var(--crit)); font-size: var(--kb-fs-xs); }
 /* Firewall card (audit A13) */
 .fw-card { margin-top: 12px; }
+/* Wake-on-LAN on the Power page: one line per wired port, its switch, state and address */
+.wolc-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+.wolc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--kb-line); border-radius: var(--kb-radius); }
+.wolc-switch { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.wolc-switch input:disabled + .wolc-name { opacity: 0.7; }
+.wolc-state { flex: 1 1 12em; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.wolc-mac { display: inline-flex; align-items: center; gap: 6px; }
+.wolc-mac code { font-size: var(--kb-fs-xs); user-select: all; }
 .fw-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
 .fw-status, .fw-why { margin: 2px 0 8px; font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; }
 .fw-set { border: 0; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }

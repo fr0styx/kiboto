@@ -1,14 +1,16 @@
 /**
  * Advanced (UX-2, B11 UX-23): one switch per person, kept on the server, that hides the places
- * a household rarely needs (virtual machines, network, hardware, power, activity) everywhere:
+ * a household rarely needs (virtual machines, network, hardware) everywhere:
  * Mission Control, the desktop icons, the dock, the phone launcher and Spotlight.
  * Off for family roles and new accounts; on for accounts that had everything before.
  */
 import { KibotoEventBus } from './event-bus.js';
 import { ADVANCED_OFF, mark } from './hide-marks.js';
 
-export const ADVANCED_SECTIONS = ['mgmt-sec-vms', 'mgmt-sec-network', 'mgmt-sec-hardware', 'mgmt-sec-ups']; // Activity's History is for everyone (SET-27)
-export const ADVANCED_ROUTES = ['network', 'power', 'vms', 'hardware'];
+// Power (UPS, the night schedule, drive sleep, Wake-on-LAN) is for every admin: a household uses it,
+// and its rights still keep it from family roles. Activity's History is for everyone (SET-27).
+export const ADVANCED_SECTIONS = ['mgmt-sec-vms', 'mgmt-sec-network', 'mgmt-sec-hardware'];
+export const ADVANCED_ROUTES = ['network', 'vms', 'hardware'];
 export const ADVANCED_DOCK_APPS = ['vm'];
 export const ADVANCED_SPOTLIGHT = [
   'act-quiet-fans',
@@ -61,26 +63,13 @@ export async function saveAdvanced(on, api) {
   }
 }
 
-// A UPS is found or the power is out: Power then shows with Advanced off, because that is when a
-// household needs it (SET-15, Power decision 2)
-let _powerMatters = false;
-
-/** The top bar reports whether power matters here; Power's places follow at once. */
-export function setPowerMatters(value) {
-  const next = Boolean(value);
-  if (next === _powerMatters) return;
-  _powerMatters = next;
-  applyAdvancedEverywhere();
-}
-
-export const isAdvancedSection = (s) => ADVANCED_SECTIONS.includes(s) && !(_powerMatters && s === 'mgmt-sec-ups');
-export const isAdvancedRoute = (r) => ADVANCED_ROUTES.includes(r) && !(_powerMatters && r === 'power');
+export const isAdvancedSection = (s) => ADVANCED_SECTIONS.includes(s);
+export const isAdvancedRoute = (r) => ADVANCED_ROUTES.includes(r);
 
 /** Hides or shows the advanced places that are already on screen, and tells the rest. */
 export function applyAdvancedEverywhere(on = advancedOn(), root = document) {
   // a page-wide class, so parts drawn later can follow the switch with data-advanced-only (SET-22)
   root.documentElement?.classList.toggle('kb-advanced-off', !on);
-  // an advanced place that is shown for now (Power while it matters) loses its mark too
   root.querySelectorAll('[data-advanced-section]').forEach((el) => {
     const s = el.dataset.advancedSection;
     if (ADVANCED_SECTIONS.includes(s)) mark(el, ADVANCED_OFF, !on && isAdvancedSection(s));

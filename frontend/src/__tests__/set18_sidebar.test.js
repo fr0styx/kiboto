@@ -25,10 +25,10 @@ describe('the sidebar (SET-18)', () => {
       'mgmt.sidebar_notifications',
       'mgmt.sidebar_kib',
       'mgmt.sidebar_appearance',
+      'mgmt.sidebar_ups', // Power is for every admin, outside Advanced
       'mgmt.sidebar_security',
       'mgmt.sidebar_general',
       'mgmt.sidebar_network',
-      'mgmt.sidebar_ups',
       'mgmt.sidebar_hardware',
       'mgmt.sidebar_vms',
       'mgmt.sidebar_connections',
@@ -40,7 +40,7 @@ describe('the sidebar (SET-18)', () => {
       'mgmt.cat_this_nas',
       'mgmt.cat_advanced',
     ]);
-    expect((nav().match(/data-group="advanced"/g) || []).length).toBe(5);
+    expect((nav().match(/data-group="advanced"/g) || []).length).toBe(4); // Power left the group
   });
 
   describe('the Advanced group', () => {

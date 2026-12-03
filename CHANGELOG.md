@@ -84,6 +84,10 @@ On Kiboto OS, an app that needs an admin's password to change is never updated b
 
 Database images move by themselves only within their major version; a major jump (postgres 15 to 16, or tags like lts) waits, shows Database upgrade waiting, and offers a backup before it goes ahead.
 
+The Power page (UPS, switch off at night, heat shutdown, drive sleep) is shown to every admin, not only with Advanced on; VMs, Network and Hardware stay under Advanced.
+
+Wake-on-LAN is on the Power page: each wired port's switch and its address, with a copy button for a wake app.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

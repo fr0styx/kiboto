@@ -1339,6 +1339,7 @@ export function initManagement() {
         if (typeof loadUpsConfigToDrawer === 'function') loadUpsConfigToDrawer();
         import('./power-schedule-card.js').then((m) => m.renderPowerScheduleCard()).catch(() => {}); // audit A10
         import('./drive-sleep-card.js').then((m) => m.renderDriveSleepCard()).catch(() => {});
+        import('./wake-on-lan-card.js').then((m) => m.renderWakeOnLanCard()).catch(() => {});
         import('./heat-shutdown-card.js').then((m) => m.renderHeatShutdownCard()).catch(() => {}); // hardware extra
       } else if (targetId === 'mgmt-sec-system-group') {
         sectionName = t('mgmt.system_title', 'System & Identity');

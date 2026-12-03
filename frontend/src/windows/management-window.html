@@ -74,6 +74,11 @@
             <svg class="mgmt-sidebar-svg"><use href="#i-screen"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_appearance">Appearance</span>
           </button>
+          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-ups" data-route="power" title="Power" data-i18n-title="mgmt.sidebar_ups">
+            <svg class="mgmt-sidebar-svg"><use href="#i-bolt"/></svg>
+            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_ups">Power</span>
+            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ups-badge" data-sample style="display: none;">Power</span>
+          </button>
           <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-system-group" data-mgmt-pane="mgmt-pane-security" data-route="security" title="Security" data-i18n-title="mgmt.sidebar_security">
             <svg class="mgmt-sidebar-svg"><use href="#i-shield"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_security">Security</span>
@@ -92,11 +97,6 @@
             <svg class="mgmt-sidebar-svg"><use href="#i-net"/></svg>
             <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_network">Network</span>
             <span class="mgmt-sidebar-badge" id="mgmt-sidebar-net-badge" data-sample style="display: none;">—</span>
-          </button>
-          <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-ups" data-route="power" data-group="advanced" title="Power" data-i18n-title="mgmt.sidebar_ups">
-            <svg class="mgmt-sidebar-svg"><use href="#i-bolt"/></svg>
-            <span class="mgmt-sidebar-text" data-i18n="mgmt.sidebar_ups">Power</span>
-            <span class="mgmt-sidebar-badge" id="mgmt-sidebar-ups-badge" data-sample style="display: none;">Power</span>
           </button>
           <button class="mgmt-sidebar-item" data-mgmt-target="mgmt-sec-hardware" data-route="hardware" data-group="advanced" title="Hardware" data-i18n-title="mgmt.sidebar_hardware">
             <svg class="mgmt-sidebar-svg"><use href="#i-sliders"/></svg>
@@ -2186,6 +2186,8 @@
             </section>
             <!-- Let hard drives sleep, off by default, managed host only: drawn by drive-sleep-card.js -->
             <section id="drive-sleep-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
+            <!-- Wake-on-LAN for each wired port and the address a wake app needs: drawn by wake-on-lan-card.js -->
+            <section id="wake-on-lan-card" class="sec-advisor-card fw-card" data-admin-only hidden></section>
             <!-- Restart or shut down (SET-31, Power stage 4): drawn by management/power-switch.js -->
             <section id="power-switch" class="pwc" hidden></section>
 

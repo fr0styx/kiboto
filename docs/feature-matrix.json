@@ -422,7 +422,7 @@
           "beside": "view",
           "linux": "view",
           "os": "partly",
-          "note": "Kiboto OS changes the address, IPv6, further routes, the DNS servers, VLANs, the packet size, a bond of ports and the bridge for virtual machines, each with a way back, and Wake-on-LAN."
+          "note": "Kiboto OS changes the address, IPv6, further routes, the DNS servers, VLANs, the packet size, a bond of ports and the bridge for virtual machines, each with a way back, and Wake-on-LAN, which the Power page also shows with each port's address for a wake app."
         },
         {
           "id": "net_diagnostics",

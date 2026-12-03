@@ -46,7 +46,7 @@ export function applyAdvanced(on = advancedOn(), root = document) {
   root.querySelectorAll('.mgmt-app-card').forEach((el) => {
     // one reason among others: it wrote `hidden` itself and so showed what the person's rights hide
     const s = el.dataset.mgmtTarget;
-    if (ADVANCED_SECTIONS.includes(s)) mark(el, ADVANCED_OFF, !on && isAdvancedSection(s)); // Power while it matters (SET-15)
+    if (ADVANCED_SECTIONS.includes(s)) mark(el, ADVANCED_OFF, !on && isAdvancedSection(s));
   });
   // a tab that is only for Advanced (Activity's Right now, SET-27)
   root.querySelectorAll('[data-advanced-tab]').forEach((el) => mark(el, ADVANCED_OFF, !on));
