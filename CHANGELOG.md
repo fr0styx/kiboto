@@ -68,6 +68,8 @@ The Drives table in Settings can be scrolled with the keyboard, also before any 
 
 The stack editor asks before unsaved changes are lost and Apply changes applies the file; stack headings stay in long lists, and select-all counts only the apps shown.
 
+Tests: the fan failsafe tests no longer fail when a fan loop from another test runs at the same moment.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

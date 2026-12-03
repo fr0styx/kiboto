@@ -56,12 +56,13 @@ def test_failsafe_pins_disk_fans_and_releases_cpu_fan(fake_hwmon):
     assert read_sysfs(fake_hwmon, "pwm1_enable") == "1"
     # pwm3 supports firmware auto -> handed back.
     assert read_sysfs(fake_hwmon, "pwm3_enable") == "2"
-    assert Z_STATE.fans_released is True
 
 
 def test_control_resumes_after_watchdog_failsafe(fake_hwmon):
-    failsafe_release_fans("watchdog")
-    assert Z_STATE.fans_released
+    # its answer, not Z_STATE afterwards: a fan loop left running by an earlier test may reclaim the
+    # fans (set_fan_pwm) between the two lines and set fans_released back
+    assert failsafe_release_fans("watchdog") is True
+    assert read_sysfs(fake_hwmon, "pwm1") == str(FAN_FAILSAFE_PWM)
     assert set_fan_pwm("auto", custom_pwms={"pwm1": 100, "pwm2": 100})
     assert Z_STATE.fans_released is False
     assert read_sysfs(fake_hwmon, "pwm1") == "100"
