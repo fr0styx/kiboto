@@ -437,12 +437,14 @@ def _run(run: dict[str, Any]) -> None:
         logger.warning("[DriveCheck] the new-drive check of %s stopped: %s", run["dev"], e)
         _pause(run, "stopped_answering", error=(e.strerror or str(e))[:200])
     finally:
-        with _LOCK:
-            _ACTIVE.pop(run["key"], None)
+        # written down before it leaves the running list: in between, stored() would take a run the
+        # file still calls "running" for one a restart interrupted
         if run["state"] == "paused":
             _save(run)
-            if run["why"] != "stopped":
-                _tell(run, "burn_in_paused", "warning")
+        with _LOCK:
+            _ACTIVE.pop(run["key"], None)
+        if run["state"] == "paused" and run["why"] != "stopped":
+            _tell(run, "burn_in_paused", "warning")
 
 
 # --- the end: result, certificate, activity log ---------------------------------------------------

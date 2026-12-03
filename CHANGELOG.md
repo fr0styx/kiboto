@@ -54,6 +54,8 @@ A weekly self-test runs on the chosen weekday, and switching between weekly and 
 
 Tests: the Drive Health print test no longer fails on a busy machine while its print page is still loading.
 
+A new-drive check that pauses by itself no longer shows "paused by a restart" for a moment instead of the real reason.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
