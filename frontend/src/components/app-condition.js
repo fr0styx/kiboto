@@ -22,22 +22,81 @@ const VIEWS = {
   created: ['muted', '○', 'appst.created', 'Not started yet'],
   removing: ['muted', '…', 'appst.removing', 'Being removed'],
   unknown: ['muted', '?', 'appst.unknown', 'Unknown'],
+  // a one-shot app (exit 0, no restart policy, a short run) did its job: no warning
+  finished: ['muted', '✓', 'apv.finished', 'Finished'],
 };
 const NEEDS_LOOK = ['unhealthy', 'restarting', 'crashed', 'dead'];
 const UP = ['running', 'starting', 'unhealthy'];
+// the server's condition kinds (an object per container) and the word each is drawn with
+const KINDS = {
+  running: 'running',
+  crashed: 'crashed',
+  oom: 'crashed',
+  stopped_by_you: 'stopped',
+  stopped_outside: 'stopped',
+  finished: 'finished',
+  never_started: 'created',
+  unhealthy: 'unhealthy',
+  restarting: 'restarting',
+  paused: 'paused',
+};
+// worst first: the order "Status" sorts by, and the order a list that needs a look is read in
+const RANK = [
+  'crashed',
+  'dead',
+  'restarting',
+  'unhealthy',
+  'starting',
+  'running',
+  'paused',
+  'removing',
+  'stopped',
+  'finished',
+  'created',
+  'unknown',
+];
+
+/** What the server says about why an app is in its state, the same shape for old and new servers:
+ *  {kind, exit_code, oom, restart_count, finished_at, restart_policy, will_restart, health, one_shot,
+ *  dismissed, text_key, params}. An app row carries its worst part's in `condition_detail`. */
+export function condInfo(c) {
+  const raw = c && typeof c.condition === 'object' && c.condition ? c.condition : c && c.condition_detail;
+  if (raw && typeof raw === 'object') return { params: {}, ...raw, kind: String(raw.kind || '') };
+  return {
+    kind: '',
+    exit_code: c?.exit_code ?? null,
+    oom: c?.reason === 'out_of_memory',
+    restart_count: c?.restart_count || 0,
+    health: null,
+    dismissed: false,
+    params: {},
+  };
+}
 
 /** The app's condition: the server's word, or for a server from before, what its state allows. */
 export function conditionOf(c) {
-  // the one word: `condition_word` since `condition` became the full picture (an object)
-  const word = c && (typeof c.condition === 'string' ? c.condition : c.condition_word);
-  if (word && VIEWS[word]) return word;
+  const raw = c && c.condition;
+  if (raw && typeof raw === 'object') {
+    if (c.state === 'paused') return 'paused';
+    if (KINDS[raw.kind]) return KINDS[raw.kind];
+  } else if (c && VIEWS[raw]) return raw;
+  // the one word, kept as condition_word since `condition` became the object
+  if (c && VIEWS[c.condition_word]) return c.condition_word;
   const state = c && c.state;
   if (state === 'running') return 'running';
   if (state === 'exited') return 'stopped'; // why it ended is not known: no alarm from a guess
   return VIEWS[state] ? state : 'unknown';
 }
 
-export const needsLook = (c) => NEEDS_LOOK.includes(conditionOf(c));
+/** An unexpected stop the person said is fine: drawn quietly, not counted above the list. */
+export const isDismissed = (c) => Boolean(condInfo(c).dismissed);
+export const needsLook = (c) => NEEDS_LOOK.includes(conditionOf(c)) && !isDismissed(c);
+/** Where an app stands when the list is sorted by status: the ones that need a look first. */
+export function conditionRank(c) {
+  const cond = conditionOf(c);
+  const at = RANK.indexOf(isDismissed(c) && NEEDS_LOOK.includes(cond) ? 'stopped' : cond);
+  return at < 0 ? RANK.length : at;
+}
 /** What a row offers: Stop for everything that runs or tries to, Resume for a paused app, else Start. */
 export const canStop = (c) => [...UP, 'restarting', 'paused'].includes(conditionOf(c));
 export const canRestart = (c) => UP.includes(conditionOf(c));
@@ -46,21 +105,28 @@ export const canStart = (c) => !canStop(c) && conditionOf(c) !== 'removing';
 
 /** Why, in a sentence, where the server knows: under the word, and read out with it. */
 function reasonOf(c, condition) {
-  if (condition === 'unhealthy') return t('appst.why_unhealthy', 'It runs, but its own health check fails.');
+  // the server's text_key (apc.cond.*) names the state in a word; the sentence why is said here
+  const info = condInfo(c);
+  const values = { code: info.exit_code ?? '', count: info.restart_count || 1, ...(info.params || {}) };
+  const said = (key, english) => t(key, english, values);
+  if (info.kind === 'finished')
+    return said('apv.why_finished', 'It did its job and ended. That is normal for this app.');
+  if (info.kind === 'stopped_by_you') return said('apv.why_by_you', 'You stopped it.');
+  if (condition === 'unhealthy') return said('appst.why_unhealthy', 'It runs, but its own health check fails.');
   if (condition === 'restarting') {
-    return t(
+    return said(
       'appst.why_restarting',
-      'It stops and is started again, {count, plural, one {# time} other {# times}} so far.',
-      { count: c.restart_count || 1 }
+      'It stops and is started again, {count, plural, one {# time} other {# times}} so far.'
     );
   }
   if (condition === 'crashed' || condition === 'dead') {
-    if (c.reason === 'out_of_memory') return t('appst.why_memory', 'It was ended for using more memory than it may.');
-    if (c.exit_code != null) return t('appst.why_exit', 'It ended by itself with error {code}.', { code: c.exit_code });
-    return t('appst.why_ended', 'It ended without anyone stopping it.');
+    if (info.oom || info.kind === 'oom' || c.reason === 'out_of_memory')
+      return said('appst.why_memory', 'It was ended for using more memory than it may.');
+    if (info.exit_code != null) return said('appst.why_exit', 'It ended by itself with error {code}.');
+    return said('appst.why_ended', 'It ended without anyone stopping it.');
   }
-  if (condition === 'stopped' && c.reason === 'stopped_outside')
-    return t('appst.why_outside', 'It was stopped outside Kiboto.');
+  if (condition === 'stopped' && (c.reason === 'stopped_outside' || info.kind === 'stopped_outside'))
+    return said('appst.why_outside', 'It was stopped outside Kiboto.');
   return '';
 }
 
@@ -124,7 +190,15 @@ export function statusText(raw) {
 export function conditionView(c) {
   const condition = conditionOf(c);
   const [look, icon, key, english] = VIEWS[condition];
-  return { condition, look, icon, word: t(key, english), why: reasonOf(c || {}, condition) };
+  const dismissed = NEEDS_LOOK.includes(condition) && isDismissed(c);
+  return {
+    condition,
+    look: dismissed ? 'muted' : look,
+    icon,
+    word: t(key, english),
+    why: reasonOf(c || {}, condition),
+    dismissed,
+  };
 }
 
 /** The sentence above the list, from what is true: {look, text}. `docker` is the server's
@@ -150,20 +224,23 @@ export function appsSummary(list, docker = null, failed = '') {
     };
   }
   if (!apps.length) return { look: 'muted', text: t('appst.sum_none', 'No apps yet.') };
-  const ended = apps.filter((c) => ['crashed', 'dead'].includes(conditionOf(c))).length;
+  // `count`: how many apps the "Needs a look" filter shows; the sentence is then a button to them
+  const look = apps.filter(needsLook).length;
+  const ended = apps.filter((c) => needsLook(c) && ['crashed', 'dead'].includes(conditionOf(c))).length;
   if (ended)
     return {
       look: 'crit',
+      count: look,
       text: t(
         'appst.sum_ended',
         '{count, plural, one {# app stopped unexpectedly.} other {# apps stopped unexpectedly.}}',
         { count: ended }
       ),
     };
-  const look = apps.filter(needsLook).length;
   if (look)
     return {
       look: 'warn',
+      count: look,
       text: t('appst.sum_look', '{count, plural, one {# app needs a look.} other {# apps need a look.}}', {
         count: look,
       }),

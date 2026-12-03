@@ -149,6 +149,10 @@ export async function openAppDeployModal(appId, opts = null) {
           <!-- View 1: Configuration View -->
           <div class="dkd-grow" id="adm-view-config" style="display: flex;">
             <div class="dkd-xs-box" id="adm-conflict-banner"></div>
+            <!-- the server's checks of this machine and the template's trust facts (catalog-trust.js) -->
+            <div class="kb-box adm-extra adm-precheck" id="adm-precheck" role="status" hidden></div>
+            <div class="kb-box adm-extra adm-trust" id="adm-trust" hidden></div>
+            <div class="kb-box adm-extra adm-wires-before" id="adm-wires" hidden></div>
             
             <!-- Pre-existing Container Action Choice Box -->
             <div class="kb-box adm-note-warn" id="adm-existing-box" style="display: none; padding: 11px 13px; flex-direction: column; gap: 8px;">
@@ -241,6 +245,8 @@ export async function openAppDeployModal(appId, opts = null) {
               </a>
             </div>
           </div>
+
+          <div class="kb-box adm-extra adm-wires-after" id="adm-wires-after" hidden></div>
 
           <!-- Footer for Config View -->
           <div class="dkd-box-2" id="adm-footer-config" style="display: flex;">
@@ -466,6 +472,7 @@ export async function openAppDeployModal(appId, opts = null) {
   );
   banner.dataset.tone = 'plain';
 
+  import('../catalog-trust.js').then((m) => m.fillInstallExtras(appId)).catch(() => {});
   try {
     const resolveData = await api.get(`/api/docker/catalog/${appId}/resolve`);
     renderAskEnv(askEnvMount, resolveData.ask_env);
@@ -825,6 +832,17 @@ export async function openAppDeployModal(appId, opts = null) {
         webuiBtn.style.display = data.has_webui === false ? 'none' : '';
       }
       showDeployCredentials(successBox, data, `${window.location.hostname}:${data.port || suggestedPort}`);
+      // "Connect Radarr to Prowlarr?" for the apps it works with (catalog wires)
+      import('../catalog-trust.js')
+        .then((m) =>
+          m.offerWiring(
+            document.getElementById('adm-wires-after'),
+            appId,
+            (nameInput && nameInput.value.trim()) || appId,
+            (id) => openAppDeployModal(id)
+          )
+        )
+        .catch(() => {});
       if (data.setup_unfinished && data.setup_unfinished.length) {
         showToast(
           t(
@@ -995,6 +1013,7 @@ export async function openAppDeployModal(appId, opts = null) {
     }
     if (deployLogs) deployLogs.innerHTML = '';
     if (successBox) successBox.style.display = 'none';
+    document.getElementById('adm-wires-after')?.setAttribute('hidden', '');
     if (closeProgressBtn) closeProgressBtn.style.display = 'none';
     if (backConfigBtn) backConfigBtn.style.display = 'none';
 

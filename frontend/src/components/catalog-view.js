@@ -53,6 +53,17 @@ export function installedContainer(app, containers) {
   return (containers || []).find((c) => imageRepo(c.image || c.Image) === repo) || null;
 }
 
+/** A look-up of installed containers by image, built once per list: (app) => container | null.
+ *  The grid searched every container for every card on every key typed in the search. */
+export function installedIndex(containers) {
+  const byRepo = new Map();
+  for (const c of containers || []) {
+    const repo = imageRepo(c.image || c.Image);
+    if (repo && !byRepo.has(repo)) byRepo.set(repo, c);
+  }
+  return (app) => byRepo.get(imageRepo(app && app.image)) || null;
+}
+
 /** The page of an installed, running app, for the card's Open (SET-25); '' when there is none. */
 export function appPageUrl(container, host = typeof window !== 'undefined' ? window.location.hostname : '') {
   if (!container || container.state !== 'running' || !container.webui_url) return '';
@@ -106,7 +117,7 @@ export function logoSrc(url) {
 }
 
 /** One app card. Keeps the .catalog-app-card / .btn-deploy-app hooks other code relies on. */
-export function catalogCardHtml(app, { installed = false, openUrl = '' } = {}) {
+export function catalogCardHtml(app, { installed = false, openUrl = '', trust = '' } = {}) {
   const icon = categoryIcon(app.category);
   const logo = app.logo
     ? `<img src="${escapeHtml(logoSrc(app.logo))}" alt="" loading="lazy" data-img-fallback="hide-show-next:inline" /><span class="cat-card-emoji" style="display:none;">${icon}</span>`
@@ -159,7 +170,7 @@ export function catalogCardHtml(app, { installed = false, openUrl = '' } = {}) {
           <code class="cat-card-image" title="${escapeHtml(image)}">${escapeHtml(image)}</code>
         </div>
       </div>
-      <div class="cat-card-badges">${badges.join('')}</div>
+      <div class="cat-card-badges">${badges.join('')}${trust}</div>
       <p class="cat-card-desc">${escapeHtml(app.description || '')}</p>
       <div class="cat-card-foot">
         <span class="cat-card-port" title="${escapeHtml(t('catalog.port_hint', 'Suggested web UI port'))}" data-i18n-title="catalog.port_hint">:${escapeHtml(String(app.default_port || ''))}</span>

@@ -99,10 +99,8 @@ describe('the Apps window, for a phone', () => {
     more('c1').click();
     const running = showBottomSheet.mock.calls.at(-1)[0].items;
     expect(labels(running).slice(0, 4)).toEqual(['Restart', 'Stop', 'Details', 'Show the log']);
-    const stop = vi.fn();
-    more('c1').parentElement.querySelector('[data-action="stop"]').addEventListener('click', stop);
-    running[1].onClick();
-    expect(stop).toHaveBeenCalledTimes(1);
+    running[1].onClick(); // the menu acts itself: the row has one button, not one per action
+    expect(api.post).toHaveBeenCalledWith('/api/docker/containers/c1/action', { action: 'stop' });
     more('c2').click();
     expect(labels(showBottomSheet.mock.calls.at(-1)[0].items)[0]).toBe('Start');
   });
@@ -124,14 +122,14 @@ describe('the Apps window, for a phone', () => {
     expect(at('docker-status-cell')).toBe('2/1/3/5');
     expect(at('docker-open-cell')).toBe('1/5/3/6');
     expect(at('docker-actions-cell')).toBe('1/6/3/7');
-    for (const cell of ['docker-stack-cell', 'docker-hw-cell', 'docker-telemetry-cell'])
-      expect(at(cell)).toMatch(/^3\//);
-    expect(at('docker-ports-cell')).toBe('3/4/4/7');
+    // the stack and the hardware badge moved into the name line; the third line is load and ports
+    expect(at('docker-telemetry-cell')).toBe('3/1/4/3');
+    expect(at('docker-ports-cell')).toBe('3/3/4/7');
   });
 
   it('a card shows one button for what the app can do now, and the menu', () => {
     expect(phone).toContain(
-      '.docker-actions-btn-group > .btn-container-act:not(.btn-docker-more-sheet, .btn-docker-start, .btn-docker-resume) { display: none !important; }'
+      '.docker-actions-btn-group > .btn-container-act:not(.cw-more-btn, .btn-docker-start, .btn-docker-resume) { display: none !important; }'
     );
     expect(phone).toContain('.docker-name-cell code { display: none; }'); // the id is under Details
   });

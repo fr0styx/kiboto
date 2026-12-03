@@ -51,7 +51,8 @@ describe('Container Deletion and Docker Prune Subsystem', () => {
     const imageCb = document.getElementById('cdm-image');
     const archiveCb = document.getElementById('cdm-archive');
     expect(forceCb.checked).toBe(true);
-    expect(volumesCb.checked).toBe(true);
+    expect(volumesCb.checked).toBe(false); // unnamed storage stays unless ticked, as in the bulk delete
+    volumesCb.checked = true;
     expect(imageCb.checked).toBe(false);
     expect(archiveCb.checked).toBe(true);
 

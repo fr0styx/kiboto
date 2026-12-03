@@ -46,7 +46,7 @@ describe('the small things in Apps', () => {
     const { readFileSync } = await import('node:fs');
     const code = readFileSync('frontend/src/components/stack-modal.js', 'utf8');
     expect(code).toContain("c.webui_url.replace('[HOST]', window.location.hostname)");
-    for (const f of ['frontend/src/components/container-modal.js', 'frontend/src/components/containers-manager.js']) {
+    for (const f of ['frontend/src/components/app-backup-said.js']) {
       expect(readFileSync(f, 'utf8'), f).toContain('res?.backup?.filename');
     }
   });

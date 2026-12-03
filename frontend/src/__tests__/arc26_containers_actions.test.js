@@ -101,24 +101,19 @@ describe('Containers window row actions', () => {
     await vi.waitFor(() => expect(lastToast()[1]).toBe('error'));
     expect(lastToast()[0]).toContain('no such container');
     expect(start.disabled).toBe(false);
-    expect(start.style.opacity).toBe('1');
+    expect(start.classList.contains('is-busy')).toBe(false);
   });
 
-  it('the more menu items open the right places', () => {
+  it('the more menu items open the right places', async () => {
     _setCwUpdatesCacheForTesting({ containers: { web: { has_update: true } } });
     const more = rowButton('more-sheet');
-    const update = rowButton('update-single');
-    const backup = rowButton('backup');
-    more.parentElement.append(update, backup);
-    const clicked = [];
-    update.addEventListener('click', () => clicked.push('update'));
-    backup.addEventListener('click', () => clicked.push('backup'));
-    vi.spyOn(api, 'post').mockResolvedValue({});
+    const post = vi.spyOn(api, 'post').mockResolvedValue({});
     more.click();
     const items = showBottomSheet.mock.calls.at(-1)[0].items;
     items.find((i) => i.label === 'Update to the latest image').onClick();
+    expect(showConfirmToast.mock.calls.at(-1)[0]).toBe('Update “web”?'); // the menu acts itself, after asking
     items.find((i) => i.label === 'Back up app data and settings').onClick();
-    expect(clicked).toEqual(['update', 'backup']);
+    await vi.waitFor(() => expect(post).toHaveBeenCalledWith('/api/docker/containers/c1/backup'));
     rowButton('more-sheet', 'ghost', 'cX').click(); // not in the list: nothing to show
     expect(showBottomSheet).toHaveBeenCalledTimes(1);
   });

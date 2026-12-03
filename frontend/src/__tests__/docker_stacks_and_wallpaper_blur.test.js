@@ -169,6 +169,9 @@ describe('Docker Stacks & Wallpaper Blur & Dock Labels', () => {
       const saveBtn = document.getElementById('stack-save-btn');
       saveBtn.click();
 
+      // the server reads the file first (nothing changes), then it is saved
+      await vi.waitFor(() => expect(postSpy).toHaveBeenCalledTimes(2));
+      expect(postSpy.mock.calls[0][0]).toBe('/api/docker/stacks/immich/preview');
       expect(postSpy).toHaveBeenCalledWith('/api/docker/stacks/immich/save', {
         compose_yaml: 'services:\n  server:\n    image: immich-server:v1.100\n',
         env_content: 'TZ=America/New_York\n',

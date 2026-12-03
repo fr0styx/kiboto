@@ -5,22 +5,69 @@
  */
 
 import { api } from '../api.js';
+import { html } from '../html.js';
 import { state } from '../state.js';
 import {
   catalogCardHtml,
   catalogChipsHtml,
   filterCatalog,
-  installedContainer,
+  installedIndex,
   appPageUrl,
   bindCatalogChips,
+  imageRepo,
+  logoSrc,
 } from './catalog-view.js';
+import { trustBadgesHtml, rememberCatalog, wireItems } from './catalog-trust.js';
 import { escapeHtml, reconcileKeyedTable } from '../utils.js';
 import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { showToast, showConfirmToast, showBottomSheet } from '../toast.js';
+import { showToast, showConfirmToast } from '../toast.js';
+import { openAppMenu } from './app-menu.js';
+import { followJob } from './stack-apply.js';
 import { withElevationPassword } from './elevation-password.js';
 import { t } from '../i18n.js';
-import { actionSaid, appsSummary, canStop, canResume } from './app-condition.js';
+import {
+  actionSaid,
+  appsSummary,
+  canStop,
+  canResume,
+  condInfo,
+  conditionOf,
+  conditionRank,
+  conditionView,
+  needsLook,
+} from './app-condition.js';
+import { backupSaid } from './app-backup-said.js';
+import {
+  accessItems,
+  askUpdate,
+  dismissItems,
+  openAppRestore,
+  openNotes,
+  notesSupported,
+  followUpdateJob,
+  recordLoad,
+  rolledBackSaid,
+  setNotesSupported,
+  updateJobSaid,
+  updateFacts,
+  updateItems,
+} from './app-more.js';
+import {
+  appKey,
+  bindReorder,
+  chooseFolder,
+  folderOf,
+  inActiveFolder,
+  isPinned,
+  keysOf,
+  layoutCompare,
+  layoutSupported,
+  loadLayout,
+  renderFolderBar,
+  togglePin,
+} from './apps-layout.js';
+import { appsView, saveAppsView, renderCards, patchCards } from './apps-cards.js';
 import { appsDetailsOn, saveAppsDetails } from './apps-details-pref.js';
 import { checkSaid, updateAllSaid } from './app-updates-said.js';
 import '../styles/containers-lazy.css'; // the window's own sheet loads with this code (NUX-15)
@@ -37,7 +84,6 @@ import {
   appNeedsPassword,
   appUpdateChoice,
   appUpdateInfo,
-  askAppUpdate,
   confirmDatabaseUpgrade,
   askGoBack,
   isAppRow,
@@ -53,6 +99,7 @@ import {
   createContainerRow as createSharedContainerRow,
   updateContainerRow as updateSharedContainerRow,
   getSelectedContainerIds,
+  patchContainerRow,
   isContainerSelected,
   toggleContainerSelected,
   clearSelectedContainers,
@@ -114,7 +161,7 @@ export function initContainersManager() {
         <div class="os-window-header">
           <div class="os-window-title">
             <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
-            <span data-i18n="dock.containers">${t('dock.containers', 'Containers')}</span>
+            <span data-i18n="apv.title">${t('apv.title', 'Apps')}</span>
           </div>
           <div class="os-window-controls">
             <button class="win-btn min-btn" id="containers-min" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
@@ -128,8 +175,9 @@ export function initContainersManager() {
           <div class="cwm-row">
             <!-- Quick Status Badges -->
             <div class="cwm-row-2">
-              <div class="cw-docker-status-chip is-muted" id="cw-status-chip" role="status">
-                <span id="cw-stat-daemon">${t('state.loading', 'Loading…')}</span>
+              <div class="cw-docker-status-chip is-muted" id="cw-status-chip">
+                <span id="cw-stat-daemon" role="status">${t('state.loading', 'Loading…')}</span>
+                <button type="button" class="cw-needs-look-btn" id="cw-needs-look-btn" hidden>${t('apv.show_them', 'Show them')}</button>
               </div>
               <div class="cwm-row-xs-muted">
                 <span>${t('cw.total', 'Total:')} <strong class="cwm-strong" id="cw-count-all">0</strong></span>
@@ -155,6 +203,9 @@ export function initContainersManager() {
               <button id="btn-cw-netmap" class="btn-pill-toggle" title="${t('cw.netmap_title', 'Container network map')}" data-i18n-title="cw.netmap_title">
                 <span aria-hidden="true">🕸️</span> <span data-i18n="cw.netmap_btn">Network map</span>
               </button>
+              <button id="btn-cw-restore" class="btn-pill-toggle" title="${t('apv.restore_title', 'Bring an app back from one of its backups')}" data-i18n-title="apv.restore_title">
+                <span aria-hidden="true">↩</span> <span>${t('apv.restore', 'Restore an app')}</span>
+              </button>
               <button id="btn-cw-prune" class="btn-pill-toggle" title="${t('ui.clean_up_unused_container_images', 'Clean up unused container images, stopped containers, and volumes')}" data-i18n-title="ui.clean_up_unused_container_images">
                 <span aria-hidden="true">🧹</span> <span>${t('cw.prune', 'Clean up')}</span>
               </button>
@@ -168,7 +219,8 @@ export function initContainersManager() {
           <!-- Filter Pills and Search Bar -->
           <div class="cwm-row-4">
             <div class="cw-docker-filter-pills cwm-row-5">
-              <button class="btn-pill-toggle cw-filter-btn active" data-filter="all"><span data-i18n="mgmt.docker_filter_all">${t('mgmt.docker_filter_all', 'All')}</span> <span id="cw-pill-all" class="docker-count-badge">0</span></button>
+              <button class="btn-pill-toggle cw-filter-btn active" data-filter="all" aria-pressed="true"><span data-i18n="mgmt.docker_filter_all">${t('mgmt.docker_filter_all', 'All')}</span> <span id="cw-pill-all" class="docker-count-badge">0</span></button>
+              <button class="btn-pill-toggle cw-filter-btn cw-filter-look" data-filter="look" aria-pressed="false" hidden><span data-i18n="overview.word_look">${t('overview.word_look', 'Needs a look')}</span> <span id="cw-pill-look" class="docker-count-badge badge-warning">0</span></button>
               <button class="btn-pill-toggle cw-filter-btn" data-filter="running"><span data-i18n="mgmt.docker_filter_running">${t('mgmt.docker_filter_running', 'Running')}</span> <span id="cw-pill-running" class="docker-count-badge">0</span></button>
               <button class="btn-pill-toggle cw-filter-btn" data-filter="stopped"><span data-i18n="mgmt.docker_filter_stopped">${t('mgmt.docker_filter_stopped', 'Stopped')}</span> <span id="cw-pill-stopped" class="docker-count-badge">0</span></button>
               <button class="btn-pill-toggle cw-filter-btn" id="btn-cw-filter-updates" data-filter="updates" style="display: none;"><span data-i18n="mgmt.docker_filter_updates">${t('mgmt.docker_filter_updates', 'Updates')}</span> <span id="cw-pill-updates" class="docker-count-badge badge-warning">0</span></button>
@@ -176,9 +228,15 @@ export function initContainersManager() {
               <button class="btn-pill-toggle cw-filter-btn" data-filter="standalone"><span data-i18n="mgmt.docker_filter_standalone">${t('mgmt.docker_filter_standalone', 'Standalone')}</span> <span id="cw-pill-standalone" class="docker-count-badge">0</span></button>
             </div>
             <div class="cw-docker-search-wrap cwm-x-2">
-              <input type="text" id="cw-docker-search-input" placeholder="${t('mgmt.docker_search_placeholder', 'Search containers, images, ports…')}" class="tz-text-input cwm-xs-box">
+              <input type="search" id="cw-docker-search-input" placeholder="${t('apv.search', 'Search apps, images, ports…')}" aria-label="${t('apv.search', 'Search apps, images, ports…')}" data-i18n-aria-label="apv.search" class="tz-text-input cwm-xs-box">
+            </div>
+            <div class="cw-view-toggle" role="group" aria-label="${t('apv.view', 'Show the apps as')}" data-i18n-aria-label="apv.view">
+              <button type="button" class="btn-pill-toggle is-small cw-view-btn" data-view="table" aria-pressed="true">${t('apv.view_table', 'List')}</button>
+              <button type="button" class="btn-pill-toggle is-small cw-view-btn" data-view="cards" aria-pressed="false">${t('apv.view_cards', 'Cards')}</button>
             </div>
           </div>
+          <div id="cw-folder-bar" class="cw-folder-bar" role="toolbar" aria-label="${t('apv.folders', 'Folders')}" data-i18n-aria-label="apv.folders" hidden></div>
+          <div id="cw-live" class="sr-only" aria-live="polite"></div>
         </div>
 
         <!-- Table Body -->
@@ -188,33 +246,28 @@ export function initContainersManager() {
               <thead>
                 <tr>
                   <th class="cw-sortable-th" data-sort-col="name" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_name', 'Click to sort by Name')}" data-i18n-title="ui.click_to_sort_by_name">
-                    <input type="checkbox" id="cw-docker-select-all" title="${t('ui.select_all_containers', 'Select all containers')}" data-i18n-title="ui.select_all_containers" style="margin: 0 6px 0 0; cursor: pointer; accent-color: var(--brand, #33cdb8); vertical-align: middle;">
+                    <input type="checkbox" id="cw-docker-select-all" class="cw-select-all" aria-label="${t('apv.select_shown', 'Select all apps shown')}" data-i18n-aria-label="apv.select_shown" title="${t('apv.select_shown', 'Select all apps shown')}" data-i18n-title="apv.select_shown">
                     <span data-i18n="mgmt.tbl_name">${t('mgmt.tbl_name', 'Name')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
-                  </th>
-                  <th class="cw-sortable-th" data-sort-col="stack" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_stack', 'Click to sort by stack / type')}" data-i18n-title="ui.click_to_sort_by_stack">
-                    <span data-i18n="mgmt.tbl_stack">Stack / type</span><span class="docker-sort-indicator" aria-hidden="true"></span>
-                  </th>
-                  <th class="cw-sortable-th" data-sort-col="hardware" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_hardware', 'Click to sort by Hardware')}" data-i18n-title="ui.click_to_sort_by_hardware">
-                    <span data-i18n="mgmt.tbl_hardware">${t('mgmt.tbl_hardware', 'Hardware')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
                   <th class="cw-sortable-th" data-sort-col="cpu" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_cpu', 'Click to sort by CPU / RAM')}" data-i18n-title="ui.click_to_sort_by_cpu">
                     <span data-i18n="mgmt.tbl_telemetry">${t('mgmt.tbl_telemetry', 'CPU / RAM')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
                   <th class="cw-sortable-th" data-sort-col="ports" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_ports', 'Click to sort by ports & web UI')}" data-i18n-title="ui.click_to_sort_by_ports">
-                    <span data-i18n="mgmt.tbl_ports">Ports &amp; web UI</span><span class="docker-sort-indicator" aria-hidden="true"></span>
+                    <span data-i18n="apv.tbl_ports">${t('apv.tbl_ports', 'Ports')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
-                  <th class="cw-sortable-th" data-sort-col="status" role="columnheader" aria-sort="none" tabindex="0" title="${t('ui.click_to_sort_by_status', 'Click to sort by status & uptime')}" data-i18n-title="ui.click_to_sort_by_status">
-                    <span data-i18n="mgmt.tbl_uptime">Status &amp; uptime</span><span class="docker-sort-indicator" aria-hidden="true"></span>
+                  <th class="cw-sortable-th" data-sort-col="status" role="columnheader" aria-sort="none" tabindex="0" title="${t('apv.sort_status', 'Sort by status: the apps that need a look first')}" data-i18n-title="apv.sort_status">
+                    <span data-i18n="apv.tbl_status">${t('apv.tbl_status', 'Status')}</span><span class="docker-sort-indicator" aria-hidden="true"></span>
                   </th>
                   <th class="cw-th-open"><span class="sr-only">${t('apps.open', 'Open')}</span></th>
                   <th class="cwm-x-3" data-i18n="mgmt.tbl_actions">${t('mgmt.tbl_actions', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody id="cw-docker-containers-tbody">
-                <tr><td class="cwm-muted-center" colspan="8">${t('cw.scanning', 'Looking for containers…')}</td></tr>
+                <tr><td class="cwm-muted-center" colspan="6">${t('cw.scanning', 'Looking for containers…')}</td></tr>
               </tbody>
             </table>
           </div>
+          <div id="cw-cards-grid" class="cw-cards-grid" hidden></div>
           <div id="cw-docker-bulk-bar" class="docker-floating-bulk-bar" style="display: none;">
             <div class="bulk-bar-info">
               <span id="cw-docker-bulk-count" class="bulk-bar-count">0</span>
@@ -227,7 +280,7 @@ export function initContainersManager() {
               <button class="btn-bulk-action" data-bulk="pause" title="${t('ui.pause_selected_containers', 'Pause selected containers')}" data-i18n-title="ui.pause_selected_containers">${ico('⏸')} ${t('cw.pause', 'Pause')}</button>
               <button class="btn-bulk-action" data-bulk="unpause" title="${t('ui.resume_selected_containers', 'Resume selected containers')}" data-i18n-title="ui.resume_selected_containers">${ico('▶')} ${t('cw.resume', 'Resume')}</button>
               <button class="btn-bulk-action btn-bulk-delete" data-bulk="delete" title="${t('ui.delete_selected_containers', 'Delete selected containers')}" data-i18n-title="ui.delete_selected_containers">${ico('🗑️')} ${t('vm.delete', 'Delete')}</button>
-              <button class="btn-bulk-action btn-bulk-cancel" data-bulk="cancel" title="${t('ui.deselect_all', 'Deselect all')}" data-i18n-title="ui.deselect_all">✕</button>
+              <button class="btn-bulk-action btn-bulk-cancel" data-bulk="cancel" title="${t('ui.deselect_all', 'Deselect all')}" data-i18n-title="ui.deselect_all" aria-label="${t('ui.deselect_all', 'Deselect all')}" data-i18n-aria-label="ui.deselect_all">✕</button>
             </div>
           </div>
           ${appsFamilyHtml()}
@@ -358,13 +411,16 @@ export function initContainersManager() {
     btnUpdateAll.onclick = () => {
       showConfirmToast(
         t('cw.update_all_title', 'Update all containers?'),
-        t('cw.update_all_msg', 'This pulls the latest images and updates every container that has an update.'),
+        t(
+          'apv.update_all_msg',
+          'Each app with a new version is backed up first, then updated one after the other. An app that does not come up again goes back to the version before by itself. It shows in Jobs.'
+        ),
         async () => {
           btnUpdateAll.disabled = true;
           showToast(t('toast.batch_container_update_initiated', 'Batch container update initiated…'), 'info');
           try {
             const done = await api.post('/api/docker/updates/apply-all');
-            showToast(...updateAllSaid(done)); // what was updated and what was not
+            await updateAllFollowed(done);
             await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
             renderContainersWindowTable(_cwContainersList);
           } catch (err) {
@@ -395,6 +451,9 @@ export function initContainersManager() {
     const on = /** @type {HTMLInputElement} */ (e.target).checked;
     saveAppsDetails(on);
     applyAppsDetails(on);
+    clearSelectedContainers();
+    renderContainersWindowTable();
+    renderAppsSummary();
   });
 
   const btnStacks = document.getElementById('btn-cw-stacks');
@@ -435,6 +494,8 @@ export function initContainersManager() {
       const filterPills = containersWindow ? containersWindow.querySelector('.cw-docker-filter-pills') : null;
 
       _cwInCatalogView = !_cwInCatalogView;
+      containersWindow?.classList.toggle('cw-in-catalog', _cwInCatalogView); // the view switch and folders are for installed apps
+      if (_cwInCatalogView) document.getElementById('cw-cards-grid')?.setAttribute('hidden', '');
       document.getElementById('apps-docker-nets')?.toggleAttribute('hidden', _cwInCatalogView); // installed apps only
       document.getElementById('apps-family')?.toggleAttribute('hidden', _cwInCatalogView);
       const hBar = document.getElementById('cw-docker-table-sticky-scroll');
@@ -452,6 +513,7 @@ export function initContainersManager() {
         }
       } else {
         if (tableWrap) tableWrap.style.display = 'block';
+        applyAppsView(); // the table or the cards, as chosen
         tableWrap?._syncScrollbarsController?.update(); // the bottom bar back, if the table is wide
         if (catalogWrap) catalogWrap.style.display = 'none';
         if (searchWrap) searchWrap.style.display = 'block';
@@ -479,26 +541,30 @@ export function initContainersManager() {
   });
   const catSearchInput = document.getElementById('cw-catalog-search-input');
   if (catSearchInput) {
+    // typing redraws the grid once it pauses (150 ms), not on every key
+    let timer = null;
     catSearchInput.addEventListener('input', (e) => {
       _cwCatalogSearch = (/** @type {HTMLInputElement} */ (e.target).value || '').trim().toLowerCase();
-      renderCwCatalogGrid();
+      clearTimeout(timer);
+      timer = setTimeout(renderCwCatalogGrid, CW_CATALOG_SEARCH_MS);
     });
   }
 
   // Filter Buttons
-  const filterBtns = containersWindow.querySelectorAll('.cw-filter-btn');
-  filterBtns.forEach((btn) => {
+  containersWindow.querySelectorAll('.cw-filter-btn').forEach((btn) => {
+    btn.addEventListener('click', () => setCwFilter(btn.dataset.filter || 'all'));
+  });
+  // the sentence "2 apps stopped unexpectedly" is a button to those apps (the "Needs a look" filter)
+  document.getElementById('cw-needs-look-btn')?.addEventListener('click', () => setCwFilter('look'));
+  document.getElementById('btn-cw-restore')?.addEventListener('click', () => openAppRestore());
+  containersWindow.querySelectorAll('.cw-view-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      filterBtns.forEach((b) => b.classList.remove('active'));
-      btn.classList.add('active');
-      _cwFilter = btn.dataset.filter || 'all';
-      // a selection belongs to the list it was made in: with another filter the ticked rows are
-      // not on screen, and the bar still acted on them (SET-07)
-      clearSelectedContainers();
+      saveAppsView(btn.dataset.view || 'table');
+      applyAppsView();
       renderContainersWindowTable();
-      updateCwBulkBar();
     });
   });
+  applyAppsView();
 
   // Search Input
   const searchInput = document.getElementById('cw-docker-search-input');
@@ -520,20 +586,14 @@ export function initContainersManager() {
         /** @type {HTMLElement} */ (e.target).closest('#cw-docker-select-all')
       )
         return;
-      const col = th.dataset.sortCol;
-      if (!col) return;
-      if (_cwSortCol === col) {
-        _cwSortDir = _cwSortDir === 'asc' ? 'desc' : 'asc';
-      } else {
-        _cwSortCol = col;
-        _cwSortDir = 'asc';
-      }
-      sortHeaders.forEach((h) => {
-        h.setAttribute('aria-sort', h === th ? (_cwSortDir === 'asc' ? 'ascending' : 'descending') : 'none');
-        const ind = h.querySelector('.docker-sort-indicator');
-        if (ind) ind.textContent = h === th ? (_cwSortDir === 'asc' ? ' ▲' : ' ▼') : '';
-      });
-      renderContainersWindowTable();
+      sortCwBy(th, sortHeaders);
+    });
+    // Enter and Space sort as a click does: the headers could be reached with Tab but not used
+    th.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (/** @type {HTMLElement} */ (e.target).id === 'cw-docker-select-all') return;
+      e.preventDefault();
+      sortCwBy(th, sortHeaders);
     });
   });
 
@@ -603,9 +663,7 @@ export function initContainersManager() {
     ) {
       return;
     }
-    _cwContainersList = stats.docker;
-    renderAppsSummary(); // the sentence above the list follows the same live data (it stayed as it was)
-    renderContainersWindowTable(_cwContainersList);
+    onCwStatsTick(stats.docker);
   });
 
   // Enable drag and bringToFront
@@ -725,7 +783,7 @@ export function openContainersManager(opts = {}) {
 
   if (window.DockManager) {
     if (!window.DockManager.windows['containers']) {
-      window.DockManager.register('containers', containersWindow, '#i-chip', t('dock.containers', 'Containers'));
+      window.DockManager.register('containers', containersWindow, '#i-chip', t('apv.title', 'Apps'));
     }
     window.DockManager.restore('containers');
   }
@@ -746,8 +804,44 @@ export function openContainersManager(opts = {}) {
   }
   startCwAutoRefresh();
   loadContainersData();
+  if (!_cwCatalogApps.length) setTimeout(prefetchCwCatalog, 2000); // logos, wiring; not needed for the first paint
+  // folders, pins and the person's order; notes come with the same server (hidden without them)
+  loadLayout().then((ok) => {
+    setNotesSupported(ok);
+    if (ok) renderContainersWindowTable();
+  });
   if (opts && opts.view === 'family') openFamily(containersWindow, opts.part); // from People's link rows (SET-19)
   if (opts && opts.view === 'catalog' && opts.search) presetCwCatalogSearch(opts.search); // the HTTPS guide (SET-25)
+}
+
+/** The catalog in the background, once: the apps' logos in the list and the wiring questions. */
+async function prefetchCwCatalog() {
+  if (_cwCatalogApps.length) return;
+  try {
+    const res = await api.get('/api/docker/catalog');
+    const apps = res?.templates || res?.apps || (Array.isArray(res) ? res : []);
+    if (!_cwCatalogApps.length) _cwCatalogApps = apps;
+    rememberCatalog(_cwCatalogApps);
+    _cwLogoByRepo = null;
+    renderContainersWindowTable();
+  } catch {
+    // no catalog: letters stand in for the logos
+  }
+}
+
+let _cwLogoByRepo = null;
+/** Each app's logo from the catalog, where an installed image matches one. */
+function withCatalogLogo(c) {
+  if (!c || c.logo || !_cwCatalogApps.length) return c;
+  if (!_cwLogoByRepo) {
+    _cwLogoByRepo = new Map();
+    for (const app of _cwCatalogApps) {
+      const repo = imageRepo(app.image);
+      if (repo && app.logo && !_cwLogoByRepo.has(repo)) _cwLogoByRepo.set(repo, logoSrc(app.logo));
+    }
+  }
+  const logo = _cwLogoByRepo.get(imageRepo(c.image));
+  return logo ? { ...c, logo } : c;
 }
 
 /** Opens the catalog with this search typed in (the HTTPS guide asks for "reverse proxy"). */
@@ -766,9 +860,13 @@ export function renderAppsSummary(failed = '') {
   const said = document.getElementById('cw-stat-daemon');
   if (!chip || !said) return;
   const list = appsDetailsOn() ? _cwContainersList : _cwContainersList.filter((c) => !c.kiboto_own);
-  const { look, text } = appsSummary(list, _cwDockerState, failed);
-  chip.className = `cw-docker-status-chip is-${look}`;
-  said.textContent = text;
+  const { look, text, count } = appsSummary(list, _cwDockerState, failed);
+  const cls = `cw-docker-status-chip is-${look}`;
+  if (chip.className !== cls) chip.className = cls;
+  // a live region: the same words written again each tick were read out again each tick
+  if (said.textContent !== text) said.textContent = text;
+  const btn = document.getElementById('cw-needs-look-btn');
+  if (btn) btn.hidden = !count || _cwFilter === 'look';
 }
 
 export async function loadContainersData(isBackground = false) {
@@ -784,6 +882,7 @@ export async function loadContainersData(isBackground = false) {
     if (wayBack && typeof wayBack === 'object') {
       _cwWayBack = wayBack.apps || {};
     }
+    recordLoad(_cwContainersList);
     renderContainersWindowTable(_cwContainersList);
     renderAppsSummary();
   } catch (err) {
@@ -795,7 +894,7 @@ export async function loadContainersData(isBackground = false) {
       );
       const tbody = document.getElementById('cw-docker-containers-tbody');
       if (tbody && _cwContainersList.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--crit, #ef4444); padding:24px;">${escapeHtml(t('toast.failed_to_load_containers', 'Failed to load containers: {error}', { error: err.message }))}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--crit, #ef4444); padding:24px;">${escapeHtml(t('toast.failed_to_load_containers', 'Failed to load containers: {error}', { error: err.message }))}</td></tr>`;
       }
     } else {
       console.warn('Silent cw background refresh error:', err);
@@ -827,6 +926,7 @@ export async function loadCwCatalogData() {
   try {
     const res = await api.get('/api/docker/catalog');
     _cwCatalogApps = res.templates || res.apps || (Array.isArray(res) ? res : []);
+    rememberCatalog(_cwCatalogApps); // the install dialog's trust labels and wiring questions
     renderCwCatalogGrid();
     import('./catalog-community.js') // the community catalog's switch, off by default (C11)
       .then((m) => m.renderCommunitySwitch(() => loadCwCatalogData()))
@@ -872,10 +972,12 @@ export function renderCwCatalogGrid() {
     });
     return;
   }
+  // one look-up table per list of containers, not a search of every container for every card
+  const installedOf = installedIndex(_cwContainersList);
   grid.innerHTML = filtered
     .map((app) => {
-      const box = installedContainer(app, _cwContainersList);
-      return catalogCardHtml(app, { installed: Boolean(box), openUrl: appPageUrl(box) });
+      const box = installedOf(app);
+      return catalogCardHtml(app, { installed: Boolean(box), openUrl: appPageUrl(box), trust: trustBadgesHtml(app) });
     })
     .join('');
 
@@ -918,7 +1020,7 @@ function updateCwUpdatesUI(count) {
   if (count > 0) {
     if (badgeWrap) badgeWrap.style.display = 'inline';
     if (countEl) countEl.textContent = count;
-    if (pillBtn) pillBtn.style.display = 'inline-flex';
+    if (pillBtn) pillBtn.style.display = appsDetailsOn() ? 'inline-flex' : 'none'; // a Docker word: details only
     if (pillCount) pillCount.textContent = count;
     if (updateAllBtn) updateAllBtn.style.display = 'inline-flex';
     if (updateAllBadge) updateAllBadge.textContent = count;
@@ -935,131 +1037,62 @@ export function renderContainersWindowTable(containersList = null) {
   }
   const tbody = document.getElementById('cw-docker-containers-tbody');
   if (!tbody) return;
+  _cwShapeSig = cwShapeSig(_cwContainersList);
 
   // Kiboto's own containers are not household apps: only with the Docker details (SET-25)
   const shownList = appsDetailsOn() ? _cwContainersList : _cwContainersList.filter((c) => !c.kiboto_own);
-  const totalCount = shownList.length;
-  const runningCount = _cwContainersList.filter((c) => c.state === 'running').length;
-  const stoppedCount = _cwContainersList.filter((c) => c.state !== 'running').length;
-  const composeCount = _cwContainersList.filter((c) => c.managed_by === 'compose' || Boolean(c.stack)).length;
-  const standaloneCount = _cwContainersList.filter((c) => c.managed_by !== 'compose' && !c.stack).length;
-  const updatesCount = _cwContainersList.filter((c) => {
-    const info = _cwUpdatesCache?.containers?.[c.name] || _cwUpdatesCache?.containers?.[c.id];
-    return Boolean(info?.has_update);
-  }).length;
-
-  const cAll = document.getElementById('cw-count-all');
-  if (cAll) cAll.textContent = String(totalCount);
-  const cRun = document.getElementById('cw-count-running');
-  if (cRun) cRun.textContent = String(runningCount);
-  const cStop = document.getElementById('cw-count-stopped');
-  if (cStop) cStop.textContent = String(stoppedCount);
-  const cUpd = document.getElementById('cw-count-updates');
-  if (cUpd) cUpd.textContent = String(updatesCount);
-  const pAll = document.getElementById('cw-pill-all');
-  if (pAll) pAll.textContent = String(totalCount);
-  const pRun = document.getElementById('cw-pill-running');
-  if (pRun) pRun.textContent = String(runningCount);
-  const pStop = document.getElementById('cw-pill-stopped');
-  if (pStop) pStop.textContent = String(stoppedCount);
-  const pComp = document.getElementById('cw-pill-compose');
-  if (pComp) pComp.textContent = String(composeCount);
-  const pStand = document.getElementById('cw-pill-standalone');
-  if (pStand) pStand.textContent = String(standaloneCount);
-
-  updateCwUpdatesUI(updatesCount);
+  // without the Docker details the buttons count apps (a stack is one), as the list shows them
+  const counted = appsDetailsOn() ? shownList : mergeApps(shownList);
+  const totalCount = counted.length;
+  const counts = cwCounts(counted);
+  const setText = (id, value) => {
+    const el = document.getElementById(id);
+    if (el && el.textContent !== String(value)) el.textContent = String(value);
+  };
+  setText('cw-count-all', totalCount);
+  setText('cw-count-running', counts.running);
+  setText('cw-count-stopped', counts.stopped);
+  setText('cw-count-updates', counts.updates);
+  setText('cw-pill-all', totalCount);
+  setText('cw-pill-running', counts.running);
+  setText('cw-pill-stopped', counts.stopped);
+  setText('cw-pill-compose', counts.compose);
+  setText('cw-pill-standalone', counts.standalone);
+  setText('cw-pill-look', counts.look);
+  const lookPill = /** @type {HTMLElement | null} */ (
+    document.querySelector('#containers-manager-window .cw-filter-look')
+  );
+  if (lookPill) lookPill.hidden = counts.look === 0 && _cwFilter !== 'look';
+  updateCwUpdatesUI(counts.updates);
 
   if (totalCount === 0) {
     // why the list is empty is said above it (no Docker, Docker not answering, or no apps yet)
+    _cwFilteredList = [];
+    renderCwFolders([]);
+    const cards = document.getElementById('cw-cards-grid');
+    if (cards) cards.textContent = '';
     const cwStickyScroll = document.getElementById('cw-docker-table-sticky-scroll');
     if (cwStickyScroll) cwStickyScroll.style.display = 'none';
     const dockerOk = !_cwDockerState || (_cwDockerState.available !== false && _cwDockerState.answering !== false);
     if (!dockerOk) {
-      tbody.innerHTML = `<tr><td class="cwm-muted-center" colspan="8">${escapeHtml(appsSummary(_cwContainersList, _cwDockerState).text)}</td></tr>`;
+      tbody.innerHTML = `<tr><td class="cwm-muted-center" colspan="6">${escapeHtml(appsSummary(_cwContainersList, _cwDockerState).text)}</td></tr>`;
       return;
     }
-    tbody.innerHTML = `<tr><td colspan="8">${emptyStateHtml(/** @type {any} */ ({ title: t('apps.empty_title', 'No apps yet.'), body: t('apps.empty_body', 'Choose one to install.'), action: { id: 'cw-empty-get-apps', label: t('apps.get_apps', 'Get apps') } }))}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6">${emptyStateHtml(/** @type {any} */ ({ title: t('apps.empty_title', 'No apps yet.'), body: t('apps.empty_body', 'Choose one to install.'), action: { id: 'cw-empty-get-apps', label: t('apps.get_apps', 'Get apps') } }))}</td></tr>`;
     tbody
       .querySelector('#cw-empty-get-apps')
       ?.addEventListener('click', () => document.getElementById('btn-cw-catalog')?.click());
     return;
   }
 
-  // Filter list
-  let filtered = shownList.filter((c) => {
-    if (_cwFilter === 'running' && c.state !== 'running') return false;
-    if (_cwFilter === 'stopped' && c.state === 'running') return false;
-    if (_cwFilter === 'updates') {
-      const updateInfo = _cwUpdatesCache?.containers?.[c.name] || _cwUpdatesCache?.containers?.[c.id];
-      if (!updateInfo?.has_update) return false;
-    }
-    if (_cwFilter === 'compose' && c.managed_by !== 'compose' && !c.stack) return false;
-    if (_cwFilter === 'standalone' && (c.managed_by === 'compose' || Boolean(c.stack))) return false;
-
-    if (_cwSearchQuery) {
-      const q = _cwSearchQuery;
-      const matchName = (c.name || '').toLowerCase().includes(q);
-      const matchImage = (c.image || '').toLowerCase().includes(q);
-      const matchStack = (c.stack || '').toLowerCase().includes(q);
-      const matchService = (c.service || '').toLowerCase().includes(q);
-      const matchPort = (c.ports || []).some(
-        (p) => String(p.public_port).includes(q) || String(p.private_port).includes(q)
-      );
-      if (!matchName && !matchImage && !matchStack && !matchService && !matchPort) {
-        return false;
-      }
-    }
-    return true;
-  });
-
-  // Sort list if sort column active
-  if (_cwSortCol) {
-    filtered.sort((a, b) => {
-      let va = '';
-      let vb = '';
-      if (_cwSortCol === 'name') {
-        va = (a.name || '').toLowerCase();
-        vb = (b.name || '').toLowerCase();
-      } else if (_cwSortCol === 'stack') {
-        va = (a.stack || (a.managed_by === 'unraid' ? 'Unraid' : 'Standalone')).toLowerCase();
-        vb = (b.stack || (b.managed_by === 'unraid' ? 'Unraid' : 'Standalone')).toLowerCase();
-      } else if (_cwSortCol === 'hardware') {
-        va = (a.hardware_badges || []).map((b) => b.label).join(' ');
-        vb = (b.hardware_badges || []).map((b) => b.label).join(' ');
-      } else if (_cwSortCol === 'cpu') {
-        va = a.cpu_pct || 0;
-        vb = b.cpu_pct || 0;
-      } else if (_cwSortCol === 'ports') {
-        va = a.primary_port || 0;
-        vb = b.primary_port || 0;
-      } else if (_cwSortCol === 'status') {
-        va = (a.state || '').toLowerCase();
-        vb = (b.state || '').toLowerCase();
-      }
-      if (va < vb) return _cwSortDir === 'asc' ? -1 : 1;
-      if (va > vb) return _cwSortDir === 'asc' ? 1 : -1;
-      if (_cwSortCol === 'name') {
-        const sa = (a.stack || '').toLowerCase();
-        const sb = (b.stack || '').toLowerCase();
-        if (sa < sb) return -1;
-        if (sa > sb) return 1;
-      } else if (_cwSortCol === 'stack') {
-        const na = (a.name || '').toLowerCase();
-        const nb = (b.name || '').toLowerCase();
-        if (na < nb) return -1;
-        if (na > nb) return 1;
-      }
-      return 0;
-    });
-  }
-
-  // a stack's containers sit together (SET-25); without the Docker details they are one app (Apps decision 2)
-  if (!_cwSortCol) filtered.sort(byStackThenName);
-  if (!appsDetailsOn()) filtered = mergeApps(filtered);
+  const filtered = cwShownRows(shownList);
+  renderCwFolders(cwShownRows(shownList, true));
 
   if (filtered.length === 0) {
     _cwFilteredList = [];
-    tbody.innerHTML = `<tr><td class="cwm-muted-center" colspan="8">${t('mgmt.docker_no_matching', 'No containers match your search or filter.')}</td></tr>`;
+    tbody.innerHTML = `<tr><td class="cwm-muted-center" colspan="6">${t('mgmt.docker_no_matching', 'No containers match your search or filter.')}</td></tr>`;
+    const cards = document.getElementById('cw-cards-grid');
+    if (cards && appsView() === 'cards') renderCards(cards, [], cwCardsCtx());
     const cwStickyScroll = document.getElementById('cw-docker-table-sticky-scroll');
     if (cwStickyScroll) cwStickyScroll.style.display = 'none';
     return;
@@ -1068,6 +1101,18 @@ export function renderContainersWindowTable(containersList = null) {
   const currentHost =
     typeof window !== 'undefined' && window.location.hostname ? window.location.hostname : 'localhost';
 
+  if (appsView() === 'cards') {
+    _cwFilteredList = filtered;
+    const grid = document.getElementById('cw-cards-grid');
+    if (grid) {
+      bindCwListEvents(grid);
+      bindCwReorder(grid);
+      renderCards(grid, filtered, cwCardsCtx());
+    }
+    updateCwBulkBar();
+    return;
+  }
+
   // Clear the "no containers" placeholder row, but never the virtual spacer rows:
   // wiping those collapses the table and throws the scroll position to the top.
   const firstRow = tbody.firstElementChild;
@@ -1075,7 +1120,8 @@ export function renderContainersWindowTable(containersList = null) {
     tbody.innerHTML = '';
   }
 
-  bindCwTableEvents(tbody);
+  bindCwListEvents(tbody);
+  bindCwReorder(tbody);
 
   renderCwRows(tbody, filtered, currentHost);
 
@@ -1089,16 +1135,278 @@ export function renderContainersWindowTable(containersList = null) {
   }
 }
 
+/** The numbers on the filter buttons. */
+function cwCounts(list) {
+  return {
+    running: list.filter((c) => c.state === 'running').length,
+    stopped: list.filter((c) => c.state !== 'running').length,
+    compose: list.filter((c) => c.managed_by === 'compose' || Boolean(c.stack)).length,
+    standalone: list.filter((c) => c.managed_by !== 'compose' && !c.stack).length,
+    look: list.filter(needsLook).length,
+    updates: list.filter((c) => Boolean(cwUpdateInfo(c)?.has_update)).length,
+  };
+}
+
+/** Whether a container matches the chosen filter button. */
+function cwMatchesFilter(c) {
+  if (_cwFilter === 'running') return c.state === 'running';
+  if (_cwFilter === 'stopped') return c.state !== 'running';
+  if (_cwFilter === 'look') return needsLook(c);
+  if (_cwFilter === 'updates') return Boolean(cwUpdateInfo(c)?.has_update);
+  if (_cwFilter === 'compose') return c.managed_by === 'compose' || Boolean(c.stack);
+  if (_cwFilter === 'standalone') return c.managed_by !== 'compose' && !c.stack;
+  return true;
+}
+
+/** Whether a container matches the search: name, image, stack, service, port, or the reason in words. */
+function cwMatchesSearch(c) {
+  const q = _cwSearchQuery;
+  if (!q) return true;
+  const hay = [c.name, c.image, c.stack, c.service, conditionView(c).word, folderOf(appKey(c))]
+    .map((x) => String(x || '').toLowerCase())
+    .join(' ');
+  if (hay.includes(q)) return true;
+  return (c.ports || []).some((p) => String(p.public_port).includes(q) || String(p.private_port).includes(q));
+}
+
+/** A column's value for sorting; Status sorts by condition, the ones that need a look first. */
+function cwSortValue(c, col) {
+  if (col === 'name') return (c.name || '').toLowerCase();
+  if (col === 'cpu') return c.cpu_pct || 0;
+  if (col === 'ports') return c.primary_port || 0;
+  if (col === 'status') return conditionRank(c);
+  return '';
+}
+
+/**
+ * The rows the list shows, filtered, sorted and (without the Docker details) one per app.
+ * `folders`: every app of the filter and search, whatever folder is chosen (for the folder counts).
+ */
+function cwShownRows(shownList, folders = false) {
+  let rows = shownList.filter((c) => cwMatchesFilter(c) && cwMatchesSearch(c)).map(withCatalogLogo);
+  if (!folders) rows = rows.filter(inActiveFolder);
+  if (_cwSortCol) {
+    const col = _cwSortCol;
+    const dir = _cwSortDir === 'asc' ? 1 : -1;
+    rows.sort((a, b) => {
+      const va = cwSortValue(a, col);
+      const vb = cwSortValue(b, col);
+      if (va < vb) return -dir;
+      if (va > vb) return dir;
+      return byStackThenName(a, b);
+    });
+  } else {
+    // a stack's containers sit together (SET-25)
+    rows.sort(byStackThenName);
+  }
+  // without the Docker details a stack is one app (Apps decision 2)
+  if (!appsDetailsOn()) rows = mergeApps(rows);
+  if (!_cwSortCol && !appsDetailsOn()) rows.sort(layoutCompare(byStackThenName));
+  else if (!_cwSortCol) rows = withLayoutGroups(rows);
+  return rows;
+}
+
+/** With the Docker details: stacks stay together, pinned and reordered stacks first; the apps on their
+ *  own are one group ("Other apps") at the end, in the person's order. Each heading shows once. */
+function withLayoutGroups(rows) {
+  const groups = new Map();
+  const alone = [];
+  for (const c of rows) {
+    if (!c.stack) {
+      alone.push(c);
+      continue;
+    }
+    if (!groups.has(c.stack)) groups.set(c.stack, []);
+    groups.get(c.stack).push(c);
+  }
+  const heads = [...groups.values()].map((g) => g[0]).sort(layoutCompare(byStackThenName));
+  return [...heads.flatMap((h) => groups.get(h.stack)), ...alone.sort(layoutCompare(byStackThenName))];
+}
+
+function cwCardsCtx() {
+  return {
+    host: (typeof window !== 'undefined' && window.location.hostname) || 'localhost',
+    updateInfo: cwUpdateInfo,
+    draggable: cwReorderOn(),
+  };
+}
+
+/** Reordering is offered while the list has its own order (no column sort). */
+const cwReorderOn = () => !_cwSortCol && layoutSupported();
+
+let _cwReorderBound = new WeakSet();
+function bindCwReorder(root) {
+  if (_cwReorderBound.has(root)) return;
+  _cwReorderBound.add(root);
+  bindReorder(root, {
+    shown: () => keysOf(_cwFilteredList),
+    enabled: cwReorderOn,
+    moved: (key, place) => {
+      const live = document.getElementById('cw-live');
+      if (live) live.textContent = t('apv.moved', '{name} moved to place {place}.', { name: key, place });
+      renderContainersWindowTable();
+      requestAnimationFrame(() => {
+        const sel = `[data-drag-key="${CSS.escape(key)}"]`;
+        const el = /** @type {HTMLElement | null} */ (
+          root.querySelector(`${sel} .btn-docker-name-link`) || root.querySelector(sel)
+        );
+        el?.focus();
+      });
+    },
+  });
+}
+
+function renderCwFolders(rows) {
+  renderFolderBar(document.getElementById('cw-folder-bar'), rows, () => {
+    clearSelectedContainers();
+    renderContainersWindowTable();
+  });
+}
+
+/** What the live numbers must not change for the fast path: the apps, their states and conditions. */
+function cwShapeSig(list) {
+  return list
+    .map((c) => {
+      const info = condInfo(c);
+      return `${c.id}:${c.name}:${c.state}:${c.stack || ''}:${conditionOf(c)}:${info.kind}:${info.dismissed ? 1 : 0}:${c.webui_url || ''}`;
+    })
+    .join('|');
+}
+let _cwShapeSig = '';
+
+/**
+ * A stats tick. The same apps in the same states: only the load and the state's words are patched in
+ * the rows and cards on screen. Every tick re-filtered, re-sorted and redrew the whole list.
+ */
+export function onCwStatsTick(list) {
+  _cwContainersList = list;
+  recordLoad(list);
+  renderAppsSummary(); // the sentence above the list follows the same live data (it stayed as it was)
+  if (cwShapeSig(list) !== _cwShapeSig || _cwSortCol === 'cpu' || !_cwFilteredList.length) {
+    renderContainersWindowTable(list);
+    return;
+  }
+  const byId = new Map(list.map((c) => [c.id, c]));
+  for (const row of _cwFilteredList) {
+    if (!isAppRow(row)) continue;
+    const parts = row.parts.map((p) => byId.get(p.id) || p);
+    byId.set(row.id, { ...row, parts, cpu_pct: sumOf(parts, 'cpu_pct'), mem_used: sumOf(parts, 'mem_used') });
+  }
+  const tbody = document.getElementById('cw-docker-containers-tbody');
+  if (tbody && appsView() !== 'cards') {
+    for (const tr of /** @type {NodeListOf<HTMLElement>} */ (tbody.querySelectorAll('tr[data-id]'))) {
+      const c = byId.get(tr.dataset.id || '');
+      if (c) patchContainerRow(tr, c);
+    }
+  }
+  if (appsView() === 'cards') patchCards(document.getElementById('cw-cards-grid'), byId);
+}
+
+const sumOf = (parts, field) => parts.reduce((sum, p) => sum + (p.state === 'running' ? Number(p[field]) || 0 : 0), 0);
+
+/** Chooses a filter button (and says so to screen readers with aria-pressed). */
+export function setCwFilter(filter) {
+  _cwFilter = filter || 'all';
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (
+    document.querySelectorAll('#containers-manager-window .cw-filter-btn')
+  )) {
+    const on = b.dataset.filter === _cwFilter;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-pressed', String(on));
+  }
+  // a selection belongs to the list it was made in: with another filter the ticked rows are
+  // not on screen, and the bar still acted on them (SET-07)
+  clearSelectedContainers();
+  renderContainersWindowTable();
+  renderAppsSummary();
+  updateCwBulkBar();
+}
+
+/** Sorts by a column header (click, Enter or Space); a second press turns the order round, a third
+ *  gives the list its own order back (stacks together, pinned first, the order you dragged). */
+function sortCwBy(th, sortHeaders) {
+  const col = th.dataset.sortCol;
+  if (!col) return;
+  if (_cwSortCol === col && _cwSortDir === 'desc') {
+    _cwSortCol = null;
+    _cwSortDir = 'asc';
+  } else if (_cwSortCol === col) {
+    _cwSortDir = 'desc';
+  } else {
+    _cwSortCol = col;
+    _cwSortDir = 'asc';
+  }
+  sortHeaders.forEach((h) => {
+    const on = h === th && _cwSortCol;
+    h.setAttribute('aria-sort', on ? (_cwSortDir === 'asc' ? 'ascending' : 'descending') : 'none');
+    const ind = h.querySelector('.docker-sort-indicator');
+    if (ind) ind.textContent = on ? (_cwSortDir === 'asc' ? ' ▲' : ' ▼') : '';
+  });
+  renderContainersWindowTable();
+}
+
+/** The table or the cards, as chosen in this browser. */
+export function applyAppsView() {
+  const view = appsView();
+  const win = document.getElementById('containers-manager-window');
+  win?.classList.toggle('cw-cards-on', view === 'cards');
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.cw-view-btn')))
+    b.setAttribute('aria-pressed', String(b.dataset.view === view));
+  if (_cwInCatalogView) return;
+  const tableWrap = /** @type {HTMLElement | null} */ (win?.querySelector('.cw-docker-table-wrap'));
+  const grid = document.getElementById('cw-cards-grid');
+  if (tableWrap) tableWrap.style.display = view === 'cards' ? 'none' : 'block';
+  if (grid) grid.hidden = view !== 'cards';
+  if (view === 'cards') {
+    const bar = document.getElementById('cw-docker-table-sticky-scroll');
+    if (bar) bar.style.display = 'none';
+  }
+}
+
+/** "Update all" runs as one job, app after app (each backed up first, put back when it does not hold
+ *  up); its line per app is read from the update job. An old server answers at once instead. */
+async function updateAllFollowed(done) {
+  const id = done?.job_id || done?.job;
+  if (done?.status === 'up_to_date') return showToast(t('apv.update_all_none', 'Every app is up to date.'), 'info');
+  if (done?.status === 'already_updating')
+    return showToast(t('apv.update_all_busy', 'Your apps are being updated already; it shows in Jobs.'), 'info');
+  if (!id) {
+    showToast(...updateAllSaid(done)); // what was updated and what was not
+    return;
+  }
+  showToast(t('apv.update_all_running', 'Updating your apps; it shows in Jobs.'), 'info');
+  const report = await followUpdateJob(id);
+  if (!report) {
+    const end = await followJob(id); // a server without the update report: the job's own end
+    if (end.status === 'done') showToast(t('apv.update_all_done', 'All updates are installed.'), 'success');
+    else showToast(end.error || t('apv.update_all_failed', 'Not every app was updated; Jobs says which.'), 'error');
+    return;
+  }
+  const [summary, tone, lines] = updateJobSaid(report);
+  const said = html`<p class="cw-upd-line">${summary}</p><ul class="cw-upd-lines">${lines.map((l) => html`<li>${l}</li>`)}</ul>`;
+  showConfirmToast(t('apv.update_all_title', 'Update all: done'), String(said), () => {}, null, {
+    okText: t('common.done', 'Done'),
+    cancelText: t('common.close', 'Close'),
+    allowHtml: true,
+  });
+  showToast(summary, tone);
+}
+
 // ---- Large inventories: render only rows near the viewport ----
 // Below CW_VIRTUALIZE_MIN_ROWS the table renders every row as before. Above it,
 // spacer rows stand in for off-screen rows so the DOM stays small and the
 // scrollbar keeps its size. Selection lives in docker-table.js, not in the DOM,
-// so it survives rows scrolling out.
+// so it survives rows scrolling out. The stack headings are items of the list too,
+// so a long list keeps them (they vanished at 60 rows).
 export const CW_VIRTUALIZE_MIN_ROWS = 60;
 const CW_VIRTUAL_OVERSCAN = 8;
 const CW_DEFAULT_ROW_PX = 52;
+const CW_DEFAULT_HEAD_PX = 34;
+export const CW_CATALOG_SEARCH_MS = 150;
 let _cwFilteredList = [];
+let _cwItems = [];
 let _cwRowHeight = 0;
+let _cwHeadHeight = 0;
 let _cwLastWindow = '';
 let _cwVirtualScrollTarget = null;
 let _cwVirtualRafPending = false;
@@ -1113,15 +1421,33 @@ function cwScrollParent(el) {
   return null;
 }
 
-function cwVirtualRange(total, tbody) {
-  const rowH = _cwRowHeight || CW_DEFAULT_ROW_PX;
+const cwItemHeight = (item) =>
+  item && item.__stack !== undefined ? _cwHeadHeight || CW_DEFAULT_HEAD_PX : _cwRowHeight || CW_DEFAULT_ROW_PX;
+
+/** The items near the viewport: [start, end) and the heights the spacers stand in for. */
+function cwVirtualRange(items, tbody) {
   const scroller = cwScrollParent(tbody);
   const viewTop = scroller ? scroller.getBoundingClientRect().top : 0;
   const viewport = (scroller && scroller.clientHeight) || window.innerHeight || 800;
   const offset = Math.max(0, viewTop - tbody.getBoundingClientRect().top);
-  const start = Math.max(0, Math.floor(offset / rowH) - CW_VIRTUAL_OVERSCAN);
-  const end = Math.min(total, start + Math.ceil(viewport / rowH) + CW_VIRTUAL_OVERSCAN * 2);
-  return { start, end, rowH };
+  const rowH = _cwRowHeight || CW_DEFAULT_ROW_PX;
+  const from = Math.max(0, offset - CW_VIRTUAL_OVERSCAN * rowH);
+  const to = offset + viewport + CW_VIRTUAL_OVERSCAN * rowH;
+  let y = 0;
+  let start = 0;
+  while (start < items.length && y + cwItemHeight(items[start]) <= from) {
+    y += cwItemHeight(items[start]);
+    start += 1;
+  }
+  const top = y;
+  let end = start;
+  while (end < items.length && y < to) {
+    y += cwItemHeight(items[end]);
+    end += 1;
+  }
+  let bottom = 0;
+  for (let i = end; i < items.length; i += 1) bottom += cwItemHeight(items[i]);
+  return { start, end, top, bottom };
 }
 
 /** The list with a header item before each stack's apps (the list comes sorted by stack, then name);
@@ -1200,7 +1526,7 @@ function createCwStackHead(item) {
   tr.className = 'cw-stack-head';
   const th = document.createElement('th');
   th.className = 'cw-stack-head-cell';
-  th.setAttribute('colspan', '8');
+  th.setAttribute('colspan', '6');
   th.setAttribute('scope', 'colgroup');
   tr.append(th);
   updateCwStackHead(tr, item);
@@ -1211,7 +1537,7 @@ function createCwSpacerRow(item) {
   const tr = document.createElement('tr');
   tr.className = 'cw-virtual-spacer';
   tr.setAttribute('aria-hidden', 'true');
-  tr.innerHTML = '<td class="cwm-box-2" colspan="8"></td>';
+  tr.innerHTML = '<td class="cwm-box-2" colspan="6"></td>';
   updateCwSpacerRow(tr, item);
   return tr;
 }
@@ -1236,30 +1562,31 @@ function onCwVirtualScroll() {
   requestAnimationFrame(() => {
     _cwVirtualRafPending = false;
     const tbody = document.getElementById('cw-docker-containers-tbody');
-    if (!tbody || _cwFilteredList.length < CW_VIRTUALIZE_MIN_ROWS) return;
-    const { start, end } = cwVirtualRange(_cwFilteredList.length, tbody);
-    if (`${start}:${end}:${_cwFilteredList.length}` === _cwLastWindow) return;
+    if (!tbody || _cwItems.length < CW_VIRTUALIZE_MIN_ROWS || appsView() === 'cards') return;
+    const { start, end } = cwVirtualRange(_cwItems, tbody);
+    if (`${start}:${end}:${_cwItems.length}` === _cwLastWindow) return;
     const currentHost = window.location.hostname || 'localhost';
     renderCwRows(tbody, _cwFilteredList, currentHost);
   });
 }
 
+/** The list with its stack headings (with the Docker details and no column sort). */
+function cwItemsOf(filtered) {
+  return !_cwSortCol && appsDetailsOn() ? withStackHeads(filtered) : filtered;
+}
+
 function renderCwRows(tbody, filtered, currentHost) {
   _cwFilteredList = filtered;
-  let items = filtered;
-  if (filtered.length >= CW_VIRTUALIZE_MIN_ROWS) {
+  // with the Docker details, each stack is named in a header row above its containers, also in a long list
+  _cwItems = cwItemsOf(filtered);
+  let items = _cwItems;
+  if (_cwItems.length >= CW_VIRTUALIZE_MIN_ROWS) {
     ensureCwVirtualScroll(tbody);
-    const { start, end, rowH } = cwVirtualRange(filtered.length, tbody);
-    _cwLastWindow = `${start}:${end}:${filtered.length}`;
-    items = [
-      { __spacer: 'top', height: start * rowH },
-      ...filtered.slice(start, end),
-      { __spacer: 'bottom', height: (filtered.length - end) * rowH },
-    ];
+    const { start, end, top, bottom } = cwVirtualRange(_cwItems, tbody);
+    _cwLastWindow = `${start}:${end}:${_cwItems.length}`;
+    items = [{ __spacer: 'top', height: top }, ..._cwItems.slice(start, end), { __spacer: 'bottom', height: bottom }];
   } else {
     _cwLastWindow = '';
-    // with the Docker details, each stack is named in a header row above its containers
-    if (!_cwSortCol && appsDetailsOn()) items = withStackHeads(filtered);
   }
   tbody.classList.toggle(
     'cw-has-heads',
@@ -1284,20 +1611,37 @@ function renderCwRows(tbody, filtered, currentHost) {
           ? updateCwStackHead(tr, c)
           : updateCwContainerRow(tr, c, currentHost)
   );
-
-  // Spacer maths uses the real row-to-row distance: it includes the gap between
-  // the card rows on phones (flex layout), which a row's own height does not.
-  const rows = tbody.querySelectorAll('tr:not(.cw-virtual-spacer):not(.cw-stack-head)');
-  if (rows.length > 1) {
-    const first = rows[0].getBoundingClientRect().top;
-    const last = rows[rows.length - 1].getBoundingClientRect().top;
-    const stride = (last - first) / (rows.length - 1);
-    if (stride > 0) _cwRowHeight = stride;
-  } else if (rows.length === 1 && rows[0].offsetHeight > 0) {
-    _cwRowHeight = rows[0].offsetHeight;
-  }
+  measureCwRows(tbody);
   // The real scroller may only overflow once spacers exist; re-attach if so.
-  if (filtered.length >= CW_VIRTUALIZE_MIN_ROWS) ensureCwVirtualScroll(tbody);
+  if (_cwItems.length >= CW_VIRTUALIZE_MIN_ROWS) ensureCwVirtualScroll(tbody);
+}
+
+/** The real distance from one row to the next, and from a heading to its first row: it includes
+ *  the gap between the card rows on phones, which a row's own height does not. */
+function measureCwRows(tbody) {
+  const isRow = (el) => el && el.matches('tr:not(.cw-virtual-spacer):not(.cw-stack-head)');
+  let rowDone = false;
+  let headDone = false;
+  for (const tr of /** @type {HTMLElement[]} */ ([...tbody.children])) {
+    const next = /** @type {HTMLElement | null} */ (tr.nextElementSibling);
+    if (!next || !isRow(next)) continue;
+    const step = next.getBoundingClientRect().top - tr.getBoundingClientRect().top;
+    if (step <= 0) continue;
+    if (!rowDone && isRow(tr)) {
+      _cwRowHeight = step;
+      rowDone = true;
+    } else if (!headDone && tr.classList.contains('cw-stack-head')) {
+      _cwHeadHeight = step;
+      headDone = true;
+    }
+    if (rowDone && headDone) break;
+  }
+  if (!rowDone) {
+    const one = /** @type {HTMLElement | null} */ (
+      tbody.querySelector('tr:not(.cw-virtual-spacer):not(.cw-stack-head)')
+    );
+    if (one && one.offsetHeight > 0) _cwRowHeight = one.offsetHeight;
+  }
 }
 
 export function getCwFilteredContainerIds() {
@@ -1310,19 +1654,58 @@ function cwUpdateInfo(c) {
   return _cwUpdatesCache?.containers?.[c.name] || _cwUpdatesCache?.containers?.[c.id];
 }
 
+const reloadCw = () => loadContainersData();
+const redrawCw = () => renderContainersWindowTable();
+
+/** What every row's menu offers after its own items: dismiss an unexpected stop, restore, access,
+ *  pin, folder and notes (each only where this server has it). */
+function cwTailItems(row) {
+  const key = appKey(row);
+  /** @type {Array<{ icon: string, label: string, onClick: () => unknown, destructive?: boolean }>} */
+  const items = [...dismissItems(row, reloadCw)];
+  items.push({ icon: '↩', label: t('apv.restore_from', 'Restore from a backup'), onClick: () => openAppRestore(key) });
+  items.push(...accessItems(key));
+  items.push(...wireItems(row, _cwContainersList)); // "Connect Radarr to Prowlarr?"
+  if (layoutSupported()) {
+    items.push({
+      icon: '📌',
+      label: isPinned(key) ? t('apv.unpin', 'Unpin') : t('apv.pin', 'Pin to the top'),
+      onClick: () => togglePin(key).then(redrawCw),
+    });
+    const folder = folderOf(key);
+    items.push({
+      icon: '📁',
+      label: folder ? t('apv.folder_is', 'Folder: {name}', { name: folder }) : t('apv.folder_put', 'Put in a folder'),
+      onClick: () => chooseFolder(key, row.name, redrawCw),
+    });
+  }
+  if (notesSupported())
+    items.push({ icon: '📝', label: t('apv.notes', 'Notes'), onClick: () => openNotes(key, redrawCw) });
+  return items;
+}
+
+/** The menu's subtitle: the state in words, and why. */
+function cwMenuSubtitle(c) {
+  const view = conditionView(c);
+  return [view.word, view.why].filter(Boolean).join(' · ');
+}
+
 /** The menu and buttons of an app row act on the whole app (Apps decision 2). */
-function onAppRowAct(app, act) {
-  const reload = () => loadContainersData();
+function onAppRowAct(app, act, anchor = null) {
+  const reload = reloadCw;
   const hasUpdate = Boolean(cwUpdateInfo(app)?.has_update);
+  const update = () =>
+    askUpdate(app.name, updateFacts(app, _cwUpdatesCache), () => runAppAction(app, 'update', { reload }), true);
   if (act === 'stack' || act === 'edit') return openStackModal(app.stack);
-  if (act === 'update-single') return askAppUpdate(app, reload);
+  if (act === 'update-single') return update();
+  if (act === 'notes') return openNotes(app.stack, redrawCw);
   if (act === 'delete') return runAppAction(app, 'remove', { reload });
   if (['start', 'stop', 'restart', 'unpause', 'backup'].includes(act)) return runAppAction(app, act, { reload });
   // Kiboto OS: an app that needs an admin's password never updates by itself
   const needsPassword = appNeedsPassword(app, _cwUpdatesCache);
   const run = (action) => {
-    if (action === 'update') return askAppUpdate(app, reload);
-    if (action === 'go-back') return askGoBack(app, reload);
+    if (action === 'update') return update();
+    if (action === 'go-back' || action === 'go-back-data') return askGoBack(app, reload, action === 'go-back-data');
     return runAppAction(app, action, { reload, needsPassword });
   };
   const openPart = (part) => openContainerInspector(part.id, part.name, 'overview');
@@ -1331,27 +1714,225 @@ function onAppRowAct(app, act) {
     wayBack: Boolean(_cwWayBack[app.stack]),
     choice: appUpdateChoice(app, _cwUpdatesCache),
     needsPassword,
+    tail: cwTailItems(app),
   };
-  return showBottomSheet(
-    /** @type {any} */ ({ title: app.name, items: appMenu(app, hasUpdate, run, openPart, extra) })
-  );
+  return openAppMenu(anchor, {
+    title: app.name,
+    subtitle: cwMenuSubtitle(app),
+    items: appMenu(app, hasUpdate, run, openPart, extra),
+  });
 }
 
 function createCwContainerRow(c, currentHost) {
   const tr = createSharedContainerRow(c, currentHost, cwUpdateInfo(c));
   tr.classList.toggle('cw-app-row', isAppRow(c));
+  tr.dataset.dragKey = appKey(c);
+  tr.draggable = cwReorderOn() && !appsDetailsOn();
   return tr;
 }
 
 function updateCwContainerRow(tr, c, currentHost) {
+  tr.dataset.dragKey = appKey(c);
+  tr.draggable = cwReorderOn() && !appsDetailsOn();
   return updateSharedContainerRow(tr, c, currentHost, cwUpdateInfo(c));
 }
 
-function bindCwTableEvents(tbody) {
-  if (tbody._cwTableEventsBound) return;
-  tbody._cwTableEventsBound = true;
+/** The "···" menu of one container: what the row's single button leaves out. */
+function openCwRowMenu(c, actBtn) {
+  const updateInfo = cwUpdateInfo(c);
+  const hasUpdate = Boolean(updateInfo?.has_update);
+  const act = (action) => cwContainerAct(action, c.id, c.name, null);
+  const more = [...updateItems(c, _cwUpdatesCache, _cwWayBack, reloadCw), ...cwTailItems(c)];
+  if (!appsDetailsOn()) {
+    const items = householdMenu(c, actBtn, hasUpdate, act);
+    items.splice(items.length - 1, 0, ...more); // Remove stays last
+    openAppMenu(actBtn, { title: c.name, subtitle: cwMenuSubtitle(c), items });
+    return;
+  }
+  /** @type {Array<{ onClick?: () => unknown } & Record<string, unknown>>} */
+  const items = [
+    ...runItems(c, actBtn, act), // the row shows one button; the rest is here
+    {
+      icon: '🔍',
+      label: t('docker.inspect', 'Details'),
+      onClick: () => openContainerInspector(c.id, c.name, 'overview'),
+    },
+    {
+      icon: '📋',
+      label: t('docker.logs', 'Show the log'),
+      onClick: () => openContainerInspector(c.id, c.name, 'logs'),
+    },
+    {
+      icon: '📟',
+      label: t('docker.terminal', 'Terminal'),
+      onClick: () => openContainerInspector(c.id, c.name, 'terminal'),
+    },
+    {
+      icon: '✏️',
+      label: t('docker.edit', 'Edit configuration'),
+      onClick: () => openContainerInspector(c.id, c.name, 'edit'),
+    },
+  ];
+  if (c.stack) {
+    items.push({
+      icon: '📁',
+      label: t('cw.manage_stack', 'Manage stack: {name}', { name: c.stack }),
+      onClick: () => openStackModal(c.stack),
+    });
+  }
+  if (hasUpdate)
+    items.push({
+      icon: '⬆️',
+      label: t('cw.update_latest', 'Update to the latest image'),
+      onClick: () => act('update-single'),
+    });
+  items.push({ icon: '💾', label: t('cw.backup', 'Back up app data and settings'), onClick: () => act('backup') });
+  items.push(...more);
+  items.push({
+    icon: '🗑️',
+    label: t('cw.delete', 'Delete “{name}”', { name: c.name }),
+    destructive: true,
+    onClick: () => openContainerDeleteModal(c.id, c.name, c.image, reloadCw),
+  });
+  openAppMenu(actBtn, {
+    title: c.name,
+    subtitle: `${cwMenuSubtitle(c)} • ${c.image || t('cw.container', 'Docker container')}`,
+    items,
+  });
+}
 
-  tbody.addEventListener('change', (e) => {
+/** Marks a button busy while an action runs (a menu item has no button of its own). */
+function cwBusy(btn, on, before = '') {
+  if (!btn) return '';
+  const was = btn.innerHTML;
+  btn.disabled = on;
+  if (on) btn.innerHTML = '⏳';
+  else if (before) btn.innerHTML = before;
+  return was;
+}
+
+/** One container: its newest image, after the update question (from and to, a major version, what changed). */
+function cwUpdateOne(cid, cname, actBtn) {
+  const c = _cwContainersList.find((x) => x.id === cid || x.name === cname);
+  askUpdate(cname, updateFacts(c || { id: cid, name: cname }, _cwUpdatesCache), async () => {
+    const before = cwBusy(actBtn, true);
+    showToast(t('toast.updating_to_latest_image', 'Updating "{cname}" to latest image…', { cname: cname }), 'info');
+    try {
+      // Kiboto OS: a container with full control of the machine asks for an admin's password
+      await withElevationPassword((extra) => updateImageAsking(cid, cname, extra));
+      showToast(
+        t(
+          'toast.container_updated_and_restarted_successfully',
+          'Container "{cname}" updated and restarted successfully!',
+          {
+            cname: cname,
+          }
+        ),
+        'success'
+      );
+      markCwContainerUpdated(cname, cid);
+      await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
+      renderContainersWindowTable(_cwContainersList);
+    } catch (err) {
+      // a password dialog closed with Cancel: nothing changed, nothing to say
+      if (/** @type {any} */ (err)?.error === 'update_rolled_back') {
+        // the new version did not hold up: the old one runs again, with its folders as they were
+        showToast(rolledBackSaid(err, cname), 'warn');
+        await loadContainersData();
+      } else if (/** @type {any} */ (err)?.body?.error !== 'cancelled') {
+        showToast(t('toast.update_failed', 'Update failed: {error}', { error: err.message }), 'error');
+      }
+      cwBusy(actBtn, false, before);
+    }
+  });
+}
+
+async function cwBackupOne(cid, cname, actBtn) {
+  const before = cwBusy(actBtn, true);
+  showToast(t('toast.creating_backup_for_2', 'Creating backup for {cname}…', { cname: cname }), 'info');
+  try {
+    const res = await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/backup`);
+    showToast(...backupSaid(res, cname)); // folders it left out are named (they were hidden behind "backed up")
+  } catch (err) {
+    showToast(t('toast.backup_failed', 'Backup failed: {error}', { error: err.message }), 'error');
+  } finally {
+    cwBusy(actBtn, false, before);
+  }
+}
+
+/** One action on one container, from its row's button, a card or its menu. */
+export async function cwContainerAct(act, cid, cname, actBtn) {
+  if (!cid || !act) return;
+  const c = _cwContainersList.find((item) => item.id === cid || item.name === cname);
+  if (act === 'more-sheet') return c && openCwRowMenu(c, actBtn);
+  if (act === 'notes') return openNotes(c ? appKey(c) : cname, redrawCw);
+  if (act === 'inspect') return openContainerInspector(cid, cname);
+  if (act === 'edit') return openContainerInspector(cid, cname, 'edit');
+  if (act === 'update-single') return cwUpdateOne(cid, cname, actBtn);
+  if (act === 'backup') return cwBackupOne(cid, cname, actBtn);
+  if (act === 'delete') return openContainerDeleteModal(cid, cname, c?.image || '', reloadCw);
+  if (actBtn) {
+    actBtn.disabled = true;
+    actBtn.classList.add('is-busy');
+  }
+  showToast(actionSaid(act, 'doing', cname), 'info');
+  try {
+    await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/action`, { action: act });
+    showToast(actionSaid(act, 'done', cname), 'success');
+    await loadContainersData();
+  } catch (err) {
+    showToast(actionSaid(act, 'failed', cname, err.message), 'error');
+    if (actBtn) {
+      actBtn.disabled = false;
+      actBtn.classList.remove('is-busy');
+    }
+  }
+}
+
+/** Clicks in the list (the table body or the cards): stack pills, the row's buttons, the app's name. */
+function onCwListClick(e) {
+  const target = /** @type {HTMLElement} */ (e.target);
+  const stackPill = target.closest('.clickable-stack-pill, .open-stack-btn');
+  if (stackPill) {
+    e.stopPropagation();
+    const stackName = /** @type {HTMLElement} */ (stackPill).dataset.stack;
+    if (stackName) {
+      openStackModal(stackName);
+      return;
+    }
+  }
+  const actBtn = /** @type {HTMLButtonElement | null} */ (target.closest('.btn-container-act'));
+  if (actBtn) {
+    e.stopPropagation();
+    const cid = actBtn.dataset.id;
+    const act = actBtn.dataset.action;
+    const appRow = String(cid || '').startsWith('app:') ? _cwFilteredList.find((x) => x.id === cid) : null;
+    if (appRow) {
+      onAppRowAct(appRow, act, actBtn);
+      return;
+    }
+    if (act === 'stack') {
+      if (actBtn.dataset.stack) openStackModal(actBtn.dataset.stack);
+      return;
+    }
+    cwContainerAct(act || '', cid || '', actBtn.dataset.name || '', actBtn);
+    return;
+  }
+  const nameLink = /** @type {HTMLElement | null} */ (target.closest('.btn-docker-name-link'));
+  if (nameLink) {
+    e.stopPropagation();
+    const cid = nameLink.dataset.id;
+    const appRow = String(cid || '').startsWith('app:') ? _cwFilteredList.find((x) => x.id === cid) : null;
+    if (appRow) onAppRowAct(appRow, 'more-sheet', nameLink);
+    else if (cid) openContainerInspector(cid, nameLink.dataset.name);
+  }
+}
+
+function bindCwListEvents(root) {
+  if (root._cwTableEventsBound) return;
+  root._cwTableEventsBound = true;
+
+  root.addEventListener('change', (e) => {
     if (e.target.classList.contains('cw-stack-select')) {
       selectCwStack(e.target.dataset.stack || '', e.target.checked);
       return;
@@ -1367,229 +1948,7 @@ function bindCwTableEvents(tbody) {
       updateCwBulkBar();
     }
   });
-
-  tbody.addEventListener('click', async (e) => {
-    const stackPill = e.target.closest('.clickable-stack-pill, .open-stack-btn');
-    if (stackPill) {
-      e.stopPropagation();
-      const stackName = stackPill.dataset.stack;
-      if (stackName) {
-        openStackModal(stackName);
-        return;
-      }
-    }
-
-    const actBtn = e.target.closest('.btn-container-act');
-    if (actBtn) {
-      e.stopPropagation();
-      const cid = actBtn.dataset.id;
-      const cname = actBtn.dataset.name;
-      const act = actBtn.dataset.action;
-      const appRow = String(cid || '').startsWith('app:') ? _cwFilteredList.find((x) => x.id === cid) : null;
-      if (appRow) {
-        onAppRowAct(appRow, act);
-        return;
-      }
-
-      if (act === 'stack') {
-        const stackName = actBtn.dataset.stack;
-        if (stackName) openStackModal(stackName);
-        return;
-      }
-
-      if (!cid || !act) return;
-
-      if (act === 'more-sheet') {
-        const c = _cwContainersList.find((item) => item.id === cid || item.name === cname);
-        if (!c) return;
-        const updateInfo = _cwUpdatesCache?.containers?.[c.name] || _cwUpdatesCache?.containers?.[c.id];
-        const hasUpdate = Boolean(updateInfo?.has_update);
-
-        if (!appsDetailsOn()) {
-          showBottomSheet(/** @type {any} */ ({ title: cname, items: householdMenu(c, actBtn, hasUpdate) }));
-          return;
-        }
-        /** @type {Array<{ onClick?: () => unknown } & Record<string, unknown>>} */
-        const items = [
-          ...runItems(c, actBtn), // a phone's card shows one button; the rest is here
-          {
-            icon: '🔍',
-            label: t('docker.inspect', 'Details'),
-            onClick: () => openContainerInspector(cid, cname, 'overview'),
-          },
-          {
-            icon: '📋',
-            label: t('docker.logs', 'Show the log'),
-            onClick: () => openContainerInspector(cid, cname, 'logs'),
-          },
-          {
-            icon: '📟',
-            label: t('docker.terminal', 'Terminal'),
-            onClick: () => openContainerInspector(cid, cname, 'terminal'),
-          },
-          {
-            icon: '✏️',
-            label: t('docker.edit', 'Edit configuration'),
-            onClick: () => openContainerInspector(cid, cname, 'edit'),
-          },
-        ];
-
-        if (c.stack) {
-          items.push({
-            icon: '📁',
-            label: t('cw.manage_stack', 'Manage stack: {name}', { name: c.stack }),
-            onClick: () => openStackModal(c.stack),
-          });
-        }
-
-        if (hasUpdate) {
-          items.push({
-            icon: '⬆️',
-            label: t('cw.update_latest', 'Update to the latest image'),
-            onClick: () => {
-              actBtn.parentElement.querySelector('[data-action="update-single"]')?.click();
-            },
-          });
-        }
-
-        items.push({
-          icon: '💾',
-          label: t('cw.backup', 'Back up app data and settings'),
-          onClick: () => {
-            actBtn.parentElement.querySelector('[data-action="backup"]')?.click();
-          },
-        });
-
-        items.push({
-          icon: '🗑️',
-          label: t('cw.delete', 'Delete “{name}”', { name: cname }),
-          destructive: true,
-          onClick: () => openContainerDeleteModal(cid, cname, c.image),
-        });
-
-        showBottomSheet({
-          title: cname,
-          subtitle: `${t('cw.state', 'State: {state}', { state: (c.state || '').toUpperCase() })} • ${c.image || t('cw.container', 'Docker container')}`,
-          items,
-        });
-        return;
-      }
-
-      if (act === 'inspect') {
-        openContainerInspector(cid, cname);
-        return;
-      }
-
-      if (act === 'edit') {
-        openContainerInspector(cid, cname, 'edit');
-        return;
-      }
-
-      if (act === 'update-single') {
-        showConfirmToast(
-          t('cw.update_one_title', 'Update “{name}”?', { name: cname }),
-          `${escapeHtml(t('cw.update_one_msg', 'This pulls the latest image and updates {name} to its newest release.', { name: cname })).replace(escapeHtml(cname), () => `<strong>${escapeHtml(cname)}</strong>`)}<br><br><span style="font-size:var(--kb-fs-xs); color:var(--muted);">${escapeHtml(t('cw.update_keeps', 'Volumes, folders and environment settings stay as they are.'))}</span>`,
-          async () => {
-            actBtn.disabled = true;
-            const originalContent = actBtn.innerHTML;
-            actBtn.innerHTML = '⏳';
-            showToast(
-              t('toast.updating_to_latest_image', 'Updating "{cname}" to latest image…', { cname: cname }),
-              'info'
-            );
-            try {
-              // Kiboto OS: a container with full control of the machine asks for an admin's password
-              await withElevationPassword((extra) => updateImageAsking(cid, cname, extra));
-              showToast(
-                t(
-                  'toast.container_updated_and_restarted_successfully',
-                  'Container "{cname}" updated and restarted successfully!',
-                  { cname: cname }
-                ),
-                'success'
-              );
-              markCwContainerUpdated(cname, cid);
-              await Promise.all([refreshCwUpdatesStatus(), loadContainersData()]);
-              renderContainersWindowTable(_cwContainersList);
-            } catch (err) {
-              // a password dialog closed with Cancel: nothing changed, nothing to say
-              if (/** @type {any} */ (err)?.body?.error !== 'cancelled') {
-                showToast(t('toast.update_failed', 'Update failed: {error}', { error: err.message }), 'error');
-              }
-              actBtn.disabled = false;
-              actBtn.innerHTML = originalContent;
-            }
-          },
-          null,
-          {
-            okText: `⬆️ ${t('cw.update_now', 'Update now')}`,
-            cancelText: t('common.cancel', 'Cancel'),
-            isUpdate: true,
-            allowHtml: true,
-          }
-        );
-        return;
-      }
-
-      if (act === 'backup') {
-        actBtn.disabled = true;
-        const originalContent = actBtn.innerHTML;
-        actBtn.innerHTML = '⏳';
-        showToast(t('toast.creating_backup_for_2', 'Creating backup for {cname}…', { cname: cname }), 'info');
-        try {
-          const res = await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/backup`);
-          // the server names the file `filename` and its size `size_human`: every message said "archive.tar.gz" (SET-14)
-          const archiveName = res?.backup?.filename || res?.backup?.archive_file || 'archive.tar.gz';
-          const sizeStr = res?.backup?.size_human || res?.backup?.archive_size_formatted || '';
-          showToast(
-            t('toast.app_backed_up', 'App "{name}" backed up ({archive}).', {
-              name: cname,
-              archive: sizeStr ? `${archiveName}, ${sizeStr}` : archiveName,
-            }),
-            'success'
-          );
-        } catch (err) {
-          showToast(t('toast.backup_failed', 'Backup failed: {error}', { error: err.message }), 'error');
-        } finally {
-          actBtn.disabled = false;
-          actBtn.innerHTML = originalContent;
-        }
-        return;
-      }
-
-      if (act === 'delete') {
-        openContainerDeleteModal(cid, cname, actBtn.dataset.image || '', () => {
-          loadContainersData();
-        });
-        return;
-      }
-
-      actBtn.disabled = true;
-      actBtn.style.opacity = '0.5';
-      showToast(actionSaid(act, 'doing', cname), 'info');
-
-      try {
-        await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/action`, { action: act });
-        showToast(actionSaid(act, 'done', cname), 'success');
-        await loadContainersData();
-      } catch (err) {
-        showToast(actionSaid(act, 'failed', cname, err.message), 'error');
-        actBtn.disabled = false;
-        actBtn.style.opacity = '1';
-      }
-      return;
-    }
-
-    const nameLink = e.target.closest('.btn-docker-name-link');
-    if (nameLink) {
-      e.stopPropagation();
-      const cid = nameLink.dataset.id;
-      const cname = nameLink.dataset.name;
-      const appRow = String(cid || '').startsWith('app:') ? _cwFilteredList.find((x) => x.id === cid) : null;
-      if (appRow) onAppRowAct(appRow, 'more-sheet');
-      else if (cid) openContainerInspector(cid, cname);
-    }
-  });
+  root.addEventListener('click', onCwListClick);
 }
 
 export function updateCwBulkBar() {
@@ -1616,17 +1975,12 @@ export function updateCwBulkBar() {
   }
 
   if (selectAll) {
-    const totalVisible = _cwContainersList.length;
-    if (count === 0) {
-      selectAll.checked = false;
-      selectAll.indeterminate = false;
-    } else if (count >= totalVisible && totalVisible > 0) {
-      selectAll.checked = true;
-      selectAll.indeterminate = false;
-    } else {
-      selectAll.checked = false;
-      selectAll.indeterminate = true;
-    }
+    // ticked when every app shown is selected: it was compared with the whole list, so after a
+    // filter or a search it never showed as ticked
+    const shown = getCwFilteredContainerIds();
+    const picked = shown.filter((id) => isContainerSelected(id)).length;
+    selectAll.checked = shown.length > 0 && picked === shown.length;
+    selectAll.indeterminate = picked > 0 && picked < shown.length;
   }
 }
 
@@ -1646,11 +2000,12 @@ export function applyAppsDetails(on, root = document) {
   if (box) box.checked = Boolean(on);
 }
 
-/** What starts and stops an app, as menu items. They press the row's own buttons, so a menu
- *  does what the row does; on a phone the row shows one of them and leaves the rest to its menu.
+/** What starts and stops an app, as menu items. Given `act`, an item runs that action; else it
+ *  presses the row's own button of that name (a row drawn again in the meantime is not pressed).
  *  @returns {Array<{ icon: string, label: string, onClick: () => unknown, destructive?: boolean }>} */
-export function runItems(c, actBtn) {
-  const press = (action) => () => actBtn.parentElement?.querySelector(`[data-action="${action}"]`)?.click();
+export function runItems(c, actBtn, act = null) {
+  const press = (action) => () =>
+    act ? act(action) : actBtn?.parentElement?.querySelector(`[data-action="${action}"]`)?.click();
   const items = [];
   // "▶" is drawn as an icon; "⏵" was an empty box where the font has no such sign
   if (canResume(c)) items.push({ icon: '▶', label: t('appmenu.resume', 'Resume'), onClick: press('unpause') });
@@ -1692,9 +2047,10 @@ export async function updateImageAsking(cid, cname, extra) {
   }
 }
 
-export function householdMenu(c, actBtn, hasUpdate) {
-  const press = (action) => () => actBtn.parentElement?.querySelector(`[data-action="${action}"]`)?.click();
-  const items = runItems(c, actBtn);
+export function householdMenu(c, actBtn, hasUpdate, act = null) {
+  const press = (action) => () =>
+    act ? act(action) : actBtn?.parentElement?.querySelector(`[data-action="${action}"]`)?.click();
+  const items = runItems(c, actBtn, act);
   if (hasUpdate) items.push({ icon: '⬆️', label: t('appmenu.update', 'Update'), onClick: press('update-single') });
   items.push({ icon: '💾', label: t('appmenu.backup', 'Back up now'), onClick: press('backup') });
   items.push({
@@ -1711,7 +2067,7 @@ export function householdMenu(c, actBtn, hasUpdate) {
     icon: '🗑️',
     label: t('appmenu.remove', 'Remove'),
     destructive: true,
-    onClick: () => openContainerDeleteModal(c.id, c.name, c.image),
+    onClick: () => openContainerDeleteModal(c.id, c.name, c.image, () => loadContainersData()),
   });
   return items;
 }

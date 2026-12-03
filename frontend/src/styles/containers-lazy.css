@@ -11,12 +11,11 @@
 .cw-open-btn { text-decoration: none; }
 /* the count on the chosen filter: brand colour on the tinted button was 3.65:1 */
 .cw-filter-btn.active .docker-count-badge { color: var(--kb-text-strong); }
-.cw-simple .docker-stack-cell, .cw-simple .docker-hw-cell, .cw-simple .docker-telemetry-cell, .cw-simple .docker-ports-cell,
-.cw-simple th[data-sort-col="stack"], .cw-simple th[data-sort-col="hardware"], .cw-simple th[data-sort-col="cpu"], .cw-simple th[data-sort-col="ports"],
-.cw-simple .docker-row-select, .cw-simple #cw-docker-select-all, .cw-simple .docker-name-cell code,
-.cw-simple .cwm-row-4, .cw-simple .cwm-row-xs-muted, .cw-simple #btn-cw-stacks, .cw-simple #btn-cw-netmap,
-.cw-simple #cw-docker-bulk-bar, .cw-simple .docker-status-text { display: none !important; }
-.cw-simple .docker-actions-btn-group > .btn-container-act:not(.btn-docker-more-sheet) { display: none; }
+.cw-simple .docker-telemetry-cell, .cw-simple .docker-ports-cell,
+.cw-simple th[data-sort-col="cpu"], .cw-simple th[data-sort-col="ports"],
+.cw-simple .docker-row-select, .cw-simple #cw-docker-select-all,
+.cw-simple .cwm-row-xs-muted, .cw-simple #btn-cw-stacks, .cw-simple #btn-cw-netmap,
+.cw-simple #cw-docker-bulk-bar { display: none !important; }
 
 /* Get apps (SET-25): search first, the categories on one row, image and port with the Docker details */
 .cw-catalog-head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
@@ -86,25 +85,25 @@
   #containers-manager-window .docker-status-cell .docker-state-badge { padding-left: 0; background: none; }
   #containers-manager-window .docker-status-cell .docker-status-text { max-width: 100%; white-space: normal; }
   /* one button for what the app can do now; restart, stop and the rest are in the menu beside it */
-  #containers-manager-window .docker-table .docker-actions-btn-group > .btn-container-act:not(.btn-docker-more-sheet, .btn-docker-start, .btn-docker-resume) { display: none !important; }
+  #containers-manager-window .docker-table .docker-actions-btn-group > .btn-container-act:not(.cw-more-btn, .btn-docker-start, .btn-docker-resume) { display: none !important; }
   #containers-manager-window .docker-table .docker-actions-btn-group > :is(.btn-docker-start, .btn-docker-resume) { display: inline-flex !important; }
   #containers-manager-window .docker-table .docker-actions-btn-group > .btn-docker-resume { background: rgba(var(--c-primary-rgb), 0.12); color: var(--ok2); border-color: rgba(var(--c-primary-rgb), 0.3); }
   /* the third line, with the Docker details: stack, hardware, load, ports. An empty one takes no room,
      a long one is cut short (all of it is under Details), and the load is always whole. */
-  #containers-manager-window .docker-table tbody td:is(.docker-stack-cell, .docker-hw-cell, .docker-telemetry-cell, .docker-ports-cell) { margin: 8px 8px 0 0; gap: 4px; overflow: hidden; white-space: nowrap; }
-  #containers-manager-window .docker-table tbody td.docker-stack-cell { grid-area: 3 / 1; }
-  #containers-manager-window .docker-table tbody td.docker-hw-cell { grid-area: 3 / 2; }
-  #containers-manager-window .docker-table tbody td.docker-telemetry-cell { grid-area: 3 / 3; }
-  #containers-manager-window .docker-table tbody td.docker-ports-cell { grid-area: 3 / 4 / 4 / 7; margin-right: 0; }
+  #containers-manager-window .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell) { margin: 8px 8px 0 0; gap: 4px; overflow: hidden; white-space: nowrap; }
+  #containers-manager-window .docker-table tbody td.docker-telemetry-cell { grid-area: 3 / 1 / 4 / 3; }
+  #containers-manager-window .docker-table tbody td.docker-ports-cell { grid-area: 3 / 3 / 4 / 7; margin-right: 0; }
   #containers-manager-window .docker-table tbody td.docker-telemetry-cell:not(:has(.docker-telemetry-pill)),
-  #containers-manager-window .docker-table tbody td.docker-ports-cell:not(:has(.btn-webui-badge, .docker-port-tag)),
-  #containers-manager-window .docker-table tbody.cw-has-heads td.docker-stack-cell { display: none !important; } /* the heading names the stack */
-  #containers-manager-window .docker-table tbody td:is(.docker-stack-cell, .docker-hw-cell) > span { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #containers-manager-window .docker-table tbody td.docker-ports-cell:not(:has(.btn-webui-badge, .docker-port-tag)) { display: none !important; }
   #containers-manager-window .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell) > * { flex: 0 0 auto; white-space: nowrap; }
   #containers-manager-window .docker-ports-cell .btn-webui-badge { min-height: 26px !important; min-width: 0 !important; padding: 2px 8px; }
   /* the phone sheets show every cell and the filter row; the household view keeps them hidden there too */
-  #containers-manager-window.cw-simple .docker-table tbody td:is(.docker-stack-cell, .docker-hw-cell, .docker-telemetry-cell, .docker-ports-cell),
-  #containers-manager-window.cw-simple .cwm-row-4 { display: none !important; }
+  #containers-manager-window.cw-simple .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell) { display: none !important; }
+  /* the phone's card: the table's column widths do not apply */
+  #containers-manager-window .docker-table { table-layout: auto; }
+  #containers-manager-window .docker-table .docker-actions-btn-group > .cw-main-act .cw-main-label { display: none; }
+  #containers-manager-window .cw-image-note { display: none; }
+  #containers-manager-window .cw-view-toggle { margin-left: 0; }
   /* nothing to list: the note stands in the middle (it hung to the right) */
   #containers-manager-window .docker-table tbody tr:not(.cw-virtual-spacer):has(> td[colspan]) { display: block !important; padding: 0 !important; }
   #containers-manager-window .docker-table tbody tr:not(.cw-virtual-spacer) > td[colspan] { display: block !important; width: 100% !important; padding: 16px 0 !important; text-align: center !important; }
@@ -140,3 +139,158 @@
 .cw-community-label input { margin-top: 3px; }
 .cw-community-words { display: flex; flex-direction: column; gap: 2px; }
 .cw-community-note { color: var(--muted); font-size: var(--kb-fs-xs); }
+
+/* ---- Apps rebuild (3 Dec): rows like the phone card at every width ----
+   icon, name with its hardware badge (the id in its tooltip), the state with the reason in words, Open,
+   one main action and "···". Nine icon buttons and a Hardware column made the table scroll sideways
+   at 1040 px; the columns now share the width (table-layout: fixed) and long words are cut short. */
+#containers-manager-window .docker-table { table-layout: fixed; width: 100%; min-width: 0; margin-top: 0; }
+#containers-manager-window .docker-table th, #containers-manager-window .docker-table td { overflow: hidden; }
+#containers-manager-window .docker-table th[data-sort-col="name"] { width: 34%; }
+#containers-manager-window .docker-table th[data-sort-col="cpu"] { width: 13%; }
+#containers-manager-window .docker-table th[data-sort-col="ports"] { width: 11%; }
+#containers-manager-window .docker-table th[data-sort-col="status"] { width: 25%; }
+#containers-manager-window .docker-table th.cw-th-open { width: 72px; }
+#containers-manager-window .docker-table th.cwm-x-3 { width: 132px; }
+#containers-manager-window.cw-simple .docker-table th[data-sort-col="name"] { width: 42%; }
+#containers-manager-window.cw-simple .docker-table th[data-sort-col="status"] { width: auto; }
+#containers-manager-window .docker-table td { vertical-align: middle; padding-top: 8px; padding-bottom: 8px; }
+.cw-select-all { margin: 0 6px 0 0; cursor: pointer; accent-color: var(--brand); vertical-align: middle; }
+.cw-name-line { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cw-name-line .docker-row-select { margin: 0; cursor: pointer; accent-color: var(--brand); flex-shrink: 0; }
+.cw-name-col { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.cw-name-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cw-name-top .btn-docker-name-link { background: none; border: 0; padding: 0; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); font-weight: 700; cursor: pointer; text-align: left; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-name-top .btn-docker-name-link:hover { text-decoration: underline; }
+.cw-name-top .docker-hw-badge.is-mini { padding: 0 5px; margin: 0; font-size: var(--kb-fs-xs); line-height: 16px; flex: 0 0 auto; }
+.cw-name-top .btn-docker-update-badge { flex: 0 0 auto; margin-left: 2px; }
+.cw-image-note { font-size: var(--kb-fs-xs); color: var(--muted); font-family: var(--font-mono, monospace); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-simple .cw-image-note { display: none; }
+.cw-app-icon { position: relative; flex: 0 0 auto; width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; overflow: hidden; font-weight: 800; font-size: 14px; color: var(--kb-text-strong); background: var(--kb-glaze-8); border: 1px solid var(--kb-line-8); }
+.cw-app-icon img { position: absolute; inset: 3px; width: calc(100% - 6px); height: calc(100% - 6px); object-fit: contain; }
+.cw-app-icon:has(img:not([style*="none"])) .cw-app-letter { visibility: hidden; }
+.cw-app-icon[data-tone="0"] { color: var(--lt-ink-brand, var(--brand)); }
+.cw-app-icon[data-tone="1"] { color: var(--kb-text-accent); }
+.cw-app-icon[data-tone="2"] { color: var(--kb-text-warn); }
+.cw-app-icon[data-tone="3"] { color: var(--kb-text-ok); }
+.cw-app-icon[data-tone="4"] { color: var(--kb-text-ai); }
+.cw-app-icon[data-tone="5"] { color: var(--kb-text-soft); }
+.cw-dash { color: var(--muted); }
+.cw-dot { opacity: 0.4; }
+#containers-manager-window .docker-telemetry-pill { white-space: nowrap; }
+#containers-manager-window .docker-ports-cell { white-space: nowrap; text-overflow: ellipsis; }
+.docker-port-tag.is-more { opacity: 0.7; }
+/* the state: the word, then the reason in words (also in the simple view, where it was hidden) */
+#containers-manager-window .docker-status-cell .docker-condition { flex-wrap: wrap; gap: 0 8px; min-width: 0; }
+#containers-manager-window .docker-status-cell .docker-state-badge { white-space: nowrap; }
+#containers-manager-window .docker-status-cell .docker-status-text { flex: 1 1 100%; min-width: 0; max-width: none; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); white-space: normal; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cw-seen-tag { font-size: var(--kb-fs-xs); font-weight: 700; padding: 0 6px; border-radius: 999px; border: 1px solid var(--kb-line-12); color: var(--muted); line-height: 16px; }
+/* one main action with its word, and the menu: both always shown (the global sheet hides "···" on desktops) */
+#containers-manager-window .docker-actions-cell { text-align: right; white-space: nowrap; }
+#containers-manager-window .docker-actions-btn-group { gap: 6px; }
+#containers-manager-window .docker-actions-btn-group > .btn-container-act { margin: 0; height: 28px; }
+#containers-manager-window .docker-actions-btn-group > .cw-main-act { width: auto; min-width: 0; padding: 0 10px; gap: 6px; border-color: var(--kb-line-10); background: var(--kb-glaze-5); color: var(--kb-text-strong); }
+#containers-manager-window .docker-actions-btn-group > .cw-main-act:hover { background: var(--kb-glaze-10); }
+#containers-manager-window .docker-actions-btn-group > :is(.btn-docker-start, .btn-docker-resume) { color: var(--ok2); border-color: var(--kb-line-14); }
+#containers-manager-window .docker-actions-btn-group > .cw-more-btn { width: 32px; min-width: 32px; border-color: var(--kb-line-10); background: var(--kb-glaze-5); color: var(--kb-text-strong); }
+#containers-manager-window .btn-container-act.is-busy { opacity: 0.5; }
+#containers-manager-window .cw-open-btn { min-height: 28px; padding: 0 12px; }
+#containers-manager-window .docker-table tbody tr[draggable="true"] .cw-app-icon { cursor: grab; }
+#containers-manager-window .docker-table tbody tr.is-drop-target { box-shadow: inset 0 2px 0 var(--brand); }
+#containers-manager-window .docker-table tbody tr.is-dragging { opacity: 0.5; }
+.cw-simple .cw-stack-select { display: none; }
+
+/* above the list: the sentence about the apps is a button to the ones that need a look */
+.cw-needs-look-btn { margin-left: 8px; padding: 0 8px; min-height: 24px; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.cw-needs-look-btn:hover { background: var(--kb-glaze-8); }
+.cw-needs-look-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.cw-view-toggle { display: inline-flex; gap: 4px; margin-left: 8px; }
+.cw-view-btn[aria-pressed="true"] { background: var(--kb-glaze-12); color: var(--kb-text-strong); border-color: var(--kb-line-15); }
+#containers-manager-window .cwm-row-4 > .cw-docker-filter-pills { flex: 1 1 auto; min-width: 0; }
+.cw-folder-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.cw-folder-chip.active { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
+.cw-folder-new { border-style: dashed; }
+/* the simple view: search and "Needs a look" stay; the other filters are Docker words */
+#containers-manager-window.cw-simple .cw-filter-btn:not([data-filter="all"], [data-filter="look"]) { display: none; }
+#containers-manager-window .cw-filter-btn[hidden] { display: none; }
+/* the catalog has its own search; the list's view switch and folders are for installed apps */
+#containers-manager-window.cw-in-catalog :is(.cw-view-toggle, .cw-folder-bar, #cw-cards-grid) { display: none; }
+
+/* the cards view (remembered in this browser): state with reason, a live CPU line, Open, notes, menu */
+.cw-cards-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.cw-cards-grid[hidden] { display: none; }
+.cw-card { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 12px; border: 1px solid var(--kb-line-8); background: var(--kb-shade-25); min-width: 0; }
+.cw-card:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.cw-card[draggable="true"] { cursor: grab; }
+.cw-card.is-drop-target { border-color: var(--brand); }
+.cw-card.is-dragging { opacity: 0.5; }
+.cw-card-head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cw-card-titles { display: flex; align-items: center; gap: 6px; min-width: 0; flex-wrap: wrap; }
+.cw-card-name { background: none; border: 0; padding: 0; color: var(--kb-text-strong); font: inherit; font-weight: 700; font-size: var(--kb-fs-sm); cursor: pointer; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.cw-card .docker-hw-badge.is-mini { padding: 0 5px; margin: 0; font-size: var(--kb-fs-xs); line-height: 16px; }
+.cw-card-why { margin: 0; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); min-height: 2.6em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.cw-card-load { display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }
+.cw-spark { width: 96px; height: 24px; flex: 0 0 auto; border-bottom: 1px solid var(--kb-line-8); }
+.cw-spark-line { fill: none; stroke: var(--brand); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.cw-card-nums { display: inline-flex; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cw-card-note { margin: 0; font-size: var(--kb-fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-card-foot { display: flex; align-items: center; gap: 6px; margin-top: auto; justify-content: flex-end; }
+.cw-card-foot .cw-open-btn { margin-right: auto; text-decoration: none; }
+.cw-card-foot .btn-container-act { margin: 0; height: 28px; min-width: 32px; border-color: var(--kb-line-10); background: var(--kb-glaze-5); color: var(--kb-text-strong); }
+.cw-card-foot .cw-main-act { padding: 0 10px; gap: 6px; }
+
+/* the details window: why it stopped, under the title */
+.ci-why { margin: 0 14px 8px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); font-size: var(--kb-fs-xs); }
+.ci-why[data-look="crit"] { border-color: var(--crit); }
+.ci-why[data-look="warn"] { border-color: var(--warn); }
+.ci-why-head { display: flex; align-items: center; gap: 8px; }
+.ci-why-title { margin: 0; font-size: var(--kb-fs-sm); }
+.ci-why-lead { margin: 4px 0 6px; color: var(--kb-text-strong); }
+.ci-why-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 6px; }
+.ci-why-fact { display: flex; gap: 6px; }
+.ci-why-fact dt { color: var(--muted); font-weight: 600; }
+.ci-why-fact dd { margin: 0; }
+.ci-why-health summary { cursor: pointer; min-height: 28px; display: flex; align-items: center; }
+.ci-why-checks { margin: 4px 0; padding-left: 18px; }
+.ci-why-check-meta { color: var(--muted); }
+.ci-why-out { margin: 2px 0 6px; white-space: pre-wrap; word-break: break-word; max-height: 90px; overflow: auto; font-size: var(--kb-fs-xs); }
+.ci-why-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ci-more { padding: 12px; margin-top: 12px; }
+.ci-more-row, .stk-more { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.stk-more { margin-top: 0; }
+.stk-dirty { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-warn); align-self: center; }
+/* the update question: from and to, a major version, a pinned tag, what changed */
+.cw-upd-line { margin: 0 0 6px; }
+.cw-upd-warn { color: var(--kb-text-warn); font-weight: 600; }
+.cw-upd-muted { color: var(--muted); font-size: var(--kb-fs-xs); }
+.cw-upd-link { color: var(--kb-text-accent); }
+/* notes of an app; the network map as a list */
+.app-notes-text { font-family: inherit; font-size: var(--kb-fs-sm); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; box-sizing: border-box; width: 100%; resize: vertical; }
+.own-app-run textarea { font-family: var(--font-mono, monospace); font-size: var(--kb-fs-xs); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; box-sizing: border-box; width: 100%; margin-bottom: 6px; }
+.nm-text { margin: 10px 4px 0; font-size: var(--kb-fs-xs); }
+.nm-text summary { cursor: pointer; min-height: 28px; }
+.nm-text-list { margin: 4px 0 0; padding-left: 18px; }
+/* the "···" menu on a desktop: beside its button (phones and touch screens get the bottom sheet) */
+.cw-menu { position: fixed; z-index: 10060; min-width: 230px; max-width: 320px; max-height: min(70vh, 520px); overflow-y: auto; padding: 6px; border-radius: 12px; border: 1px solid var(--kb-line-12); background: var(--card); box-shadow: 0 12px 36px var(--kb-shade-40); display: flex; flex-direction: column; gap: 2px; }
+.cw-menu-head { padding: 6px 10px 8px; border-bottom: 1px solid var(--kb-line-8); margin-bottom: 4px; }
+.cw-menu-title { font-weight: 700; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw-menu-sub { font-size: var(--kb-fs-xs); color: var(--muted); margin-top: 2px; }
+.cw-menu-item { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-sm); text-align: left; cursor: pointer; }
+.cw-menu-item:hover, .cw-menu-item:focus-visible { background: var(--kb-glaze-10); outline: none; }
+.cw-menu-item.is-danger { color: var(--kb-text-crit); }
+.cw-menu-icon { width: 18px; text-align: center; flex: 0 0 auto; }
+.stk-more .ci-more-row { margin-top: 0; }
+/* a phone: the search and the view switch share a line, the folders scroll sideways */
+@media (max-width: 768px) {
+  #containers-manager-window .cwm-row-4 > .cw-docker-search-wrap { flex: 1 1 0; min-width: 0; }
+  #containers-manager-window .cw-folder-bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  #containers-manager-window .cw-folder-bar > * { flex: 0 0 auto; }
+  .cw-card-why { min-height: 0; }
+}
+.cw-upd-lines { margin: 4px 0 0; padding-left: 18px; font-size: var(--kb-fs-xs); }
+/* connecting two apps: what to copy into the app */
+.adm-wire-filled { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 8px; }
+.adm-wire-fact { display: flex; flex-direction: column; gap: 2px; }
+.adm-wire-fact dt { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
+.adm-wire-fact dd { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.adm-wire-fact code { font-size: var(--kb-fs-sm); padding: 2px 6px; border-radius: 6px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-8); word-break: break-all; }

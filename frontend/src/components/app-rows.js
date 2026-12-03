@@ -5,9 +5,11 @@
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { showToast, showConfirmToast, showBottomSheet } from '../toast.js';
+import { showToast, showConfirmToast } from '../toast.js';
+import { openAppMenu } from './app-menu.js';
 import { conditionOf } from './app-condition.js';
 import { followJob } from './stack-apply.js';
+import { skippedSaid } from './app-backup-said.js';
 
 // worst first: an app is as well as its worst part
 const WORST = [
@@ -54,6 +56,8 @@ export function appOf(stack, parts) {
     condition,
     state: UP.includes(condition) ? 'running' : condition === 'paused' ? 'paused' : 'exited',
     reason: worstPart.reason,
+    // why the worst part is in its state (the server's condition object), for the reason and the inspector
+    condition_detail: worstPart.condition && typeof worstPart.condition === 'object' ? worstPart.condition : null,
     exit_code: worstPart.exit_code,
     restart_count: worstPart.restart_count,
     status,
@@ -62,9 +66,13 @@ export function appOf(stack, parts) {
       .filter(Boolean)
       .join(', '),
     webui_url: withPage?.webui_url || '',
+    logo: (withPage && withPage.logo) || parts.find((p) => p.logo)?.logo || '',
     primary_port: withPage?.primary_port || 0,
     ports: [],
-    hardware_badges: parts.flatMap((p) => p.hardware_badges || []),
+    hardware_badges: [...new Map(parts.flatMap((p) => p.hardware_badges || []).map((b) => [b.id, b])).values()],
+    // the whole app's load: the cards' line and numbers
+    cpu_pct: parts.reduce((sum, p) => sum + (p.state === 'running' ? Number(p.cpu_pct) || 0 : 0), 0),
+    mem_used: parts.reduce((sum, p) => sum + (p.state === 'running' ? Number(p.mem_used) || 0 : 0), 0),
     managed_by: 'compose',
     kiboto_own: parts.some((p) => p.kiboto_own),
   };
@@ -127,7 +135,8 @@ export function confirmDatabaseUpgrade(body, name, opts = {}) {
         { key: 'update', label: t('dbup.no_backup', 'Update without a backup') },
       ];
   return new Promise((resolve) => {
-    showBottomSheet(
+    openAppMenu(
+      null,
       /** @type {any} */ ({
         title: t('dbup.title', 'Database upgrade waiting'),
         subtitle: t(
@@ -179,12 +188,18 @@ export function appMenu(app, hasUpdate, run, openPart, extra = {}) {
     items.push({ icon: '⏹', label: t('appmenu.stop', 'Stop'), onClick: () => run('stop') });
   } else items.push({ icon: '▶', label: t('appmenu.start', 'Start'), onClick: () => run('start') });
   if (hasUpdate) items.push({ icon: '⬆️', label: t('appmenu.update', 'Update'), onClick: () => run('update') });
-  if (extra.wayBack)
+  if (extra.wayBack) {
     items.push({
       icon: '↩️',
       label: t('appmenu.go_back', 'Go back to the version before'),
       onClick: () => run('go-back'),
     });
+    items.push({
+      icon: '↩️',
+      label: t('apv.go_back_data', 'Go back, with its folders as they were'),
+      onClick: () => run('go-back-data'),
+    });
+  }
   const choiceWord = updateChoiceWord(extra.choice || 'notify');
   items.push({
     icon: '🔔',
@@ -196,6 +211,8 @@ export function appMenu(app, hasUpdate, run, openPart, extra = {}) {
     onClick: () => run('updates'),
   });
   items.push({ icon: '💾', label: t('appmenu.backup', 'Back up now'), onClick: () => run('backup') });
+  // the rest every row offers: why it stopped, restore, access, pin, folder, notes
+  items.push(...(extra.tail || []));
   for (const part of app.parts) {
     items.push({
       icon: '🔍',
@@ -229,8 +246,11 @@ export async function runAppAction(app, action, opts = {}) {
   const enc = encodeURIComponent(app.stack);
   try {
     if (action === 'updates') return chooseUpdates(app, reload, opts.needsPassword);
-    if (action === 'go-back') {
-      const res = await api.post(`/api/docker/apps/${enc}/go-back`);
+    if (action === 'go-back' || action === 'go-back-data') {
+      // with its folders too: they are put back as they were before the update (what it saved since goes)
+      const res = await api.post(
+        `/api/docker/apps/${enc}/go-back${action === 'go-back-data' ? '?with_data=true' : ''}`
+      );
       if (res?.stuck?.length)
         showToast(
           t('approw.went_back_stuck', 'Some parts of {name} could not go back: {parts}', {
@@ -255,13 +275,12 @@ export async function runAppAction(app, action, opts = {}) {
       showToast(t('approw.backing_up', 'Backing up {name}…', { name }), 'info');
       const res = await api.post(`/api/docker/stacks/${enc}/backup`);
       const b = res?.backup || {};
-      showToast(
-        t('approw.backed_up', '{name} is backed up ({file}).', {
-          name,
-          file: b.size_human ? `${b.filename}, ${b.size_human}` : b.filename || '',
-        }),
-        'success'
-      );
+      const said = t('approw.backed_up', '{name} is backed up ({file}).', {
+        name,
+        file: b.size_human ? `${b.filename}, ${b.size_human}` : b.filename || '',
+      });
+      const left = skippedSaid(res); // folders the backup left out are named, not hidden behind "backed up"
+      showToast(left ? `${said} ${left}` : said, left ? 'warn' : 'success');
       return true;
     }
     if (action === 'update') {
@@ -340,7 +359,8 @@ export function chooseUpdates(app, reload = () => {}, needsPassword = false) {
       );
     }
   };
-  return showBottomSheet(
+  return openAppMenu(
+    null,
     /** @type {any} */ ({
       title: t('aupd.title', 'New versions of {name}', { name: app.name }),
       subtitle: needsPassword
@@ -357,15 +377,21 @@ export function chooseUpdates(app, reload = () => {}, needsPassword = false) {
   );
 }
 
-/** Asks before going back to the version before the last update (E3), then does it. */
-export function askGoBack(app, reload) {
+/** Asks before going back to the version before the last update (E3), then does it. With
+ *  `withData` its folders go back too, to how they were before the update. */
+export function askGoBack(app, reload, withData = false) {
   showConfirmToast(
     t('approw.go_back_title', 'Put “{name}” back on the version before its update?', { name: app.name }),
-    t(
-      'approw.go_back_msg',
-      'Its parts run the version they ran before the last update again; what it saved since stays. A copy of its folders from before the update is under Backup, App backups.'
-    ),
-    () => runAppAction(app, 'go-back', { reload })
+    withData
+      ? t(
+          'apv.go_back_data_msg',
+          'Its parts run the version they ran before the last update again, and its folders go back to how they were then. What it saved since the update is lost.'
+        )
+      : t(
+          'approw.go_back_msg',
+          'Its parts run the version they ran before the last update again; what it saved since stays. A copy of its folders from before the update is under Backup, App backups.'
+        ),
+    () => runAppAction(app, withData ? 'go-back-data' : 'go-back', { reload })
   );
 }
 

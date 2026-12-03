@@ -133,8 +133,9 @@ describe('the state of one app', () => {
     expect(row.querySelector('.docker-state-badge').textContent.trim()).toBe('⚠ Needs a look');
     expect(row.querySelector('.docker-status-text').textContent).toBe('It runs, but its own health check fails.');
     expect(row.querySelector('.docker-condition').title).toBe('Up 2 days (unhealthy)'); // Docker's own words stay one hover away
-    expect(row.querySelector('[data-action="stop"]')).toBeTruthy();
-    expect(draw(HELD).querySelector('[data-action="unpause"]').title).toBe('Resume nzb');
+    // one main action: Restart while it runs, Resume when paused, Stop in a restart loop, Start when it ended
+    expect(row.querySelector('[data-action="restart"]')).toBeTruthy();
+    expect(draw(HELD).querySelector('[data-action="unpause"]').title).toBe('Resume: nzb');
     expect(row.querySelector('[data-action="start"]')).toBeNull();
     expect(draw(LOOP).querySelector('[data-action="stop"]')).toBeTruthy();
     expect(draw(DEAD).querySelector('[data-action="start"]')).toBeTruthy();
@@ -150,8 +151,13 @@ describe('the sentence above the list', () => {
     expect(appsSummary([app('a'), app('b')])).toEqual({ look: 'ok', text: 'All 2 apps are running.' });
     expect(appsSummary([app('a')]).text).toBe('The app is running.');
     expect(appsSummary([app('a'), OFF]).text).toBe('1 of 2 apps are running; the others are stopped.');
-    expect(appsSummary([app('a'), PLEX, LOOP])).toEqual({ look: 'warn', text: '2 apps need a look.' });
-    expect(appsSummary([app('a'), PLEX, DEAD])).toEqual({ look: 'crit', text: '1 app stopped unexpectedly.' });
+    // count: how many the "Needs a look" button shows
+    expect(appsSummary([app('a'), PLEX, LOOP])).toEqual({ look: 'warn', count: 2, text: '2 apps need a look.' });
+    expect(appsSummary([app('a'), PLEX, DEAD])).toEqual({
+      look: 'crit',
+      count: 2,
+      text: '1 app stopped unexpectedly.',
+    });
     expect(appsSummary([])).toEqual({ look: 'muted', text: 'No apps yet.' });
     expect(appsSummary(null).text).toBe('No apps yet.');
   });
@@ -214,6 +220,7 @@ describe('the Apps window', () => {
     vi.restoreAllMocks();
   });
   const chip = () => document.getElementById('cw-status-chip');
+  const said = () => document.getElementById('cw-stat-daemon');
   const answers = (list, docker) =>
     vi
       .spyOn(api, 'get')
@@ -228,7 +235,8 @@ describe('the Apps window', () => {
   it('says how the apps are, from what the server reports', async () => {
     answers([app('a'), PLEX], { available: true, answering: true });
     await loadContainersData();
-    expect(chip().textContent.trim()).toBe('1 app needs a look.'); // "Docker Socket Active • Live Sync", whatever happened
+    expect(said().textContent.trim()).toBe('1 app needs a look.'); // "Docker Socket Active • Live Sync", whatever happened
+    expect(document.getElementById('cw-needs-look-btn').hidden).toBe(false); // the sentence leads to those apps
     expect(chip().className).toContain('is-warn');
     expect(document.querySelectorAll('#cw-docker-containers-tbody .docker-condition')).toHaveLength(2);
   });
@@ -236,7 +244,7 @@ describe('the Apps window', () => {
   it('says when there is no Docker, and when the list is an old one', async () => {
     answers([], { available: false, answering: false });
     await loadContainersData();
-    expect(chip().textContent.trim()).toBe('Apps cannot run on this server: Docker was not found.');
+    expect(said().textContent.trim()).toBe('Apps cannot run on this server: Docker was not found.');
     expect(document.getElementById('cw-docker-containers-tbody').textContent).toContain('Docker was not found');
     answers([app('a')], { available: true, answering: false, stale: true, as_of: 1791394800 });
     await loadContainersData();
@@ -249,7 +257,7 @@ describe('the Apps window', () => {
       url === '/api/docker/containers' ? Promise.reject(new Error('Permission denied')) : Promise.resolve(null)
     );
     await loadContainersData();
-    expect(chip().textContent.trim()).toBe('The list of apps could not be read: Permission denied');
+    expect(said().textContent.trim()).toBe('The list of apps could not be read: Permission denied');
     expect(document.getElementById('cw-docker-containers-tbody').textContent).toContain('Permission denied');
   });
 });

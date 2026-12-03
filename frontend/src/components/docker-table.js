@@ -10,7 +10,15 @@ import { t } from '../i18n.js';
 import { api } from '../api.js';
 import { showToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { formatFixed } from '../format.js';
-import { bulkSaid, canResume, canStop, conditionView, statusText as dockerStatus } from './app-condition.js';
+import {
+  bulkSaid,
+  canResume,
+  canStop,
+  condInfo,
+  conditionOf,
+  conditionView,
+  statusText as dockerStatus,
+} from './app-condition.js';
 let _selectedContainerIds = new Set();
 
 export function getSelectedContainerIds() {
@@ -53,72 +61,102 @@ export function computeContainerRowSignature(c, updateInfo) {
   const hwSig = (c.hardware_badges || []).map((b) => b.id || '').join(',');
   const stack = c.stack || '';
   const image = c.image || '';
-  // the condition and its reason: a row that turns unhealthy or starts crashing is drawn again
-  const word = typeof c.condition === 'string' ? c.condition : c.condition_word;
-  const condition = `${word || ''}:${c.reason || ''}:${c.exit_code ?? ''}:${c.restart_count || 0}:${c.condition?.dismissed ? 1 : 0}`;
-  return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}`;
+  // the condition and its reason: a row that turns unhealthy, starts crashing or is dismissed is drawn again
+  const info = condInfo(c);
+  const condition = `${conditionOf(c)}:${info.kind}:${info.dismissed ? 1 : 0}:${c.reason || ''}:${info.exit_code ?? ''}:${info.restart_count || 0}`;
+  return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}|${c.logo || ''}`;
 }
 
+/** The one thing a row offers beside Open: Start, Resume, Stop (a restart loop) or Restart.
+ *  The rest (details, log, update, back up, remove…) is in the "···" menu. */
+export function mainAction(c) {
+  if (canResume(c))
+    return { act: 'unpause', icon: '▶', key: 'appmenu.resume', english: 'Resume', cls: 'btn-docker-resume' };
+  if (conditionOf(c) === 'restarting')
+    return { act: 'stop', icon: '■', key: 'appmenu.stop', english: 'Stop', cls: 'btn-docker-stop' };
+  if (canStop(c))
+    return { act: 'restart', icon: '↻', key: 'appmenu.restart', english: 'Restart', cls: 'btn-docker-restart' };
+  return { act: 'start', icon: '▶', key: 'appmenu.start', english: 'Start', cls: 'btn-docker-start' };
+}
+
+/** A small square with the app's logo, or its first letter on one of six tints (no inline colour). */
+export function appIconHtml(c) {
+  const name = String(c.name || '?');
+  let tone = 0;
+  for (const ch of name) tone = (tone * 31 + ch.charCodeAt(0)) % 6;
+  const letter = escapeHtml(
+    name
+      .replace(/^[^a-z0-9]+/i, '')
+      .charAt(0)
+      .toUpperCase() || '?'
+  );
+  const logo = c.logo ? `<img src="${escapeHtml(c.logo)}" alt="" loading="lazy" data-img-fallback="hide">` : '';
+  return `<span class="cw-app-icon" data-tone="${tone}" aria-hidden="true">${logo}<span class="cw-app-letter">${letter}</span></span>`;
+}
+
+/** CPU and memory as one short line; '' when the app does not run. */
+export function telemetryText(c) {
+  if (c.state !== 'running') return null;
+  return {
+    cpu: `${formatFixed(c.cpu_pct || 0, 1)}%`,
+    mem: !c.mem_used
+      ? '--'
+      : c.mem_used >= 1024 ** 3
+        ? `${formatFixed(c.mem_used / 1024 ** 3, 1)} GB`
+        : `${formatFixed(c.mem_used / (1024 * 1024), 0)} MB`,
+  };
+}
+
+const DASH = '<span class="cw-dash" aria-hidden="true">—</span>';
+
 /**
- * Generates the inner HTML for a container row (7 columns: Name, Stack, Hardware, CPU/RAM, Ports, Status, Actions).
+ * Generates the inner HTML for a container row, drawn like the phone card at every width: the app
+ * (icon, name, hardware badge, id in its tooltip), with the Docker details its load and ports, its
+ * state with the reason in words, Open, one main action and the "···" menu. Nine icon buttons and a
+ * mostly empty Hardware column made the table scroll sideways at 1040 px.
  */
 export function buildContainerRowInner(c, currentHost, updateInfo = null) {
   const isRunning = c.state === 'running';
   const view = conditionView(c); // one word with an icon: green was all a running app could be (SET-14)
-  const idShort = c.id ? c.id.slice(0, 12) : '';
+  const idShort = c.id && !String(c.id).startsWith('app:') ? c.id.slice(0, 12) : '';
   const isChecked = _selectedContainerIds.has(c.id);
   const checkedAttr = isChecked ? 'checked' : '';
+  const name = escapeHtml(c.name);
+  const id = escapeHtml(c.id);
 
-  // Column 2: Stack & Type
-  let stackHtml;
-  if (c.stack) {
-    stackHtml = `<span class="docker-stack-pill clickable-stack-pill" data-stack="${escapeHtml(c.stack)}" title="${escapeHtml(t('dkt.stack', 'Open & Edit Stack: {name}', { name: c.stack }))}" style="cursor:pointer;">📁 ${escapeHtml(c.stack)}</span>`;
-  } else {
-    const originLabel = c.managed_by === 'unraid' ? 'Unraid' : t('mgmt.docker_filter_standalone', 'Standalone');
-    stackHtml = `<span class="docker-origin-pill">${originLabel}</span>`;
-  }
+  const hwHtml = (c.hardware_badges || [])
+    .map(
+      (b) =>
+        `<span class="docker-hw-badge docker-hw-${escapeHtml(b.id)} is-mini" title="${escapeHtml(t('apv.hw_title', 'Uses {what}', { what: b.label }))}">${escapeHtml(b.label)}</span>`
+    )
+    .join('');
 
-  // Column 3: Hardware Badges
-  let hwHtml = '<span style="color:var(--muted); font-size:var(--kb-fs-xs);">—</span>';
-  if (c.hardware_badges && c.hardware_badges.length > 0) {
-    hwHtml = c.hardware_badges
-      .map(
-        (b) =>
-          `<span class="docker-hw-badge docker-hw-${escapeHtml(b.id)}" title="${escapeHtml(b.label)}">${escapeHtml(b.label)}</span>`
-      )
-      .join('');
-  }
+  const telem = telemetryText(c);
+  const telemHtml = telem
+    ? `<span class="docker-telemetry-pill"><span class="telem-cpu">${telem.cpu}</span><span class="cw-dot" aria-hidden="true">•</span><span class="telem-mem">${telem.mem}</span></span>`
+    : DASH;
 
-  // Column 4: Telemetry (CPU / RAM)
-  let telemHtml = '<span style="color:var(--muted); font-size:var(--kb-fs-xs);">—</span>';
-  if (isRunning) {
-    const cpuStr = `${formatFixed(c.cpu_pct || 0, 1)}%`;
-    const memStr = c.mem_used ? `${formatFixed(c.mem_used / (1024 * 1024), 0)} MB` : '--';
-    telemHtml = `<span class="docker-telemetry-pill"><span class="telem-cpu">${cpuStr}</span><span style="opacity:0.4;">•</span><span class="telem-mem">${memStr}</span></span>`;
-  }
-
-  // Column 5: Ports & Web UI
-  let portsHtml = '<span style="color:var(--muted); font-size:var(--kb-fs-xs);">—</span>';
+  // Ports: the web page's port first, then the others (all of them are under Details)
   const portParts = [];
   if (c.webui_url && c.primary_port) {
     const resolvedUrl = c.webui_url.replace('[HOST]', currentHost);
     if (/^https?:\/\//i.test(resolvedUrl)) {
       portParts.push(
-        `<a href="${escapeHtml(resolvedUrl)}" target="_blank" rel="noopener noreferrer" class="btn-webui-badge" title="${escapeHtml(t('dkt.webui', 'Open Web UI (Port {port})', { port: String(c.primary_port) }))}">🌐 :${escapeHtml(String(c.primary_port))} ↗</a>`
+        `<a href="${escapeHtml(resolvedUrl)}" target="_blank" rel="noopener noreferrer" class="btn-webui-badge" title="${escapeHtml(t('dkt.webui', 'Open Web UI (Port {port})', { port: String(c.primary_port) }))}">:${escapeHtml(String(c.primary_port))}</a>`
       );
     }
   }
   const otherPorts = (c.ports || []).filter((p) => p.public_port && p.public_port !== c.primary_port);
   if (otherPorts.length > 0) {
-    const otherTags = otherPorts
-      .slice(0, 3)
-      .map((p) => `<span class="docker-port-tag">:${p.public_port}</span>`)
-      .join('');
-    portParts.push(otherTags);
+    portParts.push(
+      otherPorts
+        .slice(0, 2)
+        .map((p) => `<span class="docker-port-tag">:${escapeHtml(String(p.public_port))}</span>`)
+        .join('')
+    );
+    if (otherPorts.length > 2) portParts.push(`<span class="docker-port-tag is-more">+${otherPorts.length - 2}</span>`);
   }
-  if (portParts.length > 0) {
-    portsHtml = portParts.join(' ');
-  }
+  const portsHtml = portParts.length ? portParts.join(' ') : DASH;
 
   // Open: the app's own page, while it runs (SET-25: it was a ":8096" chip under Ports & Web UI)
   let openHtml = '';
@@ -129,81 +167,61 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
     }
   }
 
-  // Column 6: the app's condition; why, where the server knows it, else what Docker says
+  // the app's condition; why, where the server knows it, else what Docker says. The reason shows in
+  // the simple view too: "Stopped unexpectedly" alone left the person guessing.
+  const seen = view.dismissed
+    ? `<span class="cw-seen-tag" title="${escapeHtml(t('apv.seen_title', 'You said this stop is fine. It is not counted above the list.'))}" data-i18n-title="apv.seen_title">${escapeHtml(t('apv.seen', 'Seen'))}</span>`
+    : '';
   const statusHtml = `
     <div class="docker-condition is-${view.look}" title="${escapeHtml(c.status || '')}">
-      <span class="docker-state-badge"><span aria-hidden="true">${view.icon}</span> ${escapeHtml(view.word)}</span>
+      <span class="docker-state-badge"><span aria-hidden="true">${view.icon}</span> ${escapeHtml(view.word)}</span>${seen}
       <span class="docker-status-text">${escapeHtml(view.why || dockerStatus(c.status))}</span>
     </div>
   `;
 
-  // Column 7: Actions
   const hasUpdate = Boolean(updateInfo?.has_update);
   // a database's move to another major version waits for the person: the badge says so and asks
   const updateBadge =
     hasUpdate && updateInfo?.database_upgrade
-      ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="update-single" title="${escapeHtml(t('dkt.db_upgrade_title', 'A new major version of the database is waiting. Back the app up, then update it.'))}" data-i18n-title="dkt.db_upgrade_title">🗄️ ${escapeHtml(t('dkt.db_upgrade_badge', 'Database upgrade waiting'))}</button>`
+      ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${id}" data-name="${name}" data-action="update-single" title="${escapeHtml(t('dkt.db_upgrade_title', 'A new major version of the database is waiting. Back the app up, then update it.'))}" data-i18n-title="dkt.db_upgrade_title">🗄️ ${escapeHtml(t('dkt.db_upgrade_badge', 'Database upgrade waiting'))}</button>`
       : hasUpdate
-        ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="update-single" title="${escapeHtml(t('dkt.click_update', 'Click to update {name} to latest image', { name: c.name }))}">⬆️ ${escapeHtml(t('dkt.update_badge', 'Update'))}</button>`
+        ? `<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${id}" data-name="${name}" data-action="update-single" title="${escapeHtml(t('dkt.click_update', 'Click to update {name} to latest image', { name: c.name }))}">⬆️ ${escapeHtml(t('dkt.update_badge', 'Update'))}</button>`
         : '';
 
-  const inspectBtn = `<button class="btn-container-act btn-docker-inspect" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="inspect" title="${escapeHtml(t('dkt.inspect', 'Inspect {name}', { name: c.name }))}">🔍</button>`;
-  const editBtn = `<button class="btn-container-act btn-docker-edit" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="edit" title="${escapeHtml(t('dkt.edit', 'Edit {name}', { name: c.name }))}">✏️</button>`;
-  const stackBtn = c.stack
-    ? `<button class="btn-container-act btn-docker-stack" data-action="stack" data-stack="${escapeHtml(c.stack)}" title="${escapeHtml(t('dkt.stack', 'Open & Edit Stack: {name}', { name: c.stack }))}">📁</button>`
-    : '';
-  const updateBtn = hasUpdate
-    ? `<button class="btn-container-act btn-docker-update-single" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="update-single" title="${escapeHtml(t('dkt.update', 'Update {name} to latest image', { name: c.name }))}">⬆️</button>`
-    : '';
-  const backupBtn = `<button class="btn-container-act btn-docker-backup" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="backup" title="${t('ui.backup_app_data_config', 'Backup app data & config')}" data-i18n-title="ui.backup_app_data_config">💾</button>`;
-  const deleteBtn = `<button class="btn-container-act btn-docker-delete" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-image="${escapeHtml(c.image || '')}" data-action="delete" title="${escapeHtml(t('dkt.delete', 'Destroy / Delete {name}', { name: c.name }))}">🗑️</button>`;
-  const moreBtn = `<button class="btn-container-act btn-docker-more-sheet" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="more-sheet" title="${t('ui.more_actions', 'More actions')}" data-i18n-title="ui.more_actions">···</button>`;
-  // a paused app can be resumed, and an app caught in a restart loop can be stopped: both had
-  // only "Start", which does nothing for them
-  const resumeBtn = canResume(c)
-    ? `<button class="btn-container-act btn-docker-resume" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="unpause" title="${escapeHtml(t('dkt.resume', 'Resume {name}', { name: c.name }))}">▶</button>`
-    : '';
-  const actions = canStop(c)
-    ? `
-      ${inspectBtn}
-      ${editBtn}
-      ${stackBtn}
-      ${updateBtn}
-      ${backupBtn}
-      ${resumeBtn}
-      <button class="btn-container-act btn-docker-restart" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="restart" title="${escapeHtml(t('dkt.restart', 'Restart {name}', { name: c.name }))}">🔄</button>
-      <button class="btn-container-act btn-docker-stop" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="stop" title="${escapeHtml(t('dkt.stop', 'Stop {name}', { name: c.name }))}"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1.5" y="1.5" width="13" height="13" rx="2.5"/></svg></button>
-      ${deleteBtn}
-      ${moreBtn}
-    `
-    : `
-      ${inspectBtn}
-      ${editBtn}
-      ${stackBtn}
-      ${updateBtn}
-      ${backupBtn}
-      <button class="btn-container-act btn-docker-start" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="start" title="${escapeHtml(t('dkt.start', 'Start {name}', { name: c.name }))}"><svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4 2.8v10.4c0 .7.8 1.1 1.4.8l8.4-5.2c.6-.4.6-1.2 0-1.6L5.4 2c-.6-.4-1.4 0-1.4.8z"/></svg></button>
-      ${deleteBtn}
-      ${moreBtn}
-    `;
+  const main = mainAction(c);
+  const mainLabel = t(main.key, main.english);
+  const mainBtn = `<button class="btn-container-act cw-main-act ${main.cls}" data-id="${id}" data-name="${name}" data-action="${main.act}" aria-label="${escapeHtml(`${mainLabel}: ${c.name}`)}" title="${escapeHtml(`${mainLabel}: ${c.name}`)}"><span aria-hidden="true">${main.icon}</span><span class="cw-main-label">${escapeHtml(mainLabel)}</span></button>`;
+  const moreLabel = t('apv.more_named', 'More for {name}', { name: c.name });
+  const moreBtn = `<button class="btn-container-act cw-more-btn" data-id="${id}" data-name="${name}" data-image="${escapeHtml(c.image || '')}" data-action="more-sheet" aria-haspopup="dialog" aria-label="${escapeHtml(moreLabel)}" title="${escapeHtml(moreLabel)}">···</button>`;
+
+  const tooltip = idShort ? t('apv.name_title', '{name} · ID {id}', { name: c.name, id: idShort }) : c.name;
+  const sub =
+    c.stack && !c.__app
+      ? `<div class="cw-stack-note">${escapeHtml(t('apps.in_stack', 'In {stack}', { stack: c.stack }))}</div>`
+      : '';
+  const image =
+    !c.__app && c.image ? `<div class="cw-image-note" title="${escapeHtml(c.image)}">${escapeHtml(c.image)}</div>` : '';
 
   return `
     <td class="docker-name-cell">
-      <div style="display:flex; align-items:center; gap:6px;">
-        <input type="checkbox" class="docker-row-select" data-id="${escapeHtml(c.id)}" ${checkedAttr} title="${escapeHtml(t('dkt.select', 'Select {name}', { name: c.name }))}" style="margin:0; cursor:pointer; accent-color:var(--brand, #33cdb8); flex-shrink:0;">
-        <button class="btn-docker-name-link clickable-container-name" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" style="background:none; border:none; padding:0; color:var(--kb-text-strong); font-size:var(--kb-fs-xs); font-weight:700; cursor:pointer; text-align:left; font-family:inherit;" title="${escapeHtml(t('dkt.inspect', 'Inspect {name}', { name: c.name }))}">${escapeHtml(c.name)}</button>
-        <code style="font-size:var(--kb-fs-xs); color:var(--muted); font-family:var(--font-mono, monospace);">${escapeHtml(idShort)}</code>
-        ${updateBadge}
+      <div class="cw-name-line">
+        <input type="checkbox" class="docker-row-select" data-id="${id}" ${checkedAttr} aria-label="${escapeHtml(t('dkt.select', 'Select {name}', { name: c.name }))}">
+        ${appIconHtml(c)}
+        <div class="cw-name-col">
+          <div class="cw-name-top">
+            <button class="btn-docker-name-link clickable-container-name" data-id="${id}" data-name="${name}" title="${escapeHtml(tooltip)}">${name}</button>
+            ${hwHtml}
+            ${updateBadge}
+          </div>
+          ${sub}${image}
+        </div>
       </div>
-      ${c.stack && !c.__app ? `<div class="cw-stack-note">${escapeHtml(t('apps.in_stack', 'In {stack}', { stack: c.stack }))}</div>` : ''}
     </td>
-    <td class="docker-stack-cell">${stackHtml}</td>
-    <td class="docker-hw-cell">${hwHtml}</td>
     <td class="docker-telemetry-cell">${telemHtml}</td>
     <td class="docker-ports-cell">${portsHtml}</td>
     <td class="docker-status-cell">${statusHtml}</td>
     <td class="docker-open-cell">${openHtml}</td>
-    <td class="docker-actions-cell" style="text-align:right; white-space:nowrap;"><div class="docker-actions-btn-group">${actions}</div></td>
+    <td class="docker-actions-cell"><div class="docker-actions-btn-group">${mainBtn}${moreBtn}</div></td>
   `;
 }
 
@@ -269,23 +287,24 @@ export function updateContainerRow(tr, c, currentHost, updateInfo = null) {
     return;
   }
 
-  // Fast-path in-place telemetry update if inner HTML is already stable
-  const isRunning = c.state === 'running';
+  // Fast-path in-place telemetry update if inner HTML is already stable: only the cells that changed
+  patchContainerRow(tr, c);
+}
+
+/** The live numbers of a row drawn before: the load and the state's words, nothing else is touched. */
+export function patchContainerRow(tr, c) {
   const telemCell = tr.querySelector('.docker-telemetry-cell');
   if (telemCell) {
-    if (isRunning) {
-      const cpuStr = `${formatFixed(c.cpu_pct || 0, 1)}%`;
-      const memStr = c.mem_used ? `${formatFixed(c.mem_used / (1024 * 1024), 0)} MB` : '--';
-      const cpuEl = telemCell.querySelector('.telem-cpu');
-      const memEl = telemCell.querySelector('.telem-mem');
-      if (cpuEl && memEl) {
-        if (cpuEl.textContent !== cpuStr) cpuEl.textContent = cpuStr;
-        if (memEl.textContent !== memStr) memEl.textContent = memStr;
-      } else {
-        telemCell.innerHTML = `<span class="docker-telemetry-pill"><span class="telem-cpu">${cpuStr}</span><span style="opacity:0.4;">•</span><span class="telem-mem">${memStr}</span></span>`;
-      }
-    } else {
-      telemCell.innerHTML = '<span style="color:var(--muted); font-size:var(--kb-fs-xs);">—</span>';
+    const telem = telemetryText(c);
+    const cpuEl = telemCell.querySelector('.telem-cpu');
+    const memEl = telemCell.querySelector('.telem-mem');
+    if (telem && cpuEl && memEl) {
+      if (cpuEl.textContent !== telem.cpu) cpuEl.textContent = telem.cpu;
+      if (memEl.textContent !== telem.mem) memEl.textContent = telem.mem;
+    } else if (telem) {
+      telemCell.innerHTML = `<span class="docker-telemetry-pill"><span class="telem-cpu">${telem.cpu}</span><span class="cw-dot" aria-hidden="true">•</span><span class="telem-mem">${telem.mem}</span></span>`;
+    } else if (cpuEl) {
+      telemCell.innerHTML = DASH;
     }
   }
 
@@ -433,8 +452,8 @@ export async function runBulkContainerAction(action, view) {
     showDangerConfirm(
       t('docker.bulk_delete_title', 'Delete {count, plural, one {# container} other {# containers}}', { count }),
       t(
-        'docker.bulk_delete_confirm',
-        'Remove these apps: {names}? A copy of each app’s set-up and folders is kept under Backup first. Their folders stay where they are.',
+        'apv.bulk_delete_confirm',
+        'Remove these apps: {names}? A copy of each app’s set-up and folders is kept under Backup first. Their folders stay where they are, and so does their unnamed storage (storage Docker made for them without a folder).',
         { names: names.join(', ') }
       ),
       () => _deleteEach(selectedIds, view),

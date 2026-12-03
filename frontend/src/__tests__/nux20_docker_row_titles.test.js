@@ -1,4 +1,5 @@
-/** NUX-20: the container table's button tooltips read as translatable words. */
+/** NUX-20: the container table's button tooltips read as translatable words. Since the Apps rebuild a row
+ *  has one main action and "···"; details, edit, update, back up and delete are in that menu. */
 import { describe, it, expect } from 'vitest';
 import { buildContainerRowInner } from '../components/docker-table.js';
 
@@ -26,24 +27,19 @@ describe('container row tooltips (NUX-20)', () => {
       )
     );
     for (const w of [
-      'Open & Edit Stack: site',
       'Open Web UI (Port 8080)',
       'Click to update web to latest image',
-      'Inspect web',
-      'Edit web',
-      'Update web to latest image',
-      'Destroy / Delete web',
-      'Restart web',
-      'Stop web',
-      'Select web',
-    ]) {
+      'Restart: web',
+      'More for web',
+      'web · ID c1',
+    ])
       expect(got).toContain(w);
-    }
+    expect(got.filter(Boolean)).toHaveLength(5); // no wall of icon buttons
   });
 
   it('offers Start for a stopped container', () => {
     const got = titles(buildContainerRowInner({ id: 'c2', name: 'db', state: 'exited', ports: [] }, 'nas.local'));
-    expect(got).toContain('Start db');
-    expect(got).not.toContain('Stop db');
+    expect(got).toContain('Start: db');
+    expect(got).not.toContain('Restart: db');
   });
 });

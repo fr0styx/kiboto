@@ -52,14 +52,16 @@ describe('secrets in the stack editor (SET-07)', () => {
   it('"Show secrets" loads the real values, and "Hide secrets" hides them again', async () => {
     get.mockResolvedValueOnce(SHOWN);
     await toggleStackSecrets();
-    expect(get).toHaveBeenLastCalledWith('/api/docker/stacks/authentik?unmask=true');
+    // the stack window also asks what new versions do (updates/status, way-back): the stack's own reads count
+    const stackReads = () => get.mock.calls.map((c) => c[0]).filter((u) => u.startsWith('/api/docker/stacks/'));
+    expect(stackReads().at(-1)).toBe('/api/docker/stacks/authentik?unmask=true');
     expect(byId('stack-compose-editor').value).toContain('DB_PASSWORD=hunter2');
     expect(byId('stack-env-editor').value).toBe('TOKEN=abc');
     expect(byId('stack-secrets-btn').textContent).toBe('Hide secrets');
     expect(byId('stack-modal-msg').textContent).not.toContain('are hidden');
     get.mockResolvedValueOnce(MASKED);
     await toggleStackSecrets();
-    expect(get).toHaveBeenLastCalledWith('/api/docker/stacks/authentik');
+    expect(stackReads().at(-1)).toBe('/api/docker/stacks/authentik');
     expect(byId('stack-compose-editor').value).toContain('••••••••');
   });
 

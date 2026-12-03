@@ -13,6 +13,7 @@ import { lintCompose, composeRiskSummary } from '../compose-lint.js';
 
 import { t } from '../i18n.js';
 import { stackSaid } from './app-condition.js';
+import { renderInspectorExtras } from './app-why-stopped.js';
 import '../styles/stack-lazy.css'; // the inspector's own sheet loads with this code (NUX-15)
 
 // An icon next to translated words: screen readers skip it (UX-35)
@@ -49,6 +50,7 @@ export function initStackModal() {
             <span aria-hidden="true">📂</span>
             <span class="stk-mono" id="stack-path-label"></span>
           </div>
+          <div class="stk-more" id="stack-app-more" hidden></div>
           <div class="stk-row-2">
             <button class="btn-pill-toggle is-small" id="stack-action-start">${ico('▶')} ${t('vm.start', 'Start')}</button>
             <button class="btn-pill-toggle is-danger is-small" id="stack-action-stop">${ico('⏹')} ${t('stk.stop', 'Stop')}</button>
@@ -69,7 +71,7 @@ export function initStackModal() {
           <!-- 1. Compose Tab -->
           <div id="stack-pane-compose" class="stack-pane stk-grow" style="display: flex;">
             <div class="stk-row-3">
-              <span class="stk-xs-muted">${t('stk.compose_hint', 'Saving changes the file only. The apps keep running as they were installed; “Restart” restarts them and does not apply the file.')}</span>
+              <span class="stk-xs-muted">${t('apv.stk_hint', '“Apply changes” saves the file and brings the apps in line with it; if a part does not start, everything goes back as it was. “Save the file only” leaves the apps running as they are.')}</span>
               <div class="stk-row-4">
                 <button class="btn-pill-toggle" id="stack-compose-copy-btn">${ico('📋')} ${t('stk.copy_yaml', 'Copy YAML')}</button>
                 <button class="btn-pill-toggle" id="stack-compose-reset-btn">${ico('↺')} ${t('stk.reload', 'Reload')}</button>
@@ -104,9 +106,9 @@ export function initStackModal() {
           <div class="stk-row-5">
             <button class="btn-pill-toggle" id="stack-cancel-btn">${t('common.cancel', 'Cancel')}</button>
             <button class="btn-pill-toggle stk-box" id="stack-secrets-btn" aria-pressed="false">${t('stk.show_secrets', 'Show secrets')}</button>
-            <button class="btn-pill-toggle stk-box" id="stack-save-btn">${t('stk.save', 'Save')}</button>
-            <button class="btn-pill-toggle" id="stack-save-redeploy-btn">${t('stk.save_redeploy', 'Save and restart')}</button>
-            <button class="btn-pill-toggle is-primary" id="stack-apply-btn">${t('stap.ok', 'Apply')}</button>
+            <span class="stk-dirty" id="stack-dirty" hidden>${t('apv.stk_unsaved', 'Not saved')}</span>
+            <button class="btn-pill-toggle stk-box" id="stack-save-btn">${t('apv.stk_save_only', 'Save the file only')}</button>
+            <button class="btn-pill-toggle is-primary" id="stack-apply-btn">${t('apv.stk_apply', 'Apply changes')}</button>
           </div>
         </div>
       </div>
@@ -160,8 +162,10 @@ export function initStackModal() {
   });
 
   // Window controls
-  document.getElementById('stack-close-btn')?.addEventListener('click', closeStackModal);
-  document.getElementById('stack-cancel-btn')?.addEventListener('click', closeStackModal);
+  document.getElementById('stack-close-btn')?.addEventListener('click', () => closeStackModal());
+  document.getElementById('stack-cancel-btn')?.addEventListener('click', () => closeStackModal());
+  for (const id of ['stack-compose-editor', 'stack-env-editor'])
+    document.getElementById(id)?.addEventListener('input', markStackDirty);
 
   document.getElementById('stack-min-btn')?.addEventListener('click', () => {
     if (DockManager && typeof DockManager.minimize === 'function') {
@@ -208,7 +212,6 @@ export function initStackModal() {
   // Save buttons
   document.getElementById('stack-secrets-btn')?.addEventListener('click', () => toggleStackSecrets());
   document.getElementById('stack-save-btn')?.addEventListener('click', () => saveStack(false));
-  document.getElementById('stack-save-redeploy-btn')?.addEventListener('click', () => saveStack(true));
   document.getElementById('stack-apply-btn')?.addEventListener('click', () => applyActiveStack());
 
   // Copy buttons
@@ -225,11 +228,101 @@ export function initStackModal() {
   });
 
   document.getElementById('stack-compose-reset-btn')?.addEventListener('click', () => {
-    if (_activeStackName) openStackModal(_activeStackName);
+    if (!_activeStackName) return;
+    const name = _activeStackName;
+    leaveStackChanges(() => openStackModal(name, null, true));
   });
 }
 
-export function closeStackModal() {
+// ---- unsaved changes: what was loaded, to tell whether the editors were changed ----
+let _baseline = { compose: '', env: '' };
+
+function editorValues() {
+  return {
+    compose: /** @type {HTMLTextAreaElement | null} */ (document.getElementById('stack-compose-editor'))?.value ?? '',
+    env: /** @type {HTMLTextAreaElement | null} */ (document.getElementById('stack-env-editor'))?.value ?? '',
+  };
+}
+
+function setStackBaseline() {
+  _baseline = editorValues();
+  markStackDirty();
+}
+
+/** Whether the file or the settings were changed since they were loaded or saved. */
+export function stackDirty() {
+  const now = editorValues();
+  return now.compose !== _baseline.compose || now.env !== _baseline.env;
+}
+
+function markStackDirty() {
+  const badge = document.getElementById('stack-dirty');
+  if (badge) badge.hidden = !stackDirty();
+}
+
+/** Runs `go` at once without changes; with changes, after asking whether to leave them. */
+function leaveStackChanges(go) {
+  const overlay = document.getElementById('stack-inspector-overlay');
+  const open = overlay && overlay.style.display !== 'none' && overlay.classList.contains('open');
+  if (!open || !stackDirty()) return go();
+  showConfirmToast(
+    t('apv.stk_leave_title', 'Leave without saving?'),
+    t(
+      'apv.stk_leave_msg',
+      'Your changes to the file are lost. Press Cancel to keep editing, then “Apply changes” or “Save the file only”.'
+    ),
+    () => go(),
+    null,
+    {
+      okText: t('apv.stk_leave_ok', 'Leave without saving'),
+      cancelText: t('common.cancel', 'Cancel'),
+      destructive: true,
+    }
+  );
+}
+
+/**
+ * What is wrong with a Compose file before it goes to the server, in words with the line, or ''.
+ * Line by line on purpose: a tab where YAML wants spaces, a quote left open, no services.
+ */
+export function composeProblem(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\s*#/.test(line) || !line.trim()) continue;
+    if (/^ *\t/.test(line))
+      return t('apv.yaml_tab', 'Line {line} starts with a tab. Compose files need spaces there.', { line: i + 1 });
+    const bare = line.replace(/\s#.*$/, '');
+    const doubles = (bare.match(/(?<!\\)"/g) || []).length;
+    // a single quote counts only where a value starts with one: "it's" in a plain value is fine
+    const singles = /(:\s*|^\s*-\s*)'/.test(bare) ? (bare.match(/'/g) || []).length : 0;
+    if (doubles % 2 || singles % 2)
+      return t('apv.yaml_quote', 'Line {line} has a quote that is not closed.', { line: i + 1 });
+  }
+  if (!/^services\s*:/m.test(String(text || '')))
+    return t('apv.yaml_services', 'The file has no “services:” part, so it would start nothing.');
+  return '';
+}
+
+/** Checks the file here, then asks the server to read it (without changing anything); '' when both agree. */
+async function checkComposeFirst(name, compose, env) {
+  const local = composeProblem(compose);
+  if (local) return local;
+  try {
+    await api.post(`/api/docker/stacks/${encodeURIComponent(name)}/preview`, {
+      compose_yaml: compose,
+      env_content: env,
+    });
+    return '';
+  } catch (err) {
+    // the server read the file and refused it; a server that did not answer is not the file's fault
+    if (/** @type {any} */ (err)?.status !== 400) return '';
+    return t('apv.yaml_server', 'The file cannot be used: {error}', { error: /** @type {Error} */ (err).message });
+  }
+}
+
+export function closeStackModal(force = false) {
+  if (!force) return leaveStackChanges(() => closeStackModal(true));
   const overlay = document.getElementById('stack-inspector-overlay');
   const win = document.getElementById('stack-inspector-window');
   if (overlay) {
@@ -257,8 +350,11 @@ export function switchStackTab(tabTarget) {
   });
 }
 
-export async function openStackModal(stackName, initialYaml = null) {
+export async function openStackModal(stackName, initialYaml = null, force = false) {
   initStackModal();
+  if (!force && stackDirty() && _activeStackName) {
+    return leaveStackChanges(() => openStackModal(stackName, initialYaml, true));
+  }
 
   _activeStackName = typeof stackName === 'string' ? stackName : stackName?.name || 'new-stack';
   _fromCopilot = initialYaml !== null;
@@ -310,6 +406,7 @@ export async function openStackModal(stackName, initialYaml = null) {
       msgEl.style.whiteSpace = 'pre-line';
       msgEl.style.color = risks.some((r) => r.level === 'danger') ? '#fca5a5' : '';
     }
+    setStackBaseline(); // only what you change in it counts as an unsaved change
     return;
   }
 
@@ -323,6 +420,7 @@ export async function openStackModal(stackName, initialYaml = null) {
   );
   /** @type {HTMLTextAreaElement} */ (document.getElementById('stack-env-editor')).value = '';
   document.getElementById('stack-modal-msg').textContent = t('ui.fetching_stack_setup', 'Fetching stack setup…');
+  setStackBaseline();
 
   try {
     const data = await api.get(`/api/docker/stacks/${encodeURIComponent(_activeStackName)}`);
@@ -426,6 +524,18 @@ function renderStackDetails(data) {
 
   // Render Services list
   renderServicesList(data.containers || []);
+  setStackBaseline();
+  // what new versions do and the way back, for the whole stack (they were only in the simple view's rows)
+  renderInspectorExtras(
+    document.getElementById('stack-app-more'),
+    {
+      __app: true,
+      name: data.name,
+      stack: data.name,
+      parts: data.containers || [],
+    },
+    { heading: false }
+  );
 }
 
 function renderServicesList(containers) {
@@ -532,10 +642,17 @@ export async function applyActiveStack() {
   const compose =
     /** @type {HTMLTextAreaElement | null} */ (document.getElementById('stack-compose-editor'))?.value || '';
   const env = /** @type {HTMLTextAreaElement | null} */ (document.getElementById('stack-env-editor'))?.value || '';
+  const msg = document.getElementById('stack-modal-msg');
+  const local = composeProblem(compose); // the server's preview reads the file next
+  if (local) {
+    if (msg) msg.textContent = local;
+    showToast(local, 'error');
+    return false;
+  }
   const { applyStack } = await import('./stack-apply.js');
   return applyStack(name, compose, env, {
-    msg: document.getElementById('stack-modal-msg'),
-    done: () => openStackModal(name),
+    msg,
+    done: () => openStackModal(name, null, true), // applied means saved too
   });
 }
 
@@ -565,6 +682,13 @@ async function saveStack(redeployAfterSave = false) {
     }
   }
 
+  // a file that cannot be read is not saved: the apps would not start from it next time
+  const problem = await checkComposeFirst(_activeStackName, composeVal, envVal);
+  if (problem) {
+    if (msgEl) msgEl.textContent = problem;
+    showToast(problem, 'error');
+    return;
+  }
   if (msgEl) msgEl.textContent = t('ui.saving_configuration', 'Saving configuration…');
 
   try {
@@ -579,6 +703,7 @@ async function saveStack(redeployAfterSave = false) {
         'success'
       );
       if (msgEl) msgEl.textContent = t('ui.configuration_saved', 'Configuration saved');
+      setStackBaseline();
 
       if (redeployAfterSave) {
         await triggerStackAction('restart'); // "redeploy" was a restart under another name (SET-14)
@@ -606,7 +731,7 @@ async function triggerStackAction(action) {
     if (res.success) {
       showToast(stackSaid(action, 'done'), 'success');
       if (msgEl) msgEl.textContent = stackSaid(action, 'done');
-      // Refresh stack details
+      // Refresh stack details (an edit not saved yet is asked about first)
       await openStackModal(_activeStackName);
     } else {
       if (msgEl) msgEl.textContent = stackSaid(action, 'failed', res.error);

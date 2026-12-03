@@ -20,6 +20,8 @@ import { createTerminalView } from './terminal-view.js';
 import { formatDateTime, formatFixed, formatTime } from '../format.js';
 import { setIconLabel } from '../ui/primitives.js';
 import { withElevationPassword } from './elevation-password.js';
+import { backupSaid } from './app-backup-said.js';
+import { detailsAsContainer, renderInspectorExtras, renderWhyStopped, restartWords } from './app-why-stopped.js';
 
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
@@ -60,6 +62,9 @@ export function initContainerModal() {
             <button class="win-btn close-btn" id="ci-close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
           </div>
         </div>
+
+        <!-- Why it stopped (or needs a look), under the title: exit code, memory, restarts, health checks -->
+        <section id="ci-why" class="ci-why" hidden></section>
 
         <!-- Navigation Tabs -->
         <div class="ci-nav-tabs ci-row-box">
@@ -607,15 +612,23 @@ export async function openContainerInspector(cid, cname, initialTab = 'overview'
   if (titleName) titleName.textContent = _activeCname;
   if (titleId) titleId.textContent = cid.slice(0, 12);
   if (titleState) titleState.style.display = 'none';
+  const why = document.getElementById('ci-why');
+  if (why) why.hidden = true;
 
-  // Restore & bring to front
+  // Restore & bring to front. Closing unregisters the window and hides it with display:none
+  // an important flag, so a second "Details" showed only the dimmed backdrop: both are undone here.
   overlay.style.removeProperty('display');
   overlay.style.display = 'flex';
   overlay.classList.add('open');
+  overlay.classList.remove('window-minimized');
   win.classList.remove('window-minimized');
+  win.style.removeProperty('display');
+  win.style.display = 'flex';
   bringToFront(win);
 
   if (DockManager) {
+    if (!DockManager.windows?.['container-inspector'])
+      DockManager.register('container-inspector', overlay, '#i-chip', t('ci.title', 'Container details'), true);
     DockManager.restore('container-inspector');
   }
 
@@ -679,7 +692,13 @@ async function loadContainerDetails(cid) {
 
     const memMb = res.memory_limit ? Math.round(res.memory_limit / (1024 * 1024)) : 0;
     const cpuCores = res.nano_cpus ? (res.nano_cpus / 1e9).toFixed(1) : 0;
-    const currentRestart = ov.restart_policy || 'unless-stopped';
+    // Docker's empty policy is "no": the select showed unless-stopped, and Apply then changed it
+    const currentRestart = ov.restart_policy || 'no';
+    const asContainer = detailsAsContainer(details, cid, _activeCname);
+    renderWhyStopped(document.getElementById('ci-why'), asContainer, {
+      showLog: () => switchContainerTab('logs'),
+      reload: () => loadContainerDetails(cid),
+    });
 
     // Overview Tab Content
     contentEl.innerHTML = `
@@ -706,7 +725,7 @@ async function loadContainerDetails(cid) {
           <tbody>
             <tr><td class="ci-semi-muted">${t('ci.image', 'Image')}</td><td class="ci-strong-mono">${escapeHtml(ov.image)}</td></tr>
             <tr><td class="ci-semi-muted-2">${t('ci.full_id', 'Full container ID')}</td><td class="ci-xs-muted-mono-2">${escapeHtml(ov.full_id)}</td></tr>
-            <tr><td class="ci-semi-muted-2">${t('ci.restart_policy', 'Restart policy')}</td><td><code>${escapeHtml(ov.restart_policy)}</code></td></tr>
+            <tr><td class="ci-semi-muted-2">${t('ci.restart_policy', 'Restart policy')}</td><td><code>${escapeHtml(ov.restart_policy || 'no')}</code> ${escapeHtml(restartWords(ov.restart_policy))}</td></tr>
             <tr><td class="ci-semi-muted-2">${t('ci.platform', 'Platform / OS')}</td><td>${escapeHtml(ov.platform)}</td></tr>
             <tr><td class="ci-semi-muted-2">${t('ci.memory_limit', 'Memory limit')}</td><td>${res.memory_limit ? formatFixed(res.memory_limit / (1024 * 1024), 0) + ' MB' : 'Unlimited'}</td></tr>
             <tr><td class="ci-semi-muted-2">${t('ci.startup_cmd', 'Startup command')}</td><td class="ci-xs-soft-mono">${escapeHtml(ov.command)}</td></tr>
@@ -766,6 +785,9 @@ async function loadContainerDetails(cid) {
         </div>
       </div>
 
+      <!-- What new versions do, the way back, restore and access (every app, not only app rows) -->
+      <div class="ci-metric-card kb-box ci-more" id="ci-app-more" hidden></div>
+
       <!-- Container Management / Danger Zone -->
       <div class="ci-metric-card kb-box" style="padding: 12px; margin-top: 12px;">
         <div class="ci-row-7">
@@ -780,6 +802,8 @@ async function loadContainerDetails(cid) {
         </div>
       </div>
     `;
+
+    renderInspectorExtras(document.getElementById('ci-app-more'), asContainer);
 
     // Wire Stack Click
     contentEl.querySelectorAll('.clickable-stack-pill').forEach((pill) => {
@@ -802,16 +826,8 @@ async function loadContainerDetails(cid) {
         );
         try {
           const res = await api.post(`/api/docker/containers/${encodeURIComponent(cid)}/backup`);
-          // the server names the file `filename` and its size `size_human`: every message said "archive.tar.gz" (SET-14)
-          const archiveName = res?.backup?.filename || res?.backup?.archive_file || 'archive.tar.gz';
-          const sizeStr = res?.backup?.size_human || res?.backup?.archive_size_formatted || '';
-          showToast(
-            t('toast.app_backed_up', 'App "{name}" backed up ({archive}).', {
-              name: _activeCname,
-              archive: sizeStr ? `${archiveName}, ${sizeStr}` : archiveName,
-            }),
-            'success'
-          );
+          // the file's name and size, and the folders it left out (SET-14; app-backup-said.js)
+          showToast(...backupSaid(res, _activeCname));
         } catch (err) {
           showToast(t('toast.backup_failed', 'Backup failed: {error}', { error: err.message }), 'error');
         } finally {
@@ -1560,10 +1576,16 @@ export function removedSaid(res, name, imageAsked = false) {
   const said = res?.archived
     ? t('ci.removed_copy', '{name} was removed. A copy of its set-up and data folders is under Backup.', { name })
     : t('ci.removed', '{name} was removed.', { name });
+  // its unnamed storage (anonymous volumes) is kept unless asked: say which, so it can be found
+  const anon = res?.anonymous_volumes;
+  const kept =
+    anon && !anon.removed && Array.isArray(anon.names) && anon.names.length
+      ? ` ${t('apv.anon_kept', 'Its unnamed storage was kept: {names}.', { names: anon.names.map((n) => String(n).slice(0, 12)).join(', ') })}`
+      : '';
   if (imageAsked && res && !res.image_removed) {
-    return `${said} ${t('ci.image_kept', 'Its image was kept: {why}', { why: res.image_error || t('ci.image_in_use', 'another app uses it') })}`;
+    return `${said} ${t('ci.image_kept', 'Its image was kept: {why}', { why: res.image_error || t('ci.image_in_use', 'another app uses it') })}${kept}`;
   }
-  return said;
+  return said + kept;
 }
 
 export function openContainerDeleteModal(cid, cname, imageRef = '', onDeleted = null) {
@@ -1587,7 +1609,7 @@ export function openContainerDeleteModal(cid, cname, imageRef = '', onDeleted = 
               })}
             </div>
             <div class="kb-box" style="padding: 10px 12px; font-size: var(--kb-fs-xs); line-height: 1.4;">
-              ${ico('⚠️')} <strong>${t('ci.warning', 'Warning:')}</strong> ${t('ci.delete_warn', 'The app is stopped and removed. The folders you gave it stay. Anything it kept only inside itself is lost.')}
+              ${ico('⚠️')} <strong>${t('ci.warning', 'Warning:')}</strong> ${t('apv.delete_warn', 'The app is stopped and removed. The folders you gave it stay, and so does its unnamed storage unless you tick it below.')}
             </div>
             <div class="ci-col-box">
               <label style="display: flex; align-items: center; gap: 8px; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer;">
@@ -1599,8 +1621,8 @@ export function openContainerDeleteModal(cid, cname, imageRef = '', onDeleted = 
                 <span>${t('ci.opt_force', 'Stop the container first if it is running')}</span>
               </label>
               <label class="ci-row-xs">
-                <input class="ci-x-2" type="checkbox" id="cdm-volumes" checked>
-                <span>${t('ci.opt_volumes', 'Also delete storage that Docker made for this app and that has no folder of its own')}</span>
+                <input class="ci-x-2" type="checkbox" id="cdm-volumes">
+                <span>${t('apv.opt_anon', 'Also delete its unnamed storage (storage Docker made for it without a folder). What is in it is lost.')}</span>
               </label>
               <label class="ci-row-xs">
                 <input class="ci-x-2" type="checkbox" id="cdm-image">

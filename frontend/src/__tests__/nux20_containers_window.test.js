@@ -92,7 +92,9 @@ describe('Containers window (NUX-20)', () => {
     byId('btn-cw-update-all').click();
     const [title, msg, , , opts] = showConfirmToast.mock.calls.at(-1);
     expect(title).toBe('Update all containers?');
-    expect(msg).toBe('This pulls the latest images and updates every container that has an update.');
+    expect(msg).toBe(
+      'Each app with a new version is backed up first, then updated one after the other. An app that does not come up again goes back to the version before by itself. It shows in Jobs.'
+    );
     expect(opts).toMatchObject({ okText: '↑ Update all', cancelText: 'Cancel' });
   });
 
@@ -114,11 +116,11 @@ describe('Containers window (NUX-20)', () => {
         'Delete “web”',
       ])
     );
-    expect(sheet.subtitle).toBe('State: RUNNING • nginx');
+    expect(sheet.subtitle).toBe('Running • nginx');
 
     rowButton('more-sheet', 'bare', 'c2').click();
     sheet = showBottomSheet.mock.calls.at(-1)[0];
-    expect(sheet.subtitle).toBe('State:  • Docker container');
+    expect(sheet.subtitle).toBe('Unknown • Docker container');
     expect(sheet.items.map((i) => i.label)).not.toContain('Update to the latest image');
   });
 

@@ -10,7 +10,7 @@ describe('the condition object', () => {
     expect(conditionOf(now)).toBe('crashed');
     expect(needsLook(now)).toBe(true);
     expect(conditionOf({ state: 'running', condition: 'unhealthy' })).toBe('unhealthy');
-    expect(conditionOf({ state: 'exited', condition: { kind: 'finished' } })).toBe('stopped');
+    expect(conditionOf({ state: 'exited', condition: { kind: 'finished' } })).toBe('finished');
   });
 
   it('draws a row again when its stop is dismissed', () => {

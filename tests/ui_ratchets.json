@@ -56,7 +56,7 @@
  "frontend/src/components/containers-manager.js": {
   "buttons": 0,
   "globals": 4,
-  "styles": 14,
+  "styles": 12,
   "templates": 7
  },
  "frontend/src/components/dashboard.js": {
@@ -140,7 +140,7 @@
  "frontend/src/components/docker-table.js": {
   "buttons": 0,
   "globals": 0,
-  "styles": 12,
+  "styles": 0,
   "templates": 1
  },
  "frontend/src/components/drive-guide.js": {

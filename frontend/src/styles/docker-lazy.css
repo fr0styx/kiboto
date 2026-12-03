@@ -23,3 +23,11 @@
 #app-deploy-modal-overlay [data-tone="warn"]:not(#adm-conflict-banner, input) { color: var(--kb-text-warn); }
 #app-deploy-modal-overlay [data-tone="plain"]:not(#adm-conflict-banner, input) { color: var(--kb-text-soft); }
 #adm-deploy-logs { font-family: var(--kb-font-mono, monospace); }
+/* the install dialog: the server's checks of this machine, the template's trust facts, the apps it works with */
+.adm-extra { padding: 10px 12px; font-size: var(--kb-fs-xs); line-height: 1.45; border-radius: 8px; }
+.adm-precheck[data-tone="warn"] { border: 1px solid var(--warn); }
+.adm-trust-head { font-weight: 700; margin: 2px 0 4px; }
+.adm-trust-list { margin: 0 0 6px; padding-left: 18px; }
+.adm-trust-rights li, .adm-pre-problems li { color: var(--kb-text-warn); }
+.adm-trust-ok, .adm-pre-ok { margin: 0; color: var(--kb-text-ok); }
+.adm-wire-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 4px 0; }

@@ -63,8 +63,17 @@ describe('stack inspector (NUX-20)', () => {
     for (const w of ['● Running', '● Stopped', 'Host network / none', 'Ports:', 'Web UI', 'Container details'])
       expect(services).toContain(w);
     const win = byId('stack-inspector-window').textContent;
-    for (const w of ['Compose file (compose.yaml)', 'Environment (.env)', 'Services', 'Copy YAML', 'Save and restart'])
+    // one clear "Apply changes"; "Save and restart" restarted without applying the file
+    for (const w of [
+      'Compose file (compose.yaml)',
+      'Environment (.env)',
+      'Services',
+      'Copy YAML',
+      'Apply changes',
+      'Save the file only',
+    ])
       expect(win).toContain(w);
+    expect(win).not.toContain('Save and restart');
     expect(byId('stack-action-redeploy')).toBeNull(); // it was a restart under another name (SET-14)
   });
 

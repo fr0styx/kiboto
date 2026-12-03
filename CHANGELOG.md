@@ -66,6 +66,8 @@ Restart policy no stays no in rebuilt Compose files and backups, deleting an app
 
 The Drives table in Settings can be scrolled with the keyboard, also before any drive is listed.
 
+The stack editor asks before unsaved changes are lost and Apply changes applies the file; stack headings stay in long lists, and select-all counts only the apps shown.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -157,6 +159,12 @@ Every app update keeps the app's folders first, watches the app afterwards and p
 Checking for updates now only checks; apps set to update by themselves are updated by the daily look.
 
 The backend now says why each app is in its state, labels catalog apps by trust, checks an install before it starts, connects two apps, keeps notes per app and turns a docker run line into Compose.
+
+The window is called Apps, and each app is one line at every width (its state and why in words, Open, one main action and a menu), with a cards view with a live CPU line as an option.
+
+Apps that stopped unexpectedly open a Needs a look filter, the details say why an app stopped with its last health checks, and a stop that is fine can be dismissed.
+
+Update all lists how each app went, the install dialog shows the template's trust facts and this machine's checks, and Add your own app turns a docker run command into Compose.
 
 #### Kiboto OS
 

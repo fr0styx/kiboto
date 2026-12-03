@@ -7,6 +7,7 @@
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
+import { html } from '../html.js';
 
 const NET_COLORS = ['#38bdf8', '#34d399', '#fbbf24', '#a78bfa', '#f472b6', '#2dd4bf', '#fb923c', '#f87171'];
 const ROW = 30;
@@ -146,7 +147,7 @@ export function renderNetworkMapSvg(layout, highlight = null) {
     })
     .join('');
 
-  return `<svg class="nm-svg" viewBox="0 0 ${layout.width} ${layout.height}" width="100%" style="display:block; min-width:520px;" role="img" aria-label="${escapeHtml(t('cw.netmap_title', 'Container network map'))}" data-i18n-aria-label="cw.netmap_title">${edges}${nets}${ctrs}</svg>`;
+  return `<svg class="nm-svg" viewBox="0 0 ${layout.width} ${layout.height}" width="100%" style="display:block; min-width:520px;" role="img" aria-label="${escapeHtml(t('cw.netmap_title', 'Container network map'))}" data-i18n-aria-label="cw.netmap_title" aria-describedby="nm-text-list">${edges}${nets}${ctrs}</svg>`;
 }
 
 function ensureOverlay() {
@@ -207,6 +208,23 @@ function renderBody(overlay) {
     containers: layout.containers.length,
   });
   body.innerHTML = renderNetworkMapSvg(layout, _highlight);
+  body.insertAdjacentHTML('beforeend', String(networkMapListHtml(layout))); // the picture's words
+}
+
+/** The map as words, for a screen reader and for a quick read: each network with its apps, and the
+ *  apps that use another app's network. The picture alone was a role="img" with only a title. */
+export function networkMapListHtml(layout) {
+  const byNet = new Map(layout.networks.map((n) => [n.name, []]));
+  const shares = [];
+  for (const e of layout.edges) {
+    if (e.kind === 'net') byNet.get(e.network)?.push(e.ip ? `${e.container} (${e.ip})` : e.container);
+    else shares.push(t('apv.nm_shares', '{app} uses the network of {other}', { app: e.container, other: e.target }));
+  }
+  return html`<details class="nm-text" id="nm-text-list"><summary>${t('apv.nm_list', 'The map as a list')}</summary>
+    <ul class="nm-text-list">${[...byNet.entries()].map(
+      ([net, apps]) =>
+        html`<li><strong>${net}</strong>: ${apps.length ? apps.join(', ') : t('apv.nm_empty', 'no apps')}</li>`
+    )}${shares.map((x) => html`<li>${x}</li>`)}</ul></details>`;
 }
 
 export async function openNetworkMap() {
