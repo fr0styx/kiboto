@@ -10359,4 +10359,7 @@ export default {
   "adminpw.password": "Ihr Passwort",
   "adminpw.ok": "Bestätigen",
   "dk.install_no_password": "Nicht installiert: Dafür ist das Passwort eines Administrators nötig.",
+  "sec.passed_n": "{n, plural, one {# Prüfung bestanden} other {# Prüfungen bestanden}}",
+  "sec.passed_show": "Anzeigen",
+  "sec.passed_hide": "Ausblenden",
 };

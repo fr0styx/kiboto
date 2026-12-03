@@ -10359,4 +10359,7 @@ export default {
   "adminpw.password": "Tu contraseña",
   "adminpw.ok": "Confirmar",
   "dk.install_no_password": "No se instaló: necesita la contraseña de un administrador.",
+  "sec.passed_n": "{n, plural, one {# comprobación correcta} other {# comprobaciones correctas}}",
+  "sec.passed_show": "Mostrar",
+  "sec.passed_hide": "Ocultar",
 };

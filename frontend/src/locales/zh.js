@@ -10359,4 +10359,7 @@ export default {
   "adminpw.password": "你的密码",
   "adminpw.ok": "确认",
   "dk.install_no_password": "未安装：需要管理员密码。",
+  "sec.passed_n": "已通过 {n} 项检查",
+  "sec.passed_show": "显示",
+  "sec.passed_hide": "隐藏",
 };

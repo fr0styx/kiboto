@@ -27,6 +27,15 @@
   outline: none;
 }
 
+/* Passed checks fold under one line (Show / Hide), so what needs a look is what you see */
+.sec-passed-toggle { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border: 1px dashed var(--kb-line); border-radius: 6px; background: transparent; color: var(--kb-text-soft); font: inherit; font-size: var(--kb-fs-sm); text-align: left; cursor: pointer; }
+.sec-passed-toggle:hover, .sec-passed-toggle:focus-visible { border-color: var(--brand); color: var(--fg); }
+.sec-passed-icon { color: var(--ok2, var(--lt-ink-brand, var(--brand))); font-weight: 800; }
+.sec-passed-label { flex: 1; font-weight: 600; }
+.sec-passed-action { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--lt-ink-brand, var(--brand)); }
+.sec-passed-rows { display: flex; flex-direction: column; gap: 8px; }
+.sec-passed-rows[hidden] { display: none; }
+
 /* on a phone: the finding's text over its buttons. Beside them it was a column one word wide,
    and its title was cut off (the widths are set in the row's own markup, hence !important) */
 @media (max-width: 600px) {

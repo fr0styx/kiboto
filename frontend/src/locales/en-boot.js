@@ -413,6 +413,7 @@ export default {
   "sec.fix.smb_guest_access": "Make them private",
   "sec.fix.snapshots_off": "Turn on snapshots",
   "sec.mfa_policy_q": "{count, plural, one {# person} other {# people}} in {role} have not set it up. Until they do, they can sign in only to set it up.",
+  "sec.passed_n": "{n, plural, one {# check passed} other {# checks passed}}",
   "sec.verdict_look": "{n, plural, one {# thing needs a look} other {# things need a look}}",
   "sec.verdict_ok_tips": "Everything is fine · {n, plural, one {# suggestion} other {# suggestions}}",
   "settings.appearance_reset": "Your look is back to its defaults.",

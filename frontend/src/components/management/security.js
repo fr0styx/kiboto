@@ -297,6 +297,74 @@ export async function applySecurityFix(fixId, btn = null) {
   }
 }
 
+/** One row of the security check: its state, name, sentence and what to do. */
+function advisorRow(c) {
+  const state = checkState(c);
+  const passIcon = { ok: '✔', tip: 'ℹ', look: '✖' }[state];
+  // colours come from .sec-advisor-item[data-state]; a suggestion stays neutral (SET-23)
+  const actionText = c.passed ? t('sec.action_review', 'Review') : t('sec.action_configure', 'Set up');
+  return `
+          <div class="sec-advisor-item kb-box ${c.passed ? 'passed' : 'needs-action'}" data-check-id="${escapeHtml(c.id)}" data-state="${state}">
+            <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:0;">
+              <span class="sec-advisor-item-icon" style="font-weight: 800; font-size: var(--kb-fs-sm); line-height: 1;">${passIcon}</span>
+              <div style="min-width:0;">
+                <div style="font-weight: 600; font-size: var(--kb-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(checkName(c))}</div>
+                <div class="sec-advisor-detail" style="font-size: var(--kb-fs-xs); margin-top: 2px;">${escapeHtml(checkDetails(c))}</div>
+              </div>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+              <span class="sec-advisor-status-badge" style="font-size: var(--kb-fs-xs); font-weight: 600;">${escapeHtml(STATE_WORD[state]())}</span>
+              ${c.fix ? `<button type="button" class="sec-advisor-fix-btn btn-pill-toggle is-small" data-fix="${escapeHtml(c.fix)}">${escapeHtml(t(`sec.fix.${c.fix}`, c.fix_label || t('sec.fix_btn', 'Fix it')))}</button>` : ''}
+              <button type="button" class="sec-advisor-action-pill" aria-label="${escapeHtml(`${actionText.replace(/\s*[➔→]\s*$/, '')}: ${checkName(c)}`)}">${escapeHtml(actionText)}</button>
+            </div>
+          </div>
+        `;
+}
+
+// Passed checks fold under one line, so what needs a look is what you see; this browser remembers
+// whether you opened them.
+const PASSED_OPEN = 'kiboto_sec_passed_open';
+
+function passedOpen() {
+  try {
+    return localStorage.getItem(PASSED_OPEN) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** The passed rows behind a Show / Hide line ('' when none passed). */
+export function passedFold(passed, open = passedOpen()) {
+  if (!passed.length) return '';
+  const label = t('sec.passed_n', '{n, plural, one {# check passed} other {# checks passed}}', { n: passed.length });
+  return `
+    <button type="button" class="sec-passed-toggle" id="sec-passed-toggle" aria-expanded="${open}" aria-controls="sec-passed-rows">
+      <span class="sec-passed-icon" aria-hidden="true">✔</span>
+      <span class="sec-passed-label">${escapeHtml(label)}</span>
+      <span class="sec-passed-action">${escapeHtml(open ? t('sec.passed_hide', 'Hide') : t('sec.passed_show', 'Show'))}</span>
+    </button>
+    <div class="sec-col-xs sec-passed-rows" id="sec-passed-rows"${open ? '' : ' hidden'}>${passed.map(advisorRow).join('')}</div>`;
+}
+
+/** Opens or folds the passed rows, and remembers it here. */
+function wirePassedFold(container) {
+  const btn = container.querySelector('#sec-passed-toggle');
+  const box = container.querySelector('#sec-passed-rows');
+  if (!btn || !box) return;
+  btn.addEventListener('click', () => {
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    btn.setAttribute('aria-expanded', String(open));
+    box.hidden = !open;
+    const action = btn.querySelector('.sec-passed-action');
+    if (action) action.textContent = open ? t('sec.passed_hide', 'Hide') : t('sec.passed_show', 'Show');
+    try {
+      localStorage.setItem(PASSED_OPEN, open ? '1' : '0');
+    } catch {
+      /* a private window: it folds again next time */
+    }
+  });
+}
+
 export async function fetchAndRenderSecurityPosture() {
   import('./mfa-policy.js')
     .then((m) => m.renderMfaPolicy())
@@ -324,31 +392,11 @@ export async function fetchAndRenderSecurityPosture() {
 
     if (container && Array.isArray(data.checks)) {
       const rows = [...data.checks].sort((x, y) => ORDER[checkState(x)] - ORDER[checkState(y)]);
-      container.innerHTML = rows
-        .map((c) => {
-          const state = checkState(c);
-          const passIcon = { ok: '✔', tip: 'ℹ', look: '✖' }[state];
-          // colours come from .sec-advisor-item[data-state]; a suggestion stays neutral (SET-23)
-          const actionText = c.passed ? t('sec.action_review', 'Review') : t('sec.action_configure', 'Set up');
-          return `
-          <div class="sec-advisor-item kb-box ${c.passed ? 'passed' : 'needs-action'}" data-check-id="${escapeHtml(c.id)}" data-state="${state}">
-            <div style="display:flex; align-items:center; gap:10px; flex:1; min-width:0;">
-              <span class="sec-advisor-item-icon" style="font-weight: 800; font-size: var(--kb-fs-sm); line-height: 1;">${passIcon}</span>
-              <div style="min-width:0;">
-                <div style="font-weight: 600; font-size: var(--kb-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(checkName(c))}</div>
-                <div class="sec-advisor-detail" style="font-size: var(--kb-fs-xs); margin-top: 2px;">${escapeHtml(checkDetails(c))}</div>
-              </div>
-            </div>
-            <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
-              <span class="sec-advisor-status-badge" style="font-size: var(--kb-fs-xs); font-weight: 600;">${escapeHtml(STATE_WORD[state]())}</span>
-              ${c.fix ? `<button type="button" class="sec-advisor-fix-btn btn-pill-toggle is-small" data-fix="${escapeHtml(c.fix)}">${escapeHtml(t(`sec.fix.${c.fix}`, c.fix_label || t('sec.fix_btn', 'Fix it')))}</button>` : ''}
-              <button type="button" class="sec-advisor-action-pill" aria-label="${escapeHtml(`${actionText.replace(/\s*[➔→]\s*$/, '')}: ${checkName(c)}`)}">${escapeHtml(actionText)}</button>
-            </div>
-          </div>
-        `;
-        })
-        .join('');
+      const open = rows.filter((c) => checkState(c) !== 'ok');
+      const passed = rows.filter((c) => checkState(c) === 'ok');
+      container.innerHTML = open.map(advisorRow).join('') + passedFold(passed);
 
+      wirePassedFold(container);
       container.querySelectorAll('.sec-advisor-fix-btn').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();

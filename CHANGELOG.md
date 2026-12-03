@@ -98,6 +98,8 @@ Wake-on-LAN is on the Power page: each wired port's switch and its address, with
 
 Adding an administrator, making someone one, or resetting another administrator's password asks for your own password on Kiboto OS.
 
+The security check folds the passed checks under one line, with Show and Hide, so what needs a look stands out.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
