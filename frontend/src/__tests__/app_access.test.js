@@ -27,7 +27,7 @@ vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
 const view = (over = {}) => ({
   name: 'jellyfin',
   mode: 'home',
-  who: 'admins',
+  who: { mode: 'admins', people: [], groups: [] },
   url: 'http://[HOST]:8096/',
   sign_in_required: false,
   problems: [],
@@ -72,7 +72,11 @@ describe('per-app access', () => {
     /** @type {HTMLInputElement} */ (dlg.querySelector('input[name="aa-who"][value="everyone"]')).checked = true;
     dlg.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
     await flush();
-    expect(calls.at(-1)).toEqual(['PUT', '/api/docker/apps/jellyfin/access', { mode: 'public', who: 'everyone' }]);
+    expect(calls.at(-1)).toEqual([
+      'PUT',
+      '/api/docker/apps/jellyfin/access',
+      { mode: 'public', who: { mode: 'everyone', people: [], groups: [] } },
+    ]);
     expect(/** @type {HTMLInputElement} */ (dlg.querySelector('#aa-url')).value).toBe('https://nas.ts.net:10000/');
     expect(dlg.textContent).toContain('Who can open it: everyone with a Kiboto account, after signing in.');
   });
@@ -122,5 +126,53 @@ describe('per-app access', () => {
     expect(shownUrl('http://[HOST]:8096/', 'fd00::5')).toBe('http://[fd00::5]:8096/');
     const html = bodyHtml(view({ mode: 'public', problems: [{ code: 'approve', url: 'javascript:alert(1)' }] }));
     expect(html).not.toContain('javascript:');
+  });
+
+  it('picks people and groups with search and chips, and administrators are never offered', async () => {
+    const { openAppAccess } = await import('../components/app-access.js');
+    answer = view({
+      mode: 'public',
+      url: 'https://nas.ts.net:10000/',
+      who: { mode: 'some', people: ['u-ben'], groups: [] },
+      people: [
+        { id: 'u-anna', username: 'anna', name: 'Anna', admin: true },
+        { id: 'u-ben', username: 'ben', name: 'Ben', admin: false },
+        { id: 'u-cara', username: 'cara', name: 'Cara', admin: false },
+      ],
+      groups: [{ id: 'family', name: 'family', members: 3 }],
+    });
+    const dlg = await openAppAccess('jellyfin');
+    expect(dlg.textContent).toContain('Who can open it: administrators and 1 person or group you picked');
+    const chips = () => [...dlg.querySelectorAll('.aa-chip span')].map((n) => n.textContent);
+    expect(chips()).toEqual(['Ben']);
+    const offered = () => [...dlg.querySelectorAll('[data-aa-add]')].map((n) => n.textContent);
+    expect(offered()).toEqual(['Cara', 'family (group, 3 people)']); // Anna is an administrator
+    const search = /** @type {HTMLInputElement} */ (dlg.querySelector('[data-aa-search]'));
+    search.value = 'fam';
+    search.dispatchEvent(new Event('input'));
+    expect(offered()).toEqual(['family (group, 3 people)']);
+    /** @type {HTMLElement} */ (dlg.querySelector('[data-aa-add="g:family"]')).click();
+    expect(chips()).toEqual(['Ben', 'family (group, 3 people)']);
+    search.value = 'zzz';
+    search.dispatchEvent(new Event('input'));
+    expect(dlg.textContent).toContain('Nobody matches.');
+    const drop = /** @type {HTMLElement} */ (dlg.querySelector('[data-aa-drop="p:u-ben"]'));
+    expect(drop.getAttribute('aria-label')).toBe('Remove Ben');
+    drop.click();
+    dlg.querySelector('form')?.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(calls.at(-1)).toEqual([
+      'PUT',
+      '/api/docker/apps/jellyfin/access',
+      { mode: 'public', who: { mode: 'some', people: [], groups: ['family'] } },
+    ]);
+  });
+
+  it('without the people list, the picked ones still show and nothing can be searched', async () => {
+    const { whoFieldHtml } = await import('../components/app-access-who.js');
+    const box = document.createElement('div');
+    box.innerHTML = String(whoFieldHtml(view({ who: { mode: 'some', people: ['u-x'], groups: [] } }), true));
+    expect(box.textContent).toContain("You can't see the list of people here.");
+    expect(box.querySelector('[data-aa-search]')).toBeNull();
   });
 });

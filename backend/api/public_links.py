@@ -1,4 +1,5 @@
-"""Share links (NFEAT-2) and chosen apps (RES-6) that work from anywhere, through Tailscale Funnel."""
+"""Share links (NFEAT-2) and chosen apps (RES-6) that work from anywhere, through Tailscale Funnel.
+A chosen app goes behind Kiboto's sign-in (per-app access, backend/services/app_access_card.py)."""
 
 import asyncio
 from typing import Any
@@ -9,7 +10,8 @@ from pydantic import BaseModel, Field
 from backend import settings
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
-from backend.services import public_apps, public_links
+from backend.errors import ApiError, said
+from backend.services import app_access, app_access_card, public_links
 
 router = APIRouter(tags=["Network"])
 
@@ -67,30 +69,38 @@ class PublicAppIn(BaseModel):
 
 @router.get("/network/public-apps", dependencies=[Depends(require_scope("system:view"))])
 async def get_public_apps(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """The apps on the internet, the Funnel ports still free and the apps that could go (RES-6).
-    A waiting request is only carried out for someone who may change settings (SET-02)."""
-    return await asyncio.to_thread(public_apps.status, principal.has_scope("system:config"))
+    """The apps on the internet (each behind Kiboto's sign-in), the Funnel ports still free and the
+    apps that could go (RES-6). A waiting request is only carried out for someone who may change
+    settings (SET-02)."""
+    return await asyncio.to_thread(app_access_card.status, principal.has_scope("system:config"))
 
 
 @router.post("/network/public-apps", dependencies=[Depends(require_scope("system:config"))])
 async def post_public_app(
     req: PublicAppIn, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
-    """Puts one app's port on the internet (confirmed first: 428 until then). Never Kiboto's page."""
+    """Puts one app on the internet behind Kiboto's sign-in (confirmed first: 428 until then): the
+    sign-in gate first, then Funnel to the gate. Never Kiboto's page, never the app's port itself."""
     confirm_or_raise(request, principal, "network.publish_app", req.name)
     actor = getattr(principal, "username", "") or ""
     try:
-        return await asyncio.to_thread(public_apps.publish, req.name, req.host_port, req.funnel_port, actor)
-    except public_apps.PublishError as e:
-        raise HTTPException(status_code=400, detail=str(e)) from None
+        return await asyncio.to_thread(app_access_card.publish, req.name, req.host_port, req.funnel_port, actor)
+    except app_access.AccessError as e:
+        raise ApiError(
+            e.status, str(e), f"app_access_{e.code}", text=said(f"app_access_{e.code}", **e.params)
+        ) from None
 
 
 @router.delete("/network/public-apps/{funnel_port}", dependencies=[Depends(require_scope("system:config"))])
 async def delete_public_app(
     funnel_port: int, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
-    """Takes the app on that Funnel port off the internet."""
+    """Takes the app on that Funnel port off the internet; it goes back to what it was before."""
     try:
-        return await asyncio.to_thread(public_apps.unpublish, funnel_port, getattr(principal, "username", "") or "")
+        return await asyncio.to_thread(app_access_card.unpublish, funnel_port, getattr(principal, "username", "") or "")
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e).strip("'")) from None
+    except app_access.AccessError as e:
+        raise ApiError(
+            e.status, str(e), f"app_access_{e.code}", text=said(f"app_access_{e.code}", **e.params)
+        ) from None

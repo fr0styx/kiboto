@@ -85,12 +85,17 @@ def _app_port() -> int:
     return int(tailscale.settings().get("app_port") or DEFAULT_APP_PORT)
 
 
+# Kiboto's own apps that the tailnet always reaches, whatever per-app access says: family sign-in
+# (Pocket ID, family_signin.CONTAINER) is served at <name>:11411 and its access can't be changed.
+ALWAYS_IN_TAILNET = ("kiboto-id",)
+
+
 def web_apps() -> list[dict[str, Any]]:
     """The other running apps with a plain-http web page on a host port, as {name, port}.
 
     Kiboto itself and Immich have their own HTTPS ports; an app that already speaks https,
     or whose port would land past 65535 once moved up, is left out, and so is an app set to
-    "Home only" (per-app access, app_access_store).
+    "Home only" (per-app access, app_access_store), apart from family sign-in (ALWAYS_IN_TAILNET).
     """
     from backend.hardware.docker_stats import read_docker_containers
 
@@ -104,7 +109,8 @@ def web_apps() -> list[dict[str, Any]]:
         port = c.get("primary_port")
         if c.get("state") != "running" or not str(c.get("webui_url") or "").startswith("http://"):
             continue
-        if not app_access_store.in_private_network(str(c.get("name") or "")):
+        name = str(c.get("name") or "")
+        if name not in ALWAYS_IN_TAILNET and not app_access_store.in_private_network(name):
             continue
         if isinstance(port, int) and port not in skip and port + APP_HTTPS_OFFSET <= 65535:
             found.setdefault(port, str(c.get("name") or port))

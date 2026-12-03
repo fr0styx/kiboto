@@ -350,7 +350,7 @@ const ACTIONS = {
   ],
   'network.publish_app': [
     'Put it on the internet',
-    "Put {target} on the internet through Tailscale Funnel? Anyone with its address reaches its own sign-in page; Kiboto's page stays private.",
+    "Put {target} on the internet through Tailscale Funnel, behind Kiboto's sign-in? Anyone with its address sees Kiboto's sign-in first; only administrators get in until you choose who can open it.",
     true,
   ],
   'network.public_links': [

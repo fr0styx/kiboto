@@ -109,7 +109,7 @@ ACTIONS: dict[str, str] = {
     "fleet.pair": "Pair with the Kiboto box at {target}. Each box then sees the other's name, version, free space and backups",
     "fleet.offer_space": "Let {target} back up to this box. Its backups are append-only and encrypted with its own key; they use space here",
     "network.family_invite": "Invite {target} to reach this NAS from anywhere through their own Tailscale account. They see only this NAS and still sign in to Kiboto",
-    "network.publish_app": "Put {target} on the internet through Tailscale Funnel. Anyone with its address reaches its own sign-in page; Kiboto's page stays private",
+    "network.publish_app": "Put {target} on the internet through Tailscale Funnel, behind Kiboto's sign-in. Anyone with its address sees Kiboto's sign-in first; only administrators get in until you choose who can open it",
     "hardware.helper": "Move the fan and button hardware access into {target}, a small container with no network that alone opens /dev/mem. The next update takes that access away from Kiboto itself",
     "network.snmp": "Let monitoring tools read how the NAS is doing over SNMP v3 on {target}. Only someone with the user name and both passwords gets an answer",
     "system.host_set": "Bring the kernel, ZFS and Docker of {target} to the versions this Kiboto was tested with. Apps keep running; a new kernel takes effect at the next restart",

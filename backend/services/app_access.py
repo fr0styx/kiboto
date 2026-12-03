@@ -164,11 +164,7 @@ def read_login(status: int, doc: dict[str, Any]) -> dict[str, Any]:
         if doc.get("must_change_password") or doc.get("mfa_setup_required"):
             _revoke(str(doc["token"]))
             return {"status": "refused", "reason": "finish_at_home"}
-        return {
-            "status": "ok",
-            "token": str(doc["token"]),
-            "user": {"username": user.get("username", ""), "scopes": list(user.get("scopes") or [])},
-        }
+        return {"status": "ok", "token": str(doc["token"]), "user": person(user)}
     error = str(doc.get("error") or "")
     reasons = {
         "outside_signin_hours": "hours",
@@ -202,13 +198,27 @@ def sign_in(form: dict[str, str]) -> dict[str, Any]:
     return read_login(r.status_code, doc if isinstance(doc, dict) else {})
 
 
+def person(user: dict[str, Any]) -> dict[str, Any]:
+    """The signed-in person as the gate keeps them: id, name, rights, and the groups they are in now
+    (read at the sign-in and at every recheck, so a removal from a group is seen within 30 s)."""
+    from backend.services import people_groups
+
+    username = str(user.get("username") or "")
+    return {
+        "id": str(user.get("id") or user.get("user_id") or ""),
+        "username": username,
+        "scopes": list(user.get("scopes") or []),
+        "groups": people_groups.groups_of(username),
+    }
+
+
 def _session_user(token: str) -> dict[str, Any] | None:
     from backend.auth import get_current_session
 
     sess = get_current_session(token)
     if not sess or sess.get("is_system") or sess.get("is_api_token"):
         return None
-    return {"username": sess.get("username", ""), "scopes": list(sess.get("scopes") or [])}
+    return person(sess)
 
 
 def _revoke(token: str) -> None:
@@ -217,10 +227,20 @@ def _revoke(token: str) -> None:
     revoke_session(token)
 
 
-def may_open(user: dict[str, Any], who: str) -> bool:
+def is_admin(scopes: list[str]) -> bool:
     from backend.auth import has_scope
 
-    return who == "everyone" or has_scope(list(user.get("scopes") or []), "system:config")
+    return has_scope(list(scopes or []), "system:config")
+
+
+def may_open(user: dict[str, Any], who: Any) -> bool:
+    """Administrators always; then everyone with an account, or only the people and groups picked."""
+    w = store.clean_who(who)
+    if is_admin(user.get("scopes") or []) or w["mode"] == "everyone":
+        return True
+    if w["mode"] != "some":
+        return False
+    return str(user.get("id") or "") in w["people"] or bool(set(user.get("groups") or []) & set(w["groups"]))
 
 
 def _text(key: str, default: str, params: dict[str, Any], lang: str) -> str:
@@ -251,7 +271,7 @@ def hooks() -> app_gate.Hooks:
 
 
 _TARGETS: dict[str, tuple[float, app_gate.Target | None]] = {}
-_WHO: dict[str, tuple[float, str]] = {}
+_WHO: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
 def target(name: str) -> app_gate.Target | None:
@@ -261,13 +281,23 @@ def target(name: str) -> app_gate.Target | None:
     if hit and time.time() - hit[0] < CACHE_SECS:
         return hit[1]
     c = resolve(name)
-    port = web_port(c) if c and c.get("state") == "running" else None
-    found = app_gate.Target(port, str(store.record(name).get("scheme") or "http")) if port else None
+    rec = store.record(name)
+    port = app_port(c, rec) if c and c.get("state") == "running" else None
+    found = app_gate.Target(port, str(rec.get("scheme") or "http")) if port else None
     _TARGETS[name] = (time.time(), found)
     return found
 
 
-def who(name: str) -> str:
+def app_port(c: dict[str, Any], rec: dict[str, Any]) -> int | None:
+    """The port the gate forwards to: the one picked on the "Apps from anywhere" card while the app
+    still publishes it, else its web page's."""
+    chosen = rec.get("port")
+    if isinstance(chosen, int) and chosen in host_ports(c, "tcp") and chosen not in NOT_WEB_PORTS:
+        return chosen
+    return web_port(c)
+
+
+def who(name: str) -> dict[str, Any]:
     hit = _WHO.get(name)
     if hit and time.time() - hit[0] < CACHE_SECS / 2:
         return hit[1]
@@ -334,6 +364,19 @@ def _funnel_doc() -> tuple[str, dict[str, Any], dict[str, Any]]:
     return dns, (doc or {}).get("Web") or {}, (doc or {}).get("AllowFunnel") or {}
 
 
+funnel_doc = _funnel_doc  # the "Apps from anywhere" card reads the same (app_access_card.py)
+
+
+def docker_answers() -> bool:
+    """Whether Docker listed any container just now (no answer and no apps look the same)."""
+    return bool(_containers())
+
+
+def remote_state() -> str:
+    """Tailscale's state: Running, Stopped, NeedsLogin, NotInstalled…"""
+    return str(_remote().get("state") or "")
+
+
 def _direct_ports(name: str) -> list[int]:
     """Funnel ports on which the older "apps on the internet" card put this app without a sign-in."""
     from backend.services import public_apps
@@ -342,15 +385,18 @@ def _direct_ports(name: str) -> list[int]:
 
 
 def taken_funnel_ports(name: str, web: dict[str, Any], dns: str) -> set[int]:
+    """Funnel ports another app uses (gated or the older way), or Tailscale serves for something
+    else. This app's own ports count as free: moving it behind the sign-in keeps its address."""
     from backend.services import public_apps
 
-    taken = {int(p) for p in public_apps.recorded_ports()}
+    own = set(_direct_ports(name))
+    taken = {int(p) for p in public_apps.recorded_ports()} - own
     for other, rec in store.records().items():
         if other != name and rec["mode"] == "public" and rec.get("funnel_port"):
             taken.add(int(rec["funnel_port"]))
     mine = store.record(name).get("funnel_port")
     for p in FUNNEL_PORTS:
-        if f"{dns}:{p}" in web and p != mine:
+        if f"{dns}:{p}" in web and p != mine and p not in own:
             taken.add(p)  # remote access (443), or anything else Tailscale serves there
     return taken
 
@@ -448,9 +494,11 @@ def _private_url(name: str, port: int | None, remote: dict[str, Any], nb: dict[s
     return ""
 
 
-def public_refusal(name: str, c: dict[str, Any], remote: dict[str, Any]) -> tuple[AccessError | None, str]:
+def public_refusal(
+    name: str, c: dict[str, Any], remote: dict[str, Any], port: int | None = None
+) -> tuple[AccessError | None, str]:
     """Why the app can't get a public link now (None when it can), and how its port answers."""
-    port = web_port(c)
+    port = port or app_port(c, store.record(name))
     if is_kiboto(c):
         return AccessError("Kiboto's own parts never go on the internet.", "kiboto_itself"), ""
     if not port:
@@ -538,15 +586,38 @@ def _public_problems(name: str, c: dict[str, Any], rec: dict[str, Any]) -> list[
     return out
 
 
-def view(name: str) -> dict[str, Any]:
-    """GET /api/docker/apps/{name}/access."""
+def candidates() -> dict[str, list[dict[str, Any]]]:
+    """The people and groups the dialog can pick from. Administrators are listed as such: they may
+    always open a public app, so there is nothing to pick for them."""
+    from backend.services import people_groups
+    from backend.users_db import get_user_by_id, list_users
+
+    people = []
+    for u in list_users():
+        if u.get("status") != "active":
+            continue
+        full = get_user_by_id(str(u["id"])) or {}
+        people.append(
+            {
+                "id": str(u["id"]),
+                "username": u.get("username", ""),
+                "name": u.get("display_name") or u.get("username", ""),
+                "admin": is_admin(full.get("scopes") or []),
+            }
+        )
+    groups = [{"id": g, "name": g, "members": len(m)} for g, m in people_groups.list_groups().items()]
+    return {"people": people, "groups": groups}
+
+
+def view(name: str, with_people: bool = False) -> dict[str, Any]:
+    """GET /api/docker/apps/{name}/access; `with_people`: the caller may read the people list."""
     c = resolve(name)
     if not c:
         raise AccessError("There is no app of that name here.", "not_found", 404)
     ensure_migrated()
     key = str(c["name"])
     rec = store.record(key)
-    port = web_port(c)
+    port = app_port(c, rec)
     remote, nb = _remote(), _netbird()
     dns = public_links.dns_name() if remote.get("state") == "Running" else ""
     fp = int(rec.get("funnel_port") or 0)
@@ -575,6 +646,7 @@ def view(name: str) -> dict[str, Any]:
             },
         },
         "web_port": port,
+        **(candidates() if with_people else {}),
     }
 
 
@@ -597,37 +669,76 @@ def _take_direct_off(name: str, actor: str) -> None:
             continue
 
 
-def _go_public(name: str, c: dict[str, Any], who: str | None, actor: str) -> None:
-    """The gate first, then Funnel, and Funnel only ever to the gate: never the app's own port."""
+def _go_public(name: str, c: dict[str, Any], who: Any, actor: str, port: int | None, funnel_port: int | None) -> None:
+    """The gate first, then Funnel, and Funnel only ever to the gate: never the app's own port.
+    `port` and `funnel_port`: what the "Apps from anywhere" card picked."""
     old = store.record(name)
-    refused, scheme = public_refusal(name, c, _remote()) if old["mode"] != "public" else (None, old.get("scheme"))
+    again = old["mode"] == "public" and not port
+    refused, scheme = (None, old.get("scheme")) if again else public_refusal(name, c, _remote(), port)
     if refused:
         raise refused
     dns, web, _allow = _funnel_doc()
+    taken = taken_funnel_ports(name, web, dns)
     fp = int(old.get("funnel_port") or 0) if old["mode"] == "public" else 0
+    if funnel_port and funnel_port != fp:
+        if funnel_port not in FUNNEL_PORTS or funnel_port in taken:
+            raise AccessError(f"Port {funnel_port} is not free for an app.", "port_taken", port=funnel_port)
+        if fp:
+            funnel_off(name, fp)
+        fp = funnel_port
     if not fp:
-        fp = next(p for p in FUNNEL_PORTS if p not in taken_funnel_ports(name, web, dns))
-    _take_direct_off(name, actor)
-    store.put(name, "public", who, actor, funnel_port=fp, scheme=scheme or "http")
+        fp = next(p for p in FUNNEL_PORTS if p not in taken)
+    direct = _direct_ports(name)
+    _take_direct_off(name, actor)  # its address without a sign-in goes before the gated one comes
+    before = old.get("before") if old["mode"] == "public" else old["mode"]
+    store.put(
+        name, "public", who, actor, funnel_port=fp, scheme=scheme or "http", port=port or old.get("port"), before=before
+    )
     _forget_cache(name)
     try:
         app_gate.GATES.ensure(gate_for(name, fp))
         approval = funnel_on(name, fp)
     except (OSError, AccessError) as e:
         funnel_off(name, fp)  # nothing stays on the internet, nor a gate without its app's choice
-        store.put(name, "home" if old["mode"] == "public" else old["mode"], old["who"], actor)
+        store.put(name, "home" if old["mode"] == "public" or direct else old["mode"], old["who"], actor)
         if isinstance(e, AccessError):
             raise
         raise AccessError("Kiboto could not open its sign-in for this app.", "gate_failed") from e
     store.note(name, approval_url=approval or None)
 
 
-def change(name: str, mode: str, who: str | None = None, actor: str = "") -> dict[str, Any]:
-    """PUT /api/docker/apps/{name}/access."""
+def checked_who(who: Any) -> dict[str, Any] | None:
+    """Who may open it, as sent: the people picked must have an account and the groups exist."""
+    if who is None:
+        return None
+    mode = who if isinstance(who, str) else (who.get("mode") if isinstance(who, dict) else None)
+    if mode not in store.WHO:
+        raise AccessError("Pick who can open it.", "bad_who")
+    w = store.clean_who(who)
+    from backend.services import people_groups
+    from backend.users_db import list_users
+
+    known = {str(u.get("id")) for u in list_users()}
+    if set(w["people"]) - known:
+        raise AccessError("Someone picked has no account here any more.", "unknown_person")
+    if set(w["groups"]) - set(people_groups.list_groups()):
+        raise AccessError("A group picked does not exist any more.", "unknown_group")
+    return w
+
+
+def change(
+    name: str,
+    mode: str,
+    who: Any = None,
+    actor: str = "",
+    port: int | None = None,
+    funnel_port: int | None = None,
+    with_people: bool = False,
+) -> dict[str, Any]:
+    """PUT /api/docker/apps/{name}/access (and the "Apps from anywhere" card, with its ports)."""
     if mode not in store.MODES:
         raise AccessError("Pick home, private or public.", "bad_mode")
-    if who is not None and who not in store.WHO:
-        raise AccessError("Pick admins or everyone.", "bad_who")
+    who = checked_who(who)
     c = resolve(name)
     if not c:
         raise AccessError("There is no app of that name here.", "not_found", 404)
@@ -637,7 +748,7 @@ def change(name: str, mode: str, who: str | None = None, actor: str = "") -> dic
     key = str(c["name"])
     old = store.record(key)
     if mode == "public":
-        _go_public(key, c, who, actor)
+        _go_public(key, c, who, actor, port, funnel_port)
     else:
         if old["mode"] == "public" and old.get("funnel_port"):
             funnel_off(key, int(old["funnel_port"]))
@@ -647,7 +758,7 @@ def change(name: str, mode: str, who: str | None = None, actor: str = "") -> dic
     sync_tailnet()
     sync_firewall()
     _audit("app_access.change", f"{key}: {old['mode']} -> {mode}", actor)
-    return view(key)
+    return view(key, with_people)
 
 
 # --- once a minute -----------------------------------------------------------------------------------

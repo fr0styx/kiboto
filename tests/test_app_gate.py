@@ -312,3 +312,47 @@ def test_an_encoded_path_reaches_the_app_as_it_was_sent(kiboto, upstream):
     assert client.get("/files/a%2Fb.txt").json() == {"path": "/files/a%2Fb.txt"}
     res = client.get("/%2Ekiboto/sign-in")  # the gate's own page, however it is spelled
     assert res.status_code == 200 and _Upstream.seen[-1]["path"] == "/files/a%2Fb.txt"
+
+
+def _picked_hooks(kiboto, groups):
+    """Kiboto's real who-check, with the groups read again at every recheck (as app_access does)."""
+    from backend.services import app_access
+
+    def session(token):
+        user = kiboto.valid.get(token)
+        return {**user, "groups": list(groups.get(user["username"], []))} if user else None
+
+    hooks = kiboto.hooks()
+    hooks.session = session
+    hooks.may_open = app_access.may_open
+    return hooks
+
+
+def test_someone_outside_the_picked_people_and_groups_is_refused_and_signed_out(kiboto, upstream):
+    kiboto.valid["tok-dan"] = {"id": "u-dan", "username": "dan", "scopes": [], "groups": ["office"]}
+    kiboto.answer = {"status": "ok", "token": "tok-dan", "user": kiboto.valid["tok-dan"]}
+    who = {"mode": "some", "people": ["u-ben"], "groups": ["family"]}
+    gate = g.GateApp(
+        "jellyfin", 10000, lambda: g.Target(upstream.server_port), lambda: who, _picked_hooks(kiboto, {}), g.Sessions()
+    )
+    client = TestClient(gate.starlette(), base_url=f"https://{HOST}")
+    res = _sign_in(client)
+    assert res.status_code == 403 and kiboto.revoked == ["tok-dan"] and _Upstream.seen == []
+
+
+def test_taking_someone_out_of_the_group_closes_the_app_at_the_next_recheck(kiboto, upstream, monkeypatch):
+    kiboto.valid["tok-cara"] = {"id": "u-cara", "username": "cara", "scopes": [], "groups": ["family"]}
+    kiboto.answer = {"status": "ok", "token": "tok-cara", "user": kiboto.valid["tok-cara"]}
+    groups = {"cara": ["family"]}
+    who = {"mode": "some", "people": [], "groups": ["family"]}
+    hooks = _picked_hooks(kiboto, groups)
+    gate = g.GateApp("jellyfin", 10000, lambda: g.Target(upstream.server_port), lambda: who, hooks, g.Sessions())
+    client = TestClient(gate.starlette(), base_url=f"https://{HOST}")
+    assert _sign_in(client).status_code == 303
+    assert client.get("/").status_code == 200
+    groups["cara"] = []  # taken out of "family" on People
+    assert client.get("/").status_code == 200  # within the 30 seconds the session still trusts
+    monkeypatch.setattr(g, "CHECK_EVERY", -1)  # the recheck is due
+    assert client.get("/").status_code == 401
+    assert kiboto.revoked == ["tok-cara"]
+    assert client.get("/").status_code == 401  # and the session is gone, not just refused once

@@ -342,7 +342,7 @@
           "beside": "partly",
           "linux": "partly",
           "os": "yes",
-          "note": "Every app starts home only. Private network gives it an address in Tailscale (and lets Tailscale or NetBird devices reach it); a public link is off until chosen and confirmed, and Tailscale Funnel then publishes Kiboto's own sign-in for the app, never the app itself. Refused for Kiboto, apps without a web page and ports that don't answer HTTP. Public links need Kiboto on the host's network; the firewall rule that keeps private-network devices off home-only apps applies where Kiboto manages the firewall (Kiboto OS)."
+          "note": "Every app starts home only. Private network gives it an address in Tailscale (and lets Tailscale or NetBird devices reach it); a public link is off until chosen and confirmed, and Tailscale Funnel then publishes Kiboto's own sign-in for the app, never the app itself. Who may open it: administrators (always), everyone with an account, or chosen people and groups; taking someone out of a chosen group closes their session within 30 seconds. The Apps from anywhere card publishes the same way, and apps it put on the internet before go behind the sign-in once after the update. Refused for Kiboto, apps without a web page and ports that don't answer HTTP. Public links need Kiboto on the host's network; the firewall rule that keeps private-network devices off home-only apps applies where Kiboto manages the firewall (Kiboto OS)."
         },
         {
           "name": "Virtual machines",

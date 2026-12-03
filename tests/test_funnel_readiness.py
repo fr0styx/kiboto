@@ -84,30 +84,13 @@ def test_headscale_has_no_funnel(tailnet, monkeypatch):
     assert r["headscale"] and not r["ready"]
 
 
-def test_an_app_asked_for_early_is_published_once_both_steps_are_done(tailnet):
-    st = pa.publish("jellyfin", 8096, 10000, actor="ann")
-    assert st["pending"] == {"name": "jellyfin", "funnel_port": 10000} and st["published"] == []
-    assert not any(
-        c[0] == "funnel" and c[-1].startswith("http://") for c in tailnet["calls"]
-    )  # nothing waits on Tailscale
-    assert st["funnel"]["approve_url"].endswith("nTestNode1CNTRL")
-    tailnet["doc"] = doc()  # the owner clicked both
-    assert pa.status()["published"] == []  # reading the card publishes nothing (SET-02)
-    st = pa.status(finish_pending=True)
-    assert st["pending"] is None and [p["name"] for p in st["published"]] == ["jellyfin"]
+def test_only_ports_funnel_allows_are_offered(tailnet, monkeypatch, tmp_path):
+    from backend.services import app_access_card
+    from tests.app_access_fakes import gated
 
-
-def test_a_waiting_request_can_be_withdrawn_and_expires(tailnet, monkeypatch):
-    pa.publish("jellyfin", 8096, 10000)
-    assert pa.unpublish(10000)["pending"] is None
-    pa.publish("jellyfin", 8096, 10000)
-    monkeypatch.setattr(pl, "PENDING_SECONDS", -1)
-    assert pa.status()["pending"] is None
-
-
-def test_only_ports_funnel_allows_are_offered(tailnet):
+    gated(monkeypatch, tmp_path, [], [])
     tailnet["doc"] = doc(ports="443,8443")
-    assert pa.status()["free_ports"] == [443]
+    assert app_access_card.status()["free_ports"] == [443]
 
 
 def test_share_links_asked_for_early_go_public_once_both_are_done(tailnet):

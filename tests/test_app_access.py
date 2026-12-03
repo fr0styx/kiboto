@@ -115,7 +115,11 @@ def _funnel_targets(calls):
 
 def test_every_app_starts_home_only(nas):
     v = aa.view("jellyfin")
-    assert v["mode"] == "home" and v["who"] == "admins" and v["url"] == "http://[HOST]:8096/"
+    assert (
+        v["mode"] == "home"
+        and v["who"] == {"mode": "admins", "people": [], "groups": []}
+        and v["url"] == "http://[HOST]:8096/"
+    )
     assert v["sign_in_required"] is False and v["choices"]["public"]["ok"] is True
     assert _funnel_targets(nas["calls"]) == []
 
@@ -131,7 +135,7 @@ def test_a_public_link_only_ever_publishes_kibotos_sign_in_never_the_app(nas):
         if isinstance(c, tuple) or (isinstance(c, list) and c[:1] == ["funnel"] and c[-1].startswith("http"))
     ]
     assert order.index("gate") < order.index("funnel")  # the sign-in is up before anything is public
-    assert v["mode"] == "public" and v["who"] == "everyone" and v["sign_in_required"] is True
+    assert v["mode"] == "public" and v["who"]["mode"] == "everyone" and v["sign_in_required"] is True
     assert v["url"] == f"https://{DNS}:10000/"
     assert store.record("jellyfin")["funnel_port"] == 10000
 
@@ -313,8 +317,8 @@ def test_the_gate_asks_kibotos_sign_in_and_reads_its_answer(monkeypatch):
         "mfa_token": "m",
         "passkey_only": True,
     }
-    ok = aa.read_login(200, {"status": "ok", "token": "t", "user": {"username": "a", "scopes": ["x"]}})
-    assert ok == {"status": "ok", "token": "t", "user": {"username": "a", "scopes": ["x"]}}
+    ok = aa.read_login(200, {"status": "ok", "token": "t", "user": {"id": "u1", "username": "a", "scopes": ["x"]}})
+    assert ok == {"status": "ok", "token": "t", "user": {"id": "u1", "username": "a", "scopes": ["x"], "groups": []}}
     unfinished = aa.read_login(200, {"status": "ok", "token": "t2", "user": {}, "must_change_password": True})
     assert unfinished["reason"] == "finish_at_home" and revoked == ["t2"]
     assert aa.read_login(429, {})["reason"] == "busy"
@@ -326,6 +330,59 @@ def test_admins_or_everyone(monkeypatch):
     assert aa.may_open({"scopes": ["system:config"]}, "admins")
     assert not aa.may_open({"scopes": ["files:read"]}, "admins")
     assert aa.may_open({"scopes": []}, "everyone")
+
+
+def test_picked_people_and_groups_and_administrators_always():
+    who = {"mode": "some", "people": ["u-ben"], "groups": ["family"]}
+    assert aa.may_open({"id": "u-ben", "scopes": [], "groups": []}, who)
+    assert aa.may_open({"id": "u-cara", "scopes": [], "groups": ["family"]}, who)
+    assert not aa.may_open({"id": "u-dan", "scopes": [], "groups": ["office"]}, who)
+    assert aa.may_open({"id": "u-admin", "scopes": ["*"], "groups": []}, who)
+
+
+def test_an_older_who_string_reads_as_its_mode(tmp_path, monkeypatch):
+    monkeypatch.setattr(store, "STATE_FILE", str(tmp_path / "a.json"))
+    (tmp_path / "a.json").write_text(json.dumps({"apps": {"jf": {"mode": "public", "who": "everyone"}}}))
+    assert store.record("jf")["who"] == {"mode": "everyone", "people": [], "groups": []}
+    assert store.clean_who({"mode": "admins", "people": ["x"]}) == {"mode": "admins", "people": [], "groups": []}
+    assert store.clean_who("nonsense")["mode"] == "admins"
+
+
+def test_who_names_only_people_and_groups_that_exist(nas, monkeypatch):
+    monkeypatch.setattr("backend.users_db.list_users", lambda: [{"id": "u-ben", "username": "ben"}])
+    monkeypatch.setattr("backend.services.people_groups.list_groups", lambda: {"family": ["ben"]})
+    who = {"mode": "some", "people": ["u-ben"], "groups": ["family"]}
+    v = aa.change("jellyfin", "public", who)
+    assert v["who"] == who and store.record("jellyfin")["who"] == who
+    for bad, code in (({**who, "people": ["u-gone"]}, "unknown_person"), ({**who, "groups": ["x"]}, "unknown_group")):
+        with pytest.raises(aa.AccessError) as e:
+            aa.change("jellyfin", "public", bad)
+        assert e.value.code == code
+    with pytest.raises(aa.AccessError) as e:
+        aa.change("jellyfin", "public", {"mode": "world"})
+    assert e.value.code == "bad_who"
+
+
+def test_the_people_list_is_only_for_those_who_may_read_it(nas, monkeypatch):
+    monkeypatch.setattr(
+        "backend.users_db.list_users",
+        lambda: [
+            {"id": "u-a", "username": "anna", "display_name": "Anna", "status": "active"},
+            {"id": "u-b", "username": "ben", "display_name": "", "status": "active"},
+            {"id": "u-c", "username": "old", "status": "disabled"},
+        ],
+    )
+    monkeypatch.setattr(
+        "backend.users_db.get_user_by_id", lambda uid: {"scopes": ["*"] if uid == "u-a" else ["shares:read"]}
+    )
+    monkeypatch.setattr("backend.services.people_groups.list_groups", lambda: {"family": ["anna", "ben"]})
+    assert "people" not in aa.view("jellyfin")
+    v = aa.view("jellyfin", with_people=True)
+    assert v["people"] == [
+        {"id": "u-a", "username": "anna", "name": "Anna", "admin": True},
+        {"id": "u-b", "username": "ben", "name": "ben", "admin": False},
+    ]
+    assert v["groups"] == [{"id": "family", "name": "family", "members": 2}]
 
 
 # --- the routes ------------------------------------------------------------------------------------
@@ -380,3 +437,22 @@ def test_the_gate_uses_kibotos_real_sign_in(client, monkeypatch):
     assert user and user["username"] == "admin" and aa.may_open(user, "admins")
     aa._revoke(ok["token"])
     assert aa._session_user(ok["token"]) is None
+
+
+def test_family_sign_in_keeps_its_tailnet_address_after_the_first_look(nas, monkeypatch):
+    """Kiboto's own Pocket ID counts as no app of the household's, so the migration gave it no
+    choice and per-app access refuses one: it must still be served in the tailnet at :11411."""
+    from backend.services import family_signin
+
+    rows = [
+        {"name": "jellyfin", "state": "running", "webui_url": "http://[HOST]:8096/", "primary_port": 8096},
+        {"name": family_signin.CONTAINER, "state": "running", "webui_url": "http://[HOST]:1411/", "primary_port": 1411},
+    ]
+    monkeypatch.setattr("backend.hardware.docker_stats.read_docker_containers", lambda: rows)
+    monkeypatch.setattr(remote_access, "_app_port", lambda: 8082)
+    monkeypatch.setattr(remote_access, "immich_port", lambda: None)
+    _first_start()
+    store.migrate([])
+    assert remote_access.web_apps() == [{"name": family_signin.CONTAINER, "port": 1411}]
+    assert family_signin.CONTAINER in remote_access.ALWAYS_IN_TAILNET
+    assert family_signin.PORT + remote_access.tailnet_ports.APP_OFFSET == family_signin.HTTPS_PORT

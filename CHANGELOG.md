@@ -56,6 +56,8 @@ Tests: the Drive Health print test no longer fails on a busy machine while its p
 
 A new-drive check that pauses by itself no longer shows "paused by a restart" for a moment instead of the real reason.
 
+Family sign-in keeps working from away: per-app access no longer takes away the address its sign-in page has in your private network.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -91,6 +93,8 @@ On Kiboto OS, apps on the host's network or with NET_ADMIN (VPN, DNS and multica
 NFS shares no longer let clients act as root or as a system account; older exports with no_root_squash or low user and group numbers are switched to root_squash with a notice.
 
 A public link puts Kiboto's own sign-in in front of the app: Tailscale Funnel publishes only that sign-in, never the app, and the link is off until chosen and confirmed.
+
+The Apps from anywhere card now publishes an app behind Kiboto's sign-in instead of its own port; apps an older version put straight onto Funnel are moved behind the sign-in once, or taken off the internet if they can't be.
 
 #### Changed
 
@@ -137,6 +141,8 @@ The self-test schedule names the day (every Sunday at 02:00, on the 15th), and w
 Apps can be set to Home only (the default), Your private network (Tailscale or NetBird), or a Public link, from each app's menu.
 
 With Kiboto's firewall on, devices in your private network can no longer reach apps set to Home only; apps already reachable there before the update stay that way.
+
+A public link can be opened by administrators only, everyone with an account, or chosen people and groups; someone taken out of a chosen group is signed out of the app within 30 seconds.
 
 #### Kiboto OS
 

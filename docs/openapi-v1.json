@@ -476,6 +476,9 @@
      "who": {
       "anyOf": [
        {
+        "$ref": "#/components/schemas/WhoIn"
+       },
+       {
         "enum": [
          "admins",
          "everyone"
@@ -42987,6 +42990,43 @@
     "title": "WebdavToggleRequest",
     "type": "object"
    },
+   "WhoIn": {
+    "description": "Who may open a public app after Kiboto's sign-in; administrators always may.",
+    "properties": {
+     "groups": {
+      "description": "group names, for some",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Groups",
+      "type": "array"
+     },
+     "mode": {
+      "enum": [
+       "admins",
+       "everyone",
+       "some"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "people": {
+      "description": "user ids, for some",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "People",
+      "type": "array"
+     }
+    },
+    "required": [
+     "mode"
+    ],
+    "title": "WhoIn",
+    "type": "object"
+   },
    "ZfsArcUpdateRequest": {
     "properties": {
      "max_bytes": {
@@ -50198,7 +50238,7 @@
   },
   "/api/v1/docker/apps/{name}/access": {
    "get": {
-    "description": "Who can reach the app now (home, private, public), its address for that, whether Kiboto's\nsign-in stands in front of it, and what is wrong or missing (problems).",
+    "description": "Who can reach the app now (home, private, public), its address for that, whether Kiboto's\nsign-in stands in front of it, who may open it then, and what is wrong or missing (problems).\nFor someone who may read the people list, also the people and groups to pick from.",
     "operationId": "get_app_access_api_v1_docker_apps__name__access_get",
     "parameters": [
      {
@@ -65841,7 +65881,7 @@
   },
   "/api/v1/network/public-apps": {
    "get": {
-    "description": "The apps on the internet, the Funnel ports still free and the apps that could go (RES-6).\nA waiting request is only carried out for someone who may change settings (SET-02).",
+    "description": "The apps on the internet (each behind Kiboto's sign-in), the Funnel ports still free and the\napps that could go (RES-6). A waiting request is only carried out for someone who may change\nsettings (SET-02).",
     "operationId": "get_public_apps_api_v1_network_public_apps_get",
     "responses": {
      "200": {
@@ -65872,7 +65912,7 @@
     ]
    },
    "post": {
-    "description": "Puts one app's port on the internet (confirmed first: 428 until then). Never Kiboto's page.",
+    "description": "Puts one app on the internet behind Kiboto's sign-in (confirmed first: 428 until then): the\nsign-in gate first, then Funnel to the gate. Never Kiboto's page, never the app's port itself.",
     "operationId": "post_public_app_api_v1_network_public_apps_post",
     "requestBody": {
      "content": {
@@ -65918,7 +65958,7 @@
   },
   "/api/v1/network/public-apps/{funnel_port}": {
    "delete": {
-    "description": "Takes the app on that Funnel port off the internet.",
+    "description": "Takes the app on that Funnel port off the internet; it goes back to what it was before.",
     "operationId": "delete_public_app_api_v1_network_public_apps__funnel_port__delete",
     "parameters": [
      {

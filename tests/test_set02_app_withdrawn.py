@@ -1,7 +1,8 @@
 """SET-02: an app that is removed, or no longer publishes its port, leaves the internet.
 
 The public address belonged to a host port. After the app was gone, the next app on that port was
-public without anyone choosing it.
+public without anyone choosing it. Apps are now published behind Kiboto's sign-in (per-app access);
+this still holds for a record an older version left, until it is moved behind the gate.
 """
 
 import json
@@ -51,7 +52,9 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(pa, "PENDING_FILE", str(tmp_path / "public_apps_pending.json"))
     monkeypatch.setattr(pa, "_audit", lambda *a: w["audit"].append(a[0]))
     pa._MISSING.clear()
-    pa.publish("jellyfin", 8096, 10000, actor="ann")
+    with open(pa.STATE_FILE, "w", encoding="utf-8") as f:  # published the older way
+        json.dump({"10000": {"name": "jellyfin", "host_port": 8096}}, f)
+    w["allow"][f"{DNS}:10000"] = True
     return w
 
 
@@ -64,7 +67,7 @@ def test_a_removed_app_leaves_the_internet_at_the_second_look(world):
     world["containers"] = []
     assert pa.withdraw_gone() == [] and _public(world)  # missing once: it may be an update
     assert pa.withdraw_gone() == ["jellyfin"]
-    assert not _public(world) and pa.status()["published"] == []
+    assert not _public(world) and pa.records() == {}
     assert "public_app.withdrawn" in world["audit"]
     assert pa.withdraw_gone() == []  # nothing published: nothing to do
 
@@ -95,16 +98,6 @@ def test_no_answer_from_docker_decides_nothing(world, monkeypatch):
     assert _public(world)
 
 
-def test_reading_the_card_publishes_no_waiting_app(world, monkeypatch):
-    ready = {"ready": False, "connected": True, "https": False, "funnel": False, "ports": [], "headscale": False}
-    monkeypatch.setattr(public_links, "funnel_readiness", lambda doc=None: dict(ready))
-    pa.unpublish(10000)
-    assert pa.publish("jellyfin", 8096, 10000, "ann")["pending"] == {"name": "jellyfin", "funnel_port": 10000}
-    ready["ready"] = True
-    assert pa.status()["published"] == [] and not _public(world)  # a reader does not finish it
-    assert [p["name"] for p in pa.status(finish_pending=True)["published"]] == ["jellyfin"]
-
-
 def test_the_watcher_looks_once_a_minute(monkeypatch):
     import threading
 
@@ -113,6 +106,8 @@ def test_the_watcher_looks_once_a_minute(monkeypatch):
     looked = []
     stop = threading.Event()
     monkeypatch.setattr(pa, "withdraw_gone", lambda: looked.append(1) or stop.set() or [])
+    monkeypatch.setattr("backend.services.app_access_card.move_older_once", lambda: [])
+    monkeypatch.setattr("backend.services.app_access.reconcile", lambda now=None: None)
     monkeypatch.setattr("backend.services.backup_watch.check_and_alert", lambda now: None)
     monkeypatch.setattr(protection_jobs, "check_and_alert", lambda now: None)
     monkeypatch.setattr(protection_jobs, "alert_stalled", lambda now: None)

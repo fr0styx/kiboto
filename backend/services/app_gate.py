@@ -82,15 +82,16 @@ class Hooks:
 
     sign_in(form) -> {"status": "ok", "token", "user"} | {"status": "code", "mfa_token", "passkey_only"}
                      | {"status": "refused", "reason"}; form has username, password, code, mfa_token, ip, agent
-    session(kiboto_token) -> the signed-in user ({"username", "scopes"}) or None
-    may_open(user, who) -> whether this person may open the app ("admins" or "everyone")
+    session(kiboto_token) -> the signed-in user ({"id", "username", "scopes", "groups"}) or None; the
+                     groups are read again here, so the 30-second recheck sees a removal from a group
+    may_open(user, who) -> whether this person may open the app (who: {"mode", "people", "groups"})
     text(key, default, params, lang) -> a sentence in the visitor's language
     """
 
     sign_in: Callable[[dict[str, str]], dict[str, Any]]
     session: Callable[[str], dict[str, Any] | None]
     revoke: Callable[[str], None]
-    may_open: Callable[[dict[str, Any], str], bool]
+    may_open: Callable[[dict[str, Any], Any], bool]
     text: Callable[[str, str, dict[str, Any], str], str]
     audit: Callable[[str, str, str], None] = lambda event, detail, actor: None
     private_cookies: tuple[str, ...] = ("kiboto_",)
@@ -116,8 +117,9 @@ class Sessions:
             }
         return token
 
-    def get(self, token: str, app: str, who: str, hooks: Hooks) -> dict[str, Any] | None:
-        """The session's user while it is valid for this app; ends it (and its Kiboto session) when not."""
+    def get(self, token: str, app: str, who: Any, hooks: Hooks) -> dict[str, Any] | None:
+        """The session's user while it is valid for this app; ends it (and its Kiboto session) when not:
+        expired, signed out in Kiboto, or no longer among who may open the app."""
         with self._lock:
             s = self._all.get(token or "")
         if not s or s["app"] != app:
@@ -133,6 +135,7 @@ class Sessions:
                 return None
             s["user"], s["checked"] = user, now
         if not hooks.may_open(s["user"], who):
+            self.end(token, hooks)
             return None
         return s["user"]
 
@@ -245,7 +248,7 @@ class GateApp:
     app: str
     funnel_port: int
     target: Callable[[], Target | None]
-    who: Callable[[], str]
+    who: Callable[[], Any]
     hooks: Hooks
     sessions: Sessions = field(default_factory=lambda: SESSIONS)
     _client: httpx.AsyncClient | None = None

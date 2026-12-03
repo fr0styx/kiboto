@@ -72,6 +72,31 @@ describe('apps from anywhere (RES-6)', () => {
     expect(api.delete).toHaveBeenCalledWith('/api/network/public-apps/10000');
   });
 
+  it("says the app is behind Kiboto's sign-in and opens who can open it", async () => {
+    const gated = {
+      name: 'immich_server',
+      funnel_port: 10000,
+      url: 'https://a.ts.net:10000',
+      live: true,
+      sign_in: true,
+    };
+    const older = { name: 'old', funnel_port: 443, url: '', live: false, sign_in: false };
+    const box = document.createElement('div');
+    box.innerHTML = publicAppsHtml({ ...BASE, published: [gated, older] });
+    expect(box.textContent).toContain("behind Kiboto's sign-in");
+    expect(box.textContent).toContain("without Kiboto's sign-in");
+    expect(box.textContent).toContain("Anyone with the address sees Kiboto's sign-in first");
+    expect(box.querySelectorAll('[data-pa-who]').length).toBe(1); // only the gated one has who
+    const opened = [];
+    window.openAppAccess = (name) => opened.push(name);
+    api.get.mockResolvedValue({ ...BASE, published: [gated] });
+    await loadPublicAppsCard();
+    document.querySelector('[data-pa-who]').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(opened).toEqual(['immich_server']);
+    expect(api.delete).not.toHaveBeenCalled();
+    delete window.openAppAccess;
+  });
+
   it('shows errors, but not the confirmation step', async () => {
     api.get.mockResolvedValue(BASE);
     await loadPublicAppsCard();

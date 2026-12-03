@@ -1,6 +1,8 @@
 /**
  * Apps from anywhere (RES-6): the card in Network → File Sharing Services that puts a chosen app on
- * the internet through Tailscale Funnel, on a port of its own. Kiboto's own page never goes there.
+ * the internet through Tailscale Funnel, on a port of its own, always behind Kiboto's sign-in (per-app
+ * access: Funnel publishes the sign-in, never the app itself). Kiboto's own page never goes there.
+ * "Who can open it" opens the app's access dialog (window.openAppAccess).
  */
 import { api } from '../../api.js';
 import { installNeedsTailscale, needsTailscaleHtml } from './needs-tailscale.js';
@@ -19,12 +21,18 @@ export function publishedHtml(p) {
     : p.live
       ? `<a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.url)}</a>`
       : escapeHtml(t('pa.starting', 'Starting…'));
-  return `<li class="pa-item"><span><strong>${escapeHtml(p.name)}</strong> · ${state}${
+  const gate = p.sign_in
+    ? ` <span class="nsv-xs-muted">${escapeHtml(t('pa.signin', "behind Kiboto's sign-in"))}</span>`
+    : ` <span class="pa-warn">${escapeHtml(t('pa.no_signin', "without Kiboto's sign-in: it moves behind it within a minute"))}</span>`;
+  const who = p.sign_in
+    ? `<button type="button" class="btn-pill-toggle is-small" data-pa-who="${escapeHtml(p.name)}">${escapeHtml(t('pa.who', 'Who can open it'))}</button>`
+    : '';
+  return `<li class="pa-item"><span><strong>${escapeHtml(p.name)}</strong> · ${state}${gate}${
     p.controls_server
       ? ` <span class="pa-warn">${escapeHtml(t('pa.controls_short', 'controls the server'))}</span>`
       : ''
   }</span>
-    <button type="button" class="btn-pill-toggle is-small is-danger" data-pa-stop="${escapeHtml(String(p.funnel_port))}">${escapeHtml(t('pa.stop', 'Take off the internet'))}</button></li>`;
+    ${who}<button type="button" class="btn-pill-toggle is-small is-danger" data-pa-stop="${escapeHtml(String(p.funnel_port))}">${escapeHtml(t('pa.stop', 'Take off the internet'))}</button></li>`;
 }
 
 /** The card's body: what is published, and the form to publish another. */
@@ -54,13 +62,13 @@ export function publicAppsHtml(st) {
       <label>${escapeHtml(t('pa.app_l', 'App'))} <select name="app">${options}</select></label>
       <label>${escapeHtml(t('pa.port_l', 'Internet port'))} <select name="port">${ports}</select></label>
       <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('pa.publish', 'Put on the internet'))}</button>
-      <div class="pa-warn" data-pa-warn hidden>${escapeHtml(t('pa.controls_warn', 'This app controls the server: whoever gets past its sign-in can change or erase everything. Publish it only with a strong password and two-step sign-in in the app.'))}</div>
+      <div class="pa-warn" data-pa-warn hidden>${escapeHtml(t('pa.controls_warn', 'This app controls the server: anyone you let past the sign-in can change or erase everything. Keep "Who can open it" to administrators, and use two-step sign-in.'))}</div>
     </form>`;
   }
   const waiting = st.pending
     ? t('funnel.waiting_app', 'Kiboto puts {name} on the internet as soon as both are done.', { name: st.pending.name })
     : '';
-  return `${funnelStepsHtml(st.funnel, waiting)}${list}${form}<div class="nsv-xs-muted-2">${escapeHtml(t('pa.help', "Anyone with the address reaches the app's own sign-in page, so publish only apps that have one. Kiboto's own page never goes on the internet."))}</div>`;
+  return `${funnelStepsHtml(st.funnel, waiting)}${list}${form}<div class="nsv-xs-muted-2">${escapeHtml(t('pa.help', "Anyone with the address sees Kiboto's sign-in first; only administrators get in until you choose who can open it. Kiboto's own page never goes on the internet."))}</div>`;
 }
 
 function cardShell() {
@@ -117,6 +125,9 @@ export async function loadPublicAppsCard() {
       );
     });
     card.addEventListener('click', (e) => {
+      const who = /** @type {Element} */ (e.target).closest('[data-pa-who]');
+      if (who && typeof (/** @type {any} */ (window).openAppAccess) === 'function')
+        /** @type {any} */ (window).openAppAccess(who.getAttribute('data-pa-who') || '');
       const stop = /** @type {Element} */ (e.target).closest('[data-pa-stop]');
       if (stop)
         act(() =>

@@ -320,8 +320,9 @@ def watch_daemon(stop: threading.Event | None = None, tick: float = WATCH_TICK_S
         except (OSError, RuntimeError, ValueError, KeyError):
             logger.warning("[Protection] published-apps check failed", exc_info=True)
         try:
-            from backend.services import app_access
+            from backend.services import app_access, app_access_card
 
+            app_access_card.move_older_once()  # apps published without the sign-in go behind it, once
             app_access.reconcile(now)  # per-app access: gates after a restart, the firewall's list
         except (OSError, RuntimeError, ValueError, KeyError):
             logger.warning("[Protection] per-app access check failed", exc_info=True)

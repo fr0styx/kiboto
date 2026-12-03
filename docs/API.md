@@ -221,7 +221,7 @@ request and response schemas.
 | `GET` | `/api/v1/docker/apps/space` | any of `containers:read`, `containers:manage`, `system:view` | How much space each app uses: Docker's own numbers, and with `folders` the app's folders on the NAS, measured now (never on a sleeping dr… |
 | `GET` | `/api/v1/docker/apps/way-back` | any of `containers:read`, `containers:manage` | The apps whose last update can be undone, and until when (E3) |
 | `POST` | `/api/v1/docker/apps/{app_name}/go-back` | `containers:manage` | Puts an app back on the version it ran before its last update; it is then set to tell about new versions instead of installing them (E3) |
-| `GET` | `/api/v1/docker/apps/{name}/access` | any of `containers:read`, `containers:manage` | Who can reach the app now (home, private, public), its address for that, whether Kiboto's sign-in stands in front of it, and what is wron… |
+| `GET` | `/api/v1/docker/apps/{name}/access` | any of `containers:read`, `containers:manage` | Who can reach the app now (home, private, public), its address for that, whether Kiboto's sign-in stands in front of it, who may open it… |
 | `PUT` | `/api/v1/docker/apps/{name}/access` | `system:config` | Sets who can reach the app |
 | `GET` | `/api/v1/docker/check_port` | any of `containers:read`, `containers:manage`, `system:view` | Get Check Port |
 | `GET` | `/api/v1/docker/containers` | any of `containers:read`, `containers:manage`, `system:view` | Get Docker Containers |
@@ -493,9 +493,9 @@ request and response schemas.
 | `POST` | `/api/v1/network/family-portal/people/{user_id}/invite` | `system:config` | A single-use join link (7 days) |
 | `GET` | `/api/v1/network/nas-name` | `system:view` | Whether the NAS answers to <name>.local, the name, the older names that still answer and the web address |
 | `PUT` | `/api/v1/network/nas-name` | `system:config` | Turns the name on or off or changes it; the previous name keeps answering |
-| `GET` | `/api/v1/network/public-apps` | `system:view` | The apps on the internet, the Funnel ports still free and the apps that could go (RES-6) |
-| `POST` | `/api/v1/network/public-apps` | `system:config` | Puts one app's port on the internet (confirmed first: 428 until then) |
-| `DELETE` | `/api/v1/network/public-apps/{funnel_port}` | `system:config` | Takes the app on that Funnel port off the internet |
+| `GET` | `/api/v1/network/public-apps` | `system:view` | The apps on the internet (each behind Kiboto's sign-in), the Funnel ports still free and the apps that could go (RES-6) |
+| `POST` | `/api/v1/network/public-apps` | `system:config` | Puts one app on the internet behind Kiboto's sign-in (confirmed first: 428 until then): the sign-in gate first, then Funnel to the gate |
+| `DELETE` | `/api/v1/network/public-apps/{funnel_port}` | `system:config` | Takes the app on that Funnel port off the internet; it goes back to what it was before |
 | `GET` | `/api/v1/network/public-links` | `system:view` | Whether share links work from the internet, their address, and a Tailscale approval to open |
 | `PUT` | `/api/v1/network/public-links` | `system:config` | Turns public share links on (confirmed first: 428 until then) or off |
 | `POST` | `/api/v1/network/public-links/close-port` | `system:config` | Takes the share links' port off the internet with everything it carries there, or a port that publishes Kiboto's own page |

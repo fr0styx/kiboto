@@ -9,6 +9,10 @@ Kiboto updates or recreates it, so its choice survives both.
     private  also devices in your Tailscale or NetBird network
     public   also anyone on the internet, through Kiboto's sign-in (Tailscale Funnel)
 
+Who may open a public app after Kiboto's sign-in is {"mode": "admins" | "everyone" | "some",
+"people": [user ids], "groups": [group names]}; administrators always may. An older record that
+kept a plain "admins" or "everyone" reads as that mode with nobody picked.
+
 On the first start of this version an install whose private network is already connected keeps
 what works: every app that publishes a port is recorded as "private" then (migrate), because those
 apps were reachable from the private network before. Later apps start as "home".
@@ -26,9 +30,10 @@ from backend.fsutil import atomic_write_json, locked_json, read_json
 
 STATE_FILE = os.path.join(DATA_DIR, "app_access.json")
 MODES = ("home", "private", "public")
-WHO = ("admins", "everyone")  # who may open a public app after Kiboto's sign-in
+WHO = ("admins", "everyone", "some")  # who may open a public app after Kiboto's sign-in
 DEFAULT_MODE = "home"
 DEFAULT_WHO = "admins"
+MAX_PICKED = 200
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 
@@ -44,11 +49,24 @@ def _read() -> dict[str, Any]:
     return {**data, "apps": apps if isinstance(apps, dict) else {}}
 
 
+def clean_who(value: Any) -> dict[str, Any]:
+    """Who may open a public app, from what was kept or sent: an old plain string, or the dict."""
+    if isinstance(value, str):
+        value = {"mode": value}
+    value = value if isinstance(value, dict) else {}
+    mode = value.get("mode") if value.get("mode") in WHO else DEFAULT_WHO
+
+    def ids(key: str) -> list[str]:
+        raw = value.get(key) if mode == "some" else None
+        return sorted({str(i) for i in raw or [] if isinstance(i, (str, int)) and str(i).strip()})[:MAX_PICKED]
+
+    return {"mode": mode, "people": ids("people"), "groups": ids("groups")}
+
+
 def _clean(entry: Any) -> dict[str, Any]:
     entry = entry if isinstance(entry, dict) else {}
     mode = entry.get("mode") if entry.get("mode") in MODES else DEFAULT_MODE
-    who = entry.get("who") if entry.get("who") in WHO else DEFAULT_WHO
-    return {**entry, "mode": mode, "who": who}
+    return {**entry, "mode": mode, "who": clean_who(entry.get("who"))}
 
 
 def records() -> dict[str, dict[str, Any]]:
@@ -74,7 +92,7 @@ def in_private_network(name: str) -> bool:
     return _clean(data["apps"].get(name))["mode"] in ("private", "public")
 
 
-def put(name: str, mode: str, who: str | None = None, actor: str = "", **extra: Any) -> dict[str, Any]:
+def put(name: str, mode: str, who: Any = None, actor: str = "", **extra: Any) -> dict[str, Any]:
     """Keeps an app's choice; extra fields (the Funnel port a public app uses) go with it."""
     if not NAME.match(name or ""):
         raise ValueError("That is not an app name.")
@@ -83,7 +101,8 @@ def put(name: str, mode: str, who: str | None = None, actor: str = "", **extra: 
     with locked_json(_path()):
         data = _read()
         old = _clean(data["apps"].get(name))
-        entry = {"mode": mode, "who": who if who in WHO else old["who"], "since": time.time(), "actor": actor}
+        kept = clean_who(who) if who is not None else old["who"]
+        entry = {"mode": mode, "who": kept, "since": time.time(), "actor": actor}
         entry.update({k: v for k, v in extra.items() if v is not None})
         data["apps"][name] = entry
         atomic_write_json(_path(), data)
@@ -118,6 +137,21 @@ def migrated() -> bool:
     return bool(_read().get("migrated"))
 
 
+def flag(name: str) -> bool:
+    """A one-time step of this version that ran already (the older card's apps moved behind the
+    sign-in, for example)."""
+    return bool((_read().get("done") or {}).get(name))
+
+
+def set_flag(name: str) -> None:
+    with locked_json(_path()):
+        data = _read()
+        kept = data.get("done")
+        done: dict[str, Any] = dict(kept) if isinstance(kept, dict) else {}
+        data["done"] = {**done, name: True}
+        atomic_write_json(_path(), data)
+
+
 def migrate(private_names: list[str]) -> list[str]:
     """Once: the named apps keep being reachable from the private network. Returns those recorded."""
     with locked_json(_path()):
@@ -127,7 +161,7 @@ def migrate(private_names: list[str]) -> list[str]:
         done = []
         for name in private_names:
             if NAME.match(name) and name not in data["apps"]:
-                data["apps"][name] = {"mode": "private", "who": DEFAULT_WHO, "since": time.time(), "actor": ""}
+                data["apps"][name] = {"mode": "private", "who": clean_who(None), "since": time.time(), "actor": ""}
                 done.append(name)
         data["migrated"] = True
         atomic_write_json(_path(), data)

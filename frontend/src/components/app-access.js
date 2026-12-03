@@ -12,6 +12,7 @@ import { t } from '../i18n.js';
 import { escapeHtml, copyText } from '../utils.js';
 import { showToast } from '../toast.js';
 import { serverSaid } from '../server-text.js';
+import { whoFieldHtml, whoLine, whoOf, wireWho } from './app-access-who.js';
 
 export const MODES = ['home', 'private', 'public'];
 
@@ -120,18 +121,6 @@ function choiceHtml(mode, view, picked) {
   )}${why ? `<br><span class="aa-why">${escapeHtml(why)}</span>${steps}` : ''}</span></label>`;
 }
 
-function whoHtml(view, picked) {
-  const who = view.who || 'admins';
-  const opt = (value, text) =>
-    `<label class="aa-who-opt"><input type="radio" name="aa-who" value="${value}"${who === value ? ' checked' : ''}> ${escapeHtml(text)}</label>`;
-  return `<fieldset class="aa-who"${picked === 'public' ? '' : ' hidden'}><legend>${escapeHtml(
-    t('appaccess.who', 'Who can open it after signing in')
-  )}</legend>${opt('admins', t('appaccess.who_admins', 'Only administrators'))}${opt(
-    'everyone',
-    t('appaccess.who_everyone', 'Everyone with a Kiboto account')
-  )}</fieldset>`;
-}
-
 function urlHtml(view) {
   const url = shownUrl(view.url);
   if (!url) return '';
@@ -140,14 +129,7 @@ function urlHtml(view) {
     private: t('appaccess.url_private', 'Address in your private network'),
     public: t('appaccess.url_public', 'Public link'),
   }[view.mode];
-  const who =
-    view.mode === 'public'
-      ? `<p class="aa-help">${escapeHtml(
-          view.who === 'everyone'
-            ? t('appaccess.who_line_everyone', 'Who can open it: everyone with a Kiboto account, after signing in.')
-            : t('appaccess.who_line_admins', 'Who can open it: administrators, after signing in.')
-        )}</p>`
-      : '';
+  const who = view.mode === 'public' ? `<p class="aa-help">${escapeHtml(whoLine(whoOf(view)))}</p>` : '';
   return `<div class="aa-url"><span class="aa-url-label">${escapeHtml(label)}</span><div class="aa-url-row"><input id="aa-url" readonly value="${escapeHtml(
     url
   )}" aria-label="${escapeHtml(label)}"><button type="button" class="btn-pill-toggle" id="aa-copy">${escapeHtml(
@@ -167,7 +149,7 @@ function problemsHtml(view) {
 export function bodyHtml(view, picked = view.mode) {
   return `<h2 id="aa-title" class="aa-title">${escapeHtml(t('appaccess.title', 'Who can reach {app}', { app: view.name }))}</h2>
     <div class="aa-choices" role="radiogroup" aria-labelledby="aa-title">${MODES.map((m) => choiceHtml(m, view, picked)).join('')}</div>
-    ${whoHtml(view, picked)}
+    ${whoFieldHtml(view, picked === 'public')}
     ${urlHtml(view)}
     ${problemsHtml(view)}
     <p class="aa-msg" id="aa-msg" role="status" aria-live="polite"></p>
@@ -207,6 +189,7 @@ export async function openAppAccess(appName) {
     form.innerHTML = bodyHtml(view);
     const q = (sel) => /** @type {any} */ (form.querySelector(sel));
     q('#aa-close').addEventListener('click', shut);
+    const readWho = wireWho(form, view);
     form.querySelectorAll('input[name="aa-mode"]').forEach((r) =>
       r.addEventListener('change', () => {
         q('.aa-who').hidden = /** @type {HTMLInputElement} */ (r).value !== 'public';
@@ -223,7 +206,7 @@ export async function openAppAccess(appName) {
     form.onsubmit = async (e) => {
       e.preventDefault();
       const mode = q('input[name="aa-mode"]:checked')?.value || view.mode;
-      const who = q('input[name="aa-who"]:checked')?.value || view.who;
+      const who = readWho();
       q('#aa-save').disabled = true;
       q('#aa-msg').textContent = t('appaccess.saving', 'Saving…');
       try {
