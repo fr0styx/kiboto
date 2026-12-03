@@ -992,7 +992,8 @@ def _parse_self_test_log(doc: Any) -> Any:
                     "passed": passed,
                     "lifetime_hours": entry.get("lifetime_hours", "-"),
                     "remaining_pct": entry.get("remaining_percent", 0),
-                    "lba_first_error": entry.get("lba_first_error", "-") or "-",
+                    # smartctl's JSON names it "lba"; "lba_first_error" is the text table's heading
+                    "lba_first_error": entry.get("lba", entry.get("lba_first_error", "-")) or "-",
                 }
             )
 

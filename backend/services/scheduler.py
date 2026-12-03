@@ -44,6 +44,22 @@ def get_smart_schedule() -> dict[str, Any]:
     return merged
 
 
+PER_DRIVE_NOTES = ("last_short_by_disk", "long_owed")
+
+
+def _drive_times(value: Any) -> dict[str, float]:
+    """A {drive: unix time} note as saved: drive names kept, times as numbers, anything else left out."""
+    if not isinstance(value, dict):
+        return {}
+    out: dict[str, float] = {}
+    for dev, when in value.items():
+        try:
+            out[str(dev)] = float(when)
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 @json_locked(lambda *a, **k: SMART_SCHEDULE_FILE)
 def save_smart_schedule(cfg: dict[str, Any]) -> dict[str, Any]:
     """Persist updated SMART test and storage scrub schedule configuration."""
@@ -83,6 +99,11 @@ def save_smart_schedule(cfg: dict[str, Any]) -> dict[str, Any]:
         current["last_extended_run"] = float(cfg["last_extended_run"])
     if "last_scrub_run" in cfg:
         current["last_scrub_run"] = float(cfg["last_scrub_run"])
+    # the per-drive notes (which drive had its monthly short test, which owes a long one): dropped
+    # here before, so the monthly short test ran every hour and an owed long test never ran (B13)
+    for key in PER_DRIVE_NOTES:
+        if key in cfg:
+            current[key] = _drive_times(cfg[key])
 
     atomic_write_json(SMART_SCHEDULE_FILE, current)
     return current
@@ -325,10 +346,15 @@ def _opportunistic_short_smart(cfg: dict[str, Any], now: float) -> list[str]:
         if now - float(per_disk.get(dev) or 0.0) < OPPORTUNISTIC_SMART_INTERVAL_SECS:
             continue
         res = run_disk_smart_test(dev, "short", skip_if_standby=True)
-        if isinstance(res, dict) and res.get("status") in ("ok", "started"):
-            per_disk[dev] = now
+        if not isinstance(res, dict) or res.get("skipped"):
+            continue  # asleep: never woken for it, tried again in an hour
+        # run_disk_smart_test answers {"success": ...}; reading a "status" it never sets meant no
+        # test was ever noted, so every awake drive got a short test every hour and a spinning
+        # one could not sleep. A drive that refuses the test waits its 30 days too.
+        per_disk[dev] = now
+        if res.get("success") is True:
             started.append(dev)
-    if started:
+    if per_disk != dict(cfg.get("last_short_by_disk") or {}):
         cfg["last_short_by_disk"] = per_disk
         save_smart_schedule(cfg)
     return started

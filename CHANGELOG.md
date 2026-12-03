@@ -48,6 +48,8 @@ Rolling a share back by copy copies the snapshot aside first and swaps it in, wi
 
 The Hardware panel shows the front screen preview on a phone, and the card copy history loads instead of staying on Loading.
 
+Drives no longer get a short self-test every hour: the monthly test for an awake drive is noted, so it runs once a month and a spinning drive can sleep again. A long test owed to a drive that slept through it now runs once the drive is awake.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

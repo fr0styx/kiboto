@@ -179,9 +179,10 @@ def test_opportunistic_short_smart_never_wakes_standby(monkeypatch) -> None:
 
     def fake_smart(dev: str, test_type: str, skip_if_standby: bool = True):
         called.append((dev, test_type, skip_if_standby))
+        # the shapes run_disk_smart_test really answers with
         if dev == "/dev/sda":
-            return {"status": "skipped_standby"}
-        return {"status": "started"}
+            return {"success": False, "skipped": True, "dev": dev}
+        return {"success": True, "dev": dev, "test_type": "short", "polling_minutes": 1}
 
     saved = {}
     monkeypatch.setattr(scheduler, "run_disk_smart_test", fake_smart)
@@ -234,6 +235,51 @@ def test_scheduler_usb_disks_and_weakness_feed_prechecks(monkeypatch) -> None:
 
     monkeypatch.setattr(weakness_feed, "due", lambda now: (_ for _ in ()).throw(RuntimeError("err")))
     scheduler._maybe_run_weakness_feed(1000.0)
+
+
+def test_opportunistic_short_smart_notes_each_test_so_the_next_waits_30_days(monkeypatch) -> None:
+    """A real start answers {"success": True}: it is noted, and the next hourly look starts nothing.
+    Reading a "status" key it never sets ran a short test on every awake drive every hour."""
+    calls = []
+    monkeypatch.setattr(scheduler, "read_unraid_status", lambda: {"parity_check_running": False})
+    monkeypatch.setattr(scheduler, "_discover_disks", lambda: [{"dev": "/dev/nvme0n1"}, {"dev": "/dev/sdc"}])
+
+    def real_shape(dev: str, test_type: str, skip_if_standby: bool = True):
+        calls.append(dev)
+        if dev == "/dev/sdc":
+            return {"success": False, "error": "SMART not supported", "dev": dev}
+        return {"success": True, "dev": dev, "test_type": test_type, "polling_minutes": 1}
+
+    saved: dict = {}
+    monkeypatch.setattr(scheduler, "run_disk_smart_test", real_shape)
+    monkeypatch.setattr(scheduler, "save_smart_schedule", lambda c: saved.update(c) or c)
+    cfg: dict = {}
+    t0 = 1_800_000_000.0
+    monkeypatch.setattr(scheduler, "_OPP_SMART_CHECK", {"at": 0.0})
+    assert scheduler._opportunistic_short_smart(cfg, t0) == ["/dev/nvme0n1"]
+    assert saved["last_short_by_disk"] == {"/dev/nvme0n1": t0, "/dev/sdc": t0}  # the refusal waits too
+    calls.clear()
+    for hour in range(1, 25):  # a day of hourly looks
+        assert scheduler._opportunistic_short_smart(cfg, t0 + hour * 3600 + 1) == []
+    assert calls == []
+    assert scheduler._opportunistic_short_smart(cfg, t0 + scheduler.OPPORTUNISTIC_SMART_INTERVAL_SECS + 3601) == [
+        "/dev/nvme0n1"
+    ]
+
+
+def test_the_schedule_file_keeps_the_per_drive_notes(monkeypatch, tmp_path) -> None:
+    """save_smart_schedule kept only its own keys: the note of each drive's monthly short test and
+    the long tests owed to sleeping drives were dropped, so both re-ran or never ran."""
+    monkeypatch.setattr(scheduler, "SMART_SCHEDULE_FILE", str(tmp_path / "smart_schedule.json"))
+    cfg = scheduler.get_smart_schedule()
+    cfg["last_short_by_disk"] = {"/dev/nvme0n1": 1_800_000_000, "/dev/sda": "bad"}
+    cfg["long_owed"] = {"/dev/sdb": 1_799_000_000.5}
+    scheduler.save_smart_schedule(cfg)
+    again = scheduler.get_smart_schedule()
+    assert again["last_short_by_disk"] == {"/dev/nvme0n1": 1_800_000_000.0}
+    assert again["long_owed"] == {"/dev/sdb": 1_799_000_000.5}
+    scheduler.save_smart_schedule({"short_test_hour": 4})  # a change from the page keeps them
+    assert scheduler.get_smart_schedule()["long_owed"] == {"/dev/sdb": 1_799_000_000.5}
 
 
 def test_opportunistic_short_smart_cooldown_and_parity_guards(monkeypatch) -> None:
