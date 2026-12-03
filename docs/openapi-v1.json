@@ -3270,6 +3270,21 @@
     "title": "ConversationUpdateRequest",
     "type": "object"
    },
+   "ConvertIn": {
+    "properties": {
+     "command": {
+      "maxLength": 16384,
+      "minLength": 1,
+      "title": "Command",
+      "type": "string"
+     }
+    },
+    "required": [
+     "command"
+    ],
+    "title": "ConvertIn",
+    "type": "object"
+   },
    "CopyCancelResponse": {
     "additionalProperties": true,
     "description": "POST /copy/cancel",
@@ -6681,6 +6696,11 @@
    },
    "DockerContainerUpdateRequest": {
     "properties": {
+     "as_job": {
+      "default": false,
+      "title": "As Job",
+      "type": "boolean"
+     },
      "confirm_database_upgrade": {
       "default": false,
       "title": "Confirm Database Upgrade",
@@ -14973,6 +14993,10 @@
      },
      "trust": {
       "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
        {
         "type": "string"
        },
@@ -24162,6 +24186,58 @@
     "title": "LabelNameIn",
     "type": "object"
    },
+   "LayoutFolder": {
+    "properties": {
+     "apps": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Apps",
+      "type": "array"
+     },
+     "name": {
+      "maxLength": 200,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "LayoutFolder",
+    "type": "object"
+   },
+   "LayoutIn": {
+    "properties": {
+     "folders": {
+      "items": {
+       "$ref": "#/components/schemas/LayoutFolder"
+      },
+      "maxItems": 100,
+      "title": "Folders",
+      "type": "array"
+     },
+     "order": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "title": "Order",
+      "type": "array"
+     },
+     "pinned": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "title": "Pinned",
+      "type": "array"
+     }
+    },
+    "title": "LayoutIn",
+    "type": "object"
+   },
    "LayoutRequest": {
     "properties": {
      "clock_format": {
@@ -29542,6 +29618,18 @@
     "title": "NewInviteResponse",
     "type": "object"
    },
+   "NoteIn": {
+    "properties": {
+     "text": {
+      "default": "",
+      "maxLength": 8192,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "title": "NoteIn",
+    "type": "object"
+   },
    "NotificationConfigModel": {
     "properties": {
      "apprise_enabled": {
@@ -33744,6 +33832,97 @@
      }
     },
     "title": "PowerScheduleIn",
+    "type": "object"
+   },
+   "PrecheckIn": {
+    "properties": {
+     "container_name": {
+      "anyOf": [
+       {
+        "maxLength": 128,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Container Name"
+     },
+     "env_overrides": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Env Overrides"
+     },
+     "host_port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host Port"
+     },
+     "share_folders": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Share Folders"
+     },
+     "stack_services": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stack Services"
+     },
+     "storage_root": {
+      "default": "",
+      "maxLength": 4096,
+      "title": "Storage Root",
+      "type": "string"
+     },
+     "volume_overrides": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Volume Overrides"
+     }
+    },
+    "title": "PrecheckIn",
     "type": "object"
    },
    "PublicAppIn": {
@@ -43050,6 +43229,26 @@
     "title": "WhoIn",
     "type": "object"
    },
+   "WireIn": {
+    "properties": {
+     "show_key": {
+      "default": false,
+      "title": "Show Key",
+      "type": "boolean"
+     },
+     "to": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "To",
+      "type": "string"
+     }
+    },
+    "required": [
+     "to"
+    ],
+    "title": "WireIn",
+    "type": "object"
+   },
    "ZfsArcUpdateRequest": {
     "properties": {
      "max_bytes": {
@@ -50125,6 +50324,86 @@
     ]
    }
   },
+  "/api/v1/docker/apps/layout": {
+   "get": {
+    "description": "How this person arranges the Apps page: {folders: [{name, apps}], pinned, order}.",
+    "operationId": "get_apps_layout_api_v1_docker_apps_layout_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Apps Layout Api V1 Docker Apps Layout Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Apps Layout",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "system:view"
+    ]
+   },
+   "put": {
+    "operationId": "put_apps_layout_api_v1_docker_apps_layout_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LayoutIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Apps Layout Api V1 Docker Apps Layout Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Apps Layout",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/docker/apps/space": {
    "get": {
     "description": "How much space each app uses: Docker's own numbers, and with `folders` the app's folders on\nthe NAS, measured now (never on a sleeping drive, and for 20 seconds at most).",
@@ -50211,7 +50490,7 @@
   },
   "/api/v1/docker/apps/{app_name}/go-back": {
    "post": {
-    "description": "Puts an app back on the version it ran before its last update; it is then set to tell about\nnew versions instead of installing them (E3).",
+    "description": "Puts an app back on the version it ran before its last update; it is then set to tell about\nnew versions instead of installing them (E3). with_data also puts its folders back as they were\nbefore the update.",
     "operationId": "post_docker_app_go_back_api_v1_docker_apps__app_name__go_back_post",
     "parameters": [
      {
@@ -50221,6 +50500,16 @@
       "schema": {
        "title": "App Name",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "with_data",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "With Data",
+       "type": "boolean"
       }
      }
     ],
@@ -50251,6 +50540,176 @@
      }
     },
     "summary": "Post Docker App Go Back",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{app_name}/notes": {
+   "get": {
+    "description": "The household's note on an app: {app, text, updated_at, by}.",
+    "operationId": "get_app_notes_api_v1_docker_apps__app_name__notes_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_name",
+      "required": true,
+      "schema": {
+       "title": "App Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get App Notes Api V1 Docker Apps  App Name  Notes Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get App Notes",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Keeps a plain-text note (at most 4 KB; empty removes it).",
+    "operationId": "put_app_notes_api_v1_docker_apps__app_name__notes_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_name",
+      "required": true,
+      "schema": {
+       "title": "App Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NoteIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put App Notes Api V1 Docker Apps  App Name  Notes Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Notes",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{app_name}/wire": {
+   "post": {
+    "description": "Connects an app to another as far as Kiboto can (one network for both, the address, the\nother app's API key from its own settings file); returns what still needs the person.",
+    "operationId": "post_app_wire_api_v1_docker_apps__app_name__wire_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_name",
+      "required": true,
+      "schema": {
+       "title": "App Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WireIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post App Wire Api V1 Docker Apps  App Name  Wire Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Wire",
     "tags": [
      "Docker Containers & Stacks"
     ],
@@ -50370,6 +50829,7 @@
   },
   "/api/v1/docker/catalog": {
    "get": {
+    "description": "Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the\napps it needs or works with); both from what is on this machine, no network call.",
     "operationId": "get_docker_catalog_api_v1_docker_catalog_get",
     "responses": {
      "200": {
@@ -51092,6 +51552,73 @@
     ]
    }
   },
+  "/api/v1/docker/catalog/{app_id}/precheck": {
+   "post": {
+    "description": "What would stop the install, before anything is pulled: {ok, problems: [{kind, text_key,\nparams}]} with kind port_in_use, arch, disk, memory or name_taken.",
+    "operationId": "post_catalog_precheck_api_v1_docker_catalog__app_id__precheck_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app_id",
+      "required": true,
+      "schema": {
+       "title": "App Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PrecheckIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Catalog Precheck Api V1 Docker Catalog  App Id  Precheck Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Catalog Precheck",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
   "/api/v1/docker/catalog/{app_id}/resolve": {
    "get": {
     "operationId": "get_docker_catalog_resolve_api_v1_docker_catalog__app_id__resolve_get",
@@ -51394,7 +51921,7 @@
       "name": "remove_volumes",
       "required": false,
       "schema": {
-       "default": true,
+       "default": false,
        "title": "Remove Volumes",
        "type": "boolean"
       }
@@ -51632,6 +52159,105 @@
     ],
     "x-required-scopes": [
      "containers:read",
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/containers/{container_id}/condition/dismiss": {
+   "post": {
+    "description": "This stop needs no warning any more (kept by name and image, so a recreate keeps it); the\napp warns again when it stops again later.",
+    "operationId": "post_condition_dismiss_api_v1_docker_containers__container_id__condition_dismiss_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "container_id",
+      "required": true,
+      "schema": {
+       "title": "Container Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Condition Dismiss Api V1 Docker Containers  Container Id  Condition Dismiss Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Condition Dismiss",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/containers/{container_id}/condition/undismiss": {
+   "post": {
+    "operationId": "post_condition_undismiss_api_v1_docker_containers__container_id__condition_undismiss_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "container_id",
+      "required": true,
+      "schema": {
+       "title": "Container Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Condition Undismiss Api V1 Docker Containers  Container Id  Condition Undismiss Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Condition Undismiss",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
      "containers:manage"
     ]
    }
@@ -52099,6 +52725,52 @@
      }
     },
     "summary": "Post Docker Container Update Image",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/convert/run": {
+   "post": {
+    "description": "A `docker run ...` command as a Compose file: {compose, warnings, service}. The command is\nread, never run.",
+    "operationId": "post_convert_run_api_v1_docker_convert_run_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ConvertIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Convert Run Api V1 Docker Convert Run Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Convert Run",
     "tags": [
      "Docker Containers & Stacks"
     ],
@@ -52971,6 +53643,7 @@
   },
   "/api/v1/docker/updates/apply-all": {
    "post": {
+    "description": "Updates every app with a new version as one job, app after app, each with the safe update\n(its folders kept first, back when it does not hold up): {\"job_id\", \"apps\"}. The job's lines per\napp are at /docker/updates/jobs/{job_id}.",
     "operationId": "post_docker_updates_apply_all_api_v1_docker_updates_apply_all_post",
     "responses": {
      "200": {
@@ -52999,6 +53672,7 @@
   },
   "/api/v1/docker/updates/check": {
    "post": {
+    "description": "Looks for new versions, and only that: apps set to update by themselves are updated by the\ndaily look, as jobs with the safe update (update_runs).",
     "operationId": "post_docker_updates_check_api_v1_docker_updates_check_post",
     "responses": {
      "200": {
@@ -53022,6 +53696,58 @@
     ],
     "x-required-scopes": [
      "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/updates/jobs/{job_id}": {
+   "get": {
+    "description": "The lines of an update job (Update all, one app's button, the daily automatic ones):\n{job_id, kind, finished, apps: [{app, status, reason, text_key, params, log_tail}]}.",
+    "operationId": "get_update_job_api_v1_docker_updates_jobs__job_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Update Job Api V1 Docker Updates Jobs  Job Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Update Job",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "system:view"
     ]
    }
   },

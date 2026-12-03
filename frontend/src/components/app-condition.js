@@ -28,7 +28,9 @@ const UP = ['running', 'starting', 'unhealthy'];
 
 /** The app's condition: the server's word, or for a server from before, what its state allows. */
 export function conditionOf(c) {
-  if (c && VIEWS[c.condition]) return c.condition;
+  // the one word: `condition_word` since `condition` became the full picture (an object)
+  const word = c && (typeof c.condition === 'string' ? c.condition : c.condition_word);
+  if (word && VIEWS[word]) return word;
   const state = c && c.state;
   if (state === 'running') return 'running';
   if (state === 'exited') return 'stopped'; // why it ended is not known: no alarm from a guess

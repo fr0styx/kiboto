@@ -481,6 +481,8 @@ async def get_docker_updates_status():
 
 @router.post("/docker/updates/check", dependencies=[Depends(require_scope("containers:manage"))])
 async def post_docker_updates_check():
+    """Looks for new versions, and only that: apps set to update by themselves are updated by the
+    daily look, as jobs with the safe update (update_runs)."""
     from backend.services.docker_updates import check_all_container_updates
 
     return await asyncio.to_thread(check_all_container_updates, force=True)
@@ -492,6 +494,8 @@ class DockerContainerUpdateRequest(BaseModel):
     mfa_code: str = Field(default="", max_length=32)
     # the person confirmed moving its database to another major version (after the 409 that asks)
     confirm_database_upgrade: bool = False
+    # run as a job ({"job_id"}) instead of answering when the update is over
+    as_job: bool = False
 
 
 def _database_waiting(app: str, databases: list[dict[str, Any]]):
@@ -524,8 +528,8 @@ async def post_docker_container_update_image(
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
         raise HTTPException(status_code=400, detail="Invalid container ID or name")
     from backend.api.elevation_auth import check_person
-    from backend.services import elevation_password
-    from backend.services.docker_updates import DatabaseUpgradeWaiting, UpdateRunning, update_single_container
+    from backend.services import elevation_password, safe_update, update_runs
+    from backend.services.docker_updates import DatabaseUpgradeWaiting, UpdateRunning
 
     body = req or DockerContainerUpdateRequest()
     reauth = (
@@ -533,11 +537,33 @@ async def post_docker_container_update_image(
         if body.current_password
         else None
     )
+    if body.as_job:  # the safe update in the background; the job's line says how it went
+        return await asyncio.to_thread(
+            update_runs.start_container_job,
+            container_id,
+            getattr(principal, "username", None),
+            body.confirm_database_upgrade,
+            reauth,
+        )
     try:
-        confirmed = (True,) if body.confirm_database_upgrade else ()
-        res = await asyncio.to_thread(update_single_container, container_id, False, reauth, *confirmed)
+        # the safe update: its folders kept first, its health watched after, back when it fails
+        res = await asyncio.to_thread(
+            safe_update.update_container_safely, container_id, body.confirm_database_upgrade, reauth
+        )
         elevation_password.used(reauth)
         return res
+    except safe_update.RolledBack as e:
+        from backend.errors import error_response
+
+        why = str(e.outcome.get("reason") or "")
+        extra = {k: v for k, v in e.outcome.items() if k not in ("error", "text")}
+        return error_response(
+            409,
+            str(e),
+            error="update_rolled_back",
+            text=said("update_rolled_back", app=container_id, reason=why),
+            **extra,
+        )
     except DatabaseUpgradeWaiting as e:
         return _database_waiting(e.name, [{"name": e.name, "from": e.old, "to": e.new}])
     except elevation_password.PasswordNeeded as e:
@@ -557,15 +583,15 @@ async def post_docker_container_update_image(
     "/docker/updates/apply-all",
     dependencies=[Depends(require_scope("containers:manage"))],
 )
-async def post_docker_updates_apply_all():
-    from backend.services.docker_updates import update_all_containers
+async def post_docker_updates_apply_all(
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    """Updates every app with a new version as one job, app after app, each with the safe update
+    (its folders kept first, back when it does not hold up): {"job_id", "apps"}. The job's lines per
+    app are at /docker/updates/jobs/{job_id}."""
+    from backend.services.update_runs import start_update_all
 
-    try:
-        res = await asyncio.to_thread(update_all_containers)
-        return res
-    except Exception as e:
-        logger.error(f"[Docker] Batch update all failed: {e}")
-        raise HTTPException(status_code=500, detail=str(e)) from e
+    return await asyncio.to_thread(start_update_all, getattr(principal, "username", None))
 
 
 class DockerUpdatePolicyRequest(BaseModel):
@@ -796,7 +822,8 @@ async def post_docker_app_backup(stack_name: str):
         record = await asyncio.to_thread(create_stack_backup, stack_name)
     except ValueError as e:
         raise ApiError(400, str(e), "app_refused", text=getattr(e, "text", None)) from e
-    return {"status": "ok", "backup": record}
+    # the folders left out (media shares, folders this process can't read), so the page says so
+    return {"status": "ok", "backup": record, "skipped": record.get("skipped_mounts") or []}
 
 
 class DockerAppUpdateRequest(BaseModel):
@@ -842,13 +869,16 @@ async def get_docker_apps_way_back() -> dict[str, Any]:
 
 
 @router.post("/docker/apps/{app_name}/go-back", dependencies=[Depends(require_scope("containers:manage"))])
-async def post_docker_app_go_back(app_name: str) -> dict[str, Any]:
+async def post_docker_app_go_back(app_name: str, with_data: bool = False) -> dict[str, Any]:
     """Puts an app back on the version it ran before its last update; it is then set to tell about
-    new versions instead of installing them (E3)."""
+    new versions instead of installing them (E3). with_data also puts its folders back as they were
+    before the update."""
     _app_name_ok(app_name)
     from backend.services.app_way_back import go_back
 
     try:
+        if with_data:
+            return await asyncio.to_thread(go_back, app_name, None, True)
         return await asyncio.to_thread(go_back, app_name)
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
@@ -1011,7 +1041,7 @@ async def websocket_docker_terminal(websocket: WebSocket, container_id: str):
 
 class DockerContainerDeleteRequest(BaseModel):
     force: bool = False
-    remove_volumes: bool = True
+    remove_volumes: bool = False
     remove_image: bool = False
     archive_data: bool = True
 
@@ -1026,7 +1056,7 @@ class DockerContainerDeleteRequest(BaseModel):
 async def delete_docker_container(
     container_id: str,
     force: bool = False,
-    remove_volumes: bool = True,
+    remove_volumes: bool = False,  # kept unless asked, as a bulk and a whole-app removal do
     remove_image: bool = False,
     archive_data: bool = True,
 ):

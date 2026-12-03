@@ -54,10 +54,20 @@ class CopyFailed(RuntimeError):
     """The copy of an app's set-up, asked for before removing it, could not be made."""
 
 
+def anonymous_volumes(inspect_data: dict[str, Any]) -> list[str]:
+    """The container's anonymous volumes (Docker's own, named by a 64-character id): the ones
+    DELETE ...?v=true removes with it."""
+    return [
+        str(m.get("Name"))
+        for m in inspect_data.get("Mounts") or []
+        if m.get("Type") == "volume" and re.fullmatch(r"[0-9a-f]{64}", str(m.get("Name") or ""))
+    ]
+
+
 def destroy_container(
     container_id: str,
     force: bool = False,
-    remove_volumes: bool = True,
+    remove_volumes: bool = False,
     remove_image: bool = False,
     timeout: float = 20.0,
     archive_data: bool = True,
@@ -67,6 +77,8 @@ def destroy_container(
     DELETE /containers/{id}?v={remove_volumes}&force={force}
 
     Optionally archives app data & synthesized compose config before deletion (Feature 21a).
+    Anonymous volumes are kept unless remove_volumes is asked for, as a bulk removal and a whole
+    app's removal do; the answer names them and says whether they went.
     Optionally removes the container's associated image after deletion.
     Guarantees self-deletion protection for Kiboto's own container.
     """
@@ -170,6 +182,7 @@ def destroy_container(
         "name": cname,
         "removed": True,
         "volumes_removed": remove_volumes,
+        "anonymous_volumes": {"names": anonymous_volumes(inspect_data), "removed": remove_volumes},
         "image_removed": image_deleted,
         "image_ref": target_image,
         "image_error": image_error,

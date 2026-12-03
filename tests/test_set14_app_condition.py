@@ -42,13 +42,14 @@ def stops(tmp_path, monkeypatch):
 )
 def test_one_word_for_the_state_and_whether_to_look(state, status, by_kiboto, inspect, condition, look):
     got = dc.describe(state, status, by_kiboto, inspect)
-    assert (got["condition"], got["needs_look"]) == (condition, look)
+    assert (got["condition_word"], got["needs_look"]) == (condition, look)
 
 
 def test_the_reasons_and_numbers():
     oom = dc.describe("exited", "Exited (137) 1 minute ago", False, {"State": {"OOMKilled": True}, "RestartCount": 3})
+    assert oom.pop("condition")["kind"] == "oom"  # the full picture (Apps rebuild); the old word beside it
     assert oom == {
-        "condition": "crashed",
+        "condition_word": "crashed",
         "needs_look": True,
         "health": "",
         "exit_code": 137,
@@ -129,9 +130,9 @@ def test_the_list_carries_the_condition_and_says_when_it_is_old(fresh):
         patch.object(ds, "UnixHTTPConnection", _docker(LISTING, {})),
     ):
         apps = {a["name"]: a for a in ds.read_docker_containers(force=True)}
-    assert apps["plex"]["condition"] == "unhealthy" and apps["plex"]["needs_look"] is True
-    assert apps["sonarr"]["condition"] == "stopped" and apps["sonarr"]["reason"] == "stopped_outside"
-    assert apps["radarr"]["condition"] == "crashed" and apps["radarr"]["exit_code"] == 1
+    assert apps["plex"]["condition_word"] == "unhealthy" and apps["plex"]["needs_look"] is True
+    assert apps["sonarr"]["condition_word"] == "stopped" and apps["sonarr"]["reason"] == "stopped_outside"
+    assert apps["radarr"]["condition_word"] == "crashed" and apps["radarr"]["exit_code"] == 1
     state = ds.docker_state()
     assert state["available"] and state["answering"] and not state["stale"] and state["as_of"] > 0
 
@@ -170,7 +171,7 @@ def test_a_stop_from_kiboto_is_not_a_crash_and_a_changed_state_is_asked_again(fr
         patch.object(ds.os.path, "exists", return_value=True),
         patch.object(ds, "UnixHTTPConnection", _docker(running, inspect_running)),
     ):
-        assert ds.read_docker_containers(force=True)[0]["condition"] == "running"
+        assert ds.read_docker_containers(force=True)[0]["condition_word"] == "running"
         assert ds.container_action("sonarr", "stop") == {"success": True, "action": "stop", "id": "sonarr"}
     assert dc.stopped_by_kiboto("b" * 12) and dc.stopped_by_kiboto("sonarr")  # by every name the list has for it
 
@@ -182,7 +183,7 @@ def test_a_stop_from_kiboto_is_not_a_crash_and_a_changed_state_is_asked_again(fr
         patch.object(ds, "UnixHTTPConnection", _docker([LISTING[1]], inspect_dead)),
     ):
         app = ds.read_docker_containers(force=True)[0]
-        assert (app["condition"], app["restart_count"], app["reason"]) == ("stopped", 2, "")
+        assert (app["condition_word"], app["restart_count"], app["reason"]) == ("stopped", 2, "")
         ds.container_action("b" * 12, "start")
     assert not dc.stopped_by_kiboto("sonarr")
 

@@ -1,0 +1,253 @@
+"""Updates as jobs: "Update all", one container's update from its button, and the daily automatic
+ones. Each app gets the safe update (safe_update: its folders kept first, its health watched after,
+back when it does not hold up), one app after the other, and the job keeps a line per app.
+
+GET /api/docker/updates/jobs/{job_id} reads those lines while the job runs and after it ended.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections import OrderedDict
+from typing import Any
+
+logger = logging.getLogger(__name__)
+
+KEEP_REPORTS = 20
+_REPORTS: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_LOCK = threading.Lock()
+_FAILS = (ValueError, OSError, RuntimeError, KeyError, TypeError)
+ALL_KEY = "update-all"
+
+
+def report(job_id: str) -> dict[str, Any] | None:
+    """{job_id, kind, finished, apps: [{app, status, reason, text_key, params, log_tail}]}."""
+    with _LOCK:
+        found = _REPORTS.get(job_id)
+        return {**found, "apps": [dict(a) for a in found["apps"]]} if found else None
+
+
+def _open(job_id: str, kind: str, apps: list[str]) -> None:
+    with _LOCK:
+        _REPORTS[job_id] = {
+            "job_id": job_id,
+            "kind": kind,
+            "finished": False,
+            "apps": [
+                {"app": a, "status": "waiting", "text_key": "apc.upd.waiting", "params": {"app": a}} for a in apps
+            ],
+        }
+        while len(_REPORTS) > KEEP_REPORTS:
+            _REPORTS.popitem(last=False)
+
+
+def _note(job_id: str, line: dict[str, Any]) -> None:
+    with _LOCK:
+        rows = (_REPORTS.get(job_id) or {}).get("apps") or []
+        for row in rows:
+            if row["app"] == line["app"]:
+                row.clear()
+                row.update(line)
+
+
+def _close(job_id: str) -> list[dict[str, Any]]:
+    with _LOCK:
+        found = _REPORTS.get(job_id) or {"apps": []}
+        found["finished"] = True
+        return [dict(a) for a in found["apps"]]
+
+
+def _line(app: str, status: str, reason: str = "", log: str = "", key: str = "") -> dict[str, Any]:
+    return {
+        "app": app,
+        "status": status,  # updated, rolled_back, failed, skipped
+        "reason": reason,
+        "text_key": f"apc.upd.{key or status}",
+        "params": {"app": app, "reason": reason},
+        "log_tail": log,
+    }
+
+
+# --- which apps -----------------------------------------------------------------------------------
+
+PROJECT = "com.docker.compose.project"
+
+
+def apps_of(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """The update check's entries grouped by app: the Compose project, or the container on its own."""
+    from backend.services.container_mutator import docker_request
+
+    st, listed = docker_request("GET", "/containers/json?all=1")
+    project = {}
+    if st == 200 and isinstance(listed, list):
+        for c in listed:
+            for n in c.get("Names") or []:
+                project[str(n).lstrip("/")] = ((c.get("Labels") or {}).get(PROJECT)) or ""
+    apps: dict[str, dict[str, Any]] = {}
+    for e in entries:
+        name = str(e.get("name") or "")
+        if not name:
+            continue
+        stack = project.get(name, "")
+        app = apps.setdefault(stack or name, {"stack": stack, "parts": []})
+        app["parts"].append(e)
+    return apps
+
+
+def candidates(only: list[str] | None = None) -> list[tuple[str, dict[str, Any]]]:
+    """The apps with a new version, from the last check (one is made when there was none yet), as
+    (app, {"stack", "parts"}); Kiboto itself is never among them."""
+    from backend import legacy_names
+    from backend.services.docker_updates import check_all_container_updates, get_cached_update_status
+
+    status = get_cached_update_status()
+    if not status.get("checked_at"):
+        status = check_all_container_updates(force=True) or {}
+    entries = {
+        str(e.get("name")): e
+        for e in (status.get("containers") or {}).values()
+        if e.get("has_update") and e.get("name") and not legacy_names.is_app_container(str(e.get("name")))
+    }
+    apps = sorted(apps_of(list(entries.values())).items())
+    return [(a, info) for a, info in apps if only is None or a in only]
+
+
+def _held(parts: list[dict[str, Any]]) -> str:
+    from backend.services.update_holds import held
+
+    holds = {held(p) for p in parts}
+    return "password" if "password" in holds else "database" if "database" in holds else ""
+
+
+# --- one app --------------------------------------------------------------------------------------
+
+
+def _run_stack(job_id: str, stack: str) -> dict[str, Any]:
+    from backend.services.docker_updates import claim_update, release_update
+    from backend.services.whole_app import parts_with_updates, run_app_update
+
+    if not claim_update(f"app:{stack}"):
+        return _line(stack, "skipped", "it is being updated already", key="skipped_busy")
+    try:
+        out = run_app_update(job_id, stack, parts_with_updates(stack))
+    finally:
+        release_update(f"app:{stack}")
+    if out["outcome"] == "updated":
+        return _line(stack, "updated")
+    return _line(stack, out["outcome"], str(out.get("error") or ""))
+
+
+def run_container(name: str, database_ok: bool = False, reauth: Any = None) -> dict[str, Any]:
+    """One container's safe update, said as a line of the report (never raises for a failed update)."""
+    from backend.services import safe_update
+    from backend.services.container_mutator import admin_needed_errors
+    from backend.services.docker_updates import DatabaseUpgradeWaiting, UpdateRunning
+
+    try:
+        safe_update.update_container_safely(name, database_ok, reauth)
+        return _line(name, "updated")
+    except safe_update.RolledBack as e:
+        return _line(name, "rolled_back", str(e.outcome.get("reason") or ""), str(e.outcome.get("log_tail") or ""))
+    except DatabaseUpgradeWaiting as e:
+        return _line(name, "skipped", f"{e.old} -> {e.new}", key="skipped_database")
+    except admin_needed_errors():
+        return _line(name, "skipped", "an administrator's password is needed", key="skipped_password")
+    except UpdateRunning:
+        return _line(name, "skipped", "it is being updated already", key="skipped_busy")
+    except _FAILS as e:
+        logger.warning("[Apps] %s was not updated: %s", name, e)
+        return _line(name, "failed", str(e).rstrip("."))
+
+
+def _run_app(job_id: str, app: str, info: dict[str, Any]) -> dict[str, Any]:
+    hold = _held(info.get("parts") or [])
+    if hold == "password":
+        return _line(app, "skipped", "an administrator's password is needed", key="skipped_password")
+    if hold == "database":
+        return _line(app, "skipped", "its database would move to a new major version", key="skipped_database")
+    if info.get("stack"):
+        return _run_stack(job_id, str(info["stack"]))
+    return run_container(app)
+
+
+# --- the jobs -------------------------------------------------------------------------------------
+
+
+def _finish(job_id: str, lines: list[dict[str, Any]]) -> None:
+    from backend.services.jobs import job_manager
+
+    bad = [ln["app"] for ln in lines if ln["status"] in ("failed", "rolled_back")]
+    done = sum(1 for ln in lines if ln["status"] == "updated")
+    if not bad:
+        job_manager.finish(job_id, "done")
+        return
+    params = {"done": done, "failed": ", ".join(bad)}
+    job_manager.finish(
+        job_id,
+        "error",
+        f"Updated {done}. Not updated: {', '.join(bad)}.",
+        error_id="jobs.e.apps_update_some",
+        error_params=params,
+    )
+
+
+def start_update_all(owner: str | None = None, only: list[str] | None = None, kind: str = "manual") -> dict[str, Any]:
+    """Every app with a new version (or those in `only`), one after the other, as one job."""
+    from backend.services.docker_updates import claim_update, release_update
+    from backend.services.jobs import job_manager
+    from backend.services.safe_update import RUN_LOCK
+
+    apps = candidates(only)
+    if not apps:
+        return {"status": "up_to_date", "job_id": None, "apps": []}
+    if not claim_update(ALL_KEY):
+        return {"status": "already_updating", "job_id": None, "apps": []}
+    names = [a for a, _ in apps]
+    job = job_manager.register(
+        "apps_update_all", "Update all apps", owner=owner, title_id="jobs.t.apps_update_all", title_params={}
+    )
+    _open(job.id, kind, names)
+
+    def run() -> None:
+        try:
+            with RUN_LOCK:
+                for i, (app, info) in enumerate(apps):
+                    job_manager.update(
+                        job.id,
+                        detail=f"Updating {app}",
+                        detail_id="jobs.d.app_updating",
+                        detail_params={"name": app},
+                        percent=float(100 * i / len(apps)),
+                    )
+                    _note(job.id, _run_app(job.id, app, info))
+            _finish(job.id, _close(job.id))
+        finally:
+            release_update(ALL_KEY)
+
+    threading.Thread(target=run, daemon=True, name="apps-update-all").start()
+    return {"status": "started", "job_id": job.id, "job": job.id, "apps": names}
+
+
+def start_container_job(
+    name: str, owner: str | None = None, database_ok: bool = False, reauth: Any = None
+) -> dict[str, Any]:
+    """One container's safe update as a job (its button with as_job, and the daily automatic one)."""
+    from backend.services.jobs import job_manager
+    from backend.services.safe_update import RUN_LOCK
+
+    job = job_manager.register(
+        "app_update", f"Update {name}", owner=owner, title_id="jobs.t.app_update", title_params={"name": name}
+    )
+    _open(job.id, "single", [name])
+
+    def run() -> None:
+        with RUN_LOCK:
+            job_manager.update(
+                job.id, detail=f"Updating {name}", detail_id="jobs.d.app_updating", detail_params={"name": name}
+            )
+            _note(job.id, run_container(name, database_ok, reauth))
+        _finish(job.id, _close(job.id))
+
+    threading.Thread(target=run, daemon=True, name=f"app-update-{name}").start()
+    return {"status": "started", "job_id": job.id, "job": job.id, "apps": [name]}

@@ -251,7 +251,19 @@ def _check_container_image_update(c: dict) -> dict[str, Any]:
     res = _check_image_of(c)
     if res.get("status") != "policy_off":
         update_holds.mark(res, c, str(res.get("tested_image") or c.get("Image") or ""))
+        res["update"] = _update_info(res, c.get("Labels") or {})
+    res.pop("_labels", None)
     return res
+
+
+def _update_info(res: dict[str, Any], container_labels: dict[str, Any]) -> dict[str, Any]:
+    """From which version to which, with the release notes when the image names its source
+    (update_info). A container carries its image's labels; the local image's are used when the
+    check read them. Nothing more is asked of Docker or the internet."""
+    from backend.services import update_info
+
+    labels = {**container_labels, **(res.get("_labels") or {})}
+    return update_info.build(res, labels)
 
 
 def _check_image_of(c: dict) -> dict[str, Any]:
@@ -337,6 +349,8 @@ def _check_image_of(c: dict) -> dict[str, Any]:
             # 2. Query local image details to check RepoDigests
             st2, img_data = _docker_request("GET", f"/images/{img}/json", timeout=6.0)
             repo_digests = img_data.get("RepoDigests", []) if st2 == 200 and isinstance(img_data, dict) else []
+            if st2 == 200 and isinstance(img_data, dict):  # its labels name its version and source
+                res["_labels"] = (img_data.get("Config") or {}).get("Labels") or {}
             res["local_digest"] = repo_digests[0] if repo_digests else None
 
             # 3. If remote digest is known and none of local RepoDigests contain it, update is ready!
@@ -380,7 +394,6 @@ def check_all_container_updates(force: bool = False) -> dict[str, Any]:
     Caches the results to prevent repeated registry hits.
     """
     global _update_cache
-    from backend.services import update_holds
 
     now = time.time()
 
@@ -399,21 +412,11 @@ def check_all_container_updates(force: bool = False) -> dict[str, Any]:
         with ThreadPoolExecutor(max_workers=8) as executor:
             results = list(executor.map(_check_container_image_update, containers))
 
+        # only a check: "auto" apps are installed by the scheduler's daily look, as a job with a
+        # copy first (app_updates, safe_update). A check used to pull and recreate them inline.
         container_map: dict[str, Any] = {}
         updates_count = 0
         for r in results:
-            # an update that waits for the person (an admin's password, a database major jump) is
-            # never tried here: it stays "update available" and app_updates tells about it
-            if r.get("has_update") and r.get("update_policy") == "auto" and not update_holds.held(r):
-                cname = r.get("name")
-                if cname and not legacy_names.is_app_container(cname):
-                    try:
-                        update_single_container(cname)
-                        r["has_update"] = False
-                        r["status"] = "auto_updated"
-                    except Exception as e:
-                        logger.error(f"[Docker Updates] Auto-update failed for '{cname}': {e}")
-
             container_map[r["name"]] = r
             if r["id"]:
                 container_map[r["id"]] = r
@@ -538,6 +541,8 @@ def _update_claimed(
         reauth=reauth,
     )
 
+    res = {**(res or {}), "was_running": was_running}  # the safe update waits for its health only then
+
     # Invalidate / update cache for this container
     with _update_lock:
         entry = _update_cache.get("containers", {}).get(orig_name)
@@ -549,6 +554,20 @@ def _update_claimed(
                 _update_cache["updates_available_count"] = max(0, _update_cache.get("updates_available_count", 1) - 1)
 
     return res
+
+
+def check_database_jump(inspect_data: dict[str, Any], database_ok: bool = False) -> None:
+    """Raises DatabaseUpgradeWaiting before anything is copied or pulled, as the update would."""
+    img = str((inspect_data.get("Config") or {}).get("Image") or "")
+    if not img or database_ok:
+        return
+    target = img
+    if "@" in img and legacy_names.follows_tag((inspect_data.get("Config") or {}).get("Labels")):
+        try:
+            target = _update_target(img)
+        except ValueError:
+            return
+    _refuse_database_jump(str(inspect_data.get("Name") or "").lstrip("/"), img, target, database_ok)
 
 
 def _refuse_database_jump(name: str, old: str, new: str, database_ok: bool) -> None:

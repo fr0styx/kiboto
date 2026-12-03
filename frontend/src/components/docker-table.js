@@ -54,7 +54,8 @@ export function computeContainerRowSignature(c, updateInfo) {
   const stack = c.stack || '';
   const image = c.image || '';
   // the condition and its reason: a row that turns unhealthy or starts crashing is drawn again
-  const condition = `${c.condition || ''}:${c.reason || ''}:${c.exit_code ?? ''}:${c.restart_count || 0}`;
+  const word = typeof c.condition === 'string' ? c.condition : c.condition_word;
+  const condition = `${word || ''}:${c.reason || ''}:${c.exit_code ?? ''}:${c.restart_count || 0}:${c.condition?.dismissed ? 1 : 0}`;
   return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}`;
 }
 

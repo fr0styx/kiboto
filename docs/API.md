@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-965 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+975 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -193,7 +193,7 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/docker/catalog` | any of `containers:read`, `containers:manage` | Get Docker Catalog |
+| `GET` | `/api/v1/docker/catalog` | any of `containers:read`, `containers:manage` | Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the apps it needs or works with); both from what… |
 | `GET` | `/api/v1/docker/catalog/bundles` | `docker:read` | Curated 1-click consumer outcome bundles with live install & family sign-in readiness |
 | `POST` | `/api/v1/docker/catalog/bundles/{bundle_id}/prepare` | `containers:manage` | Prepare a multi-app starter pack: create the recommended folder and return the full app queue |
 | `GET` | `/api/v1/docker/catalog/defaults` | any of `containers:read`, `containers:manage` | What the install dialog starts with on this host: where apps keep their data (NUX-12) |
@@ -218,17 +218,25 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage`, `system:view` | How this person arranges the Apps page: {folders: [{name, apps}], pinned, order} |
+| `PUT` | `/api/v1/docker/apps/layout` | any of `containers:read`, `containers:manage`, `system:view` | Put Apps Layout |
 | `GET` | `/api/v1/docker/apps/space` | any of `containers:read`, `containers:manage`, `system:view` | How much space each app uses: Docker's own numbers, and with `folders` the app's folders on the NAS, measured now (never on a sleeping dr… |
 | `GET` | `/api/v1/docker/apps/way-back` | any of `containers:read`, `containers:manage` | The apps whose last update can be undone, and until when (E3) |
 | `POST` | `/api/v1/docker/apps/{app_name}/go-back` | `containers:manage` | Puts an app back on the version it ran before its last update; it is then set to tell about new versions instead of installing them (E3) |
+| `GET` | `/api/v1/docker/apps/{app_name}/notes` | any of `containers:read`, `containers:manage`, `system:view` | The household's note on an app: {app, text, updated_at, by} |
+| `PUT` | `/api/v1/docker/apps/{app_name}/notes` | `containers:manage` | Keeps a plain-text note (at most 4 KB; empty removes it) |
+| `POST` | `/api/v1/docker/apps/{app_name}/wire` | `containers:manage` | Connects an app to another as far as Kiboto can (one network for both, the address, the other app's API key from its own settings file);… |
 | `GET` | `/api/v1/docker/apps/{name}/access` | any of `containers:read`, `containers:manage` | Who can reach the app now (home, private, public), its address for that, whether Kiboto's sign-in stands in front of it, who may open it… |
 | `PUT` | `/api/v1/docker/apps/{name}/access` | `system:config` | Sets who can reach the app |
+| `POST` | `/api/v1/docker/catalog/{app_id}/precheck` | `containers:manage` | What would stop the install, before anything is pulled: {ok, problems: [{kind, text_key, params}]} with kind port_in_use, arch, disk, mem… |
 | `GET` | `/api/v1/docker/check_port` | any of `containers:read`, `containers:manage`, `system:view` | Get Check Port |
 | `GET` | `/api/v1/docker/containers` | any of `containers:read`, `containers:manage`, `system:view` | Get Docker Containers |
 | `POST` | `/api/v1/docker/containers/bulk-action` | any of `containers:write`, `containers:manage` | Post Docker Bulk Action |
 | `DELETE` | `/api/v1/docker/containers/{container_id}` | `containers:manage` | Delete Docker Container |
 | `POST` | `/api/v1/docker/containers/{container_id}/action` | any of `containers:write`, `containers:manage` | Post Docker Container Action |
 | `GET` | `/api/v1/docker/containers/{container_id}/compose` | any of `containers:read`, `containers:manage` | Get Docker Container Compose |
+| `POST` | `/api/v1/docker/containers/{container_id}/condition/dismiss` | `containers:manage` | This stop needs no warning any more (kept by name and image, so a recreate keeps it); the app warns again when it stops again later |
+| `POST` | `/api/v1/docker/containers/{container_id}/condition/undismiss` | `containers:manage` | Post Condition Undismiss |
 | `GET` | `/api/v1/docker/containers/{container_id}/details` | any of `containers:read`, `containers:manage`, `system:view` | Get Docker Container Details |
 | `POST` | `/api/v1/docker/containers/{container_id}/exec` | `containers:exec` | Post Docker Container Exec |
 | `GET` | `/api/v1/docker/containers/{container_id}/logs` | any of `containers:read`, `containers:manage` | Get Docker Container Logs |
@@ -237,6 +245,7 @@ request and response schemas.
 | `POST` | `/api/v1/docker/containers/{container_id}/recreate` | `containers:manage` | Post Docker Container Recreate |
 | `POST` | `/api/v1/docker/containers/{container_id}/resources` | `containers:manage` | Post Docker Container Resources |
 | `POST` | `/api/v1/docker/containers/{container_id}/update-image` | `containers:manage` | Updates one container to its newest image |
+| `POST` | `/api/v1/docker/convert/run` | `containers:manage` | A `docker run ...` command as a Compose file: {compose, warnings, service} |
 | `GET` | `/api/v1/docker/networks/topology` | any of `containers:read`, `containers:manage`, `system:view` | Docker networks with their attached containers and IPs, for the Network Map |
 | `GET` | `/api/v1/docker/stacks` | any of `containers:read`, `containers:manage` | Get Docker Stacks |
 | `DELETE` | `/api/v1/docker/stacks/{stack_name}` | `containers:manage` | Removes every part of an app; one archive of it is kept first unless asked not to |
@@ -255,8 +264,9 @@ request and response schemas.
 | `GET` | `/api/v1/docker/system/prune/jobs/current` | `containers:manage` | Get Current Prune Job |
 | `GET` | `/api/v1/docker/system/prune/jobs/{job_id}` | `containers:manage` | Get Prune Job Status |
 | `POST` | `/api/v1/docker/system/prune/jobs/{job_id}/cancel` | `containers:manage` | Cancel Prune Job Route |
-| `POST` | `/api/v1/docker/updates/apply-all` | `containers:manage` | Post Docker Updates Apply All |
-| `POST` | `/api/v1/docker/updates/check` | `containers:manage` | Post Docker Updates Check |
+| `POST` | `/api/v1/docker/updates/apply-all` | `containers:manage` | Updates every app with a new version as one job, app after app, each with the safe update (its folders kept first, back when it does not… |
+| `POST` | `/api/v1/docker/updates/check` | `containers:manage` | Looks for new versions, and only that: apps set to update by themselves are updated by the daily look, as jobs with the safe update (upda… |
+| `GET` | `/api/v1/docker/updates/jobs/{job_id}` | any of `containers:read`, `containers:manage`, `system:view` | The lines of an update job (Update all, one app's button, the daily automatic ones): {job_id, kind, finished, apps: [{app, status, reason… |
 | `GET` | `/api/v1/docker/updates/policies` | any of `containers:read`, `system:view` | Get Docker Update Policies |
 | `POST` | `/api/v1/docker/updates/policies` | `containers:manage` | Post Docker Update Policies |
 | `GET` | `/api/v1/docker/updates/status` | any of `containers:read`, `system:view` | Get Docker Updates Status |

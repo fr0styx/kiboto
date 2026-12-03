@@ -50,9 +50,16 @@ class ContainerExecRequest(BaseModel):
 
 @router.get("/docker/catalog", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])
 async def get_docker_catalog():
+    """Every catalog app, each with `trust` (where it comes from, what it may do) and `wires` (the
+    apps it needs or works with); both from what is on this machine, no network call."""
     from backend.services.app_catalog import get_all_catalog_apps
+    from backend.services.app_wiring import with_wires
+    from backend.services.catalog_trust import with_trust
 
-    return await asyncio.to_thread(get_all_catalog_apps)
+    def listed() -> list[dict[str, Any]]:
+        return with_wires(with_trust(get_all_catalog_apps()))
+
+    return await asyncio.to_thread(listed)
 
 
 @router.get("/docker/catalog/defaults", dependencies=[Depends(require_scope("containers:read", "containers:manage"))])

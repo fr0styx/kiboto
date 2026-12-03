@@ -436,7 +436,8 @@ async def backup_container_app(container_id: str, req: AppBackupRequest | None =
     custom_name = req.custom_name if req else None
     try:
         record = await asyncio.to_thread(create_app_backup, container_id, reason=reason, custom_name=custom_name)
-        return {"status": "ok", "backup": record}
+        # the folders left out, and why: the page says so beside "backed up"
+        return {"status": "ok", "backup": record, "skipped": record.get("skipped_mounts") or []}
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve)) from ve
     except Exception as e:

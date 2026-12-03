@@ -752,7 +752,7 @@ class GetDockerCatalogResponseItem(_Doc):
     stack_services: GetDockerCatalogResponseItemStackServices | None = None
     sysctls: dict[str, str | float | bool] | None = None
     tags: list[str] | None = None
-    trust: str | None = None
+    trust: dict[str, Any] | str | None = None  # catalog_trust: {source, signed, catalog_version, ...}
     type: str | None = None
     volume_owner: str | None = None
     volumes: dict[str, str | float | bool] | None = None

@@ -310,7 +310,35 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Once a day each app's new version is told about once, or installed by itself where the app is set to; nothing installs by itself unless chosen. A whole-app update makes a copy of the app's folders first, and the version before stays for 7 days so the app can go back. On Kiboto OS an app that needs an admin's password to change (full control of the machine) never updates by itself: it is told once per new version and updated with the password. A database moves by itself only within its major version; a major jump (postgres 15 to 16, a tag such as lts) waits and asks, with a backup offered first."
+          "note": "Once a day each app's new version is told about once, or installed by itself where the app is set to; nothing installs by itself unless chosen. A whole-app update makes a copy of the app's folders first, and the version before stays for 7 days so the app can go back. On Kiboto OS an app that needs an admin's password to change (full control of the machine) never updates by itself: it is told once per new version and updated with the password. A database moves by itself only within its major version; a major jump (postgres 15 to 16, a tag such as lts) waits and asks, with a backup offered first. Every update, by hand, Update all or by itself, keeps the app's folders first (a snapshot where they are on btrfs or ZFS, else an app backup), then watches the app: healthy by its own health check, or running a minute without a restart. When it does not hold up, the version before and its folders come back by themselves and the household is told, with the last lines of the app's log. Checking for updates only checks; Update all runs as a job, app after app. Tried in tests, not yet on a virtual machine."
+        },
+        {
+          "name": "App states: crashed, out of memory, a finished one-off job; a warning can be dismissed",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Each app says why it stopped (its exit code, out of memory, stopped outside Kiboto, how often it restarted, whether Docker starts it again) and shows its health check's last answers. A container that ended well after a short run with no restart policy is finished, not a warning. A warning dismissed for one stop comes back when the app stops again. Restart policy \"no\" stays \"no\" in backups and rebuilt Compose files."
+        },
+        {
+          "name": "Before an install: where an app comes from, what it may do, and what would stop it",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Catalog apps say whether they are Kiboto's tried list or a community source, the version the catalog installs, a newer one when the last update check found it, and the powers they ask for (Docker control, full control, the machine's network, devices, folders outside their own). Before an install Kiboto checks the ports, the CPU architecture, free space and free memory, and the name. Image signatures are not checked yet."
+        },
+        {
+          "name": "Apps that work together (Sonarr, Radarr, Lidarr, Prowlarr, Bazarr, Seerr, downloaders, Jellyfin)",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Connecting two installed apps puts both on one network of Kiboto's, works out the address to use and reads the other app's API key from its own settings file where the format is known (Sonarr, Radarr, Lidarr, Prowlarr, SABnzbd, Bazarr); the rest (pasting it in the app, a downloader's password) is said step by step. Tried in tests, not yet on a virtual machine."
+        },
+        {
+          "name": "Paste a docker run command, get a Compose file",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "The command is read, never run. Options without a Compose setting, and options that give an app power over the machine, are named."
         },
         {
           "id": "consumer_bundles",

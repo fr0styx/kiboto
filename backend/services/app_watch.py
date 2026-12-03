@@ -78,7 +78,8 @@ def look(
         if not name:
             continue
         present.add(name)
-        condition = str(row.get("condition") or "") if row.get("needs_look") else ""
+        word = row.get("condition_word", row.get("condition"))  # the one word; `condition` is the full picture
+        condition = str(word or "") if row.get("needs_look") and isinstance(word, str) else ""
         was = _TOLD.get(name, "")
         if condition == was:
             continue

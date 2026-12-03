@@ -194,3 +194,6 @@ api_router.include_router(user_scripts_router)  # an administrator's own scripts
 api_router.include_router(drive_check_router)  # the check for a new drive, started by hand
 api_router.include_router(iscsi_router)  # disks for other computers over iSCSI, off by default
 api_router.include_router(tiering_router)  # old files move to the slow pool at night, off for every folder
+from backend.api.app_care import router as app_care_router  # noqa: E402
+
+api_router.include_router(app_care_router)  # the Apps page: dismissals, update jobs, notes, wiring, run -> Compose

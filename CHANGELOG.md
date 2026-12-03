@@ -62,6 +62,8 @@ Signing in on another browser, or at another address of the same NAS, no longer 
 
 Desktop icons placed on a large screen keep their spot when a smaller window draws them inside its edges, and the dock's size applies from the first paint after a reload.
 
+Restart policy no stays no in rebuilt Compose files and backups, deleting an app keeps its anonymous volumes unless asked, and backups name the folders they left out.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -147,6 +149,12 @@ Apps can be set to Home only (the default), Your private network (Tailscale or N
 With Kiboto's firewall on, devices in your private network can no longer reach apps set to Home only; apps already reachable there before the update stay that way.
 
 A public link can be opened by administrators only, everyone with an account, or chosen people and groups; someone taken out of a chosen group is signed out of the app within 30 seconds.
+
+Every app update keeps the app's folders first, watches the app afterwards and puts the old version and its folders back by itself if it does not hold up; Update all runs as one job with a line per app.
+
+Checking for updates now only checks; apps set to update by themselves are updated by the daily look.
+
+The backend now says why each app is in its state, labels catalog apps by trust, checks an install before it starts, connects two apps, keeps notes per app and turns a docker run line into Compose.
 
 #### Kiboto OS
 

@@ -18,34 +18,12 @@ from typing import Any
 
 from backend.config import DATA_DIR
 from backend.fsutil import atomic_write_json, json_locked, read_json
-from backend.services.app_way_back import remember_way_back
 
 logger = logging.getLogger(__name__)
 
 ANNOUNCED_FILE = os.path.join(DATA_DIR, "app_updates_announced.json")
-PROJECT = "com.docker.compose.project"
+PROJECT = "com.docker.compose.project"  # the label that groups an app's containers (update_runs.apps_of)
 _FAILS = (ValueError, OSError, RuntimeError, KeyError, TypeError)
-
-
-def _apps_of(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """The update check's entries grouped by app: the Compose project, or the container on its own."""
-    from backend.services.container_mutator import docker_request
-
-    st, listed = docker_request("GET", "/containers/json?all=1")
-    project = {}
-    if st == 200 and isinstance(listed, list):
-        for c in listed:
-            for n in c.get("Names") or []:
-                project[str(n).lstrip("/")] = ((c.get("Labels") or {}).get(PROJECT)) or ""
-    apps: dict[str, dict[str, Any]] = {}
-    for e in entries:
-        name = str(e.get("name") or "")
-        if not name:
-            continue
-        stack = project.get(name, "")
-        app = apps.setdefault(stack or name, {"stack": stack, "parts": []})
-        app["parts"].append(e)
-    return apps
 
 
 def _choice(parts: list[dict[str, Any]]) -> str:
@@ -56,17 +34,17 @@ def _choice(parts: list[dict[str, Any]]) -> str:
 
 
 def _install(app: str, stack: str, parts: list[dict[str, Any]]) -> None:
-    """An "auto" app: a whole app through whole_app (one job, back on failure, a copy first); a
-    container on its own here, keeping its old container for the way back."""
+    """An "auto" app, as a job with the safe update (its folders kept first, its health watched,
+    back when it does not hold up, a way back after): a whole app through whole_app, a container on
+    its own through update_runs. The jobs run one after the other."""
     if stack:
         from backend.services.whole_app import start_app_update
 
         start_app_update(stack, owner=None)
         return
-    from backend.services.docker_updates import update_single_container
+    from backend.services.update_runs import start_container_job
 
-    res = update_single_container(app, keep_backup=True) or {}
-    remember_way_back(app, [res])
+    start_container_job(app, owner=None)
 
 
 def _hold(parts: list[dict[str, Any]]) -> str:
@@ -134,7 +112,9 @@ def daily() -> dict[str, list[str]]:
     announced = read_json(ANNOUNCED_FILE, {}) or {}
     installed: list[str] = []
     waiting: dict[str, list[str]] = {"": [], "password": [], "database": []}
-    for app, info in sorted(_apps_of(entries).items()):
+    from backend.services.update_runs import apps_of
+
+    for app, info in sorted(apps_of(entries).items()):
         parts = info["parts"]
         choice = _choice(parts)
         if choice == "off":

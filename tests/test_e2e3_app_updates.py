@@ -35,7 +35,12 @@ def test_a_way_back_lasts_its_days_and_then_the_old_containers_go(files, monkeyp
     wb.remember_way_back("photos", DONE, "abk_photos_1", now=1000.0)
     wb.remember_way_back("empty", [{"target_name": "x"}], now=1000.0)  # nothing kept: no way back
     assert wb.way_back(now=2000.0) == {
-        "photos": {"until": 1000.0 + wb.WAY_BACK_DAYS * 86400, "backup_id": "abk_photos_1", "parts": ["photos-web"]}
+        "photos": {
+            "until": 1000.0 + wb.WAY_BACK_DAYS * 86400,
+            "backup_id": "abk_photos_1",
+            "parts": ["photos-web"],
+            "data": "backup",
+        }
     }
     assert wb.expire(now=2000.0) == [] and dropped == []
     later = 1000.0 + wb.WAY_BACK_DAYS * 86400 + 1
@@ -108,17 +113,18 @@ def test_an_auto_app_that_fails_to_update_is_logged_not_fatal(files, monkeypatch
 
 
 def test_installing_a_whole_app_or_a_container_on_its_own(files, monkeypatch):
-    from backend.services import docker_updates, whole_app
+    from backend.services import whole_app
 
     started = []
     monkeypatch.setattr(whole_app, "start_app_update", lambda stack, owner=None: started.append(stack))
     au._install("photos", "photos", [])
     assert started == ["photos"]
-    monkeypatch.setattr(
-        docker_updates, "update_single_container", lambda name, keep_backup=False: {**DONE[0], "target_name": name}
-    )
+    from backend.services import update_runs
+
+    jobs = []
+    monkeypatch.setattr(update_runs, "start_container_job", lambda name, owner=None: jobs.append(name))
     au._install("kuma", "", [])
-    assert wb.way_back()["kuma"]["parts"] == ["kuma"]
+    assert jobs == ["kuma"]  # a job with the safe update, never pulled inline by the daily look
 
 
 def test_the_routes(client, auth_headers, files, monkeypatch):

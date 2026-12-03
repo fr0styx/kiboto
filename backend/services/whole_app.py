@@ -39,6 +39,7 @@ def remove_app(stack: str, keep_backup: bool = True) -> dict[str, Any]:
         "removed": removed,
         "failed": failed,
         "backup": {"id": backup["id"], "filename": backup["filename"]} if backup else None,
+        "volumes_removed": False,  # anonymous volumes stay, as a single and a bulk removal keep them
     }
 
 
@@ -70,14 +71,19 @@ def database_upgrades(parts: list[str]) -> list[dict[str, str]]:
     ]
 
 
-def _tell_not_updated(job_id: str, stack: str, name: str, reason: str, done: list[dict[str, Any]]) -> None:
-    """A part failed: the parts already updated go back, the job and the activity log say so,
-    in the reader's language (the English stays for the log file)."""
+def _tell_not_updated(
+    job_id: str, stack: str, name: str, reason: str, done: list[dict[str, Any]], data: dict[str, Any] | None = None
+) -> tuple[str, str, dict[str, Any]]:
+    """A part failed: the parts already updated go back (and, when the new version had run, the
+    app's folders as they were before), the activity log says so in the reader's language (the
+    English stays for the log file). Returns (English, message key, values) for the job."""
+    from backend.services import safe_update
     from backend.services.jobs import job_manager
     from backend.state import add_event, event_text
 
     error = f"{name} could not be updated: {reason}."
     key, params = "app_update_failed", {"app": stack, "name": name, "reason": reason}
+    data = data or {}
     if done:
         job_manager.update(
             job_id, detail="Going back to the old versions", detail_id="jobs.d.app_going_back", detail_params={}
@@ -89,21 +95,104 @@ def _tell_not_updated(job_id: str, stack: str, name: str, reason: str, done: lis
         else:
             error += " The parts already updated went back to their old versions."
             key = "app_update_back"
+    guard = data.get("guard") or {}
+    if done or data.get("touched"):
+        names = [str(r.get("target_name") or "") for r in done if r.get("target_name")] or [name]
+        if safe_update.restore_data(guard, names):
+            error += " Its folders were put back as they were before the update."
+        safe_update.tell_rolled_back(stack, reason, str(data.get("log") or ""))
+    safe_update.drop_guard(guard)
     add_event("warning", "App not updated", f"{stack}: {error}", event_text(key, **params))
-    job_manager.finish(job_id, "error", error, error_id=f"jobs.e.{key}", error_params=params)
+    return error, key, params
+
+
+def run_app_update(job_id: str, stack: str, parts: list[str], database_ok: bool = False) -> dict[str, Any]:
+    """Updates the parts of an app one after the other, its folders kept first (safe_update) and
+    its running parts watched after; a part that fails or does not hold up takes the whole app
+    back. Returns {"outcome": "updated"|"rolled_back"|"failed", "error", "error_id", "error_params"}."""
+    from backend.services import app_way_back, safe_update
+    from backend.services.container_mutator import admin_needed_errors
+    from backend.services.docker_updates import update_single_container
+    from backend.services.jobs import job_manager
+    from backend.state import add_event, event_text
+
+    job_manager.update(job_id, detail="Keeping a copy first", detail_id="jobs.d.app_copy_first", detail_params={})
+    try:
+        guard = safe_update.guard_data(stack, _inspects(parts), stack=stack)
+    except _FAILS as e:
+        return _failed(job_id, stack, stack, f"a copy of it could not be made first ({e})".rstrip("."), [], {})
+    done: list[dict[str, Any]] = []
+    confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
+    for i, name in enumerate(parts):
+        job_manager.update(
+            job_id,
+            detail=f"Updating {name}",
+            detail_id="jobs.d.app_updating",
+            detail_params={"name": name},
+            percent=float(100 * i / len(parts)),
+        )
+        before = safe_update.started_mark(name)
+        try:
+            done.append(update_single_container(name, keep_backup=True, **confirmed) or {})
+        except admin_needed_errors():
+            # the thread used to die here: the job stayed "running" and the parts already
+            # updated stayed on their new versions
+            why = "it has full control of the machine, so an administrator must update it"
+            return _failed(job_id, stack, name, why, done, {"guard": guard})
+        except _FAILS as e:
+            data = {"guard": guard, "touched": safe_update.touched(name, before)}
+            return _failed(job_id, stack, name, str(e).rstrip("."), done, data)
+    for res in done:
+        if res.get("was_running"):
+            job_manager.update(
+                job_id, detail="Checking that it runs", detail_id="jobs.d.app_checking", detail_params={}
+            )
+            ok, why = safe_update.wait_healthy(str(res.get("new_id") or res.get("target_name")))
+            if not ok:
+                log = safe_update.log_tail(str(res.get("new_id") or ""))
+                name = str(res.get("target_name") or stack)
+                return _failed(job_id, stack, name, why, done, {"guard": guard, "log": log}, "rolled_back")
+    app_way_back.remember_way_back(stack, done, str(guard.get("backup_id") or ""), guard=guard)
+    add_event(
+        "success",
+        "App updated",
+        f"{stack}: {', '.join(parts)}.",
+        event_text("app_updated", app=stack, parts=", ".join(parts)),
+    )
+    return {"outcome": "updated", "parts": parts, "data_kept": guard.get("kind")}
+
+
+def _failed(
+    job_id: str,
+    stack: str,
+    name: str,
+    reason: str,
+    done: list[dict[str, Any]],
+    data: dict[str, Any],
+    outcome: str = "",
+) -> dict[str, Any]:
+    error, key, params = _tell_not_updated(job_id, stack, name, reason, done, data)
+    went_back = outcome or ("rolled_back" if done or data.get("touched") else "failed")
+    return {"outcome": went_back, "error": error, "error_id": f"jobs.e.{key}", "error_params": params}
+
+
+def _inspects(parts: list[str]) -> list[dict[str, Any]]:
+    from backend.services.safe_update import inspect
+
+    return [i for i in (inspect(n) for n in parts) if i]
 
 
 def start_app_update(stack: str, owner: str | None = None, database_ok: bool = False) -> dict[str, Any]:
     """Updates every part of an app that has a newer image, one after the other in start order,
-    as a job. Each part must keep running on its new version; a part that fails stops the rest and
-    the parts already updated go back to their old versions, so the app never runs half updated.
-    A copy of the app's folders is made first (E3: no copy, no update), and after the update the
+    as a job (run_app_update). Each part must keep running on its new version; a part that fails
+    stops the rest and the parts already updated go back to their old versions, so the app never
+    runs half updated. Its folders are kept first (E3: no copy, no update), and after the update the
     old containers stay for app_way_back.WAY_BACK_DAYS so the app can go back to the version before.
     A part whose database would move to another major version makes it wait for the person
     ("database_upgrade_waiting") unless database_ok: they confirmed, the copy made first is the backup."""
-    from backend.services.docker_updates import claim_update, release_update, update_single_container
+    from backend.services.docker_updates import claim_update, release_update
     from backend.services.jobs import job_manager
-    from backend.state import add_event, event_text
+    from backend.services.safe_update import RUN_LOCK
 
     parts = parts_with_updates(stack)
     if not parts:
@@ -123,51 +212,16 @@ def start_app_update(stack: str, owner: str | None = None, database_ok: bool = F
 
     def run() -> None:
         try:
-            _run()
+            with RUN_LOCK:  # one update at a time
+                out = run_app_update(job.id, stack, parts, database_ok)
+            if out["outcome"] == "updated":
+                job_manager.finish(job.id, "done")
+            else:
+                job_manager.finish(
+                    job.id, "error", out["error"], error_id=out["error_id"], error_params=out["error_params"]
+                )
         finally:
             release_update(f"app:{stack}")
-
-    def _run() -> None:
-        from backend.services import app_way_back
-        from backend.services.app_backup import create_stack_backup
-        from backend.services.container_mutator import admin_needed_errors
-
-        job_manager.update(job.id, detail="Keeping a copy first", detail_id="jobs.d.app_copy_first", detail_params={})
-        try:
-            backup = create_stack_backup(stack, reason="before-update")
-        except _FAILS as e:
-            _tell_not_updated(job.id, stack, stack, f"a copy of it could not be made first ({e})".rstrip("."), [])
-            return
-        done: list[dict[str, Any]] = []
-        confirmed = {"database_ok": True} if database_ok else {}  # a database's major jump, confirmed
-        for i, name in enumerate(parts):
-            job_manager.update(
-                job.id,
-                detail=f"Updating {name}",
-                detail_id="jobs.d.app_updating",
-                detail_params={"name": name},
-                percent=float(100 * i / len(parts)),
-            )
-            try:
-                done.append(update_single_container(name, keep_backup=True, **confirmed) or {})
-            except admin_needed_errors():
-                # the thread used to die here: the job stayed "running" and the parts already
-                # updated stayed on their new versions
-                _tell_not_updated(
-                    job.id, stack, name, "it has full control of the machine, so an administrator must update it", done
-                )
-                return
-            except _FAILS as e:
-                _tell_not_updated(job.id, stack, name, str(e).rstrip("."), done)
-                return
-        app_way_back.remember_way_back(stack, done, str((backup or {}).get("id") or ""))
-        add_event(
-            "success",
-            "App updated",
-            f"{stack}: {', '.join(parts)}.",
-            event_text("app_updated", app=stack, parts=", ".join(parts)),
-        )
-        job_manager.finish(job.id, "done")
 
     threading.Thread(target=run, daemon=True, name=f"app-update-{stack}").start()
     return {"status": "started", "job": job.id, "parts": parts}

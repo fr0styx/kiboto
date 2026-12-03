@@ -63,15 +63,34 @@ def _part(res: dict[str, Any]) -> dict[str, str]:
 
 
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
-def remember_way_back(app: str, done: list[dict[str, Any]], backup_id: str = "", now: float | None = None) -> None:
-    """After an update: the old containers of `app` are kept for WAY_BACK_DAYS."""
+def remember_way_back(
+    app: str,
+    done: list[dict[str, Any]],
+    backup_id: str = "",
+    now: float | None = None,
+    guard: dict[str, Any] | None = None,
+) -> None:
+    """After an update: the old containers of `app` are kept for WAY_BACK_DAYS, and with them what
+    kept its folders first (safe_update: snapshots, dropped when the days are over)."""
     parts = [_part(r) for r in done if r.get("old_id") and r.get("new_id")]
     if not parts:
         return
     at = time.time() if now is None else now
     records = read_json(WAY_BACK_FILE, {}) or {}
+    old = records.get(app)
+    if isinstance(old, dict) and old.get("data_guard"):  # a second update in the days: the first copy goes
+        _drop_guard(old.get("data_guard"))
     records[app] = {"at": at, "until": at + WAY_BACK_DAYS * 86400, "parts": parts, "backup_id": backup_id}
+    if guard and guard.get("kind") in ("snapshot", "backup"):
+        records[app]["data_guard"] = guard
     atomic_write_json(WAY_BACK_FILE, records)
+
+
+def _drop_guard(guard: Any) -> None:
+    from backend.services.app_data_guard import drop_guard
+
+    if isinstance(guard, dict):
+        drop_guard(guard)
 
 
 def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
@@ -83,6 +102,8 @@ def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
             "until": r.get("until", 0),
             "backup_id": r.get("backup_id", ""),
             "parts": [p["target_name"] for p in r.get("parts", [])],
+            # how its folders were kept before the update: "snapshot", "backup" or "" (from before)
+            "data": str((r.get("data_guard") or {}).get("kind") or ("backup" if r.get("backup_id") else "")),
         }
         for app, r in records.items()
         if isinstance(r, dict) and r.get("until", 0) > at
@@ -90,9 +111,11 @@ def way_back(now: float | None = None) -> dict[str, dict[str, Any]]:
 
 
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
-def go_back(app: str, now: float | None = None) -> dict[str, Any]:
+def go_back(app: str, now: float | None = None, with_data: bool = False) -> dict[str, Any]:
     """Puts `app` back on the containers it ran before its last update. The app is set to tell about
-    new versions, not to install them, so the next daily look does not update it again."""
+    new versions, not to install them, so the next daily look does not update it again. With
+    with_data its folders also go back to how they were before the update (what changed since is
+    in the Recycle Bin or kept beside them)."""
     from backend.services.docker_updates import set_container_update_policy
 
     at = time.time() if now is None else now
@@ -105,9 +128,21 @@ def go_back(app: str, now: float | None = None) -> dict[str, Any]:
     for p in parts:
         if p["target_name"] not in stuck:
             set_container_update_policy(p["target_name"], "notify")
+    data_back = None
+    guard = record.get("data_guard") or (
+        {"kind": "backup", "backup_id": record["backup_id"]} if record.get("backup_id") else None
+    )
+    if with_data and guard:
+        from backend.services.app_data_guard import restore_data
+
+        data_back = restore_data(guard, [p["target_name"] for p in parts if p["target_name"] not in stuck])
+    _drop_guard(record.get("data_guard"))
     records.pop(app, None)
     atomic_write_json(WAY_BACK_FILE, records)
-    return {"app": app, "stuck": stuck, "backup_id": record.get("backup_id", "")}
+    out: dict[str, Any] = {"app": app, "stuck": stuck, "backup_id": record.get("backup_id", "")}
+    if with_data:
+        out["data_back"] = bool(data_back)
+    return out
 
 
 @json_locked(lambda *a, **k: WAY_BACK_FILE)
@@ -120,6 +155,7 @@ def expire(now: float | None = None) -> list[str]:
         record = records.pop(app)
         if isinstance(record, dict):
             drop_old(record.get("parts") or [])
+            _drop_guard(record.get("data_guard"))
     if gone:
         atomic_write_json(WAY_BACK_FILE, records)
     return gone

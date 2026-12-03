@@ -309,6 +309,12 @@ def _sort_mounts(
     return appdata_mounts, skipped_mounts
 
 
+def app_folders(inspects: list[dict[str, Any]]) -> list[str]:
+    """The app's own folders a backup keeps (the same choice as a backup makes), for a snapshot."""
+    kept, _ = _sort_mounts(inspects)
+    return [str(m["source"]) for m in kept]
+
+
 def _readable(src: str) -> bool:
     return os.access(src, os.R_OK | (os.X_OK if os.path.isdir(src) else 0))
 
@@ -533,6 +539,8 @@ def create_stack_backup(stack: str, reason: str = "on-demand") -> dict[str, Any]
         "mounts_count": len(appdata_mounts),
         "mounts": appdata_mounts,
         "skipped_mounts": skipped_mounts,
+        # the folders left out, and why, said to the person beside "backed up"
+        "skipped": skipped_mounts,
     }
     save_app_backup_record(record)
     logger.info("[App Backup] Archived the whole app '%s' (%d parts): %s", stack, len(names), archive_filename)
@@ -661,6 +669,7 @@ def create_app_backup(
             "mounts_count": len(appdata_mounts),
             "mounts": appdata_mounts,
             "skipped_mounts": skipped_mounts,
+            "skipped": skipped_mounts,  # the folders left out, and why
         }
 
         save_app_backup_record(record)

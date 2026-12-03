@@ -4,6 +4,7 @@ Queries local Docker daemon Unix socket (/var/run/docker.sock) for container
 health, status, image tags, and uptime.
 """
 
+import collections
 import concurrent.futures
 import http.client
 import json
@@ -56,6 +57,30 @@ def _docker_ttl() -> float:
 
 
 _CONTAINER_METRICS: dict[str, dict[str, Any]] = {}
+# the last HISTORY_SAMPLES CPU and memory readings of each running app, for the small graphs
+HISTORY_SAMPLES = 30
+_HISTORY: dict[str, collections.deque[tuple[float, float]]] = {}
+
+
+def note_sample(short_id: str, telemetry: dict[str, Any]) -> None:
+    """Keeps one reading (CPU %, memory %) in the app's small ring of recent ones."""
+    ring = _HISTORY.get(short_id)
+    if ring is None or ring.maxlen != HISTORY_SAMPLES:
+        ring = collections.deque(ring or (), maxlen=HISTORY_SAMPLES)
+        _HISTORY[short_id] = ring
+    ring.append((round(float(telemetry.get("cpu_pct") or 0.0), 1), round(float(telemetry.get("mem_pct") or 0.0), 1)))
+
+
+def history_of(short_id: str) -> dict[str, list[float]]:
+    """{cpu_history, mem_history}: the app's recent readings, oldest first ([] before the first)."""
+    ring = list(_HISTORY.get(short_id) or ())
+    return {"cpu_history": [c for c, _ in ring], "mem_history": [m for _, m in ring]}
+
+
+def forget_history(present: set[str]) -> None:
+    for gone in set(_HISTORY) - present:
+        _HISTORY.pop(gone, None)
+
 
 # Container stats refresh often only while someone is looking (PERF-6): a browser on the live
 # stats stream, or a request for the container list in the last DEMAND_WINDOW_SECS.
@@ -503,10 +528,12 @@ def _docker_telemetry_worker():
                             short_id = cid[:12]
                             with _TELEMETRY_LOCK:
                                 _CONTAINER_METRICS[short_id] = telemetry
+                                note_sample(short_id, telemetry)
                     except Exception:
                         ignored("backend.hardware.docker_stats._docker_telemetry_worker")
             for gone in set(_PREV_CPU) - set(cids):
                 _PREV_CPU.pop(gone, None)
+            forget_history({c[:12] for c in cids})
             cgroup_stats.forget(set(cids))
             _DEMAND_WAKE.clear()
             deadline = time.time() + container_poll_interval()
@@ -635,6 +662,7 @@ def read_docker_containers(force: bool = False) -> list[dict[str, Any]]:
                     "mem_pct": metrics.get("mem_pct", 0.0),
                     "net_rx": metrics.get("net_rx", 0),
                     "net_tx": metrics.get("net_tx", 0),
+                    **history_of(cid_short),  # the last readings, for a small graph per app
                     "stack": stack,
                     "service": service,
                     "managed_by": managed_by,

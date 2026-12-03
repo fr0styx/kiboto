@@ -13,6 +13,7 @@ import time
 from typing import Any, Optional
 
 from backend.config import docker_sock, logger
+from backend.hardware import docker_condition
 from backend.hardware.docker_stats import (
     UnixHTTPConnection,
     _classify_stack,
@@ -71,6 +72,15 @@ def fetch_container_raw_inspect(cid_or_name: str) -> dict[str, Any]:
         return {}
 
 
+def compose_restart(policy: dict[str, Any]) -> str:
+    """Docker's restart policy as Compose writes it. No policy stays "no": it used to become
+    "unless-stopped", so a one-off job rebuilt from its container ran again at every boot."""
+    name = str(policy.get("Name") or "no")
+    if name == "on-failure" and int(policy.get("MaximumRetryCount") or 0) > 0:
+        return f"on-failure:{int(policy['MaximumRetryCount'])}"
+    return name if name in ("always", "unless-stopped", "on-failure") else "no"
+
+
 def synthesize_compose_spec(inspect_data: dict[str, Any], mask_secrets: bool = False) -> tuple[str, dict[str, Any]]:
     """
     Reconstructs standard OCI Compose Spec v3.8+ dictionary from container inspect data.
@@ -85,8 +95,7 @@ def synthesize_compose_spec(inspect_data: dict[str, Any], mask_secrets: bool = F
     host_config = inspect_data.get("HostConfig", {})
 
     image = config.get("Image", "")
-    restart_policy = host_config.get("RestartPolicy", {}).get("Name", "")
-    restart = restart_policy if restart_policy in ("always", "unless-stopped", "on-failure") else "unless-stopped"
+    restart = compose_restart(host_config.get("RestartPolicy") or {})
 
     # Ports
     ports = []
@@ -221,7 +230,9 @@ def format_compose_yaml(service_name: str, spec: dict[str, Any]) -> str:
 
     for key, val in spec.items():
         if isinstance(val, str):
-            lines.append(f'    {key}: "{val}"' if any(c in val for c in ":#") else f"    {key}: {val}")
+            # "no" unquoted is the boolean false in YAML, which Docker refuses as a restart policy
+            quoted = any(c in val for c in ":#") or val in ("no", "yes", "on", "off", "true", "false")
+            lines.append(f'    {key}: "{val}"' if quoted else f"    {key}: {val}")
         elif isinstance(val, bool):
             lines.append(f"    {key}: {'true' if val else 'false'}")
         elif isinstance(val, list):
@@ -435,7 +446,7 @@ def get_container_full_details(cid_or_name: str, allow_unmasked: bool = False) -
             "started_at": st.get("StartedAt", ""),
             "finished_at": st.get("FinishedAt", ""),
             "platform": inspect_data.get("Platform", "linux"),
-            "restart_policy": hc.get("RestartPolicy", {}).get("Name", "no"),
+            "restart_policy": (hc.get("RestartPolicy") or {}).get("Name") or "no",
             "ip_address": ip_addr or "Host Network",
             "gateway": gateway,
             "mac_address": mac_addr,
@@ -459,6 +470,8 @@ def get_container_full_details(cid_or_name: str, allow_unmasked: bool = False) -
         "hardware_badges": badges,
         "mounts": parsed_mounts,
         "env": envs,
+        # why it is in the state it is in, with its health check's last answers (Apps rebuild)
+        "condition": docker_condition.of_inspect(inspect_data, health_entries=10),
     }
 
 
