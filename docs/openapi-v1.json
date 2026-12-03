@@ -462,6 +462,39 @@
     "title": "AnalyzeIn",
     "type": "object"
    },
+   "AppAccessIn": {
+    "properties": {
+     "mode": {
+      "enum": [
+       "home",
+       "private",
+       "public"
+      ],
+      "title": "Mode",
+      "type": "string"
+     },
+     "who": {
+      "anyOf": [
+       {
+        "enum": [
+         "admins",
+         "everyone"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Who"
+     }
+    },
+    "required": [
+     "mode"
+    ],
+    "title": "AppAccessIn",
+    "type": "object"
+   },
    "AppBackupRequest": {
     "properties": {
      "custom_name": {
@@ -50160,6 +50193,115 @@
     ],
     "x-required-scopes": [
      "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{name}/access": {
+   "get": {
+    "description": "Who can reach the app now (home, private, public), its address for that, whether Kiboto's\nsign-in stands in front of it, and what is wrong or missing (problems).",
+    "operationId": "get_app_access_api_v1_docker_apps__name__access_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get App Access Api V1 Docker Apps  Name  Access Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get App Access",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage"
+    ]
+   },
+   "put": {
+    "description": "Sets who can reach the app. A public link is confirmed first (428 until then), and only ever\nputs Kiboto's sign-in on the internet, never the app's own port.",
+    "operationId": "put_app_access_api_v1_docker_apps__name__access_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppAccessIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put App Access Api V1 Docker Apps  Name  Access Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Access",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

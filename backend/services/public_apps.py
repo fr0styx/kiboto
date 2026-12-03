@@ -105,6 +105,12 @@ def recorded_ports() -> set[int]:
     return {int(p) for p in _state() if str(p).isdigit()}
 
 
+def records() -> dict[int, dict[str, Any]]:
+    """What Kiboto published, by Funnel port: these apps are on the internet without Kiboto's
+    sign-in in front (per-app access, backend/services/app_access.py, takes them off when set)."""
+    return {int(p): e for p, e in _state().items() if str(p).isdigit() and isinstance(e, dict)}
+
+
 def _serve_config() -> tuple[dict[str, Any], dict[str, Any]]:
     """Every host:port Tailscale serves (tailnet or public) and which of them Funnel opens."""
     code, out = public_links._ts(["funnel", "status", "--json"], timeout=4.0)

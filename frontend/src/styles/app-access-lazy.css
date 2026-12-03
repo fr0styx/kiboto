@@ -1,0 +1,22 @@
+/* Who can reach an app (per-app access): loads with frontend/src/components/app-access.js */
+.aa-dialog { max-width: 520px; width: calc(100% - 32px); border: 1px solid var(--kb-line-10); border-radius: 12px; padding: 20px 22px; background: var(--card); color: var(--kb-text-strong); box-sizing: border-box; }
+.aa-dialog::backdrop { background: var(--kb-shade-40); backdrop-filter: blur(4px); }
+.aa-form { display: flex; flex-direction: column; gap: 12px; }
+.aa-title { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.aa-choices { display: flex; flex-direction: column; gap: 8px; }
+.aa-choice { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: 10px; cursor: pointer; min-height: 44px; }
+.aa-choice > input { grid-row: span 2; }
+.aa-choice.is-off { cursor: default; border-style: dashed; }
+.aa-choice-name { font-weight: 700; }
+.aa-choice-line, .aa-help, .aa-msg, .aa-url-label { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; margin: 0; }
+.aa-why { color: var(--kb-text-strong); }
+.aa-choice-line a, .aa-problems a { margin-inline-start: 6px; }
+.aa-who { border: 1px solid var(--kb-line-10); border-radius: 10px; padding: 8px 12px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.aa-who legend { font-size: var(--kb-fs-xs); color: var(--muted); padding: 0 4px; }
+.aa-who-opt { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+.aa-url { display: flex; flex-direction: column; gap: 4px; }
+.aa-url-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.aa-url-row input { flex: 1 1 220px; min-width: 0; font-family: var(--font-mono, monospace); font-size: var(--kb-fs-xs); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; min-height: 36px; box-sizing: border-box; }
+.aa-problems { margin: 0; padding-inline-start: 18px; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--kb-text-strong); }
+.aa-problems li + li { margin-top: 4px; }
+.aa-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }

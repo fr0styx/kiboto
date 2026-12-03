@@ -83,6 +83,7 @@ import { initGettingStarted } from './components/getting-started.js';
 import { initRouter } from './router.js';
 import { initPhoneShell } from './components/phone-shell.js';
 import './file-preview-loader.js'; // window.openFilePreviewModal before the viewer loads
+import './app-access-loader.js'; // window.openAppAccess(name) for the Apps menu, before its dialog loads
 import { installWindowFocus } from './window-focus.js';
 import { installStaleBuildGuard, watchServerBuild } from './stale-build.js';
 import { installDialogChrome } from './dialog-chrome.js';

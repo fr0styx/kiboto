@@ -20,7 +20,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from backend.hardware.net import tailscale, tailscale_setup
-from backend.services import tailnet_ports
+from backend.services import app_access_store, tailnet_ports
 
 IMMICH_HTTPS_PORT = tailnet_ports.IMMICH_BEFORE_MOVE
 DEFAULT_APP_PORT = 8082
@@ -89,7 +89,8 @@ def web_apps() -> list[dict[str, Any]]:
     """The other running apps with a plain-http web page on a host port, as {name, port}.
 
     Kiboto itself and Immich have their own HTTPS ports; an app that already speaks https,
-    or whose port would land past 65535 once moved up, is left out.
+    or whose port would land past 65535 once moved up, is left out, and so is an app set to
+    "Home only" (per-app access, app_access_store).
     """
     from backend.hardware.docker_stats import read_docker_containers
 
@@ -102,6 +103,8 @@ def web_apps() -> list[dict[str, Any]]:
     for c in containers:
         port = c.get("primary_port")
         if c.get("state") != "running" or not str(c.get("webui_url") or "").startswith("http://"):
+            continue
+        if not app_access_store.in_private_network(str(c.get("name") or "")):
             continue
         if isinstance(port, int) and port not in skip and port + APP_HTTPS_OFFSET <= 65535:
             found.setdefault(port, str(c.get("name") or port))

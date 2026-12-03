@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-963 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+965 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -221,6 +221,8 @@ request and response schemas.
 | `GET` | `/api/v1/docker/apps/space` | any of `containers:read`, `containers:manage`, `system:view` | How much space each app uses: Docker's own numbers, and with `folders` the app's folders on the NAS, measured now (never on a sleeping dr… |
 | `GET` | `/api/v1/docker/apps/way-back` | any of `containers:read`, `containers:manage` | The apps whose last update can be undone, and until when (E3) |
 | `POST` | `/api/v1/docker/apps/{app_name}/go-back` | `containers:manage` | Puts an app back on the version it ran before its last update; it is then set to tell about new versions instead of installing them (E3) |
+| `GET` | `/api/v1/docker/apps/{name}/access` | any of `containers:read`, `containers:manage` | Who can reach the app now (home, private, public), its address for that, whether Kiboto's sign-in stands in front of it, and what is wron… |
+| `PUT` | `/api/v1/docker/apps/{name}/access` | `system:config` | Sets who can reach the app |
 | `GET` | `/api/v1/docker/check_port` | any of `containers:read`, `containers:manage`, `system:view` | Get Check Port |
 | `GET` | `/api/v1/docker/containers` | any of `containers:read`, `containers:manage`, `system:view` | Get Docker Containers |
 | `POST` | `/api/v1/docker/containers/bulk-action` | any of `containers:write`, `containers:manage` | Post Docker Bulk Action |

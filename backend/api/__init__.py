@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from backend.api.ai_apps import router as ai_apps_router
 from backend.api.ai_conversations import router as ai_conversations_router
 from backend.api.ai_pack import router as ai_pack_router
+from backend.api.app_access import router as app_access_router
 from backend.api.auth import router as auth_router
 from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
@@ -99,6 +100,7 @@ api_router.include_router(drives_router)
 api_router.include_router(wallpapers_router)
 api_router.include_router(system_router)
 api_router.include_router(docker_router)
+api_router.include_router(app_access_router)  # per-app access: home, private network, public link
 api_router.include_router(catalog_router)
 api_router.include_router(fs_router)
 api_router.include_router(diagnostics_router)
@@ -147,6 +149,7 @@ __all__ = [
     "wallpapers_router",
     "system_router",
     "docker_router",
+    "app_access_router",
     "catalog_router",
     "fs_router",
     "diagnostics_router",

@@ -95,7 +95,7 @@ def judge(
 
 
 def summary() -> dict[str, Any]:
-    from backend.services import family_portal, public_apps, public_links, remote_access, tailnet_ports
+    from backend.services import app_access, family_portal, public_apps, public_links, remote_access, tailnet_ports
 
     state = remote_access.status()["state"]
     running = state == "Running"
@@ -105,7 +105,7 @@ def summary() -> dict[str, Any]:
         _netbird_on(),
         rows,
         public_links.recorded_on(),
-        public_apps.recorded_ports(),
+        public_apps.recorded_ports() | app_access.funnel_ports(),
         _key_days() if running else None,
         family_portal.is_on(),
     )

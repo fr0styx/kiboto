@@ -34,6 +34,9 @@ FROM_IMAGE = "/etc/kiboto/from-install-image"
 # The IPv4 networks of the machine's own ports at its first start (record_home_networks), one per
 # line; written by root, read by the web process too
 HOME_FILE = "/etc/kiboto/home-networks"
+# The host ports of apps set to "Home only" (backend/services/app_access.py keeps it): devices in the
+# private network (Tailscale, NetBird) may not reach them; every other app's ports they may
+APPS_HOME_FILE = os.path.join(DATA_DIR, "firewall_apps_home.json")
 TABLE = "kiboto"
 LAN4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 MESH_V4 = "100.64.0.0/10"
@@ -258,6 +261,13 @@ def _set(items: tuple[Any, ...]) -> str:
     return "{ " + ", ".join(str(i) for i in items) + " }"
 
 
+def home_only_app_ports() -> tuple[int, ...]:
+    """The ports in APPS_HOME_FILE that are real ports (read at call time)."""
+    data = read_json(APPS_HOME_FILE, {})
+    ports = data.get("ports") if isinstance(data, dict) else None
+    return tuple(sorted({p for p in ports or [] if isinstance(p, int) and 0 < p < 65536}))
+
+
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink)
@@ -295,7 +305,8 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
             "  chain forward {",
             "    type filter hook forward priority -1; policy accept;",
             "    ct state established,related accept",
-            "    # mesh VPN peers to apps",
+            "    # mesh VPN peers to apps, except those set to home only",
+            *_home_only_rule(),
             f"    ct status dnat iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} accept",
             f"    ct status dnat ip saddr != {_set(v4)} drop  # an app's published port, from outside",
             f"    ct status dnat ip6 saddr != {_set(v6)} drop  # an app's published port, from outside",
@@ -303,6 +314,16 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         ]
     lines.append("}")
     return "\n".join(lines) + "\n"
+
+
+def _home_only_rule() -> list[str]:
+    ports = home_only_app_ports()
+    if not ports:
+        return []
+    return [
+        f"    ct status dnat iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} meta l4proto {{ tcp, udp }} "
+        f"ct original proto-dst {_set(ports)} drop  # apps set to home only"
+    ]
 
 
 def apply(st: dict[str, Any], run=subprocess.run) -> None:

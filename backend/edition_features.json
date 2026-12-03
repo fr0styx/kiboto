@@ -6,6 +6,11 @@
    "linux": "yes",
    "os": "partly"
   },
+  "app_access": {
+   "beside": "partly",
+   "linux": "partly",
+   "os": "yes"
+  },
   "app_disk_alerts": {
    "beside": "yes",
    "linux": "yes",

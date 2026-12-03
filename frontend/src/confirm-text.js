@@ -267,6 +267,11 @@ const ACTIONS = {
     "Let the NAS answer to {target} on the home network? A small helper on the host's network does it and only answers name lookups.",
     false,
   ],
+  'apps.access_public': [
+    'Give it a public link',
+    "Give {target} a public link? Anyone on the internet who has it sees Kiboto's sign-in first; only the people you allow get in.",
+    true,
+  ],
   'security.malware_scan': [
     'Turn on the scan',
     'Start ClamAV in {target} to scan files that arrive from outside? It needs about 1.5 GB of memory, briefly up to 3 GB, and downloads its signatures first.',

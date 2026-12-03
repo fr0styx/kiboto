@@ -90,6 +90,8 @@ On Kiboto OS, apps on the host's network or with NET_ADMIN (VPN, DNS and multica
 
 NFS shares no longer let clients act as root or as a system account; older exports with no_root_squash or low user and group numbers are switched to root_squash with a notice.
 
+A public link puts Kiboto's own sign-in in front of the app: Tailscale Funnel publishes only that sign-in, never the app, and the link is off until chosen and confirmed.
+
 #### Changed
 
 On a phone, tapping a tab while a dialog is open closes the dialog and opens the tab; VM Create and Edit ask first when they have unsaved changes.
@@ -131,6 +133,10 @@ Drive Health charts have dates, units, the warm and too-hot limits, a readout, a
 A drive's health report can be printed or saved as a PDF; Compare shows score, risk, wear and errors with a map of the bays; on a phone the list comes first and a drive opens as its own page.
 
 The self-test schedule names the day (every Sunday at 02:00, on the 15th), and weekly tests let you pick the weekday.
+
+Apps can be set to Home only (the default), Your private network (Tailscale or NetBird), or a Public link, from each app's menu.
+
+With Kiboto's firewall on, devices in your private network can no longer reach apps set to Home only; apps already reachable there before the update stay that way.
 
 #### Kiboto OS
 
