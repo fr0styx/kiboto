@@ -46,6 +46,8 @@ Restoring an app's files from a backup always stops the app first and starts it 
 
 Rolling a share back by copy copies the snapshot aside first and swaps it in, with the share's apps stopped and Samba and NFS closed; a stop half-way leaves the share as it was, and its files from before are kept.
 
+The Hardware panel shows the front screen preview on a phone, and the card copy history loads instead of staying on Loading.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

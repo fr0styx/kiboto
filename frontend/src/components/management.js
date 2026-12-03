@@ -20,7 +20,12 @@ import { kibPaneFor, loadKibExtras, mayManageKib } from './management/kib-access
 const KIB_WINDOW_PANES = new Set(['mgmt-pane-ai-chat', 'mgmt-pane-ai-rag', 'mgmt-pane-ai-visual']);
 import { syncDesktopThemeUI, openDrawer, restoreHardwareTabsToManagement } from './settings.js';
 import { KibotoEventBus } from '../event-bus.js';
-import { fitMiniPreviewScale, syncMiniPreviewTelemetry } from './mini-preview.js';
+import {
+  applyDashboardLayout,
+  fetchDashboardLayout,
+  fitMiniPreviewScale,
+  syncMiniPreviewTelemetry,
+} from './mini-preview.js';
 import {
   fetchAndRenderChassisTwin,
   fetchAndRenderStorageTopology,
@@ -631,6 +636,19 @@ export function prepareHardwarePage() {
     })
     .catch(() => {});
   if (state.lastStats || state.latestStats) updateManagementTelemetry(state.lastStats || state.latestStats);
+  // The front screen's preview copies the dashboard's screen. The settings code that builds it loads
+  // only at the desktop (NPERF-5), so on a phone the Hardware panel showed an empty box.
+  try {
+    const first = !document.querySelector('#mini-preview-inner .cards');
+    applyDashboardLayout();
+    fitMiniPreviewScale();
+    syncMiniPreviewTelemetry();
+    if (first) fetchDashboardLayout().catch(() => {}); // the saved arrangement, not the default
+  } catch (err) {
+    console.warn('[Kiboto] screen preview', err);
+  }
+  // Card copies in the Hardware panel: its page never opens there, so the history never loaded
+  fetchAndRenderCopyHistory();
 }
 
 /** The Hardware page's tabs for the hardware this machine has. A section opened straight from a link
