@@ -11,6 +11,9 @@ import html
 import json
 import os
 import re
+import socket
+import threading
+import time
 import urllib.parse
 import urllib.request
 from typing import Any
@@ -342,7 +345,7 @@ def expand_templates(
         }
     )
     req = urllib.request.Request(f"https://en.wikipedia.org/w/api.php?{params}", headers=headers)
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
+    with _open(req, timeout=timeout) as resp:
         data = json.loads(resp.read().decode("utf-8", errors="replace"))
     parts = str((data.get("expandtemplates") or {}).get("wikitext") or "").split(sep.strip())
     out: dict[str, str] = {}
@@ -414,6 +417,49 @@ def _normalize_web_query_and_topic(raw_query: str) -> tuple[str, str]:
 
 # Web access for the current chat turn (AI-06). Tools that leave the NAS check it,
 # whichever path calls them (keyword routing or the model's own tool calls).
+# One time budget for a whole web lookup: up to six requests ran one after another, and a slow
+# resolver (the timeouts don't cover the name lookup) could hold a chat for minutes.
+WEB_BUDGET_SECS = 12.0
+_DEADLINE: contextvars.ContextVar = contextvars.ContextVar("kiboto_web_deadline", default=0.0)
+
+
+def _open(req: Any, timeout: float = 5.0) -> Any:
+    """urlopen within what is left of this lookup's time budget (no budget: as asked)."""
+    deadline = _DEADLINE.get()
+    if deadline:
+        left = deadline - time.monotonic()
+        if left < 0.3:
+            raise TimeoutError("the web lookup ran out of time")
+        timeout = min(float(timeout), left)
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+_REACH: dict[str, float] = {"at": -1e9, "ok": 1.0}  # never asked yet, whatever the clock
+
+
+def web_reachable(host: str = "en.wikipedia.org", wait: float = 2.0) -> bool:
+    """Whether names resolve at all, asked at most every 30 s and for at most `wait` seconds: with
+    DNS down every request below would wait for its own lookup."""
+    now = time.monotonic()
+    if now - _REACH["at"] < 30.0:
+        return bool(_REACH["ok"])
+    found: list[bool] = []
+
+    def look() -> None:
+        try:
+            socket.getaddrinfo(host, 443)
+            found.append(True)
+        except OSError:
+            found.append(False)
+
+    t = threading.Thread(target=look, name="web-dns", daemon=True)
+    t.start()
+    t.join(wait)
+    ok = bool(found and found[0])
+    _REACH.update(at=now, ok=1.0 if ok else 0.0)
+    return ok
+
+
 _WEB_ALLOWED: contextvars.ContextVar = contextvars.ContextVar("kiboto_ai_web_allowed", default=False)
 _WEB_BLOCKED_MSG = "Web access is off for this chat. Turn on Web to let Kib search the internet or get the weather."
 
@@ -435,7 +481,7 @@ def _browse_wikipedia(
         )
         wiki_search_url = f"https://en.wikipedia.org/w/api.php?{wiki_search_params}"
         req = urllib.request.Request(wiki_search_url, headers=wiki_headers)
-        with urllib.request.urlopen(req, timeout=4.5) as resp:
+        with _open(req, timeout=4.5) as resp:
             wiki_search_data = json.loads(resp.read().decode("utf-8", errors="replace"))
             search_hits = wiki_search_data.get("query", {}).get("search", [])
 
@@ -456,9 +502,7 @@ def _browse_wikipedia(
                     }
                 )
                 detail_url = f"https://en.wikipedia.org/w/api.php?{detail_params}"
-                with urllib.request.urlopen(
-                    urllib.request.Request(detail_url, headers=wiki_headers), timeout=4.5
-                ) as d_resp:
+                with _open(urllib.request.Request(detail_url, headers=wiki_headers), timeout=4.5) as d_resp:
                     detail_data = json.loads(d_resp.read().decode("utf-8", errors="replace"))
                     pages = detail_data.get("query", {}).get("pages", {})
                     for page_obj in pages.values():
@@ -490,7 +534,7 @@ def _browse_wikipedia(
                             fact_prefix = f"Current {resolved_title}: {incumbent_name}{since_str}. "
                             try:
                                 inc_url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{urllib.parse.quote(incumbent_name.replace(' ', '_'))}"
-                                with urllib.request.urlopen(
+                                with _open(
                                     urllib.request.Request(inc_url, headers=wiki_headers), timeout=3.5
                                 ) as inc_resp:
                                     inc_data = json.loads(inc_resp.read().decode("utf-8", errors="replace"))
@@ -548,7 +592,7 @@ def _browse_duckduckgo(_add_source: Any, browser_headers: Any, web_query: Any) -
             headers=browser_headers,
             method="POST",
         )
-        with urllib.request.urlopen(ddg_req, timeout=4.5) as resp:
+        with _open(ddg_req, timeout=4.5) as resp:
             ddg_html = resp.read(160_000).decode("utf-8", errors="replace")
             link_matches = re.findall(
                 r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>',
@@ -614,6 +658,22 @@ def tool_browse_internet(query: str, max_results: int = 5, allow_fetch: bool = T
             ],
         }
 
+    if not web_reachable():
+        return {
+            "tool": "browse_internet",
+            "status": "error",
+            "sources": [],
+            "error": "The web could not be reached: names don't resolve (is the machine offline?).",
+        }
+    budget = _DEADLINE.set(time.monotonic() + WEB_BUDGET_SECS)
+    try:
+        return _browse(clean_q, max_results, allow_fetch)
+    finally:
+        _DEADLINE.reset(budget)
+
+
+def _browse(clean_q: str, max_results: int, allow_fetch: bool) -> dict[str, Any]:
+    """tool_browse_internet's lookups, within its time budget."""
     search_topic, web_query = _normalize_web_query_and_topic(clean_q)
     sources: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
@@ -670,7 +730,7 @@ def tool_browse_internet(query: str, max_results: int = 5, allow_fetch: bool = T
         try:
             ddg_url = f"https://api.duckduckgo.com/?q={urllib.parse.quote(search_topic)}&format=json&no_html=1&skip_disambig=1"
             req = urllib.request.Request(ddg_url, headers=wiki_headers)
-            with urllib.request.urlopen(req, timeout=3.5) as resp:
+            with _open(req, timeout=3.5) as resp:
                 ddg_data = json.loads(resp.read().decode("utf-8", errors="replace"))
                 if isinstance(ddg_data, dict):
                     abstract = str(ddg_data.get("AbstractText") or ddg_data.get("Answer") or "").strip()
@@ -1030,7 +1090,7 @@ def _fetch_wttr_in(query: str, timeout: float = 4.0) -> dict[str, Any] | None:
             url,
             headers={"User-Agent": "Kiboto-Weather/2.0 (+https://github.com/fr0styx/kiboto)"},
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with _open(req, timeout=timeout) as resp:
             if resp.status == 200:
                 raw_bytes = resp.read(120_000)
                 return json.loads(raw_bytes.decode("utf-8", errors="replace"))

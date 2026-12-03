@@ -40,6 +40,7 @@ def live(monkeypatch):
     monkeypatch.delenv("TESTING", raising=False)
     monkeypatch.delenv("KIBOTO_TEST_MODE", raising=False)
     token = web._WEB_ALLOWED.set(True)
+    monkeypatch.setattr(web, "web_reachable", lambda *a, **k: True)  # the fake web below answers
     yield monkeypatch
     web._WEB_ALLOWED.reset(token)
 
@@ -230,3 +231,35 @@ class TestWeather:
         live.setattr(web.urllib.request, "urlopen", FakeWeb({"wttr.in": WTTR}))
         out = web.tool_get_weather("weather in Santo Domingo, Dominican Republic")
         assert out.get("status") in ("ok", "ambiguous") and "Santo Domingo" in json.dumps(out)
+
+
+class TestBudget:
+    def test_names_that_dont_resolve_end_the_lookup_at_once(self, live):
+        live.setattr(web, "web_reachable", lambda *a, **k: False)
+        asked = []
+        live.setattr(web.urllib.request, "urlopen", lambda *a, **k: asked.append(a) or (_ for _ in ()).throw(OSError()))
+        out = web.tool_browse_internet("who is the president of france")
+        assert out["status"] == "error" and out["sources"] == [] and asked == []
+
+    def test_one_time_budget_covers_every_request(self, live):
+        clock = [1000.0]
+        live.setattr(web.time, "monotonic", lambda: clock[0])
+        waits = []
+
+        def slow(req, timeout=None):
+            waits.append(timeout)
+            clock[0] += 5.0  # each request takes 5 s
+            raise OSError("slow")
+
+        live.setattr(web.urllib.request, "urlopen", slow)
+        out = web.tool_browse_internet("obscure question about nothing")
+        assert out["sources"] == []
+        assert sum(min(w, 5.0) for w in waits) <= web.WEB_BUDGET_SECS + 0.5  # not 6 x 4.5 s
+        assert all(w <= web.WEB_BUDGET_SECS for w in waits)
+
+    def test_the_reachability_answer_is_kept_for_a_while(self, monkeypatch):
+        calls = []
+        monkeypatch.setattr(web.socket, "getaddrinfo", lambda *a, **k: calls.append(a) or [])
+        monkeypatch.setitem(web._REACH, "at", -1e9)  # long ago, whatever the clock
+        assert web.web_reachable() is True and web.web_reachable() is True
+        assert len(calls) == 1

@@ -14,6 +14,8 @@ Tests: a drive's predicted-failure risk from one test no longer changes the next
 
 Phones: pages and dialogs end above the tab bar, Back closes an open dialog before the page, a tab closes the Hardware panel, Back keeps working after turning the phone, dock messages come in under the top bar, and a few labels are translated.
 
+Ask Kib: a follow-up never carries an earlier question about your own things to the web, the model's own searches can't use names from earlier answers, a web search that finds nothing no longer leads to stale facts presented as current, and a dead network can no longer hold a chat.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

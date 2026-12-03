@@ -780,6 +780,9 @@ _TOKEN_SINK: contextvars.ContextVar = contextvars.ContextVar(  # gitleaks:allow 
     default=None,
 )
 _CANCEL_EVENT: contextvars.ContextVar = contextvars.ContextVar("kiboto_ai_cancel", default=None)
+# This turn searched the web and found nothing (offline, DNS down, no results): the answer must not
+# then come from the model's own, older knowledge as if it were current.
+_WEB_FOUND_NOTHING: contextvars.ContextVar = contextvars.ContextVar("kiboto_ai_web_found_nothing", default=False)
 
 
 _DATA_TAG_RE = re.compile(
@@ -1063,6 +1066,19 @@ def _web_allowed(clean_msg: str, msg_lower: str, web_on: bool, tools_called: lis
         return True
     text = msg_lower or (clean_msg or "").lower()
     return bool(web_on) and not tools_called and not _mentions(text, _OWN_THINGS)
+
+
+def _about_own_things(text: str) -> bool:
+    """Whether a message names the person's own things (my files, my account, this NAS ...): such
+    words never go to a web search, in this turn or borrowed by a later one."""
+    return _mentions(str(text or "").lower(), _OWN_THINGS)
+
+
+def _last_user_turn(history: list[dict[str, Any]] | None) -> str:
+    for h in reversed(history or []):
+        if isinstance(h, dict) and h.get("role") == "user":
+            return str(h.get("content") or "")
+    return ""
 
 
 def _emit_stream_tool(kind: str, payload: dict[str, Any]) -> None:
@@ -1365,6 +1381,7 @@ def _turn_classify(
                 {"tool": "browse_internet", "summary": f"Found {len(web_sources)} web sources"},
             )
         else:
+            _WEB_FOUND_NOTHING.set(True)
             _emit_stream_tool("tool_done", {"tool": "browse_internet", "summary": "No web results found"})
 
     # If this is a self-identity or model question, ensure system telemetry is fetched for live hardware context
@@ -1540,6 +1557,10 @@ def follow_up_web_query(question: str, history: list[dict[str, Any]] | None) -> 
         if not isinstance(h, dict) or h.get("role") != "user":
             continue
         prev = _TRAILING_TIME.sub("", str(h.get("content") or "").strip().rstrip("?!. "))
+        if _about_own_things(prev):
+            # the question before was about the person's own things ("the doctor in my medical
+            # records", "my Chase account"): none of its words go out, only this turn's
+            break
         if only_asks and prev and not _same_question(prev, bare):
             return prev
         m = _SUBJECT_RE.search(prev)
@@ -1650,6 +1671,16 @@ def _turn_build_prompt(*, accel, active_model, clean_msg, history, is_self_ident
             f"Ground your response in the live NAS tool outputs provided below. "
             f"Never wake sleeping hard drives."
         )
+    elif _WEB_FOUND_NOTHING.get():
+        system_prompt = (
+            f"You are Kib, the local AI assistant running on Kiboto "
+            f"(Active Model: {active_model}, Hardware: {model_hw_dev}). "
+            f"You searched the web for this question and found nothing (the machine may be offline). "
+            f"Today is {time.strftime('%d %B %Y')}. Your own knowledge stops well before that: say the web search "
+            f"found nothing, and don't state who holds an office, prices, versions or other facts that change as "
+            f'if they were current; never write "as of my latest information". Facts that don\'t change (history, '
+            f"definitions, how things work) you may answer from your own knowledge."
+        )
     else:
         system_prompt = (
             f"You are Kib, an intelligent, articulate, conversational AI assistant running 100% locally on Kiboto "
@@ -1746,8 +1777,10 @@ def _execute_react_tool_call(
     citations: list[dict[str, Any]] | None,
     tool_results: list[dict[str, Any]],
     done_by_args: dict[tuple[str, str], Any],
+    history: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Execute one tool call requested during the model ReAct loop with safety guards."""
+    """Execute one tool call requested during the model ReAct loop with safety guards. `history`
+    is the earlier turns the model sees: their words are private too."""
     if t_name == "control_docker_container":
         c_target = (
             str(t_args.get("container") or t_args.get("container_name") or t_args.get("name") or "").strip().lower()
@@ -1772,12 +1805,22 @@ def _execute_react_tool_call(
         private += [  # all of it, not the first 4,000 characters (NAI-3)
             json.dumps(tr, default=str) for tr in tool_results if tr.get("tool") != "browse_internet"
         ]
+        # the earlier turns the model sees: a name from an earlier answer about the person's files
+        # must not go out as a search either
+        private += [
+            str(h.get("content") or "")
+            for h in history or []
+            if isinstance(h, dict) and h.get("role") in ("user", "assistant") and h.get("content")
+        ]
         # search, but fetch only a page the person typed, and none after reading files (SEC-31)
         q_safe, may_fetch, why = model_web_query(str(t_args.get("query") or ""), user_text, private)
         # the model is offered the web only with Web on: a question about the person's own things
         # still never goes out
         if q_safe is not None and not _web_allowed(user_text, user_text.lower(), True):
             q_safe, why = None, "this question is about your own things"
+        if q_safe is not None and not _explicitly_asked_for_web(user_text, user_text.lower()):
+            if _about_own_things(_last_user_turn(history)):  # "who is that?" after a question about files
+                q_safe, why = None, "the question before was about your own things"
         if q_safe is None:
             return {"tool": "browse_internet", "status": "blocked", "error": f"Web search refused: {why}."}
         return execute_nas_tool(t_name, {**t_args, "query": q_safe, "_allow_fetch": may_fetch}, principal=principal)
@@ -1824,6 +1867,10 @@ def _turn_call_model(
             else None
         )
         llm_messages = _fit_to_window(llm_messages, llm_tools, _context_window_for())
+        # the earlier turns the model sees (not the system prompt, not this turn's question)
+        react_history = [m for m in llm_messages[1:] if isinstance(m, dict) and m.get("role") in ("user", "assistant")][
+            :-1
+        ]
         llm_reply, runtime_name, eval_tokens, measured_tok_sec, runtime_accel, raw_tool_calls = (
             _try_local_llm_completion(
                 active_model=active_model,
@@ -1868,6 +1915,7 @@ def _turn_call_model(
                     citations=citations,
                     tool_results=tool_results,
                     done_by_args=done_by_args,
+                    history=react_history,
                 )
                 if not any(tr is t_res for tr in tool_results):
                     tool_results.append(t_res)  # every result reaches the trace: Confirm buttons too (NAI-4)
@@ -2437,6 +2485,7 @@ def _run_agentic_chat_turn(
          when available, or the model-aware ReAct synthesis engine) and returns full `llm_telemetry`.
     """
     _WEB_ALLOWED.set(bool(allow_web_search))
+    _WEB_FOUND_NOTHING.set(False)
     t0 = time.perf_counter()
     ctx = _prepare_turn_context(message, history, model_override)
     cfg, active_model, llm_endpoint, accel = ctx[0], ctx[1], ctx[2], ctx[3]
