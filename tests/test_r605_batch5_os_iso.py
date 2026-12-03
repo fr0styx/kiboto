@@ -22,6 +22,9 @@ def test_uefi_vm_converts_and_uses_qcow2_nvram(tmp_path, monkeypatch):
     vars_path.write_bytes(b"vars")
 
     monkeypatch.setattr(vm_qemu.vm_host, "_find_ovmf_firmware", lambda: (str(code_path), str(vars_path)))
+    monkeypatch.setattr(
+        vm_qemu.vm_host, "ovmf_for", lambda secure: (str(code_path), str(vars_path))
+    )  # not the host's own firmware files
 
     def fake_qemu_img(args, *, check=False, timeout=120):
         Path(args[-1]).write_bytes(b"QFI\xfb")

@@ -26,6 +26,6 @@ def test_no_moving_addresses():
 
 def test_the_values_checked_against_the_vendors():
     by_id = {e["id"]: e for e in _entries()}
-    assert by_id["truenas-scale"]["sha256"].startswith("471543fb")
-    assert by_id["fedora-40"]["sha256"].startswith("32d9ab17")
+    assert by_id["truenas-scale"]["sha256"].startswith("af5c8cea")
+    assert by_id["fedora-45"]["sha256"].startswith("fcc0f623")
     assert by_id["virtio-win"]["download_url"].endswith("virtio-win-0.1.262.iso")

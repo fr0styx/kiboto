@@ -122,6 +122,9 @@ from backend.services.vm_store import (  # noqa: E402, F401
 
 
 # ---- Request / Response Models ----
+BRIDGE_PATTERN = r"^[A-Za-z0-9_.-]{2,15}$"  # a Linux interface name, or "nat"
+
+
 class VmCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
     description: str | None = ""
@@ -138,8 +141,11 @@ class VmCreateRequest(BaseModel):
     # SET-29 stage 4 (Windows 11): a second disc beside the installer, e.g. virtio-win, so Windows
     # Setup can see a virtio disk
     driver_iso_path: str | None = None
-    bridge: str = Field("br0", min_length=2)
+    # a bridge's name, or "nat" for the private network; left out: the home bridge when there is one
+    bridge: str | None = Field(None, min_length=2, max_length=15, pattern=BRIDGE_PATTERN)
     autostart: bool = False
+    autostart_order: int = Field(0, ge=0, le=999)
+    autostart_delay_s: int = Field(0, ge=0, le=600)
     override_limits: bool = False
     host_shares: list[dict[str, Any]] = Field(default_factory=list)
     secondary_disks: list[dict[str, Any]] = Field(default_factory=list)
@@ -154,6 +160,15 @@ class VmCreateRequest(BaseModel):
     threads: int | None = Field(None, ge=1, le=4)
     cpu_affinity: list[int] | None = None
     pci_passthrough: list[dict[str, Any]] = Field(default_factory=list)
+    secure_boot: bool | None = None
+    clipboard_channel: bool = False
+    # one-click machines (vm_presets): Windows 11, Home Assistant OS, or a cloud image with cloud-init
+    preset: str | None = Field(None, pattern="^(windows11|home_assistant|cloud)$")
+    cloud_image_id: str | None = Field(None, max_length=64)
+    # the catalog entry the machine starts from (downloaded first by the page); a cloud image's id
+    # stands for cloud_image_id
+    catalog_id: str | None = Field(None, max_length=64, pattern=r"^[a-z0-9-]+$")
+    cloud_init: dict[str, Any] | None = None
 
 
 class VmUpdateRequest(BaseModel):
@@ -178,6 +193,12 @@ class VmUpdateRequest(BaseModel):
     threads: int | None = Field(None, ge=1, le=4)
     cpu_affinity: list[int] | None = None
     pci_passthrough: list[dict[str, Any]] | None = None
+    bridge: str | None = Field(None, min_length=2, max_length=15, pattern=BRIDGE_PATTERN)
+    secure_boot: bool | None = None
+    disk_bus: str | None = Field(None, pattern="^(virtio|sata|nvme)$")
+    autostart_order: int | None = Field(None, ge=0, le=999)
+    autostart_delay_s: int | None = Field(None, ge=0, le=600)
+    clipboard_channel: bool | None = None
 
 
 SNAPSHOT_NAME_PATTERN = r"^[a-zA-Z0-9_-]{1,64}$"
@@ -234,6 +255,21 @@ class VmDiskResizeRequest(BaseModel):
     disk_index: int | None = Field(0, ge=0, description="0 for primary disk, 1..N for secondary disks")
 
 
+def _first_answer(opener, urls: list[str]):
+    """The first address that answers 200; the last answer (or error) when none does."""
+    last_error: Exception | None = None
+    for u in urls:
+        try:
+            resp = opener(u, context="public", headers={"User-Agent": "Kiboto-Hypervisor/2.0"}, timeout=30)
+        except OSError as e:
+            last_error = e
+            continue
+        if resp.status == 200 or u == urls[-1]:
+            return resp
+        resp.close()
+    raise last_error or OSError("no address answered")
+
+
 def _download_iso_worker(task_id: str, catalog_item: dict[str, Any], target_dir: str):
     filename = catalog_item["filename"]
     tmp_path = os.path.join(target_dir, f"{filename}.downloading")
@@ -242,15 +278,17 @@ def _download_iso_worker(task_id: str, catalog_item: dict[str, Any], target_dir:
     total_bytes = catalog_item.get("size_bytes", 0)
     expected_sha256 = catalog_item.get("sha256")
 
+    expected_sha256 = catalog_item.get("sha512") or expected_sha256  # Debian's cloud images: SHA-512
     start_time = time.time()
     downloaded = 0
-    hasher = hashlib.sha256()
+    hasher = hashlib.sha512() if catalog_item.get("sha512") else hashlib.sha256()
 
     try:
         from backend.services.safe_fetch import safe_open
 
+        urls = [url, *(catalog_item.get("mirror_urls") or [])]  # an older release moves to an archive
         with (
-            safe_open(url, context="public", headers={"User-Agent": "Kiboto-Hypervisor/2.0"}, timeout=30) as resp,
+            _first_answer(safe_open, urls) as resp,
             open(tmp_path, "wb") as f,
         ):
             if resp.status != 200:
@@ -323,9 +361,9 @@ def _download_iso_worker(task_id: str, catalog_item: dict[str, Any], target_dir:
             os.replace(tmp_path, final_path)
             with contextlib.suppress(OSError):
                 os.chmod(final_path, 0o644)  # QEMU only reads it
-        if catalog_item.get("unpack") == "xz":  # a ready-made disk (Home Assistant OS): unpack it
+        if catalog_item.get("unpack"):  # a ready-made disk (Home Assistant OS, OpenWrt): unpack it
             _DOWNLOAD_TASKS[task_id]["status"] = "unpacking"
-            final_path = vm_store.unpack_xz(final_path)
+            final_path = vm_store.unpack(final_path, catalog_item.get("unpack"))
 
         _DOWNLOAD_TASKS[task_id].update(
             {
@@ -389,11 +427,10 @@ def _vm_failure(what: str, err: object = None) -> ShownServerError:
 @router.get("/telemetry", dependencies=[Depends(require_scope("vms:read", "system:config"))])
 def get_vms_telemetry():
     """Returns KVM hypervisor acceleration state, dynamic memory headroom budget, and CPU capacity."""
-    total_mem = vm_host._get_host_memory_bytes()
     vms = vm_qemu._load_vms()
     host_threads = os.cpu_count() or 8
 
-    budget = vm_host.calculate_vm_budget(total_mem, vms)
+    budget = vm_host.budget_now(vms)  # what is really free now, the old 10% reserve the least kept
     cpu_cap = vm_host.calculate_cpu_capacity(host_threads, vms)
     kvm = vm_host.get_kvm_status()
 
@@ -443,15 +480,14 @@ def get_kvm_diagnose():
 
 
 @router.get("", dependencies=[Depends(require_scope("vms:read", "system:config"))])
-def list_vms():
-    """Lists configured virtual machines with live states and resource allocations."""
+def list_vms(light: bool = False):
+    """Lists configured virtual machines with live states and resource allocations. light=1 gives
+    only what a refresh of the list needs (state, address, network, CPU and memory), cheaply."""
+    from backend.services import vm_view
+
     vms = vm_qemu._load_vms()
-    for vm in vms:
-        if vm.get("state") == "running":
-            ip = vm_guest._cached_vm_ip(vm)
-            if ip:
-                vm["ip_address"] = ip
-    return vms
+    build = vm_view.light if light else vm_view.full
+    return [build(vm, vm.get("state") in vm_qemu.ALIVE_STATES) for vm in vms]
 
 
 @router.get("/isos", dependencies=[Depends(require_scope("vms:read", "system:config"))])
@@ -592,16 +628,10 @@ def delete_iso_image(
 @router.get("/catalog", dependencies=[Depends(require_scope("vms:read", "system:config"))])
 def get_official_catalog():
     """Lists curated official distribution images with local cache detection."""
-    local_isos = vm_host.scan_isos()
-    local_filenames = {iso["name"].lower() for iso in local_isos}
+    from backend.services import vm_catalog
 
-    results = []
-    for item in OFFICIAL_ISO_CATALOG:
-        is_dl = item["filename"].lower() in local_filenames
-        entry = dict(item)
-        entry["downloaded"] = is_dl
-        results.append(entry)
-    return results
+    # a guided entry (Windows) is "downloaded" once the person saved the file into the ISO folder
+    return vm_catalog.with_local_state(vm_host.scan_isos(), vm_host.scan_disk_images())
 
 
 @router.post("/catalog/{catalog_id}/download", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
@@ -610,14 +640,19 @@ def download_official_iso(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """Initiates a background download of a verified official distribution ISO."""
+    from backend.services import vm_catalog
+
     item = next((c for c in OFFICIAL_ISO_CATALOG if c["id"] == catalog_id), None)
     if not item:
         raise HTTPException(status_code=404, detail=f"Catalog ISO '{catalog_id}' not found.")
+    if not item.get("download_url"):  # Windows: from Microsoft's own page (guided_url)
+        raise HTTPException(
+            status_code=400,
+            detail="Kiboto does not download this one: open the link, save the file into the ISO folder.",
+        )
 
     target_dir = vm_host._get_target_iso_dir()
-    final_path = os.path.join(target_dir, item["filename"])
-    if item.get("unpack") == "xz":  # what stays on disk is the unpacked image
-        final_path = final_path[:-3]
+    final_path = os.path.join(target_dir, vm_catalog.kept_name(item))  # what stays on disk, unpacked
     if os.path.exists(final_path):
         return {
             "status": "already_present",
@@ -682,38 +717,14 @@ def get_host_usb_devices():
     return vm_host.scan_host_usb_devices()
 
 
-@router.post("", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
-@vm_qemu.locked
-def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Provisions a new virtual machine with dynamic headroom validation and volume mappings."""
-    vm_store._validate_vm_inputs(req.secondary_disks, req.iso_path, req.host_shares)
-    vm_store._validate_vm_inputs([], req.driver_iso_path, [])
-    vm_store._validate_vm_inputs([], req.disk_image_path, [])
-    vms = vm_qemu._load_vms()
-    if any(v["name"].lower() == req.name.lower() for v in vms):
-        raise HTTPException(status_code=400, detail=f"Virtual machine '{req.name}' already exists.")
-
-    total_mem = vm_host._get_host_memory_bytes()
-    budget = vm_host.calculate_vm_budget(total_mem, vms)
-    no_room = vm_host.create_refusal(req.disk_size_gb, req.disk_format, vm_host.disk_free_bytes())
-    if no_room:
-        raise HTTPException(status_code=400, detail=no_room)
-
-    # Validate RAM allocation against safe headroom unless overridden
-    if not req.override_limits and req.ram_gb > budget["safe_headroom_gb"]:
-        raise HTTPException(
-            status_code=400,
-            detail=(
-                f"Requested RAM ({req.ram_gb} GB) exceeds safe headroom "
-                f"({budget['safe_headroom_gb']} GB). Enable Advanced Override to bypass safety limits."
-            ),
-        )
+def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
+    """A new machine's stored fields from the request, a preset's filled in (vm_presets)."""
+    from backend.services import vm_net, vm_presets
 
     # Generate deterministic random KVM MAC address (52:54:00:xx:xx:xx)
-    mac_suffix = [f"{os.urandom(1)[0]:02x}" for _ in range(3)]
-    mac = f"52:54:00:{':'.join(mac_suffix)}"
-
-    new_vm = {
+    mac = "52:54:00:" + ":".join(f"{os.urandom(1)[0]:02x}" for _ in range(3))
+    firmware = req.firmware or "seabios"
+    fields: dict[str, Any] = {
         "id": f"vm-{uuid.uuid4().hex[:8]}",
         "name": req.name,
         "description": req.description or "",
@@ -727,25 +738,94 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
         "iso_path": req.iso_path,
         "driver_iso_path": req.driver_iso_path or None,
         "disk_image_path": req.disk_image_path or None,
-        "bridge": req.bridge,
+        # the home bridge when there is one, else the private network; "br0" was assumed, and a
+        # machine on a NAS without it fell back without a word
+        "bridge": req.bridge or vm_net.default_network(),
         "mac": mac,
         "autostart": req.autostart,
+        "autostart_order": req.autostart_order,
+        "autostart_delay_s": req.autostart_delay_s,
         "uptime_seconds": 0,
         "ip_address": "",
         "override_active": req.override_limits,
         "host_shares": req.host_shares,
         "secondary_disks": req.secondary_disks,
         "boot_order": req.boot_order or "iso",
-        "firmware": req.firmware or "seabios",
+        "firmware": firmware,
         # new UEFI machines get the q35 chipset with SMM, which the secure-boot UEFI firmware and
         # Windows 11 need; machines made before keep the chipset they were installed on
-        "machine": "q35" if (req.firmware or "seabios") == "uefi" else "pc",
+        "machine": "q35" if firmware == "uefi" else "pc",
+        "secure_boot": bool(req.secure_boot) if req.secure_boot is not None else False,
         "video_adapter": req.video_adapter or req.display_adapter or "virtio-gpu",
         "tpm_enabled": bool(req.tpm_enabled),
         "usb_passthrough": req.usb_passthrough or [],
         "pci_passthrough": vm_host._sanitize_pci_list(req.pci_passthrough),
+        "clipboard_channel": bool(req.clipboard_channel),
+        "cloud_image_id": req.cloud_image_id or (req.catalog_id if req.cloud_init else None),
+        "catalog_id": req.catalog_id,
         "created_at": int(time.time()),
     }
+    if req.preset:
+        try:
+            fields = vm_presets.apply(
+                req.preset, fields, set(req.model_fields_set), vm_host.scan_isos(), vm_host.scan_disk_images()
+            )
+        except vm_presets.PresetError as e:
+            from backend.services import vm_view
+
+            raise vm_view.refusal(409, str(e), "vm_preset_missing", e.text_key, e.params) from e
+    return fields
+
+
+def _cloud_seed(new_vm: dict[str, Any], raw: dict[str, Any] | None) -> None:
+    """The cloud-init seed disc beside a cloud image's disk, attached as its CD."""
+    from backend.services import vm_cloudinit, vm_view
+
+    try:
+        settings = vm_cloudinit.checked(raw)
+    except vm_cloudinit.SeedError as e:
+        raise vm_view.refusal(400, str(e), "vm_cloud_init_invalid", e.text_key, e.params) from e
+    seed = vm_store.vm_file(new_vm["id"], "seed.iso")
+    os.makedirs(os.path.dirname(seed), exist_ok=True)
+    try:
+        vm_cloudinit.write_seed(seed, vm_cloudinit.seed_files(new_vm, settings))
+    except (OSError, RuntimeError) as e:
+        raise _vm_failure("The cloud-init disc was not made", e) from e
+    new_vm["iso_path"] = seed
+    new_vm["cloud_init_user"] = settings["user"]
+
+
+@router.post("", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
+@vm_qemu.locked
+def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Provisions a new virtual machine with dynamic headroom validation and volume mappings.
+    preset "windows11", "home_assistant" or "cloud" (with cloud_init) fills in the rest."""
+    vm_store._validate_vm_inputs(req.secondary_disks, req.iso_path, req.host_shares)
+    vm_store._validate_vm_inputs([], req.driver_iso_path, [])
+    vm_store._validate_vm_inputs([], req.disk_image_path, [])
+    vms = vm_qemu._load_vms()
+    if any(v["name"].lower() == req.name.lower() for v in vms):
+        raise HTTPException(status_code=400, detail=f"Virtual machine '{req.name}' already exists.")
+    if req.preset == "cloud" and not req.cloud_init:
+        raise HTTPException(status_code=400, detail="A cloud image needs a user and an SSH key or password.")
+
+    new_vm = _new_vm_record(req)
+    budget = vm_host.budget_now(vms)
+    no_room = vm_host.create_refusal(new_vm["disk_size_gb"], req.disk_format, vm_host.disk_free_bytes())
+    if no_room:
+        raise HTTPException(status_code=400, detail=no_room)
+
+    # Validate RAM allocation against safe headroom unless overridden
+    if not req.override_limits and new_vm["ram_gb"] > budget["safe_headroom_gb"]:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Requested RAM ({new_vm['ram_gb']} GB) exceeds safe headroom "
+                f"({budget['safe_headroom_gb']} GB). Enable Advanced Override to bypass safety limits."
+            ),
+        )
+    if new_vm.get("preset") == "cloud" or req.cloud_init:  # the page sends cloud_init with the image's disk
+        _cloud_seed(new_vm, req.cloud_init)
 
     vms.append(new_vm)
     vm_qemu._save_vms(vms)
@@ -753,10 +833,12 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
     add_event(
         "info",
         "Virtual Machine Created",
-        f"VM '{req.name}' created ({req.vcpus} vCPUs, {req.ram_gb} GB RAM).",
-        event_text("vm_created", name=req.name, cpus=req.vcpus, gb=req.ram_gb),
+        f"VM '{req.name}' created ({new_vm['vcpus']} vCPUs, {new_vm['ram_gb']} GB RAM).",
+        event_text("vm_created", name=req.name, cpus=new_vm["vcpus"], gb=new_vm["ram_gb"]),
     )
-    return new_vm
+    from backend.services import vm_view
+
+    return vm_view.full(new_vm, False)
 
 
 # ---- Host PCI / GPU passthrough (VFIO) ----
@@ -840,14 +922,21 @@ def get_host_iommu_groups():
     dependencies=[Depends(require_scope("vms:read", "system:config"))],
 )
 async def list_all_virtual_machine_backups():
-    """Lists all saved VM backup archives across all virtual machines."""
-    from backend.services.app_backup import list_vm_backups
+    """Lists every VM backup, also those of machines deleted since (vm_exists false): they can be
+    restored as they were or as a new machine."""
+    from backend.services import vm_backup
 
     try:
-        backups = await asyncio.to_thread(list_vm_backups)
+        vms = await asyncio.to_thread(vm_qemu._load_vms)
+        backups = await asyncio.to_thread(vm_backup.list_all, vms)
         return {"status": "ok", "backups": backups}
     except Exception as e:
         raise _vm_failure("The backups could not be listed", e) from e
+
+
+class VmRestoreRequest(BaseModel):
+    as_new: bool = Field(False, description="Restore as a new machine beside the old one")
+    name: str | None = Field(None, max_length=64, description="The new machine's name (as_new)")
 
 
 @router.post(
@@ -857,13 +946,18 @@ async def list_all_virtual_machine_backups():
         Depends(require_confirmation("vm.restore")),
     ],
 )
-async def restore_virtual_machine_backup(backup_id: str):
-    """Restores VM configuration and disk images from backup archive."""
-    from backend.services.app_backup import VmIsRunning, restore_vm_backup
+async def restore_virtual_machine_backup(backup_id: str, req: VmRestoreRequest | None = None):
+    """Restores a machine from a backup (a folder or an older archive), over the machine or, with
+    as_new, as a new machine of its own (new id, name and network address)."""
+    from backend.services import vm_backup
+    from backend.services.app_backup import VmIsRunning
 
+    as_new = bool(req and req.as_new)
     try:
-        res = await asyncio.to_thread(restore_vm_backup, backup_id)
+        res = await asyncio.to_thread(vm_backup.restore, backup_id, as_new, req.name if req else None)
         return {"status": "ok", "result": res}
+    except vm_backup.RestoreRefused as e:
+        raise HTTPException(status_code=400 if as_new else 404, detail=str(e)) from e
     except VmIsRunning as e:
         raise HTTPException(
             status_code=409,
@@ -886,10 +980,10 @@ async def restore_virtual_machine_backup(backup_id: str):
 )
 async def delete_virtual_machine_backup(backup_id: str):
     """Deletes a VM backup archive from disk and updates registry."""
-    from backend.services.app_backup import delete_vm_backup
+    from backend.services import vm_backup
 
     try:
-        ok = await asyncio.to_thread(delete_vm_backup, backup_id)
+        ok = await asyncio.to_thread(vm_backup.delete, backup_id)
         if not ok:
             raise HTTPException(status_code=404, detail="Backup record not found.")
         return {"status": "ok", "deleted": True, "backup_id": backup_id}
@@ -907,19 +1001,19 @@ def get_vm_detail(vm_id: VmId):
     if not target:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
 
+    from backend.services import vm_snapshots, vm_view
+
     vnc_port = vm_qemu._get_qemu_vnc_port(vms, vm_id)
-    detail = dict(target)
+    is_alive = vm_qemu._is_qemu_process_alive(vm_id)
+    detail = vm_view.full(target, target.get("state") in vm_qemu.ALIVE_STATES)
     detail["vnc_port"] = vnc_port
-    detail["is_alive"] = vm_qemu._is_qemu_process_alive(vm_id)
-    detail["last_error"] = target.get("last_error")
+    detail["is_alive"] = is_alive
     detail["network_mode"] = target.get("network_mode", "slirp")
-    ip = target.get("ip_address") or ""
-    host_ip = vm_host._get_host_ip()
     detail["connection_summary"] = {
-        "vnc_uri": f"vnc://{host_ip}:{vnc_port}",
         "web_console": f"/api/vms/{vm_id}/console",
-        "ssh_command": f"ssh root@{ip}" if ip else "",
+        "ssh_command": detail["ssh_command"],
     }
+    detail["snapshot_schedule"] = vm_snapshots.schedule_view(vm_id)
     return detail
 
 
@@ -988,6 +1082,10 @@ def update_vm(
         target_vm["host_shares"] = req.host_shares
 
     if req.firmware is not None:
+        if req.firmware == "uefi" and target_vm.get("firmware") != "uefi":
+            # the switch to UEFI kept the old 'pc' chipset, which the Secure Boot firmware cannot start on
+            target_vm["machine"] = "q35"
+            target_vm.setdefault("secure_boot", False)  # a choice of its own (the Secure Boot switch)
         target_vm["firmware"] = req.firmware
 
     if req.video_adapter is not None or req.display_adapter is not None:
@@ -1000,6 +1098,7 @@ def update_vm(
         target_vm["usb_passthrough"] = req.usb_passthrough
     if req.pci_passthrough is not None:
         target_vm["pci_passthrough"] = vm_host._sanitize_pci_list(req.pci_passthrough)
+    _apply_newer_fields(vm_id, target_vm, req, is_running)
 
     vm_qemu._save_vms(vms)
     add_event(
@@ -1008,7 +1107,51 @@ def update_vm(
         f"VM '{target_vm['name']}' configuration updated.",
         event_text("vm_updated", name=target_vm["name"]),
     )
-    return target_vm
+    from backend.services import vm_view
+
+    return vm_view.full(target_vm, target_vm.get("state") in vm_qemu.ALIVE_STATES)
+
+
+def _apply_newer_fields(vm_id: str, target_vm: dict[str, Any], req: VmUpdateRequest, is_running: bool) -> None:
+    """The settings the rebuilt page edits: network, Secure Boot, disk bus, start order, clipboard."""
+    if req.bridge is not None:
+        target_vm["bridge"] = req.bridge  # takes effect at the next start
+    if req.autostart_order is not None:
+        target_vm["autostart_order"] = req.autostart_order
+    if req.autostart_delay_s is not None:
+        target_vm["autostart_delay_s"] = req.autostart_delay_s
+    if req.clipboard_channel is not None:
+        target_vm["clipboard_channel"] = bool(req.clipboard_channel)
+    if req.disk_bus is not None and req.disk_bus != (target_vm.get("disk_bus") or "virtio"):
+        if is_running:
+            raise HTTPException(
+                status_code=400, detail="Shut the machine down before changing how its disk is attached."
+            )
+        target_vm["disk_bus"] = req.disk_bus
+    if req.secure_boot is not None:
+        from backend.services import vm_view
+
+        if bool(req.secure_boot) != vm_view.secure_boot_on(target_vm):
+            if is_running:
+                raise HTTPException(
+                    status_code=400, detail="Shut the machine down before turning Secure Boot on or off."
+                )
+            if req.secure_boot and target_vm.get("firmware") != "uefi":
+                raise HTTPException(status_code=400, detail="Secure Boot needs UEFI: choose UEFI first.")
+            _vars_aside(vm_id)  # the variables come from the matching template at the next start
+        target_vm["secure_boot"] = bool(req.secure_boot)
+        if req.secure_boot:
+            target_vm["machine"] = "q35"
+
+
+def _vars_aside(vm_id: str) -> None:
+    """Moves the machine's UEFI variables aside (kept, renamed) so the next start makes new ones from
+    the template that goes with the Secure Boot choice: keys enrolled, or none."""
+    for name in ("OVMF_VARS.qcow2", "OVMF_VARS.fd"):
+        path = vm_store.vm_file(vm_id, name)
+        if os.path.exists(path):
+            with contextlib.suppress(OSError):
+                os.replace(path, f"{path}.before-{time.strftime('%Y%m%d-%H%M%S')}")
 
 
 @router.get("/{vm_id}/connection-info", dependencies=[Depends(require_scope("vms:read", "system:config"))])
@@ -1022,24 +1165,22 @@ def get_vm_connection_info(
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
 
+    from backend.services import vm_view
+
     vnc_port = vm_qemu._get_qemu_vnc_port(vms, vm_id)
-    ip = target_vm.get("ip_address") or ""
-    is_iso_boot = bool(target_vm.get("iso_path"))
-
-    host_ip = vm_host._get_host_ip()
-    ssh_cmd = f"ssh root@{ip}" if ip and not is_iso_boot else ""
-
+    view = vm_view.light(target_vm, target_vm.get("state") in vm_qemu.ALIVE_STATES)  # one source with the list
+    ip = view["ip"] or ""
     return {
         "vm_id": vm_id,
         "name": target_vm["name"],
         "state": target_vm.get("state", "stopped"),
         "ip_address": ip,
-        "ssh_command": ssh_cmd,
+        "ssh_command": vm_view.ssh_command(target_vm, ip),
         "vnc_port": vnc_port,
-        "vnc_uri": f"vnc://{host_ip}:{vnc_port}",
         "console_url": f"/api/vms/{vm_id}/console",
         "has_ip": bool(ip),
-        "is_iso_boot": is_iso_boot,
+        "is_iso_boot": bool(target_vm.get("iso_path")),
+        "network": view["network"],
     }
 
 
@@ -1247,7 +1388,7 @@ async def _shut_down(vm_id: str, target_vm: dict[str, Any]) -> dict[str, Any]:
     """Presses the machine's power button and never ends its process. Returns the fields to save:
     "stopped" when it is off within a moment, else "shutting_down" with the time of asking."""
     if not await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id):
-        return {"state": "stopped", "uptime_seconds": 0}
+        return {"state": "stopped", "uptime_seconds": 0, "ip_address": ""}
     if target_vm.get("state") == "paused":
         await asyncio.to_thread(vm_qemu._qmp_command, vm_id, "cont")  # a frozen machine hears nothing
     if not await asyncio.to_thread(vm_qemu.ask_to_shut_down, vm_id):
@@ -1261,22 +1402,54 @@ async def _shut_down(vm_id: str, target_vm: dict[str, Any]) -> dict[str, Any]:
     for _ in range(10):
         if not await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id):
             await asyncio.to_thread(vm_qemu._forget_process, vm_id)
-            return {"state": "stopped", "uptime_seconds": 0}
+            return {"state": "stopped", "uptime_seconds": 0, "ip_address": ""}
         await asyncio.sleep(0.1)
     return {"state": "shutting_down", "shutdown_asked_at": time.time()}
 
 
-async def _start(vm_id: str, target_vm: dict[str, Any], vnc_port: int) -> dict[str, Any]:
-    """Starts the machine and returns the fields to save."""
-    refusal = await asyncio.to_thread(
-        vm_host.start_refusal,
-        target_vm,
-        vm_qemu._load_vms(),
-        vm_host._get_host_memory_bytes(),
-        vm_host.disk_free_bytes(),
+def _start_checks(vm_id: str, target_vm: dict[str, Any]) -> None:
+    """Refuses a start that cannot go well: a USB or PCI device another running machine holds,
+    not enough memory or disk space. Each says why."""
+    from backend.services import vm_clone, vm_devices, vm_view
+
+    if vm_clone.still_copying(target_vm):
+        raise vm_view.refusal(
+            409,
+            "Its disks are still being copied. It can start when the job is done.",
+            "vm_still_copying",
+            vm_view.SRV + "vmx_still_copying",
+        )
+    vms = vm_qemu._load_vms()
+    held = vm_devices.conflict(target_vm, vms, vm_qemu._is_qemu_process_alive)
+    if held:
+        raise vm_view.refusal(409, held["text"], "vm_device_in_use", held["text_key"], held["params"])
+    total = vm_host._get_host_memory_bytes()
+    others = [v for v in vms if v.get("id") != vm_id]
+    refusal = vm_host.start_refusal(
+        target_vm, vms, total, vm_host.disk_free_bytes(), vm_host.real_available_bytes(others, total)
     )
     if refusal:
         raise ShownServerError(refusal, status_code=409, error="vm_start_refused")
+
+
+def start_warnings(target_vm: dict[str, Any]) -> list[dict[str, Any]]:
+    """What a start goes ahead with but should say: Windows 11 without the TPM it asks for."""
+    from backend.services import vm_view
+
+    if vm_view.tpm_state(target_vm) == "missing":
+        return [
+            {
+                "text_key": "srv.vmx_tpm_missing",
+                "params": {"name": str(target_vm.get("name") or "")},
+                "text": "This machine starts without a TPM: swtpm is not installed. Windows 11 Setup will refuse to install.",
+            }
+        ]
+    return []
+
+
+async def _start(vm_id: str, target_vm: dict[str, Any], vnc_port: int) -> dict[str, Any]:
+    """Starts the machine and returns the fields to save."""
+    await asyncio.to_thread(_start_checks, vm_id, target_vm)
     vm_guest._forget_vm_ip(vm_id)
     ok, err_msg = await asyncio.to_thread(vm_qemu._start_qemu, target_vm, vnc_port)
     if not ok:
@@ -1285,10 +1458,8 @@ async def _start(vm_id: str, target_vm: dict[str, Any], vnc_port: int) -> dict[s
             f"Failed to start virtual machine '{target_vm['name']}': {err_msg}", error="vm_start_failed"
         )
     fields = {k: target_vm[k] for k in _START_KEEPS if k in target_vm}
-    fields.update(state="running", last_error=None, uptime_seconds=1, ip_address="")
-    if not target_vm.get("iso_path"):
-        resolved_ip = vm_guest._resolve_vm_ip_by_mac(target_vm.get("mac") or "")
-        fields["ip_address"] = resolved_ip or target_vm.get("ip_address") or ""
+    # no address is carried over from an earlier run: the list asks the guest agent and ARP (vm_view)
+    fields.update(state="running", last_error=None, uptime_seconds=1, ip_address="", loadvm_next_start=None)
     return fields
 
 
@@ -1346,7 +1517,7 @@ async def execute_vm_action(
 
     elif action == "force_off":
         await vm_qemu.async_stop_qemu(vm_id, force=True)
-        fields = {"state": "stopped", "uptime_seconds": 0}
+        fields = {"state": "stopped", "uptime_seconds": 0, "ip_address": ""}
 
     # into the list as it is now, not over it: this copy is seconds old after a start or a shutdown
     drop = ("ssh_port",) if fields.get("state") == "shutting_down" else ("ssh_port", "shutdown_asked_at")
@@ -1358,7 +1529,13 @@ async def execute_vm_action(
         event_text("vm_state", name=target_vm["name"], action=action),
     )
     # "tcg" = started without hardware virtualization: the page says it runs slowly (VMs decision 4 a)
-    return {"status": "ok", "state": saved.get("state", "stopped"), "acceleration": saved.get("acceleration")}
+    from backend.services import vm_net
+
+    out = {"status": "ok", "state": saved.get("state", "stopped"), "acceleration": saved.get("acceleration")}
+    if action == "start":
+        out["warnings"] = start_warnings(saved)
+        out["network"] = vm_net.view(saved, True)  # a chosen bridge that was not there is said at once
+    return out
 
 
 @router.post("/{vm_id}/start", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
@@ -1443,27 +1620,24 @@ def get_vm_qmp_status(vm_id: VmId):
     }
 
 
-@router.get("/{vm_id}/screenshot", dependencies=[Depends(require_scope("vms:read", "system:config"))])
-def get_vm_screenshot(vm_id: VmId):
-    """Captures and returns a live graphical screendump of the VM via QMP screendump."""
-    vms = vm_qemu._load_vms()
-    target_vm = next((v for v in vms if v["id"] == vm_id), None)
-    if not target_vm:
-        raise HTTPException(status_code=404, detail="Virtual machine not found.")
+_SCREENS: dict[str, tuple[float, bytes, str]] = {}  # vm_id -> (when, picture, media type)
+SCREEN_TTL = 5.0
 
-    if not vm_qemu._is_qemu_process_alive(vm_id):
-        raise HTTPException(status_code=400, detail="Cannot capture screenshot: VM is not running.")
 
-    vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
+def _screendump(vm_id: str, vm_dir: str) -> tuple[bytes, str] | None:
+    """A PNG of the screen from QEMU (QEMU 7.1 writes PNG itself; older ones a PPM, converted)."""
+    png_path = os.path.join(vm_dir, "screen.png")
+    res = vm_qemu._qmp_command(vm_id, "screendump", {"filename": png_path, "format": "png"})
+    if "error" not in res and os.path.exists(png_path):
+        with open(png_path, "rb") as f:
+            data = f.read()
+        with contextlib.suppress(OSError):
+            os.remove(png_path)
+        return data, "image/png"
     ppm_path = os.path.join(vm_dir, "screen.ppm")
-
-    qmp_res = vm_qemu._qmp_command(vm_id, "screendump", {"filename": ppm_path})
-    if "error" in qmp_res:
-        raise _vm_failure("The screen picture was not taken", str(qmp_res["error"]))
-
-    if not os.path.exists(ppm_path):
-        raise _vm_failure("The screen picture was not taken")
-
+    res = vm_qemu._qmp_command(vm_id, "screendump", {"filename": ppm_path})
+    if "error" in res or not os.path.exists(ppm_path):
+        return None
     try:
         import io
 
@@ -1472,13 +1646,37 @@ def get_vm_screenshot(vm_id: VmId):
         with Image.open(ppm_path) as img:
             out_buf = io.BytesIO()
             img.save(out_buf, format="PNG")
-            png_bytes = out_buf.getvalue()
-
+        return out_buf.getvalue(), "image/png"
+    except (OSError, ValueError, ImportError):
+        with open(ppm_path, "rb") as f:
+            return f.read(), "image/x-portable-pixmap"
+    finally:
         with contextlib.suppress(OSError):
             os.remove(ppm_path)
-        return Response(content=png_bytes, media_type="image/png")
-    except Exception:
-        return FileResponse(ppm_path, media_type="image/x-portable-pixmap")
+
+
+@router.get("/{vm_id}/screenshot", dependencies=[Depends(require_scope("vms:read", "system:config"))])
+def get_vm_screenshot(vm_id: VmId):
+    """A picture of the machine's screen, for its card (asked every few seconds while shown). 204
+    when there is none to show: the machine is off, has no screen, or the picture failed. Pictures
+    are kept SCREEN_TTL seconds, so several open pages ask QEMU once."""
+    vms = vm_qemu._load_vms()
+    target_vm = next((v for v in vms if v["id"] == vm_id), None)
+    if not target_vm:
+        raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    if (target_vm.get("video_adapter") or "") == "none" or not vm_qemu._is_qemu_process_alive(vm_id):
+        _SCREENS.pop(vm_id, None)
+        return Response(status_code=204)
+    hit = _SCREENS.get(vm_id)
+    if hit and time.monotonic() - hit[0] < SCREEN_TTL:
+        return Response(content=hit[1], media_type=hit[2], headers={"Cache-Control": "no-store"})
+    vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
+    os.makedirs(vm_dir, exist_ok=True)
+    got = _screendump(vm_id, vm_dir)
+    if not got:
+        return Response(status_code=204)
+    _SCREENS[vm_id] = (time.monotonic(), got[0], got[1])
+    return Response(content=got[0], media_type=got[1], headers={"Cache-Control": "no-store"})
 
 
 @router.post("/{vm_id}/disk/resize", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
@@ -1600,6 +1798,13 @@ def delete_vm(
     vm_qemu._sync_cleanup_qemu_process(vm_id, force=True)
     vms = [v for v in vms if v["id"] != vm_id]
     vm_qemu._save_vms(vms)
+    from backend.services import vm_snapshots
+
+    vm_snapshots.delete_schedule(vm_id)  # it was left behind, and ran on for a machine that is gone
+    if purge_disks and target.get("disk_base"):
+        from backend.services import vm_clone
+
+        vm_clone.prune_bases(vms)  # a linked clone's base goes with the last machine on it
     if purge_disks:
         vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
         if os.path.exists(vm_dir):
@@ -1626,7 +1831,9 @@ def _must_be_off(target_vm: dict[str, Any], vm_id: str, what: str = "") -> None:
         )
 
 
-async def _qemu_img_snapshot(flag: str, name: str, disk_path: str, what: str, *, ovmf_vars_path: str = "") -> None:
+async def _qemu_img_snapshot(
+    flag: str, name: str, disk_path: str, what: str, *, ovmf_vars_path: str = "", extra: list[str] | None = None
+) -> None:
     """A snapshot step on the disk and the machine's UEFI variables together (vm_snapshots.snapshot_images):
     a snapshot is made of both or of neither."""
     from backend.services import vm_snapshots
@@ -1644,7 +1851,7 @@ async def _qemu_img_snapshot(flag: str, name: str, disk_path: str, what: str, *,
         return done.returncode, done.stdout or "", done.stderr or ""
 
     try:
-        await asyncio.to_thread(vm_snapshots.snapshot_images, flag, name, disk_path, ovmf_vars_path, run)
+        await asyncio.to_thread(vm_snapshots.snapshot_images, flag, name, disk_path, ovmf_vars_path, run, extra or [])
     except RuntimeError as e:
         raise HTTPException(status_code=502, detail=f"The snapshot was not {what}: {e}") from e
 
@@ -1799,7 +2006,16 @@ async def create_vm_snapshot(vm_id: VmId, req: VmSnapshotCreateRequest):
             raise HTTPException(
                 status_code=400, detail="This machine has no disk yet. Start it once, then shut it down."
             )
-        await _qemu_img_snapshot("-c", name, disk_path, "made", ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2"))
+        from backend.services import vm_snapshots
+
+        await _qemu_img_snapshot(
+            "-c",
+            name,
+            disk_path,
+            "made",
+            ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2"),
+            extra=vm_snapshots.extra_qcow2_disks(target_vm),  # all the machine's disks, not only the first
+        )
 
     meta = await asyncio.to_thread(_get_vm_snapshots_metadata, vm_id)
     meta[name] = {
@@ -1859,24 +2075,54 @@ async def delete_vm_snapshot_schedule(vm_id: VmId):
     return {"success": True, "removed": removed, "vm_id": vm_id}
 
 
+class VmRevertRequest(BaseModel):
+    pre_revert_snapshot: bool = Field(False, description="Take a snapshot of the machine as it is now, first")
+
+
 @router.post(
     "/{vm_id}/snapshots/{snapshot_name}/revert",
     dependencies=[Depends(require_scope("vms:manage", "system:config"))],
 )
-async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str):
-    """Reverts virtual machine state to a named snapshot."""
+async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str, req: VmRevertRequest | None = None):
+    """Puts the machine back to a snapshot. A live snapshot brings its memory back too: at once
+    while the machine runs (loadvm), or at its next start while it is off (-loadvm). A snapshot
+    taken while off needs the machine off. pre_revert_snapshot keeps the present state first."""
+    from backend.services import vm_snapshots
+
     vms = vm_qemu._load_vms()
     target_vm = next((v for v in vms if v["id"] == vm_id), None)
     if not target_vm:
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
 
     name = _snapshot_name(snapshot_name)
-    _must_be_off(target_vm, vm_id, " to go back to a snapshot.")
+    meta = await asyncio.to_thread(_get_vm_snapshots_metadata, vm_id)
+    live = (meta.get(name) or {}).get("mode") == "live"
+    running = bool(vm_qemu._is_qemu_process_alive(vm_id))
+    if not (live and running):
+        _must_be_off(target_vm, vm_id, " to go back to a snapshot.")
     vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
     disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
     if not os.path.exists(disk_path):
         raise HTTPException(status_code=400, detail="Primary disk not found.")
-    await _qemu_img_snapshot("-a", name, disk_path, "restored", ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2"))
+    kept = None
+    if req and req.pre_revert_snapshot:
+        kept = await _keep_before_revert(vm_id, target_vm, disk_path, running)
+    if live and running:
+        try:
+            await asyncio.to_thread(vm_snapshots.load_live, vm_id, name)
+        except RuntimeError as e:
+            raise HTTPException(status_code=502, detail=f"The snapshot was not restored: {e}") from e
+    else:
+        await _qemu_img_snapshot(
+            "-a",
+            name,
+            disk_path,
+            "restored",
+            ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2"),
+            extra=vm_snapshots.extra_qcow2_disks(target_vm),
+        )
+        # its memory comes back as it starts next (-loadvm); a disk-only snapshot starts fresh
+        await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"loadvm_next_start": name if live else None})
 
     add_event(
         "info",
@@ -1884,7 +2130,26 @@ async def revert_vm_snapshot(vm_id: VmId, snapshot_name: str):
         f"VM '{target_vm['name']}' reverted to snapshot '{name}'.",
         event_text("vm_snap_reverted", snap=name, name=target_vm["name"]),
     )
-    return {"success": True, "name": name, "vm_id": vm_id}
+    return {
+        "success": True,
+        "name": name,
+        "vm_id": vm_id,
+        "memory_restored": live and running,
+        "memory_at_next_start": live and not running,
+        "pre_revert_snapshot": kept,
+    }
+
+
+async def _keep_before_revert(vm_id: str, target_vm: dict[str, Any], disk_path: str, running: bool) -> str:
+    """A snapshot of the machine as it is, before it goes back: live while it runs."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    await create_vm_snapshot(
+        vm_id,
+        VmSnapshotCreateRequest(
+            name=f"before-revert-{stamp}", description="Before going back", live=running, quiesce=True
+        ),
+    )
+    return f"before-revert-{stamp}"
 
 
 @router.delete(
@@ -1919,8 +2184,15 @@ async def delete_vm_snapshot(vm_id: VmId, snapshot_name: str):
     # a record with no snapshot behind it is only forgotten; a real one that cannot be removed is said
     if not running and os.path.exists(disk_path):
         try:
+            from backend.services import vm_snapshots
+
             await _qemu_img_snapshot(
-                "-d", name, disk_path, "deleted", ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2")
+                "-d",
+                name,
+                disk_path,
+                "deleted",
+                ovmf_vars_path=os.path.join(vm_dir, "OVMF_VARS.qcow2"),
+                extra=vm_snapshots.extra_qcow2_disks(target_vm),
             )
         except HTTPException as e:
             if "not found" not in str(e.detail).lower():
@@ -1930,6 +2202,8 @@ async def delete_vm_snapshot(vm_id: VmId, snapshot_name: str):
     if name in meta:
         del meta[name]
         await asyncio.to_thread(_save_vm_snapshots_metadata, vm_id, meta)
+    if target_vm.get("loadvm_next_start") == name:  # the next start would look for it
+        await asyncio.to_thread(vm_qemu.save_fields, vm_id, {"loadvm_next_start": None})
 
     add_event(
         "info",
@@ -1949,19 +2223,27 @@ class VmBackupRequest(BaseModel):
     "/{vm_id}/backup",
     dependencies=[Depends(require_scope("vms:manage", "system:config"))],
 )
-async def backup_virtual_machine(vm_id: VmId, req: VmBackupRequest | None = None):
-    """Takes a full backup of VM configuration and virtual disks."""
-    from backend.services.app_backup import create_vm_backup
+async def backup_virtual_machine(
+    vm_id: VmId,
+    req: VmBackupRequest | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Starts a backup of the machine as a job ({"job_id"}; progress in the Jobs centre and at
+    /vms/jobs/{job_id}). A running machine keeps running: its disks are copied from a snapshot,
+    the guest's files frozen for that moment when its agent answers."""
+    from backend.services import vm_backup
 
-    reason = req.reason if req else "on-demand"
-    custom_name = req.custom_name if req else None
+    vms = await asyncio.to_thread(vm_qemu._load_vms)
+    target = next((v for v in vms if v["id"] == vm_id), None)
+    if not target:
+        raise HTTPException(status_code=404, detail="Virtual machine not found.")
+    reason = re.sub(r"[^a-z-]", "", (req.reason if req else "on-demand").lower())[:20] or "on-demand"
+    running = await asyncio.to_thread(vm_qemu._is_qemu_process_alive, vm_id)
     try:
-        record = await asyncio.to_thread(create_vm_backup, vm_id, reason=reason, custom_name=custom_name)
-        return {"status": "ok", "backup": record}
-    except ValueError as ve:
-        raise HTTPException(status_code=404, detail=str(ve)) from ve
-    except Exception as e:
-        raise _vm_failure("The backup was not made", e) from e
+        started = await asyncio.to_thread(vm_backup.start, target, reason, principal.username, running)
+    except vm_backup.BackupBusy as e:
+        raise HTTPException(status_code=409, detail="A backup of this machine is already running.") from e
+    return {"status": "started", **started}
 
 
 @router.get(

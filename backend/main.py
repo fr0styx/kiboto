@@ -371,13 +371,12 @@ def autostart_vms():
 
         vm_qemu.adopt_running()  # machines in their own units ran on while Kiboto was away (A15)
         vms = _load_vms()
-        for vm in vms:
-            vm_id = vm.get("id")
-            # "Start with the NAS", and what Kiboto itself shut down for a restart or an update
+        # "Start with the NAS" in its order and with its wait, and what Kiboto itself shut down
+        for vm in vm_qemu.autostart_plan(vms):
+            vm_id = str(vm.get("id"))
             again = bool(vm.get("start_again"))
-            if not vm_id or not (vm.get("autostart") or again):
-                continue
             if vm.get("state") != "running" and not _is_qemu_process_alive(vm_id):
+                time.sleep(min(600, max(0, int(vm.get("autostart_delay_s") or 0))))
                 vnc_port = _get_qemu_vnc_port(vms, vm_id)
                 logger.info("[VM Autostart] Starting VM '%s' (ID: %s)...", vm.get("name"), vm_id)
                 why = vm_host.start_refusal(

@@ -88,6 +88,9 @@ class TestCommandLine:
         vars_tpl = host["tmp"] / "OVMF_VARS.fd"
         vars_tpl.write_text("")
         monkeypatch.setattr(vm_host, "_find_ovmf_firmware", lambda: (str(code), str(vars_tpl)))
+        monkeypatch.setattr(
+            vm_host, "ovmf_for", lambda secure: (str(code), str(vars_tpl))
+        )  # not the host's own firmware files
         monkeypatch.setattr(vm_qemu, "_run_qemu_img", lambda *a, **kw: None)
         iso = host["tmp"] / "debian.iso"
         iso.write_text("")
@@ -151,9 +154,10 @@ class TestCommandLine:
             "access",
             lambda p, m: True if p in ("/dev/net/tun", "/usr/lib/qemu/qemu-bridge-helper") else real_access(p, m),
         )
-        target = vm(host["tmp"], mac="52:54:00:aa:bb:cc")
+        target = vm(host["tmp"], mac="52:54:00:aa:bb:cc", bridge="br0")
         assert vm_qemu._start_qemu(target, 5905)[0]
         assert "bridge,id=net0,br=br0" in args(host["started"][0]) and target["network_mode"] == "bridge"
+        assert target["network_fell_back"] is False
 
     def test_bridge_failure_falls_back_to_slirp(self, host, monkeypatch):
         monkeypatch.setattr(vm_host, "scan_bridges", lambda **kw: ["br0"])
@@ -169,10 +173,25 @@ class TestCommandLine:
             lambda p, m: True if p in ("/dev/net/tun", "/usr/lib/qemu/qemu-bridge-helper") else real_access(p, m),
         )
         host["procs"].extend([FakeProc(exit_code=1, err=b"failed to create tun device"), FakeProc()])
-        target = vm(host["tmp"])
+        target = vm(host["tmp"], bridge="br0")
         assert vm_qemu._start_qemu(target, 5906)[0]
         assert "bridge" in args(host["started"][0]) and "user,id=net0" in args(host["started"][1])
-        assert target["network_mode"] == "slirp"
+        assert target["network_mode"] == "slirp" and target["network_fell_back"] is True
+
+    def test_a_missing_bridge_is_said_too(self, host, monkeypatch):
+        """A chosen bridge that is not there fell back without a word: only a bridge that was
+        tried and failed was marked."""
+        monkeypatch.setattr(vm_host, "scan_bridges", lambda **kw: [])
+        target = vm(host["tmp"], bridge="br7")
+        assert vm_qemu._start_qemu(target, 5908)[0]
+        assert "user,id=net0" in args(host["started"][0])
+        assert target["network_fell_back"] is True and "br7" in target["network_note"]
+
+    def test_the_private_network_chosen_is_no_fall_back(self, host, monkeypatch):
+        monkeypatch.setattr(vm_host, "scan_bridges", lambda **kw: ["br0"])
+        target = vm(host["tmp"], bridge="nat")
+        assert vm_qemu._start_qemu(target, 5909)[0]
+        assert "user,id=net0" in args(host["started"][0]) and target["network_fell_back"] is False
 
 
 class TestFailures:

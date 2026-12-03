@@ -385,7 +385,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Not in the smaller -core image. On Kiboto OS each machine runs as a service of its own, so a Kiboto update or restart leaves it running, and the USB and PCI devices chosen for it are handed over as it starts (never a hub, a bridge or the system disk's controller). Tried on a virtual machine; PCI devices not yet on real hardware."
+          "note": "Not in the smaller -core image. On Kiboto OS each machine runs as a service of its own, so a Kiboto update or restart leaves it running, and the USB and PCI devices chosen for it are handed over as it starts (never a hub, a bridge or the system disk's controller); a device another running machine holds stops the start with its name. A new machine joins the home bridge when there is one, else the private network, and the page says when a chosen bridge was missing; Docker's own bridges are never offered. The list shows CPU, memory, the address while running and the guest agent. Machines start with the NAS in their own order, each after its wait. Tried on a virtual machine; PCI devices not yet on real hardware; the rebuilt network, start order and memory budget tried in tests, not yet on a virtual machine."
         },
         {
           "id": "vm_live_snapshots",
@@ -393,7 +393,23 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Not in the smaller -core image. Opt-in live filesystem freeze/thaw via QEMU Guest Agent around QMP savevm snapshots (including UEFI VMs via qcow2 OVMF_VARS NVRAM), plus per-VM hourly, daily, or weekly retention schedules."
+          "note": "Not in the smaller -core image. Opt-in live filesystem freeze/thaw via QEMU Guest Agent around QMP savevm snapshots (including UEFI VMs via qcow2 OVMF_VARS NVRAM), plus per-VM hourly, daily, or weekly retention schedules. Going back to a live snapshot brings its memory back too (at once while running, at the next start while off); snapshots taken while off hold every disk and the UEFI variables; a failed scheduled snapshot is shown and logged. Memory restore tried in tests, not yet on a virtual machine."
+        },
+        {
+          "id": "vm_backups_running",
+          "name": "VM backups while the machine runs, clone, export and import",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Not in the smaller -core image. A running machine's disks are copied from a snapshot as a job with progress, the guest's files frozen for that moment when its agent answers; backups of deleted machines stay listed and restore as they were or as a new machine. Clone (full or linked), export as OVA or qcow2, and import of OVA, OVF, vmdk, vdi, vhdx, qcow2 or raw disks. Tried in tests, not yet on a virtual machine."
+        },
+        {
+          "id": "vm_one_click",
+          "name": "One-click machines: Windows 11, Home Assistant OS and cloud images",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Not in the smaller -core image. Windows 11 with UEFI, Secure Boot, a TPM and the virtio-win driver disc (the Windows disc comes from Microsoft's own page, saved into the ISO folder); Home Assistant OS with the Zigbee or Z-Wave stick picked; Ubuntu and Debian cloud images ready at their first start with a user and SSH key (cloud-init). Downloads are pinned to the vendors' checksums. Typing text into the console follows the guest's keyboard layout (English, German, French, Spanish). Tried in tests, not yet on a virtual machine."
         },
         {
           "name": "Backups and restore",

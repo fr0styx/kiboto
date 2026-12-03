@@ -821,6 +821,10 @@ def _vm_tap(name: str, bridge: str) -> bool:
         raise ValueError("a machine's tap device on a bridge")
     if not os.path.isdir(f"/sys/class/net/{bridge}/bridge"):
         raise ValueError(f"{bridge} is not a bridge here")
+    from backend.services.vm_net import is_container_bridge
+
+    if is_container_bridge(bridge):  # a container network, not the home network
+        raise ValueError(f"{bridge} is a container network")
     steps = (
         []
         if os.path.exists(f"/sys/class/net/{name}")

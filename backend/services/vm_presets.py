@@ -1,0 +1,124 @@
+"""One-click machines: what a preset sets, on top of what the person chose.
+
+- windows11: UEFI with Secure Boot on the q35 chipset, a TPM, the disk on SATA (Windows Setup sees it
+  without drivers; virtio is the faster choice once the driver disc is in), and the virtio-win driver
+  disc attached when it is in the installer folders.
+- home_assistant: Home Assistant OS's ready-made disk, UEFI without Secure Boot (HAOS does not
+  start with it), a virtio disk and network on the home bridge, and the USB sticks chosen.
+- cloud: an Ubuntu or Debian cloud image as the disk, started with a cloud-init seed disc
+  (vm_cloudinit) that makes the user and puts the SSH keys in.
+
+A setting the person sent is kept; a preset only fills what was left out.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from backend.services import vm_catalog
+
+WINDOWS11 = {
+    "os_family": "windows",
+    "firmware": "uefi",
+    "machine": "q35",
+    "secure_boot": True,
+    "tpm_enabled": True,
+    "disk_bus": "sata",
+    "video_adapter": "vga",
+    "boot_order": "iso",
+}
+HOME_ASSISTANT = {
+    "os_family": "linux",
+    "firmware": "uefi",
+    "machine": "q35",
+    "secure_boot": False,
+    "disk_bus": "virtio",
+    "boot_order": "disk",
+    "iso_path": None,
+}
+CLOUD = {
+    "os_family": "linux",
+    "firmware": "uefi",
+    "machine": "q35",
+    "secure_boot": False,
+    "disk_bus": "virtio",
+    "boot_order": "disk",
+}
+MINIMUMS = {
+    "windows11": {"vcpus": 2, "ram_gb": 4.0, "disk_size_gb": 64},
+    "home_assistant": {"vcpus": 2, "ram_gb": 2.0, "disk_size_gb": 32},
+    "cloud": {"vcpus": 1, "ram_gb": 1.0, "disk_size_gb": 10},
+}
+CLOUD_IMAGES = ("ubuntu-2404-cloud", "debian-13-cloud")
+
+
+class PresetError(ValueError):
+    def __init__(self, text: str, text_key: str, **params: Any):
+        super().__init__(text)
+        self.text_key = text_key
+        self.params = params
+
+
+def _files(isos: list[dict[str, Any]], disks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [*isos, *disks]
+
+
+def apply(
+    preset: str | None, fields: dict[str, Any], sent: set[str], isos: list[dict[str, Any]], disks: list[dict[str, Any]]
+) -> dict[str, Any]:
+    """The new machine's fields with the preset's filled in. PresetError when a file it needs is
+    not in the installer folders yet (the page offers the download)."""
+    if not preset:
+        return fields
+    out = dict(fields)
+    base = {"windows11": WINDOWS11, "home_assistant": HOME_ASSISTANT, "cloud": CLOUD}[preset]
+    for key, value in base.items():
+        if key not in sent or key in ("machine", "firmware"):
+            out[key] = value
+    for key, least in MINIMUMS[preset].items():
+        if key not in sent:
+            out[key] = max(out.get(key) or 0, least)
+    files = _files(isos, disks)
+    if preset == "windows11":
+        _windows(out, sent, files)
+    elif preset == "home_assistant":
+        _home_assistant(out, sent, files)
+    else:
+        _cloud(out, files)
+    out["preset"] = preset
+    return out
+
+
+def _windows(out: dict[str, Any], sent: set[str], files: list[dict[str, Any]]) -> None:
+    if "iso_path" not in sent or not out.get("iso_path"):
+        found = vm_catalog.find_local("windows-11", files)
+        out["iso_path"] = found or out.get("iso_path")
+    if "driver_iso_path" not in sent or not out.get("driver_iso_path"):
+        drivers = [f for f in files if str(f.get("name") or "").lower().startswith("virtio-win")]
+        out["driver_iso_path"] = max(drivers, key=lambda f: f.get("mtime") or 0)["path"] if drivers else None
+    if not out.get("iso_path"):
+        raise PresetError(
+            "Save the Windows 11 disc from Microsoft's page into the ISO folder first.",
+            "srv.vmx_preset_no_windows",
+            url=vm_catalog.WINDOWS_GUIDED_URL,
+        )
+
+
+def _home_assistant(out: dict[str, Any], sent: set[str], files: list[dict[str, Any]]) -> None:
+    if "disk_image_path" not in sent or not out.get("disk_image_path"):
+        out["disk_image_path"] = vm_catalog.find_local("haos", files)
+    if not out.get("disk_image_path"):
+        raise PresetError("Download Home Assistant OS first.", "srv.vmx_preset_no_image", name="Home Assistant OS")
+
+
+def _cloud(out: dict[str, Any], files: list[dict[str, Any]]) -> None:
+    image_id = str(out.get("cloud_image_id") or CLOUD_IMAGES[0])
+    if image_id not in CLOUD_IMAGES:
+        raise PresetError("Choose an Ubuntu or Debian cloud image.", "srv.vmx_preset_bad_cloud")
+    path = vm_catalog.find_local(image_id, files)
+    if not path:
+        name = (vm_catalog.entry(image_id) or {}).get("name") or image_id
+        raise PresetError(f"Download {name} first.", "srv.vmx_preset_no_image", name=name)
+    out["disk_image_path"] = path
+    out["iso_path"] = None  # the seed disc is attached once the machine has its folder
+    out["cloud_image_id"] = image_id

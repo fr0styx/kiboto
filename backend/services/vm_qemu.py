@@ -31,7 +31,17 @@ from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
 from backend.fsutil import atomic_write_json, read_json, resolve_within
 from backend.ignored_errors import ignored
-from backend.services import pool_places, vm_guest, vm_host, vm_passthrough, vm_store, vm_unit
+from backend.services import (
+    pool_places,
+    vm_guest,
+    vm_host,
+    vm_net,
+    vm_passthrough,
+    vm_stats,
+    vm_store,
+    vm_unit,
+    vm_view,
+)
 from backend.services.vm_engine import QmpEngine
 from backend.settings import test_mode
 from backend.state import Z_STATE, add_event, event_text
@@ -395,6 +405,7 @@ def _reconcile_vm_states(vms: list[dict[str, Any]]) -> bool:
             ended_unasked(vm, vm_store._LAST_EXIT_CODES.pop(vm_id, None), asked)
             vm["state"] = "stopped"
             vm["uptime_seconds"] = 0
+            vm["ip_address"] = ""  # an address is only true while the machine runs
             vm.pop("shutdown_asked_at", None)
             # not on this thread: the monitor's own thread reads the list too, and would wait for itself
             threading.Thread(target=_forget_process, args=(vm_id,), daemon=True).start()
@@ -436,7 +447,7 @@ def _load_vms() -> list[dict[str, Any]]:
 
 def _save_vms(vms: list[dict[str, Any]]) -> None:
     with VMS_LOCK:
-        atomic_write_json(vm_store.VMS_CONFIG_FILE, vms)
+        atomic_write_json(vm_store.VMS_CONFIG_FILE, [vm_view.strip_for_store(v) for v in vms])
 
 
 def save_fields(vm_id: str, fields: dict[str, Any], drop: tuple[str, ...] = ()) -> dict[str, Any] | None:
@@ -494,7 +505,10 @@ def _machine_args(target_vm: dict[str, Any]) -> list[str]:
     secure-boot UEFI firmware and Windows 11 need; the flash they boot from is marked secure."""
     if target_vm.get("machine") != "q35":
         return []
-    return ["-machine", "q35,smm=on", "-global", "driver=cfi.pflash01,property=secure,value=on"]
+    args = ["-machine", "q35,smm=on"]
+    if vm_view.secure_boot_on(target_vm):  # the Secure Boot switch (off: the firmware without it)
+        args += ["-global", "driver=cfi.pflash01,property=secure,value=on"]
+    return args
 
 
 def _driver_disc_args(vm_id: str, target_vm: dict[str, Any]) -> list[str]:
@@ -586,6 +600,23 @@ def extra_disk_path(vm_dir: str, sdisk: dict[str, Any], idx: int) -> str:
     return os.path.join(vm_dir, f"{name}.qcow2")
 
 
+def drive_args(path: str, bus: str, fmt: str, drive_id: str) -> list[str]:
+    """A disk on its bus. QEMU's -drive if= knows virtio, ide and scsi but not sata or nvme: a machine
+    set to SATA (what Windows Setup sees without drivers) or NVMe did not start. Those are a drive
+    without a bus plus the device: an AHCI/IDE disk (ide-hd), or an NVMe controller."""
+    if bus == "sata":
+        return ["-drive", f"file={path},if=none,format={fmt},id={drive_id}", "-device", f"ide-hd,drive={drive_id}"]
+    if bus == "nvme":
+        serial = "kb" + hashlib.sha256(f"{path}{drive_id}".encode()).hexdigest()[:12]
+        return [
+            "-drive",
+            f"file={path},if=none,format={fmt},id={drive_id}",
+            "-device",
+            f"nvme,drive={drive_id},serial={serial}",
+        ]
+    return ["-drive", f"file={path},if={bus},format={fmt},id={drive_id}"]
+
+
 def _append_qemu_uefi_and_boot_disks(
     c: list[str], vm_id: str, vm_dir: str, target_vm: dict[str, Any], disk_path: str
 ) -> None:
@@ -596,7 +627,7 @@ def _append_qemu_uefi_and_boot_disks(
     first that was OVMF_VARS.qcow2, which then grew by the guest's memory with each snapshot."""
     fw: list[str] = []
     if target_vm.get("firmware", "seabios") == "uefi":
-        code_path, vars_path = vm_host._find_ovmf_firmware()
+        code_path, vars_path = vm_host.ovmf_for(vm_view.secure_boot_on(target_vm))
         if code_path:
             if vars_path:
                 vm_vars_qcow2 = os.path.join(vm_dir, "OVMF_VARS.qcow2")
@@ -645,7 +676,11 @@ def _append_qemu_uefi_and_boot_disks(
     disk_bus = target_vm.get("disk_bus", "virtio")
     disk_fmt = target_vm.get("disk_format") or ("raw" if disk_path.endswith((".raw", ".img")) else "qcow2")
     if os.path.exists(disk_path):
-        c.extend(["-drive", f"file={disk_path},if={disk_bus},format={disk_fmt},id=drive0"])
+        base = str(target_vm.get("disk_base") or "")
+        if base and disk_fmt == "qcow2" and vm_store._confined(base, vm_store._vm_disk_roots(), "file"):
+            # a linked clone's shared base, named so the machine's own unit can reach it (A15)
+            disk_fmt = f"qcow2,backing.driver=qcow2,backing.file.filename={base}"
+        c.extend(drive_args(disk_path, str(disk_bus), disk_fmt, "drive0"))
     c.extend(fw)
 
     iso_path = (
@@ -711,7 +746,7 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
             logger.warning(f"[VM-{vm_id}] Secondary disk {idx_d + 1} has unsafe settings; not attaching it.")
             continue
         if os.path.exists(safe_sd):
-            c.extend(["-drive", f"file={safe_sd},if={sbus},format={sfmt},id=sdisk{idx_d}"])
+            c.extend(drive_args(safe_sd, sbus, sfmt, f"sdisk{idx_d}"))
 
     usb_devices = target_vm.get("usb_passthrough", [])
     if usb_devices:
@@ -797,8 +832,12 @@ def _build_qemu_cmd(
             "virtserialport,bus=qga-serial.0,chardev=qga0,name=org.qemu.guest_agent.0",
         ]
     )
+    c.extend(_extra_channels(target_vm))
 
-    target_vm["network_fell_back"] = bool(use_bridge and force_slirp)  # its card says so (C8)
+    chosen = str(target_vm.get("bridge") or vm_net.NAT)
+    # a bridge chosen and not given (missing, or it failed): its card says so (C8). It was only
+    # marked when a bridge had been tried, so a missing one fell back without a word
+    target_vm["network_fell_back"] = chosen != vm_net.NAT and (not use_bridge or force_slirp)
     if use_bridge and not force_slirp:
         target_vm["network_mode"] = "bridge"
         target_vm["network_note"] = f"Bridged to {bridge_name}"
@@ -810,7 +849,11 @@ def _build_qemu_cmd(
         c.extend(["-netdev", netdev, "-device", f"virtio-net-pci,netdev=net0,mac={mac}"])
     else:
         target_vm["network_mode"] = "slirp"
-        target_vm["network_note"] = "Private network: the machine reaches out, nothing reaches it"
+        target_vm["network_note"] = (
+            f"{chosen} was not available: on the private network instead"
+            if target_vm["network_fell_back"]
+            else "Private network: the machine reaches out, nothing reaches it"
+        )
         c.extend(["-netdev", "user,id=net0", "-device", f"virtio-net-pci,netdev=net0,mac={mac}"])
 
     _append_qemu_shares_disks_and_passthrough(c, vm_id, vm_dir, target_vm)
@@ -822,6 +865,26 @@ def _build_qemu_cmd(
         if os.path.exists(taskset_bin):
             c = [taskset_bin, "-c", aff_str] + c
     return c
+
+
+_SNAP_NAME = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+
+
+def _extra_channels(target_vm: dict[str, Any]) -> list[str]:
+    """The clipboard channel (off unless chosen: QEMU builds without qemu-vdagent would not start),
+    and a live snapshot to start from, memory and all (a snapshot gone back to while off)."""
+    out: list[str] = []
+    if target_vm.get("clipboard_channel"):
+        out += [
+            "-chardev",
+            "qemu-vdagent,id=vdagent0,name=vdagent,clipboard=on",
+            "-device",
+            "virtserialport,bus=qga-serial.0,chardev=vdagent0,name=com.redhat.spice.0",
+        ]
+    snap = str(target_vm.get("loadvm_next_start") or "")
+    if snap and _SNAP_NAME.fullmatch(snap) and not snap.startswith("-"):
+        out += ["-loadvm", snap]
+    return out
 
 
 def _record_qemu_start_error(
@@ -954,7 +1017,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
                 os.remove(s)
 
     # Network Bridge inspection vs user-mode SLIRP fallback
-    bridge_name = target_vm.get("bridge", "br0")
+    bridge_name = str(target_vm.get("bridge") or vm_net.NAT)  # "nat": the private network, chosen
     tun_writable = os.path.exists("/dev/net/tun") and os.access("/dev/net/tun", os.R_OK | os.W_OK)
     bridge_helper = shutil.which("qemu-bridge-helper") or "/usr/lib/qemu/qemu-bridge-helper"
     has_bridge_helper = os.path.exists(bridge_helper) and os.access(bridge_helper, os.X_OK)
@@ -1019,6 +1082,8 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
             with contextlib.suppress(OSError):
                 os.remove(err_log_path)
         target_vm["last_error"] = None
+        if target_vm.pop("loadvm_next_start", None):  # the snapshot's memory is back: once
+            save_fields(vm_id, {"loadvm_next_start": None})
 
         if proc is not None:
             t = threading.Thread(target=_drain_stderr, args=(proc, full_log_path, err_log_path, vm_id), daemon=True)
@@ -1094,6 +1159,8 @@ def _forget_process(vm_id: str) -> None:
     """What a machine that is off leaves behind: the monitor connection and its sockets."""
     vm_id = vm_store.checked_vm_id(vm_id)
     vm_guest._forget_vm_ip(vm_id)
+    vm_guest.forget_agent(vm_id)
+    vm_stats.forget(vm_id)
     _QMP_ENGINE.close(vm_id)
     sock_dir = os.path.realpath(vm_unit.vm_socket_dir(vm_id))
     tmp_dir = os.path.realpath("/tmp")
@@ -1214,6 +1281,14 @@ def machines_first(come_back: bool = True, keep_own_units: bool = False) -> None
         logger.warning("[VMs] could not shut the virtual machines down first: %s", e)
 
 
+def autostart_plan(vms: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The machines to start with the NAS, in their order (lowest first, then by name), and those
+    Kiboto shut down for a restart. Each carries its wait before it starts (autostart_delay_s)."""
+    picked = [v for v in vms if v.get("id") and (vm_view.autostart_view(v)["on"] or v.get("start_again"))]
+    return sorted(picked, key=lambda v: (int(v.get("autostart_order") or 0), str(v.get("name") or "").lower()))
+
+
 load_vms = _load_vms
+save_vms = _save_vms
 is_qemu_process_alive = _is_qemu_process_alive
 qmp_engine = _QMP_ENGINE

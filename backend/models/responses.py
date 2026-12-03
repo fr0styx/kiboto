@@ -2412,8 +2412,36 @@ class ExportUserDataResponse(_Doc):
     share_links: list[Any]
 
 
+class ListVmNetworksResponseItem(_Doc):
+    id: str
+    kind: str
+
+
+class UsbPickerResponseItem(_Doc):
+    ids: str
+    maybe_radio: bool
+    radio: str | None = None
+    radio_name: str | None = None
+
+
+class ShareFoldersResponse(_Doc):
+    """GET /vms/share-folders"""
+
+    folders: list[Any]
+    host: str
+
+
+class VmJobResponse(_Doc):
+    """GET /vms/jobs/{job_id}"""
+
+    id: str
+    kind: str
+    status: str
+    percent: float | None = None
+
+
 class ListVmsResponseItem(_Doc):
-    autostart: bool | None = None
+    autostart: Any | None = None
     boot_order: str | None = None
     bridge: str | None = None
     created_at: float | None = None
@@ -2633,7 +2661,7 @@ class GetVmDetailResponseUsbPassthroughItem(_Doc):
 class GetVmDetailResponse(_Doc):
     """GET /vms/{vm_id}"""
 
-    autostart: bool
+    autostart: Any
     boot_order: str
     bridge: str
     connection_summary: GetVmDetailResponseConnectionSummary
@@ -4682,7 +4710,7 @@ class CreateVmResponseUsbPassthroughItem(_Doc):
 class CreateVmResponse(_Doc):
     """POST /vms"""
 
-    autostart: bool
+    autostart: Any
     boot_order: str
     bridge: str
     created_at: float
@@ -5088,7 +5116,7 @@ class UpdateVmResponsePciPassthroughItem(_Doc):
 class UpdateVmResponse(_Doc):
     """PUT /vms/{vm_id}"""
 
-    autostart: bool
+    autostart: Any
     boot_order: str
     bridge: str
     created_at: float
@@ -5266,9 +5294,13 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /vms/catalog": list[GetOfficialCatalogResponseItem],
     "GET /vms/catalog/tasks": list[GetCatalogDownloadTasksResponseItem],
     "GET /vms/iommu-groups": GetHostIommuGroupsResponse,
+    "GET /vms/jobs/{job_id}": VmJobResponse,
     "GET /vms/kvm/diagnose": GetKvmDiagnoseResponse,
+    "GET /vms/networks": list[ListVmNetworksResponseItem],
+    "GET /vms/share-folders": ShareFoldersResponse,
     "GET /vms/telemetry": GetVmsTelemetryResponse,
     "GET /vms/usb-devices": list[GetHostUsbDevicesResponseItem],
+    "GET /vms/usb-picker": list[UsbPickerResponseItem],
     "GET /vms/{vm_id}": GetVmDetailResponse,
     "GET /vms/{vm_id}/backups": ListVirtualMachineBackupsResponse,
     "GET /vms/{vm_id}/connection-info": GetVmConnectionInfoResponse,

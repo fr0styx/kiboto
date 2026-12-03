@@ -170,134 +170,9 @@ _DOWNLOAD_TASKS: dict[str, dict[str, Any]] = {}
 _ABORT_DOWNLOAD_TASKS: set = set()
 
 
+# The download catalog: pinned files and the vendors' checksums (vm_catalog)
+from backend.services.vm_catalog import CATALOG as OFFICIAL_ISO_CATALOG  # noqa: E402
 from backend.tickets import CONSOLE_TICKETS as _CONSOLE_TICKETS  # noqa: E402  (shared with the auth middleware)
-
-# Curated Official Operating System ISO Catalog
-OFFICIAL_ISO_CATALOG: list[dict[str, Any]] = [
-    {
-        "id": "ubuntu-2404",
-        "name": "Ubuntu Server 24.04.1 LTS",
-        "distribution": "Ubuntu",
-        "version": "24.04.1",
-        "category": "linux",
-        "badge": "Official Canonical",
-        "architecture": "x86_64",
-        "kernel": "Linux 6.8",
-        "description": "Enterprise-grade cloud and container host with modern Linux 6.8 kernel and cloud-init.",
-        "download_url": "https://old-releases.ubuntu.com/releases/24.04.1/ubuntu-24.04.1-live-server-amd64.iso",
-        "filename": "ubuntu-24.04.1-live-server-amd64.iso",
-        "size_bytes": 2831155200,
-        "size_formatted": "2.6 GB",
-        "sha256": "e240e4b801f7bb68c20d1356b60968ad0c33a41d00d828e74ceb3364a0317be9",
-        "recommended_specs": {"min_vcpus": 2, "min_ram_gb": 2.0, "min_disk_gb": 25, "recommended_bus": "virtio"},
-    },
-    {
-        "id": "debian-12",
-        "name": "Debian 12.7.0 (Bookworm) Netinst",
-        "distribution": "Debian",
-        "version": "12.7.0",
-        "category": "linux",
-        "badge": "Stable Minimal",
-        "architecture": "x86_64",
-        "kernel": "Linux 6.1 LTS",
-        "description": "Rock-solid, universal operating system with minimal memory footprint and high package stability.",
-        "download_url": "https://cdimage.debian.org/cdimage/archive/12.7.0/amd64/iso-cd/debian-12.7.0-amd64-netinst.iso",
-        "filename": "debian-12.7.0-amd64-netinst.iso",
-        "size_bytes": 660602880,
-        "size_formatted": "630 MB",
-        "sha256": "8fde79cfc6b20a696200fc5c15219cf6d721e8feb367e9e0e33a79d1cb68fa83",
-        "recommended_specs": {"min_vcpus": 1, "min_ram_gb": 1.0, "min_disk_gb": 10, "recommended_bus": "virtio"},
-    },
-    {
-        "id": "alpine-320",
-        "name": "Alpine Linux 3.20.3",
-        "distribution": "Alpine",
-        "version": "3.20.3",
-        "category": "linux",
-        "badge": "Micro Hypervisor",
-        "architecture": "x86_64",
-        "kernel": "Linux 6.6 LTS",
-        "description": "Ultra-lightweight security-oriented Linux based on musl libc and busybox. Boots in 400ms.",
-        "download_url": "https://dl-cdn.alpinelinux.org/alpine/v3.20/releases/x86_64/alpine-standard-3.20.3-x86_64.iso",
-        "filename": "alpine-standard-3.20.3-x86_64.iso",
-        "size_bytes": 219152384,
-        "size_formatted": "209 MB",
-        "sha256": "c66fc1e0470781f8ecbab8eb9cc8d906066171a5e0c6c1ab20aedc7061836d27",
-        "recommended_specs": {"min_vcpus": 1, "min_ram_gb": 0.5, "min_disk_gb": 4, "recommended_bus": "virtio"},
-    },
-    {
-        "id": "fedora-40",
-        "name": "Fedora Server 40",
-        "distribution": "Fedora",
-        "version": "40",
-        "category": "linux",
-        "badge": "Modern Enterprise",
-        "architecture": "x86_64",
-        "kernel": "Linux 6.8",
-        "description": "Cutting-edge Linux server platform with native systemd, Podman containerization, and Cockpit.",
-        "download_url": "https://archives.fedoraproject.org/pub/archive/fedora/linux/releases/40/Server/x86_64/iso/Fedora-Server-dvd-x86_64-40-1.14.iso",
-        "filename": "Fedora-Server-dvd-x86_64-40-1.14.iso",
-        "size_bytes": 2684354560,
-        "size_formatted": "2.5 GB",
-        "sha256": "32d9ab1798fc8106a0b06e873bdcd83a3efea8412c9401dfe4097347ed0cfc65",
-        "recommended_specs": {"min_vcpus": 2, "min_ram_gb": 2.0, "min_disk_gb": 20, "recommended_bus": "virtio"},
-    },
-    {
-        "id": "truenas-scale",
-        "name": "TrueNAS SCALE 24.04.2",
-        "distribution": "TrueNAS",
-        "version": "24.04.2",
-        "category": "storage",
-        "badge": "Scale-Out NAS",
-        "architecture": "x86_64",
-        "kernel": "Linux 6.6 LTS",
-        "description": "Debian-based open hyper-converged scale-out storage, ZFS pools, and containerized apps.",
-        "download_url": "https://download.sys.truenas.net/TrueNAS-SCALE-Dragonfish/24.04.2/TrueNAS-SCALE-24.04.2.iso",
-        "filename": "TrueNAS-SCALE-24.04.2.iso",
-        "size_bytes": 1824522240,
-        "size_formatted": "1.7 GB",
-        "sha256": "471543fb06548a7ec5b1cef242b58c9b48eb5bcebd1c57e4a23be14964239608",
-        "recommended_specs": {"min_vcpus": 2, "min_ram_gb": 8.0, "min_disk_gb": 32, "recommended_bus": "virtio"},
-    },
-    {
-        "id": "virtio-win",
-        "name": "VirtIO Windows Guest Tools",
-        "distribution": "VirtIO",
-        "version": "0.1.262",
-        "category": "drivers",
-        "badge": "KVM Drivers",
-        "architecture": "x86_64 / x86",
-        "kernel": "WHQL Signed",
-        "description": "Essential Red Hat signed VirtIO storage (viostor), network (NetKVM), and memory balloon drivers.",
-        "download_url": "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/archive-virtio/virtio-win-0.1.262-2/virtio-win-0.1.262.iso",
-        "filename": "virtio-win-0.1.262.iso",
-        "size_bytes": 725135360,  # measured 16 Nov 2026 with the pinned checksum (VMs report 19)
-        "size_formatted": "692 MB",
-        "sha256": "bdc2ad1727a08b6d8a59d40e112d930f53a2b354bdef85903abaad896214f0a3",
-        "recommended_specs": {"min_vcpus": 1, "min_ram_gb": 0.5, "min_disk_gb": 1, "recommended_bus": "sata"},
-    },
-    {
-        # VMs decision 5, third preset: Home Assistant ships as a ready-made disk, not an installer. The
-        # download is checked against GitHub's digest, then unpacked next to the installers.
-        "id": "haos",
-        "name": "Home Assistant OS 18.4",
-        "distribution": "Home Assistant",
-        "version": "18.4",
-        "category": "appliance",
-        "badge": "Ready-made disk",
-        "architecture": "x86_64",
-        "kernel": "UEFI",
-        "description": "Home Assistant's own system as a ready-made disk: no installer, it starts straight away.",
-        "download_url": "https://github.com/home-assistant/operating-system/releases/download/18.4/haos_ova-18.4.qcow2.xz",
-        "filename": "haos_ova-18.4.qcow2.xz",
-        "unpack": "xz",
-        "size_bytes": 508539728,  # GitHub's asset size, 27 Oct 2026 release
-        "size_formatted": "485 MB",
-        "sha256": "756ec485b1b153099ca53e88a5eebd63a801d56b791afe5c6d63ef94a35dc02d",
-        "recommended_specs": {"min_vcpus": 2, "min_ram_gb": 2.0, "min_disk_gb": 32, "recommended_bus": "virtio"},
-    },
-]
-
 
 _RUNNING_QEMU_PROCS: dict[str, dict[str, Any]] = {}
 
@@ -325,6 +200,41 @@ def unpack_xz(path: str) -> str:
     os.remove(path)
     os.chmod(out, 0o600)  # it becomes a machine's disk: for Kiboto, which runs QEMU, and nobody else
     return out
+
+
+def unpack_gz(path: str) -> str:
+    """Unpacks a downloaded .gz disk (OpenWrt) next to itself and removes the archive. Only the first
+    gzip member is read: OpenWrt appends its signature after it, which other unpackers refuse."""
+    import zlib
+
+    out = path[:-3] if path.endswith(".gz") else path + ".unpacked"
+    part = out + ".unpacking"
+    unz = zlib.decompressobj(16 + zlib.MAX_WBITS)
+    try:
+        with open(path, "rb") as src, open(part, "wb") as dst:
+            while not unz.eof:
+                chunk = src.read(4 * 1024 * 1024)
+                if not chunk:
+                    break
+                dst.write(unz.decompress(chunk))
+            if not unz.eof:
+                raise OSError("the download ended in the middle of the disk")
+        os.replace(part, out)
+    except (OSError, zlib.error):
+        if os.path.exists(part):
+            os.remove(part)
+        raise
+    os.remove(path)
+    os.chmod(out, 0o600)
+    return out
+
+
+def unpack(path: str, how: str | None) -> str:
+    if how == "xz":
+        return unpack_xz(path)
+    if how == "gz":
+        return unpack_gz(path)
+    return path
 
 
 def _virtual_size(run: Any, qemu_img: str, disk_path: str) -> int:

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-975 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+986 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1213,46 +1213,57 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/vms` | any of `vms:read`, `system:config` | Lists configured virtual machines with live states and resource allocations |
 | `POST` | `/api/v1/vms` | any of `vms:manage`, `system:config` | Provisions a new virtual machine with dynamic headroom validation and volume mappings |
-| `GET` | `/api/v1/vms/backups` | any of `vms:read`, `system:config` | Lists all saved VM backup archives across all virtual machines |
+| `GET` | `/api/v1/vms/backups` | any of `vms:read`, `system:config` | Lists every VM backup, also those of machines deleted since (vm_exists false): they can be restored as they were or as a new machine |
 | `DELETE` | `/api/v1/vms/backups/{backup_id}` | any of `vms:manage`, `system:config` | Deletes a VM backup archive from disk and updates registry |
-| `POST` | `/api/v1/vms/backups/{backup_id}/restore` | any of `vms:manage`, `system:config` | Restores VM configuration and disk images from backup archive |
+| `POST` | `/api/v1/vms/backups/{backup_id}/restore` | any of `vms:manage`, `system:config` | Restores a machine from a backup (a folder or an older archive), over the machine or, with as_new, as a new machine of its own (new id, n… |
 | `GET` | `/api/v1/vms/bridges` | any of `vms:read`, `system:config` | Lists available host network bridges |
 | `GET` | `/api/v1/vms/catalog` | any of `vms:read`, `system:config` | Lists curated official distribution images with local cache detection |
 | `GET` | `/api/v1/vms/catalog/tasks` | any of `vms:read`, `system:config` | Returns status and telemetry of active and recent ISO download tasks |
 | `DELETE` | `/api/v1/vms/catalog/tasks/{task_id}` | any of `vms:manage`, `system:config` | Cancels an in-flight ISO download task or removes a finished/failed task record |
 | `POST` | `/api/v1/vms/catalog/{catalog_id}/download` | any of `vms:manage`, `system:config` | Initiates a background download of a verified official distribution ISO |
 | `GET` | `/api/v1/vms/disk-images` | any of `vms:read`, `system:config` | Ready-made disks a new machine can start from (VMs decision 5) |
+| `POST` | `/api/v1/vms/import` | any of `vms:manage`, `system:config` | A new machine from a file in the ISO folders: OVA or OVF (VMware, VirtualBox), or a disk (vmdk, vdi, vhdx, qcow2, raw), its format read f… |
 | `GET` | `/api/v1/vms/iommu-groups` | any of `vms:read`, `system:config` | Scans Linux host sysfs /sys/kernel/iommu_groups to report IOMMU isolation groups and PCI devices |
 | `DELETE` | `/api/v1/vms/isos` | any of `vms:manage`, `system:config` | Delete Iso Image |
 | `GET` | `/api/v1/vms/isos` | any of `vms:read`, `system:config` | Lists available ISO and OS installation images |
 | `POST` | `/api/v1/vms/isos/upload` | any of `vms:manage`, `system:config` | Streams uploaded ISO file directly into NAS storage (/mnt/user/isos) |
+| `GET` | `/api/v1/vms/jobs/{job_id}` | any of `vms:read`, `system:config` | A backup, clone, export or import job: status, percent, detail, error |
 | `GET` | `/api/v1/vms/kvm/diagnose` | any of `vms:read`, `system:config` | Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis |
+| `GET` | `/api/v1/vms/networks` | any of `vms:read`, `system:config` | The networks a machine can join: "nat" (private, reaches out only) and each real bridge, the home bridge first (kind "home") |
+| `GET` | `/api/v1/vms/share-folders` | any of `vms:read`, `system:config` | The NAS's shared folders a machine can be given (virtio 9p) |
 | `GET` | `/api/v1/vms/telemetry` | any of `vms:read`, `system:config` | Returns KVM hypervisor acceleration state, dynamic memory headroom budget, and CPU capacity |
 | `GET` | `/api/v1/vms/usb-devices` | any of `vms:read`, `system:config` | Lists physical and virtual USB devices connected to the host |
+| `GET` | `/api/v1/vms/usb-picker` | any of `vms:read`, `system:config` | USB devices a machine can be given, with their names; Zigbee and Z-Wave sticks marked by their known ids ("radio"), others that may be on… |
 | `DELETE` | `/api/v1/vms/{vm_id}` | any of `vms:manage`, `system:config` | Deletes a virtual machine definition and cleans up its virtual disk directory |
 | `GET` | `/api/v1/vms/{vm_id}` | any of `vms:read`, `system:config` | Retrieves detailed virtual machine configuration, attachments, and runtime state |
 | `PATCH` | `/api/v1/vms/{vm_id}` | any of `vms:manage`, `system:config` | Updates virtual machine configuration (RAM, vCPUs, name, description, ISO path, boot order, autostart) |
 | `PUT` | `/api/v1/vms/{vm_id}` | any of `vms:manage`, `system:config` | Updates virtual machine configuration (RAM, vCPUs, name, description, ISO path, boot order, autostart) |
 | `POST` | `/api/v1/vms/{vm_id}/action` | any of `vms:manage`, `system:config` | Executes lifecycle action on target VM: start, stop, restart, reboot, acpi_shutdown, pause, resume, force_off |
-| `POST` | `/api/v1/vms/{vm_id}/backup` | any of `vms:manage`, `system:config` | Takes a full backup of VM configuration and virtual disks |
+| `GET` | `/api/v1/vms/{vm_id}/agent/clipboard` | any of `vms:write`, `vms:manage`, `system:config` | The guest's clipboard cannot be read on demand: QEMU's agent has no such command, and its vdagent channel sends the clipboard to the cons… |
+| `POST` | `/api/v1/vms/{vm_id}/agent/clipboard` | any of `vms:write`, `vms:manage`, `system:config` | Puts text on the guest's clipboard through the machine's clipboard channel (spice-vdagent in the guest) |
+| `POST` | `/api/v1/vms/{vm_id}/backup` | any of `vms:manage`, `system:config` | Starts a backup of the machine as a job ({"job_id"}; progress in the Jobs centre and at /vms/jobs/{job_id}) |
 | `GET` | `/api/v1/vms/{vm_id}/backups` | any of `vms:read`, `system:config` | Lists saved backup archives for target VM |
+| `POST` | `/api/v1/vms/{vm_id}/clone` | any of `vms:manage`, `system:config` | A copy of the machine with its own name and network address ({"vm_id", "job_id"}) |
 | `GET` | `/api/v1/vms/{vm_id}/connection-info` | any of `vms:read`, `system:config` | Returns multi-protocol access credentials (SSH, VNC, Web Console) for a target VM |
 | `POST` | `/api/v1/vms/{vm_id}/console/token` | any of `vms:write`, `vms:manage`, `system:config` | Issues single-use ephemeral ticket for noVNC / serial console WebSocket streaming |
 | `POST` | `/api/v1/vms/{vm_id}/disk/resize` | any of `vms:manage`, `system:config` | Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize |
+| `POST` | `/api/v1/vms/{vm_id}/eject` | any of `vms:manage`, `system:config` | Takes the installer disc out and boots from the disk: at once in a running machine (the monitor's eject), and for every start after |
 | `GET` | `/api/v1/vms/{vm_id}/error` | any of `vms:read`, `system:config` | Returns the last recorded QEMU error or startup failure log for a virtual machine |
+| `POST` | `/api/v1/vms/{vm_id}/export` | any of `vms:manage`, `system:config` | Writes the machine into the ISO folder's exports as an OVA (for VMware, VirtualBox, Proxmox) or qcow2 disks, as a job ({"job_id", "path"}) |
 | `POST` | `/api/v1/vms/{vm_id}/resize-disk` | any of `vms:manage`, `system:config` | Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize |
 | `POST` | `/api/v1/vms/{vm_id}/restart` | any of `vms:manage`, `system:config` | Restarts the target virtual machine |
-| `GET` | `/api/v1/vms/{vm_id}/screenshot` | any of `vms:read`, `system:config` | Captures and returns a live graphical screendump of the VM via QMP screendump |
+| `GET` | `/api/v1/vms/{vm_id}/screenshot` | any of `vms:read`, `system:config` | A picture of the machine's screen, for its card (asked every few seconds while shown) |
 | `DELETE` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:manage`, `system:config` | Remove the scheduled snapshot policy for a VM |
 | `GET` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:read`, `system:config` | Return the scheduled snapshot retention policy for a VM |
 | `PUT` | `/api/v1/vms/{vm_id}/snapshot-schedule` | any of `vms:manage`, `system:config` | Create or update a scheduled snapshot retention policy for a VM |
 | `GET` | `/api/v1/vms/{vm_id}/snapshots` | any of `vms:read`, `system:config` | Lists snapshots for target virtual machine with QCOW2 internal and saved metadata |
 | `POST` | `/api/v1/vms/{vm_id}/snapshots` | any of `vms:manage`, `system:config` | Creates a live snapshot (savevm via QMP if running, qemu-img if stopped) |
 | `DELETE` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}` | any of `vms:manage`, `system:config` | Deletes a named snapshot |
-| `POST` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}/revert` | any of `vms:manage`, `system:config` | Reverts virtual machine state to a named snapshot |
+| `POST` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}/revert` | any of `vms:manage`, `system:config` | Puts the machine back to a snapshot |
 | `POST` | `/api/v1/vms/{vm_id}/start` | any of `vms:manage`, `system:config` | Starts the target virtual machine |
 | `GET` | `/api/v1/vms/{vm_id}/status` | any of `vms:read`, `system:config` | Queries live QMP monitor socket for hypervisor execution state and vCPU threads |
 | `POST` | `/api/v1/vms/{vm_id}/stop` | any of `vms:manage`, `system:config` | Stops the target virtual machine |
+| `POST` | `/api/v1/vms/{vm_id}/type` | any of `vms:write`, `vms:manage`, `system:config` | Types the text on the machine's keyboard as key presses, for the keyboard layout the guest uses (en-us, de, fr, es) |
 
 ### Wallpapers
 

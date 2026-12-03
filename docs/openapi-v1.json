@@ -4856,8 +4856,7 @@
     "description": "POST /vms",
     "properties": {
      "autostart": {
-      "title": "Autostart",
-      "type": "boolean"
+      "title": "Autostart"
      },
      "boot_order": {
       "title": "Boot Order",
@@ -22058,8 +22057,7 @@
     "description": "GET /vms/{vm_id}",
     "properties": {
      "autostart": {
-      "title": "Autostart",
-      "type": "boolean"
+      "title": "Autostart"
      },
      "boot_order": {
       "title": "Boot Order",
@@ -26321,14 +26319,31 @@
     "title": "ListVirtualMachineBackupsResponseBackupsItem",
     "type": "object"
    },
+   "ListVmNetworksResponseItem": {
+    "additionalProperties": true,
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind"
+    ],
+    "title": "ListVmNetworksResponseItem",
+    "type": "object"
+   },
    "ListVmsResponseItem": {
     "additionalProperties": true,
     "properties": {
      "autostart": {
       "anyOf": [
-       {
-        "type": "boolean"
-       },
+       {},
        {
         "type": "null"
        }
@@ -37571,6 +37586,27 @@
     "title": "ShareCompressionRequest",
     "type": "object"
    },
+   "ShareFoldersResponse": {
+    "additionalProperties": true,
+    "description": "GET /vms/share-folders",
+    "properties": {
+     "folders": {
+      "items": {},
+      "title": "Folders",
+      "type": "array"
+     },
+     "host": {
+      "title": "Host",
+      "type": "string"
+     }
+    },
+    "required": [
+     "folders",
+     "host"
+    ],
+    "title": "ShareFoldersResponse",
+    "type": "object"
+   },
    "ShareLimitRequest": {
     "properties": {
      "limit_gb": {
@@ -41044,8 +41080,7 @@
     "description": "PUT /vms/{vm_id}",
     "properties": {
      "autostart": {
-      "title": "Autostart",
-      "type": "boolean"
+      "title": "Autostart"
      },
      "boot_order": {
       "title": "Boot Order",
@@ -42066,6 +42101,47 @@
     "title": "UsbImportResponse",
     "type": "object"
    },
+   "UsbPickerResponseItem": {
+    "additionalProperties": true,
+    "properties": {
+     "ids": {
+      "title": "Ids",
+      "type": "string"
+     },
+     "maybe_radio": {
+      "title": "Maybe Radio",
+      "type": "boolean"
+     },
+     "radio": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Radio"
+     },
+     "radio_name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Radio Name"
+     }
+    },
+    "required": [
+     "ids",
+     "maybe_radio"
+    ],
+    "title": "UsbPickerResponseItem",
+    "type": "object"
+   },
    "UsbSettingsRequest": {
     "properties": {
      "auto_backup": {
@@ -42408,12 +42484,67 @@
     "title": "VmBackupRequest",
     "type": "object"
    },
+   "VmClipboardRequest": {
+    "properties": {
+     "action": {
+      "default": "set",
+      "pattern": "^set$",
+      "title": "Action",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 65536,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "VmClipboardRequest",
+    "type": "object"
+   },
+   "VmCloneRequest": {
+    "properties": {
+     "linked": {
+      "default": false,
+      "title": "Linked",
+      "type": "boolean"
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 2,
+      "pattern": "^[a-zA-Z0-9_-]+$",
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "VmCloneRequest",
+    "type": "object"
+   },
    "VmCreateRequest": {
     "properties": {
      "autostart": {
       "default": false,
       "title": "Autostart",
       "type": "boolean"
+     },
+     "autostart_delay_s": {
+      "default": 0,
+      "maximum": 600.0,
+      "minimum": 0.0,
+      "title": "Autostart Delay S",
+      "type": "integer"
+     },
+     "autostart_order": {
+      "default": 0,
+      "maximum": 999.0,
+      "minimum": 0.0,
+      "title": "Autostart Order",
+      "type": "integer"
      },
      "boot_order": {
       "anyOf": [
@@ -42429,10 +42560,60 @@
       "title": "Boot Order"
      },
      "bridge": {
-      "default": "br0",
-      "minLength": 2,
-      "title": "Bridge",
-      "type": "string"
+      "anyOf": [
+       {
+        "maxLength": 15,
+        "minLength": 2,
+        "pattern": "^[A-Za-z0-9_.-]{2,15}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bridge"
+     },
+     "catalog_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "pattern": "^[a-z0-9-]+$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Catalog Id"
+     },
+     "clipboard_channel": {
+      "default": false,
+      "title": "Clipboard Channel",
+      "type": "boolean"
+     },
+     "cloud_image_id": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cloud Image Id"
+     },
+     "cloud_init": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cloud Init"
      },
      "cores": {
       "anyOf": [
@@ -42583,6 +42764,18 @@
       "title": "Pci Passthrough",
       "type": "array"
      },
+     "preset": {
+      "anyOf": [
+       {
+        "pattern": "^(windows11|home_assistant|cloud)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset"
+     },
      "ram_gb": {
       "default": 4.0,
       "maximum": 1024.0,
@@ -42597,6 +42790,17 @@
       },
       "title": "Secondary Disks",
       "type": "array"
+     },
+     "secure_boot": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Secure Boot"
      },
      "sockets": {
       "anyOf": [
@@ -42701,6 +42905,165 @@
     "title": "VmDiskResizeRequest",
     "type": "object"
    },
+   "VmExportRequest": {
+    "properties": {
+     "format": {
+      "default": "ova",
+      "pattern": "^(ova|qcow2)$",
+      "title": "Format",
+      "type": "string"
+     }
+    },
+    "title": "VmExportRequest",
+    "type": "object"
+   },
+   "VmImportRequest": {
+    "properties": {
+     "autostart": {
+      "default": false,
+      "title": "Autostart",
+      "type": "boolean"
+     },
+     "bridge": {
+      "anyOf": [
+       {
+        "maxLength": 15,
+        "minLength": 2,
+        "pattern": "^[A-Za-z0-9_.-]{2,15}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bridge"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "minLength": 2,
+        "pattern": "^[a-zA-Z0-9_-]+$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 2,
+      "title": "Path",
+      "type": "string"
+     },
+     "ram_gb": {
+      "anyOf": [
+       {
+        "maximum": 1024.0,
+        "minimum": 0.5,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ram Gb"
+     },
+     "vcpus": {
+      "anyOf": [
+       {
+        "maximum": 128.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Vcpus"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "VmImportRequest",
+    "type": "object"
+   },
+   "VmJobResponse": {
+    "additionalProperties": true,
+    "description": "GET /vms/jobs/{job_id}",
+    "properties": {
+     "id": {
+      "title": "Id",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "percent": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Percent"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "kind",
+     "status"
+    ],
+    "title": "VmJobResponse",
+    "type": "object"
+   },
+   "VmRestoreRequest": {
+    "properties": {
+     "as_new": {
+      "default": false,
+      "description": "Restore as a new machine beside the old one",
+      "title": "As New",
+      "type": "boolean"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The new machine's name (as_new)",
+      "title": "Name"
+     }
+    },
+    "title": "VmRestoreRequest",
+    "type": "object"
+   },
+   "VmRevertRequest": {
+    "properties": {
+     "pre_revert_snapshot": {
+      "default": false,
+      "description": "Take a snapshot of the machine as it is now, first",
+      "title": "Pre Revert Snapshot",
+      "type": "boolean"
+     }
+    },
+    "title": "VmRevertRequest",
+    "type": "object"
+   },
    "VmSnapshotCreateRequest": {
     "properties": {
      "description": {
@@ -42775,6 +43138,27 @@
     "title": "VmSnapshotScheduleRequest",
     "type": "object"
    },
+   "VmTypeRequest": {
+    "properties": {
+     "layout": {
+      "default": "en-us",
+      "pattern": "^(en-us|de|fr|es)$",
+      "title": "Layout",
+      "type": "string"
+     },
+     "text": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "VmTypeRequest",
+    "type": "object"
+   },
    "VmUpdateRequest": {
     "properties": {
      "autostart": {
@@ -42788,6 +43172,32 @@
       ],
       "title": "Autostart"
      },
+     "autostart_delay_s": {
+      "anyOf": [
+       {
+        "maximum": 600.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Autostart Delay S"
+     },
+     "autostart_order": {
+      "anyOf": [
+       {
+        "maximum": 999.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Autostart Order"
+     },
      "boot_order": {
       "anyOf": [
        {
@@ -42799,6 +43209,31 @@
        }
       ],
       "title": "Boot Order"
+     },
+     "bridge": {
+      "anyOf": [
+       {
+        "maxLength": 15,
+        "minLength": 2,
+        "pattern": "^[A-Za-z0-9_.-]{2,15}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bridge"
+     },
+     "clipboard_channel": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clipboard Channel"
      },
      "cores": {
       "anyOf": [
@@ -42837,6 +43272,18 @@
        }
       ],
       "title": "Description"
+     },
+     "disk_bus": {
+      "anyOf": [
+       {
+        "pattern": "^(virtio|sata|nvme)$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Disk Bus"
      },
      "display_adapter": {
       "anyOf": [
@@ -42962,6 +43409,17 @@
        }
       ],
       "title": "Secondary Disks"
+     },
+     "secure_boot": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Secure Boot"
      },
      "sockets": {
       "anyOf": [
@@ -82902,8 +83360,20 @@
   },
   "/api/v1/vms": {
    "get": {
-    "description": "Lists configured virtual machines with live states and resource allocations.",
+    "description": "Lists configured virtual machines with live states and resource allocations. light=1 gives\nonly what a refresh of the list needs (state, address, network, CPU and memory), cheaply.",
     "operationId": "list_vms_api_v1_vms_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "light",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Light",
+       "type": "boolean"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "content": {
@@ -82924,6 +83394,9 @@
      },
      "403": {
       "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
      }
     },
     "summary": "List Vms",
@@ -82936,7 +83409,7 @@
     ]
    },
    "post": {
-    "description": "Provisions a new virtual machine with dynamic headroom validation and volume mappings.",
+    "description": "Provisions a new virtual machine with dynamic headroom validation and volume mappings.\npreset \"windows11\", \"home_assistant\" or \"cloud\" (with cloud_init) fills in the rest.",
     "operationId": "create_vm_api_v1_vms_post",
     "requestBody": {
      "content": {
@@ -82981,7 +83454,7 @@
   },
   "/api/v1/vms/backups": {
    "get": {
-    "description": "Lists all saved VM backup archives across all virtual machines.",
+    "description": "Lists every VM backup, also those of machines deleted since (vm_exists false): they can be\nrestored as they were or as a new machine.",
     "operationId": "list_all_virtual_machine_backups_api_v1_vms_backups_get",
     "responses": {
      "200": {
@@ -83062,7 +83535,7 @@
   },
   "/api/v1/vms/backups/{backup_id}/restore": {
    "post": {
-    "description": "Restores VM configuration and disk images from backup archive.",
+    "description": "Restores a machine from a backup (a folder or an older archive), over the machine or, with\nas_new, as a new machine of its own (new id, name and network address).",
     "operationId": "restore_virtual_machine_backup_api_v1_vms_backups__backup_id__restore_post",
     "parameters": [
      {
@@ -83075,6 +83548,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/VmRestoreRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -83346,6 +83836,49 @@
     ]
    }
   },
+  "/api/v1/vms/import": {
+   "post": {
+    "description": "A new machine from a file in the ISO folders: OVA or OVF (VMware, VirtualBox), or a disk\n(vmdk, vdi, vhdx, qcow2, raw), its format read from the file. The disks are converted to qcow2\nin a job ({\"vm_id\", \"job_id\"}); the file itself stays.",
+    "operationId": "import_vm_api_v1_vms_import_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmImportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Import Vm",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/iommu-groups": {
    "get": {
     "description": "Scans Linux host sysfs /sys/kernel/iommu_groups to report IOMMU isolation groups and PCI devices.",
@@ -83504,6 +84037,55 @@
     ]
    }
   },
+  "/api/v1/vms/jobs/{job_id}": {
+   "get": {
+    "description": "A backup, clone, export or import job: status, percent, detail, error.",
+    "operationId": "vm_job_api_v1_vms_jobs__job_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "job_id",
+      "required": true,
+      "schema": {
+       "title": "Job Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VmJobResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Vm Job",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/kvm/diagnose": {
    "get": {
     "description": "Returns detailed multi-tier KVM diagnostic report including host hardware and cgroup analysis.\nAlways read fresh: it is the \"check again\" after the owner fixed KVM, not the 5-minute cache.",
@@ -83527,6 +84109,74 @@
      }
     },
     "summary": "Get Kvm Diagnose",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/networks": {
+   "get": {
+    "description": "The networks a machine can join: \"nat\" (private, reaches out only) and each real bridge, the\nhome bridge first (kind \"home\"). Docker's own bridges are not offered.",
+    "operationId": "list_vm_networks_api_v1_vms_networks_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/ListVmNetworksResponseItem"
+         },
+         "title": "Response 200 List Vm Networks Api V1 Vms Networks Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Vm Networks",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/share-folders": {
+   "get": {
+    "description": "The NAS's shared folders a machine can be given (virtio 9p). A Windows guest has no driver for\nthat: it reaches the same folder over the network, as windows_hint says (\\\\nas\\share).",
+    "operationId": "share_folders_api_v1_vms_share_folders_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ShareFoldersResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Share Folders",
     "tags": [
      "Virtual Machines"
     ],
@@ -83595,6 +84245,42 @@
      }
     },
     "summary": "Get Host Usb Devices",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/usb-picker": {
+   "get": {
+    "description": "USB devices a machine can be given, with their names; Zigbee and Z-Wave sticks marked by their\nknown ids (\"radio\"), others that may be one (\"maybe_radio\"). Hubs and the NAS's disks are left out.",
+    "operationId": "usb_picker_api_v1_vms_usb_picker_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/UsbPickerResponseItem"
+         },
+         "title": "Response 200 Usb Picker Api V1 Vms Usb Picker Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Usb Picker",
     "tags": [
      "Virtual Machines"
     ],
@@ -83886,9 +84572,115 @@
     ]
    }
   },
+  "/api/v1/vms/{vm_id}/agent/clipboard": {
+   "get": {
+    "description": "The guest's clipboard cannot be read on demand: QEMU's agent has no such command, and its\nvdagent channel sends the clipboard to the console only when it changes. Refused with the\nreason (text_key), so nothing empty is taken for the guest's clipboard.",
+    "operationId": "clipboard_get_api_v1_vms__vm_id__agent_clipboard_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Clipboard Get",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:write",
+     "vms:manage",
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Puts text on the guest's clipboard through the machine's clipboard channel (spice-vdagent in\nthe guest).",
+    "operationId": "clipboard_api_v1_vms__vm_id__agent_clipboard_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmClipboardRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Clipboard",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:write",
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/{vm_id}/backup": {
    "post": {
-    "description": "Takes a full backup of VM configuration and virtual disks.",
+    "description": "Starts a backup of the machine as a job ({\"job_id\"}; progress in the Jobs centre and at\n/vms/jobs/{job_id}). A running machine keeps running: its disks are copied from a snapshot,\nthe guest's files frozen for that moment when its agent answers.",
     "operationId": "backup_virtual_machine_api_v1_vms__vm_id__backup_post",
     "parameters": [
      {
@@ -83999,6 +84791,64 @@
     ],
     "x-required-scopes": [
      "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/clone": {
+   "post": {
+    "description": "A copy of the machine with its own name and network address ({\"vm_id\", \"job_id\"}). linked\nshares the system disk with the original (both write to small disks of their own); a full\nclone copies every disk in a job.",
+    "operationId": "clone_vm_api_v1_vms__vm_id__clone_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmCloneRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Clone Vm",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
      "system:config"
     ]
    }
@@ -84164,6 +85014,54 @@
     ]
    }
   },
+  "/api/v1/vms/{vm_id}/eject": {
+   "post": {
+    "description": "Takes the installer disc out and boots from the disk: at once in a running machine (the\nmonitor's eject), and for every start after.",
+    "operationId": "eject_iso_api_v1_vms__vm_id__eject_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Eject Iso",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/{vm_id}/error": {
    "get": {
     "description": "Returns the last recorded QEMU error or startup failure log for a virtual machine.",
@@ -84210,6 +85108,64 @@
     ],
     "x-required-scopes": [
      "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/export": {
+   "post": {
+    "description": "Writes the machine into the ISO folder's exports as an OVA (for VMware, VirtualBox, Proxmox)\nor qcow2 disks, as a job ({\"job_id\", \"path\"}).",
+    "operationId": "export_vm_api_v1_vms__vm_id__export_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmExportRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Export Vm",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
      "system:config"
     ]
    }
@@ -84326,7 +85282,7 @@
   },
   "/api/v1/vms/{vm_id}/screenshot": {
    "get": {
-    "description": "Captures and returns a live graphical screendump of the VM via QMP screendump.",
+    "description": "A picture of the machine's screen, for its card (asked every few seconds while shown). 204\nwhen there is none to show: the machine is off, has no screen, or the picture failed. Pictures\nare kept SCREEN_TTL seconds, so several open pages ask QEMU once.",
     "operationId": "get_vm_screenshot_api_v1_vms__vm_id__screenshot_get",
     "parameters": [
      {
@@ -84695,7 +85651,7 @@
   },
   "/api/v1/vms/{vm_id}/snapshots/{snapshot_name}/revert": {
    "post": {
-    "description": "Reverts virtual machine state to a named snapshot.",
+    "description": "Puts the machine back to a snapshot. A live snapshot brings its memory back too: at once\nwhile the machine runs (loadvm), or at its next start while it is off (-loadvm). A snapshot\ntaken while off needs the machine off. pre_revert_snapshot keeps the present state first.",
     "operationId": "revert_vm_snapshot_api_v1_vms__vm_id__snapshots__snapshot_name__revert_post",
     "parameters": [
      {
@@ -84718,6 +85674,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/VmRevertRequest"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -84897,6 +85870,65 @@
      "Virtual Machines"
     ],
     "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/type": {
+   "post": {
+    "description": "Types the text on the machine's keyboard as key presses, for the keyboard layout the guest\nuses (en-us, de, fr, es). Characters that layout cannot type are refused, nothing sent.",
+    "operationId": "type_text_api_v1_vms__vm_id__type_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmTypeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Type Text",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:write",
      "vms:manage",
      "system:config"
     ]

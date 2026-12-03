@@ -74,6 +74,7 @@ from backend.api.ups import router as ups_router
 from backend.api.user_data import router as user_data_router
 from backend.api.user_scripts import router as user_scripts_router
 from backend.api.vms import router as vms_router
+from backend.api.vms_more import router as vms_more_router
 from backend.api.wallpapers import router as wallpapers_router
 from backend.api.webdav import router as webdav_router
 
@@ -132,6 +133,7 @@ api_router.include_router(malware_scan_router)  # NFEAT-11
 api_router.include_router(home_assistant_router)  # RES-5
 api_router.include_router(hw_helper_router)
 api_router.include_router(sftp_router)
+api_router.include_router(vms_more_router)  # before vms: /vms/networks ahead of /vms/{vm_id}
 api_router.include_router(vms_router)
 api_router.include_router(ai_conversations_router)
 api_router.include_router(ai_apps_router)  # COMP-07
@@ -178,6 +180,7 @@ __all__ = [
     "home_assistant_router",
     "sftp_router",
     "vms_router",
+    "vms_more_router",
     "ai_apps_router",
     "ai_pack_router",
     "ai_conversations_router",

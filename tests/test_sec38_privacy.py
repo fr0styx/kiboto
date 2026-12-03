@@ -118,6 +118,9 @@ NOT_CONTACTED = {
     "sigstore.dev",
     "www.w3.org",
     "schemas.openxmlformats.org",
+    "schemas.dmtf.org",  # XML namespaces of an exported machine's OVF description
+    "www.vmware.com",
+    "www.microsoft.com",  # the Windows 11 page a person opens; Kiboto downloads nothing from it
     "example.com",
     "nas.example.com",
     "auth.example.com",

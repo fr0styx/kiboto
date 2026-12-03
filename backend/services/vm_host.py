@@ -54,12 +54,72 @@ def _get_host_memory_bytes() -> int:
     return 32 * 1024 * 1024 * 1024  # Standard default 32GB
 
 
-def calculate_vm_budget(total_ram_bytes: int, running_vms: list[dict[str, Any]]) -> dict[str, Any]:
+ARCSTATS = "/proc/spl/kstat/zfs/arcstats"
+
+
+def _meminfo_field(name: str) -> int:
+    mem_info = "/host/proc/meminfo" if os.path.exists("/host/proc/meminfo") else "/proc/meminfo"
+    try:
+        with open(mem_info, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith(name + ":"):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        return -1
+    return -1
+
+
+def arc_reclaimable_bytes(path: str = "") -> int:
+    """What ZFS's read cache (ARC) gives back when programs need memory: its size above its floor.
+    Linux counts the ARC as used, so MemAvailable alone left a ZFS NAS no room for machines."""
+    stats: dict[str, int] = {}
+    try:
+        with open(path or ARCSTATS, encoding="ascii", errors="replace") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) == 3 and parts[0] in ("size", "c_min"):
+                    stats[parts[0]] = int(parts[2])
+    except (OSError, ValueError):
+        return 0
+    return max(0, stats.get("size", 0) - stats.get("c_min", 0))
+
+
+def real_available_bytes(vms: list[dict[str, Any]], total_bytes: int, rss_of=None) -> int | None:
+    """Memory free for a new machine now: MemAvailable plus the ARC's spare part, less what running
+    machines were given and have not touched yet (QEMU takes it as the guest uses it). None when
+    the host does not say, or when its size is not the total the budget works with (the figures
+    would describe two different machines)."""
+    avail = _meminfo_field("MemAvailable")
+    real_total = _meminfo_field("MemTotal")
+    if avail < 0 or real_total <= 0 or abs(real_total - total_bytes) > total_bytes * 0.01:
+        return None
+    from backend.services import vm_stats
+
+    def measured(vm: dict[str, Any]) -> int:
+        if rss_of is not None:
+            return int(rss_of(vm))
+        pid = vm_stats.machine_pid(str(vm.get("id") or ""))
+        return vm_stats.rss_bytes(pid) if pid else 0
+
+    untouched = 0
+    for vm in vms:
+        if vm.get("state") in ("running", "paused"):
+            untouched += max(0, int(float(vm.get("ram_gb") or 0) * 1024**3) - measured(vm))
+    return max(0, avail + arc_reclaimable_bytes() - untouched)
+
+
+def calculate_vm_budget(
+    total_ram_bytes: int, running_vms: list[dict[str, Any]], available_bytes: int | None = None
+) -> dict[str, Any]:
     """
     Evaluates the Dynamic Elastic Headroom Reserve Formula:
     Host Reserve = max(2.0 GB, 0.10 * Total RAM GB)
     Safe Max VM Allocatable RAM = Total RAM GB - Host Reserve
     Remaining Safe Headroom = max(0, Safe Max VM Allocatable RAM - Allocated VM RAM)
+
+    With available_bytes (real_available_bytes), the headroom is also held to what is really free
+    less the same reserve: a NAS busy with its own work has less room than its size says. The old
+    figure stays the most it can be.
     """
     total_ram_gb = total_ram_bytes / (1024**3)
     host_reserve_gb = max(2.0, round(0.10 * total_ram_gb, 2))
@@ -74,8 +134,17 @@ def calculate_vm_budget(total_ram_bytes: int, running_vms: list[dict[str, Any]])
     allocated_vm_ram_gb = round(allocated_vm_ram_gb, 2)
     safe_headroom_gb = max(0.0, round(safe_max_vm_ram_gb - allocated_vm_ram_gb, 2))
     safe_slider_max_gb = int(safe_max_vm_ram_gb)
+    basis = "static"
+    available_gb = None
+    if available_bytes is not None and available_bytes >= 0:
+        available_gb = round(available_bytes / (1024**3), 2)
+        real = max(0.0, round(available_gb - host_reserve_gb, 2))
+        if real < safe_headroom_gb:
+            safe_headroom_gb, basis = real, "available"
 
     return {
+        "available_now_gb": available_gb,
+        "budget_basis": basis,
         "total_host_ram_gb": round(total_ram_gb, 2),
         "host_reserve_gb": host_reserve_gb,
         "host_reserve_pct": 10.0 if total_ram_gb >= 20.0 else round((host_reserve_gb / total_ram_gb) * 100, 1),
@@ -102,16 +171,24 @@ def _gb(n_bytes: float) -> str:
     return f"{n_bytes / 1024**3:.1f} GB"
 
 
-def start_refusal(vm: dict[str, Any], vms: list[dict[str, Any]], total_bytes: int, free_bytes: int) -> str:
+def start_refusal(
+    vm: dict[str, Any], vms: list[dict[str, Any]], total_bytes: int, free_bytes: int, available_bytes: int | None = None
+) -> str:
     """Why a machine may not start now, or "". Memory was checked once, at creation, against the
     machines running then; a start checked nothing, so a second large machine could take the
     memory the NAS itself needs. Disks grow in the data folder with no check anywhere (SET-14)."""
     name = str(vm.get("name") or "the machine")
     if not vm.get("override_active") and total_bytes > 0:
         others = [v for v in vms if v.get("id") != vm.get("id")]
-        budget = calculate_vm_budget(total_bytes, others)
+        budget = calculate_vm_budget(total_bytes, others, available_bytes)
         want = float(vm.get("ram_gb") or 0)
         if want > budget["safe_headroom_gb"]:
+            if budget["budget_basis"] == "available":
+                return (
+                    f"{name} needs {want:g} GB of memory, and only {budget['safe_headroom_gb']:g} GB is free for "
+                    f"virtual machines right now: the NAS keeps {budget['host_reserve_gb']:g} GB for itself and its "
+                    f"own work uses the rest. Shut another machine down or give {name} less memory."
+                )
             return (
                 f"{name} needs {want:g} GB of memory, and only {budget['safe_headroom_gb']:g} GB is left for virtual "
                 f"machines: this NAS has {budget['total_host_ram_gb']:g} GB, keeps {budget['host_reserve_gb']:g} GB for "
@@ -135,6 +212,12 @@ def create_refusal(disk_size_gb: float, disk_format: str, free_bytes: int) -> st
             "Choose a smaller disk or free some space."
         )
     return ""
+
+
+def budget_now(vms: list[dict[str, Any]]) -> dict[str, Any]:
+    """The memory budget with what is really free now (calculate_vm_budget)."""
+    total = _get_host_memory_bytes()
+    return calculate_vm_budget(total, vms, real_available_bytes(vms, total))
 
 
 def calculate_cpu_capacity(host_threads: int, running_vms: list[dict[str, Any]]) -> dict[str, Any]:
@@ -437,14 +520,12 @@ def scan_bridges(fallback: bool = True, use_cache: bool = True) -> list[str]:
         ts, cached = _bridges_cache[fallback]
         if now - ts < _BRIDGE_CACHE_TTL_SECS:
             return list(cached)
-    net_dirs = ["/host/sys/class/net", "/sys/class/net"]
+    from backend.services import vm_net
+
     found = []
-    for nd in net_dirs:
+    for nd in vm_net.NET_DIRS:  # Docker's own bridges are never offered (vm_net)
         if os.path.isdir(nd):
-            with contextlib.suppress(OSError):
-                for iface in os.listdir(nd):
-                    if os.path.isdir(os.path.join(nd, iface, "bridge")) or iface.startswith(("br", "virbr")):
-                        found.append(iface)
+            found.extend(vm_net.bridges_in(nd))
     if not found and fallback:
         found = ["br0", "virbr0"]
     result = sorted(set(found))
@@ -553,6 +634,49 @@ def scan_host_usb_devices() -> list[dict[str, Any]]:
 
     # Sort: physical devices first, then root hubs
     return sorted(devices, key=lambda x: (x["is_root_hub"], x["description"].lower()))
+
+
+# The firmware builds without Secure Boot, for a machine that has it turned off (Home Assistant OS
+# and most Linux live systems start either way; Windows 11 wants it on)
+OVMF_PLAIN_CODE = (
+    "/usr/share/OVMF/OVMF_CODE_4M.fd",
+    "/usr/share/OVMF/OVMF_CODE.fd",
+    "/usr/share/qemu/ovmf-x64/OVMF_CODE-pure-efi.fd",
+    "/usr/share/edk2/ovmf/OVMF_CODE.fd",
+    "/usr/share/edk2-ovmf/x64/OVMF_CODE.fd",
+    "/usr/share/qemu/edk2-x86_64-code.fd",
+)
+OVMF_PLAIN_VARS = (
+    "/usr/share/OVMF/OVMF_VARS_4M.fd",
+    "/usr/share/OVMF/OVMF_VARS.fd",
+    "/usr/share/qemu/ovmf-x64/OVMF_VARS-pure-efi.fd",
+    "/usr/share/edk2/ovmf/OVMF_VARS.fd",
+    "/usr/share/edk2-ovmf/x64/OVMF_VARS.fd",
+    "/usr/share/qemu/edk2-x86_64-vars.fd",
+)
+OVMF_SECURE_CODE = (
+    "/usr/share/OVMF/OVMF_CODE_4M.ms.fd",
+    "/usr/share/OVMF/OVMF_CODE_4M.secboot.fd",
+    "/usr/share/OVMF/OVMF_CODE.secboot.fd",
+    "/usr/share/edk2/ovmf/OVMF_CODE.secboot.fd",
+    "/usr/share/qemu/ovmf-x64/OVMF_CODE-pure-efi-tpm.fd",
+)
+OVMF_SECURE_VARS = (
+    "/usr/share/OVMF/OVMF_VARS_4M.ms.fd",
+    "/usr/share/OVMF/OVMF_VARS.ms.fd",
+    "/usr/share/edk2/ovmf/OVMF_VARS.secboot.fd",
+    "/usr/share/qemu/ovmf-x64/OVMF_VARS-pure-efi-tpm.fd",
+)
+
+
+def ovmf_for(secure: bool) -> tuple[str | None, str | None]:
+    """The UEFI firmware and variables template with Secure Boot on (Microsoft's keys enrolled) or
+    off. Without a build of the kind asked for, the other kind (the old order) is used."""
+    code_list, vars_list = (OVMF_SECURE_CODE, OVMF_SECURE_VARS) if secure else (OVMF_PLAIN_CODE, OVMF_PLAIN_VARS)
+    code = next((p for p in code_list if os.path.exists(p)), None)
+    if code is None:
+        return _find_ovmf_firmware()
+    return code, next((p for p in vars_list if os.path.exists(p)), None) or _find_ovmf_firmware()[1]
 
 
 def _find_ovmf_firmware() -> tuple[str | None, str | None]:

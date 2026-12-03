@@ -57,10 +57,18 @@ class ApiError(StarletteHTTPException):
     """An HTTP error with its own slug, so the interface can say the real cause in every language
     instead of a sentence picked by the status code (NUX-1)."""
 
-    def __init__(self, status_code: int, detail: str, error: str, text: dict[str, Any] | None = None):
+    def __init__(
+        self,
+        status_code: int,
+        detail: str,
+        error: str,
+        text: dict[str, Any] | None = None,
+        extra: dict[str, Any] | None = None,
+    ):
         super().__init__(status_code=status_code, detail=detail)
         self.error = error
         self.text = text  # said(...): the sentence's key and values, for the reader's language
+        self.body_extra = extra  # more fields of the error body (the VM page reads text_key and params)
 
 
 def _hide_internal(status: int, detail: str, extra: dict[str, Any], shown: bool = False) -> str:
@@ -124,6 +132,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException) 
     shown = bool(getattr(exc, "expose", False))
     text = getattr(exc, "text", None)
     extra = {"text": text} if text else {}
+    extra.update(getattr(exc, "body_extra", None) or {})
     return error_response(
         exc.status_code,
         detail,

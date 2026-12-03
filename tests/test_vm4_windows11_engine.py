@@ -11,6 +11,9 @@ def test_q35_and_the_driver_disc_reach_qemu(host, monkeypatch):  # noqa: F811
     varsf = host["tmp"] / "OVMF_VARS_4M.ms.fd"
     varsf.write_text("")
     monkeypatch.setattr(vm_host, "_find_ovmf_firmware", lambda: (str(code), str(varsf)))
+    monkeypatch.setattr(
+        vm_host, "ovmf_for", lambda secure: (str(code), str(varsf))
+    )  # not the host's own firmware files
     win = host["tmp"] / "Win11.iso"
     win.write_text("")
     drivers = host["tmp"] / "virtio-win.iso"

@@ -220,7 +220,7 @@ def test_vms_api_crud_and_validation(client, auth_headers, monkeypatch):
     assert conn["vm_id"] == vm_id
     assert "ssh_command" in conn
     assert "vnc_port" in conn
-    assert "vnc_uri" in conn
+    assert "vnc_uri" not in conn  # QEMU's screen is on a socket of its own: no vnc:// address leads to it
     assert conn["has_ip"] is True
 
     # 8. Console token generation
@@ -661,6 +661,6 @@ def test_every_catalog_entry_has_a_full_checksum_and_no_dead_windows_trial():
         for v in vars(vm_store).values()
         if isinstance(v, list) and v and isinstance(v[0], dict) and "download_url" in v[0]
     )
-    assert all(len(e["sha256"]) == 64 for e in cat)
+    assert all(len(e.get("sha256") or e.get("sha512") or "") in (64, 128) for e in cat if e["kind"] != "guided")
     assert not any(e["id"] == "win-server-2022" for e in cat)
     assert next(e for e in cat if e["id"] == "virtio-win")["size_bytes"] == 725135360

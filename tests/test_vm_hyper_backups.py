@@ -137,17 +137,38 @@ def test_restore_and_delete_vm_backup(mock_vm_env):
     assert not any(b["id"] == backup_id for b in remaining)
 
 
-def test_vm_backup_api_endpoints(auth_client, mock_vm_env):
+def _copy_convert(src, dst, fmt, **kw):
+    import shutil
+
+    if kw.get("on_progress"):
+        kw["on_progress"](50.0)
+    shutil.copyfile(src, dst)
+
+
+def _wait_job(client, job_id):
+    import time
+
+    for _ in range(200):
+        job = client.get(f"/api/vms/jobs/{job_id}").json()
+        if job.get("status") in ("done", "error", "cancelled"):
+            return job
+        time.sleep(0.02)
+    raise AssertionError("the job did not end")
+
+
+def test_vm_backup_api_endpoints(auth_client, mock_vm_env, monkeypatch):
+    from backend.services import vm_tools
+
+    monkeypatch.setattr(vm_tools, "convert", _copy_convert)  # no qemu-img here
     vm_id = mock_vm_env["vm_id"]
 
-    # POST /{vm_id}/backup
-    resp = auth_client.post(f"/api/vms/{vm_id}/backup", json={"reason": "api-test", "custom_name": "API-Backup"})
+    # POST /{vm_id}/backup: a job (VMs rebuild); the machine is copied in the background
+    resp = auth_client.post(f"/api/vms/{vm_id}/backup", json={"reason": "api-test"})
     assert resp.status_code == 200
     data = resp.json()
-    assert data["status"] == "ok"
-    backup = data["backup"]
-    backup_id = backup["id"]
-    assert backup["vm_id"] == vm_id
+    assert data["status"] == "started" and data["job_id"]
+    assert _wait_job(auth_client, data["job_id"])["status"] == "done"
+    backup_id = data["backup_id"]
 
     # GET /{vm_id}/backups
     resp = auth_client.get(f"/api/vms/{vm_id}/backups")

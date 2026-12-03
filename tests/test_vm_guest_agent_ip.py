@@ -166,7 +166,8 @@ def test_list_vms_overlays_live_ip_for_running_vms(monkeypatch):
         patch.object(vm_guest, "_qga_guest_ipv4", return_value="192.0.2.21"),
     ):
         out = vms.list_vms()
-    assert out[0]["ip_address"] == "192.0.2.21"
-    assert out[1]["ip_address"] == "10.0.0.9"
+    assert out[0]["ip_address"] == "192.0.2.21" and out[0]["ip"] == "192.0.2.21"
+    # a stopped machine has no address: the one kept from its last run was shown (VMs rebuild)
+    assert out[1]["ip_address"] == "" and out[1]["ip"] is None
     for v in stored:
         vms._forget_vm_ip(v["id"])

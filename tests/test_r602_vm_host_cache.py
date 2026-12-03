@@ -15,6 +15,8 @@ def test_vm_host_kvm_and_bridges_ttl_cache(monkeypatch):
         return path in ("/sys/class/net", "/sys/class/net/br0/bridge")
 
     def fake_listdir(path):
+        if path.endswith("/brif"):  # a bridge's members (vm_net: Docker's bridges are left out)
+            return ["eth0"]
         listdir_calls.append(path)
         return ["br0", "eth0"]
 

@@ -199,6 +199,7 @@ def test_a_start_reads_the_bridges_fresh_and_puts_the_disk_before_the_uefi_varia
     tpl = host["tmp"] / "OVMF_VARS.fd"
     tpl.write_text("x")
     monkeypatch.setattr(vm_host, "_find_ovmf_firmware", lambda: (str(code), str(tpl)))
+    monkeypatch.setattr(vm_host, "ovmf_for", lambda secure: (str(code), str(tpl)))  # not the host's own firmware files
 
     def convert(argv, **kw):
         open(argv[-1], "w").close()  # qemu-img convert made the qcow2 variables

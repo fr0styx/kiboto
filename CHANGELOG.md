@@ -70,6 +70,10 @@ The stack editor asks before unsaved changes are lost and Apply changes applies 
 
 Tests: the fan failsafe tests no longer fail when a fan loop from another test runs at the same moment.
 
+New virtual machines join the home bridge by default and Docker's own bridges are never offered; a missing bridge is reported instead of falling back silently, and the bridge can be changed.
+
+A machine's address shows only while it runs, SATA and NVMe disks start, switching to UEFI moves to q35, live snapshots restore memory and snapshots taken while off include every disk.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -167,6 +171,12 @@ The window is called Apps, and each app is one line at every width (its state an
 Apps that stopped unexpectedly open a Needs a look filter, the details say why an app stopped with its last health checks, and a stop that is fine can be dismissed.
 
 Update all lists how each app went, the install dialog shows the template's trust facts and this machine's checks, and Add your own app turns a docker run command into Compose.
+
+Backups of a running machine copy its disks from a snapshot as a job with progress, and backups of deleted machines are listed and restore as a new machine.
+
+The download catalog adds OpenWrt and Ubuntu and Debian cloud images with vendor checksums; presets make Windows 11, Home Assistant OS and cloud-init machines; machines can be cloned, exported and imported.
+
+A start is refused with a reason when a USB or PCI device is held by another running machine, and the SSH command no longer assumes root.
 
 #### Kiboto OS
 

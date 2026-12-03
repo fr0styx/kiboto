@@ -77,7 +77,9 @@ def _qga_socket_path(vm_id: str) -> str:
     return os.path.join(vm_unit.vm_socket_dir(vm_id), f"{vm_id}-qga.sock")
 
 
-def _qga_command(vm_id: str, command: str, timeout: float = 1.0) -> dict[str, Any]:
+def _qga_command(
+    vm_id: str, command: str, timeout: float = 1.0, arguments: dict[str, Any] | None = None
+) -> dict[str, Any]:
     """Runs one QEMU Guest Agent command over the VM's virtio-serial channel.
 
     The agent has no greeting, so a guest-sync with a random id is sent first and
@@ -112,7 +114,10 @@ def _qga_command(vm_id: str, command: str, timeout: float = 1.0) -> dict[str, An
         sock.sendall(json.dumps({"execute": "guest-sync", "arguments": {"id": sync_id}}).encode() + b"\n")
         while read_json().get("return") != sync_id:
             pass
-        sock.sendall(json.dumps({"execute": command}).encode() + b"\n")
+        message: dict[str, Any] = {"execute": command}
+        if arguments:
+            message["arguments"] = arguments
+        sock.sendall(json.dumps(message).encode() + b"\n")
         return read_json()
     except (OSError, ValueError, ConnectionError) as e:
         return {"error": str(e) or e.__class__.__name__}
@@ -147,7 +152,7 @@ def _qga_guest_ipv4(vm_id: str, mac: str = "") -> str | None:
 
 def _refresh_vm_ip(vm_id: str, mac: str) -> None:
     try:
-        ip = _qga_guest_ipv4(vm_id, mac) or _resolve_vm_ip_by_mac(mac)
+        ip = _qga_guest_ipv4(vm_id, mac) or (_resolve_vm_ip_by_mac(mac) if mac else None)
     except Exception as e:
         logger.debug(f"[VM-{vm_id}] IP refresh failed: {e}")
         ip = None
@@ -183,3 +188,47 @@ def _forget_vm_ip(vm_id: str) -> None:
 
 
 qga_command = _qga_command
+
+AGENT_TTL_SECS = 10.0
+_AGENT_CACHE: dict[str, tuple[dict[str, Any], float]] = {}
+_AGENT_REFRESHING: set[str] = set()
+_AGENT_BACKGROUND = True  # tests switch this off to ask synchronously
+
+
+def _ask_agent(vm_id: str, qga=None) -> dict[str, Any]:
+    res = (qga or _qga_command)(vm_id, "guest-info", 1.0)
+    ret = res.get("return") if isinstance(res, dict) else None
+    if isinstance(ret, dict):
+        cmds = sorted(
+            str(c.get("name")) for c in ret.get("supported_commands") or [] if isinstance(c, dict) and c.get("enabled")
+        )
+        info = {"connected": True, "version": str(ret.get("version") or "") or None, "commands": cmds}
+    else:
+        info = {"connected": False, "version": None}
+    with _VM_IP_LOCK:
+        _AGENT_CACHE[vm_id] = (info, time.monotonic() + AGENT_TTL_SECS)
+        _AGENT_REFRESHING.discard(vm_id)
+    return info
+
+
+def agent_info(vm_id: str, running: bool, qga=None) -> dict[str, Any]:
+    """{"connected", "version", "commands"}: whether the guest agent answers in the machine. Asked in
+    the background at most every AGENT_TTL_SECS: an agent that does not answer costs a second, and
+    a list of machines must not wait for each."""
+    if not running:
+        _AGENT_CACHE.pop(vm_id, None)
+        return {"connected": False, "version": None}
+    with _VM_IP_LOCK:
+        hit = _AGENT_CACHE.get(vm_id)
+        start = (hit is None or hit[1] <= time.monotonic()) and vm_id not in _AGENT_REFRESHING
+        if start:
+            _AGENT_REFRESHING.add(vm_id)
+    if start and not _AGENT_BACKGROUND:
+        return dict(_ask_agent(vm_id, qga))
+    if start:
+        threading.Thread(target=_ask_agent, args=(vm_id, qga), daemon=True, name=f"vm-agent-{vm_id}").start()
+    return dict(hit[0]) if hit else {"connected": False, "version": None}
+
+
+def forget_agent(vm_id: str) -> None:
+    _AGENT_CACHE.pop(vm_id, None)

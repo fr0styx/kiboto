@@ -22,6 +22,8 @@ from typing import Any
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, read_json
 
+SRV = "srv."  # the server texts' key prefix in the locale files
+
 SNAPSHOT_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
 AUTO_PREFIX = "auto-"
 CADENCE_SECONDS: dict[str, int] = {
@@ -67,50 +69,81 @@ def vars_of(vm_id: str) -> str:
     return os.path.join(child_path(pool_places.vms_root(data_dir), vm_id), "OVMF_VARS.qcow2")
 
 
-def snapshot_images(flag: str, name: str, disk_path: str, vars_path: str, run: RunImg) -> None:
-    """A qemu-img snapshot step on the machine's disk and its UEFI variables, as one: never a
-    snapshot with the disk in it and not the variables (or the reverse).
+def snapshot_images(
+    flag: str, name: str, disk_path: str, vars_path: str, run: RunImg, extra_disks: tuple[str, ...] | list[str] = ()
+) -> None:
+    """A qemu-img snapshot step on all the machine's disks and its UEFI variables, as one: never a
+    snapshot with the system disk in it and not the variables or the extra disks (or the reverse).
+    The extra disks were left out, so going back put the system disk back and kept the data disks
+    as they were (VMs finding: offline snapshots skip secondary disks).
 
-    -c: the variables first; when the disk then fails, their snapshot is taken back.
-    -a: the disk, then the variables when they have that snapshot (older snapshots kept only
+    -c: the variables and extra disks first; when one then fails, the snapshots made are taken back.
+    -a: the system disk, then each other file that has that snapshot (older snapshots kept only
         the disk); a failure there is said.
-    -d: the disk, then the variables' snapshot when there is one (left behind, it harms nothing).
+    -d: the system disk, then each other file's snapshot when there is one (left behind, it harms
+        nothing).
     RuntimeError with qemu-img's words when a step that counts fails."""
     qemu_img = _qemu_img_bin()
-    has_vars = bool(vars_path) and os.path.exists(vars_path)
+    others = [p for p in [*extra_disks, vars_path] if p and os.path.exists(p)]
 
     def step(path: str, what: str = "") -> None:
         rc, _out, err = run([qemu_img, "snapshot", flag, name, path])
         if rc != 0:
             raise RuntimeError(what + (err or f"qemu-img exited {rc}").strip())
 
-    def vars_have_it() -> bool:
+    def has_it(path: str) -> bool:
         try:
-            return name in list_snapshot_names(vars_path, run)
+            return name in list_snapshot_names(path, run)
         except RuntimeError:
             return False
 
+    def take_back(made: list[str]) -> None:
+        for path in made:
+            rc, _o, err = run([qemu_img, "snapshot", "-d", name, path])
+            if rc != 0:
+                logger.warning("[VM] snapshot %s left behind in %s: %s", name, os.path.basename(path), (err or rc))
+
     if flag == "-c":
-        if has_vars:
-            step(vars_path, "The UEFI variables could not be included: ")
+        made: list[str] = []
         try:
+            for path in others:
+                is_vars = path == vars_path
+                step(
+                    path,
+                    "The UEFI variables could not be included: "
+                    if is_vars
+                    else "An extra disk could not be included: ",
+                )
+                made.append(path)
             step(disk_path)
         except RuntimeError:
-            if has_vars:
-                rc, _o, err = run([qemu_img, "snapshot", "-d", name, vars_path])
-                if rc != 0:
-                    logger.warning("[VM] UEFI variables' snapshot %s left behind: %s", name, (err or rc))
+            take_back(made)
             raise
     elif flag == "-a":
         step(disk_path)
-        if has_vars and vars_have_it():
-            step(vars_path, "The disk went back, but the UEFI variables did not: ")
+        for path in others:
+            if has_it(path):
+                step(path, "The system disk went back, but not all the other disks and UEFI variables did: ")
     else:
         step(disk_path)
-        if has_vars and vars_have_it():
-            rc, _o, err = run([qemu_img, "snapshot", flag, name, vars_path])
-            if rc != 0:
-                logger.warning("[VM] UEFI variables' snapshot %s (%s) left: %s", name, flag, (err or rc))
+        for path in others:
+            if has_it(path):
+                rc, _o, err = run([qemu_img, "snapshot", flag, name, path])
+                if rc != 0:
+                    logger.warning(
+                        "[VM] snapshot %s (%s) left in %s: %s", name, flag, os.path.basename(path), (err or rc)
+                    )
+
+
+def extra_qcow2_disks(vm: dict[str, Any]) -> list[str]:
+    """The machine's extra disks that can hold a snapshot (qcow2 files that exist)."""
+    out = []
+    for d in vm.get("secondary_disks") or []:
+        path = str((d or {}).get("path") or "")
+        fmt = str((d or {}).get("format") or ("raw" if path.endswith((".raw", ".img")) else "qcow2"))
+        if path and fmt == "qcow2" and os.path.exists(path):
+            out.append(path)
+    return out
 
 
 def _machine_run(cmd: list[str]) -> tuple[int, str, str]:
@@ -119,8 +152,17 @@ def _machine_run(cmd: list[str]) -> tuple[int, str, str]:
     return machine_key.run(cmd)
 
 
-def _default_qemu_img(flag: str, name: str, disk_path: str, vars_path: str = "") -> None:
-    snapshot_images(flag, name, disk_path, vars_path, _machine_run)
+def _default_qemu_img(
+    flag: str, name: str, disk_path: str, vars_path: str = "", extra: list[str] | None = None
+) -> None:
+    snapshot_images(flag, name, disk_path, vars_path, _machine_run, extra or [])
+
+
+def _extras_of(vm_id: str) -> list[str]:
+    from backend.services import vm_qemu
+
+    vm = next((v for v in vm_qemu.load_vms() if v.get("id") == vm_id), None)
+    return extra_qcow2_disks(vm) if vm else []
 
 
 def live_create_snapshot(
@@ -142,7 +184,7 @@ def live_create_snapshot(
         if qemu_img_fn is not None:
             qemu_img_fn("-c", clean, disk_path)
         else:
-            _default_qemu_img("-c", clean, disk_path, vars_of(vm_id))
+            _default_qemu_img("-c", clean, disk_path, vars_of(vm_id), _extras_of(vm_id))
         return {"name": clean, "mode": "offline", "quiesced": False, "state": "stopped"}
 
     qga = qga_fn or _default_qga
@@ -215,12 +257,22 @@ def delete_snapshot(vm_id: str, name: str, disk_path: str, *, running: bool, qmp
         if qemu_img_fn is not None:
             qemu_img_fn("-d", clean, disk_path)
         else:
-            _default_qemu_img("-d", clean, disk_path, vars_of(vm_id))
+            _default_qemu_img("-d", clean, disk_path, vars_of(vm_id), _extras_of(vm_id))
         return
     res = (qmp_fn or _default_qmp)(vm_id, "human-monitor-command", {"command-line": f"delvm {clean}"}, 60.0)
     said = str(res.get("error") or res.get("return") or "") if isinstance(res, dict) else "no answer"
     if not isinstance(res, dict) or res.get("error") or "error" in said.lower() or "could not" in said.lower():
         raise RuntimeError(f"QMP snapshot removal failed: {said.strip()}")
+
+
+def load_live(vm_id: str, name: str, qmp_fn=None) -> None:
+    """Puts a running machine back to a live snapshot, memory and all (loadvm). It used to go back
+    on the disk only, with the machine off, though the page said memory and disk."""
+    clean = validate_snapshot_name(name)
+    res = (qmp_fn or _default_qmp)(vm_id, "human-monitor-command", {"command-line": f"loadvm {clean}"}, 120.0)
+    said = str(res.get("error") or res.get("return") or "") if isinstance(res, dict) else "no answer"
+    if not isinstance(res, dict) or res.get("error") or "error" in said.lower() or "could not" in said.lower():
+        raise RuntimeError(said.strip() or "no answer")
 
 
 def _disk_of(vm: dict[str, Any], vm_id: str) -> str:
@@ -291,6 +343,33 @@ def delete_schedule(vm_id: str) -> bool:
     del all_scheds[vm_id]
     atomic_write_json(_schedules_file(), all_scheds, indent=2)
     return True
+
+
+def schedule_view(vm_id: str) -> dict[str, Any]:
+    """The schedule with how its last run went, for the machine's page: a failure was kept in
+    last_status only, which no page showed."""
+    sched = get_schedule(vm_id)
+    status = str(sched.get("last_status") or "never")
+    out = {**sched, "ok": None, "text_key": None, "params": {}}
+    if status == "ok":
+        out["ok"] = True
+    elif status.startswith("error:"):
+        out.update(ok=False, text_key=SRV + "vmx_sched_failed", params={"error": status[len("error:") :][:300]})
+    elif status.startswith("skipped:"):
+        out.update(ok=False, text_key=SRV + "vmx_sched_skipped", params={})
+    return out
+
+
+def _tell_failure(vm: dict[str, Any] | None, vm_id: str, error: str) -> None:
+    from backend.state import add_event, event_text
+
+    name = str((vm or {}).get("name") or vm_id)
+    add_event(
+        "warning",
+        "VM Snapshot Failed",
+        f"The scheduled snapshot of {name} was not taken: {error}",
+        event_text("vm_snap_failed", name=name, error=error),
+    )
 
 
 def is_schedule_due(sched: dict[str, Any], now: float | None = None) -> bool:
@@ -397,6 +476,7 @@ def run_due_schedules(
             sched["last_run"] = ts
             sched["last_status"] = f"error:{exc}"
             results.append({"vm_id": vm_id, "ok": False, "error": str(exc)})
+            _tell_failure(vm, vm_id, str(exc))
 
     atomic_write_json(_schedules_file(), all_scheds, indent=2)
     return results

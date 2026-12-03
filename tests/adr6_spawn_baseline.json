@@ -54,6 +54,7 @@
  "backend/services/user_spaces.py": 2,
  "backend/services/vm_passthrough.py": 1,
  "backend/services/vm_qemu.py": 2,
+ "backend/services/vm_tools.py": 1,
  "backend/services/vm_unit.py": 1,
  "backend/services/web_user.py": 1,
  "backend/services/webdav_engine.py": 1
