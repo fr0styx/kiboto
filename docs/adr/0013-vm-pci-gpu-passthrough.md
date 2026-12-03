@@ -1,0 +1,138 @@
+# ADR 0013: A PCI and graphics card passthrough page on Kiboto OS
+
+- **Status:** Proposed (VMs phase 3, design only; nothing here is built)
+- **Date:** 2026-12-03
+- **Decides:** what the passthrough page shows, what Kiboto prepares on the machine by itself,
+  and what it refuses
+
+## Problem
+
+The hard part already exists. On Kiboto OS the host door hands chosen PCI devices to `vfio-pci`
+as a machine starts and gives Kiboto's VM user their `/dev/vfio` group (`vm.grant_devices`,
+`vm_passthrough.grant_here`). It refuses bridges, the system disk's controller, a pool's
+controllers, the network port the NAS is reached through, and the graphics card the NAS shows
+its own screen on (`vm_passthrough.check_pci`). `GET /api/vms/iommu-groups` lists groups and
+devices (`api/vms.py:765`).
+
+What is missing is everything a person needs around it:
+
+- The card in the Edit dialog is hidden "until Kiboto can prepare the device itself"
+  (`edit-modal.js:390-392`, VMs decision 7); this design is that preparation. Devices show as
+  `PCI Device [10de:2484]` with no name.
+- Nobody explains IOMMU groups, why a group goes together, or why a device is refused.
+- Kiboto does not turn the IOMMU on in the kernel (nothing writes `intel_iommu=on`; only
+  `boot_environments.py:44` keeps the flags that are there), does not load `vfio` at boot, and
+  cannot keep a card away from its host driver from the start, which some cards need.
+- vBIOS files and cards that don't reset are not handled.
+
+## What others do
+
+- **Unraid:** System Devices lists IOMMU groups with checkboxes to bind at boot (`vfio-pci.cfg`);
+  a vBIOS file per GPU in the VM template; an ACS override switch.
+- **Proxmox:** a PCI picker with "All functions", "Primary GPU", "ROM-Bar", a romfile field; the
+  kernel flags are left to the admin.
+- **TrueNAS:** "isolated GPUs" kept from the host at boot, then assignable to VMs.
+
+## Proposed design
+
+### The page: VMs → Devices → PCI and graphics cards
+
+One row per device, grouped as the hardware groups them:
+
+- **Name** from the PCI ID list (`pci.ids`, shipped with the `pciutils` or `hwdata` package),
+  type in words (graphics card, its sound part, USB controller, network card, SATA controller).
+- **Group in plain words:** "These go to a machine together: the hardware can't keep them apart."
+  The GPU's audio function is picked with it by itself.
+- **State:** used by the NAS (driver name), ready for machines (`vfio-pci`), handed over when a
+  machine starts, or in use by a machine (which one).
+- **Why not**, for a refused device, from `_PCI_WHY` (`vm_passthrough.py`), in plain words.
+- **Warnings:**
+  - *The only graphics card* or *the card the NAS shows its screen on*: refused (decision of
+    1 Dec: console GPU refused). The page explains that the NAS's own screen, its recovery menu
+    and the start-up messages need it.
+  - *A card Kiboto's apps use* (a container with its `/dev/dri` render node mapped: Jellyfin,
+    Frigate, the AI model servers): "Jellyfin uses this card for video; it loses it while the
+    machine runs."
+  - *May not reset* (see below).
+
+### What Kiboto prepares by itself (all through the host door, each with the admin's password)
+
+1. **Turn on the IOMMU** for the next start: a file in `/etc/default/grub.d/` with fixed flags
+   only (`intel_iommu=on iommu=pt` on Intel; `iommu=pt` on AMD, where it is on by default), then
+   `update-grub`. Door op `vm.iommu_flags` `{on}`; no free text reaches the command line. Boot
+   environments keep the flags (`boot_environments.py:44`). The page then says "Restart the NAS
+   to finish"; **Kiboto never restarts it itself**.
+2. **Load `vfio-pci` at boot** (`/etc/modules-load.d/kiboto-vfio.conf`).
+3. **Keep a card for machines from the start** (opt-in per device): `vfio-pci` claims it before
+   its host driver (`/etc/modprobe.d/kiboto-vfio.conf`, `ids=` plus a `softdep` on the host
+   driver), for cards whose driver can't let go while running (NVIDIA's own driver, some AMD).
+   Door op `vm.reserve_pci` `{slot, on}`, refused for every device `check_pci` refuses; it takes
+   effect at the next start, which the person does.
+4. **Read a card's vBIOS** (secondary cards only, not in use): enable and read sysfs `rom`, check
+   the `55 AA` signature and size, store it in the machine's folder. Or upload a file. QEMU gets
+   `romfile=` for that device. Door op `vm.read_rom` `{slot}`.
+5. **Check what Kiboto can't change** and show it as a checklist: VT-d / AMD-Vi in the firmware
+   (no IOMMU groups), interrupt remapping (from the kernel log, read by the door), "Above 4G
+   decoding" for large cards, CSM off. Kiboto can't change firmware settings and says so.
+
+### Cards that don't reset
+
+Some cards (several AMD generations) can't be reset after a machine stops; the next start hangs
+or shows nothing until the NAS is restarted. Kiboto reads the device's `reset_method` from sysfs:
+empty or bus reset only shows "May need a restart of the NAS after its machine stops". If a start
+fails that way, the machine's error says so and suggests a restart, done by the person. Kiboto
+does not build or install out-of-tree modules (`vendor-reset`) by itself.
+
+### Not offered
+
+The ACS override (splitting groups the hardware can't separate) is not offered: it removes the
+isolation that makes passthrough safe for the rest of the machine.
+
+### APIs
+
+`GET /api/vms/devices/pci` (the page: names, groups, states, warnings, the checklist),
+`POST /api/vms/devices/iommu` `{on, password}`, `POST /api/vms/devices/pci/{slot}/reserve`
+`{on, password}`, `POST /api/vms/devices/pci/{slot}/rom` (read or upload). The Edit dialog's card
+comes back, fed by the same list.
+
+## Safety and privacy
+
+- Off by default: nothing is written until a person asks; each change shows exactly what it
+  writes and that it applies at the next start.
+- Root work only through the door, with the admin's password: the kernel flags, early binding and
+  reading a ROM change how the machine starts or touch hardware directly.
+- The existing refusals stay the boundary (system disk, pools, network, console GPU, bridges).
+- Nothing here reads the pools; nothing wakes drives.
+
+## Editions
+
+- **Kiboto OS:** everything above.
+- **Companion:** Kiboto does not touch the host's kernel or drivers. The page shows the groups and
+  the state read-only, with the host's own way (Unraid: Tools → System Devices; another Debian:
+  the steps), and the container needs `/dev/vfio` passed in (`vm_host._pci_passthrough_problem`).
+
+## Effort
+
+**L** (page and names M, door ops with password M, ROM handling S, reset detection S, VM tests).
+
+## Risks
+
+- A wrong early binding can take a card the NAS needs at boot. Mitigation: the same refusals as
+  `check_pci`, the boot environment to start from before the change, and the change shown first.
+- Hardware variety: the page can't promise a card works; it says what it found.
+
+## What to test on a VM
+
+- A KVM VM with a virtual IOMMU (`-device intel-iommu`) and an emulated second NIC and USB
+  controller: groups appear with names; the NIC the VM's NAS uses is refused.
+- Turn on the IOMMU flags: the GRUB file is written, `update-grub` runs, the page says "restart";
+  after a manual restart groups appear; a boot environment still has the flags.
+- Reserve a device: at the next start it is on `vfio-pci` before anything else.
+- ROM read refused for the console GPU and for a device in use; a bad uploaded file refused.
+- Real GPU passthrough needs real hardware: a test box with two GPUs, not a VM.
+
+## Open questions for the owner
+
+1. May Kiboto OS add `pciutils` (or `hwdata`) for device names?
+2. Should "Keep a card for machines from the start" be offered, or only bind at start as now?
+3. Is there a test machine with a second graphics card for a real trial?

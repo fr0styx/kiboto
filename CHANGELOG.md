@@ -102,6 +102,8 @@ Adding an administrator, making someone one, or resetting another administrator'
 
 The security check folds the passed checks under one line, with Show and Hide, so what needs a look stands out.
 
+Design documents for the next round of Apps and Virtual Machines work: app data in backups and whole-box restore, image scans, per-person apps, Git stacks, start order, GPU passthrough, USB hot-plug, scheduled VM backups, console share links and a remote-desktop console.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

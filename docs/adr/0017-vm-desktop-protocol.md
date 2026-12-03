@@ -1,0 +1,121 @@
+# ADR 0017: Sound and smooth video for a machine's desktop in the browser
+
+- **Status:** Proposed (VMs phase 3, design only; nothing here is built)
+- **Date:** 2026-12-03
+- **Decides:** which remote desktop protocol Kiboto adds next to its VNC console, what it ships,
+  and when each is used
+
+## Problem
+
+The browser console is noVNC (`@novnc/novnc` 1.7, `frontend/src/components/vm/console.js`) over
+QEMU's VNC server on a unix socket (`vm_qemu.py:780`), bridged by `console_proxy`. It always works,
+from firmware to installer to desktop, but it has **no sound**, video is choppy, and the screen is
+scaled, not resized to the browser (`rfb.resizeSession = false`, `console.js:708`). The create
+dialog offers "QXL (SPICE…)" while no SPICE server runs (`create-modal.js:272`).
+
+What ships: Kiboto's image installs `qemu-system-modules-spice` (`Dockerfile:126`); Kiboto OS
+installs `qemu-system-x86` with `--no-install-recommends` (`packaging/install.sh:37`), so the SPICE
+module is likely missing there. Neither ships a SPICE web client or an RDP gateway.
+
+## What others do
+
+- **Proxmox:** noVNC by default; SPICE through a downloaded `.vv` file for the desktop
+  `virt-viewer` (sound, USB redirection); no SPICE in the browser.
+- **Unraid:** noVNC; a "SPICE" option for a native client.
+- **Synology VMM:** its own HTML5 console (VNC); RDP to Windows guests.
+- **Guacamole:** a browser gateway (`guacd`) for RDP, VNC and SSH, with sound and clipboard over
+  RDP; used by many self-hosters for exactly this.
+
+## Options
+
+| | Sound | Video | Works before the OS boots | Browser side | Server side |
+|---|---|---|---|---|---|
+| **noVNC (today)** | no | fair | yes | in Kiboto already | QEMU's VNC |
+| **spice-html5** | weak (partly) | fair | yes | an old, little-maintained client | QEMU SPICE module + a WebSocket bridge |
+| **RDP through guacd** | yes | good (RDP's own codecs, re-sent as images) | no: needs the guest's RDP server | `guacamole-common-js` | `guacd` (a C daemon) |
+| **SPICE file for virt-viewer** | yes | good | yes | none (a native app) | QEMU SPICE module, one TCP port |
+
+## Proposed design
+
+1. **noVNC stays the console**, always there and the only thing that works before the guest's
+   own desktop runs. The phase 2 work (resize, clipboard through the guest agent, on-screen keys)
+   stays on it.
+2. **"Remote desktop" through the browser, for guests that run an RDP server** (Windows Pro and
+   later, Linux with `xrdp`): Kiboto starts `guacd` in a container of its own, only while turned on
+   (like `kiboto-clamav`, `services/malware_scan.py`), reachable only from Kiboto. Kiboto speaks the
+   Guacamole protocol to `guacd` itself over a WebSocket tunnel (the browser never talks to
+   `guacd`), with `guacamole-common-js` loaded lazily in the console window, so the first-load
+   budget is untouched. The console window gets a switch: **Console (VNC)** / **Remote desktop
+   (sound)**. Sound, clipboard, and resize to the window come from RDP.
+3. **Fix the false label now:** "QXL (SPICE…)" becomes "QXL" until SPICE is real.
+4. **SPICE for a native client, later and optional:** an "Open in a desktop app" button that hands
+   out a one-time `.vv` file, with SPICE on a password-protected port for that machine, home
+   network and tailnet only. Kiboto OS would need `qemu-system-modules-spice` added.
+   **spice-html5 is not chosen:** little maintained, weak sound, and a second web console to keep
+   safe.
+
+### How the RDP connection is made
+
+- The guest's address comes from the guest agent or DHCP (phase 2 fixes the stale address).
+- The person types the guest account's name and password in the console window each time, or
+  saves them for that machine (sealed with `secret_box`, used only by Kiboto to open the
+  session). Kiboto never makes accounts inside the guest.
+- For a guest on Kiboto's private network (NAT), `guacd` reaches it through Kiboto's own
+  forwarding; for a bridged guest, directly.
+
+### Data and APIs
+
+Per machine: `desktop` (`vnc`|`rdp`), `rdp_port` (3389), `rdp_user`, `rdp_secret` (sealed,
+optional), `rdp_audio` (on). `POST /api/vms/{id}/desktop/ticket` (single-use, like the console
+ticket), `WS /api/vms/{id}/desktop/ws` (Kiboto's tunnel to `guacd`), `PUT /api/vms/desktop`
+`{on}` (starts or removes the `guacd` container, confirmed). Console share links (ADR 0016) stay
+VNC-only.
+
+### Bandwidth (to measure on a VM before shipping)
+
+Expected order of magnitude: an office desktop well under 1 Mbit/s for either; a playing video
+several to tens of Mbit/s (VNC sends changed areas, RDP through guacd re-sends images); sound
+about 0.1 to 0.2 Mbit/s. Over the tailnet from outside, a quality setting (image quality, colour
+depth, frame rate cap) keeps it usable.
+
+## Safety and privacy
+
+- Off by default: no `guacd` until turned on; per machine, Remote desktop is offered only when the
+  machine's RDP port answers.
+- `guacd` gets no published port, no host network, all capabilities dropped; only Kiboto connects
+  to it. The tunnel opens with a single-use ticket and the same origin checks as the console
+  (`api/vms.py:1135-1170`).
+- Guest passwords are typed per session or sealed per machine; never logged.
+- No root work on the host; nothing touches the pools or wakes drives.
+
+## Editions
+
+Same on Kiboto OS and Companion (both run `guacd` as a container). The native SPICE option needs
+`qemu-system-modules-spice` on Kiboto OS; Companion's image has it.
+
+## Effort
+
+**L** (`guacd` lifecycle S, the Guacamole tunnel and its tests M, console window switch and
+lazy client M, credentials S). The native SPICE file alone would be **S** to **M**.
+
+## Risks
+
+- A second protocol to keep safe. Mitigation: Kiboto owns the tunnel; `guacd` is unreachable
+  otherwise; its image is pinned by digest.
+- Windows Home has no RDP server. Mitigation: the page says so; VNC stays.
+- `guacamole-common-js` size. Mitigation: loaded only when Remote desktop opens.
+
+## What to test on a VM
+
+- Windows 11 Pro guest (or Debian with `xrdp`): Remote desktop opens in the browser with sound
+  (a test tone), clipboard both ways, and resize to the window.
+- `guacd` container: no published port; another container on the same host can't reach it.
+- The ticket is single-use; a replay is refused.
+- Bandwidth: measure a desktop and a playing video with VNC and RDP, at home and over the tailnet.
+- Turning it off removes the container; the console still works.
+
+## Open questions for the owner
+
+1. RDP through `guacd` as the next step (proposed), or the native SPICE file first (smaller)?
+2. May Kiboto OS add `qemu-system-modules-spice` for the native SPICE option?
+3. Save guest passwords per machine (sealed), or ask each time only?
