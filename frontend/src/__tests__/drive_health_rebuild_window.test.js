@@ -182,9 +182,16 @@ describe('Drive Health window, rebuilt', () => {
     await dh.openDriveHealth('sdb');
     await flush();
     document.querySelector('.dh-report-row [data-dh-print]').click();
-    await flush(8);
+    // the print page loads lazily: wait for it rather than for a fixed number of ticks (slow under load)
+    const frame = await vi.waitFor(
+      () => {
+        const f = document.getElementById('dh-print-frame');
+        if (!f || !f.srcdoc) throw new Error('no print frame yet');
+        return f;
+      },
+      { timeout: 5000 }
+    );
     expect(api.get).toHaveBeenCalledWith('/api/drives/attributes?serial=WD-1&days=30');
-    const frame = document.getElementById('dh-print-frame');
     expect(frame.srcdoc).toContain('Replaced sectors (5)'); // the cards, from the live metrics
     frame.remove();
   });

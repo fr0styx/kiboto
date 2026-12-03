@@ -52,6 +52,8 @@ Drives no longer get a short self-test every hour: the monthly test for an awake
 
 A weekly self-test runs on the chosen weekday, and switching between weekly and monthly no longer leaves a day that never comes.
 
+Tests: the Drive Health print test no longer fails on a busy machine while its print page is still loading.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
