@@ -252,8 +252,8 @@ def recreate_elevation(
     running with the host access it has (empty = nothing new, safe to apply)."""
     from backend import docker_proxy
 
-    old = set(docker_proxy.elevated_reasons("/containers/create", {"HostConfig": host_config or {}}))
-    new = docker_proxy.elevated_reasons("/containers/create", create_body)
+    old = set(docker_proxy.reasons_here("/containers/create", {"HostConfig": host_config or {}}))
+    new = docker_proxy.reasons_here("/containers/create", create_body)
     added = [r for r in new if r not in old]
     if new and _image_repo(old_image) != _image_repo(new_image):
         added.append(f"image {new_image} would run with host access")
@@ -626,7 +626,7 @@ def recreate_container(
     # is stopped (PasswordNeeded / PermissionError leave the container as it is)
     elevation_password.allow([create_body], reauth)
 
-    create_headers = ELEVATED if docker_proxy.elevated_reasons("/containers/create", create_body) else None
+    create_headers = ELEVATED if docker_proxy.reasons_here("/containers/create", create_body) else None
 
     ts_suffix = int(time.time())
     backup_name = f"{orig_name}.backup.{ts_suffix}"

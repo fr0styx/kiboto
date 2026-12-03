@@ -40,6 +40,8 @@ class UserCreateRequest(BaseModel):
     storage_quota_bytes: int = 0
     # SET-19: the person chooses their own password when they first sign in
     must_change_password: bool = False
+    # Kiboto OS: a new administrator is confirmed with the creating administrator's own password
+    current_password: str | None = Field(default=None, max_length=1024)
 
 
 class UserUpdateRequest(BaseModel):
@@ -51,11 +53,14 @@ class UserUpdateRequest(BaseModel):
     preferences: dict | None = None
     # COMP-13: {"days": [0-6], "start": "HH:MM", "end": "HH:MM"}; {} removes the limit
     signin_hours: dict | None = None
+    # Kiboto OS: making someone an administrator is confirmed with your own password
+    current_password: str | None = Field(default=None, max_length=1024)
 
 
 class UserPasswordChangeRequest(BaseModel):
     new_password: str = Field(..., min_length=8)
-    current_password: str | None = None  # required when changing your own password
+    # required when changing your own password; on Kiboto OS also your own when resetting an administrator's
+    current_password: str | None = None
     revoke_tokens: bool = False  # also revoke your own API tokens (SEC-36); always done for someone else
 
 

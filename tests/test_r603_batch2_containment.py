@@ -352,7 +352,10 @@ def test_vm_unit_socket_dir_and_user_selection_and_door_ops(tmp_path, monkeypatc
     import base64
     import hashlib
 
-    body = json.dumps({"Image": "tailscale/tailscale:latest", "HostConfig": {"NetworkMode": "host"}}).encode()
+    # a GPU: still a ticket without a password (the host's network now needs one: decision 16)
+    body = json.dumps(
+        {"Image": "openvino/model_server:latest-gpu", "HostConfig": {"Devices": [{"PathOnHost": "/dev/dri"}]}}
+    ).encode()
     tk = host_door._docker_elevation_ticket(
         "POST", "/containers/create", hashlib.sha256(body).hexdigest(), base64.b64encode(body).decode()
     )

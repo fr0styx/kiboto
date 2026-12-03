@@ -155,7 +155,8 @@
           "name": "NFS shares",
           "beside": "host",
           "linux": "no",
-          "os": "yes"
+          "os": "yes",
+          "note": "An NFS client never acts as root or as a system account: no_root_squash and user or group numbers below 1000 (other than the file server's own) are refused, and older exports with them are switched to root_squash, with a notice."
         },
         {
           "id": "nfs_sessions",
@@ -380,6 +381,14 @@
           "linux": "yes",
           "os": "yes",
           "note": "Groups such as family or office are made on People. A group gets a level on a shared folder, and a person's own level there wins. The network shares follow the same levels."
+        },
+        {
+          "id": "root_admin_passwords",
+          "name": "Root work allowed only with an administrator's password the root service checks",
+          "beside": "no",
+          "linux": "no",
+          "os": "yes",
+          "note": "Allowing an app full control (privileged, the Docker socket, the host's network, NET_ADMIN) and setting SSH keys ask for an administrator's password, checked against the root service's own copy, which the web page can't change. A VPN or DNS app asks once at install; its updates then wait for an administrator. Tried in tests, not yet on a virtual machine."
         },
         {
           "name": "A locked-out administrator gets back in from the console",

@@ -106,7 +106,7 @@ def _nfs_finding() -> dict[str, Any] | None:
 
 
 def _fix_nfs_open_exports() -> str:
-    from backend.services.nfs_engine import get_nfs_engine, home_network
+    from backend.services.nfs_engine import get_nfs_engine, home_network, made_safe
 
     engine = get_nfs_engine()
     net = home_network()
@@ -117,7 +117,7 @@ def _fix_nfs_open_exports() -> str:
             update["clients"] = net
         if rule.squash == "no_root_squash":
             update["squash"] = "root_squash"
-        engine.add_or_update_export(rule.model_copy(update=update))
+        engine.add_or_update_export(made_safe(rule.model_copy(update=update))[0])
         names.append(rule.name)
     if not names:
         return SaidText("Nothing to change.", "sec_fixed_nothing")

@@ -120,7 +120,9 @@ def test_docker_proxy_strict_builtin_profile_image_tag_block_and_door_policy(mon
         )
 
     # Valid container payload gets a single-use ticket
-    good_body = json.dumps({"Image": "tailscale/tailscale:latest", "HostConfig": {"NetworkMode": "host"}}).encode()
+    good_body = json.dumps(
+        {"Image": "openvino/model_server:latest-gpu", "HostConfig": {"Devices": [{"PathOnHost": "/dev/dri"}]}}
+    ).encode()  # the host's network needs a password now (decision 16)
     res = host_door._docker_elevation_ticket(
         "POST",
         "/containers/create",

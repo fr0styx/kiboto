@@ -38,6 +38,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--user", default="", help="the administrator's sign-in name (needed when there are several)")
     p.add_argument("--clear-2fa", action="store_true", help="also turn off their two-factor sign-in")
+    p.add_argument("--note-for-root", default="", help=argparse.SUPPRESS)  # set by packaging/kiboto-cli.sh
     return p
 
 
@@ -71,6 +72,18 @@ def pick(admins: list[dict[str, Any]], name: str) -> tuple[dict[str, Any] | None
     return None, f"There are several administrators; say which with --user: {names}."
 
 
+def _note_for_root(note: str, user_id: str) -> None:
+    """Kiboto OS: `kiboto reset-admin` then copies this one password to the root service's own
+    copy of the administrators' passwords (admin_verifiers.console_sync_here), as root."""
+    if not note:
+        return
+    try:
+        with open(note, "w", encoding="utf-8") as f:
+            f.write(user_id)
+    except OSError as e:
+        sys.stderr.write(f"The root service was not told about the new password: {e}\n")
+
+
 def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, euid: int | None = None) -> int:
     args = _parser().parse_args(argv)
     from backend import config
@@ -98,6 +111,7 @@ def run(argv: list[str], out: TextIO = sys.stdout, err: TextIO = sys.stderr, eui
             "UPDATE users SET must_change_password = 1, status = 'active', updated_at = ? WHERE id = ?",
             (time.time(), user["id"]),
         )
+    _note_for_root(args.note_for_root, user["id"])
     cleared = bool(args.clear_2fa and user.get("mfa_enabled") and disable_user_mfa(user["id"]))
     was_off = user.get("status", "active") != "active"
     log_security_event(

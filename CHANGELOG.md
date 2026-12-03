@@ -74,6 +74,12 @@ With Web ticked, Ask Kib shows the exact search text and asks before a web searc
 
 Every token for scripts and apps has a lifetime of at most a year (90 days by default) and ends on its date when unused; a token in use renews itself, so nothing that uses it breaks. Tokens that never ended now have a year's lifetime from the update, and you are told how many.
 
+On Kiboto OS, allowing an app full control or setting SSH keys checks the administrator's password against the root service's own copy, which only the root service can change, so a taken-over web process can no longer approve itself.
+
+On Kiboto OS, apps on the host's network or with NET_ADMIN (VPN, DNS and multicast apps, Tailscale, NetBird) ask for an administrator's password once at install, and their updates are announced instead of installed by themselves.
+
+NFS shares no longer let clients act as root or as a system account; older exports with no_root_squash or low user and group numbers are switched to root_squash with a notice.
+
 #### Changed
 
 On a phone, tapping a tab while a dialog is open closes the dialog and opens the tab; VM Create and Edit ask first when they have unsaved changes.
@@ -87,6 +93,8 @@ Database images move by themselves only within their major version; a major jump
 The Power page (UPS, switch off at night, heat shutdown, drive sleep) is shown to every admin, not only with Advanced on; VMs, Network and Hardware stay under Advanced.
 
 Wake-on-LAN is on the Power page: each wired port's switch and its address, with a copy button for a wake app.
+
+Adding an administrator, making someone one, or resetting another administrator's password asks for your own password on Kiboto OS.
 
 #### Kiboto OS
 

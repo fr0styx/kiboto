@@ -1,7 +1,7 @@
 """
 Kiboto - NFS Engine
 Manages production-grade Network File System (NFSv3 / NFSv4) exports for Generic Linux.
-Supports granular root squash control (no_root_squash, root_squash, all_squash),
+Supports root squash control (root_squash, all_squash; never no_root_squash, see made_safe),
 custom anonuid / anongid mapping for Kubernetes PersistentVolumeClaims (PostgreSQL / MySQL pods),
 and atomic exports configuration reloading.
 """
@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import time
 from typing import Any, Optional
@@ -59,6 +60,34 @@ def home_network() -> str:
 FILE_SERVER_UID, FILE_SERVER_GID = 65534, 100
 
 
+# An NFS client never acts as root, or as a system account, on the storage (Samba refuses the same:
+# samba_trusted.py): no_root_squash is refused, and so is an anonymous user or group number below
+# 1000 other than the file server's own (nobody:users). Exports saved before are made safe.
+SAFE_ID_FLOOR = 1000
+UNSAFE_SAID = (
+    "NFS clients may not act as root or as a system account. Choose root_squash or all_squash, and "
+    "user and group numbers from 1000 (or the file server's own, 65534 and 100)."
+)
+
+
+def unsafe(squash: str, anonuid: int, anongid: int) -> list[str]:
+    """What in these NFS settings would let a client act as root or a system account."""
+    bad = ["no_root_squash"] if squash == "no_root_squash" else []
+    if int(anonuid) < SAFE_ID_FLOOR and int(anonuid) != FILE_SERVER_UID:
+        bad.append(f"anonuid={anonuid}")
+    if int(anongid) < SAFE_ID_FLOOR and int(anongid) != FILE_SERVER_GID:
+        bad.append(f"anongid={anongid}")
+    return bad
+
+
+def refuse_unsafe(squash: str, anonuid: int, anongid: int) -> None:
+    """SaidError (a ValueError) when the settings would let a client act as root."""
+    if unsafe(squash, anonuid, anongid):
+        from backend.errors import SaidError
+
+        raise SaidError(UNSAFE_SAID, "nfs_unsafe")
+
+
 class NfsExportRule(BaseModel):
     name: str = Field(..., description="Unique identifier or share name")
     path: str = Field(..., description="Filesystem directory path to export")
@@ -66,7 +95,7 @@ class NfsExportRule(BaseModel):
     permission: str = Field(default="rw", description="'rw' (read-write) or 'ro' (read-only)")
     squash: str = Field(
         default="all_squash",
-        description="Root squash policy: 'no_root_squash', 'root_squash', or 'all_squash'",
+        description="Root squash policy: 'root_squash' or 'all_squash' ('no_root_squash' is refused)",
     )
     anonuid: int = Field(default=FILE_SERVER_UID, description="UID squashed clients write as (the file server's user)")
     anongid: int = Field(default=FILE_SERVER_GID, description="GID squashed clients write as (the file server's group)")
@@ -80,6 +109,8 @@ class NfsExportRule(BaseModel):
     fsid: int | None = Field(default=None, description="Optional unique numeric filesystem identifier for NFSv4")
     comment: str = Field(default="", description="Human-readable description")
     created_at: float = Field(default_factory=time.time)
+
+    refuse_unsafe = staticmethod(refuse_unsafe)  # for the storage adapter, which can't import services
 
     # Every field ends up in exports(5) syntax, where a line break starts a new export.
     @field_validator("path")
@@ -124,6 +155,43 @@ class NfsExportRule(BaseModel):
         return " ".join(_NFS_CTRL.sub(" ", v or "").split())
 
 
+def made_safe(rule: NfsExportRule) -> tuple[NfsExportRule, list[str]]:
+    """The rule as it may be served, and what was changed: no_root_squash becomes root_squash, a
+    system user or group number the file server's own (nobody:users)."""
+    bad = unsafe(rule.squash, rule.anonuid, rule.anongid)
+    if not bad:
+        return rule, []
+    fixed: dict[str, Any] = {}
+    if rule.squash == "no_root_squash":
+        fixed["squash"] = "root_squash"
+    if any(b.startswith("anonuid=") for b in bad):
+        fixed["anonuid"] = FILE_SERVER_UID
+    if any(b.startswith("anongid=") for b in bad):
+        fixed["anongid"] = FILE_SERVER_GID
+    return rule.model_copy(update=fixed), bad
+
+
+def _tell_made_safe(changed: dict[str, list[str]]) -> None:
+    """The web process, once: which exports were made safe, in the notifications and the security log."""
+    from backend.services.notifications import alert_text, send_notification
+    from backend.users_db import log_security_event
+
+    names = ", ".join(sorted(changed))
+    logger.warning("[NFS] Exports made safe (no root for NFS clients): %s", changed)
+    try:
+        log_security_event("nfs.exports_made_safe", "warning", actor_username="system", details={"exports": changed})
+    except (OSError, ValueError, sqlite3.Error) as e:  # the notification below still says it
+        logger.warning("[NFS] The security log did not take it: %s", e)
+    send_notification(
+        title="NFS shares changed for safety",
+        message=f"NFS clients could act as root on: {names}. They now use root_squash and the file server's user.",
+        level="warning",
+        event_type="security",
+        dedup_key=f"nfs-made-safe:{names}",
+        text=alert_text("nfs_made_safe", names=names),
+    )
+
+
 class NfsStatus(BaseModel):
     running: bool
     port_2049_open: bool
@@ -160,6 +228,27 @@ class NfsEngine:
                                 logger.warning(f"[NFS] Skipping invalid export item: {ex}")
             except Exception as e:
                 logger.error(f"[NFS] Failed reading {NFS_EXPORTS_FILE}: {e}")
+        self._make_saved_rules_safe()
+
+    def _make_saved_rules_safe(self) -> None:
+        """Rules saved before that let a client act as root are switched to safe values. The web
+        process saves them and tells it once; the door (root) only serves them safe and logs it,
+        and never writes into the web process's folder."""
+        changed: dict[str, list[str]] = {}
+        for name, rule in list(self._exports.items()):
+            safe, bad = made_safe(rule)
+            if bad:
+                self._exports[name], changed[name] = safe, bad
+        if not changed:
+            return
+        if door.inside():
+            logger.warning("[Door] NFS exports served safe (no root for NFS clients): %s", changed)
+            return
+        self._save_exports()
+        try:
+            _tell_made_safe(changed)
+        except (OSError, ValueError, RuntimeError) as e:  # the exports are safe either way
+            logger.warning("[NFS] Telling about the exports made safe failed: %s", e)
 
     def _save_exports(self) -> None:
         """Persists configured exports to JSON storage."""
@@ -177,7 +266,9 @@ class NfsEngine:
         return self._exports.get(name)
 
     def add_or_update_export(self, rule: NfsExportRule) -> None:
-        """Adds or updates an export rule and applies changes to host exportfs."""
+        """Adds or updates an export rule and applies changes to host exportfs. SaidError for
+        settings that would let a client act as root."""
+        refuse_unsafe(rule.squash, rule.anonuid, rule.anongid)
         self._exports[rule.name] = rule
         self._save_exports()
         self.apply_exports()
@@ -194,10 +285,11 @@ class NfsEngine:
     def generate_export_options(self, rule: NfsExportRule) -> str:
         """
         Builds the options string for /etc/exports entry according to RFC & Linux NFS kernel semantics.
-        e.g. rw,sync,no_root_squash,anonuid=1000,anongid=1000,no_subtree_check,insecure
+        e.g. rw,sync,root_squash,anonuid=1000,anongid=1000,no_subtree_check,insecure
         """
         from backend.services.ransomware_guard import writes_frozen
 
+        rule, _ = made_safe(rule)  # whatever the rules file says, a client never acts as root here
         opts = ["ro" if writes_frozen() else rule.permission]  # read-only while frozen (SEC-6)
 
         if rule.sync_mode == "async":
@@ -205,13 +297,8 @@ class NfsEngine:
         else:
             opts.append("sync")
 
-        # Squash policy
-        if rule.squash == "no_root_squash":
-            opts.append("no_root_squash")
-        elif rule.squash == "all_squash":
-            opts.append("all_squash")
-        else:
-            opts.append("root_squash")
+        # Squash policy (never no_root_squash: made_safe)
+        opts.append("all_squash" if rule.squash == "all_squash" else "root_squash")
 
         # Anonymous UID/GID mapping (critical for K8s PVCs & root squashing)
         opts.append(f"anonuid={rule.anonuid}")

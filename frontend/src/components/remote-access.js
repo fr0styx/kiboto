@@ -428,14 +428,21 @@ export async function renderRemoteAccess(card, s = null) {
     const form = /** @type {HTMLFormElement} */ (e.currentTarget);
     try {
       const viaNetbird = netbirdBody(form);
+      // Kiboto OS: its container gets the host's network only with an admin's password
+      const { withElevationPassword } = await import('./elevation-password.js');
       if (viaNetbird) {
-        await api.post('/api/network/remote-access/netbird/connect', viaNetbird);
+        await withElevationPassword((extra) =>
+          api.post('/api/network/remote-access/netbird/connect', { ...viaNetbird, ...extra })
+        );
         await renderRemoteAccess(card);
         return;
       }
-      const next = await api.post('/api/network/remote-access/connect', connectBody(form));
+      const next = await withElevationPassword((extra) =>
+        api.post('/api/network/remote-access/connect', { ...connectBody(form), ...extra })
+      );
       await renderRemoteAccess(card, next);
     } catch (err) {
+      if (/** @type {any} */ (err)?.error === 'cancelled') return;
       showToast(err.message || String(err), 'error');
     }
   });

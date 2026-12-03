@@ -6,6 +6,7 @@ import { escapeHtml, trapFocus, copyText } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { shareChoicesHtml, grantShares } from './share-access.js';
+import { withOwnPassword } from './admin-password.js';
 
 export const MAIN_ROLES = () => [
   [
@@ -193,19 +194,24 @@ export async function finish(st) {
       link: `${window.location.origin}${window.location.pathname}${String(r.link || '').replace(/^\//, '')}`,
     };
   }
-  const res = await apiFetch('/api/users', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    body: JSON.stringify({
-      username: st.username,
-      display_name: st.name,
-      password: st.password,
-      role_id: st.role,
-      storage_quota_bytes: st.quotaGb > 0 ? st.quotaGb * 1024 ** 3 : 0,
-      must_change_password: st.mustChange,
-    }),
-  });
+  // Kiboto OS: a new administrator is confirmed with your own password
+  const res = await withOwnPassword((extra) =>
+    apiFetch('/api/users', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        username: st.username,
+        display_name: st.name,
+        password: st.password,
+        role_id: st.role,
+        storage_quota_bytes: st.quotaGb > 0 ? st.quotaGb * 1024 ** 3 : 0,
+        must_change_password: st.mustChange,
+        ...extra,
+      }),
+    })
+  );
+  if (!res) throw new Error(t('common.cancel', 'Cancel'));
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
   await grantShares(st.username, st.shares);

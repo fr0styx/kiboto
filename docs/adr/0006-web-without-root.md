@@ -102,14 +102,28 @@ the last step:
   request it has read itself, single-use and bound to the request's digest. What is the host's
   root (privileged, host PID/IPC/user namespaces, another container's namespaces, the Docker
   socket, `/`, system folders or Kiboto's data bound in, `SYS_ADMIN` and similar capabilities,
-  unconfined security options, raw block devices) is signed only after an admin's password (and
-  code), checked by the door the way it checks the SSH-key ticket (`ssh_admin._reauth`, as the
-  accounts database's owner), for the exact digests named, once each, within 15 minutes
-  (`services/elevation_grants`, op `docker.elevation_grant`); wrong passwords are counted in the
-  door as well. That is the confirmation the web process cannot make by itself. Kiboto's own
-  helpers (GPU and VPN containers, the tier mover by its exact shape) need none. Not yet covered:
-  a container recreated by an unattended app update keeps failing (before anything is stopped)
-  until a person allows it.
+  unconfined security options, raw block devices) or its whole network (the host's network,
+  `NET_ADMIN`) is signed only after an admin's password (and code), checked by the door the way it
+  checks the SSH-key ticket (`ssh_admin._reauth`), for the exact digests named, once each, within
+  15 minutes (`services/elevation_grants`, op `docker.elevation_grant`); wrong passwords are
+  counted in the door as well. That is the confirmation the web process cannot make by itself.
+  Kiboto's own GPU containers and the tier mover (by its exact shape) need none; Tailscale,
+  NetBird and catalog apps on the host's network or with `NET_ADMIN` ask once at install. A
+  container recreated by an unattended app update is not made (before anything is stopped): the
+  update is told instead, until a person allows it.
+- The administrators' passwords the door checks (December 2026): never the accounts database,
+  which the web process owns and could write a hash of its own into, but the door's own copy,
+  `/etc/kiboto/admin-verifiers.json` (root's, 0600: each local administrator's password hash).
+  Only op `accounts.admin_verifier` changes it, checking each change itself: a new password with
+  the old one or the resetting administrator's, a new administrator with the creating
+  administrator's password; only the very first administrator, while the copy is empty, is taken
+  without one. The web process records a change there before it writes the accounts database and
+  makes no change the door did not record. A machine from before is filled from the accounts
+  database once at the door's start, when the copy never existed (`admin-verifiers.seeded`): a
+  trust-on-first-use window. `kiboto reset-admin` copies the one password it sets, as root.
+- NFS (December 2026): the door serves every export with root squashed and an anonymous user and
+  group from 1000 or the file server's own (nobody:users), whatever the web process's rules file
+  says; the page refuses `no_root_squash` and system numbers, and older rules are switched.
 - Some features read root-only files (`/dev/mem`, kernel logs, other processes in `/proc`); each
   needs a door operation or loses that detail on a machine Kiboto runs.
 - Nine steps of about a week each, at our pace: the largest item left before strangers.

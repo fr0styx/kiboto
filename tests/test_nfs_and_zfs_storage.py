@@ -79,9 +79,10 @@ def test_nfs_export_options_generation():
     opts1 = engine.generate_export_options(rule1)
     assert "rw" in opts1
     assert "sync" in opts1
-    assert "no_root_squash" in opts1
-    assert "anonuid=999" in opts1
-    assert "anongid=999" in opts1
+    # a client never acts as root or a system account (decision 17): served safe whatever was saved
+    assert "no_root_squash" not in opts1 and "root_squash" in opts1
+    assert "anonuid=65534" in opts1
+    assert "anongid=100" in opts1
     assert "no_subtree_check" in opts1
     assert "insecure" in opts1
 
@@ -115,23 +116,25 @@ def test_nfs_engine_lifecycle(tmp_path):
         path="/mnt/storage/appdata",
         clients="*",
         permission="rw",
-        squash="no_root_squash",
+        squash="root_squash",
         anonuid=1000,
         anongid=1000,
     )
+    with pytest.raises(ValueError, match="root"):
+        engine.add_or_update_export(rule.model_copy(update={"squash": "no_root_squash"}))
     engine.add_or_update_export(rule)
 
     assert len(engine.list_exports()) == 1
     retrieved = engine.get_export("appdata")
     assert retrieved is not None
-    assert retrieved.squash == "no_root_squash"
+    assert retrieved.squash == "root_squash"
 
     # Export file should be written
     assert os.path.isfile(exports_d_file)
     with open(exports_d_file) as f:
         content = f.read()
     assert '"/mnt/storage/appdata"' in content
-    assert "no_root_squash" in content
+    assert "root_squash" in content and "no_root_squash" not in content
 
     # Test remove
     removed = engine.remove_export("appdata")
@@ -316,7 +319,7 @@ def test_api_create_share_with_nfs(client, auth_headers, monkeypatch, tmp_path):
             "read_only": False,
             "export_smb": True,
             "export_nfs": True,
-            "nfs_squash": "no_root_squash",
+            "nfs_squash": "root_squash",
             "nfs_anonuid": 1000,
             "nfs_anongid": 1000,
             "nfs_sync": True,
@@ -334,7 +337,7 @@ def test_api_create_share_with_nfs(client, auth_headers, monkeypatch, tmp_path):
     nfs_eng = get_nfs_engine()
     rule = nfs_eng.get_export("nfs_k8s_share")
     assert rule is not None
-    assert rule.squash == "no_root_squash"
+    assert rule.squash == "root_squash"
     assert rule.clients == "10.0.0.0/8"
 
 

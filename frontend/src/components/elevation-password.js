@@ -37,8 +37,10 @@ function field(labelText, input) {
  * dialog open with the server's words. Resolves with attempt's answer, or null when cancelled.
  * @param {any} info the 409's body: app, reasons, code_needed
  * @param {(creds: {current_password: string, mfa_code: string}) => Promise<any>} attempt
+ * @param {{title?: string, body?: string, password?: string, allow?: string} | null} [words] the
+ *   dialog's own words for another question asked the same way (admin-password.js)
  */
-export function askElevationPassword(info, attempt) {
+export function askElevationPassword(info, attempt, words = null) {
   close();
   return new Promise((resolve, reject) => {
     const app = String(info?.app || '');
@@ -57,21 +59,19 @@ export function askElevationPassword(info, attempt) {
       Object.assign(document.createElement('span'), {
         className: 'smart-modal-title',
         id: 'elevation-password-title',
-        textContent: t('elev.title', 'Allow full control?'),
+        textContent: words?.title || t('elev.title', 'Allow full control?'),
       })
     );
     const body = document.createElement('div');
     body.className = 'smart-modal-body';
     const why = Object.assign(document.createElement('p'), {
       className: 'fw-why',
-      textContent: t(
-        'elev.body',
-        '{app} asks for full control of this machine: {reasons}. Only allow apps you trust.',
-        {
+      textContent:
+        words?.body ||
+        t('elev.body', '{app} asks for full control of this machine: {reasons}. Only allow apps you trust.', {
           app,
           reasons,
-        }
-      ),
+        }),
     });
     const pw = Object.assign(document.createElement('input'), {
       id: 'elevation-password',
@@ -96,10 +96,11 @@ export function askElevationPassword(info, attempt) {
       type: 'button',
       id: 'elevation-allow',
       className: 'btn-pill-toggle is-danger',
-      textContent: t('elev.allow', 'Allow'),
+      textContent: words?.allow || t('elev.allow', 'Allow'),
     });
     row.append(cancel, allow);
-    body.append(why, field(t('elev.password', "Your password (an admin's)"), pw));
+    const pwLabel = words?.password || t('elev.password', "Your password (an admin's)");
+    body.append(why, field(pwLabel, pw));
     if (info?.code_needed) body.append(field(t('elev.code', 'Code of your second sign-in step'), code));
     body.append(error, row);
     win.append(head, body);
@@ -113,7 +114,7 @@ export function askElevationPassword(info, attempt) {
     cancel.onclick = () => done(null);
     allow.onclick = async () => {
       if (!pw.value) {
-        error.textContent = t('elev.password', "Your password (an admin's)");
+        error.textContent = pwLabel;
         error.hidden = false;
         pw.focus();
         return;
@@ -152,4 +153,23 @@ export async function withElevationPassword(send) {
     if (got === null) throw new ApiError(t('common.cancel', 'Cancel'), { status: 409, error: 'cancelled' });
     return got;
   }
+}
+
+/**
+ * The same for a request read as a fetch Response (a streamed install): sends `send({})`; when the
+ * server answers 409 asking for an admin's password, asks for it and sends it again. Resolves
+ * with the last Response, or null when cancelled.
+ * @param {(extra: {current_password?: string, mfa_code?: string}) => Promise<Response>} send
+ * @returns {Promise<Response | null>}
+ */
+export async function withElevationPasswordResponse(send) {
+  const res = await send({});
+  if (res.status !== 409) return res;
+  const info = await (typeof res.clone === 'function' ? res.clone() : res).json().catch(() => ({}));
+  if (!needsPassword(info)) return res;
+  return askElevationPassword(info, async (creds) => {
+    const again = await send(creds);
+    if (again.status === 403 || again.status === 429) throw await ApiError.from(again); // the dialog stays open
+    return again;
+  });
 }

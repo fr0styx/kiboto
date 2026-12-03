@@ -46,7 +46,7 @@ from backend.models.schemas import (
 from backend.paging import PageParams
 from backend.password_policy import password_problem
 from backend.passwords import hash_password, is_legacy_hash, needs_rehash, verify_password
-from backend.services import mfa_policy
+from backend.services import admin_copy, mfa_policy
 from backend.totp import (
     generate_qr_svg,
     generate_recovery_codes,
@@ -1257,6 +1257,14 @@ def create_new_user(
     if not _role_within(principal.scopes, data.role_id):
         return error_response(403, "You can't give someone more permissions than you have.", error="forbidden")
 
+    import uuid
+
+    new_id, new_hash = str(uuid.uuid4()), hash_password(data.password)
+    refused = admin_copy.new_account(
+        new_id, data.username, data.role_id, new_hash, principal.user_id or "", data.current_password or ""
+    )
+    if refused is not None:
+        return refused
     try:
         new_user = create_user(
             username=data.username,
@@ -1266,6 +1274,8 @@ def create_new_user(
             role_id=data.role_id,
             storage_quota_bytes=data.storage_quota_bytes,
             must_change_password=data.must_change_password,
+            user_id=new_id,
+            prehashed=new_hash,
         )
         try:
             from backend.services.user_spaces import ensure_home
@@ -1380,6 +1390,9 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
         return error_response(403, "You can't give someone more permissions than you have.", error="forbidden")
     if (role_to_set or status_to_set) and not _role_within(caller_scopes, before.get("role_id")):
         return error_response(403, "Only someone with the same permissions can change this account.", error="forbidden")
+    refused = admin_copy.role_change(before, role_to_set, current["id"], data.current_password or "")
+    if refused is not None:  # Kiboto OS: the root service's copy follows who is an administrator
+        return refused
     ok = update_user_profile(
         user_id=user_id,
         display_name=data.display_name,
@@ -1477,12 +1490,20 @@ async def change_user_password(user_id: str, data: UserPasswordChangeRequest, re
             return error_response(403, "Current password is incorrect.", error="invalid_credentials")
         _clear_failures(lock_key)
 
+    # Kiboto OS: an administrator's new password goes to the root service's copy first (decision 14)
+    new_hash = await run_in_threadpool(hash_password, data.new_password)
+    refused = await run_in_threadpool(
+        admin_copy.password_change, get_user_by_id(user_id), new_hash, current["id"], data.current_password or ""
+    )
+    if refused is not None:
+        return refused
     # Ends every other session of the target user; keeps the caller's own when changing their own.
     ok = update_user_password(
         user_id,
         data.new_password,
         keep_token=getattr(request.state, "token", None) if is_self else None,
         revoke_tokens=(not is_self) or data.revoke_tokens,
+        prehashed=new_hash,
     )
     if not ok:
         raise HTTPException(status_code=404, detail="User not found.")
@@ -1559,6 +1580,9 @@ def delete_user_endpoint(
 
     home = home_of(target["username"]) if target else ""
     files_done: dict[str, Any] = {"files": "none"}
+    refused = admin_copy.removed(target)  # Kiboto OS: out of the root service's copy first
+    if refused is not None:
+        return refused
     try:
         ok = delete_user(user_id)
         if not ok:
@@ -1868,10 +1892,20 @@ async def post_security(data: SecurityUpdateRequest, request: Request):
         problem = password_problem(new_pwd)
         if problem:
             return error_response(400, problem, error="weak_password")
-        if caller and not caller.get("is_system") and not _is_builtin_admin(caller):
+        new_hash = await run_in_threadpool(hash_password, new_pwd)
+        own = caller and not caller.get("is_system") and not _is_builtin_admin(caller)
+        whose = caller if own else (get_user_by_id(ADMIN_USER_ID) or get_user_by_username(config.ADMIN_USERNAME))
+        refused = await run_in_threadpool(
+            admin_copy.password_change, whose, new_hash, (whose or {}).get("id", ""), data.current_password or ""
+        )
+        if refused is not None:  # Kiboto OS: the root service's copy first (decision 14)
+            return refused
+        if caller and own:
             # another administrator: their own password. It was the built-in account's that
             # changed, with everyone signed out, while their own stayed as it was (SET-10)
-            update_user_password(caller["id"], new_pwd, keep_token=getattr(request.state, "token", None))
+            update_user_password(
+                caller["id"], new_pwd, keep_token=getattr(request.state, "token", None), prehashed=new_hash
+            )
             log_security_event(
                 "user.password.changed",
                 "success",
@@ -1881,13 +1915,13 @@ async def post_security(data: SecurityUpdateRequest, request: Request):
                 details={"target_user_id": caller["id"]},
             )
             return {"status": "ok", "own_account": True}
-        config.STORED_PASSWORD_HASH = await run_in_threadpool(hash_password, new_pwd)
+        config.STORED_PASSWORD_HASH = new_hash
         invalidate_all_sessions()
 
         # Also update in users.db for the admin user
-        admin = get_user_by_id(ADMIN_USER_ID) or get_user_by_username(config.ADMIN_USERNAME)
+        admin = whose
         if admin:
-            update_user_password(admin["id"], new_pwd)
+            update_user_password(admin["id"], new_pwd, prehashed=new_hash)
             config.STORED_PASSWORD_HASH = (get_user_by_id(admin["id"]) or {}).get(
                 "password_hash"
             ) or config.STORED_PASSWORD_HASH

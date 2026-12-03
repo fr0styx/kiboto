@@ -63,3 +63,9 @@ def check_person(principal: Any, password: str, code: str) -> Reauth:
         raise ApiError(403, "The password or the code is not right.", "reauth_failed", text=said("elevation_reauth"))
     note("success")
     return Reauth(user_id=user["id"], password=password, code=code, recovery=recovery)
+
+
+def reauth_from(principal: Any, password: str | None, code: str | None) -> Reauth | None:
+    """The person's confirmation when a password came with the request (checked here first), else
+    None: the change then answers with what needs a password, when something does."""
+    return check_person(principal, password, code or "") if password else None

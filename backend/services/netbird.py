@@ -130,7 +130,19 @@ def _state_dir() -> str:
     )
 
 
-def _create(key: str, url: str) -> None:
+# what NetBird's container asks of the host (_create): on Kiboto OS an admin's password allows it
+_CONTAINER_ASKS = {
+    "Image": "netbirdio/netbird",
+    "HostConfig": {"NetworkMode": "host", "CapAdd": ["NET_ADMIN", "SYS_ADMIN"]},
+}
+
+
+def _create(key: str, url: str, reauth: Any = None) -> None:
+    from backend.services import elevation_password
+
+    asks = elevation_password.needs([_CONTAINER_ASKS])
+    if asks and reauth is None:  # asked before anything downloads
+        raise elevation_password.PasswordNeeded(asks)
     state_dir = _state_dir()
     os.makedirs(state_dir, exist_ok=True)
     _pull()
@@ -148,6 +160,7 @@ def _create(key: str, url: str) -> None:
         "Labels": {"net.unraid.docker.managed": "dockerman", "app.name": "NetBird"},
     }
     # the host's network and the right to change it: the routes asked first (network.netbird_install)
+    elevation_password.allow([body], reauth)
     st, res = _docker("POST", f"/containers/create?name={CONTAINER}", body=body, headers={"X-Kiboto-Elevated": "1"})
     if st != 201:
         raise NetbirdError(
@@ -158,12 +171,13 @@ def _create(key: str, url: str) -> None:
         raise NetbirdError("The NetBird container did not start.")
 
 
-def connect(setup_key: str, management_url: str = "") -> dict[str, Any]:
-    """Joins NetBird: creates the container when it is not here, else signs it in with the key."""
+def connect(setup_key: str, management_url: str = "", reauth: Any = None) -> dict[str, Any]:
+    """Joins NetBird: creates the container when it is not here, else signs it in with the key.
+    `reauth`: an admin's password, which Kiboto OS asks for before the container is made."""
     key, url = _checked(setup_key, management_url)
     c = container()
     if not c["exists"]:
-        _create(key, url)
+        _create(key, url, reauth)
     else:
         if not c["running"]:
             _docker("POST", f"/containers/{CONTAINER}/start")

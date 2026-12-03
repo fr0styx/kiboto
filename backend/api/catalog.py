@@ -288,6 +288,10 @@ class AppDeployRequest(BaseModel):
         dict[Annotated[str, StringConstraints(max_length=64)], Annotated[str, StringConstraints(max_length=4096)]]
         | None
     ) = Field(default=None, max_length=8)
+    # Kiboto OS: an app that asks for full control of the machine (the host's network, NET_ADMIN, a
+    # device…) is installed only with an admin's password, checked by the root service too
+    current_password: str | None = Field(default=None, max_length=1024)
+    mfa_code: str | None = Field(default=None, max_length=64)
 
 
 @router.get(
@@ -328,10 +332,34 @@ async def get_docker_catalog_share_folders(app_id: str):
     return {"folders": folders, "shares": [{"name": n, "path": p} for n, p in sorted(mounts.items())]}
 
 
+async def _install_reauth(app_id: str, req: AppDeployRequest | None, principal: Any) -> tuple[Any, Any]:
+    """(the person's confirmation, the answer to send instead): an app that needs an admin's
+    password on Kiboto OS is asked for it before the install starts (409), as a stack apply is."""
+    from backend.api.elevation_auth import reauth_from
+    from backend.services import app_catalog, elevation_password
+
+    if app_id == "ai-pack":
+        return None, None
+    password = (req.current_password if req else "") or ""
+    if password:
+        return await asyncio.to_thread(reauth_from, principal, password, req.mfa_code if req else ""), None
+    name, reasons = await asyncio.to_thread(app_catalog.password_reasons_for, app_id)
+    if reasons:
+        return None, elevation_password.answer(name, reasons, getattr(principal, "user_id", "") or "")
+    return None, None
+
+
 @router.post("/docker/catalog/{app_id}/deploy", dependencies=[Depends(require_scope("containers:manage"))])
-async def post_docker_catalog_deploy(app_id: str, req: AppDeployRequest | None = None):
+async def post_docker_catalog_deploy(
+    app_id: str,
+    req: AppDeployRequest | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
     if not app_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", app_id):
         raise HTTPException(status_code=400, detail="Invalid application ID")
+    reauth, asked = await _install_reauth(app_id, req, principal)
+    if asked is not None:
+        return asked
 
     from fastapi.responses import StreamingResponse
 
@@ -359,6 +387,7 @@ async def post_docker_catalog_deploy(app_id: str, req: AppDeployRequest | None =
             share_folders=share_folders,
             browser_host=browser_host,
             env=asked_env,
+            reauth=reauth,
         )
 
     def event_stream():

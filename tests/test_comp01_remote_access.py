@@ -230,7 +230,10 @@ def test_without_tailscale_the_container_is_set_up_with_the_login_server(tmp_pat
 
     monkeypatch.setattr(tailscale_setup, "deploy_tailscale_container", deploy)
     s = remote_access.connect(login_server="https://hs.example.com")
-    assert deployed == [{"auth_key": None, "hostname": "kiboto"}]
+    assert [{k: v for k, v in d.items() if k != "before_create"} for d in deployed] == [
+        {"auth_key": None, "hostname": "kiboto"}
+    ]
+    assert callable(deployed[0]["before_create"])  # Kiboto OS: an admin's password allows the container
     assert s["auth_url"] == "https://hs.example.com/register/nodekey:x"
 
 

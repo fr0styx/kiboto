@@ -157,15 +157,32 @@ def status() -> dict[str, Any]:
     }
 
 
-def connect(login_server: str = "", auth_key: str = "") -> dict[str, Any]:
+# what Tailscale's container asks of the host (tailscale_setup._tailscale_devices)
+_CONTAINER_ASKS = {
+    "Image": "tailscale/tailscale:stable",
+    "HostConfig": {"NetworkMode": "host", "CapAdd": ["NET_ADMIN"]},
+}
+
+
+def connect(login_server: str = "", auth_key: str = "", reauth: Any = None) -> dict[str, Any]:
     """Joins the tailnet: puts Tailscale in a container when it isn't here yet, then signs in.
-    Returns the status with the sign-in link to open (or scan) when one is needed."""
-    tailscale.set_login_server(login_server)
+    Returns the status with the sign-in link to open (or scan) when one is needed. On Kiboto OS the
+    container (the host's network, NET_ADMIN) is made only with an admin's password (`reauth`):
+    elevation_password.PasswordNeeded / PasswordRefused otherwise."""
+    from backend.services import elevation_password
+
     key = (auth_key or "").strip() or None
     if tailscale.installed():
+        tailscale.set_login_server(login_server)
         res = tailscale_setup.execute_tailscale_up(auth_key=key)
     else:
-        res = tailscale_setup.deploy_tailscale_container(auth_key=key, hostname="kiboto")
+        asks = elevation_password.needs([_CONTAINER_ASKS])
+        if asks and reauth is None:  # asked before anything changes or downloads
+            raise elevation_password.PasswordNeeded(asks)
+        tailscale.set_login_server(login_server)
+        res = tailscale_setup.deploy_tailscale_container(
+            auth_key=key, hostname="kiboto", before_create=lambda body: elevation_password.allow([body], reauth)
+        )
     if res.get("status") == "error":
         raise RemoteAccessError(str(res.get("message") or res.get("output") or "Tailscale could not start."))
     now = status()

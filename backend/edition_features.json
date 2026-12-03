@@ -346,6 +346,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "root_admin_passwords": {
+   "beside": "no",
+   "linux": "no",
+   "os": "yes"
+  },
   "secure_boot": {
    "beside": "host",
    "linux": "host",

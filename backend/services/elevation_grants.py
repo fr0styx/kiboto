@@ -4,7 +4,8 @@ admin's password, checked by the root service itself (ADR 0006).
 
 The web process asks for a grant with the person's password (and code) and the digests of the
 exact create requests it is about to send. The root service checks the password the way it does
-for SSH keys (ssh_admin._reauth: run as the accounts database's owner), then remembers each digest
+for SSH keys (ssh_admin._reauth: against its own copy of the administrators' passwords,
+admin_verifiers, never the accounts database), then remembers each digest
 for a short while. A ticket for a request that needs a password is signed only for a digest
 granted, once. Wrong passwords are counted per account here too, so a web process that has been
 taken over cannot try passwords through the root service faster than the sign-in page allows."""

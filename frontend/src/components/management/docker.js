@@ -1003,18 +1003,26 @@ export async function openAppDeployModal(appId, opts = null) {
     );
 
     try {
-      const response = await api.request(`/api/docker/catalog/${appId}/deploy`, {
-        method: 'POST',
-        body: {
-          host_port: p,
-          storage_root: s,
-          container_name: cName,
-          replace_existing: replaceExisting,
-          share_folders: shareFolderPicks(shareMount),
-          env: askEnvValues(askEnvMount), // only what the app asks for (a token); the server checks
-          host: window.location.hostname, // apps that set up their own address (COMP-15)
-        },
-      });
+      const deployBody = {
+        host_port: p,
+        storage_root: s,
+        container_name: cName,
+        replace_existing: replaceExisting,
+        share_folders: shareFolderPicks(shareMount),
+        env: askEnvValues(askEnvMount), // only what the app asks for (a token); the server checks
+        host: window.location.hostname, // apps that set up their own address (COMP-15)
+      };
+      // Kiboto OS: an app with the host's network, NET_ADMIN or a device asks for an admin's password
+      const { withElevationPasswordResponse } = await import('../elevation-password.js');
+      const response = await withElevationPasswordResponse((extra) =>
+        api.request(`/api/docker/catalog/${appId}/deploy`, { method: 'POST', body: { ...deployBody, ...extra } })
+      );
+      if (!response) {
+        modal._isDeploying = false;
+        const why = t('dk.install_no_password', "Not installed: it needs an admin's password.");
+        handleDeployEvent({ step: 'error', percent: 0, message: why, error: why, done: true });
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(`Deployment request failed: HTTP ${response.status}`);

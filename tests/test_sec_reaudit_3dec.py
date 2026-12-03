@@ -119,7 +119,8 @@ def test_the_proxy_asks_docker_for_the_binds_at_start_and_refuses_a_swap(pool, t
 def test_sys_module_is_never_signed_without_a_password():
     body = create(caps=["NET_ADMIN", "SYS_MODULE"])
     assert "cap SYS_MODULE" in dp.password_reasons("/containers/create", body)
-    assert dp.password_reasons("/containers/create", create(caps=["NET_ADMIN"])) == []
+    # NET_ADMIN alone asks for a password too now (decision 16), SYS_MODULE stays never without one
+    assert dp.password_reasons("/containers/create", create(caps=["NET_ADMIN"])) == ["cap NET_ADMIN"]
 
 
 def test_the_wireguard_app_gets_no_sys_module_on_kiboto_os(monkeypatch):

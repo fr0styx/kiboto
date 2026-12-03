@@ -5,6 +5,7 @@ friendly interface aliases, and Docker network management.
 """
 
 import asyncio
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -308,6 +309,27 @@ async def delete_vlan_endpoint(vlan_iface: str):
 class RemoteAccessConnectRequest(BaseModel):
     login_server: str = Field(default="", max_length=255, description="A Headscale server; empty for Tailscale")
     auth_key: str = Field(default="", max_length=512, description="A pre-auth key, to sign in without a browser")
+    # Kiboto OS: the container gets the host's network and NET_ADMIN only with an admin's password
+    current_password: str | None = Field(default=None, max_length=1024)
+    mfa_code: str | None = Field(default=None, max_length=64)
+
+
+async def _with_admin_password(app: str, principal: Any, password: str | None, code: str | None, run: Any) -> Any:
+    """run(reauth) in a thread; on Kiboto OS a container with the host's network asks for an admin's
+    password first (409, the page asks and sends it again), checked by the root service too."""
+    from backend.api.elevation_auth import reauth_from
+    from backend.errors import ApiError, said
+    from backend.services import elevation_password
+
+    reauth = await asyncio.to_thread(reauth_from, principal, password, code)
+    try:
+        done = await asyncio.to_thread(run, reauth)
+    except elevation_password.PasswordNeeded as e:
+        return elevation_password.answer(app, e.reasons, getattr(principal, "user_id", "") or "")
+    except elevation_password.PasswordRefused as e:
+        raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
+    elevation_password.used(reauth)
+    return done
 
 
 class RemoteAccessPublishRequest(BaseModel):
@@ -364,6 +386,8 @@ class NetbirdConnectRequest(BaseModel):
     management_url: str = Field(
         default="", max_length=255, description="Your own NetBird server; empty for NetBird Cloud"
     )
+    current_password: str | None = Field(default=None, max_length=1024)  # Kiboto OS: an admin's, for its container
+    mfa_code: str | None = Field(default=None, max_length=64)
 
 
 @router.get("/network/remote-access/netbird", dependencies=[Depends(require_scope("system:view"))])
@@ -388,7 +412,13 @@ async def post_netbird_connect(
     if not (await asyncio.to_thread(netbird.container))["exists"]:
         confirm_or_raise(request, principal, "network.netbird_install", "netbird")
     try:
-        return await asyncio.to_thread(netbird.connect, req.setup_key, req.management_url)
+        return await _with_admin_password(
+            "NetBird",
+            principal,
+            req.current_password,
+            req.mfa_code,
+            lambda reauth: netbird.connect(req.setup_key, req.management_url, reauth),
+        )
     except netbird.NetbirdError as e:
         raise ApiError(400, str(e), "netbird_failed") from None
 
@@ -412,7 +442,13 @@ async def post_remote_access_connect(
 
     _ask_before_installing_tailscale(request, principal)
 
-    return await asyncio.to_thread(_remote, remote_access.connect, req.login_server, req.auth_key)
+    return await _with_admin_password(
+        "Tailscale",
+        principal,
+        req.current_password,
+        req.mfa_code,
+        lambda reauth: _remote(remote_access.connect, req.login_server, req.auth_key, reauth),
+    )
 
 
 @router.post("/network/remote-access/publish", dependencies=[Depends(require_scope("system:config"))])

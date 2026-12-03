@@ -57,6 +57,8 @@
  "alert.heat_warn_apps.title": "Trop chaud : les applications peuvent être arrêtées",
  "alert.new_device.msg": "{device}, depuis {ip}. Si ce n'était pas vous, changez votre mot de passe et déconnectez les autres appareils.",
  "alert.new_device.title": "Nouvelle connexion à votre compte",
+ "alert.nfs_made_safe.msg": "Les clients NFS pouvaient agir en tant que root sur : {names}. Ils utilisent maintenant root_squash et l'utilisateur du serveur de fichiers.",
+ "alert.nfs_made_safe.title": "Partages NFS modifiés par sécurité",
  "alert.offsite_failed.msg": "{repo} : {error}",
  "alert.offsite_failed.title": "La sauvegarde externe a échoué",
  "alert.offsite_ok.msg": "La sauvegarde externe « {name} » est terminée.",

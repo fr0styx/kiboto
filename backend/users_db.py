@@ -688,12 +688,16 @@ def create_user(
     db_path: str | None = None,
     home_directory: str | None = None,
     must_change_password: bool = False,
+    user_id: str | None = None,
+    prehashed: str | None = None,
 ) -> dict[str, Any]:
+    """`user_id` and `prehashed` (the password's hash, made once): an administrator's account is
+    recorded with the root service under both before it is written here (admin_verifiers)."""
     username_clean = checked_username(username)
 
     now = time.time()
-    user_id = str(uuid.uuid4())
-    pwd_hash = hash_password(password)
+    user_id = user_id or str(uuid.uuid4())
+    pwd_hash = prehashed or hash_password(password)
 
     resolved_home = home_directory or _default_home(username_clean)
 
@@ -749,12 +753,14 @@ def update_user_password(
     db_path: str | None = None,
     keep_token: str | None = None,
     revoke_tokens: bool = False,
+    prehashed: str | None = None,
 ) -> bool:
     """Sets a new password and ends the user's sessions (except `keep_token`, the caller's own).
 
     `revoke_tokens` also deletes the user's API tokens: an admin resetting someone's password
-    (often after a compromise) must not leave working tokens behind (SEC-4)."""
-    new_hash = hash_password(new_password)
+    (often after a compromise) must not leave working tokens behind (SEC-4). `prehashed` is the new
+    password's hash when it was made already (the root service's copy got the same one)."""
+    new_hash = prehashed or hash_password(new_password)
     now = time.time()
     keep_hash = hashlib.sha256(keep_token.encode("utf-8")).hexdigest() if keep_token else ""
     with users_db_session(db_path) as conn:

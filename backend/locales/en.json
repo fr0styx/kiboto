@@ -57,6 +57,8 @@
  "alert.heat_warn_apps.title": "Too hot: the apps may be stopped",
  "alert.new_device.msg": "{device}, from {ip}. If this wasn't you, change your password and sign out the other devices.",
  "alert.new_device.title": "New sign-in to your account",
+ "alert.nfs_made_safe.msg": "NFS clients could act as root on: {names}. They now use root_squash and the file server's user.",
+ "alert.nfs_made_safe.title": "NFS shares changed for safety",
  "alert.offsite_failed.msg": "{repo}: {error}",
  "alert.offsite_failed.title": "Off-site backup failed",
  "alert.offsite_ok.msg": "The off-site backup “{name}” finished.",

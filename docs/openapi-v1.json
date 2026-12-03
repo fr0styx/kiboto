@@ -586,6 +586,18 @@
       ],
       "title": "Container Name"
      },
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
      "env": {
       "anyOf": [
        {
@@ -627,6 +639,18 @@
        }
       ],
       "title": "Host Port"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
      },
      "replace_existing": {
       "default": false,
@@ -29352,12 +29376,36 @@
    },
    "NetbirdConnectRequest": {
     "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
      "management_url": {
       "default": "",
       "description": "Your own NetBird server; empty for NetBird Cloud",
       "maxLength": 255,
       "title": "Management Url",
       "type": "string"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
      },
      "setup_key": {
       "description": "A setup key from NetBird Cloud or your own NetBird server",
@@ -34865,12 +34913,36 @@
       "title": "Auth Key",
       "type": "string"
      },
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
      "login_server": {
       "default": "",
       "description": "A Headscale server; empty for Tailscale",
       "maxLength": 255,
       "title": "Login Server",
       "type": "string"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
      }
     },
     "title": "RemoteAccessConnectRequest",
@@ -38194,13 +38266,13 @@
      },
      "nfs_anongid": {
       "default": 100,
-      "description": "GID squashed clients write as (the file server's group)",
+      "description": "GID squashed clients write as (the file server's group); from 1000, or 100",
       "title": "Nfs Anongid",
       "type": "integer"
      },
      "nfs_anonuid": {
       "default": 65534,
-      "description": "UID squashed clients write as (the file server's user)",
+      "description": "UID squashed clients write as (the file server's user); from 1000, or 65534",
       "title": "Nfs Anonuid",
       "type": "integer"
      },
@@ -38212,7 +38284,7 @@
      },
      "nfs_squash": {
       "default": "all_squash",
-      "description": "'all_squash', 'root_squash' or 'no_root_squash'",
+      "description": "'all_squash' or 'root_squash' (no_root_squash is refused)",
       "title": "Nfs Squash",
       "type": "string"
      },
@@ -41783,6 +41855,18 @@
    },
    "UserCreateRequest": {
     "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
      "display_name": {
       "anyOf": [
        {
@@ -41872,6 +41956,18 @@
    },
    "UserUpdateRequest": {
     "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 1024,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
      "display_name": {
       "anyOf": [
        {

@@ -69,7 +69,6 @@ def test_the_root_service_writes_it_at_every_start(monkeypatch):
 @pytest.mark.parametrize(
     "body",
     [
-        {"Image": "tailscale/tailscale:latest", "HostConfig": {"NetworkMode": "host", "CapAdd": ["NET_ADMIN"]}},
         {
             "Image": "openvino/model_server:latest-gpu",
             "HostConfig": {"Devices": [{"PathOnHost": "/dev/dri", "PathInContainer": "/dev/dri"}]},

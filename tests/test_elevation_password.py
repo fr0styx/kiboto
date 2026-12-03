@@ -16,6 +16,7 @@ from backend.services import elevation_grants, elevation_password, host_door, ss
 PRIVILEGED = {"Image": "homeassistant/home-assistant:stable", "HostConfig": {"Privileged": True}}
 SOCKET = {"Image": "portainer/portainer-ce:2", "HostConfig": {"Binds": ["/var/run/docker.sock:/var/run/docker.sock"]}}
 TAILSCALE = {"Image": "tailscale/tailscale:latest", "HostConfig": {"NetworkMode": "host", "CapAdd": ["NET_ADMIN"]}}
+GPU = {"Image": "openvino/model_server:latest-gpu", "HostConfig": {"Devices": [{"PathOnHost": "/dev/dri"}]}}
 SECRET = "correct horse battery"
 
 
@@ -55,7 +56,7 @@ def ticket(body):
 
 def test_refused_without_a_password(kiboto_os, root_service):
     with pytest.raises(elevation_password.PasswordNeeded) as e:
-        elevation_password.allow([TAILSCALE, PRIVILEGED, SOCKET], None)
+        elevation_password.allow([GPU, PRIVILEGED, SOCKET], None)
     assert e.value.reasons == ["privileged", "bind /var/run/docker.sock"]
     with pytest.raises(ValueError, match="admin's password is needed"):
         ticket(PRIVILEGED)  # nor can the web process get a ticket for it by itself
@@ -100,9 +101,20 @@ def test_wrong_passwords_are_counted_by_the_root_service_too(kiboto_os, root_ser
         elevation_password.allow([PRIVILEGED], elevation_password.Reauth("u1", SECRET))
 
 
-def test_kibotos_own_containers_need_no_password(kiboto_os, monkeypatch):
+def test_kibotos_own_gpu_containers_need_no_password(kiboto_os, monkeypatch):
     monkeypatch.setattr(elevation_password.door, "call", lambda *a, **k: pytest.fail("the root service was asked"))
-    elevation_password.allow([TAILSCALE], None)
+    elevation_password.allow([GPU], None)
+    assert ticket(GPU)
+
+
+def test_the_hosts_network_and_net_admin_need_a_password(kiboto_os, root_service):
+    """Decision 16: a VPN or DNS app (the host's network, NET_ADMIN) asks like a privileged one."""
+    with pytest.raises(elevation_password.PasswordNeeded) as e:
+        elevation_password.allow([TAILSCALE], None)
+    assert e.value.reasons == ["NetworkMode=host", "cap NET_ADMIN"]
+    with pytest.raises(ValueError, match="admin's password is needed"):
+        ticket(TAILSCALE)
+    elevation_password.allow([TAILSCALE], elevation_password.Reauth("u1", SECRET))
     assert ticket(TAILSCALE)
 
 

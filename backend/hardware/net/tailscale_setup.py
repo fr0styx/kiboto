@@ -147,10 +147,12 @@ def deploy_tailscale_container(
     auth_key: str | None = None,
     hostname: str | None = None,
     state_dir: str | None = None,
+    before_create: Any = None,
 ) -> dict[str, Any]:
     """
     1-Click turnkey provisioning of the official Tailscale Docker container
-    with host network mode, NET_ADMIN caps, and persistent state storage.
+    with host network mode, NET_ADMIN caps, and persistent state storage. `before_create(body)` is
+    called with the exact create request first (Kiboto OS: an admin's password allows it).
     """
     from backend.docker_client import docker_request as _docker_request
     from backend.hardware.docker_stats import UnixHTTPConnection
@@ -245,6 +247,8 @@ def deploy_tailscale_container(
     env_vars.append("TS_EXTRA_ARGS=" + " ".join(extra))
 
     create_body = _tailscale_devices(env_vars, image_name, state_dir)
+    if before_create is not None:
+        before_create(create_body)  # raises when it may not be made
 
     # 6. Create container
     # the host's network and the right to change it: Kiboto's own Docker guard refuses that unless

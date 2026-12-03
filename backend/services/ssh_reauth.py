@@ -1,10 +1,12 @@
-"""The password and code check behind an SSH-key ticket (E5), run by the host door as the data
-folder's own user, never as root: reading the accounts database as root could leave its journal
-files owned by root, which the web process then can't write.
+"""The account check behind an SSH-key ticket (E5) and an app's full control, run by the host door
+as the data folder's own user, never as root: reading the accounts database as root could leave its
+journal files owned by root, which the web process then can't write. The password is not checked
+here: the root service checks it against its own copy (services/admin_verifiers) first, never
+against this database, which the web process can write.
 
-Run as `python -m backend.services.ssh_reauth`, the request ({"user_id", "password", "code"}) on
-stdin; it prints "yes" when the password is the person's, their account may change the machine's
-settings, and the code is right when their account has one, else "no". Anything else (no answer,
+Run as `python -m backend.services.ssh_reauth`, the request ({"user_id", "code"}) on stdin; it
+prints "yes" when the account is active, may change the machine's settings, and the code is right
+when the account has one, else "no". Anything else (no answer,
 another exit code) means the check did not run, never a wrong password. Nothing is written: a recovery code is
 only checked here, and the web process uses it up after."""
 
@@ -15,17 +17,14 @@ import sys
 from typing import Any
 
 
-def check(user_id: str, password: str, code: str = "") -> bool:
+def check(user_id: str, code: str = "") -> bool:
     from backend.auth import has_scope
-    from backend.passwords import verify_password
     from backend.users_db import get_user_by_id, get_user_mfa
 
     user = get_user_by_id(user_id) if user_id else None
     if not user or str(user.get("status") or "active") != "active":
         return False
     if not has_scope(list(user.get("scopes") or []), "system:config"):
-        return False
-    if not password or not verify_password(password, user.get("password_hash", "")):
         return False
     mfa = get_user_mfa(user_id) or {}
     if not mfa.get("mfa_secret"):
@@ -69,8 +68,8 @@ def main() -> int:
         return 2
     expected = (OSError, ValueError, RuntimeError, LookupError, TypeError, sqlite3.Error, db_crypto.sqlite3.Error)
     try:
-        ok = check(str(req.get("user_id") or ""), str(req.get("password") or ""), str(req.get("code") or ""))
-    except expected:  # the reason is not printed: it could come from the database, never the password
+        ok = check(str(req.get("user_id") or ""), str(req.get("code") or ""))
+    except expected:  # the reason is not printed: it could come from the database
         return 3
     print("yes" if ok else "no")
     return 0

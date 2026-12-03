@@ -143,7 +143,7 @@ def test_disconnect_keeps_the_container(env):
 @pytest.mark.real_confirmations
 def test_routes_ask_first_and_hide_the_address_from_viewers(client, auth_headers, monkeypatch):
     monkeypatch.setattr(netbird, "container", lambda: {"exists": False, "running": False})
-    monkeypatch.setattr(netbird, "connect", lambda k, u: {"state": "Connected", "ip": "100.92.1.5"})
+    monkeypatch.setattr(netbird, "connect", lambda k, u, reauth=None: {"state": "Connected", "ip": "100.92.1.5"})
     r = client.post(
         "/api/network/remote-access/netbird/connect",
         json={"setup_key": "3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90"},
@@ -171,7 +171,7 @@ def test_routes_status_disconnect_and_errors(client, auth_headers, monkeypatch):
         == "Disconnected"
     )
 
-    def refuse(k, u):
+    def refuse(k, u, reauth=None):
         raise netbird.NetbirdError("Paste the setup key from NetBird")
 
     monkeypatch.setattr(netbird, "connect", refuse)

@@ -649,7 +649,7 @@ def _docker_elevation_ticket(method: str, path: str, body_sha256: str, body_b64:
         who = elevation_grants.use(body_sha256)
         if not who:
             raise ValueError(
-                "Docker elevation ticket denied: it would be the host's root ("
+                "Docker elevation ticket denied: it would be the host's root or its whole network ("
                 + ", ".join(needs)[:300]
                 + "); an admin's password is needed to allow it."
             )
@@ -664,6 +664,26 @@ def _elevation_grant(name: str) -> Callable[..., Any]:
         return getattr(elevation_grants, name)(**kw)
 
     return run
+
+
+def _admin_verifier(**kw: Any) -> Any:
+    """Decision 14: the root service's own copy of the administrators' password hashes; each change
+    is checked there (an old password, an administrator's password, or the very first one)."""
+    from backend.services import admin_verifiers
+
+    return admin_verifiers.record_here(**kw)
+
+
+def _admin_verifiers_at_start() -> None:
+    """A machine from before the copy: filled from the accounts database once (trust on first use)."""
+    from backend.services import admin_verifiers
+
+    if not admin_verifiers.applies():  # Kiboto OS only: elsewhere no root service keeps the copy
+        return
+    try:
+        admin_verifiers.seed_once_here()
+    except (OSError, ValueError, RuntimeError) as e:  # tried again at the next start
+        logger.warning("[Door] The administrators' password copy was not filled: %s", e)
 
 
 def _app_folders(name: str) -> Callable[..., Any]:
@@ -1226,6 +1246,19 @@ OPERATIONS: dict[str, Operation] = {
         {"user_id": TEXT, "password": TEXT, "code": MAYBE_TEXT, "digests": LIST},
         max_len=4096,
     ),
+    # the administrators' password hashes docker.elevation_grant and host.ssh_admin_ticket check (root's own)
+    "accounts.admin_verifier": Operation(
+        _admin_verifier,
+        {
+            "change": TEXT,
+            "user_id": TEXT,
+            "username": TEXT,
+            "verifier": TEXT,
+            "actor_id": TEXT,
+            "password": TEXT,
+        },
+        max_len=512,
+    ),
     "docker.elevation_ticket": Operation(
         _docker_elevation_ticket,
         {"method": TEXT, "path": TEXT, "body_sha256": TEXT, "body_b64": MAYBE_TEXT},
@@ -1627,6 +1660,7 @@ def main() -> int:
         web_user.ensure_elevation_marker()  # machines updated in place from before 2.1.2 too
     except (OSError, ImportError):
         logger.debug("[Door] ptrace_scope setup skipped", exc_info=True)
+    _admin_verifiers_at_start()
     threading.Thread(target=firewall_at_start, name="Firewall", daemon=True).start()
     from backend.config import RAW_DOCKER_SOCK
 

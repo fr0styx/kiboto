@@ -7,6 +7,7 @@ import { escapeHtml, copyText } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { roleChange, showRole } from './role-change.js';
+import { withOwnPassword } from './admin-password.js';
 import { formatDateTime } from '../format.js';
 
 const GB = 1024 ** 3;
@@ -181,12 +182,16 @@ export async function openPersonPage(user, deps, doc = document) {
     e.preventDefault();
     const body = saveBody(form, user, hours && hoursChanged() ? hours.readHours(hoursBox) : null);
     try {
-      const res = await apiFetch(`/api/users/${user.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(body),
-      });
+      // Kiboto OS: making someone an administrator is confirmed with your own password
+      const res = await withOwnPassword((extra) =>
+        apiFetch(`/api/users/${user.id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ ...body, ...extra }),
+        })
+      );
+      if (!res) return; // cancelled
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `HTTP ${res.status}`);
       showToast(t('toast.user_updated_successfully', 'User updated successfully.'), 'success');
       deps.reload();

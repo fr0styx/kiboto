@@ -827,7 +827,7 @@ def _apply_inputs(stack_name: str, compose_yaml: str, env_content: str | None) -
 def _elevated(body: dict[str, Any]) -> list[str]:
     from backend import docker_proxy
 
-    return docker_proxy.elevated_reasons("/containers/create", body)
+    return docker_proxy.reasons_here("/containers/create", body)  # Kiboto OS counts NET_ADMIN too
 
 
 elevated_reasons_for = _elevated  # public: app restore checks a saved file the same way

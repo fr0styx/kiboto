@@ -57,6 +57,8 @@
  "alert.heat_warn_apps.title": "Zu heiß: Die Apps werden womöglich beendet",
  "alert.new_device.msg": "{device}, von {ip}. Wenn Sie das nicht waren, ändern Sie Ihr Passwort und melden Sie die anderen Geräte ab.",
  "alert.new_device.title": "Neue Anmeldung bei Ihrem Konto",
+ "alert.nfs_made_safe.msg": "NFS-Clients konnten als root handeln auf: {names}. Diese nutzen jetzt root_squash und den Benutzer des Dateiservers.",
+ "alert.nfs_made_safe.title": "NFS-Freigaben aus Sicherheitsgründen geändert",
  "alert.offsite_failed.msg": "{repo}: {error}",
  "alert.offsite_failed.title": "Externe Sicherung fehlgeschlagen",
  "alert.offsite_ok.msg": "Die externe Sicherung „{name}“ ist durchgelaufen.",

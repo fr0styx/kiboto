@@ -4,8 +4,10 @@ in the root service checks it; ADR 0006). This is the web process's side: what i
 the password, the answer that asks for it, and the grant asked of the root service for the exact requests
 (the person's password is checked first by backend/api/elevation_auth: lockout, second step).
 
-Kiboto's own built-in containers (GPU, VPN, the tier mover) need no password. On the Companion
-(Kiboto in a container) there is no root service and nothing here applies."""
+Kiboto's own GPU containers and the tier mover need no password; the host's network and NET_ADMIN
+(a VPN, a DNS filter: Tailscale and NetBird too) ask for one once, at the install (decision 16), and
+their unattended updates are told instead of made. On the Companion (Kiboto in a container) there
+is no root service and nothing here applies."""
 
 from __future__ import annotations
 

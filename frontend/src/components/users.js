@@ -6,6 +6,7 @@
 import { deviceName } from '../device-name.js';
 import { onManagementDom } from '../management-dom.js';
 import { api, apiFetch } from '../api.js';
+import { withOwnPassword } from './admin-password.js';
 import {
   setCurrentUser,
   getCurrentUser,
@@ -380,20 +381,24 @@ export function showResetPasswordModal(userId, username) {
       submitBtn.textContent = t('users.updating', 'Changing…');
 
       try {
-        const res = await apiFetch(`/api/users/${userId}/password`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify(
-            isSelf
-              ? {
-                  new_password: newPassword,
-                  current_password: currentInput?.value || '',
-                  revoke_tokens: Boolean(revokeTokens?.checked),
-                }
-              : { new_password: newPassword }
-          ),
-        });
+        // Kiboto OS: another administrator's new password is confirmed with your own
+        const res = await withOwnPassword((extra) =>
+          apiFetch(`/api/users/${userId}/password`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify(
+              isSelf
+                ? {
+                    new_password: newPassword,
+                    current_password: currentInput?.value || '',
+                    revoke_tokens: Boolean(revokeTokens?.checked),
+                  }
+                : { new_password: newPassword, ...extra }
+            ),
+          })
+        );
+        if (!res) return; // cancelled
         if (res.ok) {
           showToast(
             isSelf

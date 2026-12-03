@@ -2354,7 +2354,7 @@
    "function": "(net_id_or_name: str) -> dict[str, typing.Any]"
   },
   "deploy_tailscale_container": {
-   "function": "(auth_key: str | None = None, hostname: str | None = None, state_dir: str | None = None) -> dict[str, typing.Any]"
+   "function": "(auth_key: str | None = None, hostname: str | None = None, state_dir: str | None = None, before_create: Any = None) -> dict[str, typing.Any]"
   },
   "detect_local_subnets": {
    "function": "(fallback: bool = True) -> list[str]"

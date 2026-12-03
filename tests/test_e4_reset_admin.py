@@ -113,3 +113,12 @@ def test_the_kiboto_command_is_root_only_and_runs_as_the_data_owner():
             ["sh", str(ROOT / "packaging" / "kiboto-cli.sh"), "reset-admin"], capture_output=True, text=True
         )
         assert r.returncode == 1 and "Run this as root" in r.stderr
+
+
+def test_the_reset_account_is_noted_for_the_root_services_copy(own_db, tmp_path):
+    """Kiboto OS: kiboto-cli.sh then copies that one password to the root service, as root."""
+    note = tmp_path / "note"
+    code, _, _ = _run("--note-for-root", str(note))
+    assert code == 0 and note.read_text() == _admins(own_db)[0]["id"]
+    script = (ROOT / "packaging" / "kiboto-cli.sh").read_text()
+    assert "--note-for-root" in script and "admin_verifiers console-sync" in script

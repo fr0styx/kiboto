@@ -181,40 +181,22 @@ def _digest(ticket: str) -> str:
     return hashlib.pbkdf2_hmac("sha256", ticket.encode("utf-8"), b"kiboto-ssh-admin-ticket-v1", 200_000).hex()
 
 
-def _data_owner() -> tuple[int, int]:
-    """Who owns the accounts database: the check runs as them, so nothing it opens becomes root's."""
-    from backend.users_db import USERS_DB_PATH
-
-    st = os.stat(USERS_DB_PATH)
-    return st.st_uid, st.st_gid
-
-
 def _reauth(user_id: str, password: str, code: str) -> bool:
-    uid, gid = _data_owner()
-    if uid == 0:
-        raise RuntimeError("The accounts database belongs to root here: the check is not run as root.")
-    req = json.dumps({"user_id": user_id, "password": password, "code": code})
-    here = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    try:
-        done = subprocess.run(  # noqa: S603 - our own module, the request on stdin, never in argv
-            [sys.executable, "-m", "backend.services.ssh_reauth"],
-            input=req,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            cwd=here,
-            user=uid,
-            group=gid,
-            extra_groups=[],
-            check=False,
-        )
-    except (OSError, subprocess.SubprocessError) as e:
-        raise RuntimeError(f"The password check did not run: {type(e).__name__}") from None
-    said = (done.stdout or "").strip()
-    if done.returncode == 0 and said in ("yes", "no"):
+    """Root: the password against the root service's own copy (admin_verifiers, never the accounts
+    database the web process can write), then the account itself (still active, still an
+    administrator, its second step) as the database's owner. The password never leaves root."""
+    from backend.services import admin_verifiers
+
+    if not admin_verifiers.verify_here(user_id, password):
+        return False
+    from backend.services import as_data_owner
+
+    code_, out = as_data_owner.run("backend.services.ssh_reauth", {"user_id": user_id, "code": code})
+    said = out.strip()
+    if code_ == 0 and said in ("yes", "no"):
         return said == "yes"
     # the check itself failed (it could not read the database, say): not a wrong password
-    raise RuntimeError(f"The password check did not run (code {done.returncode}).")
+    raise RuntimeError(f"The password check did not run (code {code_}).")
 
 
 def ticket_here(user_id: str, password: str, code: str = "") -> dict[str, Any]:

@@ -412,19 +412,20 @@ def _is_builtin_elevated_profile(path: str, parsed: dict[str, Any], reasons: lis
         "device /dev/nvidia",
         "device /dev/net/tun",
     )
-    for r in reasons:
-        if r == "NetworkMode=host":
-            continue
+    for r in reasons:  # the host's network is no longer among them (decision 16: a password)
         if any(r.startswith(pfx) for pfx in allowed_dev_prefixes):
             continue
         return False
     return True
 
 
-# What no elevation ticket is ever given for, whatever the image: each of these is the host's root
-# (all its processes, its files, the Docker socket, its kernel). Kiboto OS's web process runs without
-# root (ADR 0006), so the root service never signs one of these for it. What a ticket can still be
-# had for: the host's network, GPU and other listed devices, NET_ADMIN, PERFMON.
+# What no elevation ticket is ever given for without an admin's password, whatever the image: each
+# of these is the host's root (all its processes, its files, the Docker socket, its kernel), or its
+# whole network: the host's own network stack and NET_ADMIN, which changes the host's firewall and
+# routes (decision 16). Kiboto OS's web process runs without root (ADR 0006), so the root service
+# never signs one of these for it on its own. What a ticket can still be had for: the GPU and other
+# listed devices, PERFMON.
+PASSWORD_NETWORK = ("NetworkMode=host", "cap NET_ADMIN")
 # the tier mover (services/tiering), Kiboto's one helper container on Kiboto OS: its file in the
 # image and what it may do as root; tiering takes them from here (no upward import)
 TIER_MOVER = "/app/backend/services/tier_mover.py"
@@ -448,6 +449,8 @@ _ELEVATED_PATH = re.compile(rf"^/containers/(create|{_ID}/exec)$")
 
 def _never_with_ticket(reason: str) -> bool:
     if reason in ("privileged", "privileged exec", "device cgroup rules", "CgroupnsMode=host"):
+        return True
+    if reason in PASSWORD_NETWORK:
         return True
     if reason.startswith(("PidMode=", "IpcMode=", "UsernsMode=", "volumes-from", "security-opt")):
         return True
@@ -485,10 +488,29 @@ def _is_kiboto_image(image: str) -> bool:
     return img == "ghcr.io/fr0styx/kiboto" or img.startswith(("ghcr.io/fr0styx/kiboto:", "ghcr.io/fr0styx/kiboto@"))
 
 
+def os_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
+    """elevated_reasons, and on Kiboto OS NET_ADMIN too (decision 16): with it a container changes
+    the host's firewall and routes. Elsewhere it is not one (the Companion stays as it was)."""
+    reasons = elevated_reasons(path, parsed)
+    if path == "/containers/create":
+        caps = {str(c).upper().removeprefix("CAP_") for c in (parsed.get("HostConfig") or {}).get("CapAdd") or []}
+        if "NET_ADMIN" in caps:
+            reasons.append("cap NET_ADMIN")
+    return reasons
+
+
+def reasons_here(path: str, parsed: dict[str, Any]) -> list[str]:
+    """What this machine's Docker proxy will want a confirmation (or a ticket) for: os_reasons on
+    Kiboto OS with its root service, elevated_reasons elsewhere. Callers send the elevated header
+    by it, so a request with NET_ADMIN asks the root service for its ticket on Kiboto OS."""
+    return os_reasons(path, parsed) if _enforced(None) else elevated_reasons(path, parsed)
+
+
 def password_reasons(path: str, parsed: dict[str, Any]) -> list[str]:
-    """What in a create/exec body is the host's root (see _never_with_ticket), unless it is
-    Kiboto's own helper: on Kiboto OS such a request is signed only after an admin's password."""
-    never = [r for r in elevated_reasons(path, parsed) if _never_with_ticket(r)]
+    """What in a create/exec body is the host's root or its whole network (see _never_with_ticket),
+    unless it is Kiboto's own helper: on Kiboto OS such a request is signed only after an admin's
+    password."""
+    never = [r for r in os_reasons(path, parsed) if _never_with_ticket(r)]
     return [] if not never or _kiboto_helper(path, parsed, never) else never
 
 
@@ -521,8 +543,13 @@ def validate_elevation_payload(method: str, target: str, body: bytes | None = No
     if not ok:
         return False, why
     if needs:
-        return False, "it would be the host's root (" + ", ".join(needs)[:300] + ")"
+        return False, "it would be the host's root or its whole network (" + ", ".join(needs)[:300] + ")"
     return True, ""
+
+
+def _enforced(require_ticket: bool | None) -> bool:
+    """Kiboto OS with its root service: elevated requests need its tickets."""
+    return os.path.exists("/etc/kiboto/require-elevation-ticket") if require_ticket is None else bool(require_ticket)
 
 
 def _elevation_authorized(
@@ -535,7 +562,7 @@ def _elevation_authorized(
     reasons: list[str] | None = None,
     require_ticket: bool | None = None,
 ) -> bool:
-    enforce = os.path.exists("/etc/kiboto/require-elevation-ticket") if require_ticket is None else bool(require_ticket)
+    enforce = _enforced(require_ticket)
     ticket = headers.get(ELEVATION_TICKET_HEADER, "")
     if ticket:
         return verify_elevation_ticket(ticket, method, path, body)
@@ -572,7 +599,7 @@ def check_request(
             return False, "request body is not JSON", []
         if not isinstance(parsed, dict):
             return False, "request body is not a JSON object", []
-        reasons = elevated_reasons(path, parsed)
+        reasons = os_reasons(path, parsed) if _enforced(require_ticket) else elevated_reasons(path, parsed)
         if reasons and not _elevation_authorized(
             method, path, headers, body, parsed=parsed, reasons=reasons, require_ticket=require_ticket
         ):

@@ -1373,7 +1373,8 @@ def _host_access_check(app: dict[str, Any], create_body: dict[str, Any]) -> tupl
     """
     from backend import docker_proxy
 
-    reasons = docker_proxy.elevated_reasons("/containers/create", create_body)
+    # Kiboto OS counts NET_ADMIN too (decision 16): its request then carries the elevated header
+    reasons = docker_proxy.reasons_here("/containers/create", create_body)
     if not reasons or app.get("source_id", "builtin") == "builtin":
         return reasons, None
     return reasons, {
@@ -1660,13 +1661,54 @@ def _put_back(service_name: str, aside: dict[str, Any] | None, new_cid: str | No
     logger.warning("app_catalog: replacing %s did not work, the previous app is back", service_name)
 
 
+def password_reasons_for(app_id: str) -> tuple[str, list[str]]:
+    """The app's name and what in it needs an admin's password on Kiboto OS (the host's network,
+    NET_ADMIN, a device…), told before the install starts; the exact request is judged again then."""
+    from backend.services import elevation_password
+
+    app = get_catalog_app(app_id) or {}
+    host: dict[str, Any] = {}
+    if app.get("host_network"):
+        host["NetworkMode"] = "host"
+    if app.get("cap_add"):
+        host["CapAdd"] = [str(c) for c in app["cap_add"]]
+    devices = [
+        d for d in (app.get("devices") or []) if isinstance(d, str) and d.startswith("/dev/") and os.path.exists(d)
+    ]
+    if devices:
+        host["Devices"] = [{"PathOnHost": d, "PathInContainer": d} for d in devices]
+    probe = {"Image": str(app.get("image") or ""), "HostConfig": host}
+    return str(app.get("name") or app_id), elevation_password.needs([probe])
+
+
+def _password_refusal(service_name: str, create_body: dict[str, Any], reauth: Any) -> dict[str, Any] | None:
+    """Kiboto OS: the app's request allowed by the root service with an admin's password, or why not."""
+    from backend.services import elevation_password
+
+    try:
+        elevation_password.allow([create_body], reauth)
+    except elevation_password.PasswordNeeded as e:
+        return _err(
+            f"{service_name} asks for full control of this machine ({', '.join(e.reasons)}). "
+            "An admin's password is needed to allow it.",
+            "Admin password needed",
+        )
+    except PermissionError as e:
+        return _err(str(e), "Password refused")
+    return None
+
+
 def _swap_in(
-    service_name: str, create_body: dict[str, Any], elevated: bool, old_c: dict[str, Any] | None
+    service_name: str, create_body: dict[str, Any], elevated: bool, old_c: dict[str, Any] | None, reauth: Any = None
 ) -> Iterator[dict[str, Any]]:
     """Creates and starts the app and returns (container id, runs). An app that is being replaced
     is set aside first and removed only once the new one runs; it comes back when the new one can
     not be created or started, stops at once, or the install is abandoned in between (SET-07: it
     used to be deleted before the download, so a failed download left no app at all)."""
+    refused = _password_refusal(service_name, create_body, reauth)  # nothing asked off Kiboto OS
+    if refused:
+        yield refused
+        return None
     back = " The previous app is back." if old_c else ""
     aside = None
     if old_c:
@@ -1719,6 +1761,10 @@ def _swap_in(
         return None
     if aside:
         _docker_request("DELETE", f"/containers/{aside['name']}?v=false")
+    if reauth is not None:
+        from backend.services import elevation_password
+
+        elevation_password.used(reauth)  # a recovery code given is used up now
     return cid, is_running
 
 
@@ -1768,11 +1814,13 @@ def _deploy_steps(
     share_folders: dict[str, str] | None = None,
     browser_host: str = "",
     env: dict[str, str] | None = None,
+    reauth: Any = None,
 ) -> Iterator[dict[str, Any]]:
     """
     Deploys a curated application stack from the catalog, streaming real-time progress
     events (pre-flight checks, storage creation, image pulling, container creation, and startup).
-    `env`: values for the names the template asks for (ask_env), nothing else.
+    `env`: values for the names the template asks for (ask_env), nothing else. `reauth`: an admin's
+    password for an app that asks for full control of the machine on Kiboto OS (elevation_password).
     """
     app, refusal = _app_to_deploy(app_id, browser_host, host_port, env)
     if refusal or app is None:
@@ -2103,7 +2151,7 @@ def _deploy_steps(
     # Create, start, check. An app that is being replaced is set aside only now, after the
     # download, and comes back if the new one does not start (SET-07).
     replaced = old_c if (has_existing and replace_existing) else None
-    swapped = yield from _swap_in(service_name, create_body, bool(reasons), replaced)
+    swapped = yield from _swap_in(service_name, create_body, bool(reasons), replaced, reauth)
     if not swapped:
         return
     cid, is_running = swapped

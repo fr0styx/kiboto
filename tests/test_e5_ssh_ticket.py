@@ -7,7 +7,7 @@ import time
 
 import pytest
 
-from backend.services import ssh_admin, ssh_reauth
+from backend.services import as_data_owner, ssh_admin, ssh_reauth
 
 KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl laptop"
 
@@ -80,7 +80,15 @@ def test_set_keys_hands_the_account_to_the_root_service(monkeypatch):
     assert calls[1][0] == "host.ssh_admin_keys_ticket" and calls[1][1]["user_id"] == "u7"
 
 
-def test_the_check_runs_as_the_data_owner_with_the_password_on_stdin(monkeypatch):
+@pytest.fixture
+def root_copy_says_yes(monkeypatch):
+    """The password itself is checked against the root service's own copy (decision 14)."""
+    from backend.services import admin_verifiers
+
+    monkeypatch.setattr(admin_verifiers, "verify_here", lambda user, pw: True)
+
+
+def test_the_check_runs_as_the_data_owner_without_the_password(monkeypatch, root_copy_says_yes):
     seen = {}
 
     class Done:
@@ -90,25 +98,34 @@ def test_the_check_runs_as_the_data_owner_with_the_password_on_stdin(monkeypatch
         seen.update(kw, argv=argv)
         return Done()
 
-    monkeypatch.setattr(ssh_admin, "_data_owner", lambda: (1000, 100))
-    monkeypatch.setattr(ssh_admin.subprocess, "run", run)
+    monkeypatch.setattr(as_data_owner, "data_owner", lambda: (1000, 100))
+    monkeypatch.setattr(as_data_owner.subprocess, "run", run)
     assert ssh_admin._reauth("u1", "s3cret-pass", "123456") is True
     assert seen["user"] == 1000 and seen["group"] == 100 and seen["extra_groups"] == []
-    assert "s3cret-pass" not in " ".join(seen["argv"]) and "s3cret-pass" in seen["input"]
+    assert "s3cret-pass" not in " ".join(seen["argv"]) and "s3cret-pass" not in seen["input"]
+    assert json.loads(seen["input"]) == {"user_id": "u1", "code": "123456"}
 
 
-def test_a_check_that_did_not_run_is_not_a_wrong_password(monkeypatch):
+def test_a_password_the_root_copy_refuses_never_reaches_the_database(monkeypatch):
+    from backend.services import admin_verifiers
+
+    monkeypatch.setattr(admin_verifiers, "verify_here", lambda user, pw: False)
+    monkeypatch.setattr(as_data_owner.subprocess, "run", lambda *a, **k: pytest.fail("the database was asked"))
+    assert ssh_admin._reauth("u1", "pw", "") is False
+
+
+def test_a_check_that_did_not_run_is_not_a_wrong_password(monkeypatch, root_copy_says_yes):
     class Broken:
         returncode, stdout = 1, ""  # a crash: Python's own exit code, no answer
 
-    monkeypatch.setattr(ssh_admin, "_data_owner", lambda: (1000, 100))
-    monkeypatch.setattr(ssh_admin.subprocess, "run", lambda argv, **kw: Broken())
+    monkeypatch.setattr(as_data_owner, "data_owner", lambda: (1000, 100))
+    monkeypatch.setattr(as_data_owner.subprocess, "run", lambda argv, **kw: Broken())
     with pytest.raises(RuntimeError, match="did not run"):
         ssh_admin._reauth("u1", "pw", "")
 
 
-def test_never_as_root(monkeypatch):
-    monkeypatch.setattr(ssh_admin, "_data_owner", lambda: (0, 0))
+def test_never_as_root(monkeypatch, root_copy_says_yes):
+    monkeypatch.setattr(as_data_owner, "data_owner", lambda: (0, 0))
     with pytest.raises(RuntimeError, match="root"):
         ssh_admin._reauth("u1", "pw", "")
 
@@ -146,13 +163,14 @@ def test_the_door_knows_the_ticket_operations():
     assert "host.ssh_admin_keys" not in host_door.OPERATIONS
 
 
-def test_the_check_reads_the_accounts_database(client):
-    from backend.users_db import get_user_by_username
+def test_the_account_check_reads_the_accounts_database_but_not_the_password(client):
+    from backend.users_db import create_user, get_user_by_username
 
     admin = get_user_by_username("admin")
-    assert ssh_reauth.check(admin["id"], "admin") is True
-    assert ssh_reauth.check(admin["id"], "not-it") is False
-    assert ssh_reauth.check("no-such-person", "admin") is False
+    assert ssh_reauth.check(admin["id"]) is True
+    assert ssh_reauth.check("no-such-person") is False
+    kid = create_user(f"kid{int(time.time() * 1000) % 10**8}", "Kid", "Kid-Pass-74", role_id="kid")
+    assert ssh_reauth.check(kid["id"]) is False  # not an administrator
 
 
 def test_a_code_is_asked_where_the_account_has_one(monkeypatch, client):
@@ -161,18 +179,18 @@ def test_a_code_is_asked_where_the_account_has_one(monkeypatch, client):
     admin = get_user_by_username("admin")
     monkeypatch.setattr("backend.users_db.get_user_mfa", lambda uid: {"mfa_secret": "JBSWY3DPEHPK3PXP"})
     monkeypatch.setattr(ssh_reauth, "recovery_hashes", lambda uid: [])
-    assert ssh_reauth.check(admin["id"], "admin", "") is False
+    assert ssh_reauth.check(admin["id"], "") is False
     monkeypatch.setattr("backend.totp.verify_totp_code", lambda secret, code, user_id=None: code == "123456")
-    assert ssh_reauth.check(admin["id"], "admin", "123456") is True
+    assert ssh_reauth.check(admin["id"], "123456") is True
 
 
 def test_the_helper_answers_by_exit_code(monkeypatch, capsys):
     import io
 
-    monkeypatch.setattr(ssh_reauth, "check", lambda u, p, c: p == "ok")
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"user_id": "u", "password": "ok"})))
+    monkeypatch.setattr(ssh_reauth, "check", lambda u, c: c == "ok")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"user_id": "u", "code": "ok"})))
     assert ssh_reauth.main() == 0 and capsys.readouterr().out == "yes\n"
-    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"user_id": "u", "password": "no"})))
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"user_id": "u", "code": "no"})))
     assert ssh_reauth.main() == 0 and capsys.readouterr().out == "no\n"
     monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
     assert ssh_reauth.main() == 2 and capsys.readouterr().out == ""
@@ -222,15 +240,15 @@ def test_the_owner_is_the_databases(monkeypatch, tmp_path):
     db.write_text("")
     monkeypatch.setattr("backend.users_db.USERS_DB_PATH", str(db))
     st = db.stat()
-    assert ssh_admin._data_owner() == (st.st_uid, st.st_gid)
+    assert as_data_owner.data_owner() == (st.st_uid, st.st_gid)
 
 
-def test_a_check_that_cannot_start_is_not_a_wrong_password(monkeypatch):
+def test_a_check_that_cannot_start_is_not_a_wrong_password(monkeypatch, root_copy_says_yes):
     def cannot(argv, **kw):
         raise OSError("no such program")
 
-    monkeypatch.setattr(ssh_admin, "_data_owner", lambda: (1000, 100))
-    monkeypatch.setattr(ssh_admin.subprocess, "run", cannot)
+    monkeypatch.setattr(as_data_owner, "data_owner", lambda: (1000, 100))
+    monkeypatch.setattr(as_data_owner.subprocess, "run", cannot)
     with pytest.raises(RuntimeError, match="did not run: OSError"):
         ssh_admin._reauth("u1", "pw", "")
 
@@ -243,7 +261,7 @@ def test_no_ticket_off_kiboto_os(monkeypatch):
 
 def test_a_disabled_account_gets_no_ticket(monkeypatch):
     monkeypatch.setattr("backend.users_db.get_user_by_id", lambda uid: {"status": "disabled", "scopes": ["*"]})
-    assert ssh_reauth.check("u1", "pw") is False
+    assert ssh_reauth.check("u1") is False
 
 
 def test_a_recovery_code_is_checked_without_being_used(monkeypatch):

@@ -34,4 +34,12 @@ fi
 # as the account that owns Kiboto's data, so the database never gets files only root can open
 owner=$(stat -c %U "$DATA")
 cd "$CODE"
-exec runuser -u "$owner" -- env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.reset_admin "$@"
+note=$(mktemp)
+chown "$owner" "$note"
+trap 'rm -f "$note"' EXIT
+runuser -u "$owner" -- env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.reset_admin --note-for-root "$note" "$@"
+# the root service's own copy of the administrators' passwords gets the new one (as root)
+if [ -s "$note" ]; then
+  env DATA_DIR="$DATA" POOL_PATH=/mnt/storage "$CODE/venv/bin/python" -m backend.services.admin_verifiers console-sync "$note" \
+    || echo "The root service's copy of the password was not updated: allowing apps full control may refuse it." >&2
+fi

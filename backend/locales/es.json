@@ -57,6 +57,8 @@
  "alert.heat_warn_apps.title": "Demasiado caliente: las apps pueden detenerse",
  "alert.new_device.msg": "{device}, desde {ip}. Si no fuiste tú, cambia tu contraseña y cierra la sesión en los demás dispositivos.",
  "alert.new_device.title": "Nuevo inicio de sesión en tu cuenta",
+ "alert.nfs_made_safe.msg": "Los clientes NFS podían actuar como root en: {names}. Ahora usan root_squash y el usuario del servidor de archivos.",
+ "alert.nfs_made_safe.title": "Carpetas NFS cambiadas por seguridad",
  "alert.offsite_failed.msg": "{repo}: {error}",
  "alert.offsite_failed.title": "La copia externa ha fallado",
  "alert.offsite_ok.msg": "La copia externa «{name}» terminó.",

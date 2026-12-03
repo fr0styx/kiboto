@@ -57,6 +57,8 @@
  "alert.heat_warn_apps.title": "过热：应用可能会被停止",
  "alert.new_device.msg": "{device}，来自 {ip}。如果不是你本人，请更改密码并退出其他设备。",
  "alert.new_device.title": "你的账户有新的登录",
+ "alert.nfs_made_safe.msg": "NFS 客户端曾可以 root 身份操作：{names}。现在它们使用 root_squash 和文件服务器的用户。",
+ "alert.nfs_made_safe.title": "为安全起见已更改 NFS 共享",
  "alert.offsite_failed.msg": "{repo}：{error}",
  "alert.offsite_failed.title": "异地备份失败",
  "alert.offsite_ok.msg": "异地备份“{name}”已完成。",
