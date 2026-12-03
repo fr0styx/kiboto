@@ -1346,7 +1346,10 @@ export function updateLcdPages(s) {
       total > 0 ? Math.min(100, Math.round((copied / total) * 100)) : copyState.status === 'success' ? 100 : 0;
     if ($('lcd-uc-copy-file'))
       $('lcd-uc-copy-file').textContent =
-        prog.file || (copyState.status === 'success' ? 'Transfer complete' : 'No active transfer');
+        prog.file ||
+        (copyState.status === 'success'
+          ? t('lcd.copy_done', 'Transfer complete')
+          : t('lcd.copy_none', 'No active transfer'));
     if ($('lcd-uc-copy-pct'))
       $('lcd-uc-copy-pct').textContent = copyState.active ? `${pct}%` : copyState.status === 'success' ? '100%' : '--';
     if ($('lcd-uc-copy-bar')) $('lcd-uc-copy-bar').style.width = `${pct}%`;

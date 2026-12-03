@@ -27,6 +27,25 @@ body.phone-shell .getting-started-card { visibility: hidden; pointer-events: non
 body.phone-shell #management-modal-overlay #management-window,
 body.phone-shell .os-window,
 body.phone-shell .file-manager-window { background-color: var(--bg); backdrop-filter: none; }
+/* ... and they end above the tabs, whatever loads later. The stacked sheet (loaded on demand, after
+   this one) ends windows and dialogs 56px from the bottom with !important, so every page ran 5px
+   under the tab bar (60px + its 1px top line): the Kib message box, the Files bars and Settings' foot
+   were cut. These selectors outweigh the stacked sheet's (ids where it uses ids), whatever the order. */
+:root body.phone-shell .os-window,
+:root body.phone-shell .file-manager-window,
+:root body.phone-shell #management-window,
+:root body.phone-shell #management-modal-overlay #management-window,
+:root body.phone-shell .smart-modal-window:not(#copy-toast),
+:root body.phone-shell #folder-browser-modal .smart-modal-window,
+:root body.phone-shell #setup-wizard-modal .smart-modal-window {
+  bottom: calc(61px + env(safe-area-inset-bottom, 0px)) !important;
+  height: auto !important;
+  max-height: calc(100dvh - 109px - env(safe-area-inset-bottom, 0px)) !important;
+}
+/* The Hardware panel stays a full-height sheet; its last section scrolls clear of the tabs */
+:root body.phone-shell .hwd-body {
+  padding-bottom: calc(28px + 61px + env(safe-area-inset-bottom, 0px));
+}
 
 .phone-launcher { position: fixed; inset: 48px 0 calc(60px + env(safe-area-inset-bottom)) 0; overflow-y: auto; padding: var(--kb-space-3); z-index: 500; background: var(--bg); }
 /* Home: the person's widgets, as on the desktop; the Settings tab: every section as a tile */

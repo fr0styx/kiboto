@@ -153,7 +153,15 @@ export function showDockToast(msg, targetId = null) {
     }
   }
 
-  if (_dockPosition === 'left') {
+  if (document.body.classList.contains('phone-shell')) {
+    // a phone has no dock: the tab bar is where it would be (61px + the safe area), and 76px from the
+    // bottom put the message under it. It comes in under the top bar, like the other messages.
+    container.style.position = 'fixed';
+    container.style.top = 'calc(var(--phone-top-h, calc(56px + env(safe-area-inset-top))) + 8px)';
+    container.style.bottom = 'auto';
+    container.style.left = '50%';
+    container.style.transform = 'translateX(-50%)';
+  } else if (_dockPosition === 'left') {
     const dockRect = dock ? dock.getBoundingClientRect() : null;
     const lPos = dockRect ? Math.round(dockRect.right + 24) : 90;
     container.style.position = 'fixed';

@@ -12,6 +12,8 @@ Ask Kib with Web on: a short follow-up ("Who is?") searches the question it foll
 
 Tests: a drive's predicted-failure risk from one test no longer changes the next test's result (random-order nightly).
 
+Phones: pages and dialogs end above the tab bar, Back closes an open dialog before the page, a tab closes the Hardware panel, Back keeps working after turning the phone, dock messages come in under the top bar, and a few labels are translated.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

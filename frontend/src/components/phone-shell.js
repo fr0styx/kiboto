@@ -179,12 +179,20 @@ function closeAllPages() {
   }
 }
 
+/** The Hardware panel lies over the pages: a tab opened under it stayed hidden behind it. Its
+ *  module is loaded only once the panel was opened, so it is imported then, never on first load. */
+function closeHardwarePanel() {
+  if (!document.body.classList.contains('hwd-is-open')) return;
+  import('./hardware-drawer.js').then((m) => m.closeHardwareDrawer()).catch(() => {});
+}
+
 function openTab(id) {
   openedFrom = id;
   // a tab's page may be loaded first and open a moment later: until then the bar already shows the
   // tab that was tapped, and "no page open" does not yet mean "back on the launcher"
   awaitingPage = id === 'home' || id === 'settings' ? 0 : Date.now() + PAGE_WAIT_MS;
   if (awaitingPage) setTimeout(schedule, PAGE_WAIT_MS + 50);
+  closeHardwarePanel();
   closeAllPages();
   // Alerts opens the history right away (the owner, 19 Nov 2026: it used to show what needs
   // attention with the history one more tap away; that list is on Home). Where the history
@@ -379,7 +387,9 @@ export function setCompactBack(on) {
     unwatchCompact = watchDom({ attributes: ['style', 'class', 'hidden', 'aria-hidden'], onRecords: schedule });
     schedule();
   } else {
-    window.removeEventListener('popstate', onPhoneBack);
+    // turned from the compact width to the phone width, the phone shell has just added this very
+    // listener (adding it again changed nothing): removing it here left Back leaving the app
+    if (!document.body.classList.contains('phone-shell')) window.removeEventListener('popstate', onPhoneBack);
     unwatchCompact?.();
     unwatchCompact = null;
     backEntry = false;
@@ -439,6 +449,13 @@ export function enablePhoneShell(on) {
     const tab = /** @type {HTMLElement} */ (e.target).closest('[data-phone-tab]');
     const tile = /** @type {HTMLElement} */ (e.target).closest('[data-phone-open]');
     if (/** @type {HTMLElement} */ (e.target).closest('#phone-back')) {
+      if (dialogOpen()) {
+        // a question open on the page closes first, as the phone's own Back does: closing the
+        // page under it left the dialog floating over the launcher
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        schedule();
+        return;
+      }
       const page = topPage();
       if (stepBack(page)) return;
       closePage(page);

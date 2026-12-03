@@ -11,6 +11,9 @@ vi.mock('../api.js', () => ({
   },
 }));
 
+const closeHardwareDrawer = vi.fn();
+vi.mock('../components/hardware-drawer.js', () => ({ closeHardwareDrawer }));
+
 const { enablePhoneShell, onPhoneBack, openAlertsPage, setCompactBack } = await import('../components/phone-shell.js');
 const { BREAKPOINTS } = await import('../device.js');
 const tick = () => new Promise((r) => setTimeout(r, 40));
@@ -114,6 +117,63 @@ describe('UX-37: phones and tablets', () => {
     onPhoneBack();
     await tick();
     expect(fm.style.display).toBe('none');
+  });
+
+  it('turned from the compact width to the phone width, the phone Back still closes a page', async () => {
+    document.body.innerHTML = '';
+    setCompactBack(true); // 601-768 px: the browser Back closes windows
+    enablePhoneShell(true); // turned to portrait: the phone shell adds the same listener
+    setCompactBack(false); // ... and the compact one must not take it away again
+    const w = document.createElement('div');
+    w.className = 'os-window';
+    w.style.zIndex = '1000';
+    w.innerHTML = '<button class="close-btn"></button>';
+    w.querySelector('.close-btn').onclick = () => {
+      w.style.display = 'none';
+    };
+    document.body.appendChild(w);
+    await tick();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: null }));
+    await tick();
+    expect(w.style.display).toBe('none');
+  });
+
+  it("the shell's Back closes a dialog open on the page first, not the page under it", async () => {
+    document.body.innerHTML = '';
+    enablePhoneShell(true);
+    const page = document.createElement('div');
+    page.className = 'os-window';
+    page.style.zIndex = '1000';
+    page.innerHTML = '<button class="close-btn"></button>';
+    page.querySelector('.close-btn').onclick = () => {
+      page.style.display = 'none';
+    };
+    document.body.appendChild(page);
+    const dlg = document.createElement('div');
+    dlg.setAttribute('role', 'dialog');
+    dlg.setAttribute('aria-modal', 'true');
+    document.body.appendChild(dlg);
+    const onEsc = (e) => {
+      if (e.key === 'Escape') dlg.remove();
+    };
+    document.addEventListener('keydown', onEsc);
+    await tick();
+    document.getElementById('phone-back').click();
+    await tick();
+    document.removeEventListener('keydown', onEsc);
+    expect(document.body.contains(dlg)).toBe(false);
+    expect(page.style.display).not.toBe('none');
+  });
+
+  it('a tab tapped while the Hardware panel is open closes the panel first', async () => {
+    document.body.innerHTML = '';
+    closeHardwareDrawer.mockClear();
+    enablePhoneShell(true);
+    document.body.classList.add('hwd-is-open');
+    document.querySelector('[data-phone-tab="files"]').click();
+    await tick();
+    document.body.classList.remove('hwd-is-open');
+    expect(closeHardwareDrawer).toHaveBeenCalledTimes(1);
   });
 
   it('between 601 and 768 px the browser Back closes a full-screen window too', async () => {

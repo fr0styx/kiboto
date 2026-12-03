@@ -3602,7 +3602,7 @@ export async function fetchAndRenderAiConversations(searchQuery = '') {
       items.forEach((c) => {
         const isActive = c.id === _activeConversationId;
         const pinIcon = c.is_pinned ? '📌' : '📍';
-        const pinTitle = c.is_pinned ? 'Unpin' : 'Pin';
+        const pinTitle = c.is_pinned ? t('ai.unpin_chat', 'Unpin') : t('ai.pin_chat', 'Pin');
         gHtml += `
           <div class="ai-thread-item ${isActive ? 'active' : ''}" data-conv-id="${escapeHtml(c.id)}">
             <span class="ai-thread-title-text" title="${escapeHtml(shownTitle(c.title))}">${escapeHtml(shownTitle(c.title))}</span>

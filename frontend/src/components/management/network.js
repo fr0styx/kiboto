@@ -1354,7 +1354,7 @@ export async function openBridgeConfigModal(brName) {
               <span style="font-family:var(--font-mono, monospace); font-weight:600; color:var(--lt-t-f5f9f9ff, #f5f9f9);">${escapeHtml(cand.name)}</span>
               <span class="network-member-pill nw-xs-4">${escapeHtml(cand.type || 'interface')}</span>
               ${cand.alias ? `<span class="switch-port-alias-tag">${escapeHtml(cand.alias)}</span>` : ''}
-              <span class="nw-xs-muted-5">${escapeHtml(cand.speed_human || (cand.is_up ? 'Connected' : 'Disconnected'))}</span>
+              <span class="nw-xs-muted-5">${escapeHtml(cand.speed_human || (cand.is_up ? t('net.connected', 'Connected') : t('net.disconnected', 'Disconnected')))}</span>
             </label>
           `;
           })
