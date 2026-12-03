@@ -36,8 +36,10 @@ Each tag also exists with `-core` for the core image.
    rulesets).
 2. CI builds, scans and tests the images, and installs Kiboto OS from the build in a fresh
    Debian 13 virtual machine (`scripts/os_install_check.sh`, which also runs by hand: Actions,
-   **Kiboto OS install check**, with a build's digest). Then it waits for the owner's approval (the `release`
-   environment: Actions, the run, **Review deployments**). Once approved it signs them for the
+   **Kiboto OS install check**, with a build's digest), updates a machine on the release before to
+   it, and installs it once more with Secure Boot on. Only when all three passed does it wait for
+   the owner's approval (the `release` environment: Actions, the run, **Review deployments**; the
+   job is **Sign & publish release image tags**). Once approved it signs them for the
    tag and publishes `:beta` and `:2.0.7`. The GitHub release is created as a pre-release named
    "… (beta)". A machine Kiboto runs installs only images signed for a version tag, so a push
    to main alone cannot sign what it installs (`KIBOTO_ACCEPT_MAIN_BUILDS=1` lets a test machine

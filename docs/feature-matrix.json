@@ -398,7 +398,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Kiboto OS follows the Stable and Beta channels; the container can also follow Edge."
+          "note": "Kiboto OS follows the Stable and Beta channels; the container can also follow Edge. On Kiboto OS, running install.sh again updates through the same updater, with its copy first and its way back."
         },
         {
           "id": "system_updates",
@@ -478,7 +478,7 @@
           "beside": "host",
           "linux": "host",
           "os": "yes",
-          "note": "On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything, unsolicited Docker bridge input is dropped, and the outside reaches only what you tick (including iSCSI, configured WebDAV port, and published app ports)."
+          "note": "On after an install from Kiboto's USB image; on other installs off until you turn it on. Your home network reaches everything (after a USB-image install, also the networks the machine was on at its first start), unsolicited Docker bridge input is dropped, and the outside reaches only what you tick (including iSCSI, configured WebDAV port, and published app ports)."
         },
         {
           "name": "Restart and shut down",

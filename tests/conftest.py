@@ -289,6 +289,12 @@ def _never_the_real_machine(monkeypatch):
 
     # nor whether it came from Kiboto's install image (a test machine may have)
     monkeypatch.setattr(firewall, "FROM_IMAGE", os.path.join(ROOT, "no-such-mark", "from-install-image"))
+    monkeypatch.setattr(firewall, "HOME_FILE", os.path.join(ROOT, "no-such-mark", "home-networks"))
+    from backend.services import web_user
+
+    # nor whether Kiboto runs it (the VM and script users are never made for real)
+    monkeypatch.setattr(web_user, "MANAGED", os.path.join(ROOT, "no-such-mark", "managed"))
+    monkeypatch.setattr(web_user, "SANDBOX_MARK", os.path.join(ROOT, "no-such-mark", "sandbox-users"))
     monkeypatch.setattr(host_basics, "SSHD_DIR", os.path.join(ROOT, "no-such-sshd"))
     from backend.hardware import cpu
 

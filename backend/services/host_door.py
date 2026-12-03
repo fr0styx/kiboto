@@ -1578,6 +1578,20 @@ def fan_watchdog(watch: Callable[..., Any] | None = None) -> bool:
     return True
 
 
+def _record_home_networks() -> None:
+    """The first start of a machine from the install image: its own networks are home too
+    (firewall.record_home_networks). A failure here never keeps the firewall from loading."""
+    from backend.services import firewall
+
+    try:
+        kept = firewall.record_home_networks()
+    except OSError as e:
+        logger.warning("[Door] This machine's own networks were not recorded as home: %s", e)
+        return
+    if kept:
+        logger.warning("[Door] The firewall takes this machine's own networks as home too: %s", ", ".join(kept))
+
+
 def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
     """The firewall that is on is loaded as soon as the door runs (A7): the web process loaded it
     only once it had started, so after a restart, or for good while it could not start, the machine
@@ -1586,6 +1600,7 @@ def firewall_at_start(sleep=time.sleep, settle: float = 60.0) -> bool:
     Returns whether it loaded."""
     from backend.services import firewall
 
+    _record_home_networks()
     try:
         st = firewall.state()
         if not st["enabled"] or not firewall.capability()[0]:

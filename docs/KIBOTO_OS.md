@@ -167,8 +167,10 @@ sessions and API tokens end, and the security log records the reset.
 
 - A Debian installed with Debian's own installer runs its network with ifupdown. At the end of the
   install the script moves the same settings to systemd-networkd, so Kiboto can change the address
-  under Network. If the machine cannot reach its router afterwards, it goes back to ifupdown by
-  itself after 90 seconds; ifupdown's file is kept as `/etc/network/interfaces.kiboto-before`.
+  under Network. The new setup counts as working when the port has its address (from the router,
+  or the fixed one) and the router answers on the local network (ARP); an answer to ping is not
+  needed, as some routers ignore ping. Without that within a minute it goes back to ifupdown by
+  itself; ifupdown's file is kept as `/etc/network/interfaces.kiboto-before`.
 - Under Network, Kiboto changes each port's address (from the router or fixed), its DNS servers
   (IPv4 or IPv6), IPv6 (from the router, off or fixed), further routes through other routers, VLANs,
   the packet size, a bond of ports, Wake-on-LAN and a bridge for virtual machines. Each change is a
@@ -213,7 +215,10 @@ until you turn it on (Settings, Security, **Firewall**). When it is on:
   interfaces (`docker0`, `br-*`) is dropped before home-network rules.
 
 The home network is the private address ranges (10.x, 172.16 to 172.31, 192.168.x), Tailscale's
-addresses, and the IPv6 network the machine is on. Kiboto looks at that IPv6 network again every
+addresses, and the IPv6 network the machine is on. On a machine installed from the USB image it also
+takes in the IPv4 networks the machine's own ports were on at its first start (not those of apps,
+virtual machines or VPNs), so a home network on 100.64.x or on public addresses is not shut out;
+they are kept in `/etc/kiboto/home-networks`. Kiboto looks at that IPv6 network again every
 quarter of an hour, because an internet provider changes it now and then.
 
 Turning the firewall on while you are connected from outside the home network is refused unless
@@ -233,7 +238,9 @@ the router, or a network you share with people you do not know.
 
 Kiboto updates itself from the Updates page as it does elsewhere. A new version is put beside the
 running one and switched to; if it does not start, the machine goes back to the version before and
-says so. "Revert" goes back to the version before the last update, with the settings as they were
+says so. Running `install.sh` again on a machine Kiboto already runs does the same: it hands the
+version to Kiboto's updater and says how it ended. `--force` reinstalls instead, without the copy
+of Kiboto's data first (for a machine whose root service no longer runs). "Revert" goes back to the version before the last update, with the settings as they were
 then. ZFS (and the kernel and Docker while the automatic security fixes are off) moves only when a
 Kiboto release was tested with a newer version: Updates then offers it. A version's Python packages come out of its own image, the one whose signature was checked, so
 an update downloads nothing from the Python package index; only a version whose image has none for

@@ -6,6 +6,8 @@
 #   sh install.sh --image <image>@sha256:<digest> --unsigned   install a build of your own, without that check
 #   sh install.sh --from <folder with Kiboto's code>      install from a folder (for development)
 #   sh install.sh --uninstall [--purge]                   take Kiboto off again (--purge: its settings too)
+#   ... --force                                           reinstall over a Kiboto that runs here (a repair)
+# Run again where Kiboto runs, it updates Kiboto through Kiboto's own updater, as the page does.
 #
 # Debian keeps doing what it does: boot, drivers, and its own updates through apt, which stays yours
 # to use. Kiboto adds its service, the storage and sharing tools it drives, and Docker for apps.
@@ -115,6 +117,74 @@ ISSUE
   say "  choose Enroll MOK, Continue, Yes, type $sb_code and choose Reboot."
   say "  The code is also shown on this machine's screen until then. Pools are ready after that."
   say ""
+}
+
+# Kiboto already runs this machine (an install that finished). Running this script again used to
+# switch versions with no copy of Kiboto's data first, no check that the new version starts and no
+# way back. The version goes to Kiboto's own updater instead, through Kiboto's root service as the
+# page's update does: the copy first, the new version started and checked, and the version before
+# put back with its data when it does not start. --force reinstalls as before (a repair).
+already_managed() {
+  [ -e "$ETC/managed" ] && [ ! -e "$ETC/install-started" ] && [ -x "$PREFIX/current/venv/bin/python" ]
+}
+
+not_updated() { printf 'Kiboto was not updated: %s\n' "$*" >&2; exit 1; }
+
+# $1: --from or --image, $2: the folder or image, $3: --unsigned or nothing
+hand_off_if_managed() {
+  [ "$FORCE" = 1 ] && return 0
+  already_managed || return 0
+  [ "$1" = --from ] \
+    && not_updated "Kiboto already runs this machine, and its updater takes a published version, not a folder. To put this code in place without a copy of Kiboto's data first, run this again with --force."
+  [ "${3:-}" = --unsigned ] \
+    && not_updated "Kiboto already runs this machine, and its updater installs only versions signed for a release. To put this build in place without that check and without a copy of Kiboto's data first, run this again with --force."
+  update_in_place "$2"
+}
+
+# How the update ended, from Kiboto's update_result.json: its result and reason on two lines, or
+# nothing while it holds only an earlier one (written before $2, the hand-over's time)
+update_outcome() {
+  python3 -I -c 'import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        d = json.load(f)
+except (OSError, ValueError):
+    sys.exit(0)
+if isinstance(d, dict) and float(d.get("at") or 0) >= float(sys.argv[2]):
+    print(d.get("result") or "unknown")
+    print(" ".join(str(d.get("reason") or "").split()))' "$1" "$2" 2>/dev/null || true
+}
+
+update_in_place() {
+  image=$1
+  say "Kiboto already runs this machine: updating it the way its page does. A copy of Kiboto's data is"
+  say "kept first, the new version must start and answer, and the version before comes back with its"
+  say "data if it does not. (To reinstall instead, without that copy, run this again with --force.)"
+  systemctl is-active -q kiboto-door.service \
+    || not_updated "Kiboto's root service (kiboto-door) is not running, and the update goes through it. Start it with systemctl start kiboto-door, or run this again with --force to reinstall."
+  say "Fetching Kiboto ($image)..."
+  pull_image "$image" || not_updated "that version could not be downloaded."
+  t0=$(date +%s)
+  say "Handing it to Kiboto's updater, which checks its signature and makes it ready beside the running version..."
+  said=$(cd "$PREFIX/current" && DATA_DIR="$DATA" ./venv/bin/python -c 'import sys
+from backend import door
+door.call("update.start", image=sys.argv[1], version="")' "$image" 2>&1) \
+    || not_updated "$(printf '%s\n' "$said" | tail -1). Nothing was changed."
+  say "Kiboto restarts on the new version and is checked; this takes a few minutes..."
+  i=0
+  until out=$(update_outcome "$DATA/update_result.json" "$t0") && [ -n "$out" ]; do
+    i=$((i + 1))
+    [ "$i" -lt 1200 ] || not_updated "the update has not finished after 40 minutes; kiboto update-status says how it ends."
+    sleep 2
+  done
+  result=$(printf '%s\n' "$out" | head -1)
+  why=$(printf '%s\n' "$out" | sed -n 2p)
+  case "$result" in
+    updated) say "Updated: Kiboto runs the new version." ;;
+    rolled_back) not_updated "the new version did not start, so the version before runs again, with its data (${why:-no reason given})." ;;
+    *) not_updated "${why:-the update did not go through}." ;;
+  esac
+  exit 0
 }
 
 # A machine that already serves files or runs containers has settings Kiboto would write over.
@@ -341,6 +411,15 @@ sys.exit(0 if config and config == loaded else 1)
 PY
 }
 
+# Downloads the image, tried three times
+pull_image() {
+  for _try in 1 2 3; do
+    docker pull -q "$1" >/dev/null && return 0
+    sleep 3
+  done
+  return 1
+}
+
 code_from_image() {
   image=$1
   OFFLINE_CACHE="${KIBOTO_OFFLINE_CACHE:-/var/cache/kiboto/offline}"
@@ -358,15 +437,7 @@ code_from_image() {
     fi
   done
   if [ "$loaded" != 1 ]; then
-    pulled=0
-    for _try in 1 2 3; do
-      if docker pull -q "$image" >/dev/null; then
-        pulled=1
-        break
-      fi
-      sleep 3
-    done
-    [ "$pulled" = 1 ] || die "that version could not be downloaded."
+    pull_image "$image" || die "that version could not be downloaded."
   fi
   create_ref="$image"
   if [ "$loaded" = 1 ] && ! docker image inspect "$image" >/dev/null 2>&1; then
@@ -566,6 +637,25 @@ plain_wired_port() {
   return 0
 }
 
+# Whether the network works on networkd: the port has an address (the DHCP lease, or the static
+# one) and the router answers ARP for its own address. Some routers drop ping, and the move then
+# always went back: a ping answer counts too, but is not needed. The ping is sent anyway, as it makes
+# the kernel ask for the router's card by ARP (a UDP packet does that where ping is missing); the
+# port's neighbours were flushed at the move, so an entry is a fresh answer, never ifupdown's.
+router_answers() {
+  ra_if=$1
+  ra_gw=$(ip -4 route show default dev "$ra_if" 2>/dev/null | sed -n 's/^default via \([0-9.]*\).*/\1/p' | head -1)
+  ra_gw=${ra_gw:-$2}
+  ip -4 -o addr show dev "$ra_if" scope global 2>/dev/null | grep -q " inet " || return 1
+  [ -n "$ra_gw" ] || return 1
+  ping -c1 -W2 "$ra_gw" >/dev/null 2>&1 && return 0
+  if ! command -v ping >/dev/null 2>&1; then
+    python3 -c 'import socket, sys; socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"", (sys.argv[1], 9))' "$ra_gw" 2>/dev/null || true
+    sleep 1
+  fi
+  ip neigh show "$ra_gw" dev "$ra_if" 2>/dev/null | grep -Eq 'lladdr .*(REACHABLE|STALE|DELAY|PROBE)'
+}
+
 # A Debian set up with Debian's own installer runs its network with ifupdown. Kiboto changes the
 # network only through systemd-networkd, so the same settings move there, as a trial: a timer of the
 # machine puts ifupdown back after a while unless this script still reaches the router afterwards.
@@ -645,6 +735,7 @@ BACK
   printf 'auto lo\niface lo inet loopback\n' > /etc/network/interfaces
   systemctl disable -q networking
   ip addr flush dev "$iface" scope global
+  ip neigh flush dev "$iface" 2>/dev/null || true  # what ifupdown learned is not the router answering now
   systemctl enable -q --now systemd-networkd systemd-resolved
   ln -sf /run/systemd/resolve/stub-resolv.conf /etc/resolv.conf
   networkctl reconfigure "$iface" 2>/dev/null || true
@@ -652,7 +743,7 @@ BACK
   # switch port with STP takes 30-50 s) succeeded after the timer had fired, and "Done" was said
   # while network-back.sh put ifupdown back
   t0=$(date +%s)
-  until [ -n "$gw" ] && ping -c1 -W2 "$gw" >/dev/null 2>&1; do
+  until router_answers "$iface" "$gw"; do
     if [ $(($(date +%s) - t0)) -ge 60 ]; then
       say "  The router did not answer on systemd-networkd: going back to ifupdown now."
       systemctl stop kiboto-network-back.timer 2>/dev/null
@@ -706,16 +797,24 @@ uninstall() {
   say "Your storage pools, shared folders and apps were not touched; Docker, Samba and the other packages stay installed."
 }
 
+# --force, wherever it is given, reinstalls over a Kiboto that runs here; the other words keep their places
+FORCE=0
+for arg in "$@"; do
+  shift
+  if [ "$arg" = --force ]; then FORCE=1; else set -- "$@" "$arg"; fi
+done
+
 case "${1:-}" in
   --from)
     [ -n "${2:-}" ] || die "say where Kiboto's code is: --from <folder>"
-    must_be_this_machine; must_be_fresh; mark_started; stay_on_debian13
+    must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_started; stay_on_debian13
     packages; docker_setup; code "$2"; service "$PREFIX/current"; wait_up; network_to_networkd; say_where
     rm -f "$ETC/install-started" ;;
   --image | "")
     image=${2:-$KIBOTO_IMAGE}
-    [ -n "$image" ] || { sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
-    must_be_a_digest "$image"; must_be_this_machine; must_be_fresh; mark_started; stay_on_debian13
+    [ -n "$image" ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+    must_be_a_digest "$image"; must_be_this_machine; hand_off_if_managed --image "$image" "${3:-}"
+    must_be_fresh; mark_started; stay_on_debian13
     packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
     code_from_image "$image"; must_be_signed "$image" "${3:-}"
     service "$PREFIX/current"; wait_up; network_to_networkd; say_where
@@ -723,5 +822,5 @@ case "${1:-}" in
     docker rmi "$image" >/dev/null 2>&1 || true
     rm -f "$ETC/install-started" ;;
   --uninstall) uninstall "${2:-}" ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

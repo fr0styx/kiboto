@@ -64,6 +64,11 @@ def main() -> int:
     from backend.services import web_user
 
     web_user.let_into_pools()  # a pool made or imported since Kiboto took its own user, too
+    # a machine updated in place from before 2.1.2: its VM and script users, the VMs' pool now back
+    try:
+        print(web_user.ensure_sandbox_users(pools_up=True))
+    except (OSError, ValueError) as e:  # never keeps the pools' step from ending well
+        print(f"VM and script users: not set up ({e})")
     for name, why in done.items():
         print(f"{name}: {'there' if not why else 'NOT there: ' + why}")
     # a pool on LUKS drives waiting for its key is not a failure (unlock_all_at_boot opened those it could)

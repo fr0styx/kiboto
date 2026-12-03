@@ -272,7 +272,8 @@ def turn_on(do: Run | None = None, drop_in: str = DROP_IN, data_dir: str = "", m
     for folder in _vm_folders(data_dir):  # a few large disk images: all of it
         if os.path.isdir(folder) and not _let_in(do, folder, recursive=True):
             problems.append(f"{USER} could not be let into {folder} (setfacl)")
-    _ensure_sandbox_users(do, data_dir, on_host=(drop_in == DROP_IN))
+    on_host = drop_in == DROP_IN
+    problems += _ensure_sandbox_users(do, data_dir, on_host=on_host, mark=SANDBOX_MARK if on_host else "")
     if drop_in == DROP_IN:
         ensure_ptrace_scope(do=do)
         _write_elevation_marker(ELEVATION_TICKET_MARK)
@@ -318,28 +319,19 @@ def ensure_elevation_marker(drop_in: str = DROP_IN, managed: str = MANAGED, mark
     return wrote
 
 
-def _ensure_sandbox_users(do: Run, data_dir: str, *, on_host: bool = False) -> None:
+def _ensure_sandbox_users(
+    do: Run, data_dir: str, *, on_host: bool = False, mark: str = "", folders: list[str] | None = None
+) -> list[str]:
     """Provisions dedicated unprivileged VM and script accounts so ProtectProc=invisible hides
-    kiboto.service from VMs and user scripts, and sets up group-shared /run/kiboto-vms."""
+    kiboto.service from VMs and user scripts, and sets up group-shared /run/kiboto-vms. The VM
+    folders stay the web user's (it makes the disks); the VM user is let in by an access list, and
+    is in the web user's group for the sockets. The scripts' own copies are written for each run by
+    the root service (user_scripts_door), so there is nothing of theirs to hand over. With
+    everything done, `mark` (SANDBOX_MARK) says so. `folders`: the VM folders (_vm_folders when
+    not given). Returns what could not be done."""
     if not on_host:
-        return
-    for acct, extra_groups in ((VM_USER, ("kvm", USER)), (SCRIPT_USER, ("users",))):
-        if do(["id", "-u", acct])[0] != 0:
-            do(
-                [
-                    "useradd",
-                    "--system",
-                    "--home-dir",
-                    "/nonexistent",
-                    "--no-create-home",
-                    "--shell",
-                    "/usr/sbin/nologin",
-                    acct,
-                ]
-            )
-        for grp in extra_groups:
-            if do(["getent", "group", grp])[0] == 0:
-                do(["usermod", "-aG", grp, acct])
+        return []
+    problems = [p for acct, groups in _SANDBOX_ACCOUNTS for p in _sandbox_account(do, acct, groups)]
     try:
         os.makedirs(VM_RUN_DIR, mode=0o770, exist_ok=True)
         do(["chown", f"{VM_USER}:{USER}", VM_RUN_DIR])
@@ -349,10 +341,105 @@ def _ensure_sandbox_users(do: Run, data_dir: str, *, on_host: bool = False) -> N
             f.write(f"d {VM_RUN_DIR} 2770 {VM_USER} {USER} -\n")
     except OSError:
         logger.debug("[WebUser] could not configure %s", VM_RUN_DIR, exc_info=True)
-    for folder in _vm_folders(data_dir):
+        problems.append(f"{VM_RUN_DIR} could not be set up")
+    for folder in _vm_folders(data_dir) if folders is None else folders:
         if os.path.isdir(folder) and not os.path.islink(folder):
             for acl in (["-m", f"u:{VM_USER}:rwX"], ["-d", "-m", f"u:{VM_USER}:rwX"]):
-                do(["setfacl", "-R", "-P", *acl, folder])
+                if do(["setfacl", "-R", "-P", *acl, folder])[0] != 0:
+                    problems.append(f"{VM_USER} could not be let into {folder} (setfacl)")
+    if mark and not problems:
+        _write_mark(mark, "kiboto-vm and kiboto-script made; the VM folders let them in\n")
+    return problems
+
+
+_SANDBOX_ACCOUNTS = ((VM_USER, ("kvm", USER)), (SCRIPT_USER, ("users",)))
+SANDBOX_MARK = "/etc/kiboto/sandbox-users"  # written once kiboto-vm and kiboto-script are set up
+
+
+def _sandbox_account(do: Run, acct: str, groups: tuple[str, ...]) -> list[str]:
+    if do(["id", "-u", acct])[0] != 0:
+        cmd = ["useradd", "--system", "--home-dir", "/nonexistent", "--no-create-home", "--shell", "/usr/sbin/nologin"]
+        code, said = do([*cmd, acct])
+        if code != 0:
+            return [f"the user {acct} could not be made: {said.strip()[-200:]}"]
+    return [
+        f"{acct} is not in {grp}"
+        for grp in groups
+        if do(["getent", "group", grp])[0] == 0 and do(["usermod", "-aG", grp, acct])[0] != 0
+    ]
+
+
+def _write_mark(path: str, text: str) -> None:
+    try:
+        os.makedirs(os.path.dirname(path), mode=0o755, exist_ok=True)
+        with open(f"{path}.part", "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(f"{path}.part", path)
+    except OSError:
+        logger.warning("[WebUser] %s could not be written", path, exc_info=True)
+
+
+def _machines_running(do: Run) -> bool:
+    """A virtual machine (or a user script) of Kiboto's runs now, or systemd could not say. Its
+    sockets are where the user it runs as put them; they are not moved under it."""
+    code, said = do(
+        ["systemctl", "list-units", "--plain", "--no-legend", "--all", "kiboto-vm-*", "kiboto-script-*"], timeout=30
+    )
+    if code != 0:
+        return True
+    return any(
+        line.split()[2:3] in (["active"], ["activating"], ["deactivating"]) for line in said.splitlines() if line
+    )
+
+
+def _vm_folders_as_recorded(data_dir: str) -> list[str]:
+    """The VM folders as Kiboto wrote them down, never choosing them: pool_places.vms_root writes its
+    choice down, and a file root writes into the data folder is one the web process cannot read."""
+    try:
+        from backend import places
+
+        root = places.recorded("vms")
+    except (OSError, ValueError, ImportError):
+        root = ""
+    default = os.path.join(data_dir, "vms")
+    return [default] if root in ("", default) else [root, os.path.join(root, "isos")]
+
+
+def ensure_sandbox_users(
+    do: Run | None = None,
+    drop_in: str = "",
+    managed: str = "",
+    mark: str = "",
+    data_dir: str = "",
+    pools_up: bool = False,
+) -> str:
+    """Before Kiboto starts, at the root service's start (with the default above) and once the pools
+    are back (pools_at_boot, `pools_up`), so at the latest at the machine's next restart: a machine
+    updated in place from before 2.1.2 gets the VM and script users a fresh install has, set up as
+    there. Once (the mark), only on a machine Kiboto runs whose web process runs as its own user, and
+    never while a machine or script of Kiboto's runs (they keep running as they are, and it is done at
+    a later start). Returns which it was."""
+    mark, managed, drop_in = mark or SANDBOX_MARK, managed or MANAGED, drop_in or DROP_IN
+    if not os.path.exists(managed) or not is_on(drop_in):
+        return "not needed"
+    if os.path.exists(mark):
+        return "set up before"
+    do = do or run
+    if _machines_running(do):
+        return "a virtual machine or script runs: at the next restart"
+    data_dir = data_dir or os.environ.get("DATA_DIR") or DATA
+    folders = _vm_folders_as_recorded(data_dir)
+    if not pools_up and not os.path.isdir(folders[0]) and folders[0] != os.path.join(data_dir, "vms"):
+        return "the virtual machines' pool is not back yet: once it is"
+    problems = _ensure_sandbox_users(do, data_dir, on_host=True, mark=mark, folders=folders)
+    for p in problems:
+        logger.warning("[WebUser] %s", p)
+    if problems:
+        return f"VM and script users: {len(problems)} problems, tried again at the next start"
+    logger.warning(
+        "[WebUser] virtual machines and scripts run as %s and %s from their next start", VM_USER, SCRIPT_USER
+    )
+    return "VM and script users set up"
 
 
 def turn_off(do: Run | None = None, drop_in: str = DROP_IN, mark: str = OFF_MARK) -> list[str]:
@@ -404,6 +491,7 @@ def main(argv: list[str]) -> int:
         return 0
     if what == "default":  # before the door starts, Kiboto stopped: nothing to stop or start here
         print("[WebUser] " + default())
+        print("[WebUser] " + ensure_sandbox_users())  # machines updated in place from before 2.1.2
         return 0
     # Kiboto stopped first: running as root it would write files into the data folder after it
     # was handed over, and the new user could not open them

@@ -3,7 +3,9 @@
 When it is on, the home network reaches everything on this machine, and the outside reaches only
 the services the owner ticks. So nothing at home is shut out by a list that is missing a port, and
 this page stays reachable from home whatever is ticked. The home network is the private address
-ranges, Tailscale's range, and the IPv6 network the machine is on. A port Docker publishes for an
+ranges, Tailscale's range, and the IPv6 network the machine is on; on a machine installed from
+Kiboto's image, also the IPv4 networks its own ports were on at its first start (HOME_FILE), so a
+home network on 100.64.0.0/10 or a public range is not shut out. A port Docker publishes for an
 app is forwarded to its container, not received by the machine, so the input rules never see it:
 a second chain drops such a connection when it comes from outside, unless "apps" is ticked.
 
@@ -14,6 +16,7 @@ own firewall applies; the page says so and the switch stays off."""
 from __future__ import annotations
 
 import ipaddress
+import json
 import os
 import shutil
 import subprocess
@@ -28,6 +31,9 @@ STATE_FILE = os.path.join(DATA_DIR, "firewall.json")
 # Left by Kiboto's install image (packaging/image/late.sh): a machine installed from it starts with
 # the firewall on, home open and nothing open to the outside by default.
 FROM_IMAGE = "/etc/kiboto/from-install-image"
+# The IPv4 networks of the machine's own ports at its first start (record_home_networks), one per
+# line; written by root, read by the web process too
+HOME_FILE = "/etc/kiboto/home-networks"
 TABLE = "kiboto"
 LAN4 = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
 MESH_V4 = "100.64.0.0/10"
@@ -37,6 +43,10 @@ IF_INET6 = "/proc/net/if_inet6"
 NFT_PLACES = ("/usr/sbin/nft", "/sbin/nft")  # a service's PATH may leave the sbin folders out
 SERVICE_IDS = ("web", "ssh", "smb", "nfs", "iscsi", "webdav", "sftp", "tailscale", "apps")  # apps: no ports of its own
 CHECK_EVERY_SECS = 900
+# ports that are not the machine's own way onto the home network: loopback, containers' bridges and
+# their ends, virtual machines' bridges and taps, VPNs
+NOT_LAN = ("lo", "docker", "br-", "veth", "virbr", "vnet", "kbt", "tap", "tun", "tailscale", "zt", "wg", "wt")
+WIDEST_HOME = 16  # a wider network than a /16 is not a home's: it is never taken as one
 
 _loaded = {"text": ""}  # the rules this process last loaded: a change of the home network loads them again
 
@@ -121,9 +131,82 @@ def onlink6() -> tuple[str, ...]:
     return tuple(sorted(found))
 
 
+def _homelike(net: ipaddress.IPv4Network) -> bool:
+    """A network that may be taken as home: not too wide, not loopback or link-local, and not in the
+    private ranges already (those are home anyway)."""
+    lan = [ipaddress.IPv4Network(n) for n in LAN4]
+    return (
+        net.prefixlen >= WIDEST_HOME
+        and not (net.is_loopback or net.is_link_local or net.is_multicast or net.is_unspecified)
+        and not any(net.subnet_of(n) for n in lan)
+    )
+
+
+def own_networks(run=subprocess.run) -> tuple[str, ...] | None:
+    """The IPv4 networks this machine's own ports have an address on (`ip -j -4 addr`), not those of
+    loopback, containers, virtual machines or VPNs. None when it cannot be read or there is none."""
+    try:
+        res = run(["ip", "-j", "-4", "addr", "show"], capture_output=True, text=True, timeout=10)
+        links = json.loads(res.stdout or "[]") if res.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    found = set()
+    for link in links if isinstance(links, list) else []:
+        name = str(link.get("ifname") or "") if isinstance(link, dict) else ""
+        if not name or name.startswith(NOT_LAN):
+            continue
+        for a in link.get("addr_info") or []:
+            if not isinstance(a, dict) or a.get("family") != "inet" or a.get("scope") != "global":
+                continue
+            try:
+                found.add(ipaddress.IPv4Network(f"{a['local']}/{int(a['prefixlen'])}", strict=False))
+            except (KeyError, TypeError, ValueError):
+                continue
+    return tuple(str(n) for n in sorted(found)) or None
+
+
+def recorded() -> tuple[str, ...]:
+    """The networks record_home_networks kept, each read again as a home-like IPv4 network."""
+    try:
+        with open(HOME_FILE, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return ()
+    nets = []
+    for line in lines:
+        try:
+            net = ipaddress.IPv4Network(line.split("#", 1)[0].strip(), strict=True)
+        except ValueError:
+            continue
+        if _homelike(net) and str(net) not in nets:
+            nets.append(str(net))
+    return tuple(nets)
+
+
+def record_home_networks(run=subprocess.run) -> tuple[str, ...] | None:
+    """Root, at the root service's start, once, on a machine installed from Kiboto's image whose
+    firewall was never set: the networks its own ports are on become home too (outside the private
+    ranges: a home network on 100.64.0.0/10 or a public range). Returns what was kept; None when it
+    was not this machine's first start, or there was no network to read yet (tried at the next)."""
+    if not os.path.exists(FROM_IMAGE) or os.path.lexists(HOME_FILE) or os.path.exists(STATE_FILE):
+        return None
+    nets = own_networks(run)
+    if nets is None:
+        return None
+    kept = tuple(n for n in nets if _homelike(ipaddress.IPv4Network(n)))
+    text = "# The networks this machine's own ports were on at its first start: home to the firewall\n"
+    os.makedirs(os.path.dirname(HOME_FILE), mode=0o755, exist_ok=True)
+    part = f"{HOME_FILE}.part"
+    with open(part, "w", encoding="utf-8") as f:
+        f.write(text + "".join(f"{n}\n" for n in kept))
+    os.chmod(part, 0o644)
+    os.replace(part, HOME_FILE)
+    return kept
+
+
 def home(onlink: tuple[str, ...] | None = None) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """The home network: (IPv4 ranges, IPv6 ranges)."""
-    return LAN4, (*LAN6, *(onlink6() if onlink is None else onlink))
+    return (*LAN4, *recorded()), (*LAN6, *(onlink6() if onlink is None else onlink))
 
 
 def is_home(address: str, onlink: tuple[str, ...] | None = None) -> bool:

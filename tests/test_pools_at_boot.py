@@ -178,7 +178,9 @@ def test_a_machine_on_ifupdown_moves_to_networkd_with_a_timed_way_back():
         "systemctl disable -q networking"
     )  # the way back is armed before anything changes
     assert (
-        "interfaces.kiboto-before" in step and "ping -c1" in step and "systemctl stop kiboto-network-back.timer" in step
+        "interfaces.kiboto-before" in step
+        and 'until router_answers "$iface" "$gw"' in step
+        and "systemctl stop kiboto-network-back.timer" in step
     )
     assert sh.count("wait_up; network_to_networkd") == 2  # after both kinds of install
     assert 'ifup "$iface"' in step  # the way back brings an allow-hotplug port up again

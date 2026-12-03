@@ -60,11 +60,23 @@ Built-in HTTPS no longer vouches for the machine's bare name. Its certificate au
 
 Connections that never send anything can no longer hold the web page from everyone.
 
+A version's image is signed and the beta channel moves only after the Kiboto OS install, update and Secure Boot checks have all passed.
+
 #### Changed
 
 On a phone, tapping a tab while a dialog is open closes the dialog and opens the tab; VM Create and Edit ask first when they have unsaved changes.
 
 On a phone the Hardware panel fills the whole screen, tabs included, with its close button at the top; the phone's Back closes it.
+
+#### Kiboto OS
+
+Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
+
+On a machine installed from the USB image, the networks it was on at its first start count as home for the firewall, so a home network on 100.64.x or on public addresses is no longer shut out.
+
+Moving the network to systemd-networkd at install keeps the new setup when the port has its address and the router answers ARP, even if the router ignores ping.
+
+Running install.sh again on a machine Kiboto already runs updates it through Kiboto's updater (copy first, check, automatic way back); --force reinstalls as before.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

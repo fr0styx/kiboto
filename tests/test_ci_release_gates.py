@@ -66,7 +66,7 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
         assert jobs[job].get("if") in (None, jobs["build-image"]["if"]), job
     # nothing before the publish job tags or signs the image
     for name, job in jobs.items():
-        if name in ("publish", "create-release"):
+        if name in ("publish", "publish-release", "create-release"):
             continue
         for s in job.get("steps", []):
             run = str(s.get("run", ""))
@@ -76,12 +76,30 @@ def test_every_gate_runs_before_the_image_is_signed_and_tagged():
             for line in run.splitlines():
                 if "imagetools create" in line:
                     assert "--dry-run" in line, (name, s.get("name"), line)
-    # a version's release also waits for the update from the release before (os-upgrade); main's
-    # publishing does not, so a push deploys as fast as before
-    assert jobs["create-release"]["needs"] == ["publish", "os-upgrade", "os-secure-boot"]
+    # main's publishing does not wait for the update and Secure Boot checks, so a push deploys as
+    # fast as before (machines on Kiboto OS take only version tags)
     assert "os-upgrade" not in jobs["publish"]["needs"] and "os-secure-boot" not in jobs["publish"]["needs"]
-    # a release is signed only after the owner's approval; main keeps publishing without one
-    assert jobs["publish"]["environment"] == "${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}"
+    assert "refs/tags/v" not in jobs["publish"]["if"] and "environment" not in jobs["publish"]
+    assert jobs["create-release"]["needs"] == ["publish-release", "os-upgrade", "os-secure-boot"]
+
+
+def test_a_version_tag_is_signed_and_tagged_only_after_every_kiboto_os_check():
+    """A version tag's image is signed and :beta moves only once the install check, the update from
+    the release before and the Secure Boot check have all passed, and after the release approval."""
+    jobs = _jobs()
+    release, main = jobs["publish-release"], jobs["publish"]
+    assert {"os-install", "os-upgrade", "os-secure-boot"} <= set(release["needs"])
+    assert set(main["needs"]) <= set(release["needs"])  # and every gate main's publishing has
+    assert release["if"].endswith("&& startsWith(github.ref, 'refs/tags/v')")
+    assert "needs.still-latest.outputs.latest == 'true'" in release["if"]
+    assert release["environment"] == "release"
+    # the very same steps, matrix and permissions as main's publishing (one YAML anchor)
+    assert release["steps"] == main["steps"] and release["strategy"] == main["strategy"]
+    assert release["permissions"] == main["permissions"]
+    # no other job signs or moves a tag on a version tag: main's publishing never runs there
+    assert "refs/tags/v" not in main["if"]
+    for job in ("os-install", "os-upgrade", "os-secure-boot"):
+        assert "refs/tags/v" in jobs[job]["if"], job  # the checks run on version tags
 
 
 def test_smoke_script_runs_each_platform_by_its_own_manifest():
