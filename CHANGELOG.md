@@ -64,6 +64,8 @@ Desktop icons placed on a large screen keep their spot when a smaller window dra
 
 Restart policy no stays no in rebuilt Compose files and backups, deleting an app keeps its anonymous volumes unless asked, and backups name the folders they left out.
 
+The Drives table in Settings can be scrolled with the keyboard, also before any drive is listed.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

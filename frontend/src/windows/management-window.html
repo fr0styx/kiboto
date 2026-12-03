@@ -2289,7 +2289,7 @@
             <div id="mgmt-pane-storage-disks" class="mgmt-tab-pane" style="display: none;">
               <div class="mgmt-card-intro kb-row mw-between">
                 <div>
-                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span data-i18n="mgmt.disks_title">Hardware abstraction layer (HAL) disks inventory</span></div>
+                  <div class="mgmt-card-intro-title"><svg class="ic"><use href="#i-chip"/></svg> <span id="mgmt-disks-inventory-title" data-i18n="mgmt.disks_title">Hardware abstraction layer (HAL) disks inventory</span></div>
                   <div class="mgmt-card-intro-desc" data-i18n="mgmt.disks_desc">Low-level controller driver discovery, S.M.A.R.T. health, temperatures, and zero-wake spindown status.</div>
                 </div>
                 <button type="button" class="btn-pill-toggle" id="btn-disk-io-live" data-i18n="dio.btn_label">Live disk I/O</button>
@@ -2300,7 +2300,7 @@
                 <button class="btn-pill-toggle" id="btn-refresh-disks-inventory" title="Refresh Disks Inventory" data-i18n-title="ui.refresh_disks_inventory"><span aria-hidden="true">🔄</span> <span data-i18n="mgmt.refresh">Refresh</span></button>
               </div>
               <div class="mgmt-detail-body">
-                <div class="kb-box" style="overflow-x: auto; max-height: 420px;">
+                <div class="kb-box" style="overflow-x: auto; max-height: 420px;" tabindex="0" role="region" aria-labelledby="mgmt-disks-inventory-title">
                   <table class="copy-history-table responsive-cards">
                     <thead>
                       <tr>
