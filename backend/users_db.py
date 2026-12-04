@@ -1370,6 +1370,28 @@ def set_session_locked(raw_token: str, locked: bool, db_path: str | None = None)
     return found
 
 
+def end_locked_session(raw_token: str, user_id: str, db_path: str | None = None) -> bool:
+    """Ends one session that is locked and belongs to user_id (a passkey unlock made a new session to
+    replace it, backend/api/desktop_lock.py); True when it was ended. An unlocked session, or one
+    of someone else, is left as it is."""
+    if not raw_token or not user_id:
+        return False
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    with users_db_session(db_path) as conn:
+        ended = (
+            conn.execute(
+                "DELETE FROM sessions WHERE session_id_hash = ? AND user_id = ? AND locked_at > 0",
+                (token_hash, user_id),
+            ).rowcount
+            > 0
+        )
+    if ended:
+        _bump_people()  # the devices list follows (SET-19)
+        with _SESSION_CACHE_LOCK:
+            _SESSION_CACHE.pop(token_hash, None)
+    return ended
+
+
 def session_locked(raw_token: str) -> bool:
     """Whether a session is locked, from the in-memory sessions only: cheap enough for every chunk of a
     live stream. A session not held in memory is read again (locked or not) at its next request."""

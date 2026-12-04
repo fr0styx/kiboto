@@ -355,13 +355,18 @@ def _mfa_key() -> bytes:
     return secret.encode("utf-8") if secret else _MFA_FALLBACK_KEY
 
 
-def create_mfa_token(user_id: str, username: str, remember_me: bool) -> str:
+def create_mfa_token(user_id: str, username: str, remember_me: bool, lock_screen: bool = False) -> str:
+    """The signed token between the password step and the second step. lock_screen: it came from
+    the lock screen's unlock (backend/api/desktop_lock.py), so a passkey second step, which makes a
+    new session, ends the locked one it replaces."""
     payload = {
         "uid": user_id,
         "u": username,
         "rm": remember_me,
         "exp": time.time() + 300,
     }
+    if lock_screen:
+        payload["ls"] = 1
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
     sig = hmac.new(_mfa_key(), b64.encode("ascii"), hashlib.sha256).hexdigest()

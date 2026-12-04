@@ -360,6 +360,12 @@ Apps list: Docker's own status text ("Restarting (1) 5 seconds ago", "Removal In
 
 Apps: an empty search says "No apps match your search or filter." instead of "No containers match".
 
+Lock screen: locking in one browser tab now locks the other tabs at once, and unlocking in one tab unlocks the others without typing the password again (the server is asked first).
+
+Lock screen: unlocking with a passkey as the second step now ends the old locked session instead of leaving it until it expires; other sessions are not touched.
+
+API documentation: the /auth/me schema comes from the generator again, with role_id required and session_locked optional.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

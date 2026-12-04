@@ -14398,8 +14398,15 @@
       "type": "boolean"
      },
      "avatar_url": {
-      "title": "Avatar Url",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Avatar Url"
      },
      "display_name": {
       "title": "Display Name",
@@ -14410,8 +14417,15 @@
       "type": "string"
      },
      "home_directory": {
-      "title": "Home Directory",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Home Directory"
      },
      "id": {
       "title": "Id",
@@ -14428,6 +14442,17 @@
      "mfa_enabled": {
       "title": "Mfa Enabled",
       "type": "boolean"
+     },
+     "mfa_setup_required": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Setup Required"
      },
      "must_change_password": {
       "title": "Must Change Password",
@@ -14450,15 +14475,8 @@
       "type": "string"
      },
      "role_id": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Role Id"
+      "title": "Role Id",
+      "type": "string"
      },
      "role_name": {
       "title": "Role Name",
@@ -14487,8 +14505,15 @@
       "type": "string"
      },
      "storage_quota_bytes": {
-      "title": "Storage Quota Bytes",
-      "type": "number"
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Storage Quota Bytes"
      },
      "username": {
       "title": "Username",
@@ -14497,10 +14522,8 @@
     },
     "required": [
      "advanced",
-     "avatar_url",
      "display_name",
      "email",
-     "home_directory",
      "id",
      "idp_type",
      "is_default_password",
@@ -14508,10 +14531,10 @@
      "must_change_password",
      "preferences",
      "role",
+     "role_id",
      "role_name",
      "scopes",
      "status",
-     "storage_quota_bytes",
      "username"
     ],
     "title": "GetCurrentUserProfileResponse",

@@ -334,24 +334,25 @@ class GetCurrentUserProfileResponse(_Doc):
     """GET /auth/me"""
 
     advanced: bool
-    avatar_url: str
+    avatar_url: str | None = None
     display_name: str
     email: str
-    home_directory: str
+    home_directory: str | None = None
     id: str
     idp_type: str
     is_default_password: bool
     mfa_enabled: bool
+    mfa_setup_required: bool | None = None
     must_change_password: bool
     preferences: GetCurrentUserProfileResponsePreferences
     quota_enforcement: Any | None = None
     role: str
-    role_id: str | None = None
+    role_id: str
     role_name: str
     scopes: list[str]
     session_locked: bool | None = None
     status: str
-    storage_quota_bytes: float
+    storage_quota_bytes: float | None = None
     username: str
 
 

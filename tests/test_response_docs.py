@@ -61,6 +61,10 @@ def test_routes_with_a_response_model_keep_it():
     assert jobs and jobs[0].response_model is not None
 
 
+def _short_answer():
+    return {"a": 3}
+
+
 class TestGenerator:
     @pytest.fixture(autouse=True)
     def _g(self):
@@ -99,3 +103,48 @@ class TestGenerator:
         a, b = self.shape({"v": "x"}), self.shape({"v": 3})
         merged = self.g.merge(a, b)
         assert merged.fields["v"].kinds == {"str", "int"}
+
+    def test_a_field_some_returned_dictionary_leaves_out_stays_optional(self):
+        def route(flag):
+            if flag:
+                return {"a": 1, "b": 2}
+            return _short_answer()
+
+        assert self.g.optional_by_source(route) == {"b"}
+        s = self.shape({"a": 1, "b": 2}, {"a": 3, "b": 4})  # the tests only ever saw both fields
+        s.maybe_absent = self.g.optional_by_source(route)
+        w = self.g.Writer()
+        w.model(s, "T", route_level=True)
+        src = w.classes[-1]
+        assert "    a: float\n" in src and "b: float | None = None" in src
+
+    def test_unknown_keys_give_no_hint(self):
+        extra = {"x": 1}
+
+        def spread():
+            if extra:
+                return {"a": 1, **extra}
+            return {"b": 1}
+
+        def single():
+            return {"a": 1}
+
+        assert self.g.optional_by_source(spread) == set()
+        assert self.g.optional_by_source(single) == set()
+        assert self.g.optional_by_source(len) == set()  # no source to read
+
+
+def test_the_profile_schema_says_what_every_answer_of_auth_me_has():
+    """GET /auth/me answers the full profile, the lock card's short one and the front panel's built-in
+    admin: role_id is in all three, session_locked not in the last (a regeneration keeps it optional)."""
+    import gen_response_models as g
+
+    from backend.api.auth import get_current_user_profile
+    from backend.models.responses import GetCurrentUserProfileResponse as M
+
+    hints = g.optional_by_source(get_current_user_profile)
+    assert "session_locked" in hints and "role_id" not in hints
+    assert M.model_fields["role_id"].is_required()
+    assert not M.model_fields["session_locked"].is_required()
+    for name in hints:
+        assert not M.model_fields[name].is_required(), name

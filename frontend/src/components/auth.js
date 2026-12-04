@@ -14,6 +14,7 @@ import { flushDesktopPrefs } from '../account-desktop-prefs.js';
 import { openSetupWizard } from './setup-wizard-gate.js';
 import { afterSignIn } from './first-password.js';
 import { passkeysAvailable } from '../passkeys-check.js';
+import { listenLockSync, sayLock } from './lock-sync.js';
 
 import { formatDate, formatTime } from '../format.js';
 let _pendingMfaToken = null;
@@ -80,6 +81,17 @@ export function initAuth() {
     if (_isLocked || document.documentElement.classList.contains('auth-required')) return;
     lockDesktop({ tellServer: false });
   });
+  // another tab of this browser locked or unlocked the same session: this one follows at once
+  listenLockSync((what) => {
+    if (what === 'locked') KibotoEventBus.emit('auth:session-locked', { url: '' });
+    else if (_isLocked) checkUnlockedElsewhere();
+  });
+  // a tab that comes back to the front asks once whether the session was unlocked meanwhile
+  const backInFront = () => {
+    if (_isLocked && document.visibilityState !== 'hidden') checkUnlockedElsewhere();
+  };
+  window.addEventListener('focus', backInFront);
+  document.addEventListener('visibilitychange', backInFront);
 
   // Handle auth:login
   KibotoEventBus.on('auth:login', () => {
@@ -523,6 +535,7 @@ export function finishSignIn(data) {
     // a passkey as the unlock's second step: a new session, which is not locked
     _unlockStep = false;
     clearLockState();
+    sayLock('unlocked');
     KibotoEventBus.emit('auth:unlocked');
   }
   if (data.token) auth.setToken(data.token);
@@ -653,6 +666,7 @@ async function submitMfaChallenge() {
       if (_isLocked) {
         clearLockState();
         resetInactivityTimer();
+        sayLock('unlocked');
         KibotoEventBus.emit('auth:unlocked');
       }
       KibotoEventBus.emit('auth:login');
@@ -743,6 +757,29 @@ function tellServerLocked() {
   window.fetch('/api/auth/lock', { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {});
 }
 
+/** Another tab said it unlocked, or this one is back in front: the desktop opens here only when
+ * the server says the session is no longer locked (the message itself unlocks nothing). */
+async function checkUnlockedElsewhere() {
+  const data = await fetchCurrentProfile();
+  if (!_isLocked || !data || data.session_locked) return;
+  // the unlock's second step may be on screen here: it is not needed any more
+  _unlockStep = false;
+  _pendingMfaToken = null;
+  const overlay = document.getElementById('login-overlay');
+  if (overlay && !document.documentElement.classList.contains('auth-required')) overlay.style.display = 'none';
+  const credsStep = document.getElementById('login-step-credentials');
+  const mfaStep = document.getElementById('login-step-mfa');
+  if (credsStep) credsStep.style.display = 'block';
+  if (mfaStep) mfaStep.style.display = 'none';
+  clearLockState();
+  const lockOverlay = document.getElementById('lock-overlay');
+  if (lockOverlay) lockOverlay.style.display = 'none';
+  const pwdInput = /** @type {HTMLInputElement | null} */ (document.getElementById('lock-password'));
+  if (pwdInput) pwdInput.value = '';
+  resetInactivityTimer();
+  KibotoEventBus.emit('auth:unlocked');
+}
+
 /** Back from the unlock's second step to the lock screen. */
 function backToLockScreen() {
   _unlockStep = false;
@@ -770,7 +807,10 @@ export function lockDesktop(opts) {
   const lockOverlay = document.getElementById('lock-overlay');
   if (!lockOverlay) return;
 
-  if (!(opts && 'tellServer' in opts && opts.tellServer === false)) tellServerLocked();
+  if (!(opts && 'tellServer' in opts && opts.tellServer === false)) {
+    tellServerLocked();
+    sayLock('locked'); // the other tabs of this browser lock at once, not at their next request
+  }
   _isLocked = true;
   sessionStorage.setItem('kiboto_desktop_locked', 'true');
   document.documentElement.classList.add('is-desktop-locked');
@@ -862,6 +902,7 @@ export async function unlockDesktop() {
       pwdInput.value = '';
       resetInactivityTimer();
       fetchCurrentProfile(); // a tab opened while locked knew only the lock card's part of the account
+      sayLock('unlocked');
       KibotoEventBus.emit('auth:unlocked');
     } else {
       if (errorEl) {

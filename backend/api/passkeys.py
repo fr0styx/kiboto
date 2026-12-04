@@ -16,6 +16,7 @@ from backend.api.auth import (
     role_within,
     verify_mfa_token,
 )
+from backend.api.desktop_lock import end_replaced_lock
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import error_response
 from backend.services import passkeys
@@ -224,16 +225,19 @@ def passkey_login_options(req: LoginOptionsIn, request: Request):
     if remaining > 0:
         return rate_limited(remaining)
     user_id = ""
-    remember = req.remember_me
+    extra: dict[str, Any] = {"remember_me": req.remember_me}
     if req.mfa_token:
         token = verify_mfa_token(req.mfa_token)
         if not token:
             return error_response(
                 401, "Invalid or expired MFA session. Please log in again.", error="invalid_mfa_token"
             )
-        user_id, remember = token.get("uid", ""), bool(token.get("rm", False))
+        user_id = token.get("uid", "")
+        extra = {"remember_me": bool(token.get("rm", False))}
+        if token.get("ls"):
+            extra["ends_locked"] = True  # the second step of the lock screen's unlock
     try:
-        return passkeys.login_options(_host(request), user_id, {"remember_me": remember})
+        return passkeys.login_options(_host(request), user_id, extra)
     except passkeys.PasskeyError as e:
         return _fail(e)
 
@@ -257,7 +261,10 @@ async def passkey_login(req: LoginIn, request: Request):
     # both steps passed: the failures the password step left against this address end now
     clear_failures(ip)
     clear_failures(f"user:{str(user.get('username') or '').lower()}@{ip}")
-    return build_session_response(user, bool(extra.get("remember_me")), request, method="passkey")
+    response = build_session_response(user, bool(extra.get("remember_me")), request, method="passkey")
+    if extra.get("ends_locked") and response.status_code == 200:
+        await run_in_threadpool(end_replaced_lock, request, user)
+    return response
 
 
 @router.delete("/users/{user_id}/passkeys", dependencies=[Depends(require_scope("users:write"))])

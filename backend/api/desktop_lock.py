@@ -22,10 +22,16 @@ from backend.api.auth import (
     register_failure,
     verify_mfa_token,
 )
-from backend.auth import client_ip, is_person_session
+from backend.auth import client_ip, extract_token, is_person_session
 from backend.errors import error_response
 from backend.totp import verify_totp_code
-from backend.users_db import consume_user_recovery_code, get_user_mfa, log_security_event, set_session_locked
+from backend.users_db import (
+    consume_user_recovery_code,
+    end_locked_session,
+    get_user_mfa,
+    log_security_event,
+    set_session_locked,
+)
 
 router = APIRouter(tags=["Authentication & Security"])
 
@@ -109,6 +115,24 @@ def _unlocked(user: dict[str, Any], token: str, ip: str, method: str) -> dict[st
     return {"status": "ok", "locked": False}
 
 
+def end_replaced_lock(request: Request, user: dict[str, Any]) -> bool:
+    """A passkey as the unlock's second step signs in anew (backend/api/passkeys.py): the locked
+    session of this browser, which the new one replaces, ends now instead of waiting in the database
+    until it expires. Only that session, and only when it is this person's and still locked."""
+    token = extract_token(request)
+    if not token or not end_locked_session(token, user["id"]):
+        return False
+    log_security_event(
+        "auth.session.unlocked",
+        "success",
+        actor_id=user["id"],
+        actor_username=user["username"],
+        actor_ip=client_ip(request),
+        details={"method": "passkey", "new_session": True},
+    )
+    return True
+
+
 @router.post("/auth/unlock")
 async def unlock_desktop(req: UnlockRequest, request: Request) -> Any:
     """Unlocks the calling session with the person's password and, if the account has one, second step.
@@ -143,7 +167,7 @@ async def unlock_desktop(req: UnlockRequest, request: Request) -> Any:
     if user.get("mfa_enabled") or has_passkey:
         return {
             "status": "mfa_required",
-            "mfa_token": create_mfa_token(user["id"], user["username"], True),
+            "mfa_token": create_mfa_token(user["id"], user["username"], True, lock_screen=True),
             "code": bool(user.get("mfa_enabled")),
             "passkey": has_passkey,
         }

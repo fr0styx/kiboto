@@ -4,10 +4,11 @@ The schemas come from what the routes really return. The test suite records each
 response (tests/conftest.py, KIBOTO_RECORD_RESPONSES); routes no test reaches are read
 from the dictionary literals they return. Models accept extra fields. A route's top-level
 field is required when every recorded response had it (seen at least twice, never null);
-everything else is optional and nullable (ARC-7). The schemas are attached to the OpenAPI
-documentation only (backend/api_docs.py), and the test suite checks every response it sees
-against its schema (tests/response_contract.py), so a required field that goes missing
-fails a test instead of breaking an API client.
+everything else is optional and nullable (ARC-7), and so is a field that one of the
+dictionaries the route's code returns leaves out, even when no test saw that answer. The
+schemas are attached to the OpenAPI documentation only (backend/api_docs.py), and the test
+suite checks every response it sees against its schema (tests/response_contract.py), so a
+required field that goes missing fails a test instead of breaking an API client.
 
     docker compose -f docker-compose.dev.yml --profile test run --rm -v /tmp/rec:/rec \\
         -e KIBOTO_RECORD_RESPONSES=/rec/responses.jsonl kiboto-test tests
@@ -58,6 +59,8 @@ class Shape:
     objects: int = 0
     items: Shape | None = None
     loose: bool = False  # from source: field types unknown
+    # fields the route's own code leaves out of some answer it returns (optional_by_source)
+    maybe_absent: set[str] = field(default_factory=set)
 
     def add(self, v) -> None:
         if v is None:
@@ -135,6 +138,7 @@ class Writer:
             and not s.loose
             and s.objects >= 2
             and s.present.get(key, 0) == s.objects
+            and key not in s.maybe_absent
             and "null" not in sub.kinds
             and bool(sub.kinds)
         )
@@ -267,6 +271,47 @@ def shape_from_source(func, depth: int = 0) -> Shape | None | str:
     return shape if found else None
 
 
+def _dict_returns(func, depth: int = 0) -> list[set[str]] | None:
+    """The keys of each dictionary literal a function returns, also through the helpers whose result
+    it returns; None when one of them is built in a way its keys can't be read (a ** spread)."""
+    try:
+        tree = ast.parse(textwrap.dedent(inspect.getsource(func)))
+    except (OSError, TypeError, SyntaxError):
+        return []
+    assigned: dict[str, ast.AST] = {}
+    for node in ast.walk(tree.body[0]):
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+            assigned[node.targets[0].id] = node.value
+    found: list[set[str]] = []
+    for node in ast.walk(tree.body[0]):
+        if not isinstance(node, ast.Return) or node.value is None:
+            continue
+        value = node.value
+        if isinstance(value, ast.Name) and value.id in assigned:
+            value = assigned[value.id]
+        if isinstance(value, ast.Dict):
+            if any(k is None for k in value.keys):
+                return None
+            found.append({k.value for k in value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)})
+            continue
+        helper = _callee(value, func) if depth < 2 else None
+        if helper is not None:
+            sub = _dict_returns(helper, depth + 1)
+            if sub is None:
+                return None
+            found.extend(sub)
+    return found
+
+
+def optional_by_source(func) -> set[str]:
+    """Top-level fields that some dictionary a route returns leaves out: optional even when every
+    recorded response had them (the tests may never reach the answer without them)."""
+    shapes = _dict_returns(func)
+    if not shapes or len(shapes) < 2:
+        return set()
+    return set().union(*shapes) - set.intersection(*shapes)
+
+
 def main(samples_path: str, out_path: str) -> None:
     from backend.main import app as _app
 
@@ -311,6 +356,8 @@ def main(samples_path: str, out_path: str) -> None:
                 stats["unknown"] += 1
                 continue
         stats[origin] += 1
+        if origin == "recorded":
+            shape.maybe_absent |= optional_by_source(func)
         name = camel(getattr(func, "__name__", "route")) + "Response"
         method, path = key.split(" ", 1)
         if shape.kinds == {"object"} and not map_like(shape):
