@@ -45,6 +45,7 @@ def box(monkeypatch):
         plan=_plan(),
         started=[],
         finish={"ended": False, "joined": False, "old_out": False},
+        finished=[],
         temps={},
         certs={"CHK4": [{"result": "ready", "ended": 1_764_633_600}]},
         sent=[],
@@ -77,7 +78,8 @@ def box(monkeypatch):
             state.started.append((pool_id, failing, spare))
             return {"started": True, "pool": pool_id, "old": "/dev/sda1", "new": "/dev/sdd", "kind": "free"}
 
-        def finish_spare_copy(self, pool_id, failing, spare):
+        def finish_spare_copy(self, pool_id, failing, spare, old="", new=""):
+            state.finished.append((pool_id, failing, spare, old, new))
             return state.finish
 
     idents = {d: {"serial": s, "model": "M", "fstype": "", "pttype": ""} for d, s in
@@ -315,6 +317,14 @@ def test_the_end_is_told_once_with_the_bay_and_noted_in_both_histories(box):
     assert sc.timeline_events("CHK4")
 
 
+def test_the_pools_record_follows_only_once_the_spare_joined(box):
+    sc.start("tank", "OLD1", "CHK4", "admin")
+    row = sc.running_for("tank")
+    assert (row["old_member"], row["new_member"], row["copy_uuid"]) == ("/dev/sda1", "/dev/sdd", "")
+    sc.follow(now=2000.0, send=_send(box))
+    assert box.finished[-1] == ("tank", "OLD1", "CHK4", "/dev/sda1", "/dev/sdd")  # the adapter swaps them once joined
+
+
 def test_a_copy_that_stopped_is_told(box):
     sc.start("tank", "OLD1", "CHK4", "admin")
     box.finish = {"ended": True, "joined": False, "old_out": False}
@@ -328,7 +338,7 @@ def test_a_copy_that_cannot_be_looked_at_is_looked_at_again_later(box, monkeypat
 
     sc.start("tank", "OLD1", "CHK4", "admin")
 
-    def down(self, *a):
+    def down(self, *a, **k):
         raise RuntimeError("the door is down")
 
     monkeypatch.setattr(type(pal_storage.get_storage_platform()), "finish_spare_copy", down)
@@ -459,3 +469,59 @@ def test_every_sentence_is_there_in_every_language():
         assert not missing, (lang, sorted(missing))
         sent = json.loads((root / "backend" / "locales" / f"{lang}.json").read_text(encoding="utf-8"))
         assert all(k in sent for k in sc.ENGLISH), lang  # the server's own copy, for the alerts
+
+
+# --- an encrypted pool's copy whose start's answer was lost ---------------------------------------
+U_OLD, U_KEEP, U_NEW = (f"{c * 8}-1111-2222-3333-444444444444" for c in "abc")
+
+
+def _vault(note):
+    from backend.hardware.pal import pool_registry
+
+    pool_registry.record("vault", "btrfs", "raid1", "fs-uuid", ["/dev/mapper/kb-vault-0"], "/mnt/vault",
+                         luks=[U_OLD, U_KEEP])  # fmt: skip
+    pool_registry.set_luks_copy("vault", note)
+
+
+def test_a_copy_the_pools_record_names_and_this_file_does_not_is_taken_up(box, monkeypatch, tmp_path):
+    from backend.hardware.pal import pool_luks
+
+    by_uuid = tmp_path / "by-uuid"
+    by_uuid.mkdir()
+    (tmp_path / "sda").write_text("")
+    (by_uuid / U_OLD).symlink_to(tmp_path / "sda")
+    monkeypatch.setattr(pool_luks, "BY_UUID", str(by_uuid))
+    _vault({"slot": 0, "uuid": U_NEW, "old": U_OLD, "spare": "CHK4", "at": 1000})
+    assert sc.orphans(1000 + sc.ORPHAN_SECS - 1) == []  # the door may still be starting it
+    rows = sc.orphans(1000 + sc.ORPHAN_SECS)
+    assert len(rows) == 1 and rows[0]["pool"] == "vault" and rows[0]["state"] == "running"
+    assert (rows[0]["failing"], rows[0]["failing_dev"], rows[0]["spare"], rows[0]["copy_uuid"]) == (
+        "OLD1",
+        "sda",
+        "CHK4",
+        U_NEW,
+    )
+    send = _send(box)
+    changed = sc.follow(now=5000.0, send=send)  # still copying: followed from now on
+    assert [r["pool"] for r in changed] == ["vault"] and sc.running_for("vault")["taken_up"] is True
+    assert box.finished[-1][:3] == ("vault", "OLD1", "CHK4") and not box.sent
+    box.finish = {"ended": True, "joined": False, "old_out": False, "rolled_back": True}
+    sc.follow(now=6000.0, send=send)
+    assert box.sent[-1]["text"]["title_key"] == "alert.spare_stopped.title"
+    assert sc.copies()["vault"]["state"] == "stopped"
+    assert sc.orphans(7000.0) == []  # told once: this copy is known now
+
+
+def test_a_note_without_its_drive_or_time_is_still_settled_and_a_known_copy_is_not(box, monkeypatch, tmp_path):
+    from backend.hardware.pal import pool_luks
+
+    monkeypatch.setattr(pool_luks, "BY_UUID", str(tmp_path / "none"))
+    _vault({"slot": 0, "uuid": U_NEW, "old": U_OLD, "spare": "CHK4"})  # written before notes had a time
+    row = sc.orphans(10.0)[0]
+    assert (row["failing"], row["failing_dev"], row["started"]) == ("", "vault", 10.0)  # the old drive is gone
+    _vault({"slot": 0, "uuid": U_NEW, "old": "not-one-of-its-drives", "spare": "CHK4"})
+    assert sc.orphans(10.0)[0]["failing"] == ""
+    sc._change(lambda s: s.setdefault("history", []).append({"pool": "vault", "copy_uuid": U_NEW}))
+    assert sc.orphans(10.0) == []
+    sc._change(lambda s: s.update(history=[], copies={"vault": {"pool": "vault", "state": "running"}}))
+    assert sc.orphans(10.0) == []  # followed already

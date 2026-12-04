@@ -336,6 +336,10 @@ def start(
         "by": who,
         "auto": auto,
         "estimate_secs": view["estimate_secs"],
+        # what the pool's record swaps once the spare has joined (a hot spare only stands in)
+        "old_member": "" if done.get("kind") == "hot_spare" else str(done.get("old") or ""),
+        "new_member": "" if done.get("kind") == "hot_spare" else str(done.get("new") or ""),
+        "copy_uuid": str(done.get("copy_uuid") or ""),  # an encrypted pool's note of the copy
     }
     _change(lambda s: _note_start(s, row))
     logger.info("[SpareCopy] %s started copying %s (%s) onto %s", who, view["serial"], pool_id, spare["serial"])
@@ -397,7 +401,9 @@ def _follow_one(adapter: Any, row: dict[str, Any], now: float, send: Callable[..
     if temp is not None and temp >= drive_check.heat_limit(dev) and not row.get("hot_told"):
         tell("spare_hot", {**params, "temp": round(temp)}, "warning", f"spare_hot_{stamp}", send)
         row = {**row, "hot_told": now}
-    end = adapter.finish_spare_copy(row["pool"], row["failing"], row["spare"])
+    end = adapter.finish_spare_copy(
+        row["pool"], row["failing"], row["spare"], old=row.get("old_member") or "", new=row.get("new_member") or ""
+    )
     if not end.get("ended"):
         return row
     joined = bool(end.get("joined"))
@@ -419,20 +425,95 @@ def follow(now: float | None = None, send: Callable[..., Any] | None = None) -> 
     from backend.hardware.pal_storage import get_storage_platform
 
     now, send = time.time() if now is None else now, send or _send
-    changed = []
-    for pool_id, row in copies().items():
-        if row.get("state") != "running":
-            continue
+    adopted = orphans(now)
+    changed = list(adopted)
+    for row in [r for r in copies().values() if r.get("state") == "running"] + adopted:
         try:
             new = _follow_one(get_storage_platform(), row, now, send)
         except (OSError, RuntimeError, ValueError, LookupError, PlatformCapabilityError) as e:
-            logger.info("[SpareCopy] the copy on %s could not be looked at: %s", pool_id, e)
+            logger.info("[SpareCopy] the copy on %s could not be looked at: %s", row["pool"], e)
             continue
         if new != row:
-            changed.append(new)
+            changed = [c for c in changed if c["pool"] != new["pool"]] + [new]
     if changed or _stale(now):
         _change(lambda s: _note_changes(s, changed, now))
     return changed
+
+
+ORPHAN_SECS = 900  # an encrypted pool's note of a copy with none here is taken up after this long
+
+
+def orphans(now: float) -> list[dict[str, Any]]:
+    """Copies onto a spare that an encrypted pool's record names (`luks_copy`) and this file does
+    not: the start's answer was lost (its call to the host door timed out, or Kiboto stopped in
+    between) while the copy went on. Each is taken up as a running copy, so it is finished or
+    rolled back like any other and told; until then key rotation and every later copy of the pool
+    wait for it. A note younger than ORPHAN_SECS is left alone: the door may still be starting it."""
+    from backend.hardware.pal import pool_registry
+
+    state = _state()
+    found = state.get("copies")
+    rows: dict[str, Any] = found if isinstance(found, dict) else {}
+    seen = [r for r in [*rows.values(), *(state.get("history") or [])] if isinstance(r, dict)]
+    known = {r.get("copy_uuid") for r in seen if r.get("copy_uuid")}
+    running = {p for p, r in rows.items() if isinstance(r, dict) and r.get("state") == "running"}
+    out = []
+    for rec in pool_registry.load():
+        note = rec.get("luks_copy")
+        if not isinstance(note, dict) or rec["name"] in running or note.get("uuid") in known:
+            continue
+        at = note.get("at")
+        if isinstance(at, (int, float)) and now - at < ORPHAN_SECS:
+            continue
+        out.append(_taken_up(rec, note, now))
+        logger.warning(
+            "[SpareCopy] %s: a copy to the spare %s had no record here; following it", rec["name"], note.get("spare")
+        )
+    return out
+
+
+def _taken_up(rec: dict[str, Any], note: dict[str, Any], now: float) -> dict[str, Any]:
+    """A running copy's row for an encrypted pool's note of a copy (orphans)."""
+    dev, serial = _old_drive(rec, note)
+    at = note.get("at")
+    return {
+        "pool": rec["name"],
+        "pool_name": rec["name"],
+        "state": "running",
+        "kind": "free",
+        "failing": serial,
+        "failing_dev": dev or serial or rec["name"],
+        "failing_bay": None,
+        "spare": str(note.get("spare") or ""),
+        "spare_dev": "",
+        "spare_bay": None,
+        "checked": False,
+        "started": float(at) if isinstance(at, (int, float)) else now,
+        "by": "",
+        "auto": False,
+        "estimate_secs": None,
+        "copy_uuid": str(note.get("uuid") or ""),
+        "taken_up": True,
+    }
+
+
+def _old_drive(rec: dict[str, Any], note: dict[str, Any]) -> tuple[str, str]:
+    """The failing drive's kernel name and serial, from the container the note says it holds
+    ("", "" when that drive is gone): udev's link and lsblk only, no drive is read."""
+    from backend.hardware.pal import pool_luks
+    from backend.services import drive_write_pass
+
+    try:
+        old = str(note.get("old") or "")
+        if old not in pool_luks.uuids(rec):
+            return "", ""
+    except ValueError:
+        return "", ""
+    link = os.path.join(pool_luks.BY_UUID, old)
+    if not os.path.exists(link):
+        return "", ""
+    dev = os.path.basename(os.path.realpath(link))
+    return dev, str((drive_write_pass.identities().get(dev) or {}).get("serial") or "")
 
 
 def _stale(now: float) -> bool:

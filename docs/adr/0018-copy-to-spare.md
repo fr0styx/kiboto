@@ -159,6 +159,10 @@ On the Kiboto OS test machine, with loop or virtual disks, and failures injected
   the copies.
 - Pools on LUKS-encrypted drives were first left out (`encrypted`): `_luks_target` formats and
   opens a new drive only in the place of one that is gone. Built since, as decided below.
+- (4 Dec) The record of a pool Kiboto made (`storage/pools.json` members) follows the copy only at
+  the end, once the spare has joined (`finish_spare_copy` with the old and new member the start
+  answered, kept in the copy's row): a copy that stops leaves the record naming the failing drive,
+  which still holds the data. A hot spare never changes it.
 
 ## Pools on LUKS-encrypted drives (decided and built 3 Dec 2026)
 
@@ -192,6 +196,12 @@ next start opens. An ext4 pool on LUKS is one drive, so it keeps no second copy 
 drive in its place and the spare as its `-copy` mapping before the pool is mounted (`open_all`;
 the pool counts as unlocked only when both are open). btrfs then resumes the replace on mount by
 itself. Nothing else changes: the copy is followed as before and its end is told once.
+
+**A start whose answer was lost** (4 Dec). The door's call can time out while it formats the spare,
+or Kiboto can stop before it writes the copy's row: the copy then goes on with `luks_copy` set and
+no row to follow it. The note carries when it was written (`at`); the five-minute follow takes up a
+note that no row names (`copy_uuid`) once 15 minutes have passed, finding the failing drive from
+the old container's UUID, so it is finished or rolled back and told like any other.
 
 **The end** (`finish`, from the scheduler through the door, every five minutes):
 

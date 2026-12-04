@@ -238,7 +238,9 @@ def test_the_spare_is_recorded_first_then_encrypted_opened_beside_and_copied_ont
     assert done["started"] is True and done["new"] == pool_luks.mapped("vault", 0)
     assert (done["failing"], done["spare"], done["kind"]) == ("OLD1", "SPARE3", "free")
     copy = _row()["luks_copy"]
-    assert copy == {"slot": 0, "uuid": copy["uuid"], "old": U0, "spare": "SPARE3"}
+    assert copy == {"slot": 0, "uuid": copy["uuid"], "old": U0, "spare": "SPARE3", "at": copy["at"]}
+    assert isinstance(copy["at"], int) and copy["at"] > 0  # when: a lost start's copy is taken up after a while
+    assert done["copy_uuid"] == copy["uuid"]  # the web side's row names the note it follows
     assert box.at_format == [{**box.at_format[0], "luks_copy": copy}]  # written before the spare was touched
     fmt = box.ran("cryptsetup", "luksFormat")[0]
     assert fmt[fmt.index("--uuid") + 1] == copy["uuid"] and fmt[-1] == str(box.dev / "sdc") and "luks2" in fmt

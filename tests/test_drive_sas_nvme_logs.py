@@ -71,10 +71,15 @@ def test_sas_findings_and_values():
     assert rows["scsi.nonmedium_errors"] == 7 and rows["scsi.start_stop_cycles"] == 42500
     home = dh.assess(r, [], RECENT_TEST, now=NOW, careful=False)
     codes = {f["code"]: f for f in home["findings"]}
-    assert home["verdict"] == "soon" and "unreadable_sectors" in codes and "reallocated_stable" in codes
+    # its 3 lifetime errors it could not correct were there when Kiboto first read it: Home watches
+    assert home["verdict"] == "watch" and "unreadable_sectors" not in codes and "reallocated_stable" in codes
+    assert codes["sas_uncorrected_old"]["severity"] == "watch" and codes["sas_uncorrected_old"]["params"] == {"n": 3}
     assert codes["scsi_nonmedium"]["severity"] == "ok"  # nothing counted lately
     assert "start_stop" not in codes  # 85% of its rating: only Careful says so
     careful = dh.assess(dh.read_smartctl(load("sas_hdd_x.json")), [], RECENT_TEST, now=NOW, careful=True)
+    assert careful["verdict"] == "soon"  # Careful counts every one, as before
+    assert {f["code"] for f in careful["findings"]} >= {"unreadable_sectors"}
+    assert "sas_uncorrected_old" not in {f["code"] for f in careful["findings"]}
     f = next(f for f in careful["findings"] if f["code"] == "start_stop")
     assert f["severity"] == "watch" and f["title"] == "It has used 85% of the start and stop cycles it is rated for"
     assert not any(f["code"].startswith("scsi") for f in careful["findings"])  # no count, no finding
@@ -191,3 +196,91 @@ def test_growth_skips_a_column_older_rows_lack():
     assert dh.growth(hist, NOW)["nvme_err_entries"] == 10
     assert dh.bases(hist, NOW)["nvme_err_entries"] == 1200
     assert dh.bases([{"ts": NOW - 90 * DAY}], NOW) == {}
+
+
+# --- Home weighs a SAS drive's uncorrected errors: read and verify only, since Kiboto first saw it ---
+def sas_with(read=2, write=0, verify=1, kept=None):
+    doc = load("sas_hdd_x.json")
+    log = doc["scsi_error_counter_log"]
+    log["read"]["total_uncorrected_errors"] = read
+    log["write"]["total_uncorrected_errors"] = write
+    log["verify"]["total_uncorrected_errors"] = verify
+    r = dh.read_smartctl(doc)
+    if kept is not None:
+        r["sas_media"] = kept
+    return r
+
+
+def _sectors(r, careful=False, hist=()):
+    found = dh.assess(r, list(hist), RECENT_TEST, now=NOW, careful=careful)["findings"]
+    return {f["code"]: f for f in found if f["code"] in ("unreadable_sectors", "sas_uncorrected_old")}
+
+
+def test_sas_write_errors_never_count_as_unreadable_at_home():
+    first = {"base": 3, "count": 3, "grew_at": None}
+    found = _sectors(sas_with(write=5, kept=first))  # five new write errors, read and verify the same
+    assert list(found) == ["sas_uncorrected_old"] and found["sas_uncorrected_old"]["params"] == {"n": 8}
+    hist = [{"ts": NOW - 20 * DAY, "offline_uncorrectable": 3}, {"ts": NOW - DAY, "offline_uncorrectable": 8}]
+    careful = _sectors(sas_with(write=5, kept=first), careful=True, hist=hist)
+    f = careful["unreadable_sectors"]
+    assert f["severity"] == "now" and f["key"] == "unreadable_sectors_worse"  # Careful: today's rule
+
+
+def test_new_sas_read_or_verify_errors_since_first_seen_are_unreadable_sectors():
+    long_ago = {"base": 3, "count": 4, "grew_at": NOW - 40 * DAY}
+    f = _sectors(sas_with(read=3, kept=long_ago))["unreadable_sectors"]
+    assert f["severity"] == "soon" and f["params"] == {"n": 1}  # one new, not lately
+    lately = {"base": 3, "count": 5, "grew_at": NOW - DAY}
+    f = _sectors(sas_with(read=3, verify=2, kept=lately))["unreadable_sectors"]
+    assert f["severity"] == "now" and f["key"] == "unreadable_sectors_worse" and f["params"] == {"n": 2}
+
+
+def test_a_sleeping_sas_drive_is_judged_on_the_count_kept_for_it():
+    sample = {"ts": NOW - 3600, "offline_uncorrectable": 9, "nonmedium_errors": 0, "temp": 30}
+    asleep = dh.from_history(sample)
+    asleep["sas_media"] = {"base": 6, "count": 6, "grew_at": None}
+    assert list(_sectors(asleep)) == ["sas_uncorrected_old"]
+    asleep["sas_media"] = {"base": 6, "count": 7, "grew_at": NOW - 2 * DAY}
+    assert _sectors(asleep)["unreadable_sectors"]["severity"] == "now"
+    plain = dh.from_history(sample)  # nothing kept yet (asleep since before): the usual rule
+    assert _sectors(plain)["unreadable_sectors"]["params"] == {"n": 9}
+
+
+def test_the_count_kept_is_the_first_reading_and_follows_the_drive(monkeypatch, tmp_path):
+    from backend import drive_baseline as base
+
+    monkeypatch.setattr(base, "BASELINE_FILE", str(tmp_path / "baseline.json"))
+    assert base.sas_count({"read_uncorrected": 2, "write_uncorrected": 7, "verify_uncorrected": 1}) == 3
+    assert base.sas_count({"write_uncorrected": 7}) is None and base.sas_count(None) is None
+    assert base.sas_media("SAS-1", None) is None  # nothing kept, nothing recorded
+    assert base.sas_media("SAS-1", 3, now=100) == {"base": 3, "count": 3, "grew_at": None}
+    assert base.sas_media("sas-1", 3, now=200) == {"base": 3, "count": 3, "grew_at": None}  # unchanged
+    assert base.sas_media("SAS-1", 5, now=300) == {"base": 3, "count": 5, "grew_at": 300}
+    assert base.sas_media("SAS-1", None) == {"base": 3, "count": 5, "grew_at": 300}
+    assert base.sas_media("SAS-1", 1, now=400) == {"base": 1, "count": 1, "grew_at": 300}  # its log was cleared
+    assert base.sas_media("", 4) is None and base.sas_media("Unknown", 4) is None
+    monkeypatch.setattr(base, "MAX_DRIVES", 1)
+    assert base.sas_media("SAS-2", 2) == {"base": 2, "count": 2, "grew_at": None}  # judged, not kept: full
+    assert base.sas_media("SAS-2", None) is None
+    monkeypatch.setattr(base, "atomic_write_json", lambda *a, **k: (_ for _ in ()).throw(OSError("full")))
+    assert base.sas_media("SAS-1", 6, now=500)["count"] == 6  # a write that fails still judges it
+
+
+def test_drive_health_keeps_the_sas_count_beside_the_readings(monkeypatch, tmp_path):
+    from backend import drive_baseline as base
+
+    monkeypatch.setattr(base, "BASELINE_FILE", str(tmp_path / "baseline.json"))
+    live = dh.read_smartctl(load("sas_hdd_x.json"))
+    disks._note_sas_media(live, ("", "SAS-9"))
+    assert live["sas_media"] == {"base": 3, "count": 3, "grew_at": None}
+    asleep = dh.from_history({"ts": NOW, "offline_uncorrectable": 3})
+    disks._note_sas_media(asleep, ("SAS-9",))
+    assert asleep["sas_media"]["base"] == 3
+    other = dh.from_history({"ts": NOW})
+    disks._note_sas_media(other, ("ATA-1",))
+    assert "sas_media" not in other  # nothing kept for it
+    ata = {"protocol": "ata", "attributes": {}}
+    disks._note_sas_media(ata, ("ATA-1",))
+    disks._note_sas_media(None, ("ATA-1",))
+    disks._note_sas_media(live, ("",))
+    assert "sas_media" not in ata and base.sas_media("ATA-1", None) is None

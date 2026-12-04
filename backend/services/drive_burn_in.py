@@ -299,6 +299,8 @@ def _step_pass(run: dict[str, Any]) -> None:
             )
         except ValueError as e:  # refused: the drive is no longer one that may be erased
             return _pause(run, drive_write_pass.refusal_key(e) or "refused")
+        if int(got["done"]) <= 0:  # ended before it wrote anything: another span holds the drive
+            return _pause(run, "still_writing")
         tally["errors"] += int(got["errors"])
         tally["mismatched"] += int(got["mismatched"])
         tally["bad"] = (tally["bad"] + list(got["bad"]))[:50]
@@ -433,9 +435,12 @@ def _run(run: dict[str, Any]) -> None:
                 _next(run)
         if run["state"] == "running":
             _finish(run)
-    except OSError as e:  # the drive is gone or stopped answering: paused, to resume or discard
+    except (OSError, RuntimeError) as e:  # the drive is gone or stopped answering: paused, to resume or discard
+        # through the host door both come back as a RuntimeError (door.DoorError): a drive that
+        # dropped out or failed there, or a span whose answer did not come in time. A span the door
+        # may still be writing is asked to end by the next one before it writes (drive_write_pass).
         logger.warning("[DriveCheck] the new-drive check of %s stopped: %s", run["dev"], e)
-        _pause(run, "stopped_answering", error=(e.strerror or str(e))[:200])
+        _pause(run, "stopped_answering", error=(getattr(e, "strerror", None) or str(e))[:200])
     finally:
         # written down before it leaves the running list: in between, stored() would take a run the
         # file still calls "running" for one a restart interrupted

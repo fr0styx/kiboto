@@ -45,7 +45,8 @@ LONG = {  # seconds an operation may take, where the default is too short
     "snapshots.rollback": 6 * 3600,  # a share copied back from its snapshot
     "snapshots.convert": 6 * 3600,  # a share copied into a new dataset
     "scripts.run": 12 * 3600 + 300,  # a user script, at most user_scripts.MAX_TIMEOUT_MIN
-    "drive_check.write_span": 900,  # 4 GiB written or read back (drive_write_pass.SPAN), slow drives too
+    "drive_check.write_span": 900,  # 512 MiB written or read back (drive_write_pass.SPAN), slow drives too
+    "storage.copy_to_spare": 600,  # an encrypted pool's spare is made a LUKS container first (slow on small CPUs)
 }
 
 

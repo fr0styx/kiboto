@@ -97,6 +97,7 @@ def every_finding():
         (dh.read_smartctl(ata({5: ("Reallocated_Sector_Ct", 3, 100)})), {}, True),
         (sas, {"nonmedium_errors": 5}, True),
         (sas, {}, False),
+        ({**sas, "scsi": {"read_uncorrected": 2, "write_uncorrected": 1, "verify_uncorrected": 0}}, {}, False),
     ]
     for readings, grew, careful in more:
         for f in dh.findings_for(readings, grew, None, NOW, careful):

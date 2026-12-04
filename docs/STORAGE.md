@@ -57,7 +57,8 @@ the last 30 days, a week that ran 5 °C warmer than the weeks before, an SSD who
 rose 3 points or more. Each lowers the score, and a growing failure count (replaced, waiting,
 unreadable or uncorrectable sectors, NVMe media errors) raises the risk a step. It never predicts a
 failure date. SAS drives are judged on their grown defect list, the errors they could not correct
-and their start-stop cycles (their non-medium error count too, where smartctl reports it in its
+(at Home only the read and verify ones that came after Kiboto first saw the drive; older ones, and
+write ones, say Keep an eye on it) and their start-stop cycles (their non-medium error count too, where smartctl reports it in its
 JSON; smartctl 7.5 prints it as text only). An NVMe drive's own error log is on its page,
 harmless entries (requests it refused) are marked, and new real errors are a finding.
 
@@ -65,7 +66,8 @@ harmless entries (requests it refused) are marked, and new real errors are a fin
 the usual thresholds. **Careful** warns earlier: any replaced sector says Replace soon (Home: Keep
 an eye on it until 100 or the count grows); NVMe media errors say Replace soon, Replace now when
 they grow; SSD wear past 80% says Replace soon; an NVMe temperature warning and new errors in an
-NVMe error log go up a step; SAS start-stop cycles count from 80% of the rating; trend warnings
+NVMe error log go up a step; SAS start-stop cycles count from 80% of the rating; every error a SAS
+drive could not correct counts, from its whole life, reading, writing and verifying; trend warnings
 count a single rise too, and the NVMe error log's own count; a drive first seen with Keep an eye
 on it is alerted, and Replace soon is reminded daily like Replace now. Temperature limits stay the
 same in both: the fans use them.
@@ -128,8 +130,10 @@ On Kiboto OS the check can also erase the drive and use that: a pattern is writt
 part and read back. It is offered only for a drive in no pool with nothing on it (no partition,
 no file system or other signature, not the system's own), only after you type its serial number
 (or its model when it reports none), and the root service checks all of that again before every
-4 GiB it writes. Kiboto Companion leaves the drives to the system it runs beside or on, so there
-the check only reads.
+512 MiB it writes. Only one such part is written to a drive at a time: when the root service did
+not answer in time, a resumed check waits for the part still being written, or pauses and says so.
+A drive that drops out or stops answering during the check pauses it and tells you. Kiboto
+Companion leaves the drives to the system it runs beside or on, so there the check only reads.
 
 ### Replacing a drive
 

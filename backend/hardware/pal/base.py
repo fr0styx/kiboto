@@ -315,8 +315,9 @@ class StoragePlatformAdapter(ABC):
         """Starts copying the failing drive onto a spare, both named by serial (spare_copy.start)."""
         raise PlatformCapabilityError("The host system replaces its own drives.")
 
-    def finish_spare_copy(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
-        """After a copy to a spare: whether the spare joined and the old drive is out (spare_copy.finish)."""
+    def finish_spare_copy(self, pool_id: str, failing: str, spare: str, old: str = "", new: str = "") -> dict[str, Any]:
+        """After a copy to a spare: whether the spare joined and the old drive is out (spare_copy.finish);
+        `old` and `new` (copy_to_spare's answer) are what the pool's record swaps once it joined."""
         raise PlatformCapabilityError("The host system replaces its own drives.")
 
     def grow_plan(self, pool_id: str) -> dict[str, Any]:

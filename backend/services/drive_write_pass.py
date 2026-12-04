@@ -24,6 +24,7 @@ import mmap
 import os
 import re
 import struct
+import threading
 from typing import Any
 
 from backend.config import logger
@@ -32,8 +33,9 @@ from backend.proc import run_bounded
 
 CHUNK = 4 * 1024 * 1024
 BLOCK = 4096
-SPAN = 4 * 1024**3  # what one call writes or reads (a door call each); stopping waits at most this long
+SPAN = 512 * 1024**2  # what one call writes or reads (a door call each); stopping waits at most this long
 SPAN_MAX = 8 * 1024**3
+WAIT_SECS = 120.0  # how long a span waits for the one before it on the same drive to let go
 MARK = b"KIBOTO NEW-DRIVE CHECK  "  # 24 bytes, then the block's position (8 bytes)
 FILL = 0xA5  # the rest of each block: alternate bits, as badblocks' first pattern
 PHASES = ("write", "verify")
@@ -191,9 +193,12 @@ def _piece(fd: int, buf: mmap.mmap, phase: str, offset: int, want: int) -> tuple
         view.release()
 
 
-def work(path: str, size: int, start: int, length: int, phase: str) -> dict[str, Any]:
+def work(
+    path: str, size: int, start: int, length: int, phase: str, cancel: threading.Event | None = None
+) -> dict[str, Any]:
     """Writes the pattern over [start, start+length), or reads it back and compares. Counts the
-    pieces that failed and those that read back different, and lists where (the first few)."""
+    pieces that failed and those that read back different, and lists where (the first few).
+    `cancel` set ends it early, after the piece it is on: "done" then says how far it got."""
     end = min(size, start + length)
     errors = mismatched = 0
     bad: list[int] = []
@@ -201,7 +206,7 @@ def work(path: str, size: int, start: int, length: int, phase: str) -> dict[str,
     fd, _direct = _open(path, phase)
     try:
         offset = start
-        while offset < end:
+        while offset < end and not (cancel is not None and cancel.is_set()):
             want = min(CHUNK, end - offset)
             failed, differs = _piece(fd, buf, phase, offset, want)
             if failed or differs:
@@ -215,7 +220,43 @@ def work(path: str, size: int, start: int, length: int, phase: str) -> dict[str,
     finally:
         os.close(fd)
         buf.close()
-    return {"done": end - start, "errors": errors, "mismatched": mismatched, "bad": bad}
+    return {"done": offset - start, "errors": errors, "mismatched": mismatched, "bad": bad}
+
+
+# --- one writer per drive -------------------------------------------------------------------------
+class _Writer:
+    """Held while a span works a drive; `cancel` asks that span to end early."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.cancel = threading.Event()
+
+
+_WRITERS: dict[str, _Writer] = {}
+_WRITERS_LOCK = threading.Lock()
+
+
+def _writer(name: str) -> _Writer:
+    with _WRITERS_LOCK:
+        return _WRITERS.setdefault(name, _Writer())
+
+
+def _take(name: str) -> tuple[_Writer, bool]:
+    """The drive's writer, held, and whether it had to wait for it. A span still working the drive
+    belongs to a caller that gave up on it (its answer timed out, or Kiboto restarted): it is asked
+    to end, and this one waits for it, so two spans never write one drive at once. Refused when it
+    does not end in time."""
+    w = _writer(name)
+    waited = not w.lock.acquire(blocking=False)
+    if waited:
+        w.cancel.set()
+        logger.warning("[DriveCheck] %s: the span before is still working the drive; asked it to end", name)
+        if not w.lock.acquire(timeout=WAIT_SECS):
+            raise refuse(
+                "still_writing", "The drive is still busy with the part it was writing before. Try again later."
+            )
+    w.cancel.clear()
+    return w, waited
 
 
 def span(dev: str, start: int, length: int, phase: str, confirm: str) -> dict[str, Any]:
@@ -227,9 +268,15 @@ def span(dev: str, start: int, length: int, phase: str, confirm: str) -> dict[st
     if start < 0 or length <= 0 or length > SPAN_MAX or start % BLOCK:
         raise ValueError("start and length: a span of the drive, in 4 KiB steps")
     name = check(dev, confirm)
-    size = drive_check.size_bytes(name)
-    if start >= size:
-        raise ValueError("start is past the end of the drive")
-    if start == 0 and phase == "write":
-        logger.warning("[DriveCheck] Erasing %s (%s) for its new-drive check", name, confirm)
-    return work(os.path.join(drive_check.DEV_DIR, name), size, start, length, phase)
+    w, waited = _take(name)
+    try:
+        if waited:  # checked again: the drive may have changed while the span before ended
+            name = check(dev, confirm)
+        size = drive_check.size_bytes(name)
+        if start >= size:
+            raise ValueError("start is past the end of the drive")
+        if start == 0 and phase == "write":
+            logger.warning("[DriveCheck] Erasing %s (%s) for its new-drive check", name, confirm)
+        return work(os.path.join(drive_check.DEV_DIR, name), size, start, length, phase, w.cancel)
+    finally:
+        w.lock.release()

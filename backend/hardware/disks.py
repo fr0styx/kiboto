@@ -1172,10 +1172,11 @@ def drive_health_for(dev_name: str, doc: dict | None) -> dict:
             drive_health.note_rated_max(dev_name, readings.get("temp_rated_max"))
             log_smart_attributes(int(time.time()), readings.get("serial") or "", drive_health.attribute_rows(readings))
         samples = get_smart_history_samples(dev_name)
+        if readings is None and samples:  # a sleeping drive is judged on its history
+            readings = drive_health.from_history(samples[-1])
+        _note_sas_media(readings, serials)
         result = drive_health.assess(readings, samples, get_smart_test_history(dev_name, 5))
         result = drive_acks.apply_acks(result, *serials)
-        if readings is None and samples:  # a sleeping drive is judged on its history (assess)
-            readings = drive_health.from_history(samples[-1])
         ids = tuple(s for s in serials if s)
         result.update(drive_record.extras(readings, samples, _drive_model(dev_name), ids, trends=result.get("trends")))
         result["signals"] = drive_signals.signals_for(dev_name)
@@ -1184,6 +1185,22 @@ def drive_health_for(dev_name: str, doc: dict | None) -> dict:
         return {"verdict": "unknown", "label": "Not read yet", "label_key": "unknown", "summary": "", "findings": []}
     remember_verdict(dev_name, result)
     return result
+
+
+def _note_sas_media(readings: dict | None, serials: tuple) -> None:
+    """A SAS drive's read and verify errors it could not correct, kept beside the count Kiboto first
+    read (drive_baseline), for the readings Home judges them by (drive_health.sas_media)."""
+    from backend import drive_baseline
+
+    serial = next((s for s in serials if s), "")
+    if readings is None or not serial:
+        return
+    count = drive_baseline.sas_count(readings.get("scsi"))
+    if count is None and not readings.get("from_history_ts"):
+        return  # read now and no SAS counts: another kind of drive
+    kept = drive_baseline.sas_media(serial, count)  # asleep (None): only what was kept
+    if kept is not None:
+        readings["sas_media"] = kept
 
 
 def _drive_model(dev_name: str) -> str:

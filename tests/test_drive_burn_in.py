@@ -518,7 +518,7 @@ def test_the_storage_guide_says_what_the_code_does():
         assert f"({attr})" in text, attr
     assert bi.CABLE == "199" and "Damaged transfers (199)" in text
     assert f"the last {bi.CERTS_KEPT} of each drive" in text
-    assert wp.SPAN == 4 * 1024**3 and "before every\n4 GiB it writes" in text
+    assert wp.SPAN == 512 * 1024**2 and "before every\n512 MiB it writes" in text
     assert "**Ready to use**" in text and "**Return it**" in text
 
 
@@ -535,3 +535,105 @@ def test_where_the_door_runs_the_erase_check_and_the_spans_go_through_it(box, mo
     monkeypatch.setattr(host_door, "AUDIT", str(box.tmp / "audit.log"))
     refused = host_door.handle({"op": "drive_check.may_erase", "args": {"dev": "sdd", "confirm": "SER-sdd"}}, 0)
     assert refused["ok"] is False and refused["text"]["msg_key"] == "srv.burn_in_partitions"
+
+
+# --- the erase through the host door: a drive that drops out, a span that outlasts its answer -------
+@pytest.mark.parametrize(
+    ("message", "kind"),
+    [
+        ("[Errno 19] No such device", "other"),  # the drive dropped out in the door (ENODEV: kind "other")
+        ("the door did not finish answering (TimeoutError)", "runtime"),  # the span outlasted its answer
+    ],
+)
+def test_a_span_that_fails_in_the_door_pauses_and_tells(box, monkeypatch, message, kind):
+    from backend import door
+
+    def call(op, **a):
+        if op == "drive_check.write_span":
+            raise door.DoorError(message, kind)
+        return "sdc"
+
+    monkeypatch.setattr(door, "available", lambda sock=None: True)
+    monkeypatch.setattr(door, "call", call)
+    bi.start("sdc", erase=True, confirm="SER9")
+    _wait()
+    paused = bi.stored()["SER9"]
+    assert paused["state"] == "paused" and paused["why"] == "stopped_answering"
+    assert paused["steps"][paused["step"]] == "write" and message[:20] in paused["why_params"]["error"]
+    assert json.loads(Path(bi.RUNS_FILE).read_text())["SER9"]["state"] == "paused"  # not left "running"
+    assert box.events[-1][0] == "warning" and box.events[-1][1]["msg_key"] == "ev.burn_in_paused.msg"
+    assert bi.running_count() == 0
+
+
+def test_a_span_waits_for_the_one_still_writing_the_drive_and_ends_it(box, monkeypatch):
+    """After an answer that did not come in time the door may still be writing: the next span asks
+    it to end and waits for it, so two never write one drive at once."""
+    import threading
+
+    real = os.pwritev
+    inside, most = [0], [0]
+    held, release = threading.Event(), threading.Event()
+
+    def pwritev(fd, bufs, offset):
+        inside[0] += 1
+        most[0] = max(most[0], inside[0])
+        try:
+            if offset == 0 and not held.is_set():
+                held.set()
+                release.wait(10)  # the first span hangs on a slow piece of the drive
+            return real(fd, bufs, offset)
+        finally:
+            inside[0] -= 1
+
+    monkeypatch.setattr(wp.os, "pwritev", pwritev)
+    got = {}
+    first = threading.Thread(target=lambda: got.setdefault("first", wp.span("sdc", 0, 4 * MIB, "write", "SER9")))
+    first.start()
+    assert held.wait(10)
+    second = threading.Thread(target=lambda: got.setdefault("second", wp.span("sdc", 0, 4 * MIB, "write", "SER9")))
+    second.start()
+    deadline = time.time() + 10
+    while not wp._writer("sdc").cancel.is_set() and time.time() < deadline:
+        time.sleep(0.01)
+    assert wp._writer("sdc").cancel.is_set() and "second" not in got
+    release.set()
+    first.join(10)
+    second.join(10)
+    assert got["first"]["done"] == MIB  # it ended after the piece it was on
+    assert got["second"]["done"] == 4 * MIB and most[0] == 1
+    assert (box.dev / "sdc").read_bytes()[: 4 * MIB] == wp.pattern(0, 4 * MIB)
+
+
+def test_a_span_that_will_not_end_refuses_the_next_and_the_check_pauses(box, monkeypatch):
+    monkeypatch.setattr(wp, "WAIT_SECS", 0.05)
+    w = wp._writer("sdc")
+    w.lock.acquire()  # a span that does not end (a drive stuck retrying a sector)
+    try:
+        assert _refused(wp.span, "sdc", 0, 4 * MIB, "write", "SER9") == "still_writing"
+        assert w.cancel.is_set() and (box.dev / "sdc").read_bytes()[:4] == b"\x01" * 4
+        bi.start("sdc", erase=True, confirm="SER9")
+        _wait()
+        paused = bi.stored()["SER9"]
+        assert paused["why"] == "still_writing" and paused["steps"][paused["step"]] == "write"
+        assert box.events[-1][1]["msg_key"] == "ev.burn_in_paused.msg"
+    finally:
+        w.lock.release()
+    bi.resume("sdc", confirm="SER9")  # once it let go
+    _wait()
+    assert bi.certificates()["SER9"][0]["result"] == "ready"
+
+
+def test_a_span_that_wrote_nothing_pauses_instead_of_going_round(box, monkeypatch):
+    from backend import door
+
+    real_via = door.via
+
+    def via(op, here, **a):
+        if op == "drive_check.write_span":
+            return {"done": 0, "errors": 0, "mismatched": 0, "bad": []}
+        return real_via(op, here, **a)
+
+    monkeypatch.setattr(door, "via", via)
+    bi.start("sdc", erase=True, confirm="SER9")
+    _wait()
+    assert bi.stored()["SER9"]["why"] == "still_writing"

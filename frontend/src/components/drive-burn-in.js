@@ -56,6 +56,11 @@ export function whySaid(why, params = {}) {
     partitions: () => t('bi.why_partitions', 'The drive has partitions now, so it is not erased.'),
     confirm: () => t('bi.why_confirm', 'The serial number did not match the drive.'),
     edition: () => t('bi.why_edition', 'Erasing during the check is for Kiboto OS only.'),
+    still_writing: () =>
+      t(
+        'bi.why_still_writing',
+        'The drive is still busy with the part it was writing before. Wait a few minutes, then resume.'
+      ),
   };
   return (map[why] || (() => t('bi.why_other', 'It was refused: {why}', { why: why || '?' })))();
 }

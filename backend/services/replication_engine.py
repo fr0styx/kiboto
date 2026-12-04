@@ -329,11 +329,15 @@ class _Zfs:
         self.src = "/".join(p for p in (job.get("source_pool"), job.get("source_dataset")) if p)
         self.tgt = "/".join(p for p in (job.get("target_pool"), job.get("target_dataset")) if p)
 
-    def _snaps(self, dataset: str, remote: bool, tag: str = "") -> list[str]:
+    def _snaps(self, dataset: str, remote: bool, tag: str = "", strict: bool = False) -> list[str]:
+        """This job's snapshots of `dataset`; [] when it can't be listed, unless `strict` (then the
+        ReplicationError, so nothing is decided on a list that was never read)."""
         argv = ["zfs", "list", "-H", "-t", "snapshot", "-o", "name", "-d", "1", "--", dataset]
         try:
             out = self.side.run(argv) if remote else _run(argv)
         except ReplicationError:
+            if strict:
+                raise
             return []
         tag = tag or _tag(self.job)
         return [n.split("@", 1)[1] for n in out.split() if "@" in n and n.split("@", 1)[1].startswith(tag)]
@@ -369,12 +373,15 @@ class _Zfs:
         replica, datasets inside the source. Notes whether the copy goes raw."""
         base = self.job.get("last_snapshot")
         exists = self.side.ok(["zfs", "list", "-H", "-o", "name", "--", self.tgt])
-        has_base = bool(base) and base in self._snaps(self.src, False) and base in self._snaps(self.tgt, True)
+        here, there = set(self._snaps(self.src, False)), set(self._snaps(self.tgt, True))
+        has_base = bool(base) and base in here and base in there
         if exists and not has_base:
             raise ReplicationError(
                 f"{self.tgt} already exists without this job's last snapshot, so it is not overwritten: "
                 "pick a new target dataset, or remove that one"
             )
+        if has_base:  # the newest copy both sides have: one sent while its bookkeeping was lost counts
+            base = max(here & there)
         listed = _run(["zfs", "list", "-H", "-r", "-d", "1", "-o", "name", "--", self.src]).splitlines()
         kids = [n for n in (line.strip() for line in listed) if n and n != self.src]  # names may hold spaces
         if kids:
@@ -413,8 +420,16 @@ class _Zfs:
         return self._snaps(self.src, False)
 
     def unsent(self) -> list[str]:
-        """This job's snapshots here that never reached the replica (a run whose send failed)."""
-        there = set(self._snaps(self.tgt, True))
+        """This job's snapshots here that never reached the replica (a run whose send failed).
+        ReplicationError when the replica's list can't be read: a copy may be there all the same.
+        A replica not made yet, on a pool that answers, has none (check() ran first)."""
+        try:
+            there = set(self._snaps(self.tgt, True, strict=True))
+        except ReplicationError:
+            pool = str(self.job.get("target_pool") or "")
+            if self.exists or not pool or not self.side.ok(["zfs", "list", "-H", "-o", "name", "--", pool]):
+                raise
+            there = set()
         return [n for n in self.mine() if n not in there]
 
     def drop(self, snap: str) -> None:
@@ -550,10 +565,12 @@ class _Btrfs:
         except OSError:
             return []
 
-    def _remote(self, tag: str = "") -> list[str]:
+    def _remote(self, tag: str = "", strict: bool = False) -> list[str]:
         try:
             out = self.side.run(["ls", "-1", "--", self.tgt])
         except ReplicationError:
+            if strict:  # nothing is decided on a list that was never read
+                raise
             return []
         return [n for n in out.split() if n.startswith(tag or _tag(self.job))]
 
@@ -613,8 +630,9 @@ class _Btrfs:
         return self._local()
 
     def unsent(self) -> list[str]:
-        """This job's snapshots here that never reached the replica (a run whose send failed)."""
-        there = set(self._remote())
+        """This job's snapshots here that never reached the replica (a run whose send failed).
+        ReplicationError when the replica's folder can't be listed (check() made it)."""
+        there = set(self._remote(strict=True))
         return [n for n in self._local() if n not in there]
 
     def drop(self, snap: str) -> None:
@@ -805,11 +823,19 @@ def _snapshot_step(job: dict[str, Any], engine: Any, kind: str) -> dict[str, Any
     still for that moment only, then the send (step "send"). Snapshots an earlier run made and never
     sent go first: they would count as copies here that the replica does not have. Only those newer
     than the last copy sent: a replica that can't be reached lists nothing, and the older ones are
-    copies it holds."""
+    copies it holds. None goes when the replica's list could not be read: a send that arrived
+    while its bookkeeping was lost is a copy there, and the next one builds on it."""
     engine.adopt_old_names()
     engine.check()
     base = str(job.get("last_snapshot") or "")
-    for name in engine.unsent():
+    try:
+        unsent = engine.unsent()
+    except ReplicationError as e:
+        logger.warning(
+            "[Replication] %s: the replica's copies could not be listed, none dropped: %s", job.get("name"), e
+        )
+        unsent = []
+    for name in unsent:
         if name > base:
             engine.drop(name)
     snap = _tag(job) + _stamp()

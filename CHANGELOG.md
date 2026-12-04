@@ -172,6 +172,14 @@ File Explorer: deleting more than 1000 items goes in batches instead of one by o
 
 The high-availability takeover, take-back and app confirmations are translated in German, Chinese, Spanish and French.
 
+New-drive check with erasing on Kiboto OS: a drive that drops out or stops answering during the write pass now pauses the check and tells you, instead of leaving it stuck as running; a resumed check never writes beside a part the root service is still writing (it waits for it, or pauses and says so).
+
+Two-step replication no longer deletes a snapshot the replica may already hold when the replica's list of copies could not be read, and a ZFS copy builds on the newest snapshot both sides have, so a lost record no longer makes every later run fail.
+
+Copy to the spare: the pool's record keeps naming the failing drive until the spare has joined, so a copy that stops no longer leaves the record pointing at the spare.
+
+Copy to the spare on an encrypted pool: a copy whose start was cut off (a timeout, a restart) is now taken up after 15 minutes and finished or rolled back, instead of blocking key changes and later copies until cleaned by hand.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -385,6 +393,8 @@ Storage, Pools lists the kept copies that restores and rollbacks set aside, with
 The Remote desktop relay (guacd) is 1.6.0 and shows as running only when Kiboto can reach it.
 
 File Explorer: the name-clash question says that Merge replaces files with the same name inside and lists them; Merge is no longer the highlighted button.
+
+Drive Health at Home: a SAS drive's errors it could not correct count as unreadable sectors only when reading or verifying found new ones since Kiboto first saw the drive; older ones and write errors say "Keep an eye on it". Careful counts every one as before.
 
 #### Kiboto OS
 

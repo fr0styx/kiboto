@@ -891,6 +891,53 @@ def _rules_age(
         )
 
 
+# --- SAS: errors it could not correct, as Home weighs them -----------------------------------------
+def sas_media(r: dict[str, Any], now: float, days: int = TREND_DAYS) -> dict[str, Any] | None:
+    """A SAS drive's errors it could not correct, as Home weighs them: only the read and verify
+    ones, and only those since Kiboto first saw the drive (drive_baseline, attached by the caller
+    as r["sas_media"]). {"new", "recent": they rose in the last `days` days, "total": every one
+    over its life, write ones too}. None for any other drive (and for a SAS drive asleep since
+    before Kiboto kept its count): the usual rule then. Careful counts them all (findings_for)."""
+    from backend import drive_baseline
+
+    scsi = r.get("scsi") or {}
+    kept = r.get("sas_media") if isinstance(r.get("sas_media"), dict) else None
+    count = drive_baseline.sas_count(scsi)
+    if count is None and kept is not None:
+        count = int(kept.get("count") or 0)  # asleep: the count last read
+    if count is None:
+        return None
+    base = kept.get("base") if kept else None
+    new = max(0, count - base) if isinstance(base, int) else 0  # first reading: nothing since
+    grew_at = kept.get("grew_at") if kept else None
+    recent = bool(new) and isinstance(grew_at, (int, float)) and now - grew_at <= days * 86400
+    total = scsi["uncorrected"] if isinstance(scsi.get("uncorrected"), int) else _count(r, 198)
+    return {"new": new, "recent": recent, "total": max(int(total), count)}
+
+
+def _sas_at_home(
+    out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, int], sas: dict[str, Any], days: int
+) -> tuple[dict[str, Any], dict[str, int]]:
+    """The readings and growth _rules_sectors judges, with a SAS drive's unreadable count being its
+    new read and verify errors; old ones alone are a finding to keep an eye on."""
+    if not sas["new"] and sas["total"]:
+        out.append(
+            _f(
+                "sas_uncorrected_old",
+                WATCH,
+                REPLACE,
+                "Old errors it could not correct, none new",
+                f"{sas['total']} counted over its life, none new from reading or verifying since Kiboto first "
+                "saw it. Used enterprise drives often come with a few.",
+                "Nothing to do now. If the number starts to rise, replace it.",
+                params={"n": sas["total"]},
+                uncorrected=sas["total"],
+            )
+        )
+    attrs = {**(r.get("attributes") or {}), 198: {"name": "Uncorrected_errors", "raw": sas["new"]}}
+    return {**r, "attributes": attrs}, {**grew, "offline_uncorrectable": int(sas["recent"])}
+
+
 # --- Careful: the same findings, warned earlier (drive_strictness) ---------------------------------
 CAREFUL_CYCLES_PCT = 80
 # finding key -> the severity it takes at least under Careful, and its own words when they change
@@ -949,7 +996,11 @@ def findings_for(
     days = TREND_DAYS
 
     _rules_own_verdict(out, r)
-    _rules_sectors(out, r, grew, days)
+    sas = None if careful else sas_media(r, now, days)
+    if sas is None:
+        _rules_sectors(out, r, grew, days)
+    else:
+        _rules_sectors(out, *_sas_at_home(out, r, grew, sas, days), days)
     _rules_cable(out, r, grew, days)
     _rules_wear(out, r, grew, days)
     _rules_error_log(out, r, days)

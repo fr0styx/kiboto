@@ -646,6 +646,7 @@ export default {
   "srv.burn_in_paused": "This drive has a paused check. Resume it or discard it first.",
   "srv.burn_in_running": "This drive is already being checked.",
   "srv.burn_in_signatures": "Something is written on this drive, so it is not erased. Erase it in Storage first.",
+  "srv.burn_in_still_writing": "The drive is still busy with the part it was writing before. Try again later.",
   "srv.captions_busy": "You have three films waiting for captions. Try again when one is done.",
   "srv.captions_failed": "The captions could not be made.",
   "srv.captions_kib_off": "Kib is turned off for your account.",

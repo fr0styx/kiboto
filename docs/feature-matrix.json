@@ -238,7 +238,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "From a week of stored readings: an error count that keeps rising, a drive that runs warmer, an SSD that wears fast, each in one plain line that lowers the score; a failure count that keeps rising raises the risk too. No failure date is predicted. One setting for the machine: Home (the usual thresholds) or Careful (earlier warnings and alerts). SAS drives: grown defects, errors they could not correct and start-stop cycles. NVMe drives: their own error log on the drive's page, harmless entries marked, new real errors a finding. Nothing wakes a drive."
+          "note": "From a week of stored readings: an error count that keeps rising, a drive that runs warmer, an SSD that wears fast, each in one plain line that lowers the score; a failure count that keeps rising raises the risk too. No failure date is predicted. One setting for the machine: Home (the usual thresholds) or Careful (earlier warnings and alerts). SAS drives: grown defects, errors they could not correct (at Home only new read and verify ones since Kiboto first saw the drive; Careful counts all) and start-stop cycles. NVMe drives: their own error log on the drive's page, harmless entries marked, new real errors a finding. Nothing wakes a drive."
         },
         {
           "id": "block_topology",

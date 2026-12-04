@@ -371,3 +371,53 @@ def test_the_routes(client, auth_headers, fakes, monkeypatch):
 
     monkeypatch.setattr(re_.ReplicationEngine, "run_job_async", missing)
     assert client.post("/api/storage/replication/jobs/nope/run", headers=auth_headers).status_code == 404
+
+
+# --- two-step runs: nothing is dropped on a list that was never read; the newest common base -------
+def _target_list_fails(monkeypatch, target):
+    """The replica can't be asked for its copies (the other NAS is unreachable, a timeout)."""
+    real = re_._Side.run
+
+    def run(self, argv, timeout=600):
+        if argv[-1] in (target, target.split("/")[0]) or argv[:2] == ["ls", "-1"]:
+            raise re_.ReplicationError("ssh: connect to host: Connection timed out")
+        return real(self, argv, timeout)
+
+    monkeypatch.setattr(re_._Side, "run", run)
+
+
+def test_a_snapshot_the_replica_may_hold_is_not_dropped_when_its_list_fails(fakes, monkeypatch):
+    first = re_.replicate(_job(step="snapshot"), fakes.adapter)["snapshot"]
+    re_.replicate(_job(step="send", snapshot=first), fakes.adapter)
+    arrived = re_.replicate(_job(step="snapshot", last_snapshot=first), fakes.adapter)["snapshot"]
+    re_.replicate(_job(step="send", snapshot=arrived, last_snapshot=first), fakes.adapter)  # its record was lost
+    with monkeypatch.context() as m:
+        _target_list_fails(m, "backup/family")
+        third = re_.replicate(_job(step="snapshot", last_snapshot=first), fakes.adapter)["snapshot"]
+    assert arrived in _snaps(fakes.state, "tank/family") and third in _snaps(fakes.state, "tank/family")
+    re_.replicate(_job(step="send", snapshot=third, last_snapshot=first), fakes.adapter)
+    send = [c for c in fakes.calls("zfs") if c[1] == "send"][-1]
+    assert send == ["zfs", "send", "-i", f"@{arrived}", f"tank/family@{third}"]  # the newest both sides have
+    assert _snaps(fakes.state, "backup/family")[-1] == third
+
+
+def test_a_first_copy_never_sent_still_goes_once_the_replicas_pool_answers(fakes):
+    lost = re_.replicate(_job(step="snapshot"), fakes.adapter)["snapshot"]  # never sent: no replica yet
+    kept = re_.replicate(_job(step="snapshot"), fakes.adapter)["snapshot"]
+    assert lost in _snaps(fakes.state, "tank/family")  # the replica's pool did not answer: nothing known
+    (fakes.state / "ds" / "backup").mkdir()  # the pool answers, the replica is not made yet
+    newest = re_.replicate(_job(step="snapshot"), fakes.adapter)["snapshot"]
+    assert _snaps(fakes.state, "tank/family") == [newest] and kept != newest
+
+
+def test_btrfs_drops_nothing_when_the_replicas_folder_cant_be_listed(fakes, monkeypatch):
+    (fakes.state.parent / "pools" / "data" / "photos").mkdir(parents=True)
+    job = _job(source_pool="data", source_dataset="photos", target_pool="usb", target_dataset="replica")
+    lost = re_.replicate({**job, "step": "snapshot"}, fakes.adapter)["snapshot"]
+    with monkeypatch.context() as m:
+        _target_list_fails(m, "")
+        re_.replicate({**job, "step": "snapshot"}, fakes.adapter)
+    snapdir = fakes.state.parent / "pools" / "data" / ".kiboto-repl" / "abcdef12"
+    assert lost in os.listdir(snapdir)
+    newest = re_.replicate({**job, "step": "snapshot"}, fakes.adapter)["snapshot"]
+    assert os.listdir(snapdir) == [newest]  # listed this time: the ones never sent go

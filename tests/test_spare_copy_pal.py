@@ -317,18 +317,23 @@ def test_the_adapter_goes_through_the_door_and_writes_down_the_new_member(monkey
     monkeypatch.setattr(generic_linux, "members_after_replace", lambda *args: noted.append(args))
     assert a.copy_to_spare("tank", "OLD1", "SPARE3")["started"] is True
     assert asked[-1] == ("storage.copy_to_spare", {"pool_id": "tank", "failing": "OLD1", "spare": "SPARE3"})
-    assert noted == [("tank", "/dev/sda1", "/dev/sdc")]
-    answer["kind"] = "hot_spare"  # a hot spare stands in: the pool's record keeps its drives
+    assert noted == []  # the record keeps the failing drive until the copy is done
+    answer["kind"] = "hot_spare"
     a.copy_to_spare("tank", "OLD1", "HOT5")
     a.spare_plan("tank")
-    a.finish_spare_copy("tank", "OLD1", "SPARE3")
-    assert [op for op, _ in asked] == [
-        "storage.copy_to_spare",
-        "storage.copy_to_spare",
-        "storage.spare_plan",
-        "storage.finish_spare_copy",
-    ]
-    assert len(noted) == 1
+    answer.clear()
+    answer.update(ended=False, joined=False, old_out=False)
+    a.finish_spare_copy("tank", "OLD1", "SPARE3", old="/dev/sda1", new="/dev/sdc")
+    answer.update(ended=True, joined=False)  # the copy stopped: the record still names the failing drive
+    a.finish_spare_copy("tank", "OLD1", "SPARE3", old="/dev/sda1", new="/dev/sdc")
+    assert noted == []
+    answer.update(joined=True, old_out=True)
+    a.finish_spare_copy("tank", "OLD1", "HOT5")  # a hot spare only stands in: the record keeps its drives
+    assert noted == []
+    a.finish_spare_copy("tank", "OLD1", "SPARE3", old="/dev/sda1", new="/dev/sdc")
+    assert noted == [("tank", "/dev/sda1", "/dev/sdc")]
+    assert asked[-1] == ("storage.finish_spare_copy", {"pool_id": "tank", "failing": "OLD1", "spare": "SPARE3"})
+    assert [op for op, _ in asked][:3] == ["storage.copy_to_spare", "storage.copy_to_spare", "storage.spare_plan"]
 
 
 def test_beside_another_nas_system_the_adapter_refuses():

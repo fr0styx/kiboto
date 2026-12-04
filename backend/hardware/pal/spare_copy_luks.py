@@ -18,6 +18,7 @@ not keep is not copied this way (`needs_key`)."""
 
 import contextlib
 import os
+import time
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -93,7 +94,9 @@ def start(pool: Any, member: dict[str, Any], drive: dict[str, Any], run: Run, re
     key = _key(pool, old, run, refuse)
     if os.path.exists(pool_luks.copy_mapped(pool.id, n)):
         raise refuse("busy_rebuild")  # a spare is open in that place already
+    # "at": when, so Kiboto takes up a copy whose start's answer was lost only once this has ended
     copy = {"slot": n, "uuid": str(uuid.uuid4()), "old": old, "spare": str(drive.get("serial") or "")}
+    copy["at"] = int(time.time())
     if not pool_registry.set_luks_copy(pool.id, copy):
         raise refuse("no_status")
     disk = drive_replace.by_id(drive["path"])
@@ -118,7 +121,13 @@ def start(pool: Any, member: dict[str, Any], drive: dict[str, Any], run: Run, re
         roll_back(pool, copy, run)
         raise
     logger.info("[SpareCopy] %s: the spare %s was encrypted and opened beside drive %s", pool.id, copy["spare"], n)
-    return {"started": True, "pool": pool.id, "old": member["label"], "new": pool_luks.mapped(pool.id, n)}
+    return {
+        "started": True,
+        "pool": pool.id,
+        "old": member["label"],
+        "new": pool_luks.mapped(pool.id, n),
+        "copy_uuid": copy["uuid"],
+    }
 
 
 def _box_onto(row: dict[str, Any], disk: str, run: Run) -> None:

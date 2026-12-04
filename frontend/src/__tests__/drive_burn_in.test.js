@@ -70,6 +70,7 @@ describe('the full new-drive check', () => {
     expect(progressSaid(RUN)).toMatch(/^Step 3 of 7: Read every part of the drive · 42 % · about 2/);
     expect(whySaid('too_hot', { temp: 58 })).toMatch(/58 °C/);
     expect(whySaid('restart')).toMatch(/restarted/);
+    expect(whySaid('still_writing')).toMatch(/still busy/);
     expect(whySaid('something_new')).toMatch(/something_new/);
   });
 

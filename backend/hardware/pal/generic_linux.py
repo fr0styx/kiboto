@@ -1528,13 +1528,12 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
 
     def copy_to_spare(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
         """Starts copying the failing drive (serial) onto the spare (serial), every rule checked again
-        where it runs. Answers {"started": True, ...} or {"started": False, "why": key, "message": ...}."""
-        done = _through_door(
+        where it runs. Answers {"started": True, ...} or {"started": False, "why": key, "message": ...}.
+        The pool's record keeps the failing drive until the copy is done (finish_spare_copy): a copy
+        that stops leaves it naming the drive that still holds the data."""
+        return _through_door(
             "storage.copy_to_spare", self._copy_to_spare_here, pool_id=pool_id, failing=failing, spare=spare
         )
-        if isinstance(done, dict) and done.get("started") and done.get("kind") != "hot_spare":
-            members_after_replace(pool_id, str(done.get("old") or ""), str(done.get("new") or ""))
-        return done
 
     def _copy_to_spare_here(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
         from backend.hardware.pal import drive_replace, spare_copy
@@ -1544,12 +1543,17 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         except drive_replace.ReplaceError as e:
             return {"started": False, "why": e.key, "message": str(e)}
 
-    def finish_spare_copy(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
+    def finish_spare_copy(self, pool_id: str, failing: str, spare: str, old: str = "", new: str = "") -> dict[str, Any]:
         """After a copy to a spare ended: the spare joined, the old drive out (an mdadm array's
-        copied drive is removed from it). Through the host door where it runs."""
-        return _through_door(
+        copied drive is removed from it). Through the host door where it runs. Once the spare has
+        joined, the pool's record follows: `old` out, `new` in (copy_to_spare's answer; none for a
+        hot spare, which only stands in)."""
+        done = _through_door(
             "storage.finish_spare_copy", self._finish_spare_copy_here, pool_id=pool_id, failing=failing, spare=spare
         )
+        if isinstance(done, dict) and done.get("ended") and done.get("joined") and new:
+            members_after_replace(pool_id, old, new)
+        return done
 
     def _finish_spare_copy_here(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
         from backend.hardware.pal import spare_copy
