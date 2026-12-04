@@ -1,6 +1,8 @@
 /* The video and audio player (components/player/): menus, cards, art, subtitles' look.
    It loads with the viewer (viewer-lazy.css). Subtitles stay white on dark in every theme. */
 .kbp-player [hidden] { display: none; }
+/* the places other modules fill among the controls: Watch together, Cast (player/slots.js) */
+.kbp-slot { display: inline-flex; align-items: center; gap: 4px; }
 .kbp-player { isolation: isolate; touch-action: manipulation; }
 .kbp-player:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: -2px; }
 

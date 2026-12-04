@@ -68,6 +68,18 @@ yourself.
 - **Send me files**: a link others use to upload into one of your folders. The activity log
   notes each file that arrives.
 
+## Videos
+
+**Videos** (in the dock, and in the File Explorer's sidebar) shows Continue watching, Recently
+added and your folders with videos, and searches your videos by name. It reads Kib's file index
+and where you stopped, so opening it doesn't wake sleeping drives; Recently added stays empty
+until Kib has looked through your folders. A video you open, there or in the File Explorer,
+plays in a window of its own, and several can be open at once. For a film without subtitles,
+**Make captions with Kib** in the subtitles menu has Kib write them from the film's speech (when
+the NAS has a speech model and you may use Kib). It runs in the background, shows in the Jobs
+centre, and saves `name.<language>.srt` next to the film, or in your own data folder when the
+film's folder is read-only.
+
 ## Tidying films and series
 
 **Organize media** sorts downloaded films and series into the folder layout Plex, Jellyfin

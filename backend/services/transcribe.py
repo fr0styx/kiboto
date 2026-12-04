@@ -127,6 +127,23 @@ def send_piece(url: str, model: str, wav: bytes) -> str:
     return str(data.get("text") or "").strip() if isinstance(data, dict) else ""
 
 
+def send_piece_timed(url: str, model: str, wav: bytes, language: str = "") -> dict[str, Any]:
+    """One piece with times (verbose_json: "segments" with start, end and text, and the language
+    heard), for captions. A server that only gives text returns {"text": ...}."""
+    fields = {"model": model, "response_format": "verbose_json", "timestamp_granularities[]": "segment"}
+    if language:
+        fields["language"] = language
+    body, ctype = _multipart(fields, wav)
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": ctype, "User-Agent": "Kiboto-RAG-Engine/2.0"})
+    with urllib.request.urlopen(req, timeout=TIMEOUT_SECS) as resp:  # noqa: S310 (the configured server only)
+        raw = resp.read().decode("utf-8", "replace")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {"text": raw.strip()}
+    return data if isinstance(data, dict) else {}
+
+
 def transcript(path: str, cfg: dict[str, Any], is_video: bool) -> str:
     """The file's spoken text, or "" (not wanted, too long, no sound, or the server failed)."""
     if not wanted(cfg, is_video):

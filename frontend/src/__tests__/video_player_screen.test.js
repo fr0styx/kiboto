@@ -4,7 +4,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn(), showPromptToast: vi.fn() }));
 const { api } = await import('../api.js');
-const { openFilePreviewModal, closeFilePreviewModal } = await import('../components/file-preview-modal.js');
+// the player as the viewer shows it (videos from File Explorer open in the Videos app: videos_app.test.js)
+const { openInViewer: openFilePreviewModal, closeFilePreviewModal } =
+  await import('../components/file-preview-modal.js');
 const { closeMenu } = await import('../components/player/menu.js');
 const fmContinue = await import('../components/fm-continue.js');
 const { KibotoEventBus } = await import('../event-bus.js');

@@ -152,6 +152,19 @@ def in_folder(user: str, folder: str, limit: int = 500) -> list[dict[str, Any]]:
     return out
 
 
+def places(user: str, limit: int = KEEP_ROWS_PER_PERSON) -> list[dict[str, Any]]:
+    """Every place the person has, newest first, by the path each file was last played from
+    (the database only: no file is opened)."""
+    conn = _conn()
+    try:
+        rows = conn.execute(
+            "SELECT * FROM progress WHERE user=? ORDER BY updated DESC LIMIT ?", (user.lower(), limit)
+        ).fetchall()
+    finally:
+        conn.close()
+    return [_row(r) for r in rows]
+
+
 def forget_user(user: str) -> int:
     conn = _conn()
     try:

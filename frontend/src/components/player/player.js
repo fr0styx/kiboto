@@ -27,6 +27,8 @@ import {
 import { loadPrefs, savePrefs } from './prefs.js';
 import { createProgressSaver, loadProgress, nextItem, resumePoint } from './progress.js';
 import { createSubtitles } from './subs-ui.js';
+import { createCaptions } from './captions.js';
+import { attachSlots } from './slots.js';
 import { chapterMarks, chaptersOf, introAt, parseThumbVtt, thumbAt, chapterAt } from './timeline.js';
 import { PI, audioMarkup, nextCard, resumeCard, unplayable, videoMarkup } from './ui.js';
 
@@ -1081,7 +1083,31 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   } else {
     applyPlan(startPlan, 0, true);
   }
-  subs?.init();
+  const subsReady = subs?.init();
+  // Make captions with Kib (P1), for a film whose subtitles turned out to have no text
+  const captions = subs ? createCaptions(P, subs) : null;
+  if (captions) {
+    cleanups.push(() => captions.destroy());
+    Promise.resolve(subsReady)
+      .then(() => !S.destroyed && captions.load())
+      .catch(() => {});
+  }
+  // the Watch together and Cast buttons, when those modules are there (player/slots.js)
+  cleanups.push(
+    attachSlots(root, {
+      path: ctx.path,
+      name: ctx.name,
+      kind: ctx.kind,
+      media,
+      root,
+      now,
+      duration,
+      seekTo,
+      play: playMedia,
+      pause: pauseMedia,
+      announce,
+    })
+  );
   updateButtons();
   ctx.addGalleryNav(container);
 

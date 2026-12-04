@@ -2729,6 +2729,25 @@
     "title": "CancelPruneJobRouteResponse",
     "type": "object"
    },
+   "CaptionsIn": {
+    "properties": {
+     "language": {
+      "default": "",
+      "maxLength": 10,
+      "title": "Language",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "CaptionsIn",
+    "type": "object"
+   },
    "ChangeUserPasswordResponse": {
     "additionalProperties": true,
     "description": "POST /users/{user_id}/password",
@@ -92371,6 +92390,334 @@
     ],
     "x-required-scopes": [
      "users:write"
+    ]
+   }
+  },
+  "/api/v1/videos/captions": {
+   "delete": {
+    "description": "Stops the person's captions job for this film.",
+    "operationId": "captions_cancel_api_v1_videos_captions_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Captions Cancel",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "get": {
+    "description": "Whether Kib can make captions for this film for this person ({available, why}) and the\nfilm's captions job, if they asked for one ({job: {id, status, percent, language, sidecar,\nerror, error_key} | null}).",
+    "operationId": "captions_state_api_v1_videos_captions_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Captions State Api V1 Videos Captions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Captions State",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they\nare saved as name.<language>.srt next to it, or in the person's data folder when they can't\nwrite there. Only for people who may use Kib, and only when Kib has a speech model.",
+    "operationId": "captions_start_api_v1_videos_captions_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CaptionsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Captions Start",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/folder": {
+   "get": {
+    "description": "The videos of one folder as the index and the person's places know them ({path, name,\nitems}); the folder is not listed, so its drive stays asleep.",
+    "operationId": "videos_folder_api_v1_videos_folder_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Videos Folder Api V1 Videos Folder Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Videos Folder",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/home": {
+   "get": {
+    "description": "Continue watching, Recently added and the person's video folders ({continue, recent,\nfolders, indexed}); `indexed` is false while Kib has no index of the folders yet.",
+    "operationId": "videos_home_api_v1_videos_home_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Videos Home Api V1 Videos Home Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Videos Home",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/poster": {
+   "get": {
+    "description": "A video's poster as WebP. While its drive sleeps only a picture already in the cache is\ngiven (404 otherwise, and the app shows a plain card), so the drive stays asleep.",
+    "operationId": "videos_poster_api_v1_videos_poster_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "v",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "V"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Videos Poster",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/search": {
+   "get": {
+    "description": "The person's videos whose name holds the words ({items}), from the index and their places.",
+    "operationId": "videos_search_api_v1_videos_search_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": true,
+      "schema": {
+       "title": "Q",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Videos Search Api V1 Videos Search Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Videos Search",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

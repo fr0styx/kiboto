@@ -4,7 +4,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn(), showPromptToast: vi.fn() }));
 const { api } = await import('../api.js');
 const { setLanguage } = await import('../i18n.js');
-const { openFilePreviewModal, closeFilePreviewModal } = await import('../components/file-preview-modal.js');
+// videos open in the Videos app; the viewer itself still plays them (reached from a song in the folder)
+const { openInViewer: openFilePreviewModal, closeFilePreviewModal } =
+  await import('../components/file-preview-modal.js');
 
 const q = (s) => document.querySelector(s);
 const meta = () => q('#quicklook-meta').textContent;

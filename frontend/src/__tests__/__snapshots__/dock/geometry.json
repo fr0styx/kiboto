@@ -134,6 +134,10 @@
    "id": "photos",
    "icon": "#i-camera"
   },
+  "videos": {
+   "id": "videos",
+   "icon": "#i-video"
+  },
   "kib": {
    "id": "kib",
    "icon": "#i-kib"

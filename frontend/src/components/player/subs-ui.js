@@ -80,6 +80,8 @@ export function createSubtitles(P) {
     cues: new Map(),
   };
   let sync = syncFor(P.prefs, P.path);
+  /** more entries for the list (Make captions): {items(): menu items, shown(): bool} */
+  const extras = [];
 
   const shift = () => sync - P.offset();
   const choice = (id) => st.choices.find((c) => c.id === id);
@@ -174,10 +176,24 @@ export function createSubtitles(P) {
     const listed = Array.isArray(P.info && P.info.sidecar_subtitles);
     const sidecars = listed ? P.info.sidecar_subtitles : await folderSidecars(P.path);
     st.choices = subtitleChoices(P.info, sidecars);
-    const btn = P.root.querySelector('#kbp-cc-btn');
-    if (btn) btn.hidden = st.choices.length < 2 && !searchEnabled(P.info);
+    showButton();
     const first = pickInitial(st.choices, P.prefs, P.audioLang());
     if (first !== 'off') await select(first, { save: false, quiet: true });
+  }
+
+  function showButton() {
+    const btn = P.root.querySelector('#kbp-cc-btn');
+    if (btn) btn.hidden = st.choices.length < 2 && !searchEnabled(P.info) && !extras.some((x) => x.shown());
+  }
+
+  /** True when the film has subtitles that are text (files next to it or tracks inside). */
+  function hasText() {
+    return st.choices.some((c) => c.kind === 'side' || c.kind === 'text');
+  }
+
+  function addExtra(extra) {
+    extras.push(extra);
+    showButton();
   }
 
   function toggle() {
@@ -221,6 +237,9 @@ export function createSubtitles(P) {
         onSelect: () => select(c.id),
       })),
     };
+    extras.forEach((x) => {
+      if (x.shown()) list.items.push(...x.items());
+    });
     if (searchEnabled(P.info)) {
       list.items.push({
         label: t('player.subs_search', 'Find subtitles online…'),
@@ -298,6 +317,7 @@ export function createSubtitles(P) {
   function addSidecar(s) {
     const c = sidecarChoice(s);
     st.choices = st.choices.filter((x) => x.id !== c.id).concat(c);
+    showButton();
     return select(c.id);
   }
 
@@ -384,6 +404,10 @@ export function createSubtitles(P) {
     nudge,
     menu,
     select,
+    addSidecar,
+    addExtra,
+    hasText,
+    showButton,
     get current() {
       return st.current;
     },

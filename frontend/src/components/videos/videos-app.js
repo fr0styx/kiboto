@@ -1,0 +1,368 @@
+/**
+ * Videos: the video player as an app of its own in the dock. Its home window shows Continue
+ * watching, Recently added and the person's video folders (videos-home.js); each film plays in a
+ * window of its own (several at once, each its own player from components/player/). File Explorer
+ * opens videos here too, and its sidebar has a Videos entry that opens the home.
+ *
+ * Not a media library: no scraping, no collections. Jellyfin is the app for that.
+ */
+import { api } from '../../api.js';
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { formatBytes } from '../../format.js';
+import { makeDraggable, bringToFront } from '../dock.js';
+import { createHome } from './videos-home.js';
+import '../../styles/viewer-lazy.css'; // the player's look (shared with the file viewer)
+import '../../styles/videos-lazy.css';
+
+export const HOME_ID = 'videos-window';
+export const DOCK_ID = 'videos';
+const ICON = '#i-video';
+const CASCADE_PX = 28;
+
+/** @type {Map<string, {win: HTMLElement, path: string, name: string, gallery: any[], index: number, controller: any, seq: number}>} */
+const _players = new Map();
+/** @type {ReturnType<typeof createHome> | null} */
+let _home = null;
+
+const dm = () => /** @type {any} */ (window).DockManager;
+
+function controlsHtml(prefix) {
+  const ctl = (act, cls, key, words) =>
+    html`<button type="button" class="win-btn ${cls}" data-${prefix}="${act}" title="${t(key, words)}" data-i18n-title="${key}" aria-label="${t(key, words)}" data-i18n-aria-label="${key}"></button>`;
+  return html`<div class="os-window-controls">
+    ${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('max', 'max-btn', 'ui.maximize', 'Maximize')}${ctl('close', 'close-btn', 'diagnostics.close_btn', 'Close')}
+  </div>`;
+}
+
+function show(win, dockId, title, onClose = null) {
+  const d = dm();
+  if (d) {
+    if (!d.windows?.[dockId]) d.register(dockId, win, ICON, title);
+    // the dock's own Close (its menu, its preview) closes through the window's close
+    if (onClose && d.windows?.[dockId]) d.windows[dockId].onClose = onClose;
+    d.restore(dockId);
+  }
+  win.classList.remove('window-minimized');
+  win.classList.add('open');
+  win.style.display = 'flex';
+  bringToFront(win);
+}
+
+function hide(win, dockId, how) {
+  win.classList.add('window-minimized');
+  win.classList.remove('open');
+  win.style.setProperty('display', 'none', 'important');
+  const d = dm();
+  if (!d) return;
+  if (how === 'close') d.unregister(dockId);
+  else d.minimize(dockId);
+}
+
+const PLACE = /** @type {const} */ (['left', 'top', 'width', 'height']);
+
+/** Fills the desktop or goes back: the window's own place and size are kept aside meanwhile. */
+function toggleMax(win) {
+  const on = !win.classList.contains('is-maximized');
+  if (on) {
+    win.dataset.place = JSON.stringify(PLACE.map((k) => win.style[k]));
+    PLACE.forEach((k) => (win.style[k] = ''));
+  } else {
+    let kept = [];
+    try {
+      kept = JSON.parse(win.dataset.place || '[]');
+    } catch {
+      kept = [];
+    }
+    PLACE.forEach((k, i) => (win.style[k] = kept[i] || ''));
+    delete win.dataset.place;
+  }
+  win.classList.toggle('is-maximized', on);
+}
+
+function bindWindow(win, prefix, dockId, onClose) {
+  win.querySelector(`[data-${prefix}="min"]`)?.addEventListener('click', () => hide(win, dockId, 'min'));
+  win.querySelector(`[data-${prefix}="max"]`)?.addEventListener('click', () => toggleMax(win));
+  win.querySelector(`[data-${prefix}="close"]`)?.addEventListener('click', () => onClose());
+  win.addEventListener('mousedown', () => bringToFront(win));
+}
+
+// ---- the home window ---------------------------------------------------------------------------
+
+function ensureHome() {
+  let win = document.getElementById(HOME_ID);
+  if (win) return win;
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    html`<div id="${HOME_ID}" class="os-window videos-window" role="dialog" aria-labelledby="vapp-title">
+      <div class="os-window-header">
+        <div class="os-window-title"><svg class="ic vapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="vapp-title">${t('vapp.title', 'Videos')}</span></div>
+        ${controlsHtml('vappw')}
+      </div>
+      <div class="vapp-top">
+        <button type="button" class="btn-pill-toggle is-ghost vapp-back" data-vapp-back hidden>${t('vapp.back', 'Back')}</button>
+        <h2 class="vapp-heading" aria-live="polite">${t('vapp.title', 'Videos')}</h2>
+        <input type="search" class="vapp-search" placeholder="${t('vapp.search', 'Search your videos')}" aria-label="${t('vapp.search', 'Search your videos')}" data-i18n-placeholder="vapp.search" data-i18n-aria-label="vapp.search" enterkeyhint="search">
+      </div>
+      <div class="vapp-body" data-vapp-body aria-busy="true"></div>
+    </div>`
+  );
+  win = /** @type {HTMLElement} */ (document.getElementById(HOME_ID));
+  bindWindow(win, 'vappw', DOCK_ID, closeHome);
+  makeDraggable(win, win.querySelector('.os-window-header'));
+  _home = createHome({
+    body: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-body]')),
+    heading: /** @type {HTMLElement} */ (win.querySelector('.vapp-heading')),
+    back: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')),
+    search: /** @type {HTMLInputElement} */ (win.querySelector('.vapp-search')),
+    open: (path, name, gallery) => openVideo(path, name, { gallery }),
+    files: (path) => openInFiles(path),
+  });
+  return win;
+}
+
+function closeHome() {
+  const win = document.getElementById(HOME_ID);
+  _home?.destroy();
+  _home = null;
+  if (win) {
+    hide(win, DOCK_ID, 'close');
+    win.remove();
+  }
+}
+
+function openInFiles(path) {
+  const w = /** @type {any} */ (window);
+  if (typeof w.openFileManager === 'function') w.openFileManager(path || null);
+  else document.getElementById('fm-desktop-icon')?.click();
+}
+
+/** Opens the Videos home (or brings it forward) and reads what is new. */
+export function openVideosApp() {
+  const win = ensureHome();
+  show(win, DOCK_ID, t('vapp.title', 'Videos'), closeHome);
+  _home?.home();
+  return win;
+}
+
+// ---- player windows ----------------------------------------------------------------------------
+
+function freeNumber() {
+  let n = 2;
+  while (_players.has(`${DOCK_ID}-${n}`)) n++;
+  return n;
+}
+
+function closePlayer(dockId) {
+  const p = _players.get(dockId);
+  if (!p) return;
+  _players.delete(dockId);
+  p.seq++;
+  try {
+    p.controller?.destroy();
+  } catch (err) {
+    console.warn('Player cleanup failed:', err);
+  }
+  hide(p.win, dockId, 'close');
+  p.win.remove();
+}
+
+function playerWindow(dockId, n, name) {
+  const id = `videos-player-${n}`;
+  document.getElementById(id)?.remove();
+  document.body.insertAdjacentHTML(
+    'beforeend',
+    html`<div id="${id}" class="os-window videos-window videos-player-window" role="dialog" aria-labelledby="${id}-title" data-window-id="${dockId}">
+      <div class="os-window-header">
+        <div class="os-window-title"><svg class="ic vapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="${id}-title" class="vapp-film-title">${name}</span><span class="vapp-meta" data-vapp-meta></span></div>
+        ${controlsHtml('vappp')}
+      </div>
+      <div class="quicklook-body vapp-stage" data-vapp-stage></div>
+    </div>`
+  );
+  const win = /** @type {HTMLElement} */ (document.getElementById(id));
+  bindWindow(win, 'vappp', dockId, () => closePlayer(dockId));
+  makeDraggable(win, win.querySelector('.os-window-header'), 'videos-player');
+  // each new window a little below and right of the one before, so none hides another
+  const left = parseInt(win.style.left, 10);
+  const top = parseInt(win.style.top, 10);
+  if (Number.isFinite(left) && Number.isFinite(top)) {
+    win.style.left = `${left + ((n - 2) % 8) * CASCADE_PX}px`;
+    win.style.top = `${top + ((n - 2) % 8) * CASCADE_PX}px`;
+  }
+  win.addEventListener('keydown', (e) => onPlayerKey(dockId, e));
+  return win;
+}
+
+function onPlayerKey(dockId, e) {
+  const p = _players.get(dockId);
+  if (!p || !p.controller) return;
+  const pageKey = e.key === 'PageDown' || e.key === 'PageUp';
+  if (pageKey && p.gallery.length > 1) {
+    e.preventDefault();
+    e.stopPropagation();
+    go(dockId, p.index + (e.key === 'PageDown' ? 1 : -1));
+    return;
+  }
+  p.controller.handleKey(e);
+}
+
+function go(dockId, i) {
+  const p = _players.get(dockId);
+  if (!p || i < 0 || i >= p.gallery.length || i === p.index) return;
+  p.index = i;
+  p.path = p.gallery[i].path;
+  p.name = p.gallery[i].name;
+  play(dockId);
+}
+
+function navButtons(dockId, body) {
+  const p = _players.get(dockId);
+  if (!p || p.gallery.length <= 1 || body.querySelector('.quicklook-nav-btn')) return;
+  const mk = (cls, dir, label, path) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `quicklook-nav-btn ${cls}`;
+    b.title = label;
+    b.setAttribute('aria-label', label);
+    b.innerHTML = html`<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const cur = _players.get(dockId);
+      if (cur) go(dockId, cur.index + dir);
+    });
+    b.hidden = p.index + dir < 0 || p.index + dir >= p.gallery.length;
+    return b;
+  };
+  body.prepend(mk('quicklook-prev-btn', -1, t('vapp.prev', 'Previous video'), 'm15 6-6 6 6 6'));
+  body.append(mk('quicklook-next-btn', 1, t('vapp.next', 'Next video'), 'm9 6 6 6-6 6'));
+}
+
+async function play(dockId) {
+  const p = _players.get(dockId);
+  if (!p) return;
+  const my = ++p.seq;
+  try {
+    p.controller?.destroy();
+  } catch (err) {
+    console.warn('Player cleanup failed:', err);
+  }
+  p.controller = null;
+  const title = /** @type {HTMLElement} */ (p.win.querySelector('.vapp-film-title'));
+  const meta = /** @type {HTMLElement} */ (p.win.querySelector('[data-vapp-meta]'));
+  const stage = /** @type {HTMLElement} */ (p.win.querySelector('[data-vapp-stage]'));
+  title.textContent = p.name;
+  meta.textContent = t('ui.loading', 'Loading…');
+  if (dm()?.windows?.[dockId]) dm().windows[dockId].title = p.name;
+  noteOpened(p.path);
+  const stale = () => my !== p.seq || !_players.has(dockId);
+  try {
+    const res = await api.get(`/api/fs/preview?path=${encodeURIComponent(p.path)}`);
+    if (stale()) return;
+    const { renderMediaPlayer } = await import('../player/player.js');
+    if (stale()) return;
+    const controller = await renderMediaPlayer(stage, {
+      path: p.path,
+      name: p.name,
+      kind: 'video',
+      res,
+      metaEl: meta,
+      gallery: p.gallery,
+      index: p.index,
+      sizeText: (b) => formatBytes(b, { decimals: 2 }),
+      stale,
+      navigate: (dir) => go(dockId, p.index + dir),
+      openIndex: (i) => go(dockId, i),
+      openPath: (path, name) => {
+        const i = p.gallery.findIndex((g) => g.path === path);
+        if (i >= 0) return go(dockId, i);
+        p.gallery = [...p.gallery, { path, name }];
+        go(dockId, p.gallery.length - 1);
+      },
+      download: () => download(p.path, p.name),
+      addGalleryNav: (el) => navButtons(dockId, el),
+    });
+    if (stale()) {
+      controller?.destroy();
+      return;
+    }
+    p.controller = controller;
+    p.win.querySelector('.kbp-player')?.focus?.();
+  } catch (err) {
+    if (stale()) return;
+    meta.textContent = '';
+    stage.innerHTML = html`<div class="quicklook-unplayable" role="alert"><div class="quicklook-unplayable-title">${t('vapp.open_failed', "This video couldn't be opened.")}</div><div class="quicklook-unplayable-text">${/** @type {any} */ (err)?.message || ''}</div></div>`;
+  }
+}
+
+function download(path, name) {
+  const a = document.createElement('a');
+  a.href = `/api/fs/download?path=${encodeURIComponent(path)}`;
+  a.download = name || 'video';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+/** Tells the NAS a file was opened, for the person's recent files (a convenience: failures say nothing). */
+function noteOpened(path) {
+  Promise.resolve()
+    .then(() => api.post('/api/fs/recent', { path }))
+    .catch(() => {});
+}
+
+/**
+ * Plays a film in a Videos window of its own. The same film already open comes forward instead.
+ * opts.gallery: the films around it (a folder's videos) for next and previous.
+ */
+export function openVideo(path, name, opts = {}) {
+  for (const [id, p] of _players) {
+    if (p.path === path) {
+      show(p.win, id, p.name);
+      return p.win;
+    }
+  }
+  const shown = name || String(path).split('/').filter(Boolean).pop() || path;
+  let gallery = Array.isArray(opts.gallery) ? opts.gallery.filter((g) => g && g.path) : [];
+  let index = gallery.findIndex((g) => g.path === path);
+  if (index < 0) {
+    gallery = [{ path, name: shown }, ...gallery];
+    index = 0;
+  }
+  const n = freeNumber();
+  const dockId = `${DOCK_ID}-${n}`;
+  const win = playerWindow(dockId, n, shown);
+  _players.set(dockId, { win, path, name: shown, gallery, index, controller: null, seq: 0 });
+  show(win, dockId, shown, () => closePlayer(dockId));
+  const d = dm();
+  if (d?.windows?.[dockId]) d.windows[dockId].transient = true; // not reopened after a reload
+  play(dockId);
+  return win;
+}
+
+const VIDEO_NAME = /\.(mp4|m4v|mkv|webm|mov|avi|m2ts|mts|wmv|mpe?g|3gp|ogv)$/i;
+
+/**
+ * A video opened from File Explorer (or search): it plays in a Videos window, with the other videos
+ * of the folder the explorer shows for next and previous.
+ */
+export function openFromFiles(path, name = null, fileList = null) {
+  let list = Array.isArray(fileList) ? fileList : null;
+  const fm = /** @type {any} */ (window).getActiveFmInstance?.();
+  if (!list && fm && Array.isArray(fm.fileList) && fm.fileList.some((f) => f && f.path === path)) list = fm.fileList;
+  const gallery = (list || [])
+    .filter((f) => f && !f.is_dir && f.path && VIDEO_NAME.test(f.name || ''))
+    .map((f) => ({ path: f.path, name: f.name }));
+  return openVideo(path, name || String(path).split('/').pop(), { gallery });
+}
+
+/** The open player windows (for tests and the dock). */
+export function openPlayers() {
+  return [..._players.keys()];
+}
+
+/** Closes every Videos window (tests; signing out). */
+export function closeAllVideos() {
+  [..._players.keys()].forEach(closePlayer);
+  closeHome();
+}

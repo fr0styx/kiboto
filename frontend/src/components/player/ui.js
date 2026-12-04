@@ -1,6 +1,7 @@
 /** The player's markup: the picture (or cover), the controls and the overlays. */
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
+import { slotMarkup } from './slots.js';
 
 const svg = (body, size = 18, fill = 'none') =>
   raw(
@@ -83,6 +84,7 @@ function leftControls(video) {
 function rightControls(video, pip) {
   const menu = 'aria-haspopup="menu" aria-expanded="false" hidden';
   return html`<div class="quicklook-video-ctrl-group">
+      ${raw(slotMarkup())}
       ${video ? btn('kbp-cc-btn', 'quicklook-vctrl-btn', `${t('video.subtitles', 'Subtitles')} (C)`, PI.cc, menu) : ''}
       ${btn('kbp-audio-btn', 'quicklook-vctrl-btn', t('player.audio', 'Sound track'), PI.audio, menu)}
       ${video ? btn('kbp-quality-btn', 'quicklook-vctrl-btn', t('player.quality', 'Quality'), PI.quality, menu) : ''}

@@ -78,6 +78,7 @@ READ_LIKE = {
     "/api/v1/cloud/folders/open": "connects a cloud folder shared with them to read it; changes no file (ADR 0021)",
     "/api/v1/fs/subtitles/download": "saves a subtitle next to the video only where they may write, else in their own data",
     "/api/v1/media/progress": "where they stopped in a video (their own)",
+    "/api/v1/videos/captions": "captions Kib makes for a video they may read: saved next to it only where they may write, else in their own data",
     "/api/v1/media/online": "their own switches and keys for TMDb and OpenSubtitles",
     "/api/v1/media/online/lookup": "looks a video they may read up on TMDb, with their own key",
     "/api/v1/ai/actions/{action_id}/confirm": "their own proposed action; the tool checks its own scope",

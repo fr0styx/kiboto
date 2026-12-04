@@ -469,6 +469,9 @@ def _save_subtitle(target: str, data: bytes, language: str, principal: Authentic
     return {"path": target, "saved": name, "next_to_video": False, "url": url("/fs/subtitles", path=target, saved=name)}
 
 
+save_subtitle = _save_subtitle  # also for the captions Kib makes (backend/api/videos.py)
+
+
 @router.post("/fs/subtitles/download", dependencies=[READ])
 def fs_subtitles_download(req: SubtitleDownload, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Saves a found subtitle as name.<language>.srt next to the video (or, when the person can't

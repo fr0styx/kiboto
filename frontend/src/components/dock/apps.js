@@ -182,6 +182,16 @@ export const KNOWN_APPS = {
         .then((m) => m.openPhotos(opts || {}))
         .catch((err) => console.error('Could not open Photos:', err)),
   },
+  videos: {
+    id: 'videos',
+    icon: '#i-video',
+    getTitle: () => t('vapp.title', 'Videos'),
+    // the video player as an app of its own; its module loads on first use
+    launch: () =>
+      import('../videos/videos-app.js')
+        .then((m) => m.openVideosApp())
+        .catch((err) => console.error('Could not open Videos:', err)),
+  },
   kib: {
     id: 'kib',
     icon: '#i-kib',
@@ -220,6 +230,21 @@ KibotoEventBus.on?.('session:user', (user) => {
     return;
   }
   DockManager.pinApp?.('photos');
+});
+
+// Videos is an app of its own in the dock: pinned once in each browser; unpinning it is kept
+const VIDEOS_OFFERED_KEY = 'kiboto_videos_offered_v1'; // gitleaks:allow (a storage key name)
+KibotoEventBus.on?.('session:user', (user) => {
+  const scopes = user?.scopes || [];
+  if (!scopes.some((s) => s === '*' || s === 'system:view' || s.startsWith('shares:') || s.startsWith('storage:')))
+    return;
+  try {
+    if (localStorage.getItem(VIDEOS_OFFERED_KEY)) return;
+    localStorage.setItem(VIDEOS_OFFERED_KEY, '1');
+  } catch {
+    return;
+  }
+  DockManager.pinApp('videos');
 });
 
 export function toggleFmWindowSwitcher(anchorEl, fmWindows = []) {

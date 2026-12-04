@@ -1025,6 +1025,7 @@ export default {
   "jobs.t.thumbs": "Making photo and video thumbnails",
   "jobs.t.thumbs_folder": "Making thumbnails for an opened folder",
   "jobs.t.video": "Converting a video for this browser",
+  "jobs.t.video_captions": "Captions for {name}",
   "jobs.t.vm_backup": "Back up {name}",
   "jobs.t.vm_clone": "Clone as {name}",
   "jobs.t.vm_export": "Export {name}",

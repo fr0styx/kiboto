@@ -72,8 +72,12 @@ def cache_limit_bytes() -> int:
 
 
 def _key(path: str, st: os.stat_result, limit: int) -> str:
+    return _key_of(path, st.st_size, st.st_mtime_ns, limit)
+
+
+def _key_of(path: str, size: int, mtime_ns: int, limit: int) -> str:
     version = _VIDEO_VERSION if os.path.splitext(path)[1].lower() in VIDEO_EXTS else _VERSION
-    raw = f"{version}|{path}|{st.st_size}|{st.st_mtime_ns}|{limit}"
+    raw = f"{version}|{path}|{size}|{mtime_ns}|{limit}"
     return hashlib.sha256(raw.encode("utf-8", "surrogateescape")).hexdigest()
 
 
@@ -90,6 +94,18 @@ def cached(path: str, limit: int = THUMB_SIZE) -> bool:
     limit = max(32, min(int(limit), MAX_SIZE))
     hit, fail = _paths(_key(path, os.stat(path), limit))
     return os.path.exists(hit) or os.path.exists(fail)
+
+
+def cached_for(path: str, size: int, mtime_ns: int, limit: int = THUMB_SIZE) -> bytes | None:
+    """A thumbnail already in the cache for a file known by the size and time an index holds; the
+    file itself is not touched (its drive may sleep). None when there is none yet."""
+    limit = max(32, min(int(limit), MAX_SIZE))
+    hit, _fail = _paths(_key_of(path, size, mtime_ns, limit))
+    try:
+        with open(hit, "rb") as f:
+            return f.read()
+    except OSError:
+        return None
 
 
 def _yield_to_screen() -> None:

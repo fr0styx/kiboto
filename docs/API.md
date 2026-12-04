@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1139 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1146 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1345,6 +1345,18 @@ request and response schemas.
 | `POST` | `/api/v1/family-signin/apps/{app}` | `users:write` | Lets the family sign in to that app with Pocket ID (confirmed first): the issuer, client ID and the secret, shown this once, to paste int… |
 | `POST` | `/api/v1/family-signin/sync` | `users:write` | Brings Pocket ID's people in step with Kiboto's users now (it also happens on turning it on) |
 | `POST` | `/api/v1/family-signin/users/{user_id}/link` | `users:write` | A link that signs this person in to Pocket ID once (24 hours), so they can add a passkey |
+
+### Videos
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `DELETE` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Stops the person's captions job for this film |
+| `GET` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Whether Kib can make captions for this film for this person ({available, why}) and the film's captions job, if they asked for one ({job:… |
+| `POST` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they are saved as name.<language>.srt next to it,… |
+| `GET` | `/api/v1/videos/folder` | any of `shares:read`, `storage:read`, `system:view` | The videos of one folder as the index and the person's places know them ({path, name, items}); the folder is not listed, so its drive sta… |
+| `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Continue watching, Recently added and the person's video folders ({continue, recent, folders, indexed}); `indexed` is false while Kib has… |
+| `GET` | `/api/v1/videos/poster` | any of `shares:read`, `storage:read`, `system:view` | A video's poster as WebP |
+| `GET` | `/api/v1/videos/search` | any of `shares:read`, `storage:read`, `system:view` | The person's videos whose name holds the words ({items}), from the index and their places |
 
 ### Virtual Machines
 

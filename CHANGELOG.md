@@ -348,6 +348,10 @@ An optional preview pane beside the File Explorer list for pictures, video poste
 
 The share sheet lists the links already made for an item, can ask for files into a folder, and shows a QR code of a new link.
 
+Videos: the video player is now an app of its own in the dock and in File Explorer's sidebar. Its home shows Continue watching, Recently added and your folders with videos as posters, with a search by name, all from Kib's index and your watch progress, so opening it wakes no sleeping drive. Each film plays in a window of its own, several at once; File Explorer opens videos there too.
+
+Make captions with Kib: for a film without subtitles, the subtitles menu can have Kib write captions from the film's speech, when the NAS has a speech model and you may use Kib. Only on request, as a background job in the Jobs centre; saved as name.<language>.srt next to the film, or in your data folder when its folder is read-only, and turned on when ready.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

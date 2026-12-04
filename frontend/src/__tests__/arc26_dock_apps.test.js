@@ -76,6 +76,7 @@ describe('known apps', () => {
       'Desktop & Personalization',
       'My apps',
       'Photos',
+      'Videos',
       'Ask Kib',
     ]);
     await setLanguage('de');

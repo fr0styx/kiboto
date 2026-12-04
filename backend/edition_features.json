@@ -491,7 +491,17 @@
    "linux": "yes",
    "os": "yes"
   },
+  "video_auto_captions": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "video_player": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
+  "videos_app": {
    "beside": "yes",
    "linux": "yes",
    "os": "yes"

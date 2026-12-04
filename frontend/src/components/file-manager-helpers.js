@@ -439,6 +439,10 @@ export class FmSidebarTree {
           <span class="fm-tree-icon" aria-hidden="true">📷</span>
           <span class="fm-tree-label">${escapeHtml(t('photos.title', 'Photos'))}</span>
         </div>
+        <div class="fm-tree-item" data-videos-app role="button" tabindex="0">
+          <span class="fm-tree-icon" aria-hidden="true">🎬</span>
+          <span class="fm-tree-label">${escapeHtml(t('vapp.title', 'Videos'))}</span>
+        </div>
       </div>
 
       ${
@@ -528,6 +532,7 @@ export class FmSidebarTree {
         else if ('recent' in item.dataset) this.fm.showRecent?.();
         else if ('sharedLinks' in item.dataset) import('./shared-links.js').then((m) => m.openSharedLinks());
         else if ('photosApp' in item.dataset) import('./photos-app/photos-app.js').then((m) => m.openPhotos());
+        else if ('videosApp' in item.dataset) import('./videos/videos-app.js').then((m) => m.openVideosApp());
         else if (item.dataset.mediaPath) openContinueItem(item, openFilePreviewModal);
         else if (item.dataset.labelColour) openLabelList(item.dataset.labelColour, this.fm);
       });

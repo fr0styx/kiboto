@@ -15,7 +15,19 @@ export function loadFilePreview() {
   return _loading;
 }
 
+// A video opens in the Videos app, in a window of its own (.ts only through the viewer: it is
+// also TypeScript); a sleeping-disk preview from search stays in the viewer, so the disk sleeps on
+const VIDEO_NAME = /\.(mp4|m4v|mkv|webm|mov|avi|m2ts|mts|wmv|mpe?g|3gp|ogv)$/i;
+
+export function opensInVideos(path, name, aiMeta = null) {
+  return VIDEO_NAME.test(name || path || '') && !(aiMeta && aiMeta.standbySafe);
+}
+
 export function openFilePreview(...args) {
+  const [path, name, aiMeta, fileList] = args;
+  if (opensInVideos(path, name, aiMeta)) {
+    return import('./components/videos/videos-app.js').then((m) => m.openFromFiles(path, name, fileList));
+  }
   return loadFilePreview().then((m) => m.openFilePreviewModal(...args));
 }
 

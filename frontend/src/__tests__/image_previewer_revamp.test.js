@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { openFilePreviewModal, closeFilePreviewModal } from '../components/file-preview-modal.js';
+// videos open in the Videos app; the viewer itself still plays them (reached from a song in the folder)
+import { openInViewer as openFilePreviewModal, closeFilePreviewModal } from '../components/file-preview-modal.js';
 import { api } from '../api.js';
 
 describe('Revamped Image Previewer & Multi-Image Gallery Suite', () => {

@@ -83,6 +83,7 @@ from backend.api.update_watch import router as update_watch_router
 from backend.api.ups import router as ups_router
 from backend.api.user_data import router as user_data_router
 from backend.api.user_scripts import router as user_scripts_router
+from backend.api.videos import router as videos_router
 from backend.api.vm_backup_plans import router as vm_backup_plans_router
 from backend.api.vm_desktop import router as vm_desktop_router
 from backend.api.vms import router as vms_router
@@ -138,6 +139,7 @@ api_router.include_router(family_filter_router)
 api_router.include_router(encrypted_folders_router)
 api_router.include_router(media_router)
 api_router.include_router(media_progress_router)  # the video player's progress, next episode, outside services
+api_router.include_router(videos_router)  # the Videos app's home, posters and captions by Kib
 api_router.include_router(photo_import_router)  # NFEAT-3
 api_router.include_router(photos_app_router)  # the Photos app
 api_router.include_router(nas_name_router)  # NFEAT-8
@@ -195,6 +197,7 @@ __all__ = [
     "encrypted_folders_router",
     "media_router",
     "media_progress_router",
+    "videos_router",
     "photo_import_router",
     "photos_app_router",
     "machine_router",

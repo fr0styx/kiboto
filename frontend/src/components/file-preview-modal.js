@@ -106,7 +106,20 @@ function noteOpened(path) {
     .catch(() => {}); // the list is a convenience: a failure says nothing
 }
 
+// Videos play in the Videos app (the same test as file-preview-loader.js, not imported from it:
+// a lazy module that imports a small first-load helper makes the bundler split it out)
+const VIDEO_APP_NAME = /\.(mp4|m4v|mkv|webm|mov|avi|m2ts|mts|wmv|mpe?g|3gp|ogv)$/i;
+
 export async function openFilePreviewModal(path, name, aiMeta = null, fileList = null) {
+  if (VIDEO_APP_NAME.test(name || path || '') && !(aiMeta && aiMeta.standbySafe)) {
+    const m = await import('./videos/videos-app.js');
+    return m.openFromFiles(path, name, fileList);
+  }
+  return openInViewer(path, name, aiMeta, fileList);
+}
+
+/** The viewer itself, for any file (a video too, when it is reached from a song in the same folder). */
+export async function openInViewer(path, name, aiMeta = null, fileList = null) {
   closeFilePreviewModal();
   const seq = ++_openSeq;
 
@@ -691,7 +704,7 @@ async function renderMedia(bodyEl, metaEl, res) {
         _currentIndex = i;
         loadCurrentItem();
       } else {
-        openFilePreviewModal(path, name);
+        openInViewer(path, name);
       }
     },
     download: () => triggerDownload(),
