@@ -14,6 +14,7 @@ from backend.api.files import (
     batch,
     common,
     details,
+    disc_image,
     favorites,
     labels,
     media_player,
@@ -140,8 +141,6 @@ from backend.api.files.trash import (
     fs_trash_restore,
 )
 from backend.api.files.uploads import (
-    _CHUNKED_UPLOADS,
-    _CHUNKED_UPLOADS_LOCK,
     UPLOAD_CHUNK_SIZE,
     UPLOAD_FREE_FLOOR,
     UPLOAD_SESSION_TTL,
@@ -185,6 +184,7 @@ for _area in (
     activity,
     batch,  # FM-1: batch rename, new files
     recent,  # FM-1: a person's recent files
+    disc_image,  # ADR 0022: a disc image opened as a read-only folder
 ):
     router.include_router(_area.router)
 
@@ -213,8 +213,6 @@ __all__ = [
     "UploadCompleteRequest",
     "UploadInitRequest",
     "_AllowedBrowseRootsProxy",
-    "_CHUNKED_UPLOADS",
-    "_CHUNKED_UPLOADS_LOCK",
     "_FAVORITES_LOCK",
     "_FOLDER_SIZE_CACHE",
     "_MAX_FAVORITES",

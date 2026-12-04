@@ -2,15 +2,18 @@
 file are noted here, in the data folder, so that what an update, a crash or a closed laptop
 leaves behind in a share is found and removed, without walking any share.
 
-An entry is swept when it was made before this process started (its upload can't go on: the
-sessions live in memory) or when it is older than a day. A disk that is asleep is left alone
-until it is awake.
+An entry whose upload is kept in data/uploads.db stays while that upload heard from its page in
+the last 72 hours (ADR 0023: uploads carry on after a restart); its parts go once it is older,
+and the upload is forgotten with them. An entry with no kept upload goes when it was made before
+this process started or is older than 72 hours. A disk that is asleep is left alone until it is
+awake.
 """
 
 from __future__ import annotations
 
 import os
 import shutil
+import sqlite3
 import time
 from typing import Any
 
@@ -19,7 +22,7 @@ from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
 
 INDEX = os.path.join(DATA_DIR, "upload_staging.json")
-TTL_S = 24 * 3600
+TTL_S = 72 * 3600
 SWEEP_EVERY_S = 3600
 PROCESS_START = time.time()
 _last_sweep = [0.0]
@@ -61,6 +64,38 @@ def _remove(path: str) -> None:
         os.unlink(path)
 
 
+def _touched(upload_id: str) -> float | None:
+    """When the kept upload last heard from its page; None when it isn't kept (or can't be read)."""
+    try:
+        from backend.services import upload_sessions
+
+        return upload_sessions.touched_at(upload_id)
+    except (ImportError, OSError, sqlite3.Error) as e:
+        logger.warning("[Uploads] Could not read the upload database: %s", e)
+        return None
+
+
+def _still_going(upload_id: str, at: float, now: float) -> bool:
+    touched = _touched(upload_id)
+    if touched is not None:
+        return now - touched < TTL_S
+    return at >= PROCESS_START and now - at < TTL_S
+
+
+def _forget_session(upload_id: str) -> None:
+    """The upload's parts are gone: so are its record and its quota hold."""
+    try:
+        from backend.services import upload_sessions, user_spaces
+
+        session = upload_sessions.get(upload_id, with_name=False)
+        if session is None:
+            return
+        upload_sessions.drop(upload_id)
+        user_spaces.release_upload(str(session.get("created_by") or ""), upload_id)
+    except (ImportError, OSError, sqlite3.Error) as e:
+        logger.warning("[Uploads] Could not forget upload %s: %s", upload_id, e)
+
+
 def sweep(now: float | None = None, force: bool = False) -> list[str]:
     """Removes the parts of uploads that can't finish any more; returns their upload ids."""
     now = time.time() if now is None else now
@@ -71,9 +106,8 @@ def sweep(now: float | None = None, force: bool = False) -> list[str]:
     with locked_json(INDEX):
         data = _load()
         for upload_id, entry in list(data.items()):
-            at = float(entry.get("at") or 0)
-            if at >= PROCESS_START and now - at < TTL_S:
-                continue  # may still be going on
+            if _still_going(upload_id, float(entry.get("at") or 0), now):
+                continue
             paths = [
                 str(p)
                 for p in entry.get("paths") or []
@@ -88,6 +122,7 @@ def sweep(now: float | None = None, force: bool = False) -> list[str]:
                 logger.warning("[Uploads] Could not remove what upload %s left: %s", upload_id, e)
                 continue
             data.pop(upload_id, None)
+            _forget_session(upload_id)
             gone.append(upload_id)
         if gone:
             atomic_write_json(INDEX, data)

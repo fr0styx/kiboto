@@ -1,6 +1,8 @@
 # ADR 0023: Phone photo and folder uploads that carry on after the phone sleeps
 
-- **Status:** Proposed (File Explorer phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (3 Dec 2026): resumable uploads with sessions kept in
+  `data/uploads.db`, "Add photos" on phones and the camera backup guide; no native app. Not yet tried
+  on real phones (see "Built" at the end)
 - **Date:** 2026-12-03
 - **Decides:** how uploads from a phone (photos from the camera roll, many files, a folder) pick
   up where they stopped after the screen locks, the browser is put away or the server restarts,
@@ -213,16 +215,51 @@ bug fix is **S** and goes first.
 5. Sleep: with the destination's disk asleep, opening the transfer centre and status checks leave it
    asleep (`hdparm -C`).
 
-## Open questions for the owner
+## Owner's answers (3 Dec 2026)
 
-1. **A native Kiboto app for iPhone and Android:** not now; resumable web uploads plus a guide to
-   PhotoSync/WebDAV, the Immich app and an iPhone Shortcut (recommended), or start a native app for
-   background camera backup?
-2. **Default destination for phone uploads:** a `Phone uploads` folder in the person's home
-   (recommended), or the existing `Inbox` folder?
-3. **How long an unfinished upload waits:** 72 hours since the last piece (recommended), or keep
-   24 hours?
-4. **Sort phone photos by date taken** (`<year>/<month>/`) as an option that starts off (recommended),
-   or on by default for phone uploads?
-5. **Fix the quota-hold bug now**, as a small change on its own ahead of phase 3 (recommended), or with
-   this work?
+1. **A native Kiboto app:** not now; resumable web uploads and a guide to PhotoSync over WebDAV, the
+   Immich app and an iPhone Shortcut with a folder-limited token.
+2. **Default destination:** a `Phone uploads` folder in the person's home.
+3. **How long an unfinished upload waits:** 72 hours since the last piece.
+4. **Sort by date taken:** an option, off unless the person ticks it.
+5. **The quota-hold bug:** fixed on its own before this work; it stays fixed (the hold is taken and
+   released under the same upload id, and taken again after a restart for each upload still open).
+
+## Built (3 Dec 2026)
+
+- `services/upload_sessions.py`: `data/uploads.db` (SQLite, profile `uploads`) with `uploads` and
+  `upload_chunks` as in the data model, plus the asked destination, `last_modified`, `sort_by_date`
+  and the staging paths. For a destination inside an open encrypted folder only a hash of the name
+  is stored; the name is kept in `.name` inside the staging folder. At most 20 unfinished uploads
+  and 20 GB staged per person (429 `too_many_uploads`, 507 `too_much_staged`).
+- `api/files/uploads.py`: `init` gains `fingerprint`, `last_modified`, `sort_by_date` and
+  `total_chunks` and may answer `{status: "already_there", path, name}`; `GET /api/fs/upload/{id}`
+  answers `{upload_id, received, bytes, total_chunks, chunk_size, expires_at}` from the database
+  only; `POST /api/fs/upload/find` matches the person's own upload by name, size, fingerprint and
+  folder; `DELETE /api/fs/upload/{id}` cancels (staging folder removed, quota released); a piece with
+  a wrong `X-Chunk-SHA256` is refused (422 `chunk_checksum`), a piece sent again replaces the one
+  before. `GET /api/fs/phone-uploads` makes and names the person's `Phone uploads` folder. After a
+  restart the quota holds of the open uploads are taken again once (`user_spaces.keep_hold`).
+- Expiry: 72 hours after the last piece; an upload whose destination's disk is asleep waits until it
+  wakes. `upload_staging.sweep` keeps the staging folder of a live session and, when it removes an
+  old one, drops the session and its hold.
+- The page (`components/fm-upload.js`, `fm-upload-resume.js`): 4 MB pieces on phones and 16 MB
+  elsewhere, two at a time (one where the browser says the connection is slow or metered), each
+  with its SHA-256; a failed piece is tried again after 2, 5, 15 and 30 s, only while the page is in
+  front, asking first whether it arrived after all; unfinished uploads (names, sizes, ids, folders,
+  fingerprints; never contents) are kept in `localStorage['kb.uploads']` for 72 hours; a file chosen
+  again continues from its last piece. Screen Wake Lock while uploading on a phone, with "Let the
+  screen turn off"; the transfer centre says "Paused: the phone is asleep" while the page is
+  hidden. Cancel ends the upload on the server.
+- **Add photos** (phones, the "+" sheet; `components/fm-phone-upload.js`): Phone uploads or this
+  folder (remembered per person on the device), "Sort into year and month folders by the date
+  taken" (the person's `uploads.sort_by_date`, off), **Choose photos** (`image/*,video/*`) and
+  **Choose from Files** (the originals), the note about converted copies on iPhones, and the
+  re-pick notice for uploads that stopped. Desktops get **Upload a folder…** in the menu of a
+  folder's empty space (`webkitdirectory`).
+- The guide (from Add photos): PhotoSync or another WebDAV app (port 8084 or `/webdav`), the Immich
+  app, and an iPhone Shortcut with an API token limited to the Phone uploads folder. The Shortcut
+  posts to `POST /api/fs/upload?path=<Phone uploads>&filename=<name>` rather than `/api/fs/inbox`:
+  a token limited to the Phone uploads folder can't write to the Inbox.
+- Not built as written: the Android share sheet still posts each file whole to `/api/fs/inbox` (the
+  service worker was left as it is).

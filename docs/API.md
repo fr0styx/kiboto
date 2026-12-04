@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1111 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1118 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -344,6 +344,9 @@ request and response schemas.
 | `GET` | `/api/v1/fs/hls/{session}/index.m3u8` | any of `shares:read`, `storage:read`, `system:view` | The session's playlist: every six-second segment of the film |
 | `GET` | `/api/v1/fs/hls/{session}/{segment}` | any of `shares:read`, `storage:read`, `system:view` | One segment (MPEG-TS), converted when it is first asked for |
 | `GET` | `/api/v1/fs/image` | any of `shares:read`, `storage:read`, `system:view` | The picture for the viewer |
+| `GET` | `/api/v1/fs/image/browse` | any of `shares:read`, `storage:read`, `system:view` | One folder inside the image |
+| `POST` | `/api/v1/fs/image/extract` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Copies entries out of the image into a folder the person may write to, as a transfer task |
+| `GET` | `/api/v1/fs/image/file` | any of `shares:read`, `storage:read`, `system:view` | A file inside the image, as bytes of the image itself; a Range asks for part of it (video seeking, previews) |
 | `POST` | `/api/v1/fs/image/rotate` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Turns or mirrors the photo in its file without losing quality: the EXIF orientation tag for JPEG and TIFF, lossless re-writing for PNG, l… |
 | `POST` | `/api/v1/fs/image/rotate/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Puts back the photo as it was before a turn, within 10 minutes, if it hasn't changed since |
 | `GET` | `/api/v1/fs/image/tiles` | any of `shares:read`, `storage:read`, `system:view` | Deep zoom for a picture over 50 megapixels: the DZI descriptor (JSON) and where its tiles are (/fs/image/tiles/{level}/{col}_{row}.jpg?pa… |
@@ -359,6 +362,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/permissions` | any of `shares:read`, `storage:read`, `system:view` | Fs Get Permissions |
 | `PUT` | `/api/v1/fs/permissions` | any of `shares:manage`, `storage:admin` | Fs Update Permissions |
 | `POST` | `/api/v1/fs/permissions/like-folder` | any of `shares:manage`, `storage:admin` | Hands what still belongs to the system inside a folder to the folder's people: each such file and folder gets the owner and group of the… |
+| `GET` | `/api/v1/fs/phone-uploads` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | The person's own "Phone uploads" folder in their home, made on first use: where photos chosen on a phone go unless the person picks anoth… |
 | `PUT` | `/api/v1/fs/photo/edit` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Saves a non-destructive edit in the photo's sidecar (kiboto: namespace): quarter turns, then straightening, then the crop (x, y, w, h as… |
 | `GET` | `/api/v1/fs/photo/insights` | any of `shares:read`, `storage:read`, `system:view` | What Kib's photo index knows about the photo (caption, tags, text in it, place, date, look-alikes, copies, colours), read without waking… |
 | `GET` | `/api/v1/fs/photo/lookalikes` | any of `shares:read`, `storage:read`, `system:view` | Photos in the folder that are the same picture (same file, or a look-alike by perceptual hash), each group with a suggested keeper: the l… |
@@ -406,9 +410,12 @@ request and response schemas.
 | `GET` | `/api/v1/fs/trickplay/sheet` | any of `shares:read`, `storage:read`, `system:view` | One sheet of seek previews (JPEG) |
 | `GET` | `/api/v1/fs/trickplay/vtt` | any of `shares:read`, `storage:read`, `system:view` | The seek previews' WebVTT index: each cue names a tile of a sheet (#xywh=) |
 | `POST` | `/api/v1/fs/upload` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Upload |
-| `POST` | `/api/v1/fs/upload/chunk` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Upload Chunk |
+| `POST` | `/api/v1/fs/upload/chunk` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | One piece |
 | `POST` | `/api/v1/fs/upload/complete` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Upload Complete |
-| `POST` | `/api/v1/fs/upload/init` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Upload Init |
+| `POST` | `/api/v1/fs/upload/find` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | The person's own unfinished upload of a file chosen again (after the page was closed), known by its folder, name, size and fingerprint |
+| `POST` | `/api/v1/fs/upload/init` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Starts a chunked upload |
+| `DELETE` | `/api/v1/fs/upload/{upload_id}` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Cancels an upload: its pieces are removed and its quota hold is let go |
+| `GET` | `/api/v1/fs/upload/{upload_id}` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Which pieces of the upload arrived, from the upload database only: asking never wakes the destination's disk |
 | `GET` | `/api/v1/fs/video/converted` | any of `shares:read`, `storage:read`, `system:view` | The video converted once and kept, as a plain MP4 the browser buffers and seeks (NVID-1) |
 | `POST` | `/api/v1/mkdir` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Mkdir |
 | `GET` | `/api/v1/share-links` | any of `files:read`, `shares:user_write`, `storage:read`, `storage:admin` | Lists active public share links created by the current user or all if admin |

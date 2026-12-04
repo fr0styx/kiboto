@@ -15,6 +15,7 @@ HOMES = {
     "backend/services/rag_schema.py",  # rag_index.db
     "backend/services/open_watch.py",  # tiering_opens.db: which files were opened, and when
     "backend/services/watch_progress.py",  # media_progress.db: where each person stopped in a video
+    "backend/services/upload_sessions.py",  # uploads.db: phone uploads that resume
     "backend/db_schema.py",  # migrations
 }
 CREATE = re.compile(r"CREATE\s+(VIRTUAL\s+)?(TABLE|INDEX|TRIGGER)", re.I)

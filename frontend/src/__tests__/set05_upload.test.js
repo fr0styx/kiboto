@@ -51,7 +51,7 @@ describe('uploads into the File Explorer (SET-05)', () => {
   it('asks the server first, so nothing is replaced by an upload', async () => {
     const res = await uploadAll([{ file: file('a.txt'), dir: DIR }]);
     expect(urls(postRaw)).toEqual(['a.txt&on_conflict=ask']);
-    expect(res).toEqual({ uploaded: 1, skipped: 0, failed: 0, cancelled: false });
+    expect(res).toEqual({ uploaded: 1, skipped: 0, failed: 0, cancelled: false, already: 0 });
     expect(job.finish).toHaveBeenCalledWith('completed', null);
   });
 
@@ -121,7 +121,7 @@ describe('uploads into the File Explorer (SET-05)', () => {
     );
     expect(ask).toHaveBeenCalledTimes(1);
     expect(urls(postRaw)).toEqual(['a.txt&on_conflict=ask', 'b.txt&on_conflict=ask', 'c.txt&on_conflict=ask']);
-    expect(res).toEqual({ uploaded: 1, skipped: 2, failed: 0, cancelled: false });
+    expect(res).toEqual({ uploaded: 1, skipped: 2, failed: 0, cancelled: false, already: 0 });
     expect(showToast).toHaveBeenCalledWith('2 files were skipped: their names were taken', 'info');
   });
 
@@ -133,7 +133,7 @@ describe('uploads into the File Explorer (SET-05)', () => {
       { file: file('big.iso'), dir: DIR },
       { file: file('b.txt'), dir: DIR },
     ]);
-    expect(res).toEqual({ uploaded: 1, skipped: 0, failed: 1, cancelled: false });
+    expect(res).toEqual({ uploaded: 1, skipped: 0, failed: 1, cancelled: false, already: 0 });
     expect(showToast.mock.calls[0][0]).toContain('1 file could not be uploaded: big.iso: Not enough free space');
     expect(showToast.mock.calls[0][1]).toBe('error');
     expect(job.finish.mock.calls[0][0]).toBe('completed');

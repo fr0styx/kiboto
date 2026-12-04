@@ -19,6 +19,7 @@ export function menuItems(kind) {
       { sel: '.fm-btn-view-list', role: 'menuitemradio', label: t('fm.v_list', 'List') },
       { sel: '.fm-btn-view-compact', role: 'menuitemradio', label: t('fm.v_compact', 'Compact list') },
       { sel: '.fm-btn-view-icon', role: 'menuitemradio', label: t('fm.v_icons', 'Icons') },
+      { sel: '.fm-btn-view-column', role: 'menuitemradio', label: t('fmcol.menu', 'Columns') }, // ADR 0022, desktop only
       { sel: '.fm-btn-hidden', role: 'menuitemcheckbox', label: t('fm.show_hidden', 'Show hidden items') },
     ];
   }

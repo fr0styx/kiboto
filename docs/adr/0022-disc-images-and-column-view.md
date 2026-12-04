@@ -1,6 +1,8 @@
 # ADR 0022: Opening a disc image as a read-only folder, and column view
 
-- **Status:** Proposed (File Explorer phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (3 Dec 2026): disc images through a reader with no mount and no root
+  (pycdlib), "Open as folder" on right-click, and column view on desktops. Not yet tried with real
+  images on the test machine (see "Built" at the end)
 - **Date:** 2026-12-03
 - **Decides:** how a person looks inside an `.iso` file (and later other archives) without
   copying it out, and how the File Explorer gets a column view, both within the sleep and
@@ -190,15 +192,46 @@ task S). **M** for column view (view and keyboard M, accessibility and fallback 
 5. Column view (vitest + the review harness): keyboard paths, `aria` attributes, fallback under
    600 px, an asleep ancestor shows the "Asleep" column and lists nothing.
 
-## Open questions for the owner
+## Owner's answers (3 Dec 2026)
 
-1. **How to open disc images:** a user-space reader with no mount and no root (recommended), or a
-   real read-only kernel mount through the host door (faster, also reachable over SMB, but the kernel
-   parses files people put in shares, and not possible on Companion)?
-2. **Which reader:** add the `pycdlib` Python library (pure Python, LGPL-2.1, reads ISO 9660, Joliet,
-   Rock Ridge and UDF) (recommended), or the Debian package `libarchive-tools` (BSD licence, listing
-   and extraction, no direct byte ranges, little or no UDF support)?
-3. **Double-click on an `.iso`:** keep today's behaviour and offer "Open as folder" on right-click
-   (recommended), or open it as a folder on double-click?
-4. **Column view on phones:** not offered, list view only (recommended), or a swipe-between-columns
-   version?
+1. **How to open disc images:** a user-space reader with no mount and no root.
+2. **Which reader:** the `pycdlib` Python library.
+3. **Double-click on an `.iso`:** unchanged; "Open as folder" on right-click.
+4. **Column view on phones:** not offered; desktops only.
+
+## Built (3 Dec 2026)
+
+- `services/disc_image_reader.py` runs as its own process (`python -I`, no Kiboto imports) with a
+  45 s time limit (`services/disc_image.py`), a 768 MB memory limit and 40 s of processor time
+  (`resource.setrlimit`; macOS refuses the memory limit, the time limits hold), and refuses more
+  than 50,000 entries or 32 levels. Names come from UDF, else Rock Ridge, else Joliet, else ISO 9660
+  without `;1`. For each file it prints the extents in the image: ISO 9660 records follow their
+  continuation records (files over 4 GB), UDF allocation descriptors are placed from the
+  partition's start; a small UDF file kept inside its own entry is listed but can't be opened
+  (`readable: false`). Every extent is checked to lie inside the image.
+- `services/disc_image.py` caches a directory by (path, size, mtime) for 10 minutes, at most 16
+  images, serves a file as byte ranges of the `.iso`, and copies entries out as a transfer task
+  (`fs_transfer.submit_work`, shown like an extraction) with "keep both" (`name (2)`) or "skip" for
+  a taken name. The per-item conflict answers of a normal paste are not offered for a copy out of
+  an image: names are kept beside.
+- `api/files/disc_image.py`: `GET /api/fs/image/browse` (an image on a sleeping disk that is not
+  cached answers 428 `folder.wake` first, as a folder there does), `GET /api/fs/image/file` (Range,
+  206, `download=1`), `POST /api/fs/image/extract`. Every request checks the image file with
+  `check_user_path_access`; extracting checks write access to the destination.
+- File Explorer (`components/fm-disc-image.js`): the location is `<image>::<folder inside>`;
+  right-click an `.iso` for **Open as folder**; inside, a strip says "Inside win11.iso. Read-only.
+  Copy files out to change them." (and that only the disc part of a hybrid image is shown); the menu
+  offers open in a new tab, download and copy; pasting or dropping the copied entries into a folder
+  copies them out. Breadcrumbs show `win11.iso`; Up from the image's top goes to its folder. No
+  thumbnails, folder sizes or video marks are asked for inside an image.
+- Not built as written: the Inspector's image label and format (the strip names the image) and
+  "Download as zip" of a selection inside an image.
+- Column view (`components/fm-columns.js`): a fourth view mode beside list, compact and icons, in
+  the View menu and remembered with the other view settings (`FilesView.view = "column"`). Columns
+  of the folders on the way (from the server's place, at most 8), the current folder and a preview
+  column for one selected item; 240 px columns, each drawn as it scrolls. Listings are asked for
+  without waking a disk (428 shows "Asleep." with **Show anyway**, which asks before waking), kept
+  30 s, at most three at once. Up and Down move in the current column, Right opens the selected
+  folder, Left goes back a column with the folder left selected; each column is a listbox labelled
+  with its folder's name (listboxes take no `aria-level`, so the order is the columns' order). Phones and windows under 600 px show the list; a search shows its hits as a
+  list. Not built as written: resizable columns and dragging between columns.

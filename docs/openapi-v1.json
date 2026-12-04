@@ -8420,7 +8420,8 @@
       "enum": [
        "list",
        "compact",
-       "icon"
+       "icon",
+       "column"
       ],
       "title": "View",
       "type": "string"
@@ -12435,27 +12436,78 @@
     "description": "POST /fs/upload/init",
     "properties": {
      "chunk_size": {
-      "title": "Chunk Size",
-      "type": "number"
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chunk Size"
+     },
+     "expires_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Expires At"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
      },
      "status": {
       "title": "Status",
       "type": "string"
      },
      "total_chunks": {
-      "title": "Total Chunks",
-      "type": "number"
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Chunks"
      },
      "upload_id": {
-      "title": "Upload Id",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Upload Id"
      }
     },
     "required": [
-     "chunk_size",
-     "status",
-     "total_chunks",
-     "upload_id"
+     "status"
     ],
     "title": "FsUploadInitResponse",
     "type": "object"
@@ -24656,6 +24708,43 @@
     "title": "IdentityIn",
     "type": "object"
    },
+   "ImageExtractRequest": {
+    "properties": {
+     "destination_dir": {
+      "title": "Destination Dir",
+      "type": "string"
+     },
+     "image": {
+      "title": "Image",
+      "type": "string"
+     },
+     "inner_paths": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Inner Paths",
+      "type": "array"
+     },
+     "on_conflict": {
+      "default": "keep_both",
+      "enum": [
+       "keep_both",
+       "skip"
+      ],
+      "title": "On Conflict",
+      "type": "string"
+     }
+    },
+    "required": [
+     "image",
+     "inner_paths",
+     "destination_dir"
+    ],
+    "title": "ImageExtractRequest",
+    "type": "object"
+   },
    "ImmichConnect": {
     "properties": {
      "client_id": {
@@ -30310,6 +30399,16 @@
        }
       ],
       "title": "Timezone"
+     },
+     "uploads": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/UploadPrefs"
+       },
+       {
+        "type": "null"
+       }
+      ]
      }
     },
     "title": "MyPreferences",
@@ -43351,11 +43450,58 @@
     "title": "UploadCompleteRequest",
     "type": "object"
    },
+   "UploadFindRequest": {
+    "properties": {
+     "dir": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Dir",
+      "type": "string"
+     },
+     "filename": {
+      "maxLength": 1024,
+      "minLength": 1,
+      "title": "Filename",
+      "type": "string"
+     },
+     "fingerprint": {
+      "maxLength": 80,
+      "minLength": 8,
+      "title": "Fingerprint",
+      "type": "string"
+     },
+     "last_modified": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Modified"
+     },
+     "size": {
+      "minimum": 0.0,
+      "title": "Size",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "dir",
+     "filename",
+     "size",
+     "fingerprint"
+    ],
+    "title": "UploadFindRequest",
+    "type": "object"
+   },
    "UploadInitRequest": {
     "properties": {
      "chunk_size": {
       "anyOf": [
        {
+        "minimum": 1.0,
         "type": "integer"
        },
        {
@@ -43379,6 +43525,31 @@
       "title": "Filename",
       "type": "string"
      },
+     "fingerprint": {
+      "anyOf": [
+       {
+        "maxLength": 80,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fingerprint"
+     },
+     "last_modified": {
+      "anyOf": [
+       {
+        "maximum": 4000000000000.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Modified"
+     },
      "on_conflict": {
       "default": "keep_both",
       "title": "On Conflict",
@@ -43394,6 +43565,11 @@
        }
       ],
       "title": "Path"
+     },
+     "sort_by_date": {
+      "default": false,
+      "title": "Sort By Date",
+      "type": "boolean"
      },
      "total_chunks": {
       "anyOf": [
@@ -43504,6 +43680,18 @@
      }
     },
     "title": "UploadIsoFileResponse",
+    "type": "object"
+   },
+   "UploadPrefs": {
+    "description": "Uploads from the phone (ADR 0023): sort photos into year/month folders by the date taken.",
+    "properties": {
+     "sort_by_date": {
+      "default": false,
+      "title": "Sort By Date",
+      "type": "boolean"
+     }
+    },
+    "title": "UploadPrefs",
     "type": "object"
    },
    "UploadWallpaperResponse": {
@@ -61361,6 +61549,198 @@
     ]
    }
   },
+  "/api/v1/fs/image/browse": {
+   "get": {
+    "description": "One folder inside the image. Opening it reads the image, so an image on a sleeping disk\nasks first (428, folder.wake), as opening a folder there does; a directory already read is\nanswered from memory without touching the disk.",
+    "operationId": "fs_image_browse_api_v1_fs_image_browse_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "image",
+      "required": true,
+      "schema": {
+       "title": "Image",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "inner",
+      "required": false,
+      "schema": {
+       "default": "/",
+       "title": "Inner",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 1000,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Fs Image Browse Api V1 Fs Image Browse Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Image Browse",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/image/extract": {
+   "post": {
+    "description": "Copies entries out of the image into a folder the person may write to, as a transfer task.\nA name that is taken is kept beside (keep_both: \"name (2)\") or left out (skip).",
+    "operationId": "fs_image_extract_api_v1_fs_image_extract_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ImageExtractRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Image Extract",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/image/file": {
+   "get": {
+    "description": "A file inside the image, as bytes of the image itself; a Range asks for part of it (video\nseeking, previews).",
+    "operationId": "fs_image_file_api_v1_fs_image_file_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "image",
+      "required": true,
+      "schema": {
+       "title": "Image",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "inner",
+      "required": true,
+      "schema": {
+       "title": "Inner",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "download",
+      "required": false,
+      "schema": {
+       "default": "0",
+       "enum": [
+        "0",
+        "1"
+       ],
+       "title": "Download",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Image File",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/image/rotate": {
    "post": {
     "description": "Turns or mirrors the photo in its file without losing quality: the EXIF orientation tag for\nJPEG and TIFF, lossless re-writing for PNG, lossless WebP, BMP and single-frame GIF. Other\nformats are refused (error photo_edit_instead: save it as an edit instead). The original is\nkept for 10 minutes: POST /fs/image/rotate/undo with the token puts it back.",
@@ -62074,6 +62454,38 @@
     ],
     "x-required-scopes": [
      "shares:manage",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/phone-uploads": {
+   "get": {
+    "description": "The person's own \"Phone uploads\" folder in their home, made on first use: where photos\nchosen on a phone go unless the person picks another folder (ADR 0023).",
+    "operationId": "fs_phone_uploads_api_v1_fs_phone_uploads_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Fs Phone Uploads",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
      "storage:admin"
     ]
    }
@@ -64780,6 +65192,7 @@
   },
   "/api/v1/fs/upload/chunk": {
    "post": {
+    "description": "One piece. With X-Chunk-SHA256 a piece that arrived damaged is refused (422\n\"chunk_checksum\") so the page sends it again.",
     "operationId": "fs_upload_chunk_api_v1_fs_upload_chunk_post",
     "parameters": [
      {
@@ -64880,8 +65293,54 @@
     ]
    }
   },
+  "/api/v1/fs/upload/find": {
+   "post": {
+    "description": "The person's own unfinished upload of a file chosen again (after the page was closed),\nknown by its folder, name, size and fingerprint. Reads the upload database only.",
+    "operationId": "fs_upload_find_api_v1_fs_upload_find_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UploadFindRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Upload Find",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/fs/upload/init": {
    "post": {
+    "description": "Starts a chunked upload. A file that is there already (same name, size and fingerprint)\nis answered \"already_there\" and not sent again; a name that is taken with \"ask\" is answered\n409 \"name_taken\" before any piece is sent.",
     "operationId": "fs_upload_init_api_v1_fs_upload_init_post",
     "requestBody": {
      "content": {
@@ -64915,6 +65374,102 @@
      }
     },
     "summary": "Fs Upload Init",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/upload/{upload_id}": {
+   "delete": {
+    "description": "Cancels an upload: its pieces are removed and its quota hold is let go.",
+    "operationId": "fs_upload_cancel_api_v1_fs_upload__upload_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "upload_id",
+      "required": true,
+      "schema": {
+       "title": "Upload Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Upload Cancel",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   },
+   "get": {
+    "description": "Which pieces of the upload arrived, from the upload database only: asking never wakes the\ndestination's disk.",
+    "operationId": "fs_upload_status_api_v1_fs_upload__upload_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "upload_id",
+      "required": true,
+      "schema": {
+       "title": "Upload Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Upload Status",
     "tags": [
      "File System & Shares"
     ],

@@ -30,3 +30,5 @@ pypdfium2>=5.15.2
 pyicloud==2026.11.2
 # Passkeys (RES-3): Yubico's WebAuthn server, BSD-2; already pinned and hashed in the lock (it came with pyicloud)
 fido2==2.2.1
+# Disc images opened as read-only folders with no mount and no root (ADR 0022): pure Python, LGPL-2.1
+pycdlib>=1.22.0

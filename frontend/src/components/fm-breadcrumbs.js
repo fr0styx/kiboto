@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { shownFolderName } from './file-kind.js';
 import { fmHome, onMenuKeys } from './file-manager-helpers.js';
+import { crumbName, imageListing, isImagePath } from './fm-disc-image.js';
 
 const MENU_ID = 'fm-crumb-menu';
 const MAX_ITEMS = 300;
@@ -16,7 +17,10 @@ export function crumbParts(path) {
   const parts = String(path || '')
     .split('/')
     .filter(Boolean);
-  return [{ name: '/', path: '/' }, ...parts.map((name, i) => ({ name, path: `/${parts.slice(0, i + 1).join('/')}` }))];
+  return [
+    { name: '/', path: '/' },
+    ...parts.map((name, i) => ({ name: crumbName(name), path: `/${parts.slice(0, i + 1).join('/')}` })),
+  ];
 }
 
 /** Where a click on "/" goes when the server does not show "/" itself. */
@@ -121,7 +125,9 @@ function showMenu(fm, anchor, label, rows, note = '') {
  */
 export async function subfolders(dir, showHidden = false) {
   try {
-    const res = await api.get(`/api/browse?path=${encodeURIComponent(dir)}&dirs_only=1`, { _confirmRetry: true });
+    const res = isImagePath(dir)
+      ? await imageListing(dir, { background: true, dirsOnly: true })
+      : await api.get(`/api/browse?path=${encodeURIComponent(dir)}&dirs_only=1`, { _confirmRetry: true });
     const rows = (res?.dirs || [])
       .filter((d) => d && d.is_dir && d.name !== '..' && (showHidden || !String(d.name).startsWith('.')))
       .map((d) => ({ name: String(d.name), path: String(d.path) }))

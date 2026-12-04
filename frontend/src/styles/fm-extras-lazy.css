@@ -1,0 +1,46 @@
+/* File Explorer extras: column view (ADR 0022), the screen-stays-on bar and "Add photos" on phones
+   (ADR 0023). Loads with frontend/src/components/fm-columns.js and fm-phone-upload.js */
+.fm-mcols-on .fm-header-row { display: none; }
+.fm-mcols-on .fm-viewport { overflow: hidden; }
+.fm-mcols-on .fm-list { bottom: 0; }
+.fm-mcols { display: flex; height: 100%; min-height: 240px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x proximity; }
+.fm-mcol { position: relative; flex: 0 0 240px; height: 100%; overflow-y: auto; overflow-x: hidden; border-inline-end: 1px solid var(--kb-line-10); scroll-snap-align: end; outline: none; }
+.fm-mcol-inner { position: relative; }
+.fm-mcol-row { position: absolute; inset-inline: 0; height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 8px; box-sizing: border-box; font-size: var(--kb-fs-sm); color: var(--kb-text); cursor: default; user-select: none; }
+.fm-mcol-row:hover { background: var(--kb-glaze-5); }
+.fm-mcol-row.is-on-path { background: var(--kb-shade-25); color: var(--kb-text-strong); }
+.fm-mcol-row.selected { background: color-mix(in srgb, var(--brand) 22%, transparent); color: var(--kb-text-strong); }
+.fm-mcol-row:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.fm-mcol-icon { flex: 0 0 auto; }
+.fm-mcol-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-mcol-more { flex: 0 0 auto; color: var(--kb-text-muted); }
+.fm-mcol-note { margin: 12px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.fm-mcol-note.is-asleep { color: var(--kb-text-strong); }
+.fm-mcol-wake { margin: 0 12px; }
+.fm-mcol-preview { flex: 1 0 240px; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px; box-sizing: border-box; text-align: center; }
+.fm-mcol-big { font-size: 48px; line-height: 1; }
+.fm-mcol-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; color: var(--kb-text-strong); }
+.fm-mcol-facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; font-size: var(--kb-fs-xs); text-align: start; }
+.fm-mcol-facts dt { color: var(--kb-text-muted); }
+.fm-mcol-facts dd { margin: 0; overflow-wrap: anywhere; }
+
+.fm-wake-bar { position: fixed; inset-inline: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 9000; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; border: 1px solid var(--kb-line-10); border-radius: var(--kb-radius); background: var(--card); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
+
+.fph-dialog { max-width: 520px; width: calc(100% - 24px); max-height: calc(100dvh - 24px); overflow: auto; border: 1px solid var(--kb-line-10); border-radius: 14px; padding: 18px; background: var(--card); color: var(--kb-text-strong); box-sizing: border-box; }
+.fph-dialog::backdrop { background: var(--kb-shade-40); }
+.fph-title { margin: 0 0 10px; font-size: var(--kb-fs-lg); }
+.fph-resume { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--kb-line-10); border-radius: 8px; background: var(--kb-shade-25); font-size: var(--kb-fs-xs); }
+.fph-where { margin: 0 0 12px; padding: 8px 10px; border: 1px solid var(--kb-line-10); border-radius: 10px; display: flex; flex-direction: column; gap: 6px; }
+.fph-where legend { padding: 0 4px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.fph-choice, .fph-check { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; cursor: pointer; font-size: var(--kb-fs-sm); }
+.fph-choice-text { display: flex; flex-direction: column; min-width: 0; }
+.fph-sub { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); overflow-wrap: anywhere; }
+.fph-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 8px; }
+.fph-actions > button { flex: 1 1 160px; min-height: 44px; }
+.fph-note { margin: 0 0 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); line-height: 1.45; }
+.fph-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-top: 8px; }
+.fph-guide .fph-foot { justify-content: flex-end; }
+.fph-way { margin: 0 0 12px; }
+.fph-way h3 { margin: 0 0 4px; font-size: var(--kb-fs-sm); }
+.fph-way p { margin: 0 0 6px; font-size: var(--kb-fs-xs); line-height: 1.45; overflow-wrap: anywhere; }
+.fph-code { display: block; padding: 8px 10px; border-radius: 8px; background: var(--kb-shade-25); font-size: var(--kb-fs-xs); overflow-wrap: anywhere; user-select: all; }

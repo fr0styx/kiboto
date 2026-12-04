@@ -31,7 +31,7 @@ import { ownVersionsBar } from './fm-own-versions.js';
 import { makeDraggable, bringToFront, loadSavedWindowBounds } from './dock.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { transferCenter } from './transfer-center.js';
-import { uploadAll, planDrop } from './fm-upload.js';
+import { uploadAll, planDrop, pickFolder } from './fm-upload.js';
 import { favorites, isFavorite, toggleFavorite, closestPath } from './fm-favorites.js';
 import { markLabel, labelsMayHaveMoved, labelsAfterListing, loadLabels } from './fm-labels.js';
 import { thumbKind, thumbUrl } from './viewer-kit.js';
@@ -57,6 +57,16 @@ import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
 import { formatDateTime } from '../format.js';
 import { isCompact } from '../device.js';
 import { installToolbarMenus } from './fm-toolbar-menus.js';
+import { columnKey, columnsFit, columnsSelectionChanged, renderColumns } from './fm-columns.js';
+import {
+  copyOutOfImage,
+  imageBar,
+  imageFailReason,
+  imageListing,
+  imageParent,
+  isImagePath,
+  openImageFile,
+} from './fm-disc-image.js';
 import {
   prefetchThumbs,
   formatBytes,
@@ -396,6 +406,7 @@ export class FileManagerWindow {
     this.windowEl = insertFmWindow({ id: this.id, prefix: this.prefix }, this.viewMode, this.showHidden);
     if (this.viewMode === 'icon') this.windowEl.classList.add('fm-mode-icon');
     if (this.viewMode === 'compact') this.windowEl.classList.add('fm-mode-compact');
+    if (this.viewMode === 'column') this.windowEl.classList.add('fm-mode-column');
     const contentEl = /** @type {HTMLElement | null} */ (this.windowEl.querySelector('.fm-content'));
     if (contentEl) contentEl.style.position = 'relative';
   }
@@ -449,6 +460,8 @@ export class FileManagerWindow {
     this.uploadInput = q('.fm-file-upload-input');
     this.mobileFab = q('.fm-mobile-fab');
     this.btnViewCompact = q('.fm-btn-view-compact');
+    this.btnViewColumn = q('.fm-btn-view-column'); // column view: desktops only (ADR 0022)
+    if (this.btnViewColumn && isCompact()) this.btnViewColumn.hidden = true;
     this.btnTransfersToggle = q('.fm-btn-transfers-toggle');
     this.btnInspectorToggle = q('.fm-btn-inspector-toggle');
     this.marqueeBox = q('.fm-marquee-box');
@@ -503,7 +516,9 @@ export class FileManagerWindow {
   }
 
   openListItem(file) {
-    if (file.is_dir) {
+    if (file.in_image && !file.is_dir) {
+      openImageFile(file); // a file inside a disc image (ADR 0022)
+    } else if (file.is_dir) {
       this.loadPath(file.path);
     } else {
       this.handleAction('preview', file.path, file.name);
@@ -697,6 +712,8 @@ export class FileManagerWindow {
       const fabItems = [
         { icon: '📁', label: t('fm.new_folder', 'New folder'), onClick: () => this.newFolderBtn?.click() },
         { icon: '⬆️', label: t('fm.sheet_upload', 'Upload files'), onClick: () => this.uploadInput?.click() },
+        // photos into the person's Phone uploads folder, picking up after the phone slept (ADR 0023)
+        { icon: '🖼️', label: t('fmph.title', 'Add photos'), onClick: () => this.openPhoneUpload() },
       ];
       if (_clipboard && _clipboard.items && _clipboard.items.length > 0) {
         fabItems.push({
@@ -782,6 +799,7 @@ export class FileManagerWindow {
     this.btnViewList?.addEventListener('click', () => this.setViewMode('list'));
     this.btnViewCompact?.addEventListener('click', () => this.setViewMode('compact'));
     this.btnViewIcon?.addEventListener('click', () => this.setViewMode('icon'));
+    this.btnViewColumn?.addEventListener('click', () => this.setViewMode('column'));
     this.btnHidden?.addEventListener('click', () => this.toggleHidden());
 
     // Auxiliary toolbar buttons
@@ -1406,6 +1424,8 @@ export class FileManagerWindow {
   }
 
   goUp() {
+    const outOfImage = imageParent(this.currentPath);
+    if (outOfImage) return this.loadPath(outOfImage);
     let parent = this.currentPath.substring(0, this.currentPath.lastIndexOf('/'));
     if (!parent) {
       if (this.currentPath !== '/mnt' && this.currentPath !== '/') parent = '/mnt';
@@ -1620,6 +1640,8 @@ export class FileManagerWindow {
     if (this.btnViewIcon) {
       this.btnViewIcon.classList.toggle('active', mode === 'icon');
     }
+    this.windowEl?.classList.toggle('fm-mode-column', mode === 'column');
+    this.btnViewColumn?.classList.toggle('active', mode === 'column');
 
     // Synchronize view mode across all open FM instances
     for (const inst of _fmInstances.values()) {
@@ -1632,6 +1654,8 @@ export class FileManagerWindow {
         if (inst.btnViewList) inst.btnViewList.classList.toggle('active', mode === 'list');
         if (inst.btnViewCompact) inst.btnViewCompact.classList.toggle('active', mode === 'compact');
         if (inst.btnViewIcon) inst.btnViewIcon.classList.toggle('active', mode === 'icon');
+        inst.windowEl?.classList.toggle('fm-mode-column', mode === 'column');
+        inst.btnViewColumn?.classList.toggle('active', mode === 'column');
         inst.renderViewport();
       }
     }
@@ -1737,6 +1761,7 @@ export class FileManagerWindow {
     if (this.inspector && this.inspector.isVisible) {
       this.inspector.update();
     }
+    if (this.viewMode === 'column') columnsSelectionChanged(this);
   }
 
   renderBreadcrumbs() {
@@ -1903,15 +1928,17 @@ export class FileManagerWindow {
 
     try {
       this._lastLoadTs = Date.now();
-      const res = await api.get(
-        `/api/browse?path=${encodeURIComponent(path)}&dirs_only=0&limit=200&offset=0${order}`,
-        background ? { signal: sig, _confirmRetry: true } : { signal: sig }
-      );
+      const res = isImagePath(path)
+        ? await imageListing(path, { signal: sig, background }) // inside a disc image (ADR 0022)
+        : await api.get(
+            `/api/browse?path=${encodeURIComponent(path)}&dirs_only=0&limit=200&offset=0${order}`,
+            background ? { signal: sig, _confirmRetry: true } : { signal: sig }
+          );
       const samePlace = res.current === this.currentPath;
       this.currentPath = res.current;
       labelsAfterListing(res);
-      marksAfterListing(res); // how far the person got in this folder's videos
-      prefetchThumbs(res);
+      if (!res.disc_image) marksAfterListing(res); // how far the person got in this folder's videos
+      if (!res.disc_image) prefetchThumbs(res);
       rememberFolder(this.currentPath);
       if (this.windowEl) this.windowEl.dataset.fmPath = this.currentPath;
       if (!isNavigatingHistory) this.pane.visit(this.currentPath);
@@ -1940,6 +1967,7 @@ export class FileManagerWindow {
       });
       partBar(this, res, (whole) => this.loadPath(whole)); // a pool's part of a shared folder (Unraid)
       ownVersionsBar(this, res, () => import('./snapshot-browser.js').then((m) => m.openOwnVersions())); // E3
+      imageBar(this, res); // inside a disc image: read-only (ADR 0022)
       if (res.recycle_bin && res.bins_asleep > 0 && this._binsAsleepShown !== res.bins_asleep && !background) {
         this._binsAsleepShown = res.bins_asleep;
         showToast(
@@ -1995,7 +2023,7 @@ export class FileManagerWindow {
         this.showAsleep(path, isNavigatingHistory, keepSelection); // not woken: say so, offer to (folder.wake)
         return;
       }
-      this.showLoadFailed(path, loadFailReason(err));
+      this.showLoadFailed(path, (isImagePath(path) && imageFailReason(err)) || loadFailReason(err));
     }
   }
 
@@ -2161,6 +2189,14 @@ export class FileManagerWindow {
   renderViewport() {
     if (!this.viewport || !this.list) return;
     this.windowEl?.classList.toggle('fm-cards', isPhoneCards(this.windowEl));
+    // column view on a wide enough desktop window; a search shows its hits as a list (ADR 0022)
+    const columns = this.viewMode === 'column' && !this.isSearching && columnsFit(this);
+    this.windowEl?.classList.toggle('fm-mcols-on', columns);
+    if (columns) {
+      renderColumns(this);
+      return;
+    }
+    if (this.list.dataset.mode === 'columns') this.list.replaceChildren();
 
     // a search with no hit says so, with a way out; only the parent row left is no hit either (SET-28)
     if (this.isSearching && !this.fileList.some((f) => f.name !== '..')) {
@@ -2259,7 +2295,7 @@ export class FileManagerWindow {
     let preview;
     if (up) preview = raw(ICONS.upBig);
     else if (file.is_dir) preview = raw(ICONS.folderBig);
-    else if (thumbKind(file.name)) {
+    else if (thumbKind(file.name) && !file.in_image) {
       const isVideo = thumbKind(file.name) === 'video';
       preview = html`<img src="${thumbUrl(file.path, file.mtime)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(ICONS.fileBig)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
     } else preview = raw(ICONS.fileBig);
@@ -2310,7 +2346,7 @@ export class FileManagerWindow {
 
   /** Asks for the sizes of the folders in rows `from`..`to` (those in view), on awake disks only. */
   askFolderSizes(from, to) {
-    if (this._inBin) return;
+    if (this._inBin || isImagePath(this.currentPath)) return;
     const want = [];
     for (let i = from; i < to; i++) {
       const f = this.fileList[i];
@@ -2448,7 +2484,7 @@ export class FileManagerWindow {
       : [file._found ? kind : '', file.is_dir ? sizeText : formatBytes(file.size), mtimeStr]
           .filter(Boolean)
           .join(' · ');
-    const thumb = !file.is_dir && ['image', 'video'].includes(thumbKind(file.name));
+    const thumb = !file.is_dir && !file.in_image && ['image', 'video'].includes(thumbKind(file.name));
     const leading = thumb
       ? html`<img class="fm-row-thumb" src="${thumbUrl(file.path, file.mtime)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:inline-flex" /><span class="fm-row-thumb-fallback fm-start-hidden">${raw(icon)}</span>`
       : raw(icon);
@@ -2484,10 +2520,13 @@ export class FileManagerWindow {
   }
 
   /** Files from the Upload button, the phone's "+" or a drop: one path for all (fm-upload.js). */
-  async uploadFiles(files, targetPath = null) {
+  async uploadFiles(files, targetPath = null, opts = {}) {
     if (!files || files.length === 0) return;
     const dir = targetPath || this.currentPath;
-    const res = await uploadAll(Array.from(files).map((file) => ({ file, dir })));
+    const res = await uploadAll(
+      Array.from(files).map((file) => ({ file, dir })),
+      { sortByDate: Boolean(opts.sortByDate) }
+    );
     if (res.uploaded > 0) announceChange([dir]); // windows showing that folder reload, the others stay
     return res;
   }
@@ -2599,6 +2638,10 @@ export class FileManagerWindow {
         items: this.canWrite === false ? sheetItems.filter((it) => !it.writes) : sheetItems,
       });
       return;
+    } else if (act === 'preview' && isImagePath(path)) {
+      openImageFile(this.fileList.find((f) => f.path === path) || { path });
+    } else if (act === 'download' && isImagePath(path)) {
+      openImageFile(this.fileList.find((f) => f.path === path) || { path }, true);
     } else if (act === 'preview') {
       openFilePreviewModal(path, oldName);
     } else if (act === 'share') {
@@ -2697,6 +2740,7 @@ export class FileManagerWindow {
 
     // letters jump to the first name that starts with what was typed
     if (this.typeToJump(e)) return;
+    if (this.viewMode === 'column' && columnKey(this, e)) return; // Left and Right between columns
 
     // Alt+Left / Backspace -> Back
     if ((e.altKey || e.metaKey) && e.key === 'ArrowLeft') {
@@ -3072,7 +3116,7 @@ export class FileManagerWindow {
       if (targetItem && !targetItem.is_dir && targetItem.name !== '..') {
         e.preventDefault();
         e.stopPropagation();
-        openFilePreviewModal(targetItem.path, targetItem.name);
+        this.handleAction('preview', targetItem.path, targetItem.name);
       }
     }
   }
@@ -3625,6 +3669,16 @@ export class FileManagerWindow {
     });
   }
 
+  /** "Add photos" on a phone (ADR 0023), loaded when asked for. */
+  openPhoneUpload() {
+    return import('./fm-phone-upload.js').then((m) => m.openPhoneUpload(this));
+  }
+
+  /** "Upload a folder…" on a desktop: the browser's folder picker, then as a drop of that folder. */
+  uploadFolder() {
+    return pickFolder((entries) => this.uploadExtractedEntries(entries));
+  }
+
   /** A drop of folders: their folders are made first, then the files go the same way as any upload. */
   async uploadExtractedEntries(entries, targetPath = null) {
     if (!entries || entries.length === 0) return;
@@ -4091,6 +4145,8 @@ export function initFileManager() {
  */
 export async function executeTransferWithConflictCheck(sources, destinationDir, action = 'copy') {
   if (!sources || sources.length === 0) return { started: false };
+  // out of a disc image only copies, and into one nothing goes (ADR 0022)
+  if (sources.some(isImagePath) || isImagePath(destinationDir)) return copyOutOfImage(sources, destinationDir);
   const normDst = (destinationDir || '').replace(/\/+$/, '') || '/';
   const validSources = sources.filter((s) => {
     const normSrc = (s || '').replace(/\/+$/, '');

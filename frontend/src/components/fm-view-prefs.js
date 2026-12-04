@@ -10,7 +10,7 @@ export function currentUser() {
   return /** @type {any} */ (globalThis).kibotoUser || null;
 }
 
-const VIEWS = ['list', 'compact', 'icon'];
+const VIEWS = ['list', 'compact', 'icon', 'column'];
 const SORTS = ['name', 'size', 'type', 'mtime'];
 
 /** The person's saved File Explorer view, or null when they have none yet. */

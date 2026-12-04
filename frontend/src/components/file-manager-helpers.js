@@ -16,7 +16,9 @@ import { canPlayHere, describeMedia, mediaInfoUrl } from './media-support.js';
 import { showToast } from '../toast.js';
 
 import { formatDateTime } from '../format.js';
+import { isCompact } from '../device.js';
 import { transferCenter } from './transfer-center.js';
+import { imagePath, isImageName, isImagePath, openImageFile } from './fm-disc-image.js';
 import { favorites, loadFavorites, removeFavorite, isFavorite, toggleFavorite } from './fm-favorites.js';
 import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } from './fm-labels.js';
 import { continueGroupHtml, loadContinue, openContinueItem } from './fm-continue.js';
@@ -1222,6 +1224,23 @@ export class FmTransfersCockpit {
 /**
  * 5. Glassmorphic Context Menu with Viewport Boundary Clamping
  */
+/**
+ * The menu inside a disc image: open, download and copy out; nothing that changes it (ADR 0022).
+ */
+function imageMenu(it, group, line, fileItem, hasSelection, mod) {
+  const isDir = Boolean(fileItem && fileItem.is_dir);
+  const real = fileItem && fileItem.name !== '..';
+  return [
+    group([
+      real && !isDir && it('preview', '👁️', t('fmiso.open_file', 'Open in a new tab'), t('fm.kbd_space', 'Space')),
+      fileItem && isDir && it('open', '📂', t('fm.ctx_open', 'Open'), t('fm.kbd_enter', 'Enter')),
+      real && !isDir && it('image-download', '⬇️', t('fmiso.download', 'Download')),
+    ]),
+    line,
+    group([hasSelection && it('copy', '📋', t('fmiso.copy', 'Copy (paste in a folder to copy out)'), `${mod}+C`)]),
+  ].join('');
+}
+
 export class FmContextMenu {
   /** @type {FmContextMenu | null} the window's menu that is open now */
   static current = null;
@@ -1312,6 +1331,11 @@ export class FmContextMenu {
       group([
         fileItem && !isDir && it('preview', '👁️', t('fm.ctx_preview', 'Quick look'), t('fm.kbd_space', 'Space')),
         fileItem && isDir && it('open', '📂', t('fm.ctx_open', 'Open'), t('fm.kbd_enter', 'Enter')),
+        one &&
+          !isDir &&
+          !inBin &&
+          isImageName(fileItem.name) &&
+          it('open-image', '💿', t('fmiso.open_folder', 'Open as folder')),
         fileItem && fileItem.trash_id && it('restore', '↩️', t('fm.restore', 'Restore')),
         it('new-window', '🪟', t('fm.ctx_new_window', 'Open in a new window')),
         one && it('info', 'ℹ️', t('fm.ctx_info', 'Get info')),
@@ -1338,6 +1362,7 @@ export class FmContextMenu {
         one && it('ask-kib', '✨', t('fm.ask_kib', 'Ask Kib about this')),
         one && isDir && fav(false),
         !fileItem && fav(true),
+        !fileItem && mayWrite && !isCompact() && it('upload-folder', '📂', t('fmup.upload_folder', 'Upload a folder…')),
       ]),
       !fileItem ? `${line}${sortMenuHtml(this.fm.currentSortBy, this.fm.currentSortDir)}` : '',
       line,
@@ -1354,6 +1379,7 @@ export class FmContextMenu {
           ),
       ]),
     ].join('');
+    if (isImagePath(this.fm.currentPath)) itemsHtml = imageMenu(it, group, line, fileItem, hasSelection, mod);
     if (inBin && fileItem) {
       // a deleted item: put it back, look at it, or delete it for good. The menu had 16 entries
       // here, most of which do not apply to it, and its delete said "Move to the Recycle Bin".
@@ -1436,7 +1462,17 @@ export class FmContextMenu {
 
     switch (act) {
       case 'preview':
-        if (item) openFilePreviewModal(item.path, item.name);
+        if (item && isImagePath(item.path)) openImageFile(item);
+        else if (item) openFilePreviewModal(item.path, item.name);
+        break;
+      case 'open-image': // a disc image opened as a read-only folder (ADR 0022)
+        if (item) this.fm.loadPath(imagePath(item.path));
+        break;
+      case 'upload-folder': // ADR 0023
+        this.fm.uploadFolder?.();
+        break;
+      case 'image-download':
+        if (item) openImageFile(item, true);
         break;
       case 'open':
         if (item && item.is_dir) this.fm.loadPath(item.path);

@@ -3915,10 +3915,13 @@ class FsUploadCompleteResponse(_Doc):
 class FsUploadInitResponse(_Doc):
     """POST /fs/upload/init"""
 
-    chunk_size: float
+    chunk_size: float | None = None
+    expires_at: float | None = None
+    name: str | None = None
+    path: str | None = None
     status: str
-    total_chunks: float
-    upload_id: str
+    total_chunks: float | None = None
+    upload_id: str | None = None
 
 
 class RestoreVersionResponse(_Doc):

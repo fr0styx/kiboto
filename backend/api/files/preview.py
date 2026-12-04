@@ -656,3 +656,8 @@ def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> Str
         media_type="application/zip",
         headers={"Content-Disposition": f'attachment; filename="{zip_name}"'},
     )
+
+
+# shared with a file inside a disc image (ADR 0022)
+byte_range = _byte_range
+media_types = _MEDIA_TYPES

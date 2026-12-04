@@ -27,6 +27,8 @@ PROFILES: dict[str, dict[str, Any]] = {
     "rag_index": {"crypto": True, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON", "temp_store=MEMORY")},
     # where each person stopped in a video or song (watch_progress.py)
     "media": {"crypto": False, "wal": True, "pragmas": _COMMON},
+    # chunked uploads that survive a restart (upload_sessions.py, ADR 0023)
+    "uploads": {"crypto": False, "wal": True, "pragmas": _COMMON},
 }
 
 

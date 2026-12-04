@@ -236,6 +236,10 @@ File Explorer list: one "···" button per row instead of an Actions column, wo
 
 File Explorer: big folders open faster, read once and served in sorted pages; when names clash, each item can get its own answer in one copy or move.
 
+Upload pieces are checked one by one and sent again when they arrive damaged or the network drops; phones send smaller pieces and keep the screen on while sending.
+
+An unfinished upload now waits 72 hours since its last piece (was 24 hours), and a file already there is not sent again.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -301,6 +305,16 @@ People in photos: faces grouped by person on the NAS only, off until an administ
 Shared family albums in Photos: invite people and groups, everyone invited adds photos, and the maker can make an expiring link for outsiders that shows screen-size copies without the photos' details (listed under Links I shared).
 
 Drive Health's "Copy to the spare now" works on btrfs pools of LUKS-encrypted drives: the spare is encrypted with the pool's key and opened beside the failing drive, a restart in the middle goes on copying, and the next start opens the spare once the copy is verified (a copy that stops is rolled back). It needs automatic unlock on for the pool.
+
+File Explorer: right-click a disc image (.iso) and choose "Open as folder" to look inside it, open, play or download its files and copy them out, with no mount and nothing changed in the image.
+
+File Explorer: column view on desktops, with the folders on the way side by side and a preview; a folder on a sleeping disk says so and is read only when asked.
+
+Large uploads carry on after the phone sleeps, the page is closed or Kiboto restarts: choose the same file again and it continues where it stopped.
+
+"Add photos" on phones, into your own Phone uploads folder by default, with an option to sort them into year and month folders, and a guide to apps that back up the camera by themselves.
+
+"Upload a folder…" in the File Explorer on desktops.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

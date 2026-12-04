@@ -474,6 +474,54 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "fs_upload_find",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/upload/find",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_upload_status",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal",
+    "upload_id"
+   ],
+   "path": "/fs/upload/{upload_id}",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_upload_cancel",
+   "methods": [
+    "DELETE"
+   ],
+   "params": [
+    "principal",
+    "upload_id"
+   ],
+   "path": "/fs/upload/{upload_id}",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_upload_chunk",
    "methods": [
     "POST"
@@ -501,6 +549,21 @@
     "req"
    ],
    "path": "/fs/upload/complete",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_phone_uploads",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal"
+   ],
+   "path": "/fs/phone-uploads",
    "response_model": null,
    "status": null
   },
@@ -1319,6 +1382,61 @@
    "path": "/fs/recent",
    "response_model": null,
    "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_image_browse",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "image",
+    "inner",
+    "limit",
+    "offset",
+    "principal",
+    "request"
+   ],
+   "path": "/fs/image/browse",
+   "response_model": "dict",
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_image_file",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "download",
+    "image",
+    "inner",
+    "principal",
+    "request"
+   ],
+   "path": "/fs/image/file",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_image_extract",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/image/extract",
+   "response_model": null,
+   "status": null
   }
  ],
  "session": [
@@ -2003,6 +2121,7 @@
   {
    "body": {
     "chunk_size": 16777216,
+    "expires_at": "<float>",
     "status": "ok",
     "total_chunks": 1,
     "upload_id": "<id7>"
@@ -2013,6 +2132,7 @@
   {
    "body": {
     "chunk_index": 0,
+    "sha256": "<id8>",
     "status": "ok"
    },
    "label": "chunk 0",
@@ -2734,7 +2854,7 @@
    "value": 1073741824
   },
   "UPLOAD_SESSION_TTL": {
-   "value": 86400
+   "value": 259200
   },
   "UploadCompleteRequest": {
    "class": [
@@ -2747,8 +2867,11 @@
     "chunk_size",
     "destination_dir",
     "filename",
+    "fingerprint",
+    "last_modified",
     "on_conflict",
     "path",
+    "sort_by_date",
     "total_chunks",
     "total_size"
    ]

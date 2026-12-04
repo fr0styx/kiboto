@@ -12,9 +12,28 @@ import { api, ApiError } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { showToast } from '../toast.js';
 import { t } from '../i18n.js';
+import { isCompact } from '../device.js';
 import { transferCenter } from './transfer-center.js';
+import {
+  ScreenKeeper,
+  fingerprint,
+  forgetUpload,
+  lanes,
+  pageHidden,
+  pieceSha,
+  remember,
+  retryable,
+  timing,
+  whenVisible,
+} from './fm-upload-resume.js';
 
 export const CHUNK_SIZE = 16 * 1024 * 1024;
+export const PHONE_CHUNK_SIZE = 4 * 1024 * 1024; // a phone sends smaller pieces: less is lost when it sleeps (ADR 0023)
+
+/** The piece size for this device. */
+export function pieceSize() {
+  return isCompact() ? PHONE_CHUNK_SIZE : CHUNK_SIZE;
+}
 
 /**
  * @typedef {{ file: File, dir: string }} UploadItem
@@ -42,38 +61,147 @@ export function isNameTaken(err) {
 }
 
 /**
+ * Sends a request again after a failure the network or a busy server caused (2, 5, 15, 30 s),
+ * never while the page is hidden. `already` asks the server whether it arrived after all.
+ * @param {() => Promise<any>} send resolves with a fetch Response
+ * @param {() => boolean} isCancelled
+ * @param {() => Promise<boolean>} [already]
+ */
+export async function withRetries(send, isCancelled, already = async () => false) {
+  for (let attempt = 0; ; attempt++) {
+    let err;
+    try {
+      const res = await send();
+      if (res.ok) return res;
+      err = await ApiError.from(res);
+    } catch (e) {
+      err = e;
+    }
+    if (isCancelled() || !retryable(err) || attempt >= timing.waits.length) throw err;
+    await timing.sleep(timing.waits[attempt]);
+    await whenVisible();
+    if (await already()) return { ok: true };
+  }
+}
+
+/** Whether piece `idx` of upload `id` is on the server (asked from its upload record only). */
+async function arrived(id, idx) {
+  try {
+    const st = await api.get(`/api/fs/upload/${encodeURIComponent(id)}`, { dedupe: false });
+    return Array.isArray(st?.received) && st.received.includes(idx);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Sends the pieces the server doesn't have yet, two at a time, each with its SHA-256.
+ * @param {File} file
+ * @param {string} id
+ * @param {number} piece
+ * @param {Set<number>} have
+ * @param {(sent: number) => void} onProgress
+ * @param {() => boolean} isCancelled
+ */
+async function sendPieces(file, id, piece, have, onProgress, isCancelled) {
+  const total = Math.max(1, Math.ceil(file.size / piece));
+  const todo = [];
+  for (let i = 0; i < total; i++) if (!have.has(i)) todo.push(i);
+  const sizeOf = (i) => Math.min(piece, file.size - i * piece);
+  let sent = [...have].reduce((n, i) => n + sizeOf(i), 0);
+  if (sent) onProgress(sent);
+  const lane = async () => {
+    while (todo.length) {
+      if (isCancelled()) throw new Error('cancelled');
+      const i = /** @type {number} */ (todo.shift());
+      const blob = file.slice(i * piece, i * piece + sizeOf(i));
+      const sha = await pieceSha(blob);
+      const url = `/api/fs/upload/chunk?upload_id=${encodeURIComponent(id)}&chunk_index=${i}`;
+      const headers = { 'Content-Type': 'application/octet-stream', ...(sha ? { 'X-Chunk-SHA256': sha } : {}) };
+      await withRetries(
+        () => api.postRaw(url, blob, { headers }),
+        isCancelled,
+        () => arrived(id, i)
+      );
+      sent += sizeOf(i);
+      onProgress(sent);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(lanes(), todo.length) }, lane));
+  if (isCancelled()) throw new Error('cancelled');
+}
+
+/**
+ * The person's own unfinished upload of this file, when they chose it again (ADR 0023).
+ * @returns {Promise<{ upload_id: string, received: number[] } | null>}
+ */
+async function findUnfinished(file, dir, fp, total) {
+  if (!fp) return null;
+  try {
+    const found = await api.post('/api/fs/upload/find', {
+      dir,
+      filename: file.name,
+      size: file.size,
+      last_modified: file.lastModified || null,
+      fingerprint: fp,
+    });
+    return found && found.upload_id && found.total_chunks === total ? found : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Sends one file. Throws what the server answered; a taken name throws before any byte is sent.
+ * A large file goes in pieces that survive a sleeping phone, a closed page and a restart of the
+ * server: a file chosen again carries on from its last piece. Resolves with
+ * `{ already: true }` when the same file was there already (name, size and fingerprint).
  * @param {File} file
  * @param {string} dir
  * @param {OnConflict} onConflict
  * @param {(sent: number) => void} onProgress
  * @param {() => boolean} isCancelled
+ * @param {{ sortByDate?: boolean, piece?: number }} [opts]
  */
-export async function sendOne(file, dir, onConflict, onProgress, isCancelled) {
-  if (file.size <= CHUNK_SIZE) {
-    const res = await api.postRaw(uploadUrl(dir, file.name, onConflict), file);
-    if (!res.ok) throw await ApiError.from(res);
-    return;
+export async function sendOne(file, dir, onConflict, onProgress, isCancelled, opts = {}) {
+  const piece = opts.piece || pieceSize();
+  if (file.size <= piece) {
+    await withRetries(() => api.postRaw(uploadUrl(dir, file.name, onConflict), file), isCancelled);
+    return { already: false };
   }
-  const init = await api.post('/api/fs/upload/init', {
-    filename: file.name,
-    destination_dir: dir,
-    total_size: file.size,
-    chunk_size: CHUNK_SIZE,
-    on_conflict: onConflict,
-  });
-  if (!init || !init.upload_id) throw new Error(t('fm.upload_no_start', 'The upload could not be started.'));
-  const id = encodeURIComponent(init.upload_id);
-  for (let c = 0, start = 0; start < file.size; c++, start += CHUNK_SIZE) {
-    const end = Math.min(start + CHUNK_SIZE, file.size);
-    const res = await api.postRaw(`/api/fs/upload/chunk?upload_id=${id}&chunk_index=${c}`, file.slice(start, end), {
-      headers: { 'Content-Type': 'application/octet-stream' },
+  const total = Math.max(1, Math.ceil(file.size / piece));
+  const fp = await fingerprint(file);
+  const found = await findUnfinished(file, dir, fp, total);
+  let id = found?.upload_id || '';
+  if (!id) {
+    const init = await api.post('/api/fs/upload/init', {
+      filename: file.name,
+      destination_dir: dir,
+      total_size: file.size,
+      chunk_size: piece,
+      total_chunks: total,
+      on_conflict: onConflict,
+      fingerprint: fp || undefined,
+      last_modified: file.lastModified || undefined,
+      sort_by_date: opts.sortByDate || undefined,
     });
-    if (!res.ok) throw await ApiError.from(res);
-    onProgress(end);
-    if (isCancelled()) throw new Error('cancelled');
+    if (init && init.status === 'already_there') return { already: true };
+    if (!init || !init.upload_id) throw new Error(t('fm.upload_no_start', 'The upload could not be started.'));
+    id = init.upload_id;
   }
-  await api.post('/api/fs/upload/complete', { upload_id: init.upload_id });
+  remember({ id, name: file.name, size: file.size, lastModified: file.lastModified || 0, dir, fingerprint: fp });
+  try {
+    await sendPieces(file, id, piece, new Set(found?.received || []), onProgress, isCancelled);
+  } catch (err) {
+    if (isCancelled()) {
+      forgetUpload(id);
+      api.delete(`/api/fs/upload/${encodeURIComponent(id)}`).catch(() => {}); // its pieces and quota go
+    }
+    throw err;
+  }
+  await api.post('/api/fs/upload/complete', { upload_id: id });
+  forgetUpload(id);
+  return { already: false };
 }
 
 /**
@@ -129,12 +257,31 @@ export function askNameTaken(name, dir) {
 }
 
 /**
+ * While a job runs on a phone: the screen stays on (with a way to let it turn off), and the
+ * transfer centre says the upload is paused while the page is hidden. Returns the cleanup.
+ * @param {{ progress: (p: any) => void }} job
+ */
+function watchPhone(job) {
+  const keeper = new ScreenKeeper();
+  if (isCompact()) keeper.start();
+  const onVis = () => {
+    if (pageHidden())
+      job.progress({ current: t('fmup.paused', 'Paused: the phone is asleep. It carries on when you come back.') });
+  };
+  document.addEventListener('visibilitychange', onVis);
+  return () => {
+    keeper.stop();
+    document.removeEventListener('visibilitychange', onVis);
+  };
+}
+
+/**
  * Uploads every item, one after the other, and reports what happened.
  * @param {UploadItem[]} items
- * @param {{ ask?: (name: string, dir: string) => Promise<Answer>, label?: string }} [options]
- * @returns {Promise<{ uploaded: number, skipped: number, failed: number, cancelled: boolean }>}
+ * @param {{ ask?: (name: string, dir: string) => Promise<Answer>, label?: string, sortByDate?: boolean }} [options]
+ * @returns {Promise<{ uploaded: number, skipped: number, failed: number, cancelled: boolean, already: number }>}
  */
-export async function uploadAll(items, { ask = askNameTaken, label = '' } = {}) {
+export async function uploadAll(items, { ask = askNameTaken, label = '', sortByDate = false } = {}) {
   const totalBytes = items.reduce((sum, i) => sum + (i.file.size || 0), 0);
   let cancelled = false;
   const job = transferCenter.startLocal({
@@ -155,7 +302,9 @@ export async function uploadAll(items, { ask = askNameTaken, label = '' } = {}) 
   let forRest = null;
   let uploaded = 0;
   let skipped = 0;
+  let already = 0;
   let doneBytes = 0;
+  const unwatch = watchPhone(job);
   /** @type {string[]} */
   const errors = [];
 
@@ -166,14 +315,16 @@ export async function uploadAll(items, { ask = askNameTaken, label = '' } = {}) 
     let policy = forRest === 'replace' || forRest === 'keep_both' ? forRest : 'ask';
     for (;;) {
       try {
-        await sendOne(
+        const res = await sendOne(
           file,
           dir,
           policy,
-          (sent) => job.progress({ bytes: doneBytes + sent }),
-          () => cancelled
+          (sent) => job.progress({ bytes: doneBytes + sent, current: file.name }),
+          () => cancelled,
+          { sortByDate }
         );
-        uploaded++;
+        if (res && res.already) already++;
+        else uploaded++;
       } catch (err) {
         if (cancelled) break;
         if (isNameTaken(err) && policy === 'ask') {
@@ -195,6 +346,7 @@ export async function uploadAll(items, { ask = askNameTaken, label = '' } = {}) 
     job.progress({ files: i + 1, bytes: doneBytes });
   }
 
+  unwatch();
   const failed = errors.length;
   if (cancelled) job.finish('cancelled');
   else if (failed && !uploaded) job.finish('failed', errors[0]);
@@ -228,7 +380,37 @@ export async function uploadAll(items, { ask = askNameTaken, label = '' } = {}) 
       ),
       'info'
     );
-  return { uploaded, skipped, failed, cancelled };
+  if (already && !cancelled)
+    showToast(
+      t(
+        'fmup.already_there',
+        '{count, plural, one {# file was there already and was not sent again} other {# files were there already and were not sent again}}',
+        { count: already }
+      ),
+      'info'
+    );
+  return { uploaded, skipped, failed, cancelled, already };
+}
+
+/**
+ * Opens the browser's folder picker (desktops: `webkitdirectory`); `onEntries` gets each file with
+ * its path inside the folder, as a drop of that folder gives them.
+ * @param {(entries: { file: File, relPath: string }[]) => void} onEntries
+ */
+export function pickFolder(onEntries) {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  input.setAttribute('webkitdirectory', '');
+  input.hidden = true;
+  input.addEventListener('change', () => {
+    const files = [...(input.files || [])];
+    input.remove();
+    if (files.length) onEntries(files.map((file) => ({ file, relPath: file.webkitRelativePath || file.name })));
+  });
+  document.body.appendChild(input);
+  input.click();
+  return input;
 }
 
 /**

@@ -89,14 +89,31 @@ def test_implausible_chunk_counts_and_full_disks_are_refused(client, auth_header
 
 
 @pytest.mark.asyncio
-async def test_abandoned_uploads_expire(updir):
+async def test_abandoned_uploads_expire(updir, monkeypatch):
     from backend.api import fs as fs_api
+    from backend.api.files import uploads
+    from backend.services import upload_sessions
+
+    monkeypatch.setattr(uploads, "_asleep", lambda folder: False)
 
     stage = os.path.join(updir, ".kiboto_staging_old")
     os.makedirs(stage)
-    fs_api._CHUNKED_UPLOADS["old"] = {"upload_id": "old", "staging_dir": stage, "created_at": 0}
+    upload_sessions.create(
+        {
+            "upload_id": "old",
+            "owner": "admin",
+            "dest_dir": updir,
+            "filename": "a.bin",
+            "total_size": 1,
+            "chunk_size": 1,
+            "total_chunks": 1,
+            "staging_dir": stage,
+            "temp_path": os.path.join(updir, ".kiboto_tmp_old"),
+        },
+        now=0,
+    )
     await fs_api._expire_uploads()
-    assert "old" not in fs_api._CHUNKED_UPLOADS and not os.path.exists(stage)
+    assert upload_sessions.get("old") is None and not os.path.exists(stage)
 
 
 # ------------------------------------------------------------------ SEC-9 / SEC-10 share links

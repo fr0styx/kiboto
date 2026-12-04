@@ -1311,6 +1311,48 @@ class TransferTaskManager:
         self._notify_update(task)
         return task
 
+    def submit_work(
+        self,
+        action: str,
+        sources: list[str],
+        destination: str,
+        owner: str,
+        totals: tuple[int, int],
+        work: Callable[[TransferTask, TransferProgress], None],
+        name: str = "",
+    ) -> TransferTask:
+        """Runs `work(task, progress)` as a background task with the usual progress, pause and
+        cancel (copying files out of a disc image, ADR 0022)."""
+        task = TransferTask(task_id=str(uuid.uuid4()), action=action, sources=sources, destination=destination)
+        task.owner = (owner or "").lower()
+        task.total_files, task.total_bytes = totals
+        with self._lock:
+            self._tasks[task.id] = task
+        threading.Thread(
+            target=self._worker_custom, args=(task, work), name=name or f"task-{task.id[:8]}", daemon=True
+        ).start()
+        self._notify_update(task)
+        return task
+
+    def _worker_custom(self, task: TransferTask, work: Callable[[TransferTask, TransferProgress], None]) -> None:
+        task.started_at = time.time()
+        task.status = TransferTaskStatus.RUNNING
+        self._notify_update(task)
+        try:
+            work(task, _TaskProgress(self, task))
+            task.status, task.percent, task.speed_bps, task.eta_seconds = TransferTaskStatus.COMPLETED, 100.0, 0.0, 0.0
+        except TransferCancelled:
+            task.status = TransferTaskStatus.CANCELLED
+        except (OSError, ValueError, RuntimeError) as e:
+            logger.error("[TransferManager] %s failed: %s", task.action, e)
+            task.status, task.error = TransferTaskStatus.FAILED, str(e)
+        finally:
+            task.completed_at = time.time()
+            self._notify_update(task)
+            with self._lock:
+                if task.id in self._tasks:
+                    self._history.append(self._tasks.pop(task.id))
+
     # -------------------------------------------------------------------------
     # Worker Implementations
     # -------------------------------------------------------------------------

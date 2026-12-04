@@ -371,6 +371,20 @@
           "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account: it shows screen-size copies without the photos' details and is listed under Links I shared. Tried in tests, not yet on a real machine."
         },
         {
+          "name": "Disc images (.iso) opened as read-only folders, and column view",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Right-click an .iso and choose Open as folder (double-click still downloads or previews it). Its folders are read by a reader with no mount and no root, in a process of its own with time and memory limits; files inside open, play and download as parts of the image, and copy out into a folder as a transfer. Nothing inside can be changed. Column view shows the folders on the way side by side on desktops; a folder on a sleeping disk says Asleep and is read only when asked."
+        },
+        {
+          "name": "Uploads that carry on after the phone sleeps, Add photos, and a camera backup guide",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Large files go in pieces checked one by one and kept for 72 hours since the last piece, through a restart of the server; the page tries again when the network comes back and carries on when it is in front again, and a file chosen again continues where it stopped. On phones, Add photos sends to the person's own Phone uploads folder, keeps the screen on while sending and can sort photos into year and month folders (off unless ticked). For backups in the background the guide names PhotoSync over WebDAV, the Immich app and an iPhone Shortcut with a folder-limited token; Kiboto has no phone app."
+        },
+        {
           "name": "Apps from the catalog (Docker)",
           "beside": "yes",
           "linux": "yes",

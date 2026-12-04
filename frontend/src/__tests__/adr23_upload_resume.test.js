@@ -1,0 +1,369 @@
+/** ADR 0023: uploads that carry on after the phone sleeps, "Add photos" and the camera backup guide. */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { webcrypto } from 'node:crypto';
+import { api, ApiError } from '../api.js';
+import { showToast } from '../toast.js';
+import { transferCenter } from '../components/transfer-center.js';
+import * as resume from '../components/fm-upload-resume.js';
+import { sendOne, withRetries, uploadAll, pickFolder, pieceSize, CHUNK_SIZE } from '../components/fm-upload.js';
+import * as phone from '../components/fm-phone-upload.js';
+
+vi.mock('../toast.js', () => ({
+  showToast: vi.fn(),
+  showConfirmToast: vi.fn(),
+  showDangerConfirm: vi.fn(),
+  showPromptToast: vi.fn(),
+  showBottomSheet: vi.fn(),
+  showActionToast: vi.fn(),
+}));
+
+if (!globalThis.crypto?.subtle) Object.defineProperty(globalThis, 'crypto', { configurable: true, value: webcrypto });
+
+const DIR = '/mnt/user/Photos';
+const ok = { ok: true };
+const refused = (status, error) => ({
+  ok: false,
+  status,
+  statusText: '',
+  json: async () => ({ error, detail: error }),
+});
+const setHidden = (hidden) =>
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => (hidden ? 'hidden' : 'visible'),
+  });
+
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  localStorage.clear();
+  document.body.innerHTML = '';
+  setHidden(false);
+  vi.spyOn(resume.timing, 'sleep').mockResolvedValue(undefined);
+  globalThis.kibotoUser = { username: 'Ana', preferences: {} };
+});
+afterEach(() => {
+  delete globalThis.kibotoUser;
+});
+
+describe('what the page keeps (fm-upload-resume)', () => {
+  it('fingerprints a file the same way as the server: size, first and last MiB', async () => {
+    const small = new File(['hello'], 'a.jpg');
+    const fp = await resume.fingerprint(small);
+    // sha256("5:hello")
+    expect(fp).toBe('f1:' + (await sha('5:hello')));
+    const big = new File([new Uint8Array(resume.FINGERPRINT_SPAN + 10).fill(1)], 'b.mov');
+    expect(await resume.fingerprint(big)).toMatch(/^f1:[0-9a-f]{64}$/);
+    expect(await resume.fingerprint(null)).toBe('');
+    expect(await resume.pieceSha(new Blob(['abc']))).toBe(await sha('abc'));
+    expect(await resume.pieceSha({})).toBe('');
+  });
+
+  it('remembers unfinished uploads (never their contents), forgets them, and drops old ones', () => {
+    const e = { id: 'u1', name: 'a.jpg', size: 5, lastModified: 1, dir: DIR, fingerprint: 'f1:x' };
+    resume.remember(e);
+    resume.remember({ ...e, id: 'u2' });
+    expect(resume.remembered().map((r) => r.id)).toEqual(['u1', 'u2']);
+    resume.forgetUpload('u1');
+    expect(resume.remembered().map((r) => r.id)).toEqual(['u2']);
+    localStorage.setItem('kb.uploads', JSON.stringify([{ ...e, at: Date.now() - 73 * 3600 * 1000 }]));
+    expect(resume.remembered()).toEqual([]);
+    localStorage.setItem('kb.uploads', '{broken');
+    expect(resume.remembered()).toEqual([]);
+    resume.forgetUpload('none');
+    expect(localStorage.getItem('kb.uploads')).toBeNull();
+  });
+
+  it('tries again only when the network or a busy server failed', () => {
+    expect(resume.retryable(new TypeError('Failed to fetch'))).toBe(true);
+    expect(resume.retryable({ name: 'AbortError' })).toBe(true);
+    expect(resume.retryable({ error: 'chunk_checksum', status: 422 })).toBe(true);
+    expect(resume.retryable({ status: 503 })).toBe(true);
+    expect(resume.retryable({ status: 429 })).toBe(true);
+    expect(resume.retryable({ status: 507 })).toBe(false);
+    expect(resume.retryable({ status: 403 })).toBe(false);
+    expect(resume.retryable(null)).toBe(false);
+  });
+
+  it('sends one piece at a time on a slow or metered connection', () => {
+    expect(resume.lanes()).toBe(2);
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { effectiveType: '3g' } });
+    expect(resume.lanes()).toBe(1);
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
+    expect(resume.lanes()).toBe(1);
+    delete navigator.connection;
+  });
+
+  it('waits for the page to come back', async () => {
+    setHidden(true);
+    let done = false;
+    const p = resume.whenVisible().then(() => (done = true));
+    await Promise.resolve();
+    expect(done).toBe(false);
+    setHidden(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await p;
+    expect(done).toBe(true);
+  });
+
+  it('keeps the screen on while uploading, with a way to let it turn off', async () => {
+    const release = vi.fn();
+    const request = vi.fn().mockResolvedValue({ release });
+    Object.defineProperty(navigator, 'wakeLock', { configurable: true, value: { request } });
+    const keeper = new resume.ScreenKeeper();
+    keeper.start();
+    await vi.waitFor(() => expect(keeper.lock).not.toBeNull());
+    expect(request).toHaveBeenCalledWith('screen');
+    const bar = document.querySelector('.fm-wake-bar');
+    expect(bar?.getAttribute('role')).toBe('status');
+    document.dispatchEvent(new Event('visibilitychange')); // back in front: asked again
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    /** @type {HTMLButtonElement} */ (bar.querySelector('button')).click();
+    expect(release).toHaveBeenCalled();
+    expect(document.querySelector('.fm-wake-bar')).toBeNull();
+    keeper.stop();
+    request.mockRejectedValueOnce(new Error('low battery'));
+    const other = new resume.ScreenKeeper();
+    await other.request();
+    expect(other.lock).toBeNull();
+    delete navigator.wakeLock;
+    const none = new resume.ScreenKeeper();
+    none.start();
+    expect(none.on).toBe(false);
+  });
+});
+
+describe('pieces that survive (sendOne)', () => {
+  it('sends the pieces with their SHA-256, completes, and forgets the upload', async () => {
+    const post = vi.spyOn(api, 'post').mockImplementation(async (url) => {
+      if (url === '/api/fs/upload/find') return null;
+      if (url === '/api/fs/upload/init') return { upload_id: 'u1', chunk_size: 4, total_chunks: 3 };
+      return { status: 'ok' };
+    });
+    const postRaw = vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    const progress = vi.fn();
+    const res = await sendOne(new File(['0123456789'], 'clip.mov'), DIR, 'ask', progress, () => false, {
+      piece: 4,
+      sortByDate: true,
+    });
+    expect(res).toEqual({ already: false });
+    const init = post.mock.calls.find((c) => c[0] === '/api/fs/upload/init')[1];
+    expect(init).toMatchObject({ total_chunks: 3, chunk_size: 4, sort_by_date: true, on_conflict: 'ask' });
+    expect(init.fingerprint).toMatch(/^f1:/);
+    expect(postRaw).toHaveBeenCalledTimes(3);
+    const headers = postRaw.mock.calls[0][2].headers;
+    expect(headers['X-Chunk-SHA256']).toMatch(/^[0-9a-f]{64}$/);
+    expect(post).toHaveBeenCalledWith('/api/fs/upload/complete', { upload_id: 'u1' });
+    expect(progress).toHaveBeenLastCalledWith(10);
+    expect(resume.remembered()).toEqual([]);
+  });
+
+  it('carries on from the last piece when the same file is chosen again', async () => {
+    vi.spyOn(api, 'post').mockImplementation(async (url) =>
+      url === '/api/fs/upload/find' ? { upload_id: 'u9', total_chunks: 3, received: [0, 1] } : { status: 'ok' }
+    );
+    const postRaw = vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    await sendOne(new File(['0123456789'], 'clip.mov'), DIR, 'ask', vi.fn(), () => false, { piece: 4 });
+    expect(postRaw).toHaveBeenCalledTimes(1);
+    expect(postRaw.mock.calls[0][0]).toContain('upload_id=u9&chunk_index=2');
+  });
+
+  it('skips a file that is there already', async () => {
+    vi.spyOn(api, 'post').mockImplementation(async (url) =>
+      url === '/api/fs/upload/init' ? { status: 'already_there', path: `${DIR}/clip.mov` } : null
+    );
+    const postRaw = vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    expect(await sendOne(new File(['0123456789'], 'clip.mov'), DIR, 'ask', vi.fn(), () => false, { piece: 4 })).toEqual(
+      { already: true }
+    );
+    expect(postRaw).not.toHaveBeenCalled();
+  });
+
+  it('sends a damaged or lost piece again, and asks whether a piece arrived after all', async () => {
+    vi.spyOn(api, 'post').mockImplementation(async (url) =>
+      url === '/api/fs/upload/init' ? { upload_id: 'u2' } : url === '/api/fs/upload/find' ? null : { status: 'ok' }
+    );
+    const get = vi.spyOn(api, 'get').mockResolvedValue({ received: [] });
+    const postRaw = vi
+      .spyOn(api, 'postRaw')
+      .mockResolvedValueOnce(refused(422, 'chunk_checksum'))
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValue(ok);
+    Object.defineProperty(navigator, 'connection', { configurable: true, value: { saveData: true } });
+    await sendOne(new File(['01234567'], 'clip.mov'), DIR, 'ask', vi.fn(), () => false, { piece: 4 });
+    delete navigator.connection;
+    expect(postRaw).toHaveBeenCalledTimes(4);
+    expect(get).toHaveBeenCalledWith('/api/fs/upload/u2', { dedupe: false });
+    expect(resume.timing.sleep).toHaveBeenCalledWith(2000);
+    expect(resume.timing.sleep).toHaveBeenCalledWith(5000);
+  });
+
+  it('cancelling ends the upload on the server too', async () => {
+    vi.spyOn(api, 'post').mockImplementation(async (url) =>
+      url === '/api/fs/upload/init' ? { upload_id: 'u3' } : null
+    );
+    const del = vi.spyOn(api, 'delete').mockResolvedValue({});
+    vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    let n = 0;
+    await expect(
+      sendOne(new File(['0123456789'], 'clip.mov'), DIR, 'ask', vi.fn(), () => ++n > 1, { piece: 4 })
+    ).rejects.toThrow('cancelled');
+    expect(del).toHaveBeenCalledWith('/api/fs/upload/u3');
+    expect(resume.remembered()).toEqual([]);
+  });
+
+  it('gives up after the last wait, and never retries a refusal', async () => {
+    const send = vi.fn().mockResolvedValue(refused(503, 'busy'));
+    await expect(withRetries(send, () => false)).rejects.toBeInstanceOf(ApiError);
+    expect(send).toHaveBeenCalledTimes(5);
+    const refusal = vi.fn().mockResolvedValue(refused(507, 'no_space'));
+    await expect(withRetries(refusal, () => false)).rejects.toMatchObject({ status: 507 });
+    expect(refusal).toHaveBeenCalledTimes(1);
+    const late = vi.fn().mockRejectedValueOnce(new TypeError('x'));
+    expect(
+      await withRetries(
+        late,
+        () => false,
+        async () => true
+      )
+    ).toEqual({ ok: true });
+  });
+
+  it('phones send 4 MB pieces', async () => {
+    expect(pieceSize()).toBe(CHUNK_SIZE);
+    document.body.classList.add('mobile-mode');
+    expect(pieceSize()).toBe(4 * 1024 * 1024);
+    document.body.classList.remove('mobile-mode');
+  });
+
+  it('says how many files were there already, and that a hidden page is paused', async () => {
+    const job = { progress: vi.fn(), finish: vi.fn() };
+    vi.spyOn(transferCenter, 'startLocal').mockReturnValue(job);
+    vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    document.body.classList.add('mobile-mode');
+    const p = uploadAll([{ file: new File(['0123456789'.repeat(1)], 'a.mov'), dir: DIR }], { sortByDate: true });
+    setHidden(true);
+    document.dispatchEvent(new Event('visibilitychange'));
+    setHidden(false);
+    document.body.classList.remove('mobile-mode');
+    const big = await p;
+    expect(big.already + big.uploaded).toBe(1);
+    expect(job.progress.mock.calls.some((c) => String(c[0].current).startsWith('Paused'))).toBe(true);
+  });
+
+  it('a folder picked on a desktop goes as a drop of that folder', () => {
+    const got = vi.fn();
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const input = pickFolder(got);
+    expect(input.hasAttribute('webkitdirectory')).toBe(true);
+    const f = new File(['x'], 'a.txt');
+    Object.defineProperty(f, 'webkitRelativePath', { value: 'Trip/a.txt' });
+    Object.defineProperty(input, 'files', { value: [f] });
+    input.dispatchEvent(new Event('change'));
+    expect(got).toHaveBeenCalledWith([{ file: f, relPath: 'Trip/a.txt' }]);
+    expect(input.isConnected).toBe(false);
+    click.mockRestore();
+  });
+});
+
+describe('"Add photos" on a phone (fm-phone-upload)', () => {
+  const fm = (over = {}) => ({
+    currentPath: '/mnt/user/Shared',
+    canWrite: true,
+    uploadFiles: vi.fn().mockResolvedValue({ uploaded: 2 }),
+    ...over,
+  });
+
+  it('remembers the destination per person on this device and the date sorting in the account', async () => {
+    expect(phone.savedDestination()).toBe('phone');
+    phone.saveDestination('here');
+    expect(localStorage.getItem('kb.phoneDest:ana')).toBe('here');
+    expect(phone.savedDestination()).toBe('here');
+    expect(phone.sortsByDate()).toBe(false);
+    const put = vi.spyOn(api, 'put').mockResolvedValue({});
+    expect(await phone.saveSortByDate(true)).toBe(true);
+    expect(put).toHaveBeenCalledWith('/api/auth/me/preferences', { uploads: { sort_by_date: true } });
+    expect(phone.sortsByDate()).toBe(true);
+    put.mockRejectedValueOnce(new Error('offline'));
+    expect(await phone.saveSortByDate(false)).toBe(false);
+    expect(showToast).toHaveBeenCalled();
+  });
+
+  it('sends chosen photos to Phone uploads by default, and names uploads that stopped', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ path: '/mnt/user/home/ana/Phone uploads', name: 'Phone uploads' });
+    resume.remember({ id: 'u1', name: 'a.jpg', size: 1, lastModified: 0, dir: DIR, fingerprint: '' });
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const w = fm();
+    const dlg = await phone.openPhoneUpload(w);
+    expect(dlg.querySelector('.fph-resume')?.textContent).toContain('1 upload stopped');
+    const radios = /** @type {NodeListOf<HTMLInputElement>} */ (dlg.querySelectorAll('input[type=radio]'));
+    expect(radios[0].checked).toBe(true);
+    /** @type {HTMLButtonElement} */ (dlg.querySelector('.fph-photos')).click();
+    const input = /** @type {HTMLInputElement} */ (document.querySelector('input.fph-input'));
+    expect(input.accept).toBe('image/*,video/*');
+    const f = new File(['x'], 'IMG_1.jpg');
+    Object.defineProperty(input, 'files', { value: [f] });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() =>
+      expect(w.uploadFiles).toHaveBeenCalledWith([f], '/mnt/user/home/ana/Phone uploads', { sortByDate: false })
+    );
+    expect(dlg.isConnected).toBe(false);
+    click.mockRestore();
+  });
+
+  it('"This folder" and "Choose from Files" send the originals into the open folder', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ path: '/mnt/user/home/ana/Phone uploads' });
+    phone.saveDestination('here');
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(() => {});
+    const w = fm();
+    const dlg = await phone.openPhoneUpload(w);
+    const sort = /** @type {HTMLInputElement} */ (dlg.querySelector('.fph-check input'));
+    vi.spyOn(api, 'put').mockResolvedValue({});
+    sort.checked = true;
+    sort.dispatchEvent(new Event('change'));
+    /** @type {HTMLButtonElement} */ (dlg.querySelector('.fph-files')).click();
+    const input = /** @type {HTMLInputElement} */ (document.querySelector('input.fph-input'));
+    expect(input.accept).toBe('');
+    Object.defineProperty(input, 'files', { value: [new File(['x'], 'a.heic')] });
+    input.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(w.uploadFiles).toHaveBeenCalled());
+    expect(w.uploadFiles.mock.calls[0][1]).toBe('/mnt/user/Shared');
+    expect(w.uploadFiles.mock.calls[0][2]).toEqual({ sortByDate: true });
+    click.mockRestore();
+  });
+
+  it('a read-only folder is not offered, and without a Phone uploads folder this folder is used', async () => {
+    vi.spyOn(api, 'get').mockRejectedValue(new Error('no home'));
+    const dlg = await phone.openPhoneUpload(fm({ canWrite: false }));
+    const radios = /** @type {NodeListOf<HTMLInputElement>} */ (dlg.querySelectorAll('input[type=radio]'));
+    expect(radios[0].disabled).toBe(true);
+    expect(radios[1].disabled).toBe(true);
+    /** @type {HTMLButtonElement} */ (dlg.querySelector('.fph-close')).click();
+    expect(dlg.isConnected).toBe(false);
+  });
+
+  it('the guide names WebDAV, Immich and a Shortcut with a folder-limited token, all set up by the person', async () => {
+    vi.spyOn(api, 'get').mockResolvedValue({ path: '/mnt/user/home/ana/Phone uploads' });
+    const dlg = await phone.openPhoneUpload(fm());
+    /** @type {HTMLButtonElement} */ (dlg.querySelector('.fph-guide-btn')).click();
+    const guide = document.querySelector('.fph-guide');
+    const text = guide?.textContent || '';
+    expect(text).toContain('PhotoSync');
+    expect(text).toContain('Immich');
+    expect(text).toContain('Shortcut');
+    expect(guide?.querySelector('.fph-code')?.textContent).toContain(
+      '/api/fs/upload?path=%2Fmnt%2Fuser%2Fhome%2Fana%2FPhone%20uploads&filename='
+    );
+    const a = phone.guideAddresses('', { protocol: 'https:', hostname: 'nas.local', origin: 'https://nas.local' });
+    expect(a.webdavServer).toBe('https://nas.local:8084/');
+    expect(a.webdavPath).toBe('https://nas.local/webdav');
+    expect(a.folder).toBe('your Phone uploads folder');
+    /** @type {HTMLButtonElement} */ (guide.querySelector('.fph-close')).click();
+    expect(document.querySelector('.fph-guide')).toBeNull();
+  });
+});
+
+async function sha(text) {
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}

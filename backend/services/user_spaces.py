@@ -350,6 +350,15 @@ def release_upload(username: str, key: str) -> None:
             _held.pop((username or "").lower(), None)
 
 
+def keep_hold(username: str, key: str, incoming: int) -> None:
+    """Holds `incoming` bytes for the upload `key` without asking again: an upload kept across a
+    restart holds its size as it did before (ADR 0023)."""
+    if not username or not key:
+        return
+    with _lock:
+        _held.setdefault(username.lower(), {})[key] = max(0, int(incoming))
+
+
 def check_upload(username: str, target_path: str, incoming: int, key: str = "") -> int | None:
     """Raises QuotaExceeded when an upload into the person's own home would exceed the quota,
     counting what their other uploads still arriving hold. With `key`, the upload holds

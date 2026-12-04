@@ -20,9 +20,10 @@ from backend import owned, places
 from backend.api.files.common import _contained, _observe, _safe_fs_target, _user_file_headers, record_activity
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
+from backend.errors import ApiError
 from backend.fsutil import move_to_free_name, resolve_within
 from backend.ignored_errors import ignored
-from backend.services import malware_scan, recycle_bin
+from backend.services import malware_scan, recycle_bin, upload_sessions
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
 from backend.state import add_event, event_text
 
@@ -239,6 +240,7 @@ async def fs_upload(
 
 
 UPLOAD_CHUNK_SIZE = 16 * 1024 * 1024
+FINGERPRINT_SPAN = 1024 * 1024  # the page reads the first and the last MiB of a file to know it again
 
 
 def _assemble(chunks: list[str], out_path: str) -> str:
@@ -255,21 +257,28 @@ def _assemble(chunks: list[str], out_path: str) -> str:
     return sha256.hexdigest()
 
 
-UPLOAD_SESSION_TTL = 24 * 3600
+# An unfinished upload waits 72 hours after its last piece (ADR 0023; it was 24 hours from its start)
+UPLOAD_SESSION_TTL = upload_sessions.TTL_S
 
 
 UPLOAD_FREE_FLOOR = 1024**3  # an upload never fills the pool to the last gigabyte (SEC-7)
+WRITE_SCOPES = ("shares:manage", "shares:user_write", "storage:write", "storage:admin")
 
 
 class UploadInitRequest(BaseModel):
-    # the File Explorer sends destination_dir and no chunk count; scripts send path
+    # the File Explorer sends destination_dir; scripts send path
     path: str | None = None
     destination_dir: str | None = None
     filename: str
     total_size: int = Field(ge=0)
     total_chunks: int | None = Field(default=None, ge=1, le=1_000_000)
-    chunk_size: int | None = None
+    chunk_size: int | None = Field(default=None, ge=1)
     on_conflict: str = "keep_both"  # keep_both, ask or replace: see ON_CONFLICT
+    # ADR 0023: the page's fingerprint of the file (file_fingerprint), so a file already there is
+    # skipped and a re-picked file finds its upload again; when the file was last changed (ms)
+    fingerprint: str | None = Field(default=None, max_length=80)
+    last_modified: float | None = Field(default=None, ge=0, le=4e12)
+    sort_by_date: bool = False  # into <folder>/<year>/<month>/ by the date it was taken
 
 
 class UploadCompleteRequest(BaseModel):
@@ -277,123 +286,307 @@ class UploadCompleteRequest(BaseModel):
     expected_sha256: str | None = None
 
 
-_CHUNKED_UPLOADS: dict[str, dict[str, Any]] = {}
+class UploadFindRequest(BaseModel):
+    dir: str = Field(min_length=1, max_length=4096)
+    filename: str = Field(min_length=1, max_length=1024)
+    size: int = Field(ge=0)
+    last_modified: float | None = None
+    fingerprint: str = Field(min_length=8, max_length=80)
 
 
-_CHUNKED_UPLOADS_LOCK = asyncio.Lock()
+def file_fingerprint(path: str) -> str:
+    """What the page computes for a file: SHA-256 of "<size>:", the first MiB and the last MiB."""
+    size = os.path.getsize(path)
+    h = hashlib.sha256(f"{size}:".encode())
+    with open(path, "rb") as f:
+        h.update(f.read(FINGERPRINT_SPAN))
+        if size > FINGERPRINT_SPAN:
+            f.seek(max(FINGERPRINT_SPAN, size - FINGERPRINT_SPAN))
+            h.update(f.read(FINGERPRINT_SPAN))
+    return "f1:" + h.hexdigest()
 
 
-@router.post(
-    "/fs/upload/init",
-    dependencies=[Depends(require_scope("shares:manage", "shares:user_write", "storage:write", "storage:admin"))],
-)
-async def fs_upload_init(
-    req: UploadInitRequest,
-    principal: AuthenticatedPrincipal = Depends(get_current_principal),
-):
-    dest = req.path or req.destination_dir or ""
-    if not dest:
-        raise HTTPException(status_code=400, detail="Choose a folder to upload to")
-    fewest = max(1, -(-int(req.total_size) // UPLOAD_CHUNK_SIZE))
-    total_chunks = int(req.total_chunks or fewest)
-    if not fewest <= total_chunks <= max(1, int(req.total_size)):
-        raise HTTPException(status_code=400, detail="The chunk count doesn't match the file size")
-    await _expire_uploads()
-    await asyncio.to_thread(check_user_path_access, dest, principal, write=True)
+def _already_there(folder: str, filename: str, size: int, fingerprint: str | None) -> str | None:
+    """The file in `folder` that is this upload already (same name, size and fingerprint)."""
+    if not fingerprint:
+        return None
+    target = _inside(folder, filename)
+    try:
+        if os.path.isfile(target) and not os.path.islink(target) and os.path.getsize(target) == size:
+            return target if file_fingerprint(target) == fingerprint else None
+    except OSError:
+        return None
+    return None
+
+
+def _plain_name(name: str) -> str:
+    filename = os.path.basename(str(name or ""))
+    if not filename or filename in (".", "..") or "/" in filename or "\\" in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename")
+    return filename
+
+
+def _writable_folder(dest: str, principal: AuthenticatedPrincipal) -> str:
+    check_user_path_access(dest, principal, write=True)
     target_unresolved, _, _ = _safe_fs_target(dest)
     target_canonical = resolve_within(target_unresolved, ALLOWED_BROWSE_ROOTS)
     if target_canonical is None or not os.path.isdir(target_canonical):
         raise HTTPException(status_code=400, detail="Target path is not a valid directory within allowed folders")
+    return target_canonical
 
-    filename = os.path.basename(req.filename)
-    if not filename or filename in (".", "..") or "/" in filename or "\\" in filename:
-        raise HTTPException(status_code=400, detail="Invalid filename")
-    _landing_name(target_canonical, filename, req.on_conflict)  # 409 "name_taken" before any chunk is sent
 
-    from backend.services.user_spaces import QuotaExceeded, check_upload
+def _chunk_plan(req: UploadInitRequest) -> tuple[int, int]:
+    """(pieces, size of every piece but the last). Phones send 4 MB pieces, other pages 16 MB."""
+    size = int(req.total_size)
+    fewest = max(1, -(-size // UPLOAD_CHUNK_SIZE))
+    total = int(req.total_chunks or fewest)
+    if not fewest <= total <= max(1, size):
+        raise HTTPException(status_code=400, detail="The chunk count doesn't match the file size")
+    piece = int(req.chunk_size or 0)
+    if not (0 < piece <= UPLOAD_CHUNK_SIZE and max(1, -(-size // piece)) == total):
+        piece = UPLOAD_CHUNK_SIZE if total == fewest else max(1, -(-size // total))  # as before when unsaid
+    return total, piece
 
-    upload_id = secrets.token_hex(16)
-    try:  # held against the quota until the upload is finished or expires
-        check_upload(
-            principal.username, os.path.join(target_canonical, filename), int(req.total_size or 0), key=upload_id
+
+def _hidden_names(folder: str) -> bool:
+    """A destination inside an open encrypted folder: its file names are not written outside it."""
+    from backend.fsutil import ENCRYPTED_ROOT
+
+    return os.path.realpath(folder).startswith(ENCRYPTED_ROOT + os.sep)
+
+
+def _per_person_limits(owner: str, size: int) -> None:
+    n, staged = upload_sessions.open_for(owner)
+    if n >= upload_sessions.MAX_OPEN:
+        raise ApiError(
+            429, "You have 20 uploads that haven't finished. Let them finish or cancel some.", error="too_many_uploads"
         )
+    if staged + size > upload_sessions.MAX_STAGED:
+        raise ApiError(
+            507, "Your unfinished uploads already hold 20 GB. Let them finish or cancel some.", error="too_much_staged"
+        )
+
+
+_holds_back = [False]
+
+
+def _restore_holds() -> None:
+    """After a restart, uploads still going on hold their size against the quota again (once)."""
+    if _holds_back[0]:
+        return
+    _holds_back[0] = True
+    from backend.services.user_spaces import keep_hold
+
+    for owner, upload_id, size in upload_sessions.all_open():
+        keep_hold(owner, upload_id, size)
+
+
+def _hold_quota(principal: AuthenticatedPrincipal, folder: str, filename: str, size: int, upload_id: str) -> None:
+    from backend.services.user_spaces import QuotaExceeded, check_upload, release_upload
+
+    try:  # held against the quota until the upload is finished, cancelled or expires
+        check_upload(principal.username, os.path.join(folder, filename), size, key=upload_id)
     except QuotaExceeded as e:
         raise HTTPException(status_code=507, detail=str(e)) from None
-
     try:
-        free = shutil.disk_usage(target_canonical).free
+        free = shutil.disk_usage(folder).free
     except OSError:
         free = None
-    if free is not None and free - int(req.total_size) < UPLOAD_FREE_FLOOR:
-        from backend.services.user_spaces import release_upload
-
+    if free is not None and free - size < UPLOAD_FREE_FLOOR:
         release_upload(principal.username, upload_id)
         raise HTTPException(status_code=507, detail="Not enough free space for this file.")
 
-    staging_dir = os.path.join(target_canonical, f".kiboto_staging_{upload_id}_{filename}")
-    os.makedirs(staging_dir, exist_ok=True)
+
+def _open_session(req: UploadInitRequest, principal: AuthenticatedPrincipal, folder: str, filename: str) -> dict:
+    """Makes the staging folder, notes it and keeps the session; returns the session."""
     from backend.services import upload_staging
 
-    # noted in the data folder, so a restart or a crash can't leave it in the share (NARC-9)
-    temp_name = os.path.join(target_canonical, f".kiboto_tmp_{upload_id}_{filename}")
-    await asyncio.to_thread(upload_staging.note, upload_id, [staging_dir, temp_name])
+    total_chunks, piece = _chunk_plan(req)
+    upload_id = secrets.token_hex(16)
+    _hold_quota(principal, folder, filename, int(req.total_size or 0), upload_id)
+    hidden = _hidden_names(folder)
+    stem = upload_id if hidden else f"{upload_id}_{filename}"
+    staging_dir = os.path.join(folder, f".kiboto_staging_{stem}")
+    temp_name = os.path.join(folder, f".kiboto_tmp_{stem}")
+    os.makedirs(staging_dir, exist_ok=True)
+    # noted in the data folder, so what a cancelled or expired upload leaves is swept (NARC-9)
+    upload_staging.note(upload_id, [staging_dir, temp_name])
+    on_conflict = req.on_conflict
+    if req.sort_by_date and on_conflict == "ask":
+        on_conflict = "keep_both"  # its folder is known only at the end: two photos of one name both stay
+    session = {
+        "upload_id": upload_id,
+        "owner": principal.username,
+        "dest_dir": folder,
+        "dest_asked": os.path.normpath(req.path or req.destination_dir or folder),
+        "filename": filename,
+        "hidden_name": hidden,
+        "total_size": int(req.total_size),
+        "chunk_size": piece,
+        "total_chunks": total_chunks,
+        "on_conflict": on_conflict,
+        "fingerprint": req.fingerprint or "",
+        "last_modified": req.last_modified,
+        "sort_by_date": req.sort_by_date,
+        "staging_dir": staging_dir,
+        "temp_path": temp_name,
+    }
+    upload_sessions.create(session)
+    return session
 
-    async with _CHUNKED_UPLOADS_LOCK:
-        _CHUNKED_UPLOADS[upload_id] = {
-            "upload_id": upload_id,
-            "target_dir": target_canonical,
-            "staging_dir": staging_dir,
-            "filename": filename,
-            "total_size": int(req.total_size),
-            "total_chunks": total_chunks,
-            "chunks_received": set(),
-            "chunk_bytes": {},
-            "created_at": time.time(),
-            "created_by": principal.username,
-            "on_conflict": req.on_conflict,
-        }
 
+@router.post("/fs/upload/init", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
+async def fs_upload_init(
+    req: UploadInitRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Starts a chunked upload. A file that is there already (same name, size and fingerprint)
+    is answered "already_there" and not sent again; a name that is taken with "ask" is answered
+    409 "name_taken" before any piece is sent."""
+    dest = req.path or req.destination_dir or ""
+    if not dest:
+        raise HTTPException(status_code=400, detail="Choose a folder to upload to")
+    _chunk_plan(req)
+    await _expire_uploads()
+    await asyncio.to_thread(_restore_holds)
+    folder = await asyncio.to_thread(_writable_folder, dest, principal)
+    filename = _plain_name(req.filename)
+    found = await asyncio.to_thread(_already_there, folder, filename, int(req.total_size), req.fingerprint)
+    if found:
+        return {"status": "already_there", "path": found, "name": os.path.basename(found)}
+    if not req.sort_by_date:
+        _landing_name(folder, filename, req.on_conflict)  # 409 "name_taken" before any chunk is sent
+    await asyncio.to_thread(_per_person_limits, principal.username, int(req.total_size))
+    s = await asyncio.to_thread(_open_session, req, principal, folder, filename)
     return {
         "status": "ok",
-        "upload_id": upload_id,
-        "chunk_size": UPLOAD_CHUNK_SIZE,
-        "total_chunks": total_chunks,
+        "upload_id": s["upload_id"],
+        "chunk_size": s["chunk_size"],
+        "total_chunks": s["total_chunks"],
+        "expires_at": time.time() + UPLOAD_SESSION_TTL,
     }
 
 
-async def _expire_uploads() -> None:
-    """Uploads left unfinished for a day are removed with their staged chunks (SEC-7)."""
-    cutoff = time.time() - UPLOAD_SESSION_TTL
-    async with _CHUNKED_UPLOADS_LOCK:
-        stale = [u for u in _CHUNKED_UPLOADS.values() if u.get("created_at", 0) < cutoff]
-        for u in stale:
-            _CHUNKED_UPLOADS.pop(u["upload_id"], None)
+def _asleep(folder: str) -> bool:
+    try:
+        from backend.services.rag_standby import is_backing_disk_in_standby
+
+        return bool(is_backing_disk_in_standby(folder))
+    except (ImportError, OSError, ValueError):
+        return False
+
+
+def _end_session(s: dict[str, Any], mind_sleep: bool = False) -> None:
+    """Forgets an upload, lets go of its quota hold and removes its pieces. With `mind_sleep` (an
+    upload that expired) pieces on a sleeping disk stay noted for the hourly sweep instead."""
     from backend.services import upload_staging
     from backend.services.user_spaces import release_upload
 
-    for u in stale:
-        await asyncio.to_thread(shutil.rmtree, u.get("staging_dir", ""), True)  # off the event loop
-        await asyncio.to_thread(upload_staging.forget, u["upload_id"])
-        release_upload(str(u.get("created_by") or ""), u["upload_id"])
+    upload_sessions.drop(s["upload_id"])
+    release_upload(str(s.get("created_by") or ""), s["upload_id"])
+    if mind_sleep and _asleep(s["target_dir"]):
+        return
+    shutil.rmtree(s.get("staging_dir") or "", True)
+    temp = s.get("temp_path") or ""
+    if temp and os.path.lexists(temp):
+        os.remove(temp)
+    upload_staging.forget(s["upload_id"])
 
 
-@router.post(
-    "/fs/upload/chunk",
-    dependencies=[Depends(require_scope("shares:manage", "shares:user_write", "storage:write", "storage:admin"))],
-)
+async def _expire_uploads() -> None:
+    """Uploads that heard nothing for UPLOAD_SESSION_TTL are removed with their pieces (SEC-7)."""
+    for s in await asyncio.to_thread(upload_sessions.expired):
+        try:
+            await asyncio.to_thread(_end_session, s, True)
+        except OSError as e:
+            logger.warning("[FS] Could not remove the expired upload %s: %s", s["upload_id"], e)
+
+
+def _own_session(upload_id: str, principal: AuthenticatedPrincipal, admin_too: bool = True, with_name: bool = False):
+    _restore_holds()
+    s = upload_sessions.get(upload_id, with_name=with_name)
+    if not s:
+        raise HTTPException(status_code=404, detail="Upload session not found or expired")
+    if s["created_by"] != (principal.username or "").lower():
+        if not admin_too:  # someone else's upload is not there for them
+            raise HTTPException(status_code=404, detail="Upload session not found or expired")
+        if not principal.has_scope("storage:admin"):
+            raise HTTPException(status_code=403, detail="Not authorized to write to this upload")
+    return s
+
+
+def _arrived(s: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "upload_id": s["upload_id"],
+        "received": sorted(s["chunks_received"]),
+        "bytes": sum(s["chunk_bytes"].values()),
+        "total_chunks": s["total_chunks"],
+        "chunk_size": s["chunk_size"],
+        "total_size": s["total_size"],
+        "expires_at": s["expires_at"],
+    }
+
+
+@router.post("/fs/upload/find", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
+def fs_upload_find(req: UploadFindRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The person's own unfinished upload of a file chosen again (after the page was closed),
+    known by its folder, name, size and fingerprint. Reads the upload database only."""
+    _restore_holds()
+    name = os.path.basename(req.filename.replace("\\", "/"))
+    s = upload_sessions.find(principal.username or "", [os.path.normpath(req.dir)], name, req.size, req.fingerprint)
+    return _arrived(s) if s else {"upload_id": None}
+
+
+@router.get("/fs/upload/{upload_id}", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
+def fs_upload_status(upload_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Which pieces of the upload arrived, from the upload database only: asking never wakes the
+    destination's disk."""
+    return _arrived(_own_session(upload_id, principal, admin_too=False))
+
+
+@router.delete("/fs/upload/{upload_id}", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
+async def fs_upload_cancel(upload_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Cancels an upload: its pieces are removed and its quota hold is let go."""
+    s = await asyncio.to_thread(_own_session, upload_id, principal)
+    await asyncio.to_thread(_end_session, s)
+    return {"status": "ok", "cancelled": upload_id}
+
+
+async def _receive_piece(request: Request, chunk_path: str, allowed: int) -> tuple[int, str]:
+    """Writes the piece beside its place and returns (bytes, SHA-256); a piece larger than
+    `allowed` is refused."""
+    part = f"{chunk_path}.part"
+    digest = hashlib.sha256()
+    written = 0
+    async with aiofiles.open(part, "wb") as f_out:
+        async for content in request.stream():
+            if content:
+                written += len(content)
+                if written > allowed:
+                    break
+                digest.update(content)
+                await f_out.write(content)
+    if written > allowed:
+        await asyncio.to_thread(os.remove, part)
+        raise HTTPException(status_code=413, detail="This upload is larger than the size it announced.")
+    want = (request.headers.get("x-chunk-sha256") or "").strip().lower()
+    if want and want != digest.hexdigest():
+        await asyncio.to_thread(os.remove, part)
+        raise ApiError(422, "This piece arrived damaged. Send it again.", error="chunk_checksum")
+    os.replace(part, chunk_path)  # a piece sent again replaces the one before
+    return written, digest.hexdigest()
+
+
+@router.post("/fs/upload/chunk", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
 async def fs_upload_chunk(
     request: Request,
     upload_id: str,
     chunk_index: int,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    async with _CHUNKED_UPLOADS_LOCK:
-        upload_info = _CHUNKED_UPLOADS.get(upload_id)
-        if not upload_info:
-            raise HTTPException(status_code=404, detail="Upload session not found or expired")
-        if upload_info.get("created_by") != principal.username and not principal.has_scope("storage:admin"):
-            raise HTTPException(status_code=403, detail="Not authorized to write to this upload")
-
+    """One piece. With X-Chunk-SHA256 a piece that arrived damaged is refused (422
+    "chunk_checksum") so the page sends it again."""
+    upload_info = await asyncio.to_thread(_own_session, upload_id, principal)
     staging_dir = upload_info["staging_dir"]
     if not os.path.isdir(staging_dir):
         raise HTTPException(status_code=404, detail="Staging directory missing for upload session")
@@ -404,82 +597,82 @@ async def fs_upload_chunk(
     others = sum(b for i, b in upload_info["chunk_bytes"].items() if i != chunk_index)
     allowed = min(UPLOAD_CHUNK_SIZE, int(upload_info["total_size"]) - others)
     chunk_path = os.path.join(staging_dir, f"chunk_{chunk_index:06d}")
-    written = 0
-    async with aiofiles.open(chunk_path, "wb") as f_out:
-        async for content in request.stream():
-            if content:
-                written += len(content)
-                if written > allowed:
-                    break
-                await f_out.write(content)
-    if written > allowed:
+    written, sha = await _receive_piece(request, chunk_path, allowed)
+    await asyncio.to_thread(upload_sessions.add_chunk, upload_id, chunk_index, written, sha)
+    return {"status": "ok", "chunk_index": chunk_index, "sha256": sha}
+
+
+def _dated_folder(folder: str, assembled: str, filename: str, last_modified: float | None) -> str:
+    """<folder>/<year>/<month> by when the photo was taken (its EXIF), else when the file was
+    last changed on the phone, else now; the way photo_import files them."""
+    from backend.services import photo_import, thumbs
+
+    when = None
+    if thumbs.kind(filename) == "image":
+        with open(assembled, "rb") as f:
+            when = photo_import.exif_taken(f.read(256 * 1024))
+    if when is None and last_modified:
+        when = float(last_modified) / 1000.0
+    local = time.localtime(time.time() if when is None else when)
+    dated = os.path.join(folder, f"{local.tm_year:04d}", f"{local.tm_mon:02d}")
+    owned.make_dirs(dated)
+    return dated
+
+
+def _check_complete(info: dict[str, Any]) -> None:
+    total_chunks = int(info["total_chunks"])
+    received = info["chunks_received"]
+    if len(received) < total_chunks:
+        missing = set(range(total_chunks)) - received
+        raise HTTPException(status_code=400, detail=f"Upload incomplete. Missing {len(missing)} chunks")
+    if sum(info.get("chunk_bytes", {}).values()) != int(info["total_size"]):
+        raise HTTPException(status_code=400, detail="The uploaded size doesn't match the announced size")
+    if not info.get("filename"):
+        raise HTTPException(status_code=404, detail="Upload session not found or expired")
+
+
+def _remove_quietly(path: str, where: str) -> None:
+    if os.path.exists(path):
         try:
-            os.remove(chunk_path)
+            os.remove(path)
         except OSError:
-            logger.debug("fs_upload_chunk: oversized chunk already gone", exc_info=True)
-        raise HTTPException(status_code=413, detail="This upload is larger than the size it announced.")
-
-    async with _CHUNKED_UPLOADS_LOCK:
-        if upload_id in _CHUNKED_UPLOADS:
-            _CHUNKED_UPLOADS[upload_id]["chunks_received"].add(chunk_index)
-            _CHUNKED_UPLOADS[upload_id]["chunk_bytes"][chunk_index] = written
-
-    return {"status": "ok", "chunk_index": chunk_index}
+            ignored(where)
 
 
-@router.post(
-    "/fs/upload/complete",
-    dependencies=[Depends(require_scope("shares:manage", "shares:user_write", "storage:write", "storage:admin"))],
-)
+@router.post("/fs/upload/complete", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
 async def fs_upload_complete(
     req: UploadCompleteRequest,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    async with _CHUNKED_UPLOADS_LOCK:
-        upload_info = _CHUNKED_UPLOADS.get(req.upload_id)
-        if not upload_info:
-            raise HTTPException(status_code=404, detail="Upload session not found or expired")
-
+    upload_info = await asyncio.to_thread(_own_session, req.upload_id, principal, True, True)
+    _check_complete(upload_info)
     staging_dir = upload_info["staging_dir"]
     target_dir = upload_info["target_dir"]
-    filename = upload_info["filename"]
-    total_chunks = upload_info["total_chunks"]
-    chunks_received = upload_info["chunks_received"]
-
-    if len(chunks_received) < total_chunks:
-        missing = set(range(total_chunks)) - chunks_received
-        raise HTTPException(status_code=400, detail=f"Upload incomplete. Missing {len(missing)} chunks")
-    if sum(upload_info.get("chunk_bytes", {}).values()) != int(upload_info["total_size"]):
-        raise HTTPException(status_code=400, detail="The uploaded size doesn't match the announced size")
+    filename = str(upload_info["filename"])
+    total_chunks = int(upload_info["total_chunks"])
 
     final_target = os.path.join(target_dir, filename)
     await asyncio.to_thread(check_user_path_access, final_target, principal, write=True)
-    temp_assembly = os.path.join(target_dir, f".kiboto_tmp_{req.upload_id}_{filename}")
+    temp_assembly = upload_info["temp_path"]
 
     try:
         # joining and hashing every byte happens in a thread, not on the event loop (NPERF-3)
         chunks = [os.path.join(staging_dir, f"chunk_{idx:06d}") for idx in range(total_chunks)]
         computed_hash = await asyncio.to_thread(_assemble, chunks, temp_assembly)
         if req.expected_sha256 and req.expected_sha256.lower().strip() != computed_hash.lower():
-            if os.path.exists(temp_assembly):
-                os.remove(temp_assembly)
+            _remove_quietly(temp_assembly, "backend.api.fs.fs_upload_complete")
             raise HTTPException(
                 status_code=400,
                 detail=f"SHA-256 integrity mismatch: expected {req.expected_sha256}, computed {computed_hash}",
             )
-
+        if upload_info.get("sort_by_date"):
+            target_dir = await asyncio.to_thread(
+                _dated_folder, target_dir, temp_assembly, filename, upload_info.get("last_modified")
+            )
         final_target = await asyncio.to_thread(
             _land, temp_assembly, target_dir, filename, upload_info.get("on_conflict", "keep_both"), principal
         )
-        from backend.services import upload_staging
-
-        await asyncio.to_thread(shutil.rmtree, staging_dir, True)  # off the event loop (NARC-9)
-        await asyncio.to_thread(upload_staging.forget, req.upload_id)
-        async with _CHUNKED_UPLOADS_LOCK:
-            _CHUNKED_UPLOADS.pop(req.upload_id, None)
-        from backend.services.user_spaces import release_upload
-
-        release_upload(str(upload_info.get("created_by") or ""), req.upload_id)  # it is on disk now
+        await asyncio.to_thread(_end_session, upload_info)  # it is on disk now: pieces and hold go
 
         final_size = os.path.getsize(final_target)
         await asyncio.to_thread(record_activity, "upload", final_target, principal)
@@ -497,10 +690,19 @@ async def fs_upload_complete(
     except HTTPException:
         raise
     except Exception as e:
-        if os.path.exists(temp_assembly):
-            try:
-                os.remove(temp_assembly)
-            except Exception:
-                ignored("backend.api.fs.fs_upload_complete")
+        _remove_quietly(temp_assembly, "backend.api.fs.fs_upload_complete")
         logger.error(f"[FS] Chunked assembly failed: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to assemble uploaded chunks: {e}") from e
+
+
+PHONE_UPLOADS = "Phone uploads"
+
+
+@router.get("/fs/phone-uploads", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
+def fs_phone_uploads(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The person's own "Phone uploads" folder in their home, made on first use: where photos
+    chosen on a phone go unless the person picks another folder (ADR 0023)."""
+    folder = os.path.join(os.path.dirname(_inbox_dir(principal)), PHONE_UPLOADS)
+    check_user_path_access(folder, principal, write=True)
+    owned.make_dirs(folder)
+    return {"path": folder, "name": PHONE_UPLOADS}

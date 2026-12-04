@@ -1040,15 +1040,22 @@ class LookPreference(BaseModel):
 class FilesView(BaseModel):
     """How the person sees the File Explorer (SET-28 Files 4): it follows them to every device."""
 
-    view: Literal["list", "compact", "icon"] = "list"
+    view: Literal["list", "compact", "icon", "column"] = "list"  # column: desktops only (ADR 0022)
     sort: Literal["name", "size", "type", "mtime"] = "name"
     sort_dir: Literal["asc", "desc"] = "asc"
     hidden: bool = False  # show hidden files (names starting with a dot)
 
 
+class UploadPrefs(BaseModel):
+    """Uploads from the phone (ADR 0023): sort photos into year/month folders by the date taken."""
+
+    sort_by_date: bool = False
+
+
 class MyPreferences(BaseModel):
     advanced: bool | None = None
     files: FilesView | None = None
+    uploads: UploadPrefs | None = None
     # the Apps window's "Show Docker details" (SET-25, Apps decision 1)
     apps_details: bool | None = None
     look: LookPreference | None = None
