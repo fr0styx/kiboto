@@ -34,6 +34,54 @@ def _caps(app: dict[str, Any]) -> set[str]:
     return caps
 
 
+_MODES = (("pid", "PidMode"), ("ipc", "IpcMode"), ("userns_mode", "UsernsMode"), ("uts", "UTSMode"))
+
+
+def _create_body(entry: dict[str, Any]) -> dict[str, Any]:
+    """A container create request for a catalog entry (or one of its services), in the shape the
+    elevation check reads (docker_proxy.elevated_reasons)."""
+    hc: dict[str, Any] = {"Privileged": bool(entry.get("privileged"))}
+    caps = [str(c) for c in entry.get("cap_add") or []]
+    if entry.get("kernel_modules"):
+        caps.append("SYS_MODULE")  # beside another system the app loads them itself
+    hc["CapAdd"] = caps
+    hc["NetworkMode"] = "host" if entry.get("host_network") else str(entry.get("network_mode") or "")
+    for key, mode in _MODES:
+        hc[mode] = str(entry.get(key) or entry.get(f"{key}_mode") or "")
+    hc["CgroupnsMode"] = str(entry.get("cgroupns") or entry.get("cgroup") or "")
+    hc["SecurityOpt"] = [str(o) for o in entry.get("security_opt") or []]
+    hc["Devices"] = [str(d) for d in entry.get("devices") or [] if isinstance(d, str)]
+    hc["DeviceCgroupRules"] = list(entry.get("device_cgroup_rules") or [])
+    # folders stay with the checks in privileges(): judging a bind reads the path on disk, and listing
+    # the catalog must not touch (or wake) a pool
+    return {"HostConfig": hc}
+
+
+def _key_of(reason: str) -> str:
+    """Which line of the install page an elevation reason belongs to."""
+    if reason == "NetworkMode=host":
+        return "host_network"
+    if reason.startswith(("bind ", "mount ")):
+        return "docker_socket" if reason.endswith(("docker.sock", "containerd.sock", "podman.sock")) else "host_paths"
+    if reason.startswith("device ") or reason == "device cgroup rules":
+        return "devices"
+    if reason == "cap NET_ADMIN":
+        return "net_admin"
+    return "privileged"  # host namespaces, kernel capabilities, unconfined profiles, cgroups
+
+
+def _elevated_keys(app: dict[str, Any]) -> set[str]:
+    """What the elevation check at apply would ask about, for the app and its companions: the
+    page never says less than the check that runs when it is installed."""
+    from backend import docker_proxy
+
+    entries = [app, *[s for s in (app.get("stack_services") or {}).values() if isinstance(s, dict)]]
+    keys: set[str] = set()
+    for entry in entries:
+        keys |= {_key_of(r) for r in docker_proxy.elevated_reasons("/containers/create", _create_body(entry))}
+    return keys
+
+
 def privileges(app: dict[str, Any]) -> list[dict[str, str]]:
     """The powers over the machine an app asks for, in a fixed order: [{key, text_key}]."""
     vols = _volume_texts(app)
@@ -47,7 +95,8 @@ def privileges(app: dict[str, Any]) -> list[dict[str, str]]:
         # a folder of the machine itself, not one under the app's own folder
         "host_paths": any(v.split(":", 1)[0].startswith("/") and "docker.sock" not in v for v in vols),
     }
-    return [{"key": k, "text_key": f"apc.trust.{k}"} for k in PRIVILEGE_KEYS if found[k]]
+    derived = _elevated_keys(app)
+    return [{"key": k, "text_key": f"apc.trust.{k}"} for k in PRIVILEGE_KEYS if found[k] or k in derived]
 
 
 def _tag(image: str) -> str:

@@ -61,11 +61,12 @@ def check_signature(image: str, digest: str) -> None:
 
 
 def catalog_images() -> list[str]:
-    from backend.services import ai_pack, app_scan_trivy
+    from backend.services import ai_pack, app_scan_trivy, malware_scan, vm_desktop
 
-    # the AI pack's model servers are pulled through pinned() too (ai_pack.stream_install), and so is
-    # the app image scanner (app_scan_trivy.image_ref)
-    out = {ai_pack.IMAGE, app_scan_trivy.IMAGE} | {
+    # the AI pack's model servers are pulled through pinned() too (ai_pack.stream_install), and so are
+    # the app image scanner (app_scan_trivy.image_ref) and Kiboto's helpers: the remote desktop relay
+    # (vm_desktop.desired) and ClamAV (malware_scan.desired)
+    out = {ai_pack.IMAGE, app_scan_trivy.IMAGE, vm_desktop.IMAGE, malware_scan.IMAGE} | {
         str(v["image_hint"]) for v in ai_pack.VENDOR_BACKENDS.values() if ":" in str(v.get("image_hint") or "")
     }
     for app in CURATED_APP_CATALOG:

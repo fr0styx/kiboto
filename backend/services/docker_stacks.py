@@ -11,12 +11,14 @@ import os
 import re
 import shlex
 import tarfile
+import threading
 import time
 from typing import Any, Optional
 
 import yaml
 
 from backend.config import docker_sock, logger
+from backend.errors import SaidError
 from backend.fsutil import atomic_write_text
 from backend.hardware import docker_condition
 from backend.hardware.docker_stats import (
@@ -851,6 +853,34 @@ def _apply_progress_text(msg: str) -> dict[str, Any]:
     return {"detail_id": f"jobs.d.{key}", "detail_params": {}} if key else {}
 
 
+class ApplyRunning(SaidError):
+    """Another apply of the same app has not finished: a second one waits (HTTP 409)."""
+
+
+_APPLYING: set[str] = set()
+_APPLYING_LOCK = threading.Lock()
+
+
+def applying(stack_name: str) -> bool:
+    """Whether an apply of this app runs now."""
+    with _APPLYING_LOCK:
+        return stack_name in _APPLYING
+
+
+def _claim_apply(stack_name: str) -> None:
+    with _APPLYING_LOCK:
+        if stack_name in _APPLYING:
+            raise ApplyRunning(
+                f"An apply of {stack_name} is running. Wait until it has finished.", "apply_running", app=stack_name
+            )
+        _APPLYING.add(stack_name)
+
+
+def _release_apply(stack_name: str) -> None:
+    with _APPLYING_LOCK:
+        _APPLYING.discard(stack_name)
+
+
 def start_stack_apply(
     stack_name: str,
     compose_yaml: str,
@@ -864,9 +894,28 @@ def start_stack_apply(
     the file go back as they were. `on_done(result)` is called when the job ends (Git-backed apps,
     ADR 0011). On Kiboto OS a part that asks for full control of the machine
     needs an admin's password (`reauth`): the root service allows exactly the containers this file
-    makes, before anything is saved (elevation_password.PasswordNeeded / PasswordRefused)."""
-    import threading
+    makes, before anything is saved (elevation_password.PasswordNeeded / PasswordRefused). One
+    apply of an app at a time: a second one while the first runs raises ApplyRunning."""
+    _claim_apply(stack_name)
+    started = False
+    try:
+        out = _start_stack_apply(stack_name, compose_yaml, env_content, elevated_ok, owner, reauth, on_done)
+        started = True
+        return out
+    finally:
+        if not started:
+            _release_apply(stack_name)
 
+
+def _start_stack_apply(
+    stack_name: str,
+    compose_yaml: str,
+    env_content: str | None,
+    elevated_ok: bool,
+    owner: str | None,
+    reauth: Any,
+    on_done: Any,
+) -> dict[str, Any]:
     from backend.services import compose_apply
     from backend.services.app_catalog import pull_image_blocking
     from backend.services.container_mutator import docker_request
@@ -917,6 +966,7 @@ def start_stack_apply(
         try:
             _finish_apply(res)
         finally:
+            _release_apply(stack_name)  # also when finishing failed; before on_done, which may apply again
             if on_done:
                 on_done(res)
 
@@ -928,6 +978,7 @@ def start_stack_apply(
                 f"{stack_name}: the file is applied.",
                 event_text("stack_applied", app=stack_name),
             )
+            _release_apply(stack_name)  # before the job ends: the next apply may start once it says so
             job_manager.finish(job.id, "done")
             return
         if inputs["had_file"]:
@@ -939,6 +990,7 @@ def start_stack_apply(
             event_text("stack_not_applied", app=stack_name, error=res["error"]),
         )
         said_how = res.get("text") or {}
+        _release_apply(stack_name)
         job_manager.finish(
             job.id,
             "error",

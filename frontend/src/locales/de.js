@@ -12965,4 +12965,7 @@ export default {
   "confirm.storage_kept_copy_delete.msg": "Diese aufbewahrte Kopie endgültig löschen? Sie lässt sich nicht zurückholen.",
   "alert.kept_copies.title": "{n, plural, one {# aufbewahrte Kopie belegt} other {# aufbewahrte Kopien belegen}} {size}",
   "alert.kept_copies.msg": "Wiederherstellungen und Zurücksetzungen haben die Ordner so aufbewahrt, wie sie vorher waren. Prüfen Sie sie und löschen Sie unter Speicher, Pools, Aufbewahrte Kopien die, die Sie nicht mehr brauchen. Kiboto löscht sie nie von selbst.",
+  "srv.apply_running": "{app} wird gerade angewendet. Warten Sie, bis der Vorgang abgeschlossen ist.",
+  "apv.skip_kept": "ein freigegebener Ordner, bleibt unverändert",
+  "restorebox.apps_interrupted": "Kiboto wurde neu gestartet, während die Apps starteten. Starten Sie die Apps erneut, um den Vorgang abzuschließen.",
 };

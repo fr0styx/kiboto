@@ -10,6 +10,7 @@ const WHY = {
   not_readable_here: ['apv.skip_unreadable', 'Kiboto may not read it'],
   host_path_not_found: ['apv.skip_missing', 'the folder is not there'],
   shared_folder: ['apv.skip_shared', 'a shared folder; it is backed up with the shares'],
+  kept_as_is: ['apv.skip_kept', 'a shared folder, left as it is'],
 };
 
 /** The folders a backup left out, in one sentence, or '' when it has them all. */

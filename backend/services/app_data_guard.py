@@ -3,6 +3,12 @@
 A snapshot of every share holding the folders when each is on btrfs or ZFS (through the storage
 platform; named "<share>@kb-update-<app>-<time>", kept as long as the update's way back), else the
 app backup Kiboto already makes. Used by safe_update and by the way back (app_way_back).
+
+Only an app's own data is kept: folders in the apps' folder or its Compose folder, and its named
+volumes. A shared folder it is given (a media library, a photo share) stays as it is: copying it
+before every update filled disks and woke every drive, and putting it back moved a whole library to
+the Recycle Bin. Every part of the app's Compose project is covered, so a database a new version
+migrated goes back with the version before.
 """
 
 from __future__ import annotations
@@ -98,25 +104,73 @@ def snapshot_folders(app: str, folders: list[str], pal: Any = None) -> dict[str,
     return {"kind": "snapshot", "snapshots": taken}
 
 
+PROJECT_LABEL = "com.docker.compose.project"
+
+
+def _labels(info: dict[str, Any]) -> dict[str, Any]:
+    return (info.get("Config") or {}).get("Labels") or {}
+
+
+def _name(info: dict[str, Any]) -> str:
+    return str(info.get("Name") or "").lstrip("/")
+
+
+def _project_parts(project: str) -> list[dict[str, Any]]:
+    """Every container of a Compose project, inspected ([] when Docker does not say)."""
+    import json
+    from urllib.parse import quote
+
+    filters = quote(json.dumps({"label": [f"{PROJECT_LABEL}={project}"]}))
+    try:
+        st, listed = _docker("GET", f"/containers/json?all=1&filters={filters}")
+    except _FAILS as e:
+        logger.info("[Apps] The parts of %s could not be listed: %s", project, e)
+        return []
+    if st != 200 or not isinstance(listed, list):
+        return []
+    return [i for i in (inspect(str(c.get("Id") or "")) for c in listed if isinstance(c, dict)) if i]
+
+
+def every_part(app: str, inspects: list[dict[str, Any]], stack: str = "") -> tuple[str, list[dict[str, Any]]]:
+    """(its Compose project, every part of it): an update of one part (a server beside its
+    database) keeps and puts back the folders of all of them, so a database the new version
+    changed goes back with it. Kiboto's own container is never one of them; when it shares the
+    project, the project is not treated as one app ("" and the parts given)."""
+    from backend.hardware.docker_stats import is_kiboto_itself
+
+    project = stack or next((str(_labels(i).get(PROJECT_LABEL)) for i in inspects if _labels(i).get(PROJECT_LABEL)), "")
+    if not project:
+        return "", inspects
+    seen = {str(i.get("Id") or "") for i in inspects}
+    more = [i for i in _project_parts(project) if str(i.get("Id") or "") not in seen]
+    if any(is_kiboto_itself(str(i.get("Id") or ""), _name(i)) for i in more):
+        return "", inspects
+    return project, [*inspects, *more]
+
+
 def guard_data(app: str, inspects: list[dict[str, Any]], stack: str = "") -> dict[str, Any]:
     """Keeps the app's folders before an update: a snapshot where the storage allows, else the app
-    backup. Raises when neither can be made (no copy, no update)."""
+    backup. Raises when neither can be made (no copy, no update). Only the app's own data is kept
+    (the apps' folder, its Compose folder, its named volumes); a shared folder it uses is left as it
+    is and named in "skipped". Every part of its Compose project is covered (every_part)."""
     from backend.services import app_backup
 
-    folders = app_backup.app_folders(inspects) if inspects else []
+    project, parts = every_part(app, inspects, stack) if inspects else (stack, [])
+    folders, skipped = app_backup.guard_folders(parts) if parts else ([], [])
+    names = [n for n in (_name(i) for i in parts) if n]
     try:
         snap = snapshot_folders(app, folders) if folders else None
     except _FAILS as e:
         logger.info("[Apps] No snapshot of %s's folders (%s); an app backup is made instead", app, e)
         snap = None
     if snap:
-        return snap
-    if stack:
-        record = app_backup.create_stack_backup(stack, reason="before-update")
+        return {**snap, "names": names, "skipped": skipped}
+    if project:  # the whole app's archive: its Compose file and its own folders
+        record = app_backup.create_stack_backup(project, reason="before-update", data_only=True)
     elif folders:
-        record = app_backup.create_app_backup(app, reason="before-update")
+        record = app_backup.create_app_backup(app, reason="before-update", data_only=True)
     else:
-        return {"kind": "none"}
+        return {"kind": "none", "skipped": skipped} if skipped else {"kind": "none"}
     return {"kind": "backup", "backup_id": str((record or {}).get("id") or ""), "skipped": _skipped(record)}
 
 
@@ -132,9 +186,17 @@ def _hold(names: list[str]) -> list[str]:
     return running
 
 
+def _all_parts(guard: dict[str, Any], names: list[str]) -> list[str]:
+    """The parts stopped while the folders go back: every part the copy covered (its database
+    too), those not updated first so they are up again before the updated ones start."""
+    covered = [str(n) for n in guard.get("names") or [] if n]
+    return [*[n for n in covered if n not in names], *[n for n in names if n]]
+
+
 def restore_data(guard: dict[str, Any], names: list[str]) -> bool:
-    """Puts the app's folders back as they were before the update (the containers in `names` are
-    stopped meanwhile and started again). False when there was nothing to put back or it failed."""
+    """Puts the app's folders back as they were before the update (the containers in `names`, and
+    every other part the copy covered, are stopped meanwhile and started again). False when there
+    was nothing to put back or it failed."""
     kind = guard.get("kind")
     if kind == "backup" and guard.get("backup_id"):
         from backend.services.app_backup import restore_app_backup
@@ -149,7 +211,7 @@ def restore_data(guard: dict[str, Any], names: list[str]) -> bool:
         return False
     from backend.services import snapshot_service
 
-    held = _hold(names)
+    held = _hold(_all_parts(guard, names))
     ok = True
     try:
         for snap in guard.get("snapshots") or []:

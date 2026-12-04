@@ -615,6 +615,7 @@ export default {
   "srv.apply_part_stopped": "{part} stopped (exit code {code}). Everything is back as it was.",
   "srv.apply_part_unhealthy": "{part}: its health check failed. Everything is back as it was.",
   "srv.apply_pull_failed": "{image} could not be downloaded: {error}. Nothing was changed.",
+  "srv.apply_running": "An apply of {app} is running. Wait until it has finished.",
   "srv.backup_choose_remote": "Choose an rclone remote for the settings backup.",
   "srv.backup_dest_outside": "Choose a destination folder inside the storage folders.",
   "srv.backup_needs_passphrase": "This backup is encrypted: enter its passphrase.",

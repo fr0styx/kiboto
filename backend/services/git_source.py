@@ -49,6 +49,10 @@ class PrivateAddress(SaidError):
     """The repository is on the home network; a person confirms that once."""
 
 
+class TooBig(SaidError):
+    """The server sent more than MAX_REPO_BYTES; stopped as the bytes arrived."""
+
+
 def available() -> bool:
     """Whether dulwich is in this build."""
     return importlib.util.find_spec("dulwich") is not None
@@ -138,7 +142,7 @@ def _checked(base: Any, private_ok: bool) -> Any:
 
 def _pool(private_ok: bool) -> Any:
     """The urllib3 pool manager dulwich talks through: each connection checked (_checked), no
-    redirect followed."""
+    redirect followed, and the bytes it reads stopped at MAX_REPO_BYTES as they arrive."""
     import urllib3
     from urllib3.connection import HTTPConnection, HTTPSConnection
     from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
@@ -150,8 +154,22 @@ def _pool(private_ok: bool) -> Any:
         ConnectionCls = _checked(HTTPSConnection, private_ok)
 
     class NoRedirects(urllib3.PoolManager):
+        got = 0  # bytes read through this manager (one per fetch): stopped at MAX_REPO_BYTES as they arrive
+
         def urlopen(self, method: str, url: str, redirect: bool = True, **kw: Any) -> Any:
-            return super().urlopen(method, url, redirect=False, **kw)
+            resp = super().urlopen(method, url, redirect=False, **kw)
+            resp.read = self._counted(resp.read)
+            return resp
+
+        def _counted(self, read: Any) -> Any:
+            def read_some(*args: Any, **kwargs: Any) -> Any:
+                data = read(*args, **kwargs)
+                self.got += len(data or b"")
+                if self.got > MAX_REPO_BYTES:
+                    raise TooBig("The repository is larger than 50 MB; Kiboto reads smaller ones.", "git_too_big")
+                return data
+
+            return read_some
 
     manager = NoRedirects(headers={"User-agent": "git/dulwich (Kiboto)"}, cert_reqs="CERT_REQUIRED")
     manager.pool_classes_by_scheme = {"http": Plain, "https": Secure}
@@ -235,6 +253,8 @@ def remote_ref(url: str, ref: str, auth: dict[str, str] | None, private_ok: bool
     client, path = _client(url, auth, private_ok)
     try:
         refs = _refs(client.get_refs(path.encode() if isinstance(path, str) else path))
+    except SaidError:  # said already (TooBig): a SaidError is a ValueError, kept as it is
+        raise
     except _failures() as e:
         raise SaidError(f"The repository could not be read: {e}", "git_no_answer", error=f"{e}") from e
     if not ref:
@@ -278,6 +298,8 @@ def _clone(url: str, ref: str, auth: dict[str, str] | None, into: str, private_o
         if sha is None:
             raise KeyError(f"{ref or 'HEAD'} is not in the repository")
         repo.refs[b"HEAD"] = sha
+    except SaidError:  # said already (TooBig)
+        raise
     except _failures() as e:
         raise SaidError(f"The repository could not be read: {e}", "git_no_answer", error=f"{e}") from e
     finally:

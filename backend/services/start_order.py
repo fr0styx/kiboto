@@ -20,6 +20,7 @@ list (the default) does nothing.
 from __future__ import annotations
 
 import os
+import sqlite3
 import threading
 import time
 from collections.abc import Callable
@@ -335,17 +336,35 @@ def _vm_turn(machines: Machines, entry: dict[str, Any], boot: bool, clock, sleep
 # ---------------------------------------------------------------- the walk
 
 
+_WALK_FAILS = (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError)
+# the walk after Kiboto's own start is done: a restarted watcher thread must not start again
+# the machines a person stopped since (kept here, not in the thread)
+_BOOT = {"done": False}
+
+
+def _app_parts(request: Request, rows: list[dict[str, Any]], name: str, seen: dict[str, str]) -> tuple[list, bool]:
+    parts = _parts(rows, name)
+    for p in parts:
+        p["started"] = str((_inspect(request, p["id"]).get("State") or {}).get("StartedAt") or "")
+    return parts, any(seen.get(p["id"]) != p["started"] for p in parts)
+
+
 def _plan(
     request: Request | None, entries: list[dict[str, Any]], seen: dict[str, str], boot: bool, machines: Machines
 ) -> list[dict[str, Any]]:
-    rows = _list(request) if request else []
+    try:
+        rows = _list(request) if request else []
+    except _WALK_FAILS as e:  # Docker still settling: the machines still start in their turn
+        logger.warning("[Start order] Docker's list of apps could not be read: %s", e)
+        request, rows = None, []
     plan = []
     for e in entries:
         if e["kind"] == "app" and request is not None:
-            parts = _parts(rows, e["name"])
-            for p in parts:
-                p["started"] = str((_inspect(request, p["id"]).get("State") or {}).get("StartedAt") or "")
-            fresh = any(seen.get(p["id"]) != p["started"] for p in parts)
+            try:
+                parts, fresh = _app_parts(request, rows, e["name"], seen)
+            except _WALK_FAILS as err:
+                logger.warning("[Start order] %s could not be looked at: %s", e["name"], err)
+                parts, fresh = [], False
         elif e["kind"] == "vm":
             parts, fresh = [], boot and not machines.running(e["name"]) and machines.wants_start(e["name"])
         else:
@@ -374,23 +393,46 @@ def walk(
     started: list[str] = []
     ready_at = 0.0
     for item in plan[: last + 1]:
-        e, parts = item["entry"], item["parts"]
-        if e["kind"] == "vm":
-            moment = _vm_turn(machines, e, boot, clock, sleep)
-            started += [e["name"]] if moment else []
-        elif parts and request is not None:
-            early = min(ts(p["started"]) for p in parts)
-            if item["fresh"] and ready_at and early < ready_at and _restart(request, parts):
-                restarted.append(e["name"])
-                logger.info("[Start order] %s started before what it waits for was ready; restarted", e["name"])
-            moment = _wait_app(request, [p["id"] for p in parts], e, clock, sleep)
-        else:
+        e = item["entry"]
+        try:  # one entry that fails (Docker flapping, a reset socket) never stops the ones below
+            moment = _turn(item, request, machines, boot, ready_at, restarted, started, clock, sleep)
+        except _WALK_FAILS as err:
+            logger.warning("[Start order] %s: its turn failed (%s); the walk goes on", e["name"], err)
             moment = 0.0
         ready_at = max(ready_at, moment)
     if request is not None:
-        _save_seen(_now_seen(request, entries))
+        try:
+            _save_seen(_now_seen(request, entries))
+        except _WALK_FAILS as err:
+            logger.warning("[Start order] What runs now could not be noted: %s", err)
     _tell(restarted)
     return {"restarted": restarted, "started": started}
+
+
+def _turn(
+    item: dict[str, Any],
+    request: Request | None,
+    machines: Machines,
+    boot: bool,
+    ready_at: float,
+    restarted: list[str],
+    started: list[str],
+    clock: Callable[[], float],
+    sleep: Callable[[float], Any],
+) -> float:
+    """One entry's turn; the moment it was ready (0 when there is nothing to wait for)."""
+    e, parts = item["entry"], item["parts"]
+    if e["kind"] == "vm":
+        moment = _vm_turn(machines, e, boot, clock, sleep)
+        started += [e["name"]] if moment else []
+        return moment
+    if not parts or request is None:
+        return 0.0
+    early = min(ts(p["started"]) for p in parts)
+    if item["fresh"] and ready_at and early < ready_at and _restart(request, parts):
+        restarted.append(e["name"])
+        logger.info("[Start order] %s started before what it waits for was ready; restarted", e["name"])
+    return _wait_app(request, [p["id"] for p in parts], e, clock, sleep)
 
 
 def _tell(restarted: list[str]) -> None:
@@ -428,15 +470,21 @@ def keep_watching(start_vm: Callable[[str], str] | None = None, sleep: Callable[
     waited for), then a light look every TICK_SECS for apps Docker started again (a Docker restart
     while Kiboto ran); with an empty list it only sleeps."""
     machines = Machines(start_vm)
-    boot = True
     while True:
-        entries = load()
-        if entries:
-            apps = any(e["kind"] == "app" for e in entries)
-            request = _docker_or_none(sleep, 0.0 if boot else WAIT_FOR_DOCKER) if apps else None
-            try:
-                walk(request, machines, boot=boot)
-            except (OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
-                logger.warning("[Start order] The walk stopped: %s", e)
-        boot = False
+        boot = not _BOOT["done"]
+        try:
+            _one_walk(machines, boot, sleep)
+        except (*_WALK_FAILS, sqlite3.Error) as e:
+            logger.warning("[Start order] The walk stopped: %s", e)
+        finally:
+            _BOOT["done"] = True
         sleep(TICK_SECS)
+
+
+def _one_walk(machines: Machines, boot: bool, sleep: Callable[[float], Any]) -> None:
+    entries = load()
+    if not entries:
+        return
+    apps = any(e["kind"] == "app" for e in entries)
+    request = _docker_or_none(sleep, 0.0 if boot else WAIT_FOR_DOCKER) if apps else None
+    walk(request, machines, boot=boot)

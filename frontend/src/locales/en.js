@@ -12965,4 +12965,7 @@ export default {
   "confirm.storage_kept_copy_delete.msg": "Delete this kept copy for good? It can't be brought back.",
   "alert.kept_copies.title": "{n, plural, one {# kept copy takes} other {# kept copies take}} up {size}",
   "alert.kept_copies.msg": "Restores and rollbacks kept the folders as they were before. Check them and delete those you no longer need in Storage, Pools, Kept copies. Kiboto never deletes them by itself.",
+  "srv.apply_running": "An apply of {app} is running. Wait until it has finished.",
+  "apv.skip_kept": "a shared folder, left as it is",
+  "restorebox.apps_interrupted": "Kiboto restarted while the apps were starting. Start the apps again to finish.",
 };

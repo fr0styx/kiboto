@@ -20,7 +20,7 @@ from backend.auth import (
 from backend.errors import ApiError, SaidError, said
 
 router = APIRouter(tags=["Docker Containers & Stacks"])
-READ = Depends(require_scope("containers:read", "containers:manage", "system:view"))
+READ = Depends(require_scope("containers:read", "containers:manage"))  # not system:view: ADR 0010
 MANAGE = Depends(require_scope("containers:manage"))
 _NAME = re.compile(r"^[a-zA-Z0-9_.-]{1,128}$")
 # a request that came through a tunnel or a public link carries one of these
@@ -136,7 +136,8 @@ async def post_app_git_apply(
     except elevation_password.PasswordRefused as e:
         raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
     except SaidError as e:
-        raise _refused(e, 409 if e.text.get("msg_key") == "srv.git_moved" else 400) from None
+        busy = e.text.get("msg_key") in ("srv.git_moved", "srv.apply_running")
+        raise _refused(e, 409 if busy else 400) from None
     except ValueError as e:  # ComposeError
         raise HTTPException(status_code=400, detail=str(e)) from e
 

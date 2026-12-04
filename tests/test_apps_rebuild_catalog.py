@@ -173,8 +173,28 @@ def two_apps(monkeypatch, tmp_path):
             "Names": ["/prowlarr"],
             "Image": "lscr.io/linuxserver/prowlarr:latest@sha256:" + "a" * 64,
             "HostConfig": {"NetworkMode": "bridge"},
-            "NetworkSettings": {"Networks": {"kiboto-links": {}}},
+            "NetworkSettings": {"Networks": {"kiboto-link-prowlarr--sonarr": {}}},
             "Mounts": [{"Destination": "/config", "Source": str(cfg)}],
+        },
+        {
+            "Id": "g1",
+            "Names": ["/kiboto-guacd"],
+            "Image": "guacamole/guacd:1.6.0",
+            "Labels": {"managed-by": "kiboto"},
+            "HostConfig": {"NetworkMode": "kiboto_default"},
+        },
+        {
+            "Id": "o1",
+            "Names": ["/kiboto-ollama"],
+            "Image": "ollama/ollama:latest",
+            "HostConfig": {"NetworkMode": "kiboto_default"},
+        },
+        {
+            "Id": "r1",
+            "Names": ["/radarr"],
+            "Image": "lscr.io/linuxserver/radarr:latest",
+            "HostConfig": {"NetworkMode": "bridge"},
+            "NetworkSettings": {"Networks": {"bridge": {}}},
         },
         {
             "Id": "q1",
@@ -189,7 +209,7 @@ def two_apps(monkeypatch, tmp_path):
         calls.append((method, path, body))
         if path.startswith("/containers/json"):
             return 200, listed
-        if path == "/networks/kiboto-links" and method == "GET":
+        if path.startswith("/networks/kiboto-link") and method == "GET":
             return 404, {}
         return 200, {}
 
@@ -201,11 +221,13 @@ def two_apps(monkeypatch, tmp_path):
 def test_two_apps_are_connected_as_far_as_kiboto_can(two_apps):
     res = app_wiring.wire("sonarr", "prowlarr")
     filled = {f["key"]: f["value"] for f in res["filled"]}
-    assert filled == {"network": "kiboto-links", "address": "http://prowlarr:9696", "api_key": "fedc••••••••"}
+    # a network of these two only (the same whichever is wired to which)
+    net = "kiboto-link-prowlarr--sonarr"
+    assert filled == {"network": net, "address": "http://prowlarr:9696", "api_key": "fedc••••••••"}
     assert [n["key"] for n in res["needs_user"]] == ["paste"]
     made = [c[2] for c in two_apps if c[1] == "/networks/create"]
-    assert made and made[0]["Name"] == "kiboto-links" and made[0]["Labels"]  # marked as Kiboto's
-    assert ("POST", "/networks/kiboto-links/connect", {"Container": "s1"}) in two_apps
+    assert made and made[0]["Name"] == net and made[0]["Labels"]  # marked as Kiboto's
+    assert ("POST", f"/networks/{net}/connect", {"Container": "s1"}) in two_apps
     assert not any(c[2] == {"Container": "p1"} for c in two_apps)  # already on it
     assert {f["key"]: f["value"] for f in app_wiring.wire("sonarr", "prowlarr", show_key=True)["filled"]}[
         "api_key"
@@ -219,10 +241,36 @@ def test_two_apps_are_connected_as_far_as_kiboto_can(two_apps):
         app_wiring.wire("sonarr", "nothing")
 
 
+def test_each_pair_gets_its_own_network_so_a_third_app_reaches_neither(two_apps):
+    """Wiring sonarr to prowlarr and radarr to prowlarr must not let sonarr reach radarr: they
+    used to share one kiboto-links network."""
+    a = {f["key"]: f["value"] for f in app_wiring.wire("sonarr", "prowlarr")["filled"]}["network"]
+    b = {f["key"]: f["value"] for f in app_wiring.wire("radarr", "prowlarr")["filled"]}["network"]
+    assert a != b and a == app_wiring.pair_network("prowlarr", "sonarr") == app_wiring.pair_network(
+        "sonarr", "prowlarr"
+    )
+    joined = {(c[1], c[2]["Container"]) for c in two_apps if c[1].endswith("/connect")}
+    assert (f"/networks/{a}/connect", "r1") not in joined and (f"/networks/{b}/connect", "s1") not in joined
+    long = app_wiring.pair_network("a" * 40, "b" * 40)
+    assert long.startswith("kiboto-link-") and len(long) <= 63
+
+
+@pytest.mark.parametrize("own", ["kiboto-guacd", "kiboto-ollama"])
+def test_kibotos_own_containers_are_never_wired(two_apps, own):
+    with pytest.raises(app_wiring.OwnPart):
+        app_wiring.wire("sonarr", own)
+    with pytest.raises(app_wiring.OwnPart):
+        app_wiring.wire(own, "sonarr")
+    assert not any(c[1].endswith("/connect") for c in two_apps)
+    assert app_wiring.is_kiboto_own({"Names": ["/kiboto"]}) and not app_wiring.is_kiboto_own({"Names": ["/sonarr"]})
+
+
 def test_the_wire_route(client, auth_headers, two_apps):
     r = client.post("/api/docker/apps/sonarr/wire", json={"to": "prowlarr"}, headers=auth_headers)
     assert r.status_code == 200 and r.json()["to_catalog_id"] == "prowlarr"
     assert client.post("/api/docker/apps/sonarr/wire", json={"to": "ghost"}, headers=auth_headers).status_code == 404
+    r = client.post("/api/docker/apps/sonarr/wire", json={"to": "kiboto-guacd"}, headers=auth_headers)
+    assert r.status_code == 403
 
 
 # --- notes and the arrangement ------------------------------------------------------------------

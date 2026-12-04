@@ -29,7 +29,9 @@ from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services import vm_spice
 
 CONTAINER = "kiboto-guacd"
-IMAGE = "guacamole/guacd:1.5.5"  # Apache-2.0; pinned to its digest by image_ref.pinned once listed
+# Apache-2.0; the release of the vendored browser client (guacamole-common-js 1.6.0). Pinned to its
+# digest by image_ref.pinned once scripts/pin_catalog_images.py has listed it (it lists this image)
+IMAGE = "guacamole/guacd:1.6.0"
 PORT = 4822
 RDP_PORT = 3389
 TICKET_PREFIX = "zdt_"
@@ -178,14 +180,19 @@ def _self() -> dict[str, Any]:
 
 
 def _network(me: dict[str, Any]) -> str:
-    mode = str((me.get("HostConfig") or {}).get("NetworkMode") or "")
-    return "" if mode in ("", "default", "bridge", "host") or mode.startswith("container:") else mode
+    from backend.services import tool_network
+
+    return tool_network.network_for(me)
 
 
 def address(me: dict[str, Any] | None = None) -> tuple[str, int]:
-    """Where Kiboto reaches guacd: by name on a shared Docker network, else the host's loopback."""
+    """Where Kiboto reaches guacd: on a shared Docker network (tool_network: by name, or by its
+    address on Kiboto's helper network when Kiboto is on Docker's default bridge), else the host's
+    loopback."""
+    from backend.services import tool_network
+
     me = me if me is not None else _self()
-    return (CONTAINER, PORT) if me and _network(me) else ("127.0.0.1", PORT)
+    return tool_network.address(me, CONTAINER, PORT, _docker)
 
 
 def desired(me: dict[str, Any]) -> dict[str, Any]:
@@ -214,11 +221,16 @@ def desired(me: dict[str, Any]) -> dict[str, Any]:
 
 
 def _ensure_container() -> None:
+    from backend.services import tool_network
     from backend.services.container_mutator import pull_container_image
 
     me = _self()
     if not me and not runtime.native():
         raise DesktopError("Docker didn't answer, so the remote desktop service can't be started.")
+    try:
+        tool_network.ensure_joined(me, _docker)  # Docker's default bridge: a network for Kiboto and guacd
+    except RuntimeError as e:
+        raise DesktopError(f"The remote desktop service can't be reached from Kiboto: {e}") from None
     want = desired(me)
     code, info = _docker("GET", f"/containers/{CONTAINER}/json")
     if code == 200 and isinstance(info, dict):
@@ -260,9 +272,15 @@ def turn(on: bool, actor: str = "") -> dict[str, Any]:
 
 
 def status() -> dict[str, Any]:
-    running = False
+    """Says running only when Kiboto can open a connection to guacd: a container that runs where
+    Kiboto can't reach it is "not reachable", not running."""
+    from backend.services import tool_network
+
+    running = reachable = False
     if enabled():
         code, info = _docker("GET", f"/containers/{CONTAINER}/json")
-        running = code == 200 and isinstance(info, dict) and bool((info.get("State") or {}).get("Running"))
+        up = code == 200 and isinstance(info, dict) and bool((info.get("State") or {}).get("Running"))
+        reachable = up and tool_network.reachable(address())
+        running = reachable
     # the browser's side is Apache Guacamole's guacamole-common-js, vendored in frontend/vendor/
-    return {"enabled": enabled(), "running": running, "image": IMAGE, "browser_client": True}
+    return {"enabled": enabled(), "running": running, "reachable": reachable, "image": IMAGE, "browser_client": True}

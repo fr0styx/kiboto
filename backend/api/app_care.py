@@ -14,7 +14,7 @@ from backend.errors import ApiError, said
 
 router = APIRouter(tags=["Docker Containers & Stacks"])
 _NAME = re.compile(r"^[a-zA-Z0-9_.-]{1,128}$")
-READ = Depends(require_scope("containers:read", "containers:manage", "system:view"))
+READ = Depends(require_scope("containers:read", "containers:manage"))  # not system:view: ADR 0010
 MANAGE = Depends(require_scope("containers:manage"))
 
 
@@ -154,14 +154,16 @@ class WireIn(BaseModel):
 
 @router.post("/docker/apps/{app_name}/wire", dependencies=[MANAGE])
 async def post_app_wire(app_name: str, req: WireIn) -> dict[str, Any]:
-    """Connects an app to another as far as Kiboto can (one network for both, the address, the
+    """Connects an app to another as far as Kiboto can (a network for the two, the address, the
     other app's API key from its own settings file); returns what still needs the person."""
     _name_ok(app_name)
     _name_ok(req.to)
-    from backend.services.app_wiring import wire
+    from backend.services.app_wiring import OwnPart, wire
 
     try:
         return await asyncio.to_thread(wire, app_name, req.to, req.show_key)
+    except OwnPart as e:
+        raise HTTPException(status_code=403, detail=str(e)) from None
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e)) from None
     except RuntimeError as e:

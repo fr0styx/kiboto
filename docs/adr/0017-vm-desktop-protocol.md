@@ -125,10 +125,13 @@ lazy client M, credentials S). The native SPICE file alone would be **S** to **M
 
 ## As built
 
-- **guacd:** `services/vm_desktop.py` starts `kiboto-guacd` (`guacamole/guacd:1.5.5`, Apache-2.0;
-  pinned by `image_ref.pinned` once the release script lists its digest) only while turned on
-  (`PUT /api/vm-desktop`, confirmed): no published port (the host's loopback when Kiboto shares no
-  Docker network with it), all capabilities dropped, `no-new-privileges`, 1 GB memory cap, a
+- **guacd:** `services/vm_desktop.py` starts `kiboto-guacd` (`guacamole/guacd:1.6.0`, Apache-2.0,
+  the release of the vendored browser client; `scripts/pin_catalog_images.py` lists it, so
+  `image_ref.pinned` uses its digest once the release script has recorded it) only while turned on
+  (`PUT /api/vm-desktop`, confirmed): no published port (Kiboto's own Docker network; on Docker's
+  default bridge a small network, `kiboto-tools`, that Kiboto joins, see `services/tool_network.py`;
+  the host's loopback only where Kiboto runs on the machine itself or the host's network). The
+  status says "running" only when Kiboto can open a connection to it. All capabilities dropped, `no-new-privileges`, 1 GB memory cap, a
   small `/tmp` in memory. The same container on Kiboto OS and the Companion.
 - **Tunnel:** `services/guac_protocol.py` and `services/guac_tunnel.py`: Kiboto selects RDP,
   answers guacd's `args` with its own values (drive, printing, SFTP, uploads and downloads off;

@@ -12965,4 +12965,7 @@ export default {
   "confirm.storage_kept_copy_delete.msg": "要永久删除这个保留的副本吗？删除后无法找回。",
   "alert.kept_copies.title": "{n} 个保留的副本占用了 {size}",
   "alert.kept_copies.msg": "恢复和回滚保留了文件夹之前的样子。请在“存储 > 存储池 > 保留的副本”中检查，并删除你不再需要的副本。Kiboto 从不自行删除它们。",
+  "srv.apply_running": "{app} 正在应用中。请等它完成。",
+  "apv.skip_kept": "共享文件夹，保持原样",
+  "restorebox.apps_interrupted": "应用启动期间 Kiboto 重新启动了。请再次启动应用以完成。",
 };

@@ -12965,4 +12965,7 @@ export default {
   "confirm.storage_kept_copy_delete.msg": "Supprimer définitivement cette copie conservée ? Elle ne pourra pas être récupérée.",
   "alert.kept_copies.title": "{n, plural, one {# copie conservée occupe} other {# copies conservées occupent}} {size}",
   "alert.kept_copies.msg": "Les restaurations et les retours en arrière ont conservé les dossiers tels qu'ils étaient. Vérifiez-les et supprimez ceux dont vous n'avez plus besoin dans Stockage, Pools, Copies conservées. Kiboto ne les supprime jamais de lui-même.",
+  "srv.apply_running": "{app} est déjà en cours d’application. Attendez la fin.",
+  "apv.skip_kept": "un dossier partagé, laissé tel quel",
+  "restorebox.apps_interrupted": "Kiboto a redémarré pendant le démarrage des applications. Démarrez de nouveau les applications pour terminer.",
 };

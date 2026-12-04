@@ -58,6 +58,7 @@ def _write(data: dict[str, Any]) -> None:
 def state() -> dict[str, Any]:
     """{state: none | files_pending | apps_pending | apps_running | done, repo, ...}. `repo` is the
     backup of the restore as it is known now: the restored settings bring it back under its old id."""
+    flag.settle_stale()
     data = _read()
     if not data:
         return {"state": "none"}
@@ -297,7 +298,7 @@ def start_apps(
     job = job_manager.register(
         "restore", "Start the restored apps", owner=owner, title_id="jobs.t.restore_apps", title_params={}
     )
-    _write({**_read(), "state": "apps_running", "location": ob.get_repo(repo_id).get("location")})
+    _write({**_read(), "state": "apps_running", "run": flag.RUN, "location": ob.get_repo(repo_id).get("location")})
 
     def work() -> None:
         results: dict[str, Any] = {}

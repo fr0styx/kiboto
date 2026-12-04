@@ -12965,4 +12965,7 @@ export default {
   "confirm.storage_kept_copy_delete.msg": "¿Eliminar esta copia guardada para siempre? No se puede recuperar.",
   "alert.kept_copies.title": "{n, plural, one {# copia guardada ocupa} other {# copias guardadas ocupan}} {size}",
   "alert.kept_copies.msg": "Las restauraciones y las vueltas atrás guardaron las carpetas tal como estaban. Revísalas y elimina las que ya no necesites en Almacenamiento, Pools, Copias guardadas. Kiboto nunca las elimina por su cuenta.",
+  "srv.apply_running": "Ya se está aplicando {app}. Espera a que termine.",
+  "apv.skip_kept": "una carpeta compartida, se deja como está",
+  "restorebox.apps_interrupted": "Kiboto se reinició mientras se iniciaban las aplicaciones. Inicia las aplicaciones de nuevo para terminar.",
 };

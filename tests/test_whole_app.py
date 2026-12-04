@@ -77,6 +77,8 @@ def app(monkeypatch, tmp_path):
     monkeypatch.setattr(app_backup, "_unpause_container", lambda cid: state["calls"].append(("UNPAUSE", cid)))
     monkeypatch.setattr("backend.config.DATA_DIR", str(tmp_path / "data"))
     monkeypatch.setattr(app_backup, "restore_roots", lambda: [os.path.realpath(tmp_path)])  # the apps' folder (ST-1)
+    # the apps' folder of this test machine: the copy before an update keeps what is in it
+    monkeypatch.setattr("backend.services.app_catalog.default_storage_root", lambda: str(tmp_path / "appdata"))
     return state
 
 

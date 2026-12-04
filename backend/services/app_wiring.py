@@ -5,11 +5,12 @@ names], "gives": [...]}]. The media family (Sonarr, Radarr, Lidarr, Prowlarr, Ba
 qBittorrent, Transmission, SABnzbd and Jellyfin) works together; an app's own database or cache,
 installed with it, is a "needs" wire with the settings it fills (bundled: it comes with the app).
 
-wire(app, to) connects two installed apps as far as Kiboto can: both join one Docker network of
-Kiboto's (KIBOTO_LINKS) so each reaches the other by name, the address to use is worked out, and
-the other app's API key is read from its own settings file where that file's format is known.
-What still needs the person (pasting into the app's own settings page, a password) is returned.
-Nothing is sent to either app.
+wire(app, to) connects two installed apps as far as Kiboto can: both join a Docker network of
+Kiboto's made for that pair only (kiboto-link-<a>--<b>), so each reaches the other by name and no
+third app reaches either through it; the address to use is worked out, and the other app's API key
+is read from its own settings file where that file's format is known. What still needs the person
+(pasting into the app's own settings page, a password) is returned. Nothing is sent to either app.
+Kiboto's own containers (Kiboto, its remote desktop relay, its model servers) are never connected.
 """
 
 from __future__ import annotations
@@ -21,7 +22,8 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
-KIBOTO_LINKS = "kiboto-links"
+KIBOTO_LINKS = "kiboto-links"  # the one network all wired apps shared before each pair had its own
+LINK_PREFIX = "kiboto-link-"
 MAX_CONFIG_BYTES = 1_000_000
 DOWNLOADERS = ("qbittorrent", "transmission", "sabnzbd")
 _ARR_GIVES = ["address", "api_key"]
@@ -178,26 +180,53 @@ def parse_api_key(kind: str, text: str) -> str:
     return m.group(1) if m else ""
 
 
-def _join_links(*containers: dict[str, Any]) -> bool:
-    """Both apps on Kiboto's links network (made once); False for an app on the host's network."""
+class OwnPart(ValueError):
+    """One of the two is Kiboto's own container (HTTP 403)."""
+
+
+def _names_of(c: dict[str, Any]) -> list[str]:
+    return [str(n).lstrip("/") for n in c.get("Names") or []]
+
+
+def is_kiboto_own(c: dict[str, Any]) -> bool:
+    """Kiboto itself or a container Kiboto runs for itself (kiboto-guacd, an RDP relay without a
+    password of its own; the model servers; ClamAV): never wired to an app."""
+    from backend import legacy_names, product
+
+    labels = c.get("Labels") or {}
+    if labels.get("managed-by") == product.CONTAINER:
+        return True
+    return any(legacy_names.is_app_container(n) or n.lower().startswith("kiboto") for n in _names_of(c))
+
+
+def pair_network(a: str, b: str) -> str:
+    """The network of exactly these two apps, the same whichever was wired to which."""
+    import hashlib
+
+    x, y = sorted((a, b))
+    name = f"{LINK_PREFIX}{x}--{y}"
+    if len(name) <= 63:
+        return name
+    return LINK_PREFIX + hashlib.sha256(f"{x}\0{y}".encode()).hexdigest()[:20]
+
+
+def _join_links(mine: dict[str, Any], theirs: dict[str, Any]) -> str:
+    """Both apps on a network of their own (made once); "" for an app on the host's network."""
     from backend import legacy_names
 
-    if any(((c.get("HostConfig") or {}).get("NetworkMode")) == "host" for c in containers):
-        return False
-    st, _ = _docker("GET", f"/networks/{KIBOTO_LINKS}")
+    if any(((c.get("HostConfig") or {}).get("NetworkMode")) == "host" for c in (mine, theirs)):
+        return ""
+    net = pair_network((_names_of(mine) or [str(mine.get("Id"))])[0], (_names_of(theirs) or [str(theirs.get("Id"))])[0])
+    st, _ = _docker("GET", f"/networks/{net}")
     if st == 404:
-        _docker(
-            "POST",
-            "/networks/create",
-            {"Name": KIBOTO_LINKS, "Driver": "bridge", "Labels": legacy_names.managed_labels()},
-        )
-    for c in containers:
+        _docker("POST", "/networks/create", {"Name": net, "Driver": "bridge", "Labels": legacy_names.managed_labels()})
+    for c in (mine, theirs):
         nets = ((c.get("NetworkSettings") or {}).get("Networks")) or {}
-        if KIBOTO_LINKS not in nets:
-            st, body = _docker("POST", f"/networks/{KIBOTO_LINKS}/connect", {"Container": c.get("Id")})
+        if net not in nets:
+            st, body = _docker("POST", f"/networks/{net}/connect", {"Container": c.get("Id")})
             if st not in (200, 204):
                 raise RuntimeError(f"Could not join the apps' network: {body}")
-    return True
+    return net
 
 
 def _mask(key: str) -> str:
@@ -212,13 +241,16 @@ def wire(app: str, to: str, show_key: bool = False) -> dict[str, Any]:
     if app == to:
         raise ValueError("An app can't be connected to itself.")
     mine, theirs = _container_of(app), _container_of(to)
+    if is_kiboto_own(mine) or is_kiboto_own(theirs):
+        raise OwnPart("Kiboto's own parts can't be connected to an app.")
     catalog = get_all_catalog_apps()
     to_id = catalog_id_of(str(theirs.get("Image") or ""), catalog)
     entry = next((e for e in catalog if e.get("id") == to_id), {})
-    linked = _join_links(mine, theirs)
+    network = _join_links(mine, theirs)
+    linked = bool(network)
     name = str((theirs.get("Names") or ["/" + to])[0]).lstrip("/")
     port = container_port(entry, theirs) if entry else None
-    filled: list[dict[str, Any]] = [{"key": "network", "value": KIBOTO_LINKS}] if linked else []
+    filled: list[dict[str, Any]] = [{"key": "network", "value": network}] if linked else []
     needs: list[dict[str, Any]] = []
     if linked and port:
         filled.append({"key": "address", "value": f"http://{name}:{port}"})

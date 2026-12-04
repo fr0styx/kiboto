@@ -310,11 +310,46 @@ def volume_folder(name: str) -> str:
     return str(opts.get("device") or "") if "bind" in str(opts.get("o") or "") else ""
 
 
+# a folder an update's copy leaves as it is: a shared folder (or one inside it) an app only uses
+KEPT_AS_IS = "kept_as_is"
+COMPOSE_WORKING_DIR = "com.docker.compose.project.working_dir"
+
+
+def _inside_any(path: str, roots: list[str]) -> bool:
+    real = os.path.realpath(path)
+    return any(real == r or real.startswith(r.rstrip("/") + "/") for r in roots)
+
+
+def data_roots(inspects: list[dict[str, Any]]) -> list[str]:
+    """Where apps keep their own data, as real paths: the apps' folder of this machine
+    (default_storage_root, apps_place) and each part's Compose folder. A Compose folder that holds
+    the apps' folder or is the main storage folder is a pool or a share, not one app's data."""
+    from backend.services import apps_place
+    from backend.services.app_catalog import default_storage_root
+
+    roots = {
+        os.path.realpath(r)
+        for r in (default_storage_root(), apps_place.recorded(), os.path.join(POOL_PATH, "appdata"))
+        if r and r.startswith("/")
+    }
+    broad = {os.path.realpath(POOL_PATH), "/"}
+    for info in inspects:
+        wd = str(((info.get("Config") or {}).get("Labels") or {}).get(COMPOSE_WORKING_DIR) or "")
+        real = os.path.realpath(wd) if wd.startswith("/") else ""
+        if real and real not in broad and not any(r.startswith(real.rstrip("/") + "/") for r in roots):
+            roots.add(real)
+    return sorted(roots)
+
+
 def _sort_mounts(
-    inspects: list[dict[str, Any]], folder_of: Callable[[str], str] | None = None
+    inspects: list[dict[str, Any]],
+    folder_of: Callable[[str], str] | None = None,
+    only_in: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The folders worth keeping of one or more containers (each once), and those left out with why.
-    A named volume whose files are in a folder of the app's counts as that folder (C2)."""
+    A named volume whose files are in a folder of the app's counts as that folder (C2). With
+    `only_in` (an update's copy), a bound folder outside those roots is a shared folder the app
+    uses: it is left as it is (KEPT_AS_IS), never copied whole before an update."""
     appdata_mounts: list[dict[str, Any]] = []
     skipped_mounts: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -323,18 +358,21 @@ def _sort_mounts(
         for m in inspect_data.get("Mounts", []) or []:
             src = m.get("Source", "")
             dst = m.get("Destination", "")
+            bound = m.get("Type", "") == "bind"
             if m.get("Type", "") == "volume":
                 src = folder_of(str(m.get("Name") or ""))
                 if not src:
                     continue  # Docker's own volume: not a folder a backup can read
-            elif m.get("Type", "") != "bind":
+            elif not bound:
                 continue
             if not src or src in seen:
                 continue
             seen.add(src)
             if any(src == p or src.startswith(p + "/") for p in SYSTEM_MOUNT_PREFIXES):
                 continue
-            if any(src == p or src.startswith(p + "/") for p in BULK_STORAGE_PREFIXES):
+            if bound and only_in is not None and not _inside_any(src, only_in):
+                skipped_mounts.append({"source": src, "destination": dst, "reason": KEPT_AS_IS})
+            elif any(src == p or src.startswith(p + "/") for p in BULK_STORAGE_PREFIXES):
                 skipped_mounts.append({"source": src, "destination": dst, "reason": "bulk_media_excluded"})
             elif is_shared_folder(src):
                 # a share (Media, Photos) the app reads: backed up with the shares, never swapped
@@ -374,6 +412,14 @@ def app_folders(inspects: list[dict[str, Any]]) -> list[str]:
     """The app's own folders a backup keeps (the same choice as a backup makes), for a snapshot."""
     kept, _ = _sort_mounts(inspects)
     return [str(m["source"]) for m in kept]
+
+
+def guard_folders(inspects: list[dict[str, Any]]) -> tuple[list[str], list[dict[str, Any]]]:
+    """The folders kept before an update (the apps' folder, the Compose folder, named volumes'
+    folders) and those left as they are, with why: a shared folder an app only uses is never
+    snapshotted, copied or put back by an update."""
+    kept, skipped = _sort_mounts(inspects, only_in=data_roots(inspects))
+    return [str(m["source"]) for m in kept], skipped
 
 
 def _readable(src: str) -> bool:
@@ -527,9 +573,10 @@ def compose_of(inspects: list[dict[str, Any]]) -> str:
     return _stack_compose({}, inspects)
 
 
-def create_stack_backup(stack: str, reason: str = "on-demand") -> dict[str, Any]:
+def create_stack_backup(stack: str, reason: str = "on-demand", data_only: bool = False) -> dict[str, Any]:
     """One archive for a whole app of several containers (Apps decision 2): its Compose file and
-    the folders of all its parts. Running parts are paused while their folders are read."""
+    the folders of all its parts. Running parts are paused while their folders are read. With
+    data_only (the copy before an update) shared folders are left out (guard_folders)."""
     from backend.services.docker_stacks import app_details
 
     details = app_details(stack)
@@ -541,7 +588,7 @@ def create_stack_backup(stack: str, reason: str = "on-demand") -> dict[str, Any]
     if not inspects:
         raise ValueError(f"No app named '{stack}'.")
     compose_yaml = _stack_compose(details, inspects)
-    appdata_mounts, skipped_mounts = _sort_mounts(inspects)
+    appdata_mounts, skipped_mounts = _sort_mounts(inspects, only_in=data_roots(inspects) if data_only else None)
     names = [str(i.get("Name", "")).lstrip("/") for i in inspects]
     backup_dir = get_app_backup_dir(stack)
     ts = time.strftime("%Y%m%d_%H%M%S")
@@ -612,6 +659,7 @@ def create_app_backup(
     container_id_or_name: str,
     reason: str = "on-demand",
     custom_name: str | None = None,
+    data_only: bool = False,
 ) -> dict[str, Any]:
     """
     Creates a full backup archive of an installed container application:
@@ -644,7 +692,8 @@ def create_app_backup(
         )
 
     # 2. Identify bind mounts to back up
-    appdata_mounts, skipped_mounts = _sort_mounts([inspect_data])
+    roots = data_roots([inspect_data]) if data_only else None  # before an update: no shared folders
+    appdata_mounts, skipped_mounts = _sort_mounts([inspect_data], only_in=roots)
 
     backup_dir = get_app_backup_dir(cname)
     ts = time.strftime("%Y%m%d_%H%M%S")
@@ -1076,6 +1125,7 @@ def create_vm_backup(
     vm_id: str,
     reason: str = "on-demand",
     custom_name: str | None = None,
+    data_only: bool = False,
 ) -> dict[str, Any]:
     """
     Creates a full backup archive of a Virtual Machine:

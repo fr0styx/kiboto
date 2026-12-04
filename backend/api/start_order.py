@@ -46,11 +46,21 @@ def _picture() -> dict[str, Any]:
 
 @router.get(
     "/start-order",
-    dependencies=[Depends(require_scope("containers:read", "containers:manage", "vms:read", "system:view"))],
+    dependencies=[Depends(require_scope("containers:read", "containers:manage", "vms:read"))],
 )
 async def get_start_order() -> dict[str, Any]:
     """The whole list in order, with the apps and machines that could be added."""
     return await asyncio.to_thread(_picture)
+
+
+def _vm_turns(entries: list[dict[str, Any]]) -> list[tuple[Any, ...]]:
+    """The machines in the list in their order, with how each waits: what only someone who may
+    manage machines changes. Apps moved around them leave it as it is."""
+    return [
+        (e.get("name"), e.get("wait") or "healthy", int(e.get("seconds") or 0), int(e.get("limit") or 0))
+        for e in entries
+        if e.get("kind") == "vm"
+    ]
 
 
 @router.put("/start-order", dependencies=[Depends(require_scope("containers:manage"))])
@@ -63,9 +73,9 @@ async def put_start_order(
     from backend.services.container_mutator import docker_request
 
     entries = [e.model_dump() for e in body.entries]
-    before = [(e["name"], i) for i, e in enumerate(start_order.load()) if e["kind"] == "vm"]
-    after = [(e["name"], i) for i, e in enumerate(entries) if e["kind"] == "vm"]
-    if before != after and not principal.has_any_scope("vms:manage", "system:config"):
+    if _vm_turns(start_order.load()) != _vm_turns(entries) and not principal.has_any_scope(
+        "vms:manage", "system:config"
+    ):
         raise HTTPException(
             status_code=403, detail="Changing where a virtual machine starts needs the right to manage machines."
         )

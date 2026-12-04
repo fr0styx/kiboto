@@ -195,6 +195,7 @@ def failed_after(name: str, before: tuple[str, str], guard: dict[str, Any]) -> b
         drop_guard(guard)
         return False
     back = restore_data(guard, [name])
+    drop_guard(guard)  # the folders are back: the copy made before is no longer needed
     tell_rolled_back(name, "it did not start", "")
     logger.warning("[Apps] %s: the update failed after it started; folders put back: %s", name, back)
     return back

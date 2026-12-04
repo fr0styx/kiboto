@@ -41,7 +41,7 @@ def _resolve_container_action():
 
 @router.get(
     "/docker/containers",
-    dependencies=[Depends(require_scope("containers:read", "containers:manage", "system:view"))],
+    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
 )
 async def get_docker_containers():
     from backend.hardware.docker_stats import note_container_demand
@@ -53,6 +53,27 @@ async def get_docker_containers():
 
     # apps with a fixable Critical or High weakness carry `weakness` (ADR 0009; nothing while it is off)
     return await asyncio.to_thread(app_scan.annotate, rows)
+
+
+@router.get(
+    "/docker/summary",
+    dependencies=[Depends(require_scope("containers:read", "containers:manage", "system:view"))],
+)
+async def get_docker_summary() -> dict[str, Any]:
+    """How many apps there are and how many run, for widgets and for people who may not see the
+    apps themselves: counts only, never a name, an image or a port (ADR 0010)."""
+    from backend.hardware.docker_stats import docker_state
+
+    rows = await asyncio.to_thread(_resolve_read_docker_containers())
+    running = sum(1 for r in rows or [] if str(r.get("state") or "").lower() == "running")
+    state = docker_state()
+    return {
+        "available": bool(state.get("available")),
+        "answering": bool(state.get("answering")),
+        "total": len(rows or []),
+        "running": running,
+        "stopped": len(rows or []) - running,
+    }
 
 
 @router.get(
@@ -143,7 +164,7 @@ async def get_docker_container_compose(container_id: str, request: Request, unma
 
 @router.get(
     "/docker/containers/{container_id}/details",
-    dependencies=[Depends(require_scope("containers:read", "containers:manage", "system:view"))],
+    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
 )
 async def get_docker_container_details(container_id: str, request: Request, unmask: bool = False):
     if not container_id or not re.match(r"^[a-zA-Z0-9_.-]{1,128}$", container_id):
@@ -476,7 +497,7 @@ async def post_docker_container_recreate(
         raise HTTPException(status_code=500, detail=str(e)) from e
 
 
-@router.get("/docker/updates/status", dependencies=[Depends(require_scope("containers:read", "system:view"))])
+@router.get("/docker/updates/status", dependencies=[Depends(require_scope("containers:read"))])
 async def get_docker_updates_status():
     from backend.services.docker_updates import get_cached_update_status
 
@@ -606,7 +627,7 @@ class DockerUpdatePolicyRequest(BaseModel):
 
 @router.get(
     "/docker/updates/policies",
-    dependencies=[Depends(require_scope("containers:read", "system:view"))],
+    dependencies=[Depends(require_scope("containers:read"))],
 )
 async def get_docker_update_policies():
     from backend.services.docker_updates import get_container_update_policies
@@ -653,7 +674,7 @@ class StackActionRequest(BaseModel):
 
 @router.get(
     "/docker/networks/topology",
-    dependencies=[Depends(require_scope("containers:read", "containers:manage", "system:view"))],
+    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
 )
 async def get_docker_network_topology():
     """Docker networks with their attached containers and IPs, for the Network Map."""
@@ -792,7 +813,7 @@ async def post_docker_stack_apply(
     from backend.confirmations import confirm_or_raise
     from backend.services import elevation_password
     from backend.services.compose_apply import ComposeError
-    from backend.services.docker_stacks import preview_stack_apply, start_stack_apply
+    from backend.services.docker_stacks import ApplyRunning, preview_stack_apply, start_stack_apply
 
     try:
         await asyncio.to_thread(_git_keeps_file, stack_name, req)
@@ -820,6 +841,8 @@ async def post_docker_stack_apply(
         return elevation_password.answer(stack_name, e.reasons, getattr(principal, "user_id", "") or "")
     except elevation_password.PasswordRefused as e:  # the root service did not take the password
         raise ApiError(403, str(e), "reauth_failed", text=said("elevation_reauth")) from None
+    except ApplyRunning as e:  # one apply of an app at a time
+        raise ApiError(409, str(e), "apply_running", text=e.text) from None
     except ComposeError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -946,7 +969,7 @@ async def post_docker_stack_action(stack_name: str, req: StackActionRequest):
 
 @router.get(
     "/docker/check_port",
-    dependencies=[Depends(require_scope("containers:read", "containers:manage", "system:view"))],
+    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
 )
 async def get_check_port(port: int, proto: str = "tcp"):
     from backend.services.container_mutator import check_port_available_detailed
@@ -1105,7 +1128,7 @@ async def delete_docker_container(
 
 @router.get(
     "/docker/system/df",
-    dependencies=[Depends(require_scope("containers:read", "containers:manage", "system:view"))],
+    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
 )
 async def get_system_df():
     from backend.services.docker_cleanup import get_docker_system_df
@@ -1119,7 +1142,7 @@ async def get_system_df():
 
 @router.get(
     "/docker/apps/space",
-    dependencies=[Depends(require_scope("containers:read", "containers:manage", "system:view"))],
+    dependencies=[Depends(require_scope("containers:read", "containers:manage"))],
 )
 async def get_apps_space(folders: bool = False) -> dict[str, Any]:
     """How much space each app uses: Docker's own numbers, and with `folders` the app's folders on

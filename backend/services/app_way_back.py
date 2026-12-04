@@ -78,7 +78,9 @@ def remember_way_back(
     at = time.time() if now is None else now
     records = read_json(WAY_BACK_FILE, {}) or {}
     old = records.get(app)
-    if isinstance(old, dict) and old.get("data_guard"):  # a second update in the days: the first copy goes
+    if isinstance(old, dict):  # a second update in the days: the first update's old containers and copy go
+        now_ids = {p[k] for p in parts for k in ("old_id", "new_id")}
+        drop_old([p for p in old.get("parts") or [] if isinstance(p, dict) and p.get("old_id") not in now_ids])
         _drop_guard(old.get("data_guard"))
     records[app] = {"at": at, "until": at + WAY_BACK_DAYS * 86400, "parts": parts, "backup_id": backup_id}
     if guard and guard.get("kind") in ("snapshot", "backup"):

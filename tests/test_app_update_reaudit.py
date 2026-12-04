@@ -49,7 +49,9 @@ def test_a_whole_app_update_needing_an_admin_ends_and_goes_back(monkeypatch, tmp
 
     monkeypatch.setattr(app_way_back, "WAY_BACK_FILE", str(tmp_path / "wb.json"))
     monkeypatch.setattr(whole_app, "parts_with_updates", lambda stack: ["shop-db-1", "shop-web-1"])
-    monkeypatch.setattr(app_backup, "create_stack_backup", lambda stack, reason="": {"id": "abk_shop_1"})
+    monkeypatch.setattr(
+        app_backup, "create_stack_backup", lambda stack, reason="", data_only=False: {"id": "abk_shop_1"}
+    )
 
     def update(name, keep_backup=False):
         if name == "shop-web-1":

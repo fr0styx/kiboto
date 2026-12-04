@@ -319,6 +319,16 @@ def _sign_in_only_drop() -> list[str]:
     ]
 
 
+def _sign_in_only_input() -> list[str]:
+    """Docker's own proxy also publishes an app's ports on the host's IPv6 address ([::]): those
+    connections end here, in the input hook, not in forward, so the closed ports are dropped here
+    too, for both address families (container bridges are judged above)."""
+    ports = sorted({p for a in sign_in_only_apps() for p in a["ports"]})
+    if not ports:
+        return []
+    return [f"    meta l4proto {{ tcp, udp }} th dport {_set(tuple(ports))} drop  # only through Kiboto's sign-in"]
+
+
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink)
@@ -337,6 +347,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         # apps in containers reach Kiboto's own page (AI for apps, a tunnel app), no other service here
         f'    iifname {{ "docker0", "br-*" }} tcp dport {_set(web)} accept  # apps reach Kiboto',
         '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
+        *_sign_in_only_input(),
         f"    ip saddr {_set(v4)} accept  # the home network",
         f"    iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} accept  # mesh VPN peers",
         f"    ip6 saddr {_set(v6)} accept  # the home network",

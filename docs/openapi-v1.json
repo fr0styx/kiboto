@@ -55328,8 +55328,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    },
    "put": {
@@ -55373,8 +55372,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -55423,8 +55421,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -55569,8 +55566,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    },
    "put": {
@@ -55634,7 +55630,7 @@
   },
   "/api/v1/docker/apps/{app_name}/wire": {
    "post": {
-    "description": "Connects an app to another as far as Kiboto can (one network for both, the address, the\nother app's API key from its own settings file); returns what still needs the person.",
+    "description": "Connects an app to another as far as Kiboto can (a network for the two, the address, the\nother app's API key from its own settings file); returns what still needs the person.",
     "operationId": "post_app_wire_api_v1_docker_apps__app_name__wire_post",
     "parameters": [
      {
@@ -55787,8 +55783,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    },
    "post": {
@@ -57108,8 +57103,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -57142,8 +57136,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -57614,8 +57607,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -58147,8 +58139,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -58182,8 +58173,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -58313,8 +58303,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -58890,6 +58879,41 @@
     ]
    }
   },
+  "/api/v1/docker/summary": {
+   "get": {
+    "description": "How many apps there are and how many run, for widgets and for people who may not see the\napps themselves: counts only, never a name, an image or a port (ADR 0010).",
+    "operationId": "get_docker_summary_api_v1_docker_summary_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Docker Summary Api V1 Docker Summary Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Docker Summary",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/docker/system/df": {
    "get": {
     "operationId": "get_system_df_api_v1_docker_system_df_get",
@@ -58917,8 +58941,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -59252,8 +59275,7 @@
     ],
     "x-required-scopes": [
      "containers:read",
-     "containers:manage",
-     "system:view"
+     "containers:manage"
     ]
    }
   },
@@ -59283,8 +59305,7 @@
      "Docker Containers & Stacks"
     ],
     "x-required-scopes": [
-     "containers:read",
-     "system:view"
+     "containers:read"
     ]
    },
    "post": {
@@ -59353,8 +59374,7 @@
      "Docker Containers & Stacks"
     ],
     "x-required-scopes": [
-     "containers:read",
-     "system:view"
+     "containers:read"
     ]
    }
   },
@@ -83273,8 +83293,7 @@
     "x-required-scopes": [
      "containers:read",
      "containers:manage",
-     "vms:read",
-     "system:view"
+     "vms:read"
     ]
    },
    "put": {

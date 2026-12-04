@@ -15,7 +15,7 @@ from backend.services import app_scan
 from backend.services.app_scan_trivy import TrivyError
 
 router = APIRouter(tags=["Docker Containers & Stacks"])
-READ = Depends(require_scope("containers:read", "containers:manage", "system:view"))
+READ = Depends(require_scope("containers:read", "containers:manage"))  # not system:view: ADR 0010
 
 
 @router.get("/docker/scan", dependencies=[READ])

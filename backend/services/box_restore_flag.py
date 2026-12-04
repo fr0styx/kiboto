@@ -5,6 +5,8 @@ apps without importing the restore itself, which imports apps_back back.
 """
 
 import os
+import time
+import uuid
 from typing import Any
 
 from backend.config import DATA_DIR
@@ -33,6 +35,22 @@ def remove() -> bool:
     return True
 
 
+# this run of Kiboto: the apps step's job runs in a thread of the process that started it
+RUN = uuid.uuid4().hex
+
+
+def settle_stale() -> bool:
+    """An apps step noted by an earlier run of Kiboto ended with that run (a restart mid-job): it
+    becomes "apps_pending" again, with `interrupted_at`, so the page offers to start the rest
+    instead of showing a job that no longer exists. True when it did."""
+    data = read()
+    if data.get("state") != "apps_running" or data.get("run") == RUN:
+        return False
+    write({**data, "state": "apps_pending", "run": "", "interrupted_at": time.time()})
+    return True
+
+
 def holds_apps() -> bool:
     """A restore is between its settings and its apps: apps must not start on their own yet."""
+    settle_stale()
     return read().get("state") in HOLDING

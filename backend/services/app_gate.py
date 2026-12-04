@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import errno
 import html
 import logging
 import secrets
@@ -168,8 +169,14 @@ def cookie_name(funnel_port: int) -> str:
     return f"{COOKIE_PREFIX}{int(funnel_port)}"
 
 
+def _unmapped(peer: str) -> str:
+    """An IPv4 visitor of a gate listening on both families shows as ::ffff:a.b.c.d."""
+    return peer[7:] if peer.lower().startswith("::ffff:") and "." in peer else peer
+
+
 def client_ip(headers: Any, peer: str) -> str:
     """The visitor's address: Funnel connects from this machine and says who in X-Forwarded-For."""
+    peer = _unmapped(peer)
     if peer not in ("127.0.0.1", "::1"):
         return peer
     hops = [h.strip() for h in (headers.get("x-forwarded-for") or "").split(",") if h.strip()]
@@ -266,7 +273,7 @@ class GateApp:
         scheme, or https when Tailscale serves the gate from this machine and says so."""
         if not self.home:
             return "https"
-        peer = request.client.host if request.client else ""
+        peer = _unmapped(request.client.host if request.client else "")
         forwarded = (request.headers.get("x-forwarded-proto") or "").lower()
         return "https" if peer in ("127.0.0.1", "::1") and forwarded == "https" else "http"
 
@@ -575,6 +582,34 @@ async def _pump(ws: WebSocket, upstream: Any) -> None:
             await ws.close()
 
 
+def _bound(family: socket.AddressFamily, host: str, port: int) -> socket.socket:
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        if family == socket.AF_INET6:
+            sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 0)  # IPv4 visitors too
+        sock.bind((host, port))
+        sock.listen(128)
+    except OSError:
+        sock.close()
+        raise
+    return sock
+
+
+def _listen(host: str, port: int) -> socket.socket:
+    """A listening socket. "::" is every address of both families (an app's web port reached over
+    IPv6 is sent to its gate too), or every IPv4 address where the machine has no IPv6."""
+    if host == "::":
+        try:
+            return _bound(socket.AF_INET6, host, port)
+        except OSError as e:
+            if e.errno == errno.EADDRINUSE:
+                raise
+            logger.info("[AppGate] No IPv6 here (%s); the gate listens on IPv4 only", e)
+            host = "0.0.0.0"  # noqa: S104 (the home network's way in)
+    return _bound(socket.AF_INET6 if ":" in host else socket.AF_INET, host, port)
+
+
 class Server:
     """Runs one gate on its port in a thread of its own (like the WebDAV front): on loopback for
     Funnel, on every address of the machine for a gate at home."""
@@ -593,14 +628,7 @@ class Server:
         """Binds first, so a port in use is an error here, not in the thread."""
         import uvicorn
 
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            sock.bind((self.host, self.port))
-        except OSError:
-            sock.close()
-            raise
-        sock.listen(128)
+        sock = _listen(self.host, self.port)
         config = uvicorn.Config(
             self.gate.starlette(),
             log_level="warning",
@@ -668,4 +696,4 @@ class Gates:
 
 
 GATES = Gates()
-HOME_GATES = Gates(host="0.0.0.0", port_of=lambda port: port)  # noqa: S104 (the home network's way in)
+HOME_GATES = Gates(host="::", port_of=lambda port: port)  # the home network's way in, IPv4 and IPv6

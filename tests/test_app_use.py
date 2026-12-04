@@ -339,7 +339,8 @@ def test_a_home_gates_sign_in_cookie_is_not_secure_over_plain_http():
 
 
 def test_home_gates_listen_on_every_address_on_their_own_port():
-    assert app_gate.HOME_GATES.host == "0.0.0.0" and app_gate.HOME_GATES.port_of(47123) == 47123
+    # both address families: an app's web port reached over IPv6 is sent to its gate too
+    assert app_gate.HOME_GATES.host == "::" and app_gate.HOME_GATES.port_of(47123) == 47123
     assert app_gate.GATES.host == "127.0.0.1" and app_gate.GATES.port_of(10000) == 47110
     assert app_gate.Gates().ports() == []
 

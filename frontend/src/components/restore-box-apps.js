@@ -46,7 +46,12 @@ export function appsStepHtml(listing, flow) {
       ? t('restorebox.apps_after_files', 'Bring back the files first: the apps start after them.')
       : state === 'apps_running'
         ? t('restorebox.apps_running', 'The apps are starting; it shows in Jobs.')
-        : '';
+        : state === 'apps_pending' && flow.interrupted_at
+          ? t(
+              'restorebox.apps_interrupted',
+              'Kiboto restarted while the apps were starting. Start the apps again to finish.'
+            )
+          : '';
   return `<li><p>${escapeHtml(t('restorebox.apps_from', '{n, plural, one {# app} other {# apps}} in this backup', { n: apps.length }))}</p>
     <ul class="restorebox-apps">${apps.map(appRow).join('')}</ul>
     <p class="snap-help">${escapeHtml(t('restorebox.apps_help', 'Each app starts again with its old data, at the version it ran. An app that asks for access to the machine itself waits for your OK.'))}</p>

@@ -86,6 +86,15 @@ def record(app: str) -> dict[str, Any] | None:
     return _all().get(app)
 
 
+def _patch(app: str, **fields: Any) -> None:
+    """Changes fields of the app's record as it is now; an app that stopped following meanwhile
+    stays stopped (a record read before is never written back)."""
+    with _LOCK:
+        rec = record(app)
+        if rec:
+            _put(app, {**rec, **fields})
+
+
 def following(app: str) -> bool:
     return app in _all()
 
@@ -379,6 +388,10 @@ def apply(
 
     got = _pending_files(app, commit)
     details = _app_ok(app)
+    if docker_stacks.applying(app):  # before the extra files are written over the running apply's
+        raise docker_stacks.ApplyRunning(
+            f"An apply of {app} is running. Wait until it has finished.", "apply_running", app=app
+        )
     base = str(details.get("working_dir") or docker_stacks._stack_dir(app))
     before = _write_also(base, got.get("also") or {})
 
@@ -399,17 +412,16 @@ def apply(
 def _applied(app: str, commit: str, res: dict[str, Any], base: str, before: dict[str, bytes | None]) -> None:
     from backend.state import add_event, event_text
 
-    rec = record(app)
-    if not rec:
+    if not record(app):
         return
     if not res.get("ok"):
         _put_back_also(base, before)
-        _put(app, {**rec, "last_error": str(res.get("error") or "")})
+        _patch(app, last_error=str(res.get("error") or ""))
         return
     got = _blob(app, "pending")
     if got and got.get("commit") == commit:
         _save_blob(app, "applied", got)
-    _put(app, {**rec, "last_commit": commit, "pending": None, "last_error": ""})
+    _patch(app, last_commit=commit, pending=None, last_error="")
     short = commit[:7]
     add_event(
         "success",
@@ -537,6 +549,9 @@ def apply_by_itself(app: str, commit: str, wait: Callable[[float], bool] | None 
         tell(app, commit, _pending_message(app), f"its folders could not be kept first ({e})")
         return {"ok": False, "outcome": "waits"}
     res = _apply_and_wait(app, commit, None, wait)
+    if res.get("busy"):  # a person's apply runs: nothing of this one started, nothing goes back
+        app_data_guard.drop_guard(guard)
+        return {"ok": False, "outcome": "busy"}
     if res.get("ok"):
         ok, why = _holds_up(app)
         if ok:
@@ -550,9 +565,7 @@ def apply_by_itself(app: str, commit: str, wait: Callable[[float], bool] | None 
         app_data_guard.restore_data(guard, [n for n in names if n])
     app_data_guard.drop_guard(guard)
     safe_update.tell_rolled_back(app, str(res.get("error") or "it did not start"), "")
-    rec = record(app)
-    if rec:
-        _put(app, {**rec, "told": commit, "last_error": str(res.get("error") or "")})
+    _patch(app, told=commit, last_error=str(res.get("error") or ""))
     return {"ok": False, "outcome": "rolled_back", "reason": res.get("error")}
 
 
@@ -575,6 +588,8 @@ def _apply_and_wait(app: str, commit: str, compose: str | None, wait: Callable[[
             apply(app, commit, False, None, None, then=done)
         else:
             docker_stacks.start_stack_apply(app, compose, None, False, None, None, on_done=done)
+    except docker_stacks.ApplyRunning as e:
+        return {"ok": False, "busy": True, "error": f"{e}"}
     except (SaidError, OSError, RuntimeError, ValueError, KeyError) as e:
         return {"ok": False, "error": f"{e}"}
     (wait or finished.wait)(AUTO_APPLY_WAIT_SECS)
@@ -594,9 +609,8 @@ def _holds_up(app: str) -> tuple[bool, str]:
 def _back_to(app: str, previous: dict[str, Any], wait: Callable[[float], bool] | None) -> None:
     """The commit before comes back (the file Kiboto applied last)."""
     res = _apply_and_wait(app, "", str(previous.get("compose") or ""), wait)
-    rec = record(app)
-    if rec and res.get("ok"):
-        _put(app, {**rec, "last_commit": str(previous.get("commit") or "")})
+    if res.get("ok"):
+        _patch(app, last_commit=str(previous.get("commit") or ""))
 
 
 # ---------------------------------------------------------------- looking on a timer, and the webhook
@@ -607,9 +621,34 @@ def due(rec: dict[str, Any], now: float) -> bool:
     return bool(minutes) and now - float(rec.get("last_check") or 0) >= minutes * 60
 
 
+_IN_FLIGHT: set[str] = set()  # apps a look is acting on now (an apply by itself can take 30 minutes)
+
+
+def _claim(app: str) -> bool:
+    with _LOCK:
+        if app in _IN_FLIGHT:
+            return False
+        _IN_FLIGHT.add(app)
+        return True
+
+
 def look_and_act(app: str) -> str:
     """One look for a change and what the app's choice says to do: 'same', 'told', 'applied',
-    'rolled_back', 'waits' or 'failed'."""
+    'rolled_back', 'waits', 'busy' (a look or an apply of this app runs already) or 'failed'."""
+    from backend.services import docker_stacks
+
+    if not _claim(app):
+        return "busy"
+    try:
+        if docker_stacks.applying(app):
+            return "busy"
+        return _look_and_act(app)
+    finally:
+        with _LOCK:
+            _IN_FLIGHT.discard(app)
+
+
+def _look_and_act(app: str) -> str:
     try:
         found = check(app, light=True)
     except SaidError as e:
@@ -617,7 +656,7 @@ def look_and_act(app: str) -> str:
         return "failed"
     rec = record(app) or {}
     commit = str(found.get("commit") or "")
-    if not found.get("changed") or not commit or commit == rec.get("told"):
+    if not rec or not found.get("changed") or not commit or commit == rec.get("told"):
         return "same"
     message = str(found.get("message") or _pending_message(app))
     why = ""
@@ -626,9 +665,13 @@ def look_and_act(app: str) -> str:
         new = str(found.get("compose") or (_blob(app, "pending") or {}).get("compose") or "")
         why = safe_to_apply(found.get("plan") or _plan(app, new), old, new)
         if not why:
-            return str(apply_by_itself(app, commit).get("outcome") or "failed")
+            _patch(app, told=commit)  # a later look sees this commit as taken care of
+            outcome = str(apply_by_itself(app, commit).get("outcome") or "failed")
+            if outcome == "busy":  # a person's apply came first: look again next time
+                _patch(app, told=rec.get("told"))
+            return outcome
     tell(app, commit, message, why)
-    _put(app, {**(record(app) or rec), "told": commit})
+    _patch(app, told=commit)
     return "told"
 
 

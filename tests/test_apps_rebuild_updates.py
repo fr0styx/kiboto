@@ -184,15 +184,24 @@ def test_a_snapshot_on_btrfs_and_none_elsewhere(tmp_path):
 def test_without_a_snapshot_the_app_backup_is_made(monkeypatch):
     from backend.services import app_backup
 
-    monkeypatch.setattr(app_backup, "app_folders", lambda inspects: ["/srv/appdata/kuma"])
+    monkeypatch.setattr(app_backup, "guard_folders", lambda inspects: (["/srv/appdata/kuma"], []))
     monkeypatch.setattr(app_data_guard, "snapshot_folders", lambda app, folders: None)
+    monkeypatch.setattr(app_data_guard, "_project_parts", lambda project: [])
+    made = []
     monkeypatch.setattr(
-        app_backup, "create_app_backup", lambda name, reason="": {"id": "abk_kuma", "skipped_mounts": [1]}
+        app_backup,
+        "create_app_backup",
+        lambda name, reason="", data_only=False: made.append(data_only) or {"id": "abk_kuma", "skipped_mounts": [1]},
     )
-    monkeypatch.setattr(app_backup, "create_stack_backup", lambda name, reason="": {"id": "abk_shop"})
+    monkeypatch.setattr(
+        app_backup,
+        "create_stack_backup",
+        lambda name, reason="", data_only=False: made.append(data_only) or {"id": "abk_shop"},
+    )
     assert safe_update.guard_data("kuma", [{"Id": "k"}]) == {"kind": "backup", "backup_id": "abk_kuma", "skipped": [1]}
     assert safe_update.guard_data("shop", [{"Id": "s"}], stack="shop")["backup_id"] == "abk_shop"
-    monkeypatch.setattr(app_backup, "app_folders", lambda inspects: [])
+    assert made == [True, True]  # the copy before an update leaves shared folders out
+    monkeypatch.setattr(app_backup, "guard_folders", lambda inspects: ([], []))
     assert safe_update.guard_data("plain", [{"Id": "p"}]) == {"kind": "none"}
 
 

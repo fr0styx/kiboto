@@ -256,7 +256,7 @@ def test_guacd_runs_with_nothing_published_and_no_capabilities(monkeypatch, data
     assert vm_desktop.address({"HostConfig": {"NetworkMode": "kiboto_default"}}) == ("kiboto-guacd", 4822)
 
     calls = []
-    monkeypatch.setattr(vm_desktop, "_self", lambda: {"Id": "me"})
+    monkeypatch.setattr(vm_desktop, "_self", lambda: {"Id": "me", "HostConfig": {"NetworkMode": "host"}})
     monkeypatch.setattr(vm_desktop, "_docker", lambda m, p, body=None: calls.append((m, p)) or (404, None))
     from backend.services import container_mutator
 

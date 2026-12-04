@@ -126,6 +126,22 @@ A whole-box restore replaces the apps' folders instead of laying the backup over
 
 Backup-job snapshots and off-site versions from before a ransomware freeze stay kept for 14 days after the freeze is lifted, as share snapshots and replicas already did.
 
+A safe update's copy before an update holds only the app's own data (its apps folder, Compose folder and named volumes); shared folders bound into an app are left as they are and named as such.
+
+When an update of a multi-container app fails, every container of the app's Compose project gets its data back together, so a migrated database returns with the app.
+
+A Git push that arrives while an apply runs no longer starts a second apply at once; the second one is refused with "already being applied" and the follower tries again later.
+
+Remote desktop and the malware scan work when Kiboto runs on Docker's default bridge (the Unraid template): their helpers join a private network with Kiboto.
+
+Start order: one app that fails no longer stops VMs further down from starting, a restarted watcher never starts VMs that were stopped by hand, and moving an app above a VM needs no VM right.
+
+A failed update no longer keeps its before-update snapshot, and repeated updates no longer pile up stopped copies of an app.
+
+A restart during the box restore's apps step no longer holds every app at every boot; the restore page offers to start them again.
+
+The install page lists every power an app asks for that Kiboto checks when it creates it.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -193,6 +209,12 @@ Remote desktop's "Remember for this machine" signs in with NLA, so a refused pas
 The face model for People in photos runs in a process of its own; OpenCV and NumPy never load into the web process.
 
 Git app sources check every connection's address and follow no redirect.
+
+Family accounts no longer read every app, its update logs, Git source and the start order; widgets get counts from a new summary route.
+
+"Only through Kiboto's sign-in" now also holds over IPv6.
+
+Git apps: redirects are not followed, each request's address is checked again, and a download stops at 50 MB as it arrives.
 
 #### Changed
 
@@ -321,6 +343,10 @@ Storage, Pools lists the kept copies that restores and rollbacks set aside, with
 `/api/cloud/mine/oauth/start` takes at most 6 starts in 10 minutes per person and answers 409 while another sign-in runs.
 
 `GET /api/vms/{id}/desktop` also answers `remembered_usable`.
+
+"Connect two apps" gives each connected pair a network of its own and refuses Kiboto's own containers.
+
+The Remote desktop relay (guacd) is 1.6.0 and shows as running only when Kiboto can reach it.
 
 #### Kiboto OS
 
