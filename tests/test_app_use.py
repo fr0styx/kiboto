@@ -78,7 +78,7 @@ def test_everyone_with_an_account_means_kids_too(box):
 
 def test_a_public_link_is_offered_from_anywhere(box, monkeypatch):
     store.put("jellyfin", "public", {"mode": "everyone"}, "admin", funnel_port=10000)
-    monkeypatch.setattr("backend.services.public_links.dns_name", lambda: "nas.example-tailnet.ts.net")
+    monkeypatch.setattr("backend.services.public_links._dns_lookup", lambda: "nas.example-tailnet.ts.net")
     entry = app_use.mine(KID, box["rows"])[0]
     assert entry["public_url"] == "https://nas.example-tailnet.ts.net:10000/" and entry["sign_in"] is True
 

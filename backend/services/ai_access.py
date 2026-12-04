@@ -68,6 +68,29 @@ def allowed(principal: Any, cfg: dict[str, Any] | None = None, feature: str = "a
     return role_access(cfg, feature).get(role, True)
 
 
+def for_role(role_id: str) -> dict[str, bool]:
+    """Both switches for a person of this role, from one read of the settings: {"chat": asking Kib,
+    "search": AI search}. On /api/auth/me so the page can leave Kib out for someone it is off for;
+    the AI routes still check it themselves. Settings that can't be read count as off."""
+    role = str(role_id or "")
+    if role in ALWAYS_ON:
+        return {"chat": True, "search": True}
+    who = _Role(role)
+    try:
+        from backend.services.rag_engine import get_rag_engine
+
+        cfg = get_rag_engine().get_config()
+        return {"chat": allowed(who, cfg), "search": allowed(who, cfg, "search")}
+    except (OSError, ValueError, TypeError, sqlite3.Error):
+        logger.warning("[AI] Could not read who may use Kib", exc_info=True)
+        return {"chat": False, "search": False}
+
+
+class _Role:
+    def __init__(self, role_id: str) -> None:
+        self.role_id = role_id
+
+
 def require_ai_access(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> AuthenticatedPrincipal:
     """FastAPI dependency for asking Kib (chat and grounded answers)."""
     if not allowed(principal):

@@ -388,6 +388,8 @@ Cloud drives: deleting a remote now also removes who it was shared with, so a ne
 
 Failed SMB sign-ins on Kiboto OS are counted towards blocking an address again: Samba wrote them into a folder Kiboto's web process can't read. Samba's files for Kiboto are now in Kiboto's own log folder; machines from before are moved over once, without disconnecting anyone.
 
+Opening the list of your own apps no longer waits several seconds when some apps are shared from anywhere: the server looks up its Tailscale name once a minute instead of once per app.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

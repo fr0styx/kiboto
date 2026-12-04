@@ -1211,6 +1211,7 @@ def get_current_user_profile(request: Request):
             "is_default_password": is_def_pwd,
             "preferences": {},
             "advanced": True,
+            "ai": {"chat": True, "search": True},
         }
     if (getattr(request.state, "session", None) or {}).get("locked"):
         return _locked_profile(user, is_def_pwd)
@@ -1236,7 +1237,16 @@ def get_current_user_profile(request: Request):
         "is_default_password": is_def_pwd,
         "mfa_setup_required": mfa_policy.account_needs_setup(user),
         "session_locked": False,
+        "ai": _ai_for(user),
     }
+
+
+def _ai_for(user: dict[str, Any]) -> dict[str, bool]:
+    """Whether this person may ask Kib ("chat") and use AI search ("search"), by the per-role AI
+    switches; the page hides Kib from someone it is off for. The AI routes check it themselves."""
+    from backend.services import ai_access
+
+    return ai_access.for_role(str(user.get("role_id") or ""))
 
 
 def _locked_profile(user: dict[str, Any], is_def_pwd: bool) -> dict[str, Any]:
@@ -1265,6 +1275,7 @@ def _locked_profile(user: dict[str, Any], is_def_pwd: bool) -> dict[str, Any]:
         "is_default_password": is_def_pwd,
         "mfa_setup_required": False,
         "session_locked": True,
+        "ai": {"chat": False, "search": False},
     }
 
 

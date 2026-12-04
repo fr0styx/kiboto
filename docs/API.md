@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1213 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1214 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -280,6 +280,7 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/apps/mine` | signed in | The apps shared with the signed-in person (every app for an administrator): name, state, the address to open, their level ("open", "look_… |
+| `GET` | `/api/v1/apps/{name}/logo` | signed in | The logo of an app in the person's list (the "logo" address /apps/mine gives) |
 | `GET` | `/api/v1/apps/{name}/logs` | signed in | The last log lines of an app the person looks after |
 | `POST` | `/api/v1/apps/{name}/restart` | signed in | Restarts an app the person looks after (all its containers) |
 | `POST` | `/api/v1/apps/{name}/update` | signed in | Starts the safe update of an app the person looks after: {"status": "started" \| "up_to_date" \| "already_updating", "job_id"} |

@@ -480,12 +480,26 @@ def get_kvm_diagnose():
     return vm_host.get_kvm_status(use_cache=False)
 
 
+CONSOLE_SCOPES = ("vms:write", "vms:manage", "system:config")  # who may get a console ticket
+
+
 @router.get("", dependencies=[Depends(require_scope("vms:read", "system:config"))])
-def list_vms(light: bool = False):
+def list_vms(
+    light: bool = False,
+    launcher: bool = False,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
     """Lists configured virtual machines with live states and resource allocations. light=1 gives
-    only what a refresh of the list needs (state, address, network, CPU and memory), cheaply."""
+    only what a refresh of the list needs (state, address, network, CPU and memory), cheaply.
+    launcher=1 gives only what a launcher shows, from the saved list alone (no disk, no guest
+    agent): [{id, name, state, os_family, console}], console saying whether this person may open
+    the machine's screen (the console ticket's own check)."""
     from backend.services import vm_view
 
+    if launcher:
+        console = principal.has_any_scope(*CONSOLE_SCOPES)
+        saved = read_json(vm_store.VMS_CONFIG_FILE, default=None)
+        return [vm_view.launcher(vm, console) for vm in saved or [] if isinstance(vm, dict) and vm.get("id")]
     vms = vm_qemu._load_vms()
     build = vm_view.light if light else vm_view.full
     return [build(vm, vm.get("state") in vm_qemu.ALIVE_STATES) for vm in vms]
@@ -1256,9 +1270,7 @@ def get_vm_connection_info(
     }
 
 
-@router.post(
-    "/{vm_id}/console/token", dependencies=[Depends(require_scope("vms:write", "vms:manage", "system:config"))]
-)
+@router.post("/{vm_id}/console/token", dependencies=[Depends(require_scope(*CONSOLE_SCOPES))])
 def create_console_token(
     vm_id: VmId,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),

@@ -72,17 +72,24 @@ def _address(c: dict[str, Any], rec: dict[str, Any]) -> str:
 
 
 def _entry(c: dict[str, Any], rec: dict[str, Any], lvl: str) -> dict[str, Any]:
-    """What a person's list shows of an app: no container details."""
+    """What a person's list shows of an app: no container details. The logo is an address of
+    Kiboto's that serves it to the people the app is shared with; category and tags (search words)
+    come from the catalog app of the same image."""
+    from backend.services import app_logos
+
     public = ""
     if rec["mode"] == "public" and rec.get("funnel_port"):
         from backend.services import public_links
 
-        dns = public_links.dns_name()
+        dns = public_links.dns_name_cached()  # one Tailscale lookup a minute, not one per app per call
         public = aa.public_url(dns, int(rec["funnel_port"])) if dns else ""
+    known = app_logos.facts(c)
     return {
         "name": str(c.get("name") or ""),
         "stack": c.get("stack") or "",
-        "logo": str(c.get("logo") or ""),
+        "logo": app_logos.logo_url(c),
+        "category": known["category"],
+        "tags": known["tags"],
         "state": str(c.get("state") or ""),
         "url": _address(c, rec),
         "public_url": public,
@@ -92,23 +99,42 @@ def _entry(c: dict[str, Any], rec: dict[str, Any], lvl: str) -> dict[str, Any]:
     }
 
 
-def mine(user: dict[str, Any], containers: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
-    """GET /api/apps/mine: the person's apps, by name. Administrators get every app with a web
-    page or a record; others only those shared with them. Never Kiboto's own containers."""
-    rows = aa._containers() if containers is None else containers
+def _visible(user: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, tuple[dict[str, Any], dict[str, Any], str]]:
+    """The person's apps by container name: (container, record, level). Administrators get every
+    app with a web page or a record; others only those shared with them. Never Kiboto's own."""
     admin = aa.runs_apps(user.get("scopes") or [])
-    out: dict[str, dict[str, Any]] = {}
+    out: dict[str, tuple[dict[str, Any], dict[str, Any], str]] = {}
     for name, rec in store.records().items():
         c = aa.resolve(name, rows)
         lvl = level(user, rec)
         if c and not aa.is_kiboto(c) and lvl != "hidden":
-            out[str(c["name"])] = _entry(c, rec, lvl)
+            out[str(c["name"])] = (c, rec, lvl)
     if admin:
         for c in rows:
             key = str(c.get("name") or "")
             if key and key not in out and not aa.is_kiboto(c) and aa.web_port(c):
-                out[key] = _entry(c, store.record(key), "admin")
-    return sorted(out.values(), key=lambda e: e["name"].lower())
+                out[key] = (c, store.record(key), "admin")
+    return out
+
+
+def mine(user: dict[str, Any], containers: list[dict[str, Any]] | None = None) -> list[dict[str, Any]]:
+    """GET /api/apps/mine: the person's apps, by name (see _visible)."""
+    rows = aa._containers() if containers is None else containers
+    out = [_entry(c, rec, lvl) for c, rec, lvl in _visible(user, rows).values()]
+    return sorted(out, key=lambda e: e["name"].lower())
+
+
+def logo(user: dict[str, Any], name: str, containers: list[dict[str, Any]] | None = None) -> tuple[bytes, str]:
+    """The logo of an app in the person's list (GET /api/apps/{name}/logo): only an app that list
+    holds, by the name it shows. NotYours when it is not theirs or has no logo to show."""
+    from backend.services import app_logos
+
+    rows = aa._containers() if containers is None else containers
+    hit = _visible(user, rows).get(name)
+    found = app_logos.logo(hit[0]) if hit else None
+    if not found:
+        raise NotYours(name)
+    return found
 
 
 def allowed_people(name: str) -> list[str]:

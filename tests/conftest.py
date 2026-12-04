@@ -347,10 +347,13 @@ def _a_pool_record_of_its_own(monkeypatch, tmp_path):
     monkeypatch.setattr(pool_registry, "_file", lambda: str(tmp_path / "kb-pools" / "pools.json"))
 
 
-# Process-wide stores of the activity log: each lives as long as the process, so one test's entries
-# would show up in another test (run 48: test_export_and_erase counted a home-folder change kept in
-# memory by the multi-user tests). Every new one is listed here (builder rule 31).
+# Process-wide stores (the activity log's, short-lived caches): each lives as long as the process, so
+# one test's entries would show up in another test (run 48: test_export_and_erase counted a
+# home-folder change kept in memory by the multi-user tests). Every new one is listed here (builder
+# rule 31).
 _PROCESS_STORES = (
+    ("app_logos", "_INDEX"),
+    ("public_links", "_DNS_CACHE"),
     ("change_record", "_queue"),
     ("file_activity", "_PRIVATE"),
     ("share_activity", "_queue"),
@@ -363,7 +366,7 @@ _PROCESS_STORES = (
 
 @pytest.fixture(autouse=True)
 def _no_entries_from_other_tests(monkeypatch):
-    """Each test starts with the activity log's in-memory stores empty."""
+    """Each test starts with the process-wide stores above empty."""
     import copy
     import importlib
 

@@ -16,6 +16,7 @@ owner to allow Funnel (the approval link is shown).
 import json
 import os
 import re
+import threading
 import time
 from typing import Any
 from urllib.parse import quote
@@ -32,6 +33,9 @@ PENDING_SECONDS = 3600  # a request made before Funnel was allowed is finished w
 _NODE_ID = re.compile(r"^[A-Za-z0-9]{6,40}$")
 _PORTS_CAP = "https://tailscale.com/cap/funnel-ports"
 _APPROVAL = re.compile(r"https://login\.tailscale\.com/f/funnel\S*")
+DNS_CACHE_SECS = 60.0  # how long a looked-up Tailscale name is used before it is asked again
+_DNS_CACHE: dict[str, Any] = {}  # {"at": monotonic time of the last lookup, "name": the last good name}
+_DNS_LOCK = threading.Lock()
 
 
 def _ts(args: list[str], timeout: float = 8.0) -> tuple[int, str]:
@@ -50,14 +54,34 @@ def recorded_on() -> bool:
     return bool(_state().get("enabled"))
 
 
-def _dns_name() -> str:
+def _dns_lookup() -> str | None:
+    """The NAS's Tailscale name ("" when it has none), or None when Tailscale didn't answer."""
     code, out = _ts(["status", "--json"], timeout=4.0)
     if code != 0:
-        return ""
+        return None
     try:
         return str(((json.loads(out) or {}).get("Self") or {}).get("DNSName") or "").rstrip(".")
-    except ValueError:
-        return ""
+    except (ValueError, AttributeError):
+        return None
+
+
+def _dns_name() -> str:
+    return _dns_lookup() or ""
+
+
+def dns_name_cached(max_age: float = DNS_CACHE_SECS) -> str:
+    """The Tailscale name for lists that are read often (each person's apps): one lookup per
+    max_age, shared by every caller (one waits for a lookup already under way instead of starting
+    its own). A lookup that fails keeps the last good name; a failure is not asked again sooner
+    either, so a hung Tailscale costs one 4 s wait per interval, not one per call."""
+    with _DNS_LOCK:
+        if "at" in _DNS_CACHE and time.monotonic() - _DNS_CACHE["at"] < max_age:
+            return str(_DNS_CACHE.get("name") or "")
+        found = _dns_lookup()
+        if found is not None:
+            _DNS_CACHE["name"] = found
+        _DNS_CACHE["at"] = time.monotonic()
+        return str(_DNS_CACHE.get("name") or "")
 
 
 def _status_doc() -> dict[str, Any]:

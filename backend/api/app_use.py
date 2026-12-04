@@ -8,7 +8,7 @@ import asyncio
 import re
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal
 from backend.errors import ApiError, said
@@ -41,9 +41,28 @@ def _name_ok(name: str) -> None:
 @router.get("/apps/mine")
 async def get_my_apps(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """The apps shared with the signed-in person (every app for an administrator): name, state,
-    the address to open, their level ("open", "look_after", "admin") and what they may do."""
+    the address to open, their level ("open", "look_after", "admin") and what they may do; the
+    address of its logo ("" without one), and the catalog's category and tags when its image is
+    in the catalog."""
     user = _person(principal)
     return {"apps": await asyncio.to_thread(app_use.mine, user)}
+
+
+@router.get("/apps/{name}/logo", response_class=Response, responses={200: {"content": {"image/png": {}}}})
+async def get_my_app_logo(name: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> Response:
+    """The logo of an app in the person's list (the "logo" address /apps/mine gives). Only for an
+    app that list holds; any other answers 404 like an app that is not there. Kiboto fetches the
+    logo once from the catalog's logo hosts and serves its copy."""
+    _name_ok(name)
+    try:
+        data, ctype = await asyncio.to_thread(app_use.logo, _person(principal), name)
+    except app_use.NotYours:
+        raise _not_yours() from None
+    return Response(
+        content=data,
+        media_type=ctype,
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.post("/apps/{name}/restart")

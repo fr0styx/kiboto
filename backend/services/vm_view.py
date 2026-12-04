@@ -141,6 +141,19 @@ def light(vm: dict[str, Any], running: bool) -> dict[str, Any]:
     return out
 
 
+def launcher(vm: dict[str, Any], console: bool) -> dict[str, Any]:
+    """What a launcher (the Start menu) shows of a machine: name, the state vms.json keeps (Kiboto
+    writes it on every start and stop), its OS kind for the icon, and whether this person may open
+    its console. Nothing else is read: no guest agent, no process or machine folder, no disk."""
+    return {
+        "id": str(vm.get("id") or ""),
+        "name": str(vm.get("name") or ""),
+        "state": str(vm.get("state") or "stopped"),
+        "os_family": str(vm.get("os_family") or ""),
+        "console": console,
+    }
+
+
 def full(vm: dict[str, Any], running: bool) -> dict[str, Any]:
     """The machine with everything the pages show."""
     out = dict(vm)

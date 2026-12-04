@@ -51809,7 +51809,7 @@
   },
   "/api/v1/apps/mine": {
    "get": {
-    "description": "The apps shared with the signed-in person (every app for an administrator): name, state,\nthe address to open, their level (\"open\", \"look_after\", \"admin\") and what they may do.",
+    "description": "The apps shared with the signed-in person (every app for an administrator): name, state,\nthe address to open, their level (\"open\", \"look_after\", \"admin\") and what they may do; the\naddress of its logo (\"\" without one), and the catalog's category and tags when its image is\nin the catalog.",
     "operationId": "get_my_apps_api_v1_apps_mine_get",
     "responses": {
      "200": {
@@ -51832,6 +51832,47 @@
      }
     },
     "summary": "Get My Apps",
+    "tags": [
+     "Docker Containers & Stacks"
+    ]
+   }
+  },
+  "/api/v1/apps/{name}/logo": {
+   "get": {
+    "description": "The logo of an app in the person's list (the \"logo\" address /apps/mine gives). Only for an\napp that list holds; any other answers 404 like an app that is not there. Kiboto fetches the\nlogo once from the catalog's logo hosts and serves its copy.",
+    "operationId": "get_my_app_logo_api_v1_apps__name__logo_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "image/png": {}
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get My App Logo",
     "tags": [
      "Docker Containers & Stacks"
     ]
@@ -96623,7 +96664,7 @@
   },
   "/api/v1/vms": {
    "get": {
-    "description": "Lists configured virtual machines with live states and resource allocations. light=1 gives\nonly what a refresh of the list needs (state, address, network, CPU and memory), cheaply.",
+    "description": "Lists configured virtual machines with live states and resource allocations. light=1 gives\nonly what a refresh of the list needs (state, address, network, CPU and memory), cheaply.\nlauncher=1 gives only what a launcher shows, from the saved list alone (no disk, no guest\nagent): [{id, name, state, os_family, console}], console saying whether this person may open\nthe machine's screen (the console ticket's own check).",
     "operationId": "list_vms_api_v1_vms_get",
     "parameters": [
      {
@@ -96633,6 +96674,16 @@
       "schema": {
        "default": false,
        "title": "Light",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "launcher",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Launcher",
        "type": "boolean"
       }
      }

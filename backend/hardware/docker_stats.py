@@ -672,6 +672,7 @@ def read_docker_containers(force: bool = False) -> list[dict[str, Any]]:
                     "ports": ports,
                     "primary_port": primary_port,
                     "webui_url": webui_url,
+                    "logo_label": str(labels.get("net.unraid.docker.icon") or "")[:500],  # app_logos
                     "hardware_badges": badges,
                     "mounts_count": len(raw_mounts),
                     "appdata_path": appdata_path,
