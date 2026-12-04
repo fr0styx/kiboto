@@ -10,6 +10,7 @@ import { makeDraggable } from '../dock.js';
 import { vmState } from './state.js';
 import { copyToClipboard, openVmConsole } from './console.js';
 import { asDialog } from './dialog-a11y.js';
+import { mountCommand, shareTag, shownIp } from './words.js';
 
 const STATE_KEYS = {
   running: 'vmm.st_running',
@@ -90,7 +91,7 @@ export function openVmConnectModal(vmId, vmObj = null) {
 
   const renderConnectModal = (targetVm) => {
     const name = targetVm.name || t('vmm.appliance', 'Virtual machine');
-    const ip = targetVm.ip_address || '';
+    const ip = shownIp(targetVm); // only while it runs (VM rebuild)
     const sshCmd = ip ? `ssh ${ip}` : ''; // no assumed user (VMs report 20)
     const rdpUri = ip ? `${ip}:3389` : '';
     const hostShares = targetVm.host_shares || [];
@@ -133,9 +134,13 @@ export function openVmConnectModal(vmId, vmObj = null) {
               <button class="btn-console-act btn-connect-gui is-primary" style="padding: 4px 10px; font-size: var(--kb-fs-xs);">
                 ${t('vmc.launch_gui', 'Open the desktop')}
               </button>
-              <button class="btn-console-act btn-connect-tty" style="padding: 4px 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-ok);">
+              ${
+                targetVm.os_family === 'windows'
+                  ? '' // Windows has no serial console (VM rebuild)
+                  : `<button class="btn-console-act btn-connect-tty" style="padding: 4px 10px; font-size: var(--kb-fs-xs); color: var(--kb-text-ok);">
                 ${t('vmc.tty', 'Serial terminal')}
-              </button>
+              </button>`
+              }
             </div>
           </div>
         </div>
@@ -201,8 +206,8 @@ export function openVmConnectModal(vmId, vmObj = null) {
                 .map(
                   (s) => `
                 <div class="vmk-row-xs-mono-box">
-                  <span class="vmk-soft" translate="no">sudo mount -t virtiofs ${escapeHtml(s.mount_tag)} /mnt/${escapeHtml(s.mount_tag)}</span>
-                  <button class="btn-console-act btn-copy-mount-cmd vmk-xs-2" data-cmd="sudo mkdir -p /mnt/${escapeHtml(s.mount_tag)} && sudo mount -t virtiofs ${escapeHtml(s.mount_tag)} /mnt/${escapeHtml(s.mount_tag)}">${t('catalog.copy', 'Copy')}</button>
+                  <span class="vmk-soft" translate="no">${escapeHtml(mountCommand(s.mount_tag))}</span>
+                  <button class="btn-console-act btn-copy-mount-cmd vmk-xs-2" data-cmd="${escapeHtml(`sudo mkdir -p /mnt/${shareTag(s.mount_tag)} && ${mountCommand(s.mount_tag)}`)}">${t('catalog.copy', 'Copy')}</button>
                 </div>
               `
                 )

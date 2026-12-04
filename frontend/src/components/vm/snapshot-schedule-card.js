@@ -6,6 +6,7 @@ import { api } from '../../api.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
+import { scheduleFailure } from './snapshot-words.js';
 
 /** Render and bind the automatic VM snapshot schedule panel inside `mount`. */
 export async function mountVmSnapshotSchedule(mount, vmId) {
@@ -27,7 +28,8 @@ export async function mountVmSnapshotSchedule(mount, vmId) {
   }
 
   const render = () => {
-    mount.innerHTML = html`<details class="cpool-box" id="vm-snap-schedule-details">
+    const failed = scheduleFailure(state); // a failed scheduled snapshot was only in last_status (VM rebuild)
+    mount.innerHTML = html`${failed ? html`<p class="vmx-note is-warn" role="alert">${failed}</p>` : ''}<details class="cpool-box" id="vm-snap-schedule-details">
       <summary class="cpool-xs-bold-muted">
         ${t('vsched.title', 'Automatic snapshot schedule')} ·
         ${state.enabled ? t('vsched.on', 'On') : t('vsched.off', 'Off')}

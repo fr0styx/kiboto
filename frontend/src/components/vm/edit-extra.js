@@ -1,0 +1,117 @@
+/**
+ * The parts of a machine's settings the VM rebuild adds: its network (changeable, in plain words),
+ * Secure Boot, the disk bus, the clipboard channel, and when it starts with the NAS (order and wait). Drawn into the edit
+ * dialog and read back into its PUT.
+ */
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { vmState } from './state.js';
+import { autostartOf, bootOf, networkChoiceWords, networkOf } from './words.js';
+
+/** The networks to offer: the server's list, else the bridges the host has plus the private one. */
+export function networkChoices(vm = null) {
+  let nets = Array.isArray(vmState.networks) && vmState.networks.length ? vmState.networks : null;
+  if (!nets) {
+    const bridges = (vmState.bridges || []).filter((b) => b && !/^(docker|br-|veth|virbr)/.test(b));
+    nets = [{ id: 'nat' }, ...bridges.map((b, i) => ({ id: b, kind: i === 0 ? 'home' : '' }))];
+  }
+  const current = vm ? currentNetwork(vm) : '';
+  if (current && !nets.some((n) => n.id === current)) nets = [...nets, { id: current, kind: '' }];
+  return nets;
+}
+
+/** The network id a machine is set to ("nat" for the private one). */
+export function currentNetwork(vm) {
+  const n = vm?.network;
+  if (n && typeof n === 'object' && !n.fell_back && n.mode === 'nat') return 'nat';
+  const net = networkOf(vm);
+  if (net.mode === 'nat' && !net.fellBack) return 'nat';
+  return vm?.bridge || net.bridge || 'nat';
+}
+
+/** The network <select>'s options. */
+export function networkOptionsHtml(nets, selected) {
+  return html`${nets.map(
+    (n) => html`<option value="${n.id}" ${n.id === selected ? 'selected' : ''}>${networkChoiceWords(n)}</option>`
+  )}`;
+}
+
+/** The block for the edit dialog. */
+export function editExtraHtml(vm) {
+  const boot = bootOf(vm);
+  const auto = autostartOf(vm);
+  const uefi = (vm.firmware || 'seabios') === 'uefi';
+  const bus = vm.disk_bus || 'virtio';
+  return html`<section class="vmx-edit-extra vme-box">
+    <div>
+      <label class="vme-xs-bold-muted" for="vm-edit-network">${t('vmx.f_network', 'Network')}</label>
+      <select id="vm-edit-network" class="tz-select vmx-select">${networkOptionsHtml(networkChoices(vm), currentNetwork(vm))}</select>
+      <p class="vmx-hint">${t('vmx.net_edit_hint', 'Used from its next start. On the home network it gets an address from your router, like any other device.')}</p>
+    </div>
+    <div>
+      <label class="vme-xs-bold-muted" for="vm-edit-disk-bus">${t('vmx.bus_label', 'How the system disk is connected')}</label>
+      <select id="vm-edit-disk-bus" class="tz-select vmx-select">
+        <option value="virtio" ${bus === 'virtio' ? 'selected' : ''}>${t('vmx.bus_virtio', 'VirtIO: fastest, Windows needs the driver disc')}</option>
+        <option value="sata" ${bus === 'sata' ? 'selected' : ''}>${t('vmx.bus_sata', 'SATA: slower, works without drivers')}</option>
+      </select>
+    </div>
+    <label class="vmx-check">
+      <input type="checkbox" id="vm-edit-secure-boot" ${boot.secureBoot !== false && uefi ? 'checked' : ''} ${uefi ? '' : 'disabled'} />
+      <span>${t('vmx.secure_boot', 'Secure Boot (Windows 11 wants it on)')}</span>
+    </label>
+    <label class="vmx-check">
+      <input type="checkbox" id="vm-edit-clip-channel" ${vm.clipboard_channel || vm.clipboard?.channel ? 'checked' : ''} />
+      <span>${t('vmx.clip_channel', 'Clipboard channel, so the console can send your clipboard (needs spice-vdagent in the machine; used from its next start)')}</span>
+    </label>
+    ${uefi ? '' : html`<p class="vmx-hint" id="vm-edit-secure-hint">${t('vmx.secure_needs_uefi', 'Secure Boot needs UEFI firmware.')}</p>`}
+    <fieldset class="vmx-auto">
+      <legend class="vme-xs-bold-muted">${t('vmd.autostart', 'Start with the NAS')}</legend>
+      <label class="vmx-check"><input type="checkbox" id="vm-edit-autostart-x" ${auto.on ? 'checked' : ''} />
+        <span>${t('vmx.auto_on', 'Start this machine when the NAS starts')}</span></label>
+      <div class="vmx-auto-row">
+        <label for="vm-edit-auto-order">${t('vmx.auto_order', 'Order')}</label>
+        <input id="vm-edit-auto-order" class="vmx-input is-num" type="number" min="1" max="99" value="${auto.order || 1}" />
+        <label for="vm-edit-auto-delay">${t('vmx.auto_delay', 'Then wait (seconds)')}</label>
+        <input id="vm-edit-auto-delay" class="vmx-input is-num" type="number" min="0" max="600" value="${auto.delay || 0}" />
+      </div>
+      <p class="vmx-hint">${t('vmx.auto_hint', 'Lower numbers start first. The wait gives a machine time to come up before the next one starts, for example a router before the machines behind it.')}</p>
+    </fieldset>
+  </section>`;
+}
+
+/** Wires the block: Secure Boot follows the firmware choice. */
+export function bindEditExtra(modal) {
+  const sb = /** @type {HTMLInputElement | null} */ (modal.querySelector('#vm-edit-secure-boot'));
+  modal.querySelectorAll('input[name="vm-edit-firmware"]').forEach((r) =>
+    r.addEventListener('change', () => {
+      if (!sb) return;
+      const uefi =
+        /** @type {HTMLInputElement | null} */ (modal.querySelector('input[name="vm-edit-firmware"]:checked'))
+          ?.value === 'uefi';
+      sb.disabled = !uefi;
+      if (!uefi) sb.checked = false;
+      const hint = /** @type {HTMLElement | null} */ (modal.querySelector('#vm-edit-secure-hint'));
+      if (hint) hint.hidden = uefi;
+    })
+  );
+}
+
+/** The fields the block adds to the PUT. */
+export function editExtraPayload(modal) {
+  const val = (sel) => /** @type {HTMLInputElement | null} */ (modal.querySelector(sel));
+  const num = (sel, lo, hi, dflt) => {
+    const n = Number(val(sel)?.value);
+    return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n))) : dflt;
+  };
+  const out = {};
+  if (val('#vm-edit-network')) out.bridge = val('#vm-edit-network').value;
+  if (val('#vm-edit-disk-bus')) out.disk_bus = val('#vm-edit-disk-bus').value;
+  if (val('#vm-edit-secure-boot')) out.secure_boot = !!val('#vm-edit-secure-boot').checked;
+  if (val('#vm-edit-clip-channel')) out.clipboard_channel = !!val('#vm-edit-clip-channel').checked;
+  if (val('#vm-edit-autostart-x')) {
+    out.autostart = !!val('#vm-edit-autostart-x').checked;
+    out.autostart_order = num('#vm-edit-auto-order', 1, 99, 1);
+    out.autostart_delay_s = num('#vm-edit-auto-delay', 0, 600, 0);
+  }
+  return out;
+}

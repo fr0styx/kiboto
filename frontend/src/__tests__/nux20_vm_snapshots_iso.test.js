@@ -47,8 +47,8 @@ describe('snapshots and backups (NUX-20)', () => {
       'New snapshot',
       'Taken',
       'Type',
-      'Memory and disk',
-      'Disk only',
+      'Memory and all disks',
+      'All disks',
       'Full VM backups',
     ]) {
       expect(text).toContain(w);
@@ -57,9 +57,13 @@ describe('snapshots and backups (NUX-20)', () => {
     expect(modal.querySelector('#btn-submit-take-snapshot').textContent).toBe('Save the snapshot');
 
     modal.querySelector('.btn-snap-revert').click();
-    expect(showConfirmToast.mock.calls.at(-1)[0]).toBe(
+    const ask = document.getElementById('modal-vm-revert');
+    expect(ask.textContent).toContain(
       'Go back to the snapshot “before-update” of files? Changes made since then are lost.'
     );
+    expect(ask.querySelector('#vmx-pre-snap').checked).toBe(true); // a snapshot of now first, unless unticked
+    expect(ask.querySelector('[data-x="go"]').className).toContain('is-danger');
+    ask.remove();
     modal.querySelector('.btn-snap-del').click();
     expect(showConfirmToast.mock.calls.at(-1)[0]).toBe('Delete the snapshot “before-update”? This can’t be undone.');
   });
@@ -98,25 +102,29 @@ describe('snapshots and backups (NUX-20)', () => {
     modal.querySelector('#tab-btn-backups').click();
     await flush();
     const box = modal.querySelector('#vm-backups-container');
-    expect(box.textContent).toContain('Backup / file');
-    expect(box.textContent).toContain('Created');
-    expect(box.querySelector('.btn-bk-restore').textContent.trim()).toBe('Restore');
-    expect(box.querySelector('.btn-bk-del').textContent.trim()).toBe('Delete');
-    box.querySelector('.btn-bk-restore').click();
+    expect(box.textContent).toContain('2026-11-02');
+    expect(box.querySelector('[data-bk-act="replace"]').textContent.trim()).toBe('Restore');
+    expect(box.querySelector('[data-bk-act="new"]').textContent.trim()).toBe('Restore as a new machine');
+    expect(box.querySelector('[data-bk-act="delete"]').textContent.trim()).toBe('Delete');
+    box.querySelector('[data-bk-act="replace"]').click();
     expect(showConfirmToast.mock.calls.at(-1)[0]).toBe(
       'Restore files from the backup “bk-1”? Its disks and settings are replaced by the backup’s.'
     );
-    box.querySelector('.btn-bk-del').click();
+    box.querySelector('[data-bk-act="delete"]').click();
     expect(showConfirmToast.mock.calls.at(-1)[0]).toBe('Delete the backup “bk-1”? This can’t be undone.');
 
     api.get.mockRejectedValueOnce(new Error('offline'));
     modal.querySelector('#tab-btn-backups').click();
     await flush();
-    expect(box.textContent).toBe('Could not load the backups: offline');
+    expect(modal.querySelector('#vm-backups-container .vmx-bk-body').textContent).toBe(
+      'Could not load the backups: offline'
+    );
     api.get.mockRejectedValueOnce({ detail: 'gone' });
     modal.querySelector('#tab-btn-backups').click();
     await flush();
-    expect(box.textContent).toBe('Could not load the backups: gone');
+    expect(modal.querySelector('#vm-backups-container .vmx-bk-body').textContent).toBe(
+      'Could not load the backups: gone'
+    );
   });
 });
 

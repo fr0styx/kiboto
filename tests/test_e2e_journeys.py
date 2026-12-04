@@ -621,8 +621,8 @@ def test_shut_down_asks_and_the_card_follows_the_machine():
     with sync_playwright() as p:
         browser = _browser(p)
         page = browser.new_context(viewport={"width": 1440, "height": 900}).new_page()
-        page.route(
-            "**/api/vms",
+        page.route(  # the full list and the light one the page reads every 10 s (/api/vms?light=1)
+            re.compile(r".*/api/vms(\?.*)?$"),
             lambda route: route.fulfill(status=200, content_type="application/json", body=json.dumps([vm])),
         )
         page.route("**/api/vms/vm-j1/action", action)
@@ -630,7 +630,7 @@ def test_shut_down_asks_and_the_card_follows_the_machine():
         _close_wizard(page)
         page.evaluate("() => window.openVmManager && window.openVmManager()")
         card = page.locator("[data-vm-id=vm-j1]")
-        card.locator(".btn-vm-acpi").click(timeout=15000)
+        card.locator(".vmx-act[data-act=stop]").click(timeout=15000)  # "Shut down" on the rebuilt card
         page.wait_for_selector("#confirm-toast-modal", state="visible", timeout=6000)
         assert "alpha" in page.inner_text("#confirm-toast-modal")
         assert sent == [], "nothing is sent before the answer"
@@ -641,7 +641,9 @@ def test_shut_down_asks_and_the_card_follows_the_machine():
         assert card.locator(".btn-vm-force-off").count() == 0  # and nothing ends it yet
 
         vm["turn_off_offered"] = True  # two minutes later, on the server's clock
-        card.locator(".btn-vm-force-off").wait_for(timeout=12000)  # the card reads the list again by itself
+        card.locator(".btn-vm-force-off").wait_for(
+            timeout=25000
+        )  # the card reads the list again by itself (every 10 s)
         card.locator(".btn-vm-force-off").click()
         page.wait_for_selector("#confirm-toast-modal", state="visible", timeout=6000)
         assert sent == ["stop"]

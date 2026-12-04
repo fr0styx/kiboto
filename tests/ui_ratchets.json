@@ -493,9 +493,9 @@
  },
  "frontend/src/components/vm-manager.js": {
   "buttons": 0,
-  "globals": 3,
-  "styles": 28,
-  "templates": 1
+  "globals": 2,
+  "styles": 1,
+  "templates": 0
  },
  "frontend/src/components/vm/connect-modal.js": {
   "buttons": 0,
@@ -548,8 +548,8 @@
  "frontend/src/components/vm/snapshots.js": {
   "buttons": 0,
   "globals": 3,
-  "styles": 9,
-  "templates": 7
+  "styles": 7,
+  "templates": 4
  },
  "frontend/src/components/wallpaper-pane.js": {
   "buttons": 0,

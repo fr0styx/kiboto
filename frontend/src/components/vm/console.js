@@ -1484,6 +1484,8 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
 
   setConsoleMode(initialMode || 'gui');
   focusActiveConsole();
+  // the clipboard, "Type this text", scaling and the phone keys join in (vm/console-extras.js)
+  consoleWin.dispatchEvent(new CustomEvent('vm-console-open', { bubbles: true, detail: { vmId } }));
 }
 
 /**

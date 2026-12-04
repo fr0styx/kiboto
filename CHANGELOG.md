@@ -74,6 +74,8 @@ New virtual machines join the home bridge by default and Docker's own bridges ar
 
 A machine's address shows only while it runs, SATA and NVMe disks start, switching to UEFI moves to q35, live snapshots restore memory and snapshots taken while off include every disk.
 
+The mount command for a folder shared with a VM is the 9p one Kiboto really uses, not virtiofs.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -177,6 +179,12 @@ Backups of a running machine copy its disks from a snapshot as a job with progre
 The download catalog adds OpenWrt and Ubuntu and Debian cloud images with vendor checksums; presets make Windows 11, Home Assistant OS and cloud-init machines; machines can be cloned, exported and imported.
 
 A start is refused with a reason when a USB or PCI device is held by another running machine, and the SSH command no longer assumes root.
+
+The VM window shows one card per machine in plain words: its state, where it starts from, its network with a warning when it fell back, its address only while it runs, live processor and memory bars and a screen picture.
+
+A new machine starts from what to run: a checked download, Windows 11 with everything set up, a cloud image with your user and SSH key, Home Assistant with its Zigbee or Z-Wave stick, your own ISO or disk, or an imported VM.
+
+Each machine can say why it stopped, show live graphs and its guest tools, be copied or exported, and back up as a job while it keeps running; the console can type text in a keyboard layout, send your clipboard and fit the window.
 
 #### Kiboto OS
 

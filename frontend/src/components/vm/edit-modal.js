@@ -19,6 +19,8 @@ import { vtpmBadgeHtml } from './shared.js';
 import { openVmSnapshotsModal } from './snapshots.js';
 import { loadVmDashboard } from '../vm-manager.js';
 import { formatFixed } from '../../format.js';
+import { editExtraHtml, bindEditExtra, editExtraPayload } from './edit-extra.js';
+import { openWhyStopped } from './why-stopped.js';
 
 /**
  * Opens detailed Error Modal when QEMU hypervisor fails to launch
@@ -70,6 +72,11 @@ export function openQemuErrorModal(vmName, errorMsg, vmId = null) {
         `
             : ''
         }
+        ${
+          vmId
+            ? `<button type="button" id="btn-qemu-error-why" class="btn-console-act vme-strong-box">${escapeHtml(t('vmx.why', 'Why it stopped'))}</button>`
+            : ''
+        }
         <button id="btn-qemu-error-dismiss" class="btn-console-act vme-soft-box">
           ${t('vmd.dismiss', 'Dismiss')}
         </button>
@@ -106,6 +113,13 @@ export function openQemuErrorModal(vmName, errorMsg, vmId = null) {
     editBtn.onclick = () => {
       close();
       openVmEditModal(vmId);
+    };
+  }
+  const whyBtn = modal.querySelector('#btn-qemu-error-why');
+  if (whyBtn && vmId) {
+    whyBtn.onclick = () => {
+      close();
+      openWhyStopped(vmId, { onEdit: () => openVmEditModal(vmId), onChecks: () => openKvmDiagnosticsModal() });
     };
   }
 }
@@ -346,7 +360,7 @@ export function openVmEditModal(vmId, vmObj = null) {
           </div>
           <select id="vm-edit-video-adapter" class="tz-select" style="width: 100%; padding: 8px 10px; border-radius: 6px; background: var(--lt-b-1a2629ff, #1a2629); border: 1px solid var(--kb-line-12); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); box-sizing: border-box;">
             <option value="virtio-gpu" ${targetVideo === 'virtio-gpu' ? 'selected' : ''}>${t('vmd.v_virtio', 'VirtIO-GPU (recommended, 2D/3D acceleration on Linux)')}</option>
-            <option value="qxl" ${targetVideo === 'qxl' ? 'selected' : ''}>${t('vmd.v_qxl', 'QXL (SPICE, Windows drivers)')}</option>
+            <option value="qxl" ${targetVideo === 'qxl' ? 'selected' : ''}>${t('vmx.v_qxl', 'QXL (for older Windows systems)')}</option>
             <option value="vga" ${targetVideo === 'vga' ? 'selected' : ''}>${t('vmd.v_vga', 'Standard VGA (works everywhere)')}</option>
             <option value="none" ${targetVideo === 'none' ? 'selected' : ''}>${t('vmd.v_none', 'Headless (serial console only, no video memory)')}</option>
           </select>
@@ -426,12 +440,7 @@ export function openVmEditModal(vmId, vmObj = null) {
           <div class="vme-x-6" id="vm-edit-secondary-disks-list" style="display: flex;"></div>
         </div>
 
-        <div>
-          <label class="vme-row-xs-strong-2">
-            <input type="checkbox" id="vm-edit-autostart" ${targetVm.autostart ? 'checked' : ''} />
-            <span>${t('vmd.autostart', 'Start with the NAS')}</span>
-          </label>
-        </div>
+        ${editExtraHtml(targetVm)}
       </div>
 
       <div class="smart-modal-footer vme-row-box-4">
@@ -517,6 +526,7 @@ export function openVmEditModal(vmId, vmObj = null) {
     if (closeBtn) closeBtn.onclick = close;
     if (cancelBtn) cancelBtn.onclick = close;
 
+    bindEditExtra(modal);
     const btnOpenSnaps = modal.querySelector('#vm-edit-open-snapshots');
     if (btnOpenSnaps) {
       btnOpenSnaps.onclick = () => {
@@ -1005,7 +1015,9 @@ export function openVmEditModal(vmId, vmObj = null) {
         const newVideoAdapter =
           modal.querySelector('#vm-edit-video-adapter')?.value || targetVm.video_adapter || 'virtio-gpu';
         const newTpm = !!modal.querySelector('#vm-edit-tpm')?.checked;
-        const newAutostart = modal.querySelector('#vm-edit-autostart')?.checked ?? targetVm.autostart;
+        const newAutostart = !!(targetVm.autostart && typeof targetVm.autostart === 'object'
+          ? targetVm.autostart.on
+          : targetVm.autostart);
         const overrideLimits = modal.querySelector('#vm-edit-override-toggle')?.checked ?? false;
 
         const hostShares = [];
@@ -1040,6 +1052,7 @@ export function openVmEditModal(vmId, vmObj = null) {
           override_limits: overrideLimits,
           host_shares: hostShares,
           secondary_disks: secondaryDisks,
+          ...editExtraPayload(modal), // network, Secure Boot, disk bus, start order (VM rebuild)
         };
 
         try {

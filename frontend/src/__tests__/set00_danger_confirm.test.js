@@ -57,7 +57,7 @@ describe('dangerous questions are red in every language (SET-00)', () => {
       'components/management/backup.js': ['backup.app_restore_title'],
       'components/two-way-sync.js': ['sync2.forget_confirm'],
       'components/offsite-backup.js': ['offsite.forget_confirm'],
-      'components/vm/snapshots.js': ['vsn.revert_q', 'vsn.restore_q'],
+      'components/vm/backups.js': ['vsn.restore_q'],
     };
     for (const [file, keys] of Object.entries(marked)) {
       const code = src(file);
@@ -69,5 +69,9 @@ describe('dangerous questions are red in every language (SET-00)', () => {
         expect(flat.slice(at - 60, at), `${file}: ${key}`).toContain('showDangerConfirm(');
       }
     }
+    // going back to a snapshot asks in its own dialog (with "take a snapshot first"): its button is red
+    const revert = src('components/vm/snapshot-words.js').replace(/\s+/g, ' ');
+    expect(revert).toContain("t('vsn.revert_q'");
+    expect(revert).toMatch(/is-danger" data-x="go"/);
   });
 });

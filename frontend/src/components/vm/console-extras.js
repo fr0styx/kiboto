@@ -1,0 +1,239 @@
+/**
+ * What the VM rebuild adds to the console: the clipboard both ways through the guest tools (when
+ * they run), "Type this text" in the machine's keyboard layout, fit-to-window or actual size, and a
+ * row of special keys on phones, where there is no Esc, Tab or arrow key.
+ */
+import { api } from '../../api.js';
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { showToast } from '../../toast.js';
+import { vmState } from './state.js';
+import { openVmDialog } from './dialog.js';
+import { clipboardOn, refusalText } from './words.js';
+import { bindMenu, menuHtml } from './menu.js';
+import * as con from './console.js';
+
+/** Keyboard layouts the server can type in (QEMU key maps). */
+export const LAYOUTS = [
+  ['en-us', 'English (US)'],
+  ['en-gb', 'English (UK)'],
+  ['de', 'Deutsch'],
+  ['de-ch', 'Deutsch (Schweiz)'],
+  ['fr', 'Français'],
+  ['es', 'Español'],
+  ['it', 'Italiano'],
+  ['nl', 'Nederlands'],
+  ['pt', 'Português'],
+  ['sv', 'Svenska'],
+];
+
+/** The layout to suggest: the page's language. */
+export function suggestedLayout(lang = document.documentElement.lang || navigator.language || 'en') {
+  const l = String(lang).toLowerCase();
+  if (l.startsWith('en-gb')) return 'en-gb';
+  const two = l.slice(0, 2);
+  return LAYOUTS.some(([id]) => id === two) ? two : 'en-us';
+}
+
+/** The special keys on the phone row: its key cap (the same in every language), X11 keysym and code. */
+export const SPECIAL_KEYS = [
+  { id: 'esc', cap: 'Esc', sym: 0xff1b, code: 'Escape', serial: '\x1b' },
+  { id: 'tab', cap: 'Tab', sym: 0xff09, code: 'Tab', serial: '\t' },
+  { id: 'left', cap: '←', sym: 0xff51, code: 'ArrowLeft', serial: '\x1b[D' },
+  { id: 'up', cap: '↑', sym: 0xff52, code: 'ArrowUp', serial: '\x1b[A' },
+  { id: 'down', cap: '↓', sym: 0xff54, code: 'ArrowDown', serial: '\x1b[B' },
+  { id: 'right', cap: '→', sym: 0xff53, code: 'ArrowRight', serial: '\x1b[C' },
+  { id: 'ctrlc', cap: 'Ctrl+C', serial: '\x03' },
+  { id: 'cad', cap: 'Ctrl+Alt+Del' },
+];
+
+function sendSpecial(win, id) {
+  const key = SPECIAL_KEYS.find((k) => k.id === id);
+  if (!key) return;
+  const mode = win._activeMode || 'gui';
+  if (mode === 'cli') {
+    if (key.serial && con._activeSerialWs && con._activeSerialWs.readyState === 1) con._activeSerialWs.send(key.serial);
+    return;
+  }
+  if (id === 'ctrlc') return con._sendCtrlCToRfb();
+  if (id === 'cad') return win.querySelector('#btn-vnc-cad')?.click();
+  con._sendKeyToRfb(key.sym, key.code);
+}
+
+/** The console's extra commands: typing, the clipboard (only with the machine's clipboard channel),
+ *  scaling. */
+export function extraItems(clipboard, fit = true) {
+  const items = [{ cmd: 'type', label: t('vmx.type_title', 'Type this text') }];
+  if (clipboard) {
+    items.push({ cmd: 'clip-get', label: t('vmx.clip_get', 'Copy from the VM') });
+    items.push({ cmd: 'clip-send', label: t('vmx.clip_send', 'Send my clipboard') });
+  }
+  items.push(
+    fit
+      ? { cmd: 'scale-actual', label: t('vmx.scale_actual', 'Actual size') }
+      : { cmd: 'scale-fit', label: t('vmx.scale_fit', 'Fit to window') }
+  );
+  return items;
+}
+
+function extrasHtml(clipboard, fit) {
+  return html`<span class="vmx-con-extras">${menuHtml({
+    id: 'vmx-con-more',
+    label: t('vmx.more', 'More'),
+    items: extraItems(clipboard, fit),
+  })}</span>`;
+}
+
+function keybarHtml() {
+  return html`<div class="vmx-keybar" role="toolbar" aria-label="${t('vmx.keys', 'Special keys')}" data-i18n-aria-label="vmx.keys">
+    ${SPECIAL_KEYS.map((k) => html`<button type="button" class="btn-console-act vmx-key" data-key="${k.id}" translate="no">${k.cap}</button>`)}
+    <button type="button" class="btn-console-act vmx-key" data-key="type">${t('vmx.type_title', 'Type this text')}</button>
+  </div>`;
+}
+
+/** Sets fit-to-window (true) or actual size (false) on the screen being shown. */
+export function setScale(win, fit) {
+  const rfb = con._activeRfb;
+  if (rfb) {
+    rfb.scaleViewport = fit;
+    rfb.clipViewport = false;
+  }
+  win.querySelector('#vm-vnc-container')?.classList.toggle('vmx-actual', !fit);
+  win.dataset.vmxFit = fit ? '1' : '0';
+}
+
+/** The server cannot read a machine's clipboard on demand: it answers 409 with how to get the text
+ *  instead (copy in the machine, paste from the console), which is said as a hint, not a failure. */
+const CLIP_HOW = 'srv.vmx_clip_get_console';
+const CLIP_HOW_EN =
+  'The machine’s clipboard comes to the console when it changes: copy in the machine, then paste from the console.';
+
+export async function clipGet(vmId) {
+  let res;
+  try {
+    res = await api.get(`/api/vms/${encodeURIComponent(vmId)}/agent/clipboard`);
+  } catch (err) {
+    const body = /** @type {any} */ (err)?.body || {};
+    if (body.text_key === CLIP_HOW || body.error === 'vm_clipboard_read') return showToast(refusalText(err), 'info');
+    return showToast(
+      t('vmx.clip_failed', 'The clipboard was not shared: {error}', { error: refusalText(err) }),
+      'error'
+    );
+  }
+  if (typeof res?.text !== 'string') return showToast(t(CLIP_HOW, CLIP_HOW_EN), 'info'); // nothing read: never an empty copy
+  try {
+    await navigator.clipboard.writeText(res.text);
+    showToast(t('vmx.clip_got', 'The machine’s clipboard is now on yours.'), 'success');
+  } catch (err) {
+    showToast(t('vmx.clip_failed', 'The clipboard was not shared: {error}', { error: err.message }), 'error');
+  }
+}
+
+async function clipSend(vmId) {
+  let text;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    return openTypeDialog(vmId, true); // the browser did not allow reading: paste it by hand
+  }
+  await sendClipboard(vmId, text);
+}
+
+async function sendClipboard(vmId, text) {
+  try {
+    await api.post(`/api/vms/${encodeURIComponent(vmId)}/agent/clipboard`, { text });
+    showToast(t('vmx.clip_sent', 'Your clipboard is now on the machine. Paste it there.'), 'success');
+  } catch (err) {
+    // the server's reason in words (the channel is off, the text is too long...)
+    showToast(t('vmx.clip_failed', 'The clipboard was not shared: {error}', { error: refusalText(err) }), 'error');
+  }
+}
+
+/** "Type this text" (or, with `asClipboard`, paste text to send to the machine's clipboard). */
+export function openTypeDialog(vmId, asClipboard = false) {
+  const layout = suggestedLayout();
+  const { modal, close } = openVmDialog({
+    id: 'modal-vm-type',
+    title: asClipboard ? t('vmx.clip_send', 'Send my clipboard') : t('vmx.type_title', 'Type this text'),
+    body: html`<label class="vmx-label" for="vmx-type-text">${
+      asClipboard
+        ? t('vmx.clip_paste', 'Paste the text here:')
+        : t('vmx.type_label', 'The text is typed into the machine as if on its keyboard:')
+    }</label>
+      <textarea id="vmx-type-text" class="vmx-input vmx-textarea" rows="5" spellcheck="false"></textarea>
+      ${
+        asClipboard
+          ? ''
+          : html`<label class="vmx-label" for="vmx-type-layout">${t('vmx.type_layout', 'Keyboard layout set inside the machine')}</label>
+            <select id="vmx-type-layout" class="tz-select vmx-select">
+              ${LAYOUTS.map(([id, name]) => html`<option value="${id}" ${id === layout ? 'selected' : ''}>${name}</option>`)}
+            </select>
+            <p class="vmx-hint">${t('vmx.type_hint', 'Choose the layout the system inside uses, so @, Z and Y come out right.')}</p>`
+      }`,
+    footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">${t('common.cancel', 'Cancel')}</button>
+      <button type="button" class="btn-pill-toggle is-small is-primary" data-x="go">${asClipboard ? t('vmx.clip_send_go', 'Send') : t('vmx.type_go', 'Type it')}</button>`,
+  });
+  modal.querySelector('[data-x="cancel"]')?.addEventListener('click', close);
+  modal.querySelector('[data-x="go"]')?.addEventListener('click', async () => {
+    const text = /** @type {HTMLTextAreaElement} */ (modal.querySelector('#vmx-type-text')).value;
+    if (!text) return;
+    if (asClipboard) {
+      close();
+      return sendClipboard(vmId, text);
+    }
+    const lay = /** @type {HTMLSelectElement} */ (modal.querySelector('#vmx-type-layout')).value;
+    try {
+      await api.post(`/api/vms/${encodeURIComponent(vmId)}/type`, { text, layout: lay });
+      close();
+      showToast(t('vmx.typed', 'Typed into the machine.'), 'success');
+    } catch (err) {
+      showToast(t('vmx.type_failed', 'The text was not typed: {error}', { error: err.message || err.detail }), 'error');
+    }
+  });
+  return modal;
+}
+
+/**
+ * Adds the extras to the console window once, and shows the clipboard buttons when the machine's
+ * guest tools run. Called each time the console opens for a machine.
+ * @param {any} win the console window
+ * @param {string} vmId
+ */
+export function mountConsoleExtras(win, vmId) {
+  if (!win) return;
+  const clip = clipboardOn(vmState.list.find((v) => v.id === vmId));
+  const fit = win.dataset.vmxFit !== '0';
+  win.querySelector('.vmx-con-extras')?.remove();
+  win.querySelector('#btn-vnc-popout')?.insertAdjacentHTML('beforebegin', String(extrasHtml(clip, fit)));
+  const wrap = /** @type {HTMLElement | null} */ (win.querySelector('.vmx-con-extras .vmx-menu-wrap'));
+  if (wrap) {
+    bindMenu(wrap, (cmd) => {
+      const id = win._vmId || vmId;
+      if (cmd === 'type') openTypeDialog(id);
+      else if (cmd === 'clip-get') clipGet(id);
+      else if (cmd === 'clip-send') clipSend(id);
+      else if (cmd === 'scale-actual' || cmd === 'scale-fit') {
+        setScale(win, cmd === 'scale-fit');
+        mountConsoleExtras(win, id);
+      }
+    });
+  }
+  if (!win.querySelector('.vmx-keybar')) {
+    win.querySelector('.vm-console-toolbar')?.insertAdjacentHTML('afterend', String(keybarHtml()));
+    win.querySelector('.vmx-keybar')?.addEventListener('click', (e) => {
+      const key = /** @type {HTMLElement | null} */ (/** @type {HTMLElement} */ (e.target).closest('.vmx-key'));
+      if (key?.dataset.key === 'type') openTypeDialog(win._vmId || vmId);
+      else if (key?.dataset.key) sendSpecial(win, key.dataset.key);
+    });
+  }
+}
+
+/** Joins the console each time it opens (console.js sends "vm-console-open"). */
+export function installConsoleExtras() {
+  if (document.body.dataset.vmxConsole) return;
+  document.body.dataset.vmxConsole = '1';
+  document.addEventListener('vm-console-open', (e) => {
+    const win = /** @type {any} */ (e.target);
+    mountConsoleExtras(win, /** @type {CustomEvent} */ (e).detail?.vmId || win?._vmId || '');
+  });
+}

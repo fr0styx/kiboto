@@ -1,0 +1,710 @@
+/**
+ * A new virtual machine (VM rebuild): first what to run (six choices), then its details, then its
+ * size, network and shared folder (sensible defaults per choice), then a review. Create downloads
+ * what is missing (the installer, Home Assistant's disk, the Windows driver disc), makes the machine
+ * and, when asked, starts it. The full form with every setting stays one link away.
+ */
+import { api } from '../../api.js';
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { showToast } from '../../toast.js';
+import { vmState } from './state.js';
+import { openVmDialog } from './dialog.js';
+import { loadIsos } from './isos.js';
+import { openVmCreateModal } from './create-modal.js';
+import { networkChoices } from './edit-extra.js';
+import { defaultNetwork, mountCommand, networkChoiceWords, refusalText } from './words.js';
+import {
+  CHOICE_IDS,
+  IMPORT_RE,
+  catalogFor,
+  choiceCards,
+  cloudProblem,
+  createPayload,
+  defaultsFor,
+  driverEntry,
+  fitToHost,
+  isDiskFile,
+  looksLikeRadioStick,
+  sshKeysFrom,
+  suggestName,
+} from './create-choices.js';
+
+const NAME_RE = /^[a-zA-Z0-9_-]{2,64}$/;
+const WINDOWS_PAGE = 'https://www.microsoft.com/software-download/windows11';
+export const STEP_COUNT = 4;
+
+function stepNames() {
+  return [
+    t('vmx.st_what', 'What to run'),
+    t('vmx.st_details', 'Details'),
+    t('vmx.st_size', 'Size and network'),
+    t('vmx.st_review', 'Check and create'),
+  ];
+}
+
+/** A fresh wizard state. */
+export function newWizardState() {
+  return {
+    step: 1,
+    choice: '',
+    entry: null,
+    hwKey: '',
+    hw: defaultsFor('own'),
+    name: '',
+    nameTouched: false,
+    network: defaultNetwork(vmState.networks),
+    shares: [],
+    usb: [],
+    cloud: { user: '', keys: [], password: '', address: '', gateway: '' },
+    sata: false,
+    isoPath: '',
+    diskImagePath: '',
+    driverIsoPath: '',
+    importPath: '',
+    ownKind: 'iso',
+    autostart: false,
+    startNow: true,
+    catalogId: '',
+    data: { catalog: [], isos: [], disks: [], shares: [], usb: [] },
+  };
+}
+
+// ---------- step 1: what to run ----------
+
+function stepWhat(s) {
+  return html`<div class="vmx-choice-grid" role="group" aria-label="${t('vmx.st_what', 'What to run')}" data-i18n-aria-label="vmx.st_what">
+    ${choiceCards().map(
+      (
+        c
+      ) => html`<button type="button" class="vmx-choice" data-choice="${c.id}" aria-pressed="${s.choice === c.id ? 'true' : 'false'}">
+        <strong>${c.title}</strong><span>${c.desc}</span>
+      </button>`
+    )}
+  </div>
+  <button type="button" class="btn-pill-toggle is-ghost is-small" data-wiz="advanced">${t('vmx.advanced', 'All settings (the full form)…')}</button>`;
+}
+
+// ---------- step 2: details ----------
+
+function nameField(s) {
+  return html`<label class="vmx-label" for="vmx-wiz-name">${t('vmd.name_label', 'VM name *')}</label>
+    <input id="vmx-wiz-name" class="vmx-input" type="text" maxlength="64" value="${s.name}" aria-describedby="vmx-wiz-name-rule" />
+    <p class="vmx-hint" id="vmx-wiz-name-rule">${t('vmd.name_rule', 'Letters, numbers, - and _ only, 2 to 64 characters.')}</p>`;
+}
+
+function entryRadios(list, s, emptyText) {
+  if (!list.length) return html`<p class="vmx-note is-warn">${emptyText}</p>`;
+  return html`<fieldset class="vmx-choices"><legend class="vmx-sr">${t('vmx.pick_one', 'Pick one')}</legend>
+    ${list.map(
+      (e) => html`<label class="vmx-radio">
+        <input type="radio" name="vmx-entry" value="${e.id}" ${s.entry?.id === e.id ? 'checked' : ''} />
+        <span><strong>${e.name}</strong>
+          <span class="vmx-hint">${e.description || ''}</span>
+          <span class="vmx-hint">${e.downloaded ? t('vmx.dl_have', 'Already on the NAS') : t('vmx.dl_size', 'Downloads {size}', { size: e.size_formatted || '' })}</span></span>
+      </label>`
+    )}</fieldset>`;
+}
+
+function isoOptions(list, selected, noneText) {
+  return html`<option value="">${noneText}</option>${list.map(
+    (i) =>
+      html`<option value="${i.path}" ${i.path === selected ? 'selected' : ''}>${i.name} (${i.size_formatted || ''})</option>`
+  )}`;
+}
+
+function detailsWindows(s) {
+  const entry = catalogFor('windows', s.data.catalog)[0];
+  const isos = s.data.isos.filter((i) => !/virtio/i.test(i.name));
+  if (!s.isoPath) s.isoPath = isos.find((i) => /win/i.test(i.name))?.path || ''; // the file Kiboto picked up
+  return html`<ol class="vmx-guide">
+      <li><span class="vmx-guide-text">${t('vmx.win_step_dl', 'Download Windows 11 from Microsoft: choose “Windows 11 disk image (ISO)” and your language.')}</span>
+        <a class="btn-pill-toggle is-small" href="${entry?.guided_url || WINDOWS_PAGE}" target="_blank" rel="noopener noreferrer">${t('vmx.win_open', 'Open Microsoft’s download page')}</a></li>
+      <li><span class="vmx-guide-text">${t('vmx.win_step_put', 'Put the file in the NAS’s installer folder, or upload it in the ISO library. Kiboto finds it there by itself.')}</span>
+        <button type="button" class="btn-pill-toggle is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button></li>
+      <li><label class="vmx-label" for="vmx-wiz-iso">${t('vmx.win_step_pick', 'Choose the Windows installer:')}</label>
+        <select id="vmx-wiz-iso" class="tz-select vmx-select">${isoOptions(isos, s.isoPath, isos.length ? t('vmx.own_none', 'Choose…') : t('vmx.win_none', 'Not found yet'))}</select></li>
+    </ol>
+    <p class="vmx-hint">${t('vmx.win_auto', 'Kiboto turns on UEFI, Secure Boot and the security chip (TPM), and adds the driver disc (virtio-win) so Windows Setup sees its disk.')}</p>
+    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-sata" ${s.sata ? 'checked' : ''} />
+      <span>${t('vmx.win_sata', 'Use a SATA disk instead (slower, but Setup needs no driver)')}</span></label>
+    ${nameField(s)}`;
+}
+
+function detailsCloud(s) {
+  const c = s.cloud;
+  return html`${entryRadios(catalogFor('cloud', s.data.catalog), s, t('vmx.cloud_none', 'This Kiboto offers no cloud images yet. Update Kiboto, or choose “Download for me”.'))}
+    <label class="vmx-label" for="vmx-ci-user">${t('vmx.ci_user', 'Your user name in the machine')}</label>
+    <input id="vmx-ci-user" class="vmx-input" type="text" maxlength="32" value="${c.user}" autocomplete="off" />
+    <label class="vmx-label" for="vmx-ci-keys">${t('vmx.ci_keys', 'Your SSH public key (one per line)')}</label>
+    <textarea id="vmx-ci-keys" class="vmx-input vmx-textarea" rows="3" spellcheck="false" placeholder="ssh-ed25519 AAAA… you@laptop" data-sample>${c.keys.join('\n')}</textarea>
+    <details class="vmx-more-opts"><summary>${t('vmx.ci_more', 'Password and fixed address (optional)')}</summary>
+      <label class="vmx-label" for="vmx-ci-pass">${t('vmx.ci_pass', 'Password (only if you have no SSH key)')}</label>
+      <input id="vmx-ci-pass" class="vmx-input" type="password" autocomplete="new-password" value="${c.password}" />
+      <label class="vmx-label" for="vmx-ci-ip">${t('vmx.ci_ip', 'Fixed address, like 192.168.1.50/24 (empty: from your router)')}</label>
+      <input id="vmx-ci-ip" class="vmx-input" type="text" value="${c.address}" placeholder="192.168.1.50/24" data-sample />
+      <label class="vmx-label" for="vmx-ci-gw">${t('vmx.ci_gw', 'Router address')}</label>
+      <input id="vmx-ci-gw" class="vmx-input" type="text" value="${c.gateway}" placeholder="192.168.1.1" data-sample />
+    </details>
+    ${nameField(s)}`;
+}
+
+function detailsHaos(s) {
+  const entry = catalogFor('haos', s.data.catalog)[0];
+  const sticks = s.data.usb.filter((d) => d && !d.is_root_hub);
+  return html`<p>${
+    entry
+      ? entry.downloaded
+        ? t('vmx.haos_have', '{name} is on the NAS already.', { name: entry.name })
+        : t('vmx.haos_dl', '{name} is downloaded first ({size}).', {
+            name: entry.name,
+            size: entry.size_formatted || '',
+          })
+      : t('vmx.haos_missing', 'Home Assistant OS is not in this Kiboto’s catalog. Update Kiboto first.')
+  }</p>
+    <fieldset class="vmx-choices"><legend>${t('vmx.haos_sticks', 'Pass through your Zigbee or Z-Wave stick')}</legend>
+      ${
+        sticks.length
+          ? sticks.map(
+              (d) => html`<label class="vmx-check">
+              <input type="checkbox" data-usb="${d.vendor_id}:${d.product_id}" ${s.usb.some((u) => u.vendor_id === d.vendor_id && u.product_id === d.product_id) ? 'checked' : ''} />
+              <span>${d.description || d.product || `${d.vendor_id}:${d.product_id}`}
+                ${looksLikeRadioStick(d) ? html`<span class="kb-tag kb-tag--ok">${t('vmx.haos_stick', 'Looks like a radio stick')}</span>` : ''}</span>
+            </label>`
+            )
+          : html`<p class="vmx-hint">${t('vmx.haos_no_usb', 'No USB devices found. You can add the stick later in the machine’s settings.')}</p>`
+      }
+    </fieldset>
+    ${nameField(s)}`;
+}
+
+function detailsOwn(s) {
+  return html`<fieldset class="vmx-choices"><legend class="vmx-sr">${t('vmx.pick_one', 'Pick one')}</legend>
+      <label class="vmx-radio"><input type="radio" name="vmx-own" value="iso" ${s.ownKind === 'iso' ? 'checked' : ''} />
+        <span><strong>${t('vmx.own_iso', 'Install from an ISO')}</strong></span></label>
+      <label class="vmx-radio"><input type="radio" name="vmx-own" value="disk" ${s.ownKind === 'disk' ? 'checked' : ''} />
+        <span><strong>${t('vmx.own_disk', 'Start from a disk file (copied, the original stays)')}</strong></span></label>
+    </fieldset>
+    <label class="vmx-label" for="vmx-wiz-iso">${t('vmx.own_iso_pick', 'Installer')}</label>
+    <select id="vmx-wiz-iso" class="tz-select vmx-select">${isoOptions(s.data.isos, s.isoPath, t('vmx.own_none', 'Choose…'))}</select>
+    <label class="vmx-label" for="vmx-wiz-disk">${t('vmx.own_disk_pick', 'Disk file')}</label>
+    <select id="vmx-wiz-disk" class="tz-select vmx-select">${isoOptions(s.data.disks, s.diskImagePath, t('vmx.own_none', 'Choose…'))}</select>
+    <label class="vmx-label" for="vmx-wiz-os">${t('vmd.os_family', 'OS family')}</label>
+    <select id="vmx-wiz-os" class="tz-select vmx-select">
+      <option value="linux" ${s.hw.os_family === 'linux' ? 'selected' : ''}>Linux</option>
+      <option value="windows" ${s.hw.os_family === 'windows' ? 'selected' : ''}>Windows</option>
+      <option value="bsd" ${s.hw.os_family === 'bsd' ? 'selected' : ''}>BSD</option>
+      <option value="other" ${s.hw.os_family === 'other' ? 'selected' : ''}>${t('vmd.os_other', 'Other')}</option>
+    </select>
+    <button type="button" class="btn-pill-toggle is-ghost is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button>
+    ${nameField(s)}`;
+}
+
+function detailsImport(s) {
+  const files = [...s.data.disks, ...s.data.isos].filter((f) => IMPORT_RE.test(f.name));
+  return html`<p class="vmx-hint">${t('vmx.imp_hint', 'Put the file in the installer folder first (or upload it in the ISO library). Its disks are converted and copied; the file stays as it is.')}</p>
+    <label class="vmx-label" for="vmx-wiz-import">${t('vmx.imp_pick', 'The file to import')}</label>
+    <select id="vmx-wiz-import" class="tz-select vmx-select">${isoOptions(files, s.importPath, files.length ? t('vmx.own_none', 'Choose…') : t('vmx.imp_none', 'No OVA, vmdk, vdi, vhdx or qcow2 file found'))}</select>
+    <label class="vmx-label" for="vmx-wiz-import-path">${t('vmx.imp_path', 'Or its full path on the NAS')}</label>
+    <input id="vmx-wiz-import-path" class="vmx-input" type="text" value="${files.some((f) => f.path === s.importPath) ? '' : s.importPath}" placeholder="/mnt/pool/isos/machine.ova" data-sample />
+    <button type="button" class="btn-pill-toggle is-ghost is-small" data-wiz="rescan">${t('vmx.win_look', 'Look again')}</button>
+    ${nameField(s)}`;
+}
+
+/** The entry a list starts with: one already on the NAS, else the first. */
+export function firstEntry(list) {
+  return list.find((e) => e.downloaded) || list[0] || null;
+}
+
+function stepDetails(s) {
+  if (!s.entry && ['download', 'cloud', 'haos'].includes(s.choice)) {
+    s.entry = firstEntry(catalogFor(s.choice, s.data.catalog));
+    if (s.entry && !s.nameTouched)
+      s.name = suggestName(
+        s.entry.distribution || s.entry.name,
+        vmState.list.map((v) => v.name)
+      );
+  }
+  if (s.choice === 'download') {
+    return html`${entryRadios(catalogFor('download', s.data.catalog), s, t('vmx.cat_none', 'The catalog could not be read.'))}${nameField(s)}`;
+  }
+  const by = {
+    windows: detailsWindows,
+    cloud: detailsCloud,
+    haos: detailsHaos,
+    own: detailsOwn,
+    import: detailsImport,
+  };
+  return (by[s.choice] || detailsOwn)(s);
+}
+
+// ---------- step 3: size, network, shared folder ----------
+
+function stepSize(s) {
+  const threads = Number(vmState.telemetry?.cpu_capacity?.host_threads) || 8;
+  const ramMax = Number(vmState.telemetry?.memory_budget?.safe_slider_max_gb) || 16;
+  const nets = networkChoices();
+  const win = s.hw.os_family === 'windows';
+  return html`<div class="vmx-size-grid">
+      <label class="vmx-label" for="vmx-wiz-cpu">${t('vmx.cpu', 'Processor')}: <output id="vmx-wiz-cpu-out">${t('vmx.vcpus', '{n, plural, one {# processor} other {# processors}}', { n: s.hw.vcpus })}</output></label>
+      <input id="vmx-wiz-cpu" type="range" min="1" max="${threads}" step="1" value="${s.hw.vcpus}" />
+      <label class="vmx-label" for="vmx-wiz-ram">${t('vm.memory', 'Memory')}: <output id="vmx-wiz-ram-out">${t('vmx.ram_gb', '{gb} GB memory', { gb: s.hw.ram_gb })}</output></label>
+      <input id="vmx-wiz-ram" type="range" min="0.5" max="${ramMax}" step="0.5" value="${s.hw.ram_gb}" />
+      ${
+        s.choice === 'import'
+          ? ''
+          : html`<label class="vmx-label" for="vmx-wiz-disk-gb">${t('vmd.os_disk', 'System disk (GB)')}</label>
+            <input id="vmx-wiz-disk-gb" class="vmx-input is-num" type="number" min="5" max="4096" value="${s.hw.disk_size_gb}" />`
+      }
+    </div>
+    <fieldset class="vmx-choices"><legend>${t('vmx.f_network', 'Network')}</legend>
+      ${nets.map(
+        (
+          n
+        ) => html`<label class="vmx-radio"><input type="radio" name="vmx-net" value="${n.id}" ${s.network === n.id ? 'checked' : ''} />
+          <span>${networkChoiceWords(n)}</span></label>`
+      )}
+    </fieldset>
+    <fieldset class="vmx-choices"><legend>${t('vmx.share_title', 'Share a NAS folder')}</legend>
+      ${
+        win
+          ? html`<p class="vmx-hint">${t('vmx.share_win', 'Windows reaches NAS folders over the network: in File Explorer, open \\\\{host}\\ followed by the folder’s name.', { host: location.hostname })}</p>`
+          : s.data.shares.length
+            ? s.data.shares.map(
+                (
+                  sh
+                ) => html`<label class="vmx-check"><input type="checkbox" data-share="${sh.name}" ${s.shares.some((x) => x.name === sh.name) ? 'checked' : ''} />
+                <span>${sh.name} <span class="vmx-muted" translate="no">${sh.path}</span></span></label>`
+              )
+            : html`<p class="vmx-hint">${t('vmx.share_none', 'No shared folders found on this NAS.')}</p>`
+      }
+      ${win || !s.data.shares.length ? '' : html`<p class="vmx-hint">${t('vmx.share_how', 'Inside Linux: {command}', { command: shareHint(s.data.shares[0]) })}</p>`}
+    </fieldset>
+    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-auto" ${s.autostart ? 'checked' : ''} /><span>${t('vmd.autostart', 'Start with the NAS')}</span></label>
+    <label class="vmx-check"><input type="checkbox" id="vmx-wiz-start" ${s.startNow ? 'checked' : ''} /><span>${t('vmx.start_now', 'Start it when it is made')}</span></label>`;
+}
+
+// ---------- step 4: review ----------
+
+/** What will happen, in order, for the review page. */
+export function plannedSteps(s) {
+  const out = [];
+  if (s.entry && !s.entry.downloaded)
+    out.push(
+      t('vmx.do_download', 'Download and check {name} ({size})', {
+        name: s.entry.name,
+        size: s.entry.size_formatted || '',
+      })
+    );
+  if (s.choice === 'windows') out.push(t('vmx.do_drivers', 'Add the Windows driver disc (downloaded once if needed)'));
+  if (s.choice === 'import') out.push(t('vmx.do_import', 'Convert and copy the machine’s disks'));
+  else out.push(t('vmx.do_create', 'Make the machine and its {gb} GB disk', { gb: s.hw.disk_size_gb }));
+  if (s.choice === 'cloud') out.push(t('vmx.do_cloud', 'Set up your user and key on its first start'));
+  if (s.startNow) out.push(t('vmx.do_start', 'Start it'));
+  return out;
+}
+
+function stepReview(s) {
+  const card = choiceCards().find((c) => c.id === s.choice);
+  const rows = [
+    [t('vmx.r_what', 'What'), s.entry ? s.entry.name : card?.title || ''],
+    [t('vmx.r_name', 'Name'), s.name],
+    [
+      t('vmx.r_size', 'Size'),
+      `${t('vmx.vcpus', '{n, plural, one {# processor} other {# processors}}', { n: s.hw.vcpus })} · ${t('vmx.ram_gb', '{gb} GB memory', { gb: s.hw.ram_gb })}${s.choice === 'import' ? '' : ` · ${t('vmx.disk_gb', '{gb} GB disk', { gb: s.hw.disk_size_gb })}`}`,
+    ],
+    [
+      t('vmx.f_network', 'Network'),
+      networkChoiceWords(networkChoices().find((n) => n.id === s.network) || { id: s.network }),
+    ],
+    s.shares.length ? [t('vmx.share_title', 'Share a NAS folder'), s.shares.map((x) => x.name).join(', ')] : null,
+    s.usb.length
+      ? [t('vmx.r_usb', 'USB devices'), s.usb.map((u) => u.description || `${u.vendor_id}:${u.product_id}`).join(', ')]
+      : null,
+    s.choice === 'windows'
+      ? [t('vmx.r_security', 'Security'), t('vmx.r_win_sec', 'UEFI, Secure Boot and the security chip (TPM) on')]
+      : null,
+    s.choice === 'cloud' ? [t('vmx.r_user', 'Sign in as'), s.cloud.user] : null,
+  ].filter(Boolean);
+  return html`<dl class="vmx-facts-list">${rows.map((r) => html`<div><dt>${r[0]}</dt><dd>${r[1]}</dd></div>`)}</dl>
+    <p class="vmx-label">${t('vmx.r_then', 'Create will:')}</p>
+    <ol class="vmx-plan">${plannedSteps(s).map((p) => html`<li>${p}</li>`)}</ol>
+    <div class="vmx-progress" hidden><progress class="vmx-progress-bar" max="100"></progress><p class="vmx-progress-words" role="status" aria-live="polite"></p></div>`;
+}
+
+// ---------- reading each step back ----------
+
+const q = (root, sel) => /** @type {HTMLInputElement | null} */ (root.querySelector(sel));
+
+function readDetails(root, s) {
+  const name = q(root, '#vmx-wiz-name');
+  if (name) s.name = name.value.trim();
+  const picked = q(root, 'input[name="vmx-entry"]:checked');
+  if (picked) s.entry = s.data.catalog.find((e) => e.id === picked.value) || null;
+  if (s.choice === 'haos') s.entry = catalogFor('haos', s.data.catalog)[0] || null;
+  if (s.choice === 'windows' || s.choice === 'own') s.isoPath = q(root, '#vmx-wiz-iso')?.value || '';
+  if (s.choice === 'windows') s.sata = !!q(root, '#vmx-wiz-sata')?.checked;
+  if (s.choice === 'own') {
+    s.ownKind = q(root, 'input[name="vmx-own"]:checked')?.value || 'iso';
+    s.diskImagePath = s.ownKind === 'disk' ? q(root, '#vmx-wiz-disk')?.value || '' : '';
+    if (s.ownKind === 'disk') s.isoPath = '';
+    s.hw.os_family = q(root, '#vmx-wiz-os')?.value || 'linux';
+  }
+  if (s.choice === 'import')
+    s.importPath = (q(root, '#vmx-wiz-import-path')?.value || '').trim() || q(root, '#vmx-wiz-import')?.value || '';
+  if (s.choice === 'cloud') {
+    s.cloud = {
+      user: (q(root, '#vmx-ci-user')?.value || '').trim(),
+      keys: sshKeysFrom(q(root, '#vmx-ci-keys')?.value),
+      password: q(root, '#vmx-ci-pass')?.value || '',
+      address: (q(root, '#vmx-ci-ip')?.value || '').trim(),
+      gateway: (q(root, '#vmx-ci-gw')?.value || '').trim(),
+    };
+  }
+  if (s.choice === 'haos') {
+    s.usb = [];
+    root.querySelectorAll('input[data-usb]:checked').forEach((box) => {
+      const [vid, pid] = String(/** @type {HTMLElement} */ (box).dataset.usb).split(':');
+      const d = s.data.usb.find((x) => x.vendor_id === vid && x.product_id === pid);
+      if (d)
+        s.usb.push({
+          vendor_id: vid,
+          product_id: pid,
+          description: d.description || d.product || '',
+          manufacturer: d.manufacturer || '',
+        });
+    });
+  }
+}
+
+function readSize(root, s) {
+  s.hw.vcpus = Number(q(root, '#vmx-wiz-cpu')?.value) || s.hw.vcpus;
+  s.hw.ram_gb = Number(q(root, '#vmx-wiz-ram')?.value) || s.hw.ram_gb;
+  if (q(root, '#vmx-wiz-disk-gb'))
+    s.hw.disk_size_gb = Math.max(5, Number(q(root, '#vmx-wiz-disk-gb').value) || s.hw.disk_size_gb);
+  s.network = q(root, 'input[name="vmx-net"]:checked')?.value || s.network;
+  s.shares = [];
+  root.querySelectorAll('input[data-share]:checked').forEach((box) => {
+    const sh = s.data.shares.find((x) => x.name === /** @type {HTMLElement} */ (box).dataset.share);
+    if (sh) s.shares.push(sh);
+  });
+  s.autostart = !!q(root, '#vmx-wiz-auto')?.checked;
+  s.startNow = !!q(root, '#vmx-wiz-start')?.checked;
+}
+
+/** What stops the wizard leaving a step, in words, or "". */
+export function stepProblem(s) {
+  if (s.step === 1 && !CHOICE_IDS.includes(s.choice)) return t('vmx.need_choice', 'Choose what to run.');
+  if (s.step !== 2) return '';
+  if (['download', 'cloud', 'haos'].includes(s.choice) && !s.entry)
+    return t('vmx.need_entry', 'Choose one from the list.');
+  if (s.choice === 'windows' && !s.isoPath)
+    return t('vmx.need_win_iso', 'Download the Windows installer and choose it here.');
+  if (s.choice === 'own' && !s.isoPath && !s.diskImagePath)
+    return t('vmx.need_file', 'Choose an installer or a disk file.');
+  if (s.choice === 'import' && !s.importPath) return t('vmx.need_import', 'Choose the file to import.');
+  if (s.choice === 'cloud') {
+    const why = cloudProblem(s.cloud);
+    if (why) return why;
+  }
+  if (!NAME_RE.test(s.name)) return t('vmd.name_rule', 'Letters, numbers, - and _ only, 2 to 64 characters.');
+  if (vmState.list.some((v) => v.name === s.name))
+    return t('vmx.name_taken', 'A machine with this name exists already.');
+  return '';
+}
+
+// ---------- create ----------
+
+async function followDownload(taskId, onProgress) {
+  for (let i = 0; i < 7200; i += 1) {
+    const tasks = await api.get('/api/vms/catalog/tasks').catch(() => []);
+    const task = (Array.isArray(tasks) ? tasks : []).find((x) => x.task_id === taskId);
+    if (task) {
+      onProgress(task);
+      if (task.status === 'completed') return task.path || '';
+      if (['failed', 'checksum_mismatch', 'cancelled'].includes(task.status))
+        throw new Error(task.error || task.status);
+    }
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error(t('vmx.dl_slow', 'The download did not finish.'));
+}
+
+/** Makes sure a catalog entry is on the NAS; resolves its path. */
+async function ensureEntry(entry, onProgress) {
+  const res = await api.post(`/api/vms/catalog/${encodeURIComponent(entry.id)}/download`, {});
+  if (res?.path) return res.path;
+  return followDownload(res?.task_id, onProgress);
+}
+
+async function runCreate(modal, s) {
+  const box = /** @type {HTMLElement | null} */ (modal.querySelector('.vmx-progress'));
+  const bar = /** @type {HTMLProgressElement | null} */ (modal.querySelector('.vmx-progress-bar'));
+  const words = modal.querySelector('.vmx-progress-words');
+  const say = (text, pct = null) => {
+    if (box) box.hidden = false;
+    if (words) words.textContent = pct == null ? text : `${text} (${Math.round(pct)}%)`;
+    if (bar) {
+      if (pct == null) bar.removeAttribute('value');
+      else bar.value = pct;
+    }
+  };
+  if (s.entry) {
+    say(t('vmx.dl_now', 'Downloading {name}…', { name: s.entry.name }));
+    const path = await ensureEntry(s.entry, (task) =>
+      say(t('vmx.dl_now', 'Downloading {name}…', { name: s.entry.name }), task.progress_pct)
+    );
+    if (isDiskFile(path)) s.diskImagePath = path;
+    else s.isoPath = path;
+    s.catalogId = s.entry.id;
+  }
+  if (s.choice === 'windows') {
+    const drivers = driverEntry(s.data.catalog);
+    if (drivers) {
+      say(t('vmx.dl_now', 'Downloading {name}…', { name: drivers.name }));
+      s.driverIsoPath = await ensureEntry(drivers, (task) =>
+        say(t('vmx.dl_now', 'Downloading {name}…', { name: drivers.name }), task.progress_pct)
+      );
+    }
+  }
+  say(t('vmx.making', 'Making the machine…'));
+  let res;
+  if (s.choice === 'import') {
+    res = await api.post('/api/vms/import', {
+      path: s.importPath,
+      name: s.name,
+      vcpus: s.hw.vcpus,
+      ram_gb: s.hw.ram_gb,
+      bridge: s.network,
+      autostart: s.autostart,
+    });
+  } else {
+    res = await api.post('/api/vms', createPayload(s));
+  }
+  const id = res?.id || res?.vm?.id || res?.vm_id || '';
+  if (s.startNow && id) {
+    say(t('vmx.starting', 'Starting…'));
+    try {
+      await api.post(`/api/vms/${encodeURIComponent(id)}/action`, { action: 'start' });
+    } catch (err) {
+      showToast(
+        t('vmx.made_not_started', '{name} was made but did not start: {error}', {
+          name: s.name,
+          error: refusalText(err),
+        }),
+        'warning'
+      );
+    }
+  }
+  return id;
+}
+
+// ---------- the dialog ----------
+
+function chooseDefaults(s) {
+  const key = `${s.choice}|${s.entry?.id || ''}`;
+  if (s.hwKey === key) return;
+  const os = s.choice === 'own' ? s.hw.os_family : null;
+  s.hw = fitToHost(defaultsFor(s.choice, s.entry), vmState.telemetry);
+  if (os) s.hw.os_family = os;
+  s.hwKey = key;
+}
+
+/** How Linux inside opens a shared folder: the server's own command, else the 9p one. */
+function shareHint(share) {
+  return share?.linux || mountCommand(share?.tag || share?.name);
+}
+
+/** The folders a machine can be given: the VM page's own list (with the mount tag and command),
+ *  else, from an older server, the NAS's shares. */
+async function loadShares() {
+  const own = await api.get('/api/vms/share-folders').catch(() => null);
+  if (own && Array.isArray(own.folders))
+    return own.folders.map((f) => ({
+      name: f.name,
+      path: f.path,
+      tag: f.mount_tag || f.name,
+      linux: f.linux_hint || '',
+    }));
+  const res = await api.get('/api/storage/shares').catch(() => ({ shares: [] }));
+  return (res?.shares || []).filter((x) => x.mountpoint).map((x) => ({ name: x.name, path: x.mountpoint }));
+}
+
+/** USB devices with the server's radio marks (usb-picker), else the plain list from an older server. */
+async function loadUsb() {
+  const picked = await api.get('/api/vms/usb-picker').catch(() => null);
+  if (Array.isArray(picked)) return picked;
+  const plain = await api.get('/api/vms/usb-devices').catch(() => []);
+  return Array.isArray(plain) ? plain : [];
+}
+
+async function loadData(s) {
+  const [catalog, , shares, usb, nets] = await Promise.all([
+    api.get('/api/vms/catalog').catch(() => []),
+    loadIsos(),
+    loadShares(),
+    loadUsb(),
+    vmState.networks.length ? Promise.resolve(vmState.networks) : api.get('/api/vms/networks').catch(() => []),
+  ]);
+  if (!vmState.telemetry) {
+    // opened from Settings before the VM window read the host's numbers (VMs report 18)
+    const tel = await api.get('/api/vms/telemetry').catch(() => null);
+    if (tel && typeof tel === 'object') vmState.telemetry = tel;
+  }
+  if (Array.isArray(nets) && nets.length) vmState.networks = nets;
+  s.data = {
+    catalog: Array.isArray(catalog) ? catalog : [],
+    isos: vmState.isos || [],
+    disks: vmState.diskImages || [],
+    shares,
+    usb,
+  };
+  if (!s.network || s.network === 'nat') s.network = defaultNetwork(vmState.networks);
+}
+
+/** Opens the wizard. */
+export function openVmCreateWizard() {
+  const s = newWizardState();
+  const names = stepNames();
+  const { modal, close } = openVmDialog({
+    id: 'modal-vm-wizard',
+    title: t('vm.create_btn', 'Create a virtual machine'),
+    wide: true,
+    body: html`<ol class="vm-steps" aria-label="${t('vmst.steps', 'Steps')}" data-i18n-aria-label="vmst.steps">${names.map(
+      (n, i) => html`<li data-wiz-step="${i + 1}"><span class="vm-step-n" aria-hidden="true">${i + 1}</span> ${n}</li>`
+    )}</ol>
+      <div class="vmx-wiz-step"></div>
+      <p class="vmx-note is-warn vmx-wiz-problem" role="alert" hidden></p>`,
+    footer: html`<button type="button" class="btn-pill-toggle is-small" data-wiz="cancel">${t('common.cancel', 'Cancel')}</button>
+      <button type="button" class="btn-pill-toggle is-small" data-wiz="back">${t('vmst.back', 'Back')}</button>
+      <button type="button" class="btn-pill-toggle is-small is-primary" data-wiz="next">${t('vmst.next', 'Next')}</button>
+      <button type="button" class="btn-pill-toggle is-small is-primary" data-wiz="create">${t('vmx.create_go', 'Create')}</button>`,
+  });
+  modal.dataset.wizard = '1';
+  const stepBox = /** @type {HTMLElement} */ (modal.querySelector('.vmx-wiz-step'));
+  const problem = /** @type {HTMLElement} */ (modal.querySelector('.vmx-wiz-problem'));
+  const btn = (k) => /** @type {HTMLButtonElement} */ (modal.querySelector(`[data-wiz="${k}"]`));
+
+  const render = () => {
+    const by = { 1: stepWhat, 2: stepDetails, 3: stepSize, 4: stepReview };
+    stepBox.innerHTML = String(by[s.step](s));
+    modal.dataset.step = String(s.step);
+    modal.querySelectorAll('[data-wiz-step]').forEach((li) => {
+      if (/** @type {HTMLElement} */ (li).dataset.wizStep === String(s.step)) li.setAttribute('aria-current', 'step');
+      else li.removeAttribute('aria-current');
+    });
+    btn('back').hidden = s.step === 1;
+    btn('next').hidden = s.step === STEP_COUNT;
+    btn('create').hidden = s.step !== STEP_COUNT;
+    problem.hidden = true;
+    const first = /** @type {HTMLElement | null} */ (
+      stepBox.querySelector('[aria-pressed="true"], input:not([type="hidden"]), select, button')
+    );
+    first?.focus();
+  };
+
+  const read = () => {
+    if (s.step === 2) readDetails(stepBox, s);
+    if (s.step === 3) readSize(stepBox, s);
+  };
+  const go = (to) => {
+    read();
+    if (to > s.step) {
+      const why = stepProblem(s);
+      if (why) {
+        problem.textContent = why;
+        problem.hidden = false;
+        return;
+      }
+    }
+    if (s.step === 2 && to === 3) chooseDefaults(s);
+    s.step = Math.max(1, Math.min(STEP_COUNT, to));
+    render();
+  };
+
+  stepBox.addEventListener('click', async (e) => {
+    const target = /** @type {HTMLElement} */ (e.target);
+    const choice = /** @type {HTMLElement | null} */ (target.closest('[data-choice]'));
+    if (choice) {
+      if (s.choice !== choice.dataset.choice) {
+        s.choice = choice.dataset.choice || '';
+        s.entry = null;
+        s.nameTouched = false;
+        s.name = suggestName(
+          choiceCards().find((c) => c.id === s.choice)?.title,
+          vmState.list.map((v) => v.name)
+        );
+        if (s.choice === 'haos')
+          s.usb = s.data.usb.filter(looksLikeRadioStick).map((d) => ({
+            vendor_id: d.vendor_id,
+            product_id: d.product_id,
+            description: d.description || d.product || '',
+          }));
+      }
+      return go(2);
+    }
+    const act = /** @type {HTMLElement | null} */ (target.closest('[data-wiz]'))?.dataset.wiz;
+    if (act === 'advanced') {
+      close();
+      openVmCreateModal();
+    } else if (act === 'rescan') {
+      readDetails(stepBox, s);
+      await loadIsos();
+      s.data.isos = vmState.isos || [];
+      s.data.disks = vmState.diskImages || [];
+      render();
+    }
+  });
+  stepBox.addEventListener('change', (e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.name === 'vmx-entry') {
+      const entry = s.data.catalog.find((x) => x.id === el.value);
+      const nameBox = q(stepBox, '#vmx-wiz-name');
+      if (entry && nameBox && (!nameBox.value || nameBox.dataset.auto !== 'no'))
+        nameBox.value = suggestName(
+          entry.distribution || entry.name,
+          vmState.list.map((v) => v.name)
+        );
+    }
+    if (el.id === 'vmx-wiz-name') s.nameTouched = true;
+  });
+  stepBox.addEventListener('input', (e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.id === 'vmx-wiz-cpu')
+      q(stepBox, '#vmx-wiz-cpu-out').textContent = t(
+        'vmx.vcpus',
+        '{n, plural, one {# processor} other {# processors}}',
+        { n: Number(el.value) }
+      );
+    if (el.id === 'vmx-wiz-ram')
+      q(stepBox, '#vmx-wiz-ram-out').textContent = t('vmx.ram_gb', '{gb} GB memory', { gb: Number(el.value) });
+  });
+  btn('cancel').addEventListener('click', close);
+  btn('back').addEventListener('click', () => go(s.step - 1));
+  btn('next').addEventListener('click', () => go(s.step + 1));
+  btn('create').addEventListener('click', async () => {
+    const all = modal.querySelectorAll('.vmx-dlg-foot button');
+    all.forEach((b) => (/** @type {HTMLButtonElement} */ (b).disabled = true));
+    try {
+      await runCreate(modal, s);
+      showToast(
+        t('toast.virtual_machine_created_successfully', "Virtual machine '{name}' created successfully!", {
+          name: s.name,
+        }),
+        'success'
+      );
+      close();
+      vmState.reload?.();
+    } catch (err) {
+      all.forEach((b) => (/** @type {HTMLButtonElement} */ (b).disabled = false));
+      problem.textContent = t('toast.failed_to_create_vm', 'Failed to create VM: {error}', { error: refusalText(err) });
+      problem.hidden = false;
+    }
+  });
+
+  render();
+  loadData(s).then(() => {
+    if (s.step !== 1) render();
+  });
+  return modal;
+}

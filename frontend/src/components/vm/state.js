@@ -6,4 +6,7 @@ export const vmState = {
   isos: [], // was the module variable vmIsos
   diskImages: [], // ready-made disks such as Home Assistant OS (VMs decision 5)
   bridges: ['br0'], // was the module variable vmBridges
+  networks: [], // GET /api/vms/networks: [{id: 'nat'}, {id: 'br0', kind: 'home'}] (VM rebuild)
+  /** @type {null | (() => Promise<unknown>)} reads the list again and redraws; set by the window */
+  reload: null,
 };

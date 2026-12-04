@@ -195,7 +195,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(kvmBadge.textContent).toContain('KVM Accelerated');
 
       const headroomText = document.getElementById('vm-headroom-text');
-      expect(headroomText.textContent).toContain('20.8 GB free for VMs (8 GB in use)');
+      expect(headroomText.textContent).toContain('20.8 of 28.8 GB free · 8 GB in use');
 
       const cards = document.querySelectorAll('.glassmorphic-card');
       expect(cards.length).toBeGreaterThan(0);
@@ -289,13 +289,13 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       initVmManager();
       await loadVmDashboard();
 
-      const startBtn = document.querySelector('.btn-vm-start');
-      const deleteBtn = document.querySelector('.btn-vm-delete');
+      const startBtn = document.querySelector('button[data-act="start"]');
+      const deleteBtn = document.querySelector('#vmx-more-vm-stopped [data-cmd="delete"]');
 
       expect(startBtn).not.toBeNull();
       expect(deleteBtn).not.toBeNull();
-      expect(startBtn.innerHTML).toContain('svg');
-      expect(deleteBtn.innerHTML).toContain('svg');
+      expect(startBtn.className).toContain('btn-pill-toggle');
+      expect(deleteBtn.className).toContain('is-danger');
 
       deleteBtn.click();
       const { showConfirmToast } = await import('../toast.js');
@@ -393,35 +393,20 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       initVmManager();
       await loadVmDashboard();
 
-      // Check prominent KVM GUI button directly on VM card
-      const guiBtn = document.querySelector('.btn-vm-gui');
-      const consoleBtn = document.querySelector('.btn-vm-console');
-      expect(guiBtn).not.toBeNull();
-      expect(consoleBtn).not.toBeNull();
-      expect(guiBtn.textContent).toContain('KVM GUI');
-
-      const joinToggle = document.querySelector('.btn-vm-join-toggle');
+      // The Connect menu: real buttons, every way to connect for a running machine (VM rebuild)
+      const joinToggle = document.querySelector('[aria-controls="vmx-connect-vm-online"]');
       expect(joinToggle).not.toBeNull();
-
-      const popover = document.getElementById('vm-join-popover-vm-online');
-      expect(popover).not.toBeNull();
-      expect(popover.style.display).toBe('none');
-
-      // Click to toggle open
+      const menu = document.getElementById('vmx-connect-vm-online');
+      expect(menu.hidden).toBe(true);
       joinToggle.click();
-      expect(popover.style.display).toBe('flex');
+      expect(menu.hidden).toBe(false);
+      expect(joinToggle.getAttribute('aria-expanded')).toBe('true');
+      for (const cmd of ['screen', 'screen-window', 'serial', 'web', 'ssh', 'copy-ip', 'all'])
+        expect(menu.querySelector(`[data-cmd="${cmd}"]`)).not.toBeNull();
+      expect(menu.querySelector('[data-cmd="rdp"]')).toBeNull(); // a Linux machine: SSH, not remote desktop
 
-      // Check items inside popover
-      expect(popover.querySelector('.btn-join-gui')).not.toBeNull();
-      expect(popover.querySelector('.btn-join-console')).not.toBeNull();
-      expect(popover.querySelector('.btn-join-web')).not.toBeNull();
-      expect(popover.querySelector('.btn-join-vnc')).toBeNull(); // VMs report 20
-      expect(popover.querySelector('.btn-join-rdp')).not.toBeNull();
-      expect(popover.querySelector('.btn-join-ssh')).not.toBeNull();
-      expect(popover.querySelector('.btn-join-ip')).not.toBeNull();
-
-      // Click Join Web Console
-      popover.querySelector('.btn-join-console').click();
+      // the text console opens from it
+      menu.querySelector('[data-cmd="serial"]').click();
       expect(document.getElementById('vm-console-window')).not.toBeNull();
     });
 
@@ -942,7 +927,7 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
   });
 
   describe('Multi-Protocol VM Connection Modal & Volume Mapping', () => {
-    it('mounts Multi-Protocol Connect modal with VNC, SSH, RDP, and VirtIO-FS options', async () => {
+    it('mounts Multi-Protocol Connect modal with VNC, SSH, RDP, and the shared-folder (9p) mount', async () => {
       api.get.mockImplementation((url) => {
         if (url === '/api/vms') {
           return Promise.resolve([
@@ -975,7 +960,9 @@ describe('VM Manager & Dynamic Elastic Headroom Budgeting', () => {
       expect(modal.textContent).not.toContain('vnc://');
       expect(modal.textContent).toContain('ssh 192.168.1.150');
       expect(modal.textContent).toContain('192.168.1.150:3389');
-      expect(modal.textContent).toContain('sudo mount -t virtiofs appdata_mount');
+      expect(modal.textContent).toContain(
+        'sudo mount -t 9p -o trans=virtio,version=9p2000.L appdata_mount /mnt/appdata_mount'
+      );
 
       // Test copy VNC URI button
       expect(modal.querySelector('.btn-connect-copy-vnc')).toBeNull();

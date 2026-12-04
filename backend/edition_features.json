@@ -436,6 +436,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "vm_window_rebuild": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "zero_vpn_remote": {
    "beside": "yes",
    "linux": "yes",

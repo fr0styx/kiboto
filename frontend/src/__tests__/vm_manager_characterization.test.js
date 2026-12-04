@@ -99,8 +99,17 @@ import * as vm from '../components/vm-manager.js';
 
 const SNAP = './__snapshots__/vm-manager';
 
+// waits until the page has stopped changing for a few ticks: a fixed number of ticks was too few
+// on a busy machine once a dialog loads more before it draws
 async function settle() {
-  for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 0));
+  let last = null;
+  let same = 0;
+  for (let i = 0; i < 400 && same < 5; i++) {
+    await new Promise((r) => setTimeout(r, 0));
+    const now = document.body.innerHTML;
+    same = now === last ? same + 1 : 0;
+    last = now;
+  }
 }
 
 function normalise(html) {
@@ -171,6 +180,16 @@ describe('VM manager characterization (ARC-5)', () => {
       document.body.insertAdjacentHTML('beforeend', `<pre data-threw>${e && e.name}</pre>`);
     }
     await settle();
+    if (name === 'snapshots') {
+      // the schedule card's code is loaded on demand: on a busy machine that takes longer than a few ticks
+      await vi.waitFor(
+        () => expect(document.querySelector('#vm-snap-schedule-mount')?.children.length).toBeGreaterThan(0),
+        {
+          timeout: 10000,
+        }
+      );
+      await settle();
+    }
     await expect(normalise(document.body.innerHTML) + '\n').toMatchFileSnapshot(`${SNAP}/${name}.html`);
   });
 });

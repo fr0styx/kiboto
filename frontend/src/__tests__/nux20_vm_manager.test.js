@@ -65,6 +65,7 @@ async function openManager(vms = VMS) {
   return document.getElementById('vm-grid');
 }
 
+const card0 = (grid) => grid.querySelector('[data-vm-id="d1"]');
 const card = (grid, name) => grid.querySelector(`[data-vm-id="${VMS.find((v) => v.name === name).id}"]`);
 
 describe('VM states and KVM checks in words (NUX-20)', () => {
@@ -105,95 +106,122 @@ describe('VM manager window (NUX-20)', () => {
 
   it('shows the memory and thread budget in words', async () => {
     await openManager();
-    expect(document.getElementById('vm-headroom-text').textContent).toBe('24.8 GB free for VMs (4 GB in use)');
+    expect(document.getElementById('vm-headroom-text').textContent).toBe('24.8 of 28.8 GB free · 4 GB in use');
     const win = document.getElementById('vm-manager-window').textContent;
+    expect(win).toContain('Memory available for VMs');
     expect(win).toContain('Total memory:');
-    expect(win).toContain('Safe limit for VMs:');
+    expect(win).toContain('Kept for the NAS:');
+    expect(win).not.toContain('Host memory reserve');
     expect(win).toContain('vCPU threads in use');
     expect(win).toContain('host threads');
     expect(win).toContain('ISO library');
+    expect(document.getElementById('vm-summary').textContent).toBe('2 running · 1 stopped');
   });
 
-  it('labels each VM card by its state', async () => {
+  it('labels each VM card by its state, in words and with one badge (VM rebuild)', async () => {
     const grid = await openManager();
     const web = card(grid, 'web1');
-    expect(web.textContent).toContain('Running');
-    expect(web.textContent).toContain('QEMU (1234)');
-    expect(web.textContent).toContain('Disk');
-    expect(web.textContent).not.toContain('vCPU load'); // not measured by the server: no invented 0 % (SET-14)
-    expect(web.textContent).not.toContain('Memory used');
-    expect(web.textContent).toContain('Connect to web1');
-    expect(web.textContent).not.toMatch(/VNC :\d|vnc:\/\//); // the screen listens on the NAS only: Console, not an address (VMs report 20)
-    expect(web.textContent).toContain('All ways to connect…');
-    expect(web.querySelector('.btn-copy-vnc')).toBeNull();
-    expect(web.querySelector('.btn-vm-join-toggle').textContent.trim()).toBe('Connect ▾');
-    for (const word of ['Restart', 'Shut down', 'Turn off now', 'Edit'])
-      expect(web.querySelector('.vm-card-actions').textContent).toContain(word);
+    expect(web.querySelectorAll('.vmx-state')).toHaveLength(1);
+    expect(web.querySelector('.vmx-state').textContent).toBe('Running');
+    expect(web.textContent).not.toContain('QEMU'); // no process words or numbers
+    expect(web.textContent).not.toContain('1234');
+    expect(web.textContent).toContain('Boots from: Its disk');
+    expect(web.textContent).toContain('On your home network');
+    expect(web.querySelector('.vmx-facts').textContent.match(/192\.168\.1\.50/g)).toHaveLength(1); // the address once
+    expect(web.querySelectorAll('button[data-act="copy-ip"]')).toHaveLength(1);
+    expect(web.textContent).not.toContain('Memory'); // not measured by the server: no invented 0 % (SET-14)
+    expect(web.textContent).not.toMatch(/VNC :\d|vnc:\/\//); // the screen listens on the NAS only (VMs report 20)
+    const connect = web.querySelector('[aria-controls="vmx-connect-v1"]');
+    expect(connect.getAttribute('aria-haspopup')).toBe('menu');
+    expect(connect.getAttribute('aria-expanded')).toBe('false');
+    const items = [...web.querySelectorAll('#vmx-connect-v1 [role="menuitem"]')];
+    expect(items.every((b) => b.tagName === 'BUTTON')).toBe(true);
+    expect(items.map((b) => b.querySelector('.vmx-menu-label').textContent)).toEqual([
+      'Open the screen',
+      'Open the screen in its own window',
+      'Text console',
+      'Open its web page',
+      'Copy the SSH command',
+      'Copy the address',
+      'All ways to connect…',
+    ]);
+    expect(web.querySelector('[data-cmd="ssh"] .vmx-menu-hint').textContent).toBe('ssh 192.168.1.50');
+    expect(web.querySelector('button[data-act="screen"]').textContent).toContain('Open console');
+    expect(web.querySelector('button[data-act="stop"]').textContent).toContain('Shut down');
 
     const desk = card(grid, 'desk');
-    expect(desk.textContent).toContain('QEMU active');
     expect(desk.textContent).toContain('Virtual machine');
-    expect(desk.textContent).toContain('Display is on');
-    expect(desk.textContent).toContain('Open console');
+    expect(desk.querySelector('[data-cmd="ssh"]')).toBeNull(); // no address: nothing to copy
+    expect(desk.querySelector('[data-cmd="screen"]')).not.toBeNull();
 
     const idle = card(grid, 'idle');
-    expect(idle.textContent).toContain('Paused');
-    expect(idle.textContent).toContain('QEMU paused');
+    expect(idle.querySelector('.vmx-state').textContent).toBe('Paused');
+    expect(idle.querySelector('[aria-controls^="vmx-connect-"]')).toBeNull(); // nothing to connect to
+    expect(idle.querySelector('button[data-act="resume"]')).not.toBeNull();
+    expect(idle.querySelector('button[data-act="screen"]')).toBeNull();
 
     const setup = card(grid, 'setup');
-    expect(setup.textContent).toContain('Stopped');
-    expect(setup.textContent).toContain('QEMU stopped');
-    expect(setup.textContent).toContain('ISO first');
-    expect(setup.textContent).toContain('ISO inserted (debian.iso)');
+    expect(setup.querySelector('.vmx-state').textContent).toBe('Stopped');
+    expect(setup.textContent).toContain('Boots from: Installer disc');
+    expect(setup.textContent).toContain('Installer disc in: debian.iso');
+    expect(setup.querySelector('button[data-act="eject"]').textContent).toContain('Eject the installer disc');
+    expect(setup.querySelector('[aria-controls^="vmx-connect-"]')).toBeNull();
+    expect(setup.querySelector('button[data-act="screen"]')).toBeNull(); // no console on a stopped machine
   });
 
-  it('offers the right actions in the More menu', async () => {
+  it('offers the right actions in the More menu, and asks before the dangerous ones', async () => {
     const grid = await openManager();
-    const labels = () => showBottomSheet.mock.calls.at(-1)[0].items.map((i) => i.label);
+    const more = (name) => {
+      const c = card(grid, name);
+      c.querySelector('[aria-controls^="vmx-more-"]').click();
+      return c;
+    };
+    const labels = (c) => [...c.querySelectorAll('[id^="vmx-more-"] .vmx-menu-label')].map((n) => n.textContent);
 
-    card(grid, 'web1').querySelector('.btn-vm-more-sheet').click();
-    expect(labels()).toEqual(
-      expect.arrayContaining([
-        'Restart VM',
-        'Shut down (ACPI)',
-        'Turn off now (like pulling the plug)',
-        'Edit VM settings',
-      ])
+    const web = more('web1');
+    expect(web.querySelector('[aria-controls="vmx-more-v1"]').getAttribute('aria-expanded')).toBe('true');
+    expect(labels(web)).toEqual(
+      expect.arrayContaining(['Pause', 'Restart', 'Turn off now', 'Settings', 'Snapshots', 'Backups'])
     );
-    expect(showBottomSheet.mock.calls.at(-1)[0].subtitle).toBe('Running • 4 vCPU • 4 GB');
+    expect(labels(web)).not.toContain('Delete'); // only when it is off
 
     api.post.mockResolvedValue({});
     // Restart, Shut down and Turn off now are asked about before anything is sent (SET-07)
-    showBottomSheet.mock.calls
-      .at(-1)[0]
-      .items.find((i) => i.label === 'Restart VM')
-      .onClick();
+    web.querySelector('#vmx-more-v1 [data-cmd="restart"]').click();
+    expect(web.querySelector('[aria-controls="vmx-more-v1"]').getAttribute('aria-expanded')).toBe('false');
     expect(api.post).not.toHaveBeenCalled();
     expect(showDangerConfirm.mock.calls.at(-1)[0]).toBe('Restart web1?');
     showDangerConfirm.mock.calls.at(-1)[2]();
     expect(api.post).toHaveBeenCalledWith('/api/vms/v1/action', { action: 'restart' });
-    card(grid, 'web1').querySelector('.btn-vm-acpi').click();
+    web.querySelector('button[data-act="stop"]').click();
     expect(showConfirmToast.mock.calls.at(-1)[0]).toBe('Shut down web1?');
     expect(api.post).toHaveBeenCalledTimes(1);
-    card(grid, 'web1').querySelector('.btn-vm-force-off').click();
+    more('web1').querySelector('#vmx-more-v1 [data-cmd="force_off"]').click();
     expect(showDangerConfirm.mock.calls.at(-1)[0]).toBe('Turn off web1 now?');
     expect(api.post).toHaveBeenCalledTimes(1);
 
-    card(grid, 'desk').querySelector('.btn-vm-more-sheet').click();
-    expect(showBottomSheet.mock.calls.at(-1)[0].subtitle).toBe('Running • 2 vCPU • 2 GB');
+    expect(labels(more('idle'))).toEqual(expect.arrayContaining(['Shut down', 'Turn off now', 'Settings']));
+    expect(labels(more('setup'))).toEqual(expect.arrayContaining(['Make a copy', 'Export', 'Delete', 'Settings']));
+    expect(showBottomSheet).not.toHaveBeenCalled();
+  });
 
-    card(grid, 'idle').querySelector('.btn-vm-more-sheet').click();
-    expect(labels()).toEqual(
-      expect.arrayContaining(['Shut down (ACPI)', 'Turn off now (like pulling the plug)', 'Edit VM settings'])
-    );
-
-    card(grid, 'setup').querySelector('.btn-vm-more-sheet').click();
-    expect(labels()).toEqual(expect.arrayContaining(['Start VM', 'Edit VM settings']));
-
-    const btn = card(grid, 'setup').querySelector('.btn-vm-more-sheet');
-    btn.dataset.id = 'gone';
-    btn.click();
-    expect(showBottomSheet.mock.calls.at(-1)[0]).toMatchObject({ title: 'Virtual machine', subtitle: 'Stopped' }); // a machine no longer in the list: no invented figures
+  it('opens and closes a menu with the keyboard and gives the focus back', async () => {
+    const grid = await openManager();
+    document.getElementById('vm-manager-window').style.display = 'flex';
+    const btn = card(grid, 'web1').querySelector('[aria-controls="vmx-connect-v1"]');
+    btn.focus();
+    btn.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+    const menu = document.getElementById('vmx-connect-v1');
+    expect(document.activeElement).toBe(menu.querySelector('[role="menuitem"]'));
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
+    expect(document.activeElement.dataset.cmd).toBe('all');
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement.dataset.cmd).toBe('screen'); // wraps round
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(menu.hidden).toBe(true);
+    expect(document.activeElement).toBe(btn);
   });
 });
 
@@ -309,14 +337,15 @@ describe('VMs on a phone and missing numbers (VMs report 34)', () => {
     });
     initVmManager();
     await loadVmDashboard();
-    expect(document.getElementById('vm-safe-ceiling')?.textContent).toBe('—');
+    expect(document.getElementById('vm-headroom-text').textContent).not.toContain('undefined');
     const badge = document.getElementById('vm-cpu-ratio-badge');
     if (badge) expect(badge.hidden).toBe(true);
     const grid = /** @type {HTMLElement} */ (document.getElementById('vm-grid'));
     const text = grid.textContent || '';
     expect(text).not.toContain('undefined');
-    expect(text).toContain('32 GB (qcow2)');
-    expect(text).toContain('16 GB');
+    expect(text).toContain('32 GB disk');
+    expect(text).toContain('16 GB disk');
+    expect(card0(grid).textContent).not.toContain('disk ·');
   });
 
   it('the phone key sheet sends the arrows and Enter to the screen', async () => {

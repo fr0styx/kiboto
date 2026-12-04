@@ -93,11 +93,15 @@ describe('VM Snapshots & Hyper-Backup UI Modal', () => {
     expect(revertBtn).not.toBeNull();
     expect(delBtn).not.toBeNull();
 
-    // Revert
-    api.post.mockResolvedValueOnce({ success: true });
+    // Revert: asks first, with "take a snapshot of now first" ticked (VM rebuild)
+    api.post.mockResolvedValueOnce({ success: true, pre_revert_snapshot: 'before-revert-1' });
     api.get.mockResolvedValueOnce([]);
     revertBtn.click();
-    expect(api.post).toHaveBeenCalledWith('/api/vms/vm-test-2/snapshots/snap-test-delete/revert');
+    expect(api.post).not.toHaveBeenCalled();
+    document.querySelector('#modal-vm-revert [data-x="go"]').click();
+    expect(api.post).toHaveBeenCalledWith('/api/vms/vm-test-2/snapshots/snap-test-delete/revert', {
+      pre_revert_snapshot: true,
+    });
 
     // Delete
     api.delete.mockResolvedValueOnce({ success: true });
@@ -145,7 +149,9 @@ describe('VM Snapshots & Hyper-Backup UI Modal', () => {
     expect(paneBackups.style.display).toBe('flex');
     expect(api.get).toHaveBeenCalledWith('/api/vms/vm-test-3/backups');
 
-    const btnCreateBackup = modal.querySelector('#btn-create-hyper-backup');
+    await new Promise((r) => setTimeout(r, 0));
+    const btnCreateBackup = modal.querySelector('[data-bk-now]');
+    expect(modal.querySelector('.vmx-bk-head').textContent).not.toContain('keeps running'); // only said of a running machine
     api.post.mockResolvedValueOnce({ status: 'ok', backup: { id: 'vbk_123' } });
     api.get.mockResolvedValueOnce({ backups: [{ id: 'vbk_123', filename: 'Alpine_test.tar.gz' }] });
 

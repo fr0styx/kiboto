@@ -3,7 +3,7 @@
 
 import { api } from '../../api.js';
 import { escapeHtml, trapFocus } from '../../utils.js';
-import { showToast, showConfirmToast, showDangerConfirm } from '../../toast.js';
+import { showToast, showConfirmToast } from '../../toast.js';
 import { t } from '../../i18n.js';
 import { makeDraggable } from '../dock.js';
 import { vmState } from './state.js';
@@ -11,9 +11,11 @@ import { openVmConnectModal } from './connect-modal.js';
 import { openVmEditModal } from './edit-modal.js';
 import { loadVmDashboard } from '../vm-manager.js';
 import { isOff, snapshotList } from './power.js';
+import { mountVmBackups } from './backups.js';
+import { askRevert, liveRule, snapKind } from './snapshot-words.js';
 import { asDialog } from './dialog-a11y.js';
 
-export async function openVmSnapshotsModal(vmId, vmObj = null) {
+export async function openVmSnapshotsModal(vmId, vmObj = null, initialTab = 'snapshots') {
   let modal = document.getElementById('modal-vm-snapshots');
   if (!modal) {
     modal = document.createElement('div');
@@ -57,7 +59,7 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
           <div class="vmsn-row-4">
             <div>
               <div class="vmsn-xs-bold-strong">${t('vsn.snaps_title', 'Snapshots of this VM')}</div>
-              <div class="vmsn-xs-muted" id="vm-snap-rule">${escapeHtml(isOff(targetVm) ? t('vsn.snaps_desc', 'A snapshot keeps the disk as it is now, so you can go back to it.') : t('vsn.snaps_live', 'While {name} runs, a snapshot keeps its memory and disk, and it pauses for a moment. Shut it down first to go back to one.', { name: targetVm.name }))}</div>
+              <div class="vmsn-xs-muted" id="vm-snap-rule">${escapeHtml(liveRule(targetVm))}</div>
             </div>
             <button type="button" id="btn-take-snapshot" class="btn-pill-toggle" style="color: var(--kb-text-accent);">
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -86,20 +88,8 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
 
         <!-- BACKUPS PANE -->
         <div class="vmsn-x" id="vm-pane-backups" role="tabpanel" aria-labelledby="tab-btn-backups" style="display: none;">
-          <div class="vmsn-row-4">
-            <div>
-              <div class="vmsn-xs-bold-strong">${t('vsn.bk_title', 'Full VM backups')}</div>
-              <div class="vmsn-xs-muted">${t('vsn.bk_desc', 'Archives (.tar.gz) that hold the VM’s settings and its disks.')}</div>
-            </div>
-            <button type="button" id="btn-create-hyper-backup" class="btn-pill-toggle" style="color: var(--kb-text-ok);">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>${t('ui.create_hyper_backup', 'Back up now')}</span>
-            </button>
-          </div>
-
-          <div class="vmsn-box" id="vm-backups-container">
-            <div class="vmsn-xs-muted-center">${t('vsn.bk_loading', 'Loading backups…')}</div>
-          </div>
+          <div class="vmsn-xs-bold-strong">${t('vsn.bk_title', 'Full VM backups')}</div>
+          <div id="vm-backups-container"></div>
         </div>
       </div>
     </div>
@@ -151,6 +141,10 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
   const paneSnaps = modal.querySelector('#vm-pane-snapshots');
   const paneBackups = modal.querySelector('#vm-pane-backups');
 
+  /** @type {() => Promise<unknown>} */
+  let showSnaps = () => loadSnapshotsList();
+  /** @type {() => Promise<unknown>} */
+  let showBackups = () => Promise.resolve();
   // tabs as tabs (U6): the chosen one says so, and the arrow keys move between them
   const choose = (on, off) => {
     on.classList.add('active');
@@ -170,22 +164,25 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
         next.focus();
       })
     );
-    tabSnaps.onclick = () => {
+    showSnaps = () => {
       choose(tabSnaps, tabBackups);
       paneSnaps.style.display = 'flex';
       paneBackups.style.display = 'none';
-      loadSnapshotsList();
+      const loaded = loadSnapshotsList();
       const schedMount = modal.querySelector('#vm-snap-schedule-mount');
       if (schedMount) {
         import('./snapshot-schedule-card.js').then((m) => m.mountVmSnapshotSchedule(schedMount, vmId)).catch(() => {});
       }
+      return loaded;
     };
-    tabBackups.onclick = () => {
+    showBackups = () => {
       choose(tabBackups, tabSnaps);
       paneBackups.style.display = 'flex';
       paneSnaps.style.display = 'none';
-      loadBackupsList();
+      return loadBackupsList();
     };
+    tabSnaps.onclick = () => showSnaps();
+    tabBackups.onclick = () => showBackups();
   }
 
   // Snapshot form wiring
@@ -255,7 +252,7 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
                 <td class="vmsn-muted">${escapeHtml(s.size_formatted || s.vm_size || '—')}</td>
                 <td class="vmsn-x-3">
                   <span style="font-size: var(--kb-fs-xs); padding: 2px 6px; color: var(--kb-text-accent);">
-                    ${s.is_live ? t('vsn.live', 'Memory and disk') : t('vsn.disk', 'Disk only')}
+                    ${escapeHtml(snapKind(s))}
                   </span>
                 </td>
                 <td class="vmsn-x-4">
@@ -279,40 +276,21 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
       `;
 
       if (!isOff(targetVm)) {
-        // taking and deleting work while it runs; going back replaces the running machine
+        // a live snapshot (memory too) can be gone back to while it runs; a disk-only one needs it off
         container.querySelectorAll('.btn-snap-revert').forEach((b) => {
+          const snap = snaps.find((x) => x.name === /** @type {HTMLElement} */ (b).dataset.name);
+          if (snap?.is_live) return;
           /** @type {HTMLButtonElement} */ (b).disabled = true;
           b.title = t('vsn.revert_off', 'Shut {name} down first to go back to a snapshot.', { name: targetVm.name });
         });
       }
       container.querySelectorAll('.btn-snap-revert').forEach((b) => {
         b.onclick = () => {
-          const snapName = b.dataset.name;
-          showDangerConfirm(
-            t('vsn.revert_q', 'Go back to the snapshot “{snap}” of {name}? Changes made since then are lost.', {
-              snap: snapName,
-              name: targetVm.name,
-            }),
-            async () => {
-              try {
-                await api.post(`/api/vms/${vmId}/snapshots/${encodeURIComponent(snapName)}/revert`);
-                showToast(
-                  t('toast.rolled_back_vm_to_snapshot', "Rolled back VM '{name}' to snapshot '{snapName}'.", {
-                    name: targetVm.name,
-                    snapName: snapName,
-                  }),
-                  'success'
-                );
-                loadSnapshotsList();
-                loadVmDashboard();
-              } catch (err) {
-                showToast(
-                  t('toast.revert_failed', 'Revert failed: {error}', { error: err.message || err.detail }),
-                  'error'
-                );
-              }
-            }
-          );
+          const snap = snaps.find((x) => x.name === b.dataset.name) || { name: b.dataset.name };
+          askRevert(targetVm, snap, () => {
+            loadSnapshotsList();
+            loadVmDashboard();
+          });
         };
       });
 
@@ -344,144 +322,10 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
     }
   }
 
-  // VM backups loader
-  async function loadBackupsList() {
-    const container = modal.querySelector('#vm-backups-container');
-    if (!container) return;
-    try {
-      const data = await api.get(`/api/vms/${vmId}/backups`);
-      const backups = data?.backups || [];
-      if (backups.length === 0) {
-        container.innerHTML = `
-          <div class="vmsn-col-xs-muted-center">
-            <span class="vmsn-fs24">💾</span>
-            <span>${t('vsn.no_backups', 'No backups of this VM yet. “Back up now” saves its settings and disks in one archive.')}</span>
-          </div>
-        `;
-        return;
-      }
-
-      container.innerHTML = `
-        <table class="vmsn-xs-box">
-          <thead>
-            <tr class="vmsn-muted-box">
-              <th class="vmsn-x-3">${t('vsn.h_backup', 'Backup / file')}</th>
-              <th class="vmsn-x-3">${t('vsn.h_created', 'Created')}</th>
-              <th class="vmsn-x-3">${t('vsn.h_size', 'Size')}</th>
-              <th class="vmsn-x-4">${t('vsn.h_actions', 'Actions')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${backups
-              .map(
-                (b) => `
-              <tr>
-                <td class="vmsn-bold-strong">
-                  <div>${escapeHtml(b.filename || b.id)}</div>
-                  <div class="vmsn-xs-muted-mono">${escapeHtml(b.id)}</div>
-                </td>
-                <td class="vmsn-muted-mono">${escapeHtml(b.created_at_iso || '—')}</td>
-                <td class="vmsn-muted">${escapeHtml(b.size_formatted || '—')}</td>
-                <td class="vmsn-x-4">
-                  <div class="vmsn-row-7">
-                    <button class="btn-pill-toggle btn-bk-restore" data-id="${escapeHtml(b.id)}" style="color: var(--kb-text-ok);">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2v6h-6"/><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M3 22v-6h6"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
-                      <span>${t('vsn.restore', 'Restore')}</span>
-                    </button>
-                    <button class="btn-pill-toggle btn-bk-del is-danger" data-id="${escapeHtml(b.id)}">
-                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                      <span>${t('vm.delete', 'Delete')}</span>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            `
-              )
-              .join('')}
-          </tbody>
-        </table>
-      `;
-
-      container.querySelectorAll('.btn-bk-restore').forEach((b) => {
-        b.onclick = () => {
-          const bId = b.dataset.id;
-          showDangerConfirm(
-            t(
-              'vsn.restore_q',
-              'Restore {name} from the backup “{id}”? Its disks and settings are replaced by the backup’s.',
-              { name: targetVm.name, id: bId }
-            ),
-            async () => {
-              try {
-                await api.post(`/api/vms/backups/${encodeURIComponent(bId)}/restore`, {}, { confirmed: true }); // asked just above
-                showToast(
-                  t('toast.restored_vm_from_backup', "Restored VM '{name}' from backup '{bId}'.", {
-                    name: targetVm.name,
-                    bId: bId,
-                  }),
-                  'success'
-                );
-                loadBackupsList();
-                loadVmDashboard();
-              } catch (err) {
-                showToast(
-                  t('toast.restore_failed', 'Restore failed: {error}', { error: err.message || err.detail }),
-                  'error'
-                );
-              }
-            }
-          );
-        };
-      });
-
-      container.querySelectorAll('.btn-bk-del').forEach((b) => {
-        b.onclick = () => {
-          const bId = b.dataset.id;
-          showConfirmToast(
-            t('vsn.del_bk_q', 'Delete the backup “{id}”? This can’t be undone.', { id: bId }),
-            async () => {
-              try {
-                await api.delete(`/api/vms/backups/${encodeURIComponent(bId)}`, { confirmed: true });
-                showToast(t('toast.deleted_backup', "Deleted backup '{bId}'.", { bId: bId }), 'success');
-                loadBackupsList();
-              } catch (err) {
-                showToast(
-                  t('toast.delete_failed', 'Delete failed: {error}', { error: err.message || err.detail }),
-                  'error'
-                );
-              }
-            }
-          );
-        };
-      });
-    } catch (err) {
-      container.innerHTML = `<div class="vmsn-xs-crit-center">${escapeHtml(t('vsn.bk_failed', 'Could not load the backups: {error}', { error: err.message || err.detail }))}</div>`;
-    }
-  }
-
-  // Back up a VM now
-  const btnCreateBackup = /** @type {HTMLButtonElement} */ (modal.querySelector('#btn-create-hyper-backup'));
-  if (btnCreateBackup) {
-    btnCreateBackup.onclick = async () => {
-      btnCreateBackup.disabled = true;
-      btnCreateBackup.textContent = t('ui.archiving', 'Archiving…');
-      try {
-        await api.post(`/api/vms/${vmId}/backup`, { reason: 'on-demand' });
-        showToast(
-          t('toast.hyper_backup_created_for_vm', "Backup of VM '{name}' saved.", { name: targetVm.name }),
-          'success'
-        );
-        loadBackupsList();
-      } catch (err) {
-        showToast(
-          t('toast.failed_creating_hyper_backup', 'Backup failed: {error}', { error: err.message || err.detail }),
-          'error'
-        );
-      } finally {
-        btnCreateBackup.disabled = false;
-        btnCreateBackup.textContent = t('ui.create_hyper_backup', 'Back up now');
-      }
-    };
+  // VM backups: a job with progress, restore as new, all machines' backups (VM rebuild)
+  function loadBackupsList() {
+    const container = /** @type {HTMLElement | null} */ (modal.querySelector('#vm-backups-container'));
+    return container ? mountVmBackups(container, targetVm) : Promise.resolve();
   }
 
   // Submit snapshot
@@ -531,7 +375,9 @@ export async function openVmSnapshotsModal(vmId, vmObj = null) {
     };
   }
 
-  loadSnapshotsList();
+  // the first tab loads its list and the schedule card with its failures (VM rebuild)
+  if (initialTab === 'backups' && tabBackups) await showBackups();
+  else await showSnaps();
 }
 
 if (typeof window !== 'undefined') {

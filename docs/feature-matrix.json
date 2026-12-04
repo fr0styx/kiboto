@@ -412,6 +412,14 @@
           "note": "Not in the smaller -core image. Windows 11 with UEFI, Secure Boot, a TPM and the virtio-win driver disc (the Windows disc comes from Microsoft's own page, saved into the ISO folder); Home Assistant OS with the Zigbee or Z-Wave stick picked; Ubuntu and Debian cloud images ready at their first start with a user and SSH key (cloud-init). Downloads are pinned to the vendors' checksums. Typing text into the console follows the guest's keyboard layout (English, German, French, Spanish). Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "vm_window_rebuild",
+          "name": "Virtual machine window: live cards, a guided new machine, and why one stopped",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Not in the smaller -core image. Each card shows its state, where it starts from and its network in words, its address only while it runs, live processor and memory bars and a screen picture; Connect and More are keyboard menus. A new machine starts from what to run: a download Kiboto checks, Windows 11 (UEFI, Secure Boot, TPM and the driver disc set up), a ready-made cloud image with your SSH key, Home Assistant with its radio stick, your own ISO or disk, or an imported VM. Also: why it stopped with its log, live graphs and the guest tools, backups of all machines (deleted ones too) restored as new, copies, exports, start order, and console typing, clipboard and phone keys."
+        },
+        {
           "name": "Backups and restore",
           "beside": "yes",
           "linux": "yes",

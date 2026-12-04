@@ -52,27 +52,39 @@ describe('VM grid keyed reconciliation (AGENTS.md §1.3)', () => {
     initVmManager();
   });
 
-  it('keeps the same card node and patches CPU/RAM in place on telemetry-only changes', async () => {
+  it('keeps the same card node, an open menu included, and patches CPU/RAM in place on load-only changes', async () => {
     vmsResponse = [baseVm()];
     await loadVmDashboard();
     const before = card('vm-1');
-    const popover = before.querySelector('#vm-join-popover-vm-1');
-    popover.style.display = 'block';
+    before.querySelector('[aria-controls="vmx-connect-vm-1"]').click();
+    expect(document.getElementById('vmx-connect-vm-1').hidden).toBe(false);
 
     vmsResponse = [baseVm({ cpu_usage_pct: 20, ram_usage_pct: 50 })];
     await loadVmDashboard();
     const after = card('vm-1');
 
     expect(after).toBe(before);
-    expect(after.querySelector('#vm-join-popover-vm-1').style.display).toBe('block');
-    const vals = after.querySelectorAll('.vm-telemetry-row .telemetry-val');
-    expect(vals[0].textContent).toBe('20%');
-    expect(vals[1].textContent).toBe('4.0 / 8 GB');
-    expect(after.querySelector('.fill-cpu').style.width).toBe('80%');
-    expect(after.querySelector('.fill-ram').style.width).toBe('50%');
+    expect(document.getElementById('vmx-connect-vm-1').hidden).toBe(false); // the menu stayed open
+    expect(after.querySelector('[data-live="cpu"]').textContent).toBe('20%');
+    expect(after.querySelector('[data-live="ram"]').textContent).toBe('4.0 of 8 GB');
+    expect(after.querySelector('[data-live="cpu-bar"]').style.width).toBe('20%');
+    expect(after.querySelector('[data-live="ram-bar"]').style.width).toBe('50%');
   });
 
-  it('rebuilds only the changed card and rebinds its buttons on a state change', async () => {
+  it('reads the new stats object and the uptime', async () => {
+    vmsResponse = [
+      baseVm({
+        cpu_usage_pct: undefined,
+        ram_usage_pct: undefined,
+        stats: { cpu_pct: 33, ram_pct: 75, uptime_s: 3720 },
+      }),
+    ];
+    await loadVmDashboard();
+    expect(card('vm-1').querySelector('[data-live="cpu"]').textContent).toBe('33%');
+    expect(card('vm-1').querySelector('[data-live="up"]').textContent).toBe('Running for 1 h 2 min');
+  });
+
+  it('rebuilds only the changed card on a state change, and its buttons work', async () => {
     vmsResponse = [baseVm(), baseVm({ id: 'vm-2', name: 'win11' })];
     await loadVmDashboard();
     const other = card('vm-2');
@@ -81,10 +93,14 @@ describe('VM grid keyed reconciliation (AGENTS.md §1.3)', () => {
     await loadVmDashboard();
 
     expect(card('vm-2')).toBe(other);
-    const startBtn = card('vm-1').querySelector('.btn-vm-start');
+    const startBtn = card('vm-1').querySelector('button[data-act="start"]');
     expect(startBtn).not.toBeNull();
-    expect(typeof startBtn.onclick).toBe('function');
-    expect(card('vm-1').querySelector('.vm-telemetry-row')).toBeNull();
+    expect(card('vm-1').querySelector('.vmx-live')).toBeNull();
+    expect(card('vm-1').textContent).not.toContain('192.168.1.180'); // a stopped machine has no address
+    api.post.mockResolvedValue({ state: 'running' });
+    startBtn.click();
+    await Promise.resolve();
+    expect(api.post).toHaveBeenCalledWith('/api/vms/vm-1/action', { action: 'start' });
   });
 
   it('adds, removes and reorders cards by VM id', async () => {
@@ -108,6 +124,6 @@ describe('VM grid keyed reconciliation (AGENTS.md §1.3)', () => {
     await loadVmDashboard();
 
     expect(document.querySelectorAll('#vm-grid [data-vm-id]').length).toBe(0);
-    expect(document.getElementById('vm-empty-state').style.display).toBe('block');
+    expect(document.getElementById('vm-empty-state').hidden).toBe(false);
   });
 });

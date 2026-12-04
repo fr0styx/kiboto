@@ -269,7 +269,7 @@ export function openVmCreateModal() {
               <label class="vmc-xs-muted-2" for="vm-create-gpu-driver">${t('vmd.video_adapter', 'Video adapter')}</label>
               <select id="vm-create-gpu-driver" class="tz-select" style="width: 100%; padding: 6px 8px; border-radius: 4px; background: var(--lt-b-1a2629ff, #1a2629); border: 1px solid var(--kb-line-10); color: var(--kb-text-strong); font-size: var(--kb-fs-xs);">
                 <option value="virtio-gpu" selected>${t('vmd.v_virtio', 'VirtIO-GPU (recommended, 2D/3D acceleration on Linux)')}</option>
-                <option value="qxl">${t('vmd.v_qxl', 'QXL (SPICE, Windows drivers)')}</option>
+                <option value="qxl">${t('vmx.v_qxl', 'QXL (for older Windows systems)')}</option>
                 <option value="vga">${t('vmd.v_vga', 'Standard VGA (works everywhere)')}</option>
                 <option value="none">${t('vmd.v_none', 'Headless (serial console only, no video memory)')}</option>
               </select>

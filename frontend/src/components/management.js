@@ -1723,7 +1723,7 @@ export function initManagement() {
     if (btn) {
       btn.addEventListener('click', () => {
         import('./vm-manager.js').then((m) => {
-          if (typeof m.openVmCreateModal === 'function') m.openVmCreateModal();
+          if (typeof m.openVmCreateWizard === 'function') m.openVmCreateWizard(); // what to run first (VM rebuild)
         });
       });
     }
