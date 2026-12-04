@@ -213,8 +213,11 @@
 #containers-manager-window .docker-table th[data-sort-col="cpu"] { width: 13%; }
 #containers-manager-window .docker-table th[data-sort-col="ports"] { width: 11%; }
 #containers-manager-window .docker-table th[data-sort-col="status"] { width: 25%; }
-#containers-manager-window .docker-table th.cw-th-open { width: 72px; }
-#containers-manager-window .docker-table th.cwm-x-3 { width: 132px; }
+/* the button columns: as wide as their widest button in this language (apps-columns-fit.js) */
+#containers-manager-window .docker-table th.cw-th-open { width: var(--cw-open-w, 72px); }
+#containers-manager-window .docker-table th.cwm-x-3 { width: var(--cw-act-w, 132px); }
+#containers-manager-window .cw-fit-probe { visibility: hidden; }
+#containers-manager-window .cw-fit-probe :is(.docker-actions-btn-group, .cw-open-btn) { width: max-content; }
 #containers-manager-window.cw-simple .docker-table th[data-sort-col="name"] { width: 42%; }
 #containers-manager-window.cw-simple .docker-table th[data-sort-col="status"] { width: auto; }
 #containers-manager-window .docker-table td { vertical-align: middle; padding-top: 8px; padding-bottom: 8px; }

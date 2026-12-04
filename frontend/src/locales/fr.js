@@ -1700,7 +1700,7 @@ export default {
   "mgmt.docker_filter_compose": "Stacks",
   "mgmt.docker_filter_standalone": "Autonome",
   "mgmt.docker_search_placeholder": "Rechercher conteneurs, images, ports…",
-  "mgmt.docker_no_matching": "Aucun conteneur ne correspond à votre filtre.",
+  "mgmt.docker_no_matching": "Aucune app ne correspond à votre recherche ou à votre filtre.",
   "cw.netmap_btn": "Plan du réseau",
   "cw.netmap_title": "Plan du réseau des conteneurs",
   "cw.netmap_hint": "Cliquez sur un réseau pour mettre en évidence ses conteneurs.",

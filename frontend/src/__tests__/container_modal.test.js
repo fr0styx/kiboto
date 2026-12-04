@@ -148,7 +148,8 @@ describe('Container Inspector & Docker Compose Viewer - Phase 2', () => {
     expect(titleEl.textContent).toBe('jellyfin');
 
     const stateEl = document.getElementById('ci-header-state');
-    expect(stateEl.textContent).toBe('RUNNING');
+    expect(stateEl.textContent).toBe('Running');
+    expect(stateEl.title).toBe(mockContainerDetails.overview.status || 'running');
 
     // 1. Overview Tab verification
     const overviewContent = document.getElementById('ci-overview-content');

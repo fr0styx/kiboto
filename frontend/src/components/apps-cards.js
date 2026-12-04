@@ -7,7 +7,7 @@
 import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { reconcileKeyedTable } from '../utils.js';
-import { conditionView, statusText as dockerStatus } from './app-condition.js';
+import { conditionView, statusLine } from './app-condition.js';
 import { appIconHtml, mainAction, telemetryText, weaknessBadgeHtml } from './docker-table.js';
 import { loadHistory, sparkPoints, notesKnown, notesSupported } from './app-more.js';
 import { appKey } from './apps-layout.js';
@@ -63,11 +63,11 @@ export function cardInner(c, host, updateInfo) {
         ${raw(weaknessBadgeHtml(c))}
       </div>
     </div>
-    <div class="docker-condition is-${view.look}">
+    <div class="docker-condition is-${view.look}" title="${c.status || ''}">
       <span class="docker-state-badge"><span aria-hidden="true">${view.icon}</span> ${view.word}</span>
       ${view.dismissed ? html`<span class="cw-seen-tag">${t('apv.seen', 'Seen')}</span>` : ''}
     </div>
-    <p class="cw-card-why">${view.why || dockerStatus(c.status) || ' '}</p>
+    <p class="cw-card-why">${view.why || statusLine(c) || ' '}</p>
     <div class="cw-card-load">
       <svg class="cw-spark" viewBox="0 0 96 24" preserveAspectRatio="none" role="img" aria-label="${sparkLabel(c)}"><polyline class="cw-spark-line" points="${points}"></polyline></svg>
       <span class="cw-card-nums">${telem ? html`<span class="telem-cpu">${telem.cpu}</span> <span class="telem-mem">${telem.mem}</span>` : html`<span class="cw-dash">—</span>`}</span>
@@ -151,7 +151,7 @@ function updateCard(el, c, host, updateInfo, draggable) {
 export function renderCards(grid, rows, ctx) {
   if (!grid) return;
   if (!rows.length) {
-    grid.innerHTML = html`<p class="cwm-muted-center">${t('mgmt.docker_no_matching', 'No containers match your search or filter.')}</p>`;
+    grid.innerHTML = html`<p class="cwm-muted-center">${t('mgmt.docker_no_matching', 'No apps match your search or filter.')}</p>`;
     return;
   }
   reconcileKeyedTable(

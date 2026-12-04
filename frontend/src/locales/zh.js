@@ -1700,7 +1700,7 @@ export default {
   "mgmt.docker_filter_compose": "Stacks (应用栈)",
   "mgmt.docker_filter_standalone": "独立容器",
   "mgmt.docker_search_placeholder": "搜索容器名、镜像、端口…",
-  "mgmt.docker_no_matching": "没有匹配当前筛选或搜索的容器。",
+  "mgmt.docker_no_matching": "没有符合你的搜索或筛选条件的应用。",
   "cw.netmap_btn": "网络拓扑",
   "cw.netmap_title": "容器网络拓扑",
   "cw.netmap_hint": "点击某个网络以高亮其容器。",

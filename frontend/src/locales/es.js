@@ -1700,7 +1700,7 @@ export default {
   "mgmt.docker_filter_compose": "Pilas",
   "mgmt.docker_filter_standalone": "Autónomo",
   "mgmt.docker_search_placeholder": "Buscar contenedores, imágenes, puertos…",
-  "mgmt.docker_no_matching": "No hay contenedores que coincidan con la búsqueda.",
+  "mgmt.docker_no_matching": "Ninguna app coincide con tu búsqueda o filtro.",
   "cw.netmap_btn": "Mapa de red",
   "cw.netmap_title": "Mapa de red de contenedores",
   "cw.netmap_hint": "Haz clic en una red para resaltar sus contenedores.",

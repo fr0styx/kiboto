@@ -354,6 +354,12 @@ A Videos window that was minimised came back invisible when restored from the do
 
 When an account is deleted, its watch places, watched marks and My list are deleted with it.
 
+Apps list: the "···" menu button is no longer cut off in German and French; the button columns now fit their buttons in every language.
+
+Apps list: Docker's own status text ("Restarting (1) 5 seconds ago", "Removal In Progress") no longer shows in English; the state is said in your language and Docker's line is in the tooltip. The details window says the state in your language too.
+
+Apps: an empty search says "No apps match your search or filter." instead of "No containers match".
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

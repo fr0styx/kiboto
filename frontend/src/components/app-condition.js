@@ -163,28 +163,34 @@ function agoIn(n, unit) {
   }
 }
 
-/** Docker's status line ("Up 9 minutes (healthy)", "Exited (1) 2 hours ago", "Created") in the
- *  person's language. It was shown as Docker wrote it, English on every page. Anything Docker
- *  words differently is shown as it came. */
+/** Docker's status line ("Up 9 minutes (healthy)", "Exited (1) 2 hours ago", "Restarting (1) 5 seconds
+ *  ago") in the person's language: when it started, or how long ago it stopped or was restarted. It
+ *  was shown as Docker wrote it, English on every page; anything Docker words otherwise ("Removal In
+ *  Progress", "Dead") is left out, as the word beside it already says the state. The raw line stays
+ *  in the state's tooltip and in the details window. */
 export function statusText(raw) {
   const s = String(raw || '').trim();
   if (!s) return '';
-  if (/^created$/i.test(s)) return ''; // the word beside it already says "Not started yet"
   const healthy = /\(healthy\)\s*$/i.test(s);
   const body = s.replace(/\s*\((healthy|unhealthy|health: starting|paused)\)\s*$/i, '');
   let m = body.match(/^up (.+)$/i);
   if (m) {
     const d = dockerDuration(m[1]);
-    if (!d) return s;
+    if (!d) return '';
     const started = t('dks.started', 'Started {ago}', { ago: agoIn(d[0], d[1]) });
     return healthy ? `${started} · ${t('dks.healthy', 'health check OK')}` : started;
   }
-  m = body.match(/^exited \((-?\d+)\) (.+) ago$/i);
-  if (m) {
-    const d = dockerDuration(m[2]);
-    return d ? agoIn(d[0], d[1]) : s; // the word beside it already says how it stopped
-  }
-  return s;
+  // the word beside it already says how it stopped, or that it keeps restarting
+  m = body.match(/^(?:exited|restarting) \((-?\d+)\) (.+) ago$/i);
+  const d = m && dockerDuration(m[2]);
+  return d ? agoIn(d[0], d[1]) : '';
+}
+
+/** The line under an app's state word: a whole app's own words ("2 of 3 parts running.", app-rows.js),
+ *  else Docker's status line in the person's language. */
+export function statusLine(c) {
+  if (c && c.__app) return String(c.status || '');
+  return statusText(c && c.status);
 }
 
 /** One app as the list draws it: {condition, look, icon, word, why}. */

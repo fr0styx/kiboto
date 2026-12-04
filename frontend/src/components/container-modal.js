@@ -22,6 +22,7 @@ import { setIconLabel } from '../ui/primitives.js';
 import { withElevationPassword } from './elevation-password.js';
 import { backupSaid } from './app-backup-said.js';
 import { detailsAsContainer, renderInspectorExtras, renderWhyStopped, restartWords } from './app-why-stopped.js';
+import { conditionView } from './app-condition.js';
 
 // An icon next to translated words: screen readers skip it and the words stay plain (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
@@ -666,10 +667,14 @@ async function loadContainerDetails(cid) {
     const stateColor = ov.running ? 'var(--ok2)' : 'var(--muted)';
     const stateBg = ov.running ? 'rgba(51, 205, 184, 0.15)' : 'rgba(255, 255, 255, 0.08)';
 
-    // Update Header state pill
+    // the state in the person's language, as the list says it; Docker's own line in its tooltip
+    const asContainer = detailsAsContainer(details, cid, _activeCname);
+    const stateWord = conditionView(asContainer).word;
+    const dockerLine = ov.status || ov.state || '';
     const titleState = document.getElementById('ci-header-state');
     if (titleState) {
-      titleState.textContent = (ov.state || 'unknown').toUpperCase();
+      titleState.textContent = stateWord;
+      titleState.title = dockerLine;
       titleState.style.color = stateColor;
       titleState.style.background = stateBg;
       titleState.style.display = 'inline-block';
@@ -694,7 +699,6 @@ async function loadContainerDetails(cid) {
     const cpuCores = res.nano_cpus ? (res.nano_cpus / 1e9).toFixed(1) : 0;
     // Docker's empty policy is "no": the select showed unless-stopped, and Apply then changed it
     const currentRestart = ov.restart_policy || 'no';
-    const asContainer = detailsAsContainer(details, cid, _activeCname);
     renderWhyStopped(document.getElementById('ci-why'), asContainer, {
       showLog: () => switchContainerTab('logs'),
       reload: () => loadContainerDetails(cid),
@@ -705,7 +709,7 @@ async function loadContainerDetails(cid) {
       <div class="ci-grid">
         <div class="ci-metric-card ci-box">
           <div class="ci-xs-bold-muted">${t('ci.state_uptime', 'State & uptime')}</div>
-          <div class="ci-fs13-bold-strong-2">${escapeHtml(ov.state || 'unknown')}</div>
+          <div class="ci-fs13-bold-strong-2" title="${escapeHtml(dockerLine)}">${escapeHtml(stateWord)}</div>
           <div class="ci-xs-muted-3">${escapeHtml(t('ci.started', 'Started: {when}', { when: formatDateTime(ov.started_at, undefined, 'N/A') }))}</div>
         </div>
         <div class="ci-metric-card ci-box">

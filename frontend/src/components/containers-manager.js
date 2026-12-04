@@ -69,6 +69,7 @@ import {
   togglePin,
 } from './apps-layout.js';
 import { appsView, saveAppsView, renderCards, patchCards } from './apps-cards.js';
+import { fitAppsColumns } from './apps-columns-fit.js';
 import { appsDetailsOn, saveAppsDetails } from './apps-details-pref.js';
 import { checkSaid, updateAllSaid } from './app-updates-said.js';
 import '../styles/containers-lazy.css'; // the window's own sheet loads with this code (NUX-15)
@@ -1103,7 +1104,7 @@ export function renderContainersWindowTable(containersList = null) {
 
   if (filtered.length === 0) {
     _cwFilteredList = [];
-    tbody.innerHTML = `<tr><td class="cwm-muted-center" colspan="6">${t('mgmt.docker_no_matching', 'No containers match your search or filter.')}</td></tr>`;
+    tbody.innerHTML = `<tr><td class="cwm-muted-center" colspan="6">${t('mgmt.docker_no_matching', 'No apps match your search or filter.')}</td></tr>`;
     const cards = document.getElementById('cw-cards-grid');
     if (cards && appsView() === 'cards') renderCards(cards, [], cwCardsCtx());
     const cwStickyScroll = document.getElementById('cw-docker-table-sticky-scroll');
@@ -1137,6 +1138,7 @@ export function renderContainersWindowTable(containersList = null) {
   bindCwReorder(tbody);
 
   renderCwRows(tbody, filtered, currentHost);
+  fitAppsColumns(tbody.closest('table'));
 
   updateCwBulkBar();
 

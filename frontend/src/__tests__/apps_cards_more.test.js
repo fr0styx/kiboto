@@ -117,7 +117,7 @@ describe('the cards', () => {
     renderCards(null, [box('a')], ctx());
     patchCards(null, new Map());
     renderCards(grid, [], ctx());
-    expect(grid.textContent).toBe('No containers match your search or filter.');
+    expect(grid.textContent).toBe('No apps match your search or filter.');
   });
 
   it('keeps a card whose state is the same and patches only its load', () => {

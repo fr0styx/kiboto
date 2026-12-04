@@ -10,15 +10,7 @@ import { t } from '../i18n.js';
 import { api } from '../api.js';
 import { showToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { formatFixed } from '../format.js';
-import {
-  bulkSaid,
-  canResume,
-  canStop,
-  condInfo,
-  conditionOf,
-  conditionView,
-  statusText as dockerStatus,
-} from './app-condition.js';
+import { bulkSaid, canResume, canStop, condInfo, conditionOf, conditionView, statusLine } from './app-condition.js';
 let _selectedContainerIds = new Set();
 
 export function getSelectedContainerIds() {
@@ -85,16 +77,22 @@ export function weaknessBadgeHtml(c) {
   return `<button type="button" class="cw-weak-badge ${look} btn-container-act" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="${act}" title="${escapeHtml(title)}">${escapeHtml(said)}</button>`;
 }
 
+// the main buttons a row can show (mainAction picks one); apps-columns-fit.js measures them all
+const MAIN = {
+  resume: { act: 'unpause', icon: '▶', key: 'appmenu.resume', english: 'Resume', cls: 'btn-docker-resume' },
+  stop: { act: 'stop', icon: '⏹', key: 'appmenu.stop', english: 'Stop', cls: 'btn-docker-stop' },
+  restart: { act: 'restart', icon: '↻', key: 'appmenu.restart', english: 'Restart', cls: 'btn-docker-restart' },
+  start: { act: 'start', icon: '▶', key: 'appmenu.start', english: 'Start', cls: 'btn-docker-start' },
+};
+export const MAIN_ACTIONS = Object.values(MAIN);
+
 /** The one thing a row offers beside Open: Start, Resume, Stop (a restart loop) or Restart.
  *  The rest (details, log, update, back up, remove…) is in the "···" menu. */
 export function mainAction(c) {
-  if (canResume(c))
-    return { act: 'unpause', icon: '▶', key: 'appmenu.resume', english: 'Resume', cls: 'btn-docker-resume' };
-  if (conditionOf(c) === 'restarting')
-    return { act: 'stop', icon: '⏹', key: 'appmenu.stop', english: 'Stop', cls: 'btn-docker-stop' };
-  if (canStop(c))
-    return { act: 'restart', icon: '↻', key: 'appmenu.restart', english: 'Restart', cls: 'btn-docker-restart' };
-  return { act: 'start', icon: '▶', key: 'appmenu.start', english: 'Start', cls: 'btn-docker-start' };
+  if (canResume(c)) return MAIN.resume;
+  if (conditionOf(c) === 'restarting') return MAIN.stop;
+  if (canStop(c)) return MAIN.restart;
+  return MAIN.start;
 }
 
 /** A small square with the app's logo, or its first letter on one of six tints (no inline colour). */
@@ -193,7 +191,7 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
   const statusHtml = `
     <div class="docker-condition is-${view.look}" title="${escapeHtml(c.status || '')}">
       <span class="docker-state-badge"><span aria-hidden="true">${view.icon}</span> ${escapeHtml(view.word)}</span>${seen}
-      <span class="docker-status-text">${escapeHtml(view.why || dockerStatus(c.status))}</span>
+      <span class="docker-status-text">${escapeHtml(view.why || statusLine(c))}</span>
     </div>
   `;
 
@@ -328,7 +326,7 @@ export function patchContainerRow(tr, c) {
   }
 
   const statusText = tr.querySelector('.docker-status-text');
-  const said = conditionView(c).why || dockerStatus(c.status);
+  const said = conditionView(c).why || statusLine(c);
   if (statusText && statusText.textContent !== said) statusText.textContent = said;
   const condition = tr.querySelector('.docker-condition');
   if (condition && condition.getAttribute('title') !== (c.status || ''))
