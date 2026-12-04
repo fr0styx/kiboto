@@ -2,7 +2,8 @@
  * A film's or episode's detail page in the Videos window: poster, title, year, season and
  * episode, the plot Kib read from its .nfo, the file's name, folder, size and the date Kiboto first
  * saw it, and the buttons (Play or Resume, Play from the start, Mark watched, Add to a list, Show in
- * File Explorer, Download).
+ * File Explorer, Download, Find subtitles online). With the household's online details on, TMDb's
+ * backdrop, poster, plot, genres and age rating show too (from the NAS's cache; the .nfo wins).
  *
  * GET /api/videos/item reads only the NAS's records. The file's tracks (picture, sound, subtitles,
  * chapters) and whether it plays here as it is or is converted come from /api/fs/media/info, which
@@ -13,6 +14,7 @@ import { currentLocale, formatBytes, formatDate } from '../../format.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { listName } from './videos-actions.js';
+import { bannerHtml, creditHtml, tagsHtml } from './videos-meta.js';
 import { seLabel } from './videos-show.js';
 
 export function clock(secs) {
@@ -120,6 +122,7 @@ export function detailHtml(d, info, plays, lists) {
   const family = (lists || []).filter((l) => l.family && l.can_edit);
   const familyIn = (lists || []).filter((l) => l.family && inLists.has(String(l.id))).map((l) => listName(l));
   return html`<article class="vapp-detail">
+    ${bannerHtml(det.backdrop_url)}
     <div class="vapp-hero">
       <span class="vapp-poster is-hero" aria-hidden="true">
         ${det.poster_url || it.poster_url ? html`<img class="vapp-img" src="${det.poster_url || it.poster_url}" alt="" decoding="async">` : ''}
@@ -128,6 +131,7 @@ export function detailHtml(d, info, plays, lists) {
       <div class="vapp-hero-text">
         <h3 class="vapp-title">${title}</h3>
         ${sub.length ? html`<p class="vapp-sub">${sub.join(' · ')}</p>` : ''}
+        ${tagsHtml(it.rating, det.genres)}
         ${it.kind === 'episode' && it.show_key ? html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-vapp-show="${it.show_key}">${t('vdet.all_episodes', 'All episodes of {show}', { show: it.show })}</button>` : ''}
         ${det.plot ? html`<p class="vapp-plot">${det.plot}</p>` : html`<div class="vapp-plot-slot" data-vapp-plot-slot></div>`}
         <div class="vapp-actions">
@@ -148,12 +152,14 @@ export function detailHtml(d, info, plays, lists) {
           ${family.length ? html`<button type="button" class="btn-pill-toggle" data-vapp-lists-menu aria-haspopup="menu">${t('vlist.family_menu', 'Family lists…')}</button>` : ''}
           <button type="button" class="btn-pill-toggle is-ghost" data-vapp-files="${d.folder}">${t('vapp.show_in_files', 'Show in File Explorer')}</button>
           <button type="button" class="btn-pill-toggle is-ghost" data-vapp-download>${t('vdet.download', 'Download')}</button>
+          ${d.subtitles_online ? html`<button type="button" class="btn-pill-toggle is-ghost" data-vapp-subs aria-haspopup="dialog">${t('vmeta.find_subs', 'Find subtitles online…')}</button>` : ''}
         </div>
         <p class="vapp-plays${plays.asleep ? ' is-asleep' : ''}" data-vapp-plays aria-live="polite">${playsLine(plays)}</p>
       </div>
     </div>
     <dl class="vapp-facts">${facts.map(([k, v]) => html`<div class="vapp-fact"><dt>${k}</dt><dd>${v}</dd></div>`)}</dl>
     ${familyIn.length ? html`<p class="vapp-note">${t('vlist.in_family', 'In: {names}', { names: familyIn.join(', ') })}</p>` : ''}
+    ${creditHtml(det.source)}
   </article>`;
 }
 

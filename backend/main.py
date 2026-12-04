@@ -139,6 +139,14 @@ def _thumb_backfill_daemon() -> None:
     thumb_prefetch.Backfill(get_rag_engine(), system_idle).run_forever()
 
 
+def _video_details_daemon() -> None:
+    """Films' and shows' details from TMDb, from the index's names only; nothing runs until an
+    administrator sets the household's key (Videos P2)."""
+    from backend.services import video_meta
+
+    video_meta.daemon()
+
+
 def _start_network_services() -> None:
     """WebDAV and the NUT server for the family's PCs (FEAT-11), the media server for TVs, when they
     are turned on."""
@@ -605,6 +613,7 @@ def startup_system():
         supervise("VisionCaptioner", vision_daemon)  # AI-14, idle-only
         supervise("PhotoVectors", _photo_vector_daemon)  # B14: photo search by meaning, idle-only
         supervise("ThumbBackfill", _thumb_backfill_daemon)  # NPERF-8: thumbnails ready ahead of time
+        supervise("VideoDetails", _video_details_daemon)  # Videos P2: idle until an admin sets a TMDb key
         from backend.services.ransomware_guard import guard_daemon
 
         supervise("RansomwareGuard", guard_daemon, beat_every=30)  # M4: guard-file checks

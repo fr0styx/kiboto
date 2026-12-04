@@ -511,6 +511,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "videos_online": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_backup_plans": {
    "beside": "no",
    "linux": "no",

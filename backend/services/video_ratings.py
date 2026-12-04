@@ -1,0 +1,159 @@
+"""Age limits per person for Videos (Videos P2), on top of folder permissions, which stay the main
+control. An administrator gives a person a limit: a country's rating system and the highest rating
+they may watch ("PG-13" in the United States, "12" in Germany). Nobody has a limit until then.
+
+A film's or show's rating comes from TMDb (video_meta.py, with the household key); an episode has
+its show's. Home videos always show: they have no rating to judge (TMDb is asked only about films
+and episodes) and folder permissions decide who sees them. Any other video with no known rating (no
+key, no match, or not in Kib's index) is hidden from a person with a limit, unless the administrator
+ticked "allow videos without a rating" for them. The check
+runs on the server for everything Videos lists or plays: sections, Home's rows, search, a show's
+page, lists, Continue watching, a detail page, the next episode, and the player's routes.
+
+Kept in data/videos_ratings.json: {"people": {name: {"country", "max_age", "unrated"}}}.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from collections.abc import Callable
+from typing import Any
+
+from backend.fsutil import atomic_write_json, locked_json, read_json, read_json_cached
+
+# Each country's ratings with the youngest age they suit; the film ratings are the choices an
+# administrator picks from, the TV ones are only read.
+FILM: dict[str, list[tuple[str, int]]] = {
+    "US": [("G", 0), ("PG", 8), ("PG-13", 13), ("R", 17), ("NC-17", 18)],
+    "GB": [("U", 0), ("PG", 8), ("12A", 12), ("15", 15), ("18", 18)],
+    "DE": [("0", 0), ("6", 6), ("12", 12), ("16", 16), ("18", 18)],
+    "FR": [("U", 0), ("10", 10), ("12", 12), ("16", 16), ("18", 18)],
+    "ES": [("A", 0), ("7", 7), ("12", 12), ("16", 16), ("18", 18)],
+}
+TV: dict[str, list[tuple[str, int]]] = {
+    "US": [("TV-Y", 0), ("TV-G", 0), ("TV-Y7", 7), ("TV-Y7-FV", 7), ("TV-PG", 10), ("TV-14", 14), ("TV-MA", 17)],
+    "GB": [("R18", 18), ("12", 12)],
+    "FR": [("TP", 0), ("U", 0)],
+    "ES": [("APTA", 0), ("TP", 0), ("AI", 0), ("10", 10), ("13", 13)],
+}
+COUNTRIES = tuple(FILM)
+_LEADING_AGE = re.compile(r"^(\d{1,2})(?!\d)")
+_UNRATED = {"", "NR", "UR", "UNRATED", "NOT RATED", "N/A", "-"}
+
+
+def _file() -> str:
+    from backend import config
+
+    return os.path.join(config.DATA_DIR, "videos_ratings.json")
+
+
+def choices() -> dict[str, list[dict[str, Any]]]:
+    """The ratings an administrator can pick from, per country: [{rating, age}]."""
+    return {c: [{"rating": r, "age": a} for r, a in FILM[c]] for c in COUNTRIES}
+
+
+def age_of(cert: str, country: str) -> int | None:
+    """The youngest age a rating suits (None for "not rated" or one Kiboto doesn't know)."""
+    c = str(cert or "").strip().upper()
+    if c in _UNRATED:
+        return None
+    for table in (FILM, TV):
+        for rating, age in table.get(country.upper(), []):
+            if rating.upper() == c:
+                return age
+    m = _LEADING_AGE.match(c.lstrip("+"))
+    return int(m.group(1)) if m and int(m.group(1)) <= 21 else None
+
+
+def age_for(certs: dict[str, str], country: str) -> int | None:
+    """A title's age for a person's country; when that country has no rating for it, the strictest
+    of the other countries' ratings Kiboto knows. None when no rating is known."""
+    own = age_of(certs.get(country, ""), country) if certs.get(country) else None
+    if own is not None:
+        return own
+    ages = [a for c, cert in certs.items() if (a := age_of(cert, c)) is not None]
+    return max(ages) if ages else None
+
+
+def shown(certs: dict[str, str], country: str) -> str | None:
+    """The rating a card shows: the chosen country's, else the United States', else none."""
+    for c in (country, "US"):
+        if certs.get(c) and age_of(certs[c], c) is not None:
+            return certs[c]
+    return None
+
+
+def _all() -> dict[str, dict[str, Any]]:
+    data = read_json_cached(_file(), {}) or {}
+    people = data.get("people") if isinstance(data, dict) else None
+    return people if isinstance(people, dict) else {}
+
+
+def limit_for(username: str) -> dict[str, Any] | None:
+    """A person's limit {country, max_age, unrated}, or None for no limit."""
+    lim = _all().get(str(username or "").lower())
+    if not isinstance(lim, dict) or lim.get("country") not in COUNTRIES or not isinstance(lim.get("max_age"), int):
+        return None
+    return {"country": lim["country"], "max_age": lim["max_age"], "unrated": bool(lim.get("unrated"))}
+
+
+def limits() -> dict[str, dict[str, Any]]:
+    return {name: lim for name in _all() if (lim := limit_for(name))}
+
+
+def set_limit(username: str, country: str | None, max_age: int | None, unrated: bool = False) -> dict[str, Any] | None:
+    """Sets a person's limit; country or max_age None removes it. Returns the limit now in force."""
+    name = str(username or "").lower()
+    if country is not None and (country not in COUNTRIES or max_age not in {a for _r, a in FILM[country]}):
+        raise ValueError("Not a rating of that country")
+    with locked_json(_file()):
+        data = read_json(_file(), {}) or {}
+        saved = data.get("people") if isinstance(data, dict) else None
+        people: dict[str, Any] = dict(saved) if isinstance(saved, dict) else {}
+        if country is None or max_age is None:
+            people.pop(name, None)
+        else:
+            people[name] = {"country": country, "max_age": int(max_age), "unrated": bool(unrated)}
+        atomic_write_json(_file(), {"people": people})
+    return limit_for(name)
+
+
+def forget_person(username: str) -> None:
+    """A deleted account's limit goes with it."""
+    if str(username or "").lower() in _all():
+        set_limit(username, None, None)
+
+
+def gate(username: str) -> Callable[[dict[str, Any]], bool] | None:
+    """For a person with a limit, a check of an entry or item (True: they may see it); None for
+    everyone else, so their lists cost nothing more."""
+    lim = limit_for(username)
+    if lim is None:
+        return None
+    from backend.services import video_meta
+
+    def ok(e: dict[str, Any]) -> bool:
+        if e.get("kind") == "home" and e.get("indexed", True):
+            return True  # a home video of the household's own: folder permissions decide
+        age = age_for(video_meta.certs_for(e), lim["country"])
+        return lim["unrated"] if age is None else age <= lim["max_age"]
+
+    return ok
+
+
+def allows_path(username: str, path: str) -> bool:
+    """Whether a person may play this video (the player's routes). Videos not in Kib's index have no
+    rating, so for a person with a limit they follow "allow videos without a rating"."""
+    check = gate(username)
+    if check is None:
+        return True
+    from backend.services import video_catalog, video_names
+
+    entry = video_catalog.by_path(path) or {
+        "path": path,
+        "name": os.path.basename(path),
+        **video_names.classify(path),
+        "indexed": False,  # a guess from the file name alone never counts as a home video
+    }
+    return check(entry)

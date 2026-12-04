@@ -25909,6 +25909,42 @@
     "title": "LikeFolderRequest",
     "type": "object"
    },
+   "LimitIn": {
+    "properties": {
+     "country": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "max_age": {
+      "anyOf": [
+       {
+        "maximum": 21.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Age"
+     },
+     "unrated": {
+      "default": false,
+      "title": "Unrated",
+      "type": "boolean"
+     }
+    },
+    "title": "LimitIn",
+    "type": "object"
+   },
    "ListAllVirtualMachineBackupsResponse": {
     "additionalProperties": true,
     "description": "GET /vms/backups",
@@ -31893,32 +31929,6 @@
      }
     },
     "title": "OidcSettings",
-    "type": "object"
-   },
-   "OnlineIn": {
-    "properties": {
-     "opensubtitles": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/ServiceIn"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "tmdb": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/ServiceIn"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     }
-    },
-    "title": "OnlineIn",
     "type": "object"
    },
    "OpenaiChatResponse": {
@@ -41408,6 +41418,32 @@
     "title": "StorageSnapshotCreateRequest",
     "type": "object"
    },
+   "SubGetIn": {
+    "properties": {
+     "file_id": {
+      "title": "File Id",
+      "type": "integer"
+     },
+     "language": {
+      "default": "",
+      "maxLength": 10,
+      "title": "Language",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "file_id"
+    ],
+    "title": "SubGetIn",
+    "type": "object"
+   },
    "SubKeys": {
     "properties": {
      "auth": {
@@ -41426,6 +41462,69 @@
      "auth"
     ],
     "title": "SubKeys",
+    "type": "object"
+   },
+   "SubSearchIn": {
+    "properties": {
+     "language": {
+      "default": "en",
+      "maxLength": 20,
+      "title": "Language",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "SubSearchIn",
+    "type": "object"
+   },
+   "SubsIn": {
+    "properties": {
+     "key": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Password"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
+     }
+    },
+    "title": "SubsIn",
     "type": "object"
    },
    "SubscribeResponse": {
@@ -42303,6 +42402,58 @@
      "size_gb"
     ],
     "title": "TimeMachineUpdate",
+    "type": "object"
+   },
+   "TmdbIn": {
+    "properties": {
+     "country": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Z]{2}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Country"
+     },
+     "fetch": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fetch"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "tvmaze": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tvmaze"
+     }
+    },
+    "title": "TmdbIn",
     "type": "object"
    },
    "ToggleWebdavResponse": {
@@ -47397,6 +47548,32 @@
     "title": "InviteIn",
     "type": "object"
    },
+   "backend__api__media_progress__OnlineIn": {
+    "properties": {
+     "opensubtitles": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ServiceIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "tmdb": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ServiceIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "OnlineIn",
+    "type": "object"
+   },
    "backend__api__offsite__RestoreIn": {
     "properties": {
      "path": {
@@ -47545,6 +47722,32 @@
      }
     },
     "title": "ScheduleIn",
+    "type": "object"
+   },
+   "backend__api__videos_online__OnlineIn": {
+    "properties": {
+     "opensubtitles": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/SubsIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "tmdb": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/TmdbIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "OnlineIn",
     "type": "object"
    }
   },
@@ -66688,7 +66891,7 @@
   },
   "/api/v1/fs/stream": {
    "get": {
-    "description": "HTTP 206 Partial Content Range streaming for video and audio playback: suffix ranges,\nETag and If-Range (a range of a file that changed since gets the whole new file).",
+    "description": "HTTP 206 Partial Content Range streaming for video and audio playback: suffix ranges,\nETag and If-Range (a range of a file that changed since gets the whole new file). A video above\nthe person's age limit is refused (Videos P2).",
     "operationId": "fs_stream_api_v1_fs_stream_get",
     "parameters": [
      {
@@ -67034,7 +67237,7 @@
   },
   "/api/v1/fs/subtitles/download": {
    "post": {
-    "description": "Saves a found subtitle as name.<language>.srt next to the video (or, when the person can't\nwrite there, in Kiboto's data folder) and returns where, with its WebVTT address.",
+    "description": "Saves a found subtitle as name.<language>.srt in Kiboto's data folder, kept by the video's\npath for everyone who may open it (nothing is written next to the video), and returns where,\nwith its WebVTT address.",
     "operationId": "fs_subtitles_download_api_v1_fs_subtitles_download_post",
     "requestBody": {
      "content": {
@@ -73010,7 +73213,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/OnlineIn"
+        "$ref": "#/components/schemas/backend__api__media_progress__OnlineIn"
        }
       }
      },
@@ -94201,6 +94404,77 @@
     ]
    }
   },
+  "/api/v1/videos/art": {
+   "get": {
+    "description": "A poster (342 px wide) or backdrop (780 px) TMDb gave for a film or show, from Kiboto's\ncache; nothing is fetched now.",
+    "operationId": "videos_art_api_v1_videos_art_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "id",
+      "required": true,
+      "schema": {
+       "title": "Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "poster",
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "v",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "V"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Videos Art",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/videos/captions": {
    "delete": {
     "description": "Stops the person's captions job for this film.",
@@ -94387,7 +94661,7 @@
   },
   "/api/v1/videos/home": {
    "get": {
-    "description": "Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage}): `counts`\nsays how many films, shows and home videos there are (empty sections are hidden); `why` says\nwhy there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is \"\".",
+    "description": "Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage, limited}): `counts`\nsays how many films, shows and home videos there are (empty sections are hidden); `why` says\nwhy there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is \"\".",
     "operationId": "videos_home_api_v1_videos_home_get",
     "responses": {
      "200": {
@@ -94422,7 +94696,7 @@
   },
   "/api/v1/videos/item": {
    "get": {
-    "description": "A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index\nand the person's records hold, and whether its drive sleeps (then the page says the file's\ntracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,\nand whatever a details provider adds. Nothing is read from the video's drive.",
+    "description": "A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index\nand the person's records hold, and whether its drive sleeps (then the page says the file's\ntracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,\nand what TMDb gave (poster_url, backdrop_url, plot, genres, certs, source: \"tmdb\") when the\nhousehold turned online details on; .nfo values win. `subtitles_online` says whether subtitles\ncan be searched online. Nothing is read from the video's drive.",
     "operationId": "videos_item_api_v1_videos_item_get",
     "parameters": [
      {
@@ -94471,7 +94745,7 @@
   },
   "/api/v1/videos/library": {
    "get": {
-    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken.",
+    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the\nhousehold's online services and people's age limits (Videos P2).",
     "operationId": "videos_library_api_v1_videos_library_get",
     "responses": {
      "200": {
@@ -94849,6 +95123,116 @@
     ]
    }
   },
+  "/api/v1/videos/online": {
+   "get": {
+    "description": "The household's TMDb and OpenSubtitles settings ({tmdb: {key_set, fetch, tvmaze, country},\nopensubtitles: {key_set, username, password_set}}), how fetching goes (status) and the\ncountries whose ratings Kiboto knows. Keys and passwords are never sent back.",
+    "operationId": "get_online_api_v1_videos_online_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Online Api V1 Videos Online Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Online",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Sets the household's TMDb key, its switches (fetch in the background, episode names from\nTVmaze, the ratings' country) and the OpenSubtitles account. A key or password left out stays;\n\"\" removes it. Fetching starts soon after a key is set.",
+    "operationId": "put_online_api_v1_videos_online_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/backend__api__videos_online__OnlineIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Online Api V1 Videos Online Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Online",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/videos/online/fetch": {
+   "post": {
+    "description": "Fetches details soon instead of at the next turn (every few hours).",
+    "operationId": "fetch_now_api_v1_videos_online_fetch_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Fetch Now Api V1 Videos Online Fetch Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Fetch Now",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/videos/poster": {
    "get": {
     "description": "A video's poster as WebP. While its drive sleeps only a picture already in the cache is\ngiven (404 otherwise, and the app shows a plain card), so the drive stays asleep.",
@@ -94910,6 +95294,99 @@
     ]
    }
   },
+  "/api/v1/videos/ratings": {
+   "get": {
+    "description": "Each person's age limit ({people: [{username, display_name, role, limit}], choices: {country:\n[{rating, age}]}, details_on}); `limit` is null for no limit, which is everyone's start.",
+    "operationId": "get_ratings_api_v1_videos_ratings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Ratings Api V1 Videos Ratings Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Ratings",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "users:write"
+    ]
+   }
+  },
+  "/api/v1/videos/ratings/{username}": {
+   "put": {
+    "description": "Sets a person's age limit (a country's rating system and the highest age, and whether\nvideos without a rating are allowed); country or max_age null removes it.",
+    "operationId": "put_rating_api_v1_videos_ratings__username__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "username",
+      "required": true,
+      "schema": {
+       "title": "Username",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LimitIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Rating Api V1 Videos Ratings  Username  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Rating",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "users:write"
+    ]
+   }
+  },
   "/api/v1/videos/search": {
    "get": {
     "description": "The person's videos whose title, show name or file name hold the words, grouped ({groups:\n{shows, films, episodes, home}, items, spoken}); `spoken` holds videos whose spoken words hold\nthem, when Kib made captions of videos and the person may use Kib.",
@@ -94961,7 +95438,7 @@
   },
   "/api/v1/videos/section": {
    "get": {
-    "description": "One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first).",
+    "description": "One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first);\n`limited` says an age limit hides some videos from this person.",
     "operationId": "videos_section_api_v1_videos_section_get",
     "parameters": [
      {
@@ -95052,6 +95529,94 @@
      }
     },
     "summary": "Videos Show",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/subtitles/download": {
+   "post": {
+    "description": "Keeps a found subtitle in Kiboto's data folder by the video's path (never next to it), for\neveryone who may open the video; the player lists it from then on.",
+    "operationId": "subtitles_download_api_v1_videos_subtitles_download_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SubGetIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Subtitles Download",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/subtitles/search": {
+   "post": {
+    "description": "Subtitles OpenSubtitles has for a video in a language ({results, by_name}), with the person's\nown account or the household's. While the video's drive sleeps the search goes by its name only\n(by_name: true), so the drive stays asleep; awake, the file's hash finds exact matches.",
+    "operationId": "subtitles_search_api_v1_videos_subtitles_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SubSearchIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Subtitles Search",
     "tags": [
      "Videos"
     ],

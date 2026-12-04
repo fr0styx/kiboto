@@ -68,11 +68,11 @@ def post_marks(body: MarksIn, principal: AuthenticatedPrincipal = Depends(get_cu
 def get_lists(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """My list and the family lists ({lists: [{id, name, family, count, can_edit, items}],
     can_make}); each list holds only the videos this person may open."""
-    from backend.api.videos import lists_for
+    from backend.api.videos import lists_for, places_for
 
-    user = _person(principal)
+    _person(principal)
     readable = indexed_path_checker(principal)
-    lists = lists_for(principal, readable, video_library.places(user))
+    lists = lists_for(principal, readable, places_for(principal))
     return {"lists": lists, "can_make": video_lists.adult(principal.role_id)}
 
 

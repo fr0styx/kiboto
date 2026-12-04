@@ -848,6 +848,12 @@ Right-click a desktop icon to pin its app to the dock, or unpin it.
 
 After an app is installed, Kiboto offers "Share it with people or groups?", which opens the app's own sharing dialog. It can be skipped, and nothing is shared by itself: a new app stays for administrators only until shared.
 
+Videos can show online details: an administrator sets one TMDb key for the household, and Kiboto then fetches posters, backdrops, plots, genres and age ratings for films and shows in the background. It uses only the file and folder names Kib already read, so no drive is woken and nothing is written into your video folders. Episode names can come from TVmaze, which needs no key. You can turn background fetching off, or start it now.
+
+Age limits for each person in Videos: an administrator picks a country's rating and the highest age, and chooses whether videos without a rating may show. A person with a limit sees and plays only what fits it, everywhere in Videos and in the player. Home videos always show; folder permissions still decide who can open them. Nobody has a limit until you set one.
+
+"Find subtitles online" on a film's page searches OpenSubtitles with your own account or the household's. Subtitles you keep are stored in Kiboto's own data folder for everyone who may watch the video, never next to it, and the player lists them.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

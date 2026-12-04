@@ -1,12 +1,14 @@
 """
-Finding and saving subtitles from OpenSubtitles (api.opensubtitles.com), only for a person who
-turned it on with their own API key and, optionally, their account (media_online.py).
+Finding and saving subtitles from OpenSubtitles (api.opensubtitles.com), for a person who turned
+it on with their own API key and, optionally, their account (media_online.py), or with the
+household's account an administrator set (video_online.py).
 
 A search sends the video's OpenSubtitles hash (64 bits made from its size and its first and last
-64 KB: it identifies the release, not the person), the words of its file name and the language
-asked for. A download sends the chosen subtitle's id. The saved file goes next to the video as
-name.<language>.srt when the person may write to that folder, else into data/subtitles (the player
-lists both). OpenSubtitles allows at most 5 requests a second and a daily number of downloads:
+64 KB: it identifies the release, not the person; left out while the video's drive sleeps), the
+words of its file name and the language asked for. A download sends the chosen subtitle's id. The
+saved file is kept in Kiboto's data folder (data/cache/subtitles, by the video's path), never next
+to the video, for everyone who may open it; files saved earlier into data/subtitles are still listed.
+Searches use the person's own account (My account) or else the household's (video_online.py). OpenSubtitles allows at most 5 requests a second and a daily number of downloads:
 requests are spaced, and a refusal for too many requests is passed on with its waiting time.
 """
 
@@ -119,12 +121,16 @@ def _token(creds: dict[str, str], http: Http) -> str:
     return token
 
 
-def search(path: str, language: str, creds: dict[str, str], http: Http | None = None) -> list[dict[str, Any]]:
+def search(
+    path: str, language: str, creds: dict[str, str], http: Http | None = None, use_hash: bool = True
+) -> list[dict[str, Any]]:
+    """use_hash=False searches by the name alone, so the file is not read (its drive sleeps)."""
     http = http or _http
     lang = re.sub(r"[^a-zA-Z,-]", "", language or "en")[:20].lower() or "en"
     params: dict[str, str] = {"languages": lang, "query": os.path.splitext(os.path.basename(path))[0][:200]}
     try:
-        params["moviehash"] = movie_hash(path)
+        if use_hash:
+            params["moviehash"] = movie_hash(path)
     except (OSError, ValueError):
         logger.debug("No hash for %s", os.path.basename(path), exc_info=True)
     data = _call("GET", "/subtitles?" + urlencode(sorted(params.items())), creds, http)
@@ -172,6 +178,36 @@ def saved_dir(username: str, video: str) -> str:
 
     key = hashlib.sha256(video.encode("utf-8", "surrogateescape")).hexdigest()[:24]
     return os.path.join(config.DATA_DIR, "subtitles", username.lower(), key)
+
+
+def shared_dir(video: str) -> str:
+    """The household's subtitle cache for one video, keyed by its path (Videos P2): subtitles found
+    online are kept here for everyone who may open the video, never next to the video."""
+    import hashlib
+
+    from backend import config
+
+    key = hashlib.sha256(video.encode("utf-8", "surrogateescape")).hexdigest()[:24]
+    return os.path.join(config.DATA_DIR, "cache", "subtitles", key)
+
+
+def shared_for(video: str) -> list[str]:
+    try:
+        return sorted(n for n in os.listdir(shared_dir(video)) if n.lower().endswith(".srt"))
+    except OSError:
+        return []
+
+
+def save_shared(video: str, data: bytes, language: str) -> str:
+    """Keeps a downloaded subtitle in the video's cache folder; returns its name there."""
+    folder = shared_dir(video)
+    os.makedirs(folder, exist_ok=True)
+    name = target_name(video, language, lambda n: os.path.exists(os.path.join(folder, n)))
+    tmp = os.path.join(folder, f".{name}.part")
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, os.path.join(folder, name))
+    return name
 
 
 def saved_for(username: str, video: str) -> list[str]:

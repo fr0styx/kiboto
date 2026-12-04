@@ -1733,9 +1733,9 @@ def _forget_clouds(username: str, user_id: str) -> None:
 def _forget_name_grants(username: str) -> None:
     """What was given to the account by its name goes with it, so a new account with the same name
     gets none of it: share levels, encrypted folders' people lists, alert addresses and the
-    browsers that get its alerts, and its places in videos, watched marks and My list. (Its share
+    browsers that get its alerts, and its places in videos, watched marks, My list and age limit. (Its share
     links stay, stopped: share_links knows their maker; family lists it made stay with the household.)"""
-    from backend.services import encrypted_folders, share_access, video_lists, watch_progress, web_push
+    from backend.services import encrypted_folders, share_access, video_lists, video_ratings, watch_progress, web_push
     from backend.services.notifications import forget_route
 
     share_access.forget_person(username)
@@ -1744,6 +1744,7 @@ def _forget_name_grants(username: str) -> None:
     web_push.forget_person(username)
     watch_progress.forget_user(username)
     video_lists.forget_user(username)
+    video_ratings.forget_person(username)
 
 
 @router.delete(

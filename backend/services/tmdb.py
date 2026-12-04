@@ -65,7 +65,7 @@ def _key(query: dict[str, Any]) -> str:
     return hashlib.sha256(raw.encode()).hexdigest()[:32]
 
 
-def _auth(key: str, params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
+def auth(key: str, params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, str]]:
     """A v4 read token goes in a header; a v3 key is a query parameter (the only way TMDb takes it)."""
     if key.startswith("eyJ"):
         return params, {"Authorization": f"Bearer {key}"}
@@ -73,7 +73,7 @@ def _auth(key: str, params: dict[str, Any]) -> tuple[dict[str, Any], dict[str, s
 
 
 def _get(path: str, params: dict[str, Any], key: str, http: Http) -> dict[str, Any] | None:
-    params, headers = _auth(key, {k: v for k, v in params.items() if v not in (None, "")})
+    params, headers = auth(key, {k: v for k, v in params.items() if v not in (None, "")})
     status, body = http(f"{API}{path}?{urllib.parse.urlencode(params)}", headers)
     if status != 200:
         logger.info("TMDb answered %s for %s", status, path)

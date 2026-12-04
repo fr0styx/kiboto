@@ -312,7 +312,7 @@ def test_opensubtitles_is_refused_while_off(client, auth_headers, here):
     assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.media_online_off"
 
 
-def test_search_and_download_save_next_to_the_video(client, auth_headers, here, os_on):
+def test_search_and_download_keep_the_subtitle_in_the_cache(client, auth_headers, here, os_on):
     video = make_mkv(os.path.join(here, "film.mkv"), seconds=1)
     r = client.post("/api/fs/subtitles/search", json={"path": video, "language": "en"}, headers=auth_headers)
     assert r.status_code == 200, r.text
@@ -324,26 +324,28 @@ def test_search_and_download_save_next_to_the_video(client, auth_headers, here, 
     )
     assert r.status_code == 200, r.text
     saved = r.json()
-    assert saved["next_to_video"] is True and saved["path"] == os.path.join(os.path.realpath(here), "film.en.srt")
+    assert saved["next_to_video"] is False and saved["saved"] == "film.en.srt"
+    assert not os.path.exists(os.path.join(here, "film.en.srt"))  # nothing is written next to the video
     assert saved["remaining"] == 4
     assert "Found" in client.get(saved["url"], headers=auth_headers).text
     info = client.get("/api/fs/media/info", params={"path": video}, headers=auth_headers).json()
-    assert [s["language"] for s in info["sidecar_subtitles"]] == ["en"]
+    (entry,) = info["sidecar_subtitles"]
+    assert entry["saved"] == "film.en.srt" and entry["language"] == "en"
+    assert "Found" in client.get(entry["url"], headers=auth_headers).text
 
 
-def test_download_goes_to_the_data_folder_when_the_folder_is_read_only(client, auth_headers, here, os_on, monkeypatch):
+def test_a_subtitle_saved_earlier_in_the_persons_data_folder_is_still_listed(client, auth_headers, here):
     video = make_mkv(os.path.join(here, "film.mkv"), seconds=1)
-    real_access = os.access
-    real_here = os.path.realpath(here)
-    monkeypatch.setattr(os, "access", lambda p, m: False if p == real_here else real_access(p, m))
-    saved = client.post(
-        "/api/fs/subtitles/download", json={"path": video, "file_id": 22, "language": "de"}, headers=auth_headers
-    ).json()
-    assert saved["next_to_video"] is False and saved["saved"] == "film.de.srt"
-    assert not os.path.exists(os.path.join(here, "film.de.srt"))
+    target = os.path.realpath(video)
+    folder = opensubtitles.saved_dir("admin", target)
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "film.de.srt"), "w") as f:
+        f.write("1\n00:00:01,000 --> 00:00:02,000\nFound\n")
     info = client.get("/api/fs/media/info", params={"path": video}, headers=auth_headers).json()
     (entry,) = info["sidecar_subtitles"]
     assert entry["saved"] == "film.de.srt" and "Found" in client.get(entry["url"], headers=auth_headers).text
+    missing = client.get("/api/fs/subtitles", params={"path": video, "saved": "nope.srt"}, headers=auth_headers)
+    assert missing.status_code == 404
 
 
 def test_rate_limits_are_passed_on(client, auth_headers, here, os_on):

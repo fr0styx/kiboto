@@ -3,9 +3,11 @@
 shows and one show's seasons, Home videos by month, folders inside folders, and a search by title
 and show name (P1-2 to P1-7). No folder is listed and no video opened, so nothing wakes a drive.
 
-Seams for a later step (online details, age ratings): DETAILS_PROVIDERS can add a poster, a
-description or a rating to the detail page, and every item carries a "rating" (None for now) that
-the list routes can filter on.
+Online details (Videos P2, video_meta.py): when TMDb knew a film or show, its card shows TMDb's
+poster and its age rating, and an episode without a name of its own takes TVmaze's. They come from
+Kiboto's own cache, never from the internet while a list is made. DETAILS_PROVIDERS adds a poster,
+backdrop, plot, genres and ratings to the detail page; the routes filter by age limits
+(video_ratings.py) before anything here runs.
 """
 
 from __future__ import annotations
@@ -25,10 +27,26 @@ SPOKEN_MAX = 30
 Places = dict[str, dict[str, Any]]
 Entry = dict[str, Any]
 
+
+def _online_details(it: dict[str, Any]) -> dict[str, Any] | None:
+    from backend.services import video_meta
+
+    return video_meta.details(it)
+
+
 # Each provider takes an item (path, kind, title, year, show, season, episode) and returns extra
-# details for its detail page ({poster_url, backdrop_url, plot, rating, source}) or None. Empty
-# until online details come (a household TMDb key, fetched in the background).
-DETAILS_PROVIDERS: list[Callable[[dict[str, Any]], dict[str, Any] | None]] = []
+# details for its detail page ({poster_url, backdrop_url, plot, genres, certs, source}) or None.
+DETAILS_PROVIDERS: list[Callable[[dict[str, Any]], dict[str, Any] | None]] = [_online_details]
+
+
+def _online(e: Entry) -> tuple[str | None, str | None]:
+    """(TMDb's poster address, the rating a card shows) for an entry's title, from the cache."""
+    from backend.services import video_meta, video_online, video_ratings
+
+    hit = video_meta.for_entry(e)
+    if not hit:
+        return None, None
+    return video_meta.art_url(hit, "poster"), video_ratings.shown(hit.get("certs") or {}, video_online.country())
 
 
 def _progress(place: dict[str, Any] | None) -> dict[str, Any] | None:
@@ -49,10 +67,17 @@ def item(e: Entry, places: Places) -> dict[str, Any]:
         "mtime": e.get("mtime"),
         "seen": e.get("seen"),
         "poster_url": video_library.poster_url(e["path"], e.get("mtime_ns")),
-        "rating": None,  # an age rating once online details exist (a later step)
+        "rating": None,
     }
+    online_poster, out["rating"] = _online(e)
+    if online_poster and e["kind"] == "film":  # an episode keeps its own picture (a frame of it)
+        out["poster_url"] = online_poster
     if e["kind"] == "episode":
         out.update(show=e.get("show"), show_key=e.get("show_key"), season=e.get("season"), episode=e.get("episode"))
+        if not e.get("title") or e.get("title") == e["name"]:
+            from backend.services import video_meta
+
+            out["title"] = video_meta.episode_name(e) or out["title"]
     elif e["kind"] == "home":
         out["month"] = e.get("month") or ""
     progress = _progress(places.get(e["path"]))
@@ -138,18 +163,19 @@ def shows(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
         first = eps[0]
         watched = sum(1 for e in eps if _done(places, e["path"]))
         last_watched = max(((places.get(e["path"]) or {}).get("updated") or 0 for e in eps), default=0)
+        online_poster, rating = _online(first)
         out.append(
             {
                 "key": key,
                 "name": first.get("show") or first["name"],
                 "year": next((e.get("year") for e in eps if e.get("year")), None),
-                "poster_url": video_library.poster_url(first["path"], first.get("mtime_ns")),
+                "poster_url": online_poster or video_library.poster_url(first["path"], first.get("mtime_ns")),
                 "count": len(eps),
                 "watched": watched,
                 "seasons": sorted({e.get("season") or 0 for e in eps}, key=lambda s: 1000 if s == 0 else s),
                 "seen": max((e.get("seen") or 0) for e in eps),
                 "last_watched": last_watched or None,
-                "rating": None,
+                "rating": rating,
             }
         )
     return sorted(out, key=lambda s: _natural(s["name"]))
@@ -179,25 +205,34 @@ def _show_next(eps: list[Entry], places: Places) -> tuple[Entry | None, str]:
 
 def show(key: str, vis: list[Entry], places: Places) -> dict[str, Any] | None:
     """One show: its seasons (Specials last) with their episodes, and what to play next."""
+    from backend.services import video_meta
+
     eps = _by_show(vis).get(key)
     if not eps:
         return None
     seasons: dict[int, list[dict[str, Any]]] = {}
     for e in eps:
-        seasons.setdefault(e.get("season") or 0, []).append(item(e, places) | {"ep_title": e.get("title") or ""})
+        ep_title = e.get("title") or video_meta.episode_name(e) or ""
+        seasons.setdefault(e.get("season") or 0, []).append(item(e, places) | {"ep_title": ep_title})
     nxt, how = _show_next(eps, places)
     first = eps[0]
+    online_poster, rating = _online(first)
+    online = video_meta.details(first) or {}
     return {
         "key": key,
         "name": first.get("show") or first["name"],
         "year": next((e.get("year") for e in eps if e.get("year")), None),
-        "poster_url": video_library.poster_url(first["path"], first.get("mtime_ns")),
+        "poster_url": online_poster or video_library.poster_url(first["path"], first.get("mtime_ns")),
+        "backdrop_url": online.get("backdrop_url"),
+        "plot": online.get("plot") or "",
+        "genres": online.get("genres") or [],
+        "source": online.get("source") or "",
         "seasons": [
             {"season": s, "episodes": seasons[s]} for s in sorted(seasons, key=lambda s: 1000 if s == 0 else s)
         ],
         "next": item(nxt, places) if nxt else None,
         "next_how": how,
-        "rating": None,
+        "rating": rating,
     }
 
 

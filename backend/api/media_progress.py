@@ -78,8 +78,12 @@ def _art(path: str) -> str:
 def continue_watching(limit: int = 20, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """What this person started and has not finished, newest first, only files they can still open
     (checked by the share rules, without touching the disks)."""
+    from backend.services import video_ratings
+
     readable = indexed_path_checker(principal)
     items = watch_progress.recent_unfinished(_user(principal), readable, max(1, min(limit, 50)))
+    if video_ratings.gate(_user(principal)) is not None:  # an age limit (Videos P2)
+        items = [i for i in items if video_ratings.allows_path(_user(principal), i["path"])]
     return {"items": [{**i, "name": i["path"].rsplit("/", 1)[-1], "poster_url": _art(i["path"])} for i in items]}
 
 
@@ -91,8 +95,10 @@ def next_media(path: str, principal: AuthenticatedPrincipal = Depends(get_curren
     found = media_sidecars.next_item(target)
     if found is None:
         return {"next": None}
+    from backend.services import video_ratings
+
     readable = indexed_path_checker(principal)
-    if not readable(found["path"]):
+    if not readable(found["path"]) or not video_ratings.allows_path(_user(principal), found["path"]):
         return {"next": None}
     return {
         "next": {**found, "name": found["path"].rsplit("/", 1)[-1], "details": media_sidecars.details(found["path"])}

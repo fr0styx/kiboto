@@ -41,10 +41,24 @@ VTT = "text/vtt; charset=utf-8"
 def readable_file(path: str, principal: AuthenticatedPrincipal) -> str:
     """The real path of a file the person may open (403/404 otherwise, 400 for a folder)."""
     check_user_path_access(path, principal)
+    check_rating(path, principal)
     target = contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Not a file")
     return target
+
+
+def check_rating(path: str, principal: AuthenticatedPrincipal) -> None:
+    """403 for a video above the person's age limit, or without a rating when their limit hides
+    those (video_ratings.py); nothing for people without a limit, and for files that are not videos."""
+    from backend.services import video_library, video_ratings
+
+    if principal.is_system or not video_library.is_video(str(path)):
+        return
+    if not video_ratings.allows_path(principal.username or "", os.path.normpath(str(path))):
+        raise ApiError(
+            403, "This video is not allowed by your age limit.", "video_rating_limit", text=said("video_rating_limit")
+        )
 
 
 def url(route: str, **params: Any) -> str:
@@ -68,7 +82,9 @@ def _sidecars(target: str, username: str) -> list[dict[str, Any]]:
         if s["format"] in ("ass", "ssa"):
             entry["raw_url"] = url("/fs/subtitles", path=s["path"], raw=1)
         out.append(entry)
-    for name in opensubtitles.saved_for(username, target):
+    found = [(n, True) for n in opensubtitles.saved_for(username, target)]
+    found += [(n, False) for n in opensubtitles.shared_for(target) if (n, True) not in found]
+    for name, _own in found:
         tokens = name[: -len(".srt")].split(".")
         lang = tokens[-1] if len(tokens) > 1 and not tokens[-1].isdigit() else (tokens[-2] if len(tokens) > 2 else "")
         out.append(
@@ -139,15 +155,18 @@ def enrich(info: dict[str, Any], target: str, principal: AuthenticatedPrincipal)
         out["converted"] = video_compat.ready(target) if keep else {video_compat.COPY: False, video_compat.FULL: False}
         out["conversion"] = video_compat.capabilities()  # encoder, GPU decoding, tone mapping
         out["hls"] = keep and bool(info.get("duration"))  # POST /fs/hls makes a session for it
-        out["subtitle_search"] = _search_on(username)
+        out["subtitle_search"] = search_on(username)
     return out
 
 
-def _search_on(username: str) -> bool:
-    """Whether this person turned OpenSubtitles on (the player then offers "Find subtitles online")."""
-    from backend.services import media_online
+def search_on(username: str) -> bool:
+    """Whether this person turned OpenSubtitles on, or the household has an account (the player then
+    offers "Find subtitles online")."""
+    from backend.services import media_online, video_online
 
-    return bool(username) and media_online.public(username)["opensubtitles"]["enabled"]
+    if username and media_online.public(username)["opensubtitles"]["enabled"]:
+        return True
+    return video_online.public()["opensubtitles"]["key_set"]
 
 
 # --- subtitles ----------------------------------------------------------------------------------
@@ -222,9 +241,13 @@ def fs_subtitles(
     if saved is not None:
         from backend.services import opensubtitles
 
-        if saved not in opensubtitles.saved_for(principal.username or "", target):
+        if saved in opensubtitles.saved_for(principal.username or "", target):
+            folder = opensubtitles.saved_dir(principal.username or "", target)
+        elif saved in opensubtitles.shared_for(target):
+            folder = opensubtitles.shared_dir(target)
+        else:
             raise HTTPException(status_code=404, detail="No such saved subtitle")
-        return _from_file(os.path.join(opensubtitles.saved_dir(principal.username or "", target), saved), offset, False)
+        return _from_file(os.path.join(folder, saved), offset, False)
     return _from_file(target, offset, bool(raw))
 
 
@@ -403,10 +426,11 @@ class SubtitleDownload(BaseModel):
     language: str = ""
 
 
-def _os_creds(principal: AuthenticatedPrincipal) -> dict[str, str]:
-    from backend.services import media_online
+def os_creds(principal: AuthenticatedPrincipal) -> dict[str, str]:
+    """The person's own OpenSubtitles account, else the household's (409 when neither is set)."""
+    from backend.services import video_online
 
-    creds = media_online.credentials(principal.username or "", "opensubtitles")
+    creds = video_online.subtitle_creds(principal.username or "")
     if creds is None:
         raise ApiError(
             409,
@@ -417,7 +441,7 @@ def _os_creds(principal: AuthenticatedPrincipal) -> dict[str, str]:
     return creds
 
 
-def _os_error(e: Exception) -> ApiError:
+def os_error(e: Exception) -> ApiError:
     from backend.services import opensubtitles
 
     if isinstance(e, opensubtitles.RateLimited):
@@ -443,11 +467,11 @@ def fs_subtitles_search(req: SubtitleSearch, principal: AuthenticatedPrincipal =
     from backend.services import opensubtitles
 
     target = _video_file(req.path, principal)
-    creds = _os_creds(principal)
+    creds = os_creds(principal)
     try:
         return {"results": opensubtitles.search(target, req.language, creds)}
     except (opensubtitles.RateLimited, opensubtitles.Refused, OSError) as e:
-        raise _os_error(e) from e
+        raise os_error(e) from e
 
 
 def _save_subtitle(target: str, data: bytes, language: str, principal: AuthenticatedPrincipal) -> dict[str, Any]:
@@ -478,17 +502,32 @@ def _save_subtitle(target: str, data: bytes, language: str, principal: Authentic
 save_subtitle = _save_subtitle  # also for the captions Kib makes (backend/api/videos.py)
 
 
-@router.post("/fs/subtitles/download", dependencies=[READ])
-def fs_subtitles_download(req: SubtitleDownload, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Saves a found subtitle as name.<language>.srt next to the video (or, when the person can't
-    write there, in Kiboto's data folder) and returns where, with its WebVTT address."""
+def download_shared(target: str, file_id: int, language: str, principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    """Downloads a found subtitle into the video's cache folder in Kiboto's data folder (never next
+    to the video) and says where, with its WebVTT address."""
     from backend.services import opensubtitles
 
-    target = _video_file(req.path, principal)
-    creds = _os_creds(principal)
+    creds = os_creds(principal)
     try:
-        data, quota = opensubtitles.download(req.file_id, creds)
+        data, quota = opensubtitles.download(file_id, creds)
     except (opensubtitles.RateLimited, opensubtitles.Refused, OSError) as e:
-        raise _os_error(e) from e
-    saved = _save_subtitle(target, data, req.language, principal)
-    return {"status": "ok", **saved, **quota}
+        raise os_error(e) from e
+    name = opensubtitles.save_shared(target, data, language)
+    return {
+        "status": "ok",
+        "path": target,
+        "saved": name,
+        "language": language,
+        "next_to_video": False,
+        "url": url("/fs/subtitles", path=target, saved=name),
+        **quota,
+    }
+
+
+@router.post("/fs/subtitles/download", dependencies=[READ])
+def fs_subtitles_download(req: SubtitleDownload, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Saves a found subtitle as name.<language>.srt in Kiboto's data folder, kept by the video's
+    path for everyone who may open it (nothing is written next to the video), and returns where,
+    with its WebVTT address."""
+    target = _video_file(req.path, principal)
+    return download_shared(target, req.file_id, req.language, principal)

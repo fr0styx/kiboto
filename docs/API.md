@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1195 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1203 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -445,7 +445,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/stream/compat` | any of `shares:read`, `storage:read`, `system:view` | The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC (mode=full), or the video as it is with AAC audio (… |
 | `GET` | `/api/v1/fs/stream/compat/start` | any of `shares:read`, `storage:read`, `system:view` | {start}: the second of the file where /fs/stream/compat with the same path, start and mode really begins (copy mode lands on the keyframe… |
 | `GET` | `/api/v1/fs/subtitles` | any of `shares:read`, `storage:read`, `system:view` | Subtitles as WebVTT: a text track inside the video (stream=N), a subtitle file next to it (path=the file) or one saved from OpenSubtitles… |
-| `POST` | `/api/v1/fs/subtitles/download` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Saves a found subtitle as name.<language>.srt next to the video (or, when the person can't write there, in Kiboto's data folder) and retu… |
+| `POST` | `/api/v1/fs/subtitles/download` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Saves a found subtitle as name.<language>.srt in Kiboto's data folder, kept by the video's path for everyone who may open it (nothing is… |
 | `POST` | `/api/v1/fs/subtitles/search` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Subtitles OpenSubtitles has for this video in a language (by the file's hash and name) |
 | `POST` | `/api/v1/fs/thumbs/prefetch` | any of `shares:read`, `storage:read`, `system:view` | Queues a folder's photo and video thumbnails, so they are ready before they scroll into view (NPERF-8) |
 | `POST` | `/api/v1/fs/transfer` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Transfer |
@@ -1396,11 +1396,12 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/videos/art` | any of `shares:read`, `storage:read`, `system:view` | A poster (342 px wide) or backdrop (780 px) TMDb gave for a film or show, from Kiboto's cache; nothing is fetched now |
 | `DELETE` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Stops the person's captions job for this film |
 | `GET` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Whether Kib can make captions for this film for this person ({available, why}) and the film's captions job, if they asked for one ({job:… |
 | `POST` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they are saved as name.<language>.srt next to it,… |
 | `GET` | `/api/v1/videos/folder` | any of `shares:read`, `storage:read`, `system:view` | A folder's videos and the folders inside it that hold videos ({path, name, items, folders, kind, can_manage}); without a path, the top fo… |
-| `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage}): `counts` says how many films, shows and home videos t… |
+| `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage, limited}): `counts` says how many films, shows and home… |
 | `GET` | `/api/v1/videos/item` | any of `shares:read`, `storage:read`, `system:view` | A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index and the person's records hold, and whether its… |
 | `GET` | `/api/v1/videos/library` | any of `shares:read`, `storage:read`, `system:view` | Where the videos come from: the folders Kib reads (for Videos, Photos and search together) with each one's number of videos, state (readi… |
 | `PUT` | `/api/v1/videos/library/kind` | `ai:manage` | What a folder holds, when Kiboto's guess from the names is wrong: films, TV shows, home videos, or auto (guess again) |
@@ -1410,10 +1411,17 @@ request and response schemas.
 | `PATCH` | `/api/v1/videos/lists/{list_id}` | any of `shares:read`, `storage:read`, `system:view` | Renames a family list (adults) |
 | `POST` | `/api/v1/videos/lists/{list_id}/items` | any of `shares:read`, `storage:read`, `system:view` | Adds videos to, or removes them from, My list ("mine") or a family list (adults) |
 | `POST` | `/api/v1/videos/marks` | any of `shares:read`, `storage:read`, `system:view` | Marks videos watched or not watched, or takes them off Continue watching (hide: the place is kept, so Play still offers Resume) |
+| `GET` | `/api/v1/videos/online` | `system:config` | The household's TMDb and OpenSubtitles settings ({tmdb: {key_set, fetch, tvmaze, country}, opensubtitles: {key_set, username, password_se… |
+| `PUT` | `/api/v1/videos/online` | `system:config` | Sets the household's TMDb key, its switches (fetch in the background, episode names from TVmaze, the ratings' country) and the OpenSubtit… |
+| `POST` | `/api/v1/videos/online/fetch` | `system:config` | Fetches details soon instead of at the next turn (every few hours) |
 | `GET` | `/api/v1/videos/poster` | any of `shares:read`, `storage:read`, `system:view` | A video's poster as WebP |
+| `GET` | `/api/v1/videos/ratings` | `users:write` | Each person's age limit ({people: [{username, display_name, role, limit}], choices: {country: [{rating, age}]}, details_on}); `limit` is… |
+| `PUT` | `/api/v1/videos/ratings/{username}` | `users:write` | Sets a person's age limit (a country's rating system and the highest age, and whether videos without a rating are allowed); country or ma… |
 | `GET` | `/api/v1/videos/search` | any of `shares:read`, `storage:read`, `system:view` | The person's videos whose title, show name or file name hold the words, grouped ({groups: {shows, films, episodes, home}, items, spoken})… |
-| `GET` | `/api/v1/videos/section` | any of `shares:read`, `storage:read`, `system:view` | One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first) |
+| `GET` | `/api/v1/videos/section` | any of `shares:read`, `storage:read`, `system:view` | One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first); `limited` says an age limit hides some vid… |
 | `GET` | `/api/v1/videos/show` | any of `shares:read`, `storage:read`, `system:view` | One TV show: its seasons with their episodes and what to play next ({key, name, seasons: [{season, episodes}], next, next_how}) |
+| `POST` | `/api/v1/videos/subtitles/download` | any of `shares:read`, `storage:read`, `system:view` | Keeps a found subtitle in Kiboto's data folder by the video's path (never next to it), for everyone who may open the video; the player li… |
+| `POST` | `/api/v1/videos/subtitles/search` | any of `shares:read`, `storage:read`, `system:view` | Subtitles OpenSubtitles has for a video in a language ({results, by_name}), with the person's own account or the household's |
 
 ### Virtual Machines
 

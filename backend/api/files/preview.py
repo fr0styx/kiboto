@@ -417,7 +417,10 @@ def video_target(path: str, principal: AuthenticatedPrincipal) -> str:
 
 
 def _video_target(path: str, principal: AuthenticatedPrincipal) -> str:
+    from backend.api.files.media_player import check_rating
+
     check_user_path_access(path, principal)
+    check_rating(path, principal)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target) or thumbs.kind(target) != "video":
         raise HTTPException(status_code=415, detail="Not a video file")
@@ -505,8 +508,12 @@ def fs_stream(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """HTTP 206 Partial Content Range streaming for video and audio playback: suffix ranges,
-    ETag and If-Range (a range of a file that changed since gets the whole new file)."""
+    ETag and If-Range (a range of a file that changed since gets the whole new file). A video above
+    the person's age limit is refused (Videos P2)."""
+    from backend.api.files.media_player import check_rating
+
     check_user_path_access(path, principal)
+    check_rating(path, principal)
     remote_guard.require_reachable(path)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):

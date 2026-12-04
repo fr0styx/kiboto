@@ -473,19 +473,19 @@ def test_the_detail_page_reads_the_index_not_the_file(client, auth_headers, tree
     }
     engine = _index(tmp_path, rows, chunks)
     calls = []
-    video_sections.DETAILS_PROVIDERS.append(lambda it: calls.append(it["path"]) or {"plot": "online", "rating": "15"})
-    video_sections.DETAILS_PROVIDERS.append(lambda it: 1 / 0)  # a broken provider never breaks the page
-    try:
-        with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
-            page = client.get("/api/videos/item", params={"path": film}, headers=auth_headers).json()
-            unknown = client.get(
-                "/api/videos/item", params={"path": f"{tree}/x/Other.mkv"}, headers=auth_headers
-            ).json()
-            doc = client.get("/api/videos/item", params={"path": nfo}, headers=auth_headers)
-            monkeypatch.setattr(videos, "indexed_path_checker", lambda p: lambda path: False)
-            refused = client.get("/api/videos/item", params={"path": film}, headers=auth_headers)
-    finally:
-        video_sections.DETAILS_PROVIDERS.clear()
+    # a list of its own for this test (monkeypatch puts the real one back): clearing the shared list
+    # removed the real TMDb provider for every later test in the same worker
+    providers = [
+        lambda it: calls.append(it["path"]) or {"plot": "online", "rating": "15"},
+        lambda it: 1 / 0,  # a broken provider never breaks the page
+    ]
+    monkeypatch.setattr(video_sections, "DETAILS_PROVIDERS", providers)
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(tree):
+        page = client.get("/api/videos/item", params={"path": film}, headers=auth_headers).json()
+        unknown = client.get("/api/videos/item", params={"path": f"{tree}/x/Other.mkv"}, headers=auth_headers).json()
+        doc = client.get("/api/videos/item", params={"path": nfo}, headers=auth_headers)
+        monkeypatch.setattr(videos, "indexed_path_checker", lambda p: lambda path: False)
+        refused = client.get("/api/videos/item", params={"path": film}, headers=auth_headers)
     assert page["asleep"] is True and page["known"] is True and page["folder"] == f"{tree}/Films/Alien (1979)"
     assert page["details"] == {"plot": "A crew meets something.", "title": "Alien", "year": 1979, "rating": "15"}
     assert page["item"]["title"] == "Alien" and calls[0] == film

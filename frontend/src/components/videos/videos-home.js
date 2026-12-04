@@ -1,7 +1,8 @@
 /**
  * The Videos window's views: Home (Continue watching, Next up, Recently added, My list and the
  * family lists), Films, TV shows and a show's seasons, Home videos by month, Folders inside folders,
- * a film's detail page, search, a list, and the Library (where the videos come from). Everything comes
+ * a film's detail page, search, a list, the Library (where the videos come from) and, for
+ * administrators, its Online details (TMDb, OpenSubtitles, age limits; videos-online.js). Everything comes
  * from GET /api/videos/* (the NAS reads its index and the person's records, never a folder), so
  * opening the app wakes no drive. A poster the NAS can't give without waking a drive is a plain card.
  *
@@ -162,6 +163,13 @@ function listsHtml(lists) {
     );
 }
 
+/** The line that tells a person with an age limit that some videos are hidden from them. */
+export function limitNote(d) {
+  return d && d.limited
+    ? html`<p class="vapp-note is-top" data-vapp-limited>${t('vmeta.limited', 'Some videos are hidden by the age limit set for you.')}</p>`
+    : '';
+}
+
 /** The home from GET /api/videos/home. */
 export function homeHtml(data) {
   const d = data || {};
@@ -170,7 +178,7 @@ export function homeHtml(data) {
   const recent = (d.recent || []).map((i) => cardHtml(i, folderOf(i.path), { detail: opensPage(i) }));
   const lists = listsHtml(d.lists);
   if (!cont.length && !next.length && !recent.length && !lists.length) return emptyHtml(d);
-  return html`${section('continue', t('vapp.continue', 'Continue watching'), cont)}
+  return html`${limitNote(d)}${section('continue', t('vapp.continue', 'Continue watching'), cont)}
     ${section('next', t('vhome.next_up', 'Next up'), next)}
     ${section('recent', t('vapp.recent', 'Recently added'), recent)}
     ${lists}
@@ -315,6 +323,8 @@ export function createHome(host, get = (u) => api.get(u)) {
     plays: { asleep: false, plays: null, checking: false },
     lists: /** @type {any[] | null} */ (null),
     lib: /** @type {any} */ (null),
+    caps: { online: true, limits: true },
+    onlineMod: /** @type {any} */ (null),
   };
   const enc = encodeURIComponent;
   const root = () => host.root || host.body;
@@ -365,9 +375,22 @@ export function createHome(host, get = (u) => api.get(u)) {
       items: (d) => [d.item],
     },
     library: {
-      load: () => get('/api/videos/library'),
+      load: () =>
+        get('/api/videos/library').then((d) => {
+          if (d) st.caps = { online: Boolean(d.can_set_online), limits: Boolean(d.can_set_limits) };
+          return d;
+        }),
       title: () => t('vlib.title', 'Library'),
       paint: libraryHtml,
+      items: () => [],
+    },
+    online: {
+      load: async () => {
+        st.onlineMod = st.onlineMod || (await import('./videos-online.js'));
+        return st.onlineMod.loadOnline(get, st.caps);
+      },
+      title: () => t('vonl.title', 'Online details'),
+      paint: (d) => st.onlineMod.onlineHtml(d),
       items: () => [],
     },
     search: {
@@ -391,7 +414,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     return {
       load: () => get(`/api/videos/section?kind=${kind}`),
       title: () => title,
-      paint: (d) => sectionHtml(kind, (kind === 'shows' ? d.shows : d.items) || [], st.look),
+      paint: (d) => html`${limitNote(d)}${sectionHtml(kind, (kind === 'shows' ? d.shows : d.items) || [], st.look)}`,
       items: (d) => (kind === 'shows' ? [] : d.items || []),
     };
   }
@@ -472,6 +495,8 @@ export function createHome(host, get = (u) => api.get(u)) {
     if (view === 'library') {
       st.lib = bindLibrary({ body: host.body, reload: () => refresh() });
       st.lib.update(d);
+    } else if (view === 'online') {
+      st.lib = st.onlineMod.bindOnline({ body: host.body, reload: () => refresh() });
     } else if (view === 'detail' && st.plays.checking) {
       loadInfo(d, get).then((got) => {
         if (my !== st.seq) return;
@@ -528,6 +553,14 @@ export function createHome(host, get = (u) => api.get(u)) {
 
   function play(path, name, from = undefined) {
     host.open(path, name || lastPart(path), galleryFor(path), from ? { from } : {});
+  }
+
+  /** "Find subtitles online" on a film's page: its dialog loads only when asked for. */
+  async function findSubs(opener) {
+    const it = st.data && st.data.item;
+    if (!it) return;
+    const { openSubs } = await import('./videos-subs.js');
+    openSubs({ root: root(), path: it.path, title: cardTitle(it), opener });
   }
 
   // ---- marks and lists --------------------------------------------------------------------------
@@ -697,6 +730,7 @@ export function createHome(host, get = (u) => api.get(u)) {
     ['vappList', (v, d) => doList(v, [st.data.item.path], d.vappListAct || 'add')],
     ['vappListsMenu', (_v, _d, el) => familyMenu(el)],
     ['vappDownload', () => host.download?.(st.data.item.path, st.data.item.name)],
+    ['vappSubs', (_v, _d, el) => findSubs(el)],
     ['vappSeason', (v) => pickSeason(v)],
     ['vappSeasonMark', (v) => doMark(seasonPaths(), v)],
     ['vappLetter', (v) => jumpTo(host.body, v)],

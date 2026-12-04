@@ -6,6 +6,7 @@
  */
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
+import { bannerHtml, creditHtml, tagsHtml } from './videos-meta.js';
 
 /** "S1 E4" (or "S1" when the episode has no number). */
 export function seLabel(item) {
@@ -70,6 +71,7 @@ export function showHtml(show, season) {
   ].filter(Boolean);
   const seasonDone = current.episodes.length > 0 && current.episodes.every((e) => e.progress && e.progress.finished);
   return html`<div class="vapp-show">
+    ${bannerHtml(show.backdrop_url)}
     <div class="vapp-hero">
       <span class="vapp-poster is-hero" aria-hidden="true">
         ${show.poster_url ? html`<img class="vapp-img" src="${show.poster_url}" alt="" decoding="async">` : ''}
@@ -78,6 +80,8 @@ export function showHtml(show, season) {
       <div class="vapp-hero-text">
         <h3 class="vapp-title">${show.name}</h3>
         <p class="vapp-sub">${facts.join(' · ')}</p>
+        ${tagsHtml(show.rating, show.genres)}
+        ${show.plot ? html`<p class="vapp-plot">${show.plot}</p>` : ''}
         <div class="vapp-actions">
           ${show.next ? html`<button type="button" class="btn-pill-toggle is-primary" data-vapp-open="${show.next.path}" data-vapp-name="${show.next.name}">${nextLabel(show)}</button>` : ''}
           <button type="button" class="btn-pill-toggle" data-vapp-season-mark="${seasonDone ? 'unwatched' : 'watched'}">${
@@ -99,6 +103,7 @@ export function showHtml(show, season) {
         : html`<h4 class="vapp-h">${seasonName(current.season)}</h4>`
     }
     <ol class="vapp-episodes" role="list" aria-label="${seasonName(current.season)}">${current.episodes.map(episodeHtml)}</ol>
+    ${creditHtml(show.source)}
   </div>`;
 }
 

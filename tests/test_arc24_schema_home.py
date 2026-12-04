@@ -16,6 +16,7 @@ HOMES = {
     "backend/services/open_watch.py",  # tiering_opens.db: which files were opened, and when
     "backend/services/watch_progress.py",  # media_progress.db: where each person stopped in a video
     "backend/services/upload_sessions.py",  # uploads.db: phone uploads that resume
+    "backend/services/video_meta.py",  # cache/videos_online/meta.db: films' and shows' details from TMDb
     "backend/db_schema.py",  # migrations
 }
 CREATE = re.compile(r"CREATE\s+(VIRTUAL\s+)?(TABLE|INDEX|TRIGGER)", re.I)

@@ -27,6 +27,7 @@ from backend.services import (
     video_catalog,
     video_library,
     video_lists,
+    video_ratings,
     video_sections,
     video_sources,
     watch_progress,
@@ -42,7 +43,7 @@ def _user(principal: AuthenticatedPrincipal) -> str:
     return (principal.username or "").lower()
 
 
-def _clean(path: str) -> str:
+def clean_path(path: str) -> str:
     norm = os.path.normpath(str(path or "")).replace("\\", "/")
     if not norm.startswith("/") or "\x00" in norm:
         raise HTTPException(status_code=400, detail="An absolute path is needed")
@@ -55,16 +56,33 @@ def can_manage(principal: AuthenticatedPrincipal) -> bool:
 
 
 def allowed(principal: AuthenticatedPrincipal, item: dict[str, Any]) -> bool:
-    """Whether an item may be shown to this person beyond their folder rights: a seam for age
-    ratings once online details bring them (every item passes for now; folder rights decide)."""
-    return True
+    """Whether an item may be shown to this person beyond their folder rights: their age limit,
+    when an administrator gave them one (video_ratings.py; everyone else sees what folders allow)."""
+    check = video_ratings.gate(_user(principal))
+    return check is None or check(item)
+
+
+def _visible(principal: AuthenticatedPrincipal, readable: Any) -> list[dict[str, Any]]:
+    """The videos of the index this person may open and, with an age limit, may watch."""
+    vis = video_catalog.visible(readable)
+    check = video_ratings.gate(_user(principal))
+    return vis if check is None else [e for e in vis if check(e)]
+
+
+def places_for(principal: AuthenticatedPrincipal) -> video_sections.Places:
+    """Where the person stopped in each video; with an age limit, only in videos they may watch."""
+    places = video_library.places(_user(principal))
+    check = video_ratings.gate(_user(principal))
+    if check is None:
+        return places
+    return {p: v for p, v in places.items() if check(video_sections.entry_for(p))}
 
 
 def _continue(principal: AuthenticatedPrincipal, readable: Any, places: video_sections.Places) -> list[dict[str, Any]]:
     rows = watch_progress.recent_unfinished(_user(principal), readable, 20)
     out = []
     for r in rows:
-        if video_library.is_video(r["path"]):
+        if video_library.is_video(r["path"]) and allowed(principal, video_sections.entry_for(r["path"])):
             it = video_sections.item(video_sections.entry_for(r["path"]), places)
             out.append({**it, **{k: r[k] for k in ("position", "duration", "finished", "updated")}})
     return out
@@ -105,12 +123,12 @@ def lists_for(principal: AuthenticatedPrincipal, readable: Any, places: video_se
 
 @router.get("/videos/home", dependencies=[READ])
 def videos_home(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage}): `counts`
+    """Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage, limited}): `counts`
     says how many films, shows and home videos there are (empty sections are hidden); `why` says
     why there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is ""."""
     readable = indexed_path_checker(principal)
-    places = video_library.places(_user(principal))
-    vis = video_catalog.visible(readable)
+    places = places_for(principal)
+    vis = _visible(principal, readable)
     return {
         "continue": _continue(principal, readable, places),
         "next_up": video_sections.next_up(vis, places),
@@ -121,21 +139,28 @@ def videos_home(principal: AuthenticatedPrincipal = Depends(get_current_principa
         "why": video_sources.why(readable, len(vis)),
         "can_manage": can_manage(principal),
         "can_make_lists": video_lists.adult(principal.role_id),
+        "limited": _limited(principal),
     }
+
+
+def _limited(principal: AuthenticatedPrincipal) -> bool:
+    """Whether an age limit hides some videos from this person (the page says so)."""
+    return video_ratings.limit_for(_user(principal)) is not None
 
 
 @router.get("/videos/section", dependencies=[READ])
 def videos_section(
     kind: Literal["films", "shows", "home"], principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> dict[str, Any]:
-    """One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first)."""
+    """One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first);
+    `limited` says an age limit hides some videos from this person."""
     readable = indexed_path_checker(principal)
-    places = video_library.places(_user(principal))
-    vis = video_catalog.visible(readable)
+    places = places_for(principal)
+    vis = _visible(principal, readable)
     if kind == "shows":
-        return {"kind": kind, "shows": video_sections.shows(vis, places)}
+        return {"kind": kind, "shows": video_sections.shows(vis, places), "limited": _limited(principal)}
     items = video_sections.films(vis, places) if kind == "films" else video_sections.home_videos(vis, places)
-    return {"kind": kind, "items": [i for i in items if allowed(principal, i)]}
+    return {"kind": kind, "items": [i for i in items if allowed(principal, i)], "limited": _limited(principal)}
 
 
 @router.get("/videos/show", dependencies=[READ])
@@ -143,7 +168,7 @@ def videos_show(key: str, principal: AuthenticatedPrincipal = Depends(get_curren
     """One TV show: its seasons with their episodes and what to play next ({key, name, seasons:
     [{season, episodes}], next, next_how})."""
     readable = indexed_path_checker(principal)
-    found = video_sections.show(key, video_catalog.visible(readable), video_library.places(_user(principal)))
+    found = video_sections.show(key, _visible(principal, readable), places_for(principal))
     if found is None:
         raise HTTPException(status_code=404, detail="No such show")
     return found
@@ -155,14 +180,14 @@ def videos_folder(path: str = "", principal: AuthenticatedPrincipal = Depends(ge
     kind, can_manage}); without a path, the top folders. No folder is listed, so its drive stays
     asleep."""
     readable = indexed_path_checker(principal)
-    places = video_library.places(_user(principal))
-    vis = video_catalog.visible(readable)
+    places = places_for(principal)
+    vis = _visible(principal, readable)
     manage = can_manage(principal)
     if not path:
         watched = video_sources.kib_config().get("watched_paths") or []
         folders = video_sections.roots(vis, places, [str(w) for w in watched], readable)
         return {"path": "", "name": "", "items": [], "folders": folders, "kind": "auto", "can_manage": manage}
-    folder = _clean(path)
+    folder = clean_path(path)
     if not readable(folder):
         raise HTTPException(status_code=404, detail="No such folder")
     found = video_sections.folder(folder, vis, places, readable)
@@ -175,12 +200,14 @@ def videos_item(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
     """A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index
     and the person's records hold, and whether its drive sleeps (then the page says the file's
     tracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,
-    and whatever a details provider adds. Nothing is read from the video's drive."""
-    target = _clean(path)
+    and what TMDb gave (poster_url, backdrop_url, plot, genres, certs, source: "tmdb") when the
+    household turned online details on; .nfo values win. `subtitles_online` says whether subtitles
+    can be searched online. Nothing is read from the video's drive."""
+    target = clean_path(path)
     readable = indexed_path_checker(principal)
     if not video_library.is_video(target) or video_library._left_out(target) or not readable(target):
         raise HTTPException(status_code=404, detail="No such video")
-    places = video_library.places(_user(principal))
+    places = places_for(principal)
     entry = video_sections.entry_for(target)
     it = video_sections.item(entry, places)
     if not allowed(principal, it):
@@ -193,7 +220,15 @@ def videos_item(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
         "lists": video_lists.containing(_user(principal), target),
         "asleep": video_library.asleep(target),
         "details": details,
+        "subtitles_online": _subtitles_on(principal),
     }
+
+
+def _subtitles_on(principal: AuthenticatedPrincipal) -> bool:
+    """Whether the page offers "Find subtitles online" (the person's own account or the household's)."""
+    from backend.api.files.media_player import search_on
+
+    return search_on(principal.username or "")
 
 
 @router.get("/videos/search", dependencies=[READ])
@@ -202,8 +237,8 @@ def videos_search(q: str, principal: AuthenticatedPrincipal = Depends(get_curren
     {shows, films, episodes, home}, items, spoken}); `spoken` holds videos whose spoken words hold
     them, when Kib made captions of videos and the person may use Kib."""
     readable = indexed_path_checker(principal)
-    places = video_library.places(_user(principal))
-    vis = video_catalog.visible(readable)
+    places = places_for(principal)
+    vis = _visible(principal, readable)
     known = {e["path"] for e in vis}
     watched_only = [  # videos the person played that the index doesn't know
         video_sections.entry_for(p)
@@ -226,8 +261,13 @@ def videos_library(principal: AuthenticatedPrincipal = Depends(get_current_princ
     with each one's number of videos, state (reading, waiting for its drive, ok), last read and
     files it could not read; the folders it never reads; its reading progress; and why there is
     nothing yet. People who don't manage Kib see only folders they may open, and can't change them.
-    No drive is woken."""
-    return video_sources.library(indexed_path_checker(principal), can_manage(principal))
+    No drive is woken. `can_set_online` and `can_set_limits` say whether the person may set the
+    household's online services and people's age limits (Videos P2)."""
+    return {
+        **video_sources.library(indexed_path_checker(principal), can_manage(principal)),
+        "can_set_online": bool(principal.is_system or principal.has_any_scope("system:config")),
+        "can_set_limits": bool(principal.is_system or principal.has_any_scope("users:write")),
+    }
 
 
 class FolderKindIn(BaseModel):
@@ -240,7 +280,7 @@ def put_folder_kind(body: FolderKindIn, principal: AuthenticatedPrincipal = Depe
     """What a folder holds, when Kiboto's guess from the names is wrong: films, TV shows, home
     videos, or auto (guess again). For the folder and every folder inside it. Kept in the data
     folder; no video file is touched."""
-    folder = _clean(body.path)
+    folder = clean_path(body.path)
     if not indexed_path_checker(principal)(folder):
         raise HTTPException(status_code=404, detail="No such folder")
     return {"kinds": video_catalog.set_folder_kind(folder, body.kind)}
@@ -263,7 +303,7 @@ async def videos_poster(
 ):
     """A video's poster as WebP. While its drive sleeps only a picture already in the cache is
     given (404 otherwise, and the app shows a plain card), so the drive stays asleep."""
-    norm = _clean(path)
+    norm = clean_path(path)
     if not indexed_path_checker(principal)(norm):
         raise HTTPException(status_code=404, detail="No picture for this file")
     if await asyncio.to_thread(video_library.asleep, norm):

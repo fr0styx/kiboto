@@ -876,6 +876,7 @@ export default {
   "srv.username_length": "A user name has 2 to 32 characters.",
   "srv.username_machine": "That name belongs to one of the machine's own accounts. Choose another.",
   "srv.username_unsafe": "A user name can't start with a dot or contain slashes.",
+  "srv.video_rating_limit": "This video is not allowed by your age limit.",
   "srv.vm_pci_bad_slot": "{slot} is not a PCI address.",
   "srv.vm_pci_bridge": "{slot} is a bridge: everything behind it would go with it.",
   "srv.vm_pci_busy_disk": "{slot} is the controller of a drive the NAS is using (mounted, swap, or part of an array).",

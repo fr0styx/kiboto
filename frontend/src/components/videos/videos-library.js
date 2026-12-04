@@ -146,6 +146,11 @@ export function libraryHtml(lib) {
           ${folders.length ? html`<button type="button" class="btn-pill-toggle" data-vlib-read-all ${lib.reading && lib.reading.active ? html`disabled title="${t('vlib.busy_all', 'Kib is reading now. Try again when it has finished.')}" data-i18n-title="vlib.busy_all"` : ''}>${t('vlib.read_all', 'Read all again')}</button>` : ''}</div>`
         : html`<p class="vapp-note" data-vlib-readonly>${t('vlib.read_only', 'Whoever runs this NAS chooses these folders. You see the ones you may open.')}</p>`
     }
+    ${
+      lib.can_set_online || lib.can_set_limits
+        ? html`<div class="vapp-actions"><button type="button" class="btn-pill-toggle" data-vapp-go="online">${t('vonl.open', 'Online details and age limits…')}</button></div>`
+        : ''
+    }
     ${shown.length ? html`<ul class="vlib-list" role="list">${shown.map((f) => folderHtml(f, manage))}</ul>` : ''}
     ${
       empty.length
