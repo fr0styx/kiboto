@@ -317,6 +317,45 @@ def _check_app_weaknesses(checks: list[dict[str, Any]], issues: list[dict[str, A
         )
 
 
+def _check_app_scan(checks: list[dict[str, Any]], issues: list[dict[str, Any]]) -> None:
+    """evaluate_security_posture: apps whose image has a Critical or High weakness with a fixed
+    version (weight 5: Kiboto can't tell whether the app uses the weak part). Only while the app
+    image scan is on (ADR 0009)."""
+    from backend.services import app_scan
+
+    if not app_scan.config()["on"]:
+        return
+    found = app_scan.serious_apps()
+    apps = ", ".join(found)
+    has = "app has" if len(found) == 1 else "apps have"
+    checks.append(
+        {
+            "id": "app_scan",
+            "params": {"apps": apps, "count": len(found)},
+            "name": "Known weaknesses in app images",
+            "category": "Apps",
+            "passed": not found,
+            "penalty": 5 if found else 0,
+            "severity": "medium" if found else "info",
+            "details": "No app has a serious weakness with a fix"
+            if not found
+            else f"{len(found)} {has} serious weaknesses with a fix: {apps}",
+        }
+    )
+    if found:
+        issues.append(
+            {
+                "id": "sec-issue-app-scan",
+                "title": "Apps have serious weaknesses with a fix",
+                "severity": "medium",
+                "description": "The images of these apps contain software with a Critical or High weakness for "
+                "which a fixed version exists: " + apps,
+                "remediation": "Update these apps (Apps -> Updates): a newer image is the fix. Kiboto can't tell "
+                "whether an app uses the weak part.",
+            }
+        )
+
+
 def _check_safe_defaults(checks: list[dict[str, Any]], issues: list[dict[str, Any]]) -> None:
     """evaluate_security_posture: settings looser than the B11 defaults, each with a one-click fix."""
     from backend.services.safe_defaults_advisor import findings
@@ -411,6 +450,7 @@ def evaluate_security_posture(request: Request | None = None) -> dict[str, Any]:
     _check_stale_tokens(checks, issues, now)
     _check_ai_runtimes(checks, issues)
     _check_app_weaknesses(checks, issues)
+    _check_app_scan(checks, issues)
     _check_safe_defaults(checks, issues)
     _check_admin_accounts(checks)
 

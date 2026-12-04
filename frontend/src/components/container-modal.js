@@ -786,6 +786,8 @@ async function loadContainerDetails(cid) {
       </div>
 
       <!-- What new versions do, the way back, restore and access (every app, not only app rows) -->
+      <!-- Known weaknesses in its image, while the scan is on (ADR 0009) -->
+      <div class="ci-metric-card kb-box ci-weak" id="ci-weak" hidden></div>
       <div class="ci-metric-card kb-box ci-more" id="ci-app-more" hidden></div>
 
       <!-- Container Management / Danger Zone -->
@@ -804,6 +806,10 @@ async function loadContainerDetails(cid) {
     `;
 
     renderInspectorExtras(document.getElementById('ci-app-more'), asContainer);
+    // known weaknesses in its image, while the scan is on (ADR 0009)
+    import('./app-weakness.js')
+      .then((m) => m.renderWeakness(document.getElementById('ci-weak'), asContainer.name))
+      .catch(() => {});
 
     // Wire Stack Click
     contentEl.querySelectorAll('.clickable-stack-pill').forEach((pill) => {

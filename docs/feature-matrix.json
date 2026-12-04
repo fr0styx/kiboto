@@ -344,6 +344,14 @@
           "note": "Once a day each app's new version is told about once, or installed by itself where the app is set to; nothing installs by itself unless chosen. A whole-app update makes a copy of the app's folders first, and the version before stays for 7 days so the app can go back. On Kiboto OS an app that needs an admin's password to change (full control of the machine) never updates by itself: it is told once per new version and updated with the password. A database moves by itself only within its major version; a major jump (postgres 15 to 16, a tag such as lts) waits and asks, with a backup offered first. Every update, by hand, Update all or by itself, keeps the app's folders first (a snapshot where they are on btrfs or ZFS, else an app backup), then watches the app: healthy by its own health check, or running a minute without a restart. When it does not hold up, the version before and its folders come back by themselves and the household is told, with the last lines of the app's log. Checking for updates only checks; Update all runs as a job, app after app. Tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "app_image_scan",
+          "name": "Known weaknesses in app images (Trivy), with a badge only when a fix exists",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until an administrator turns it on in Settings → Security. Trivy, pinned to the version this release recorded after checking its signature, lists the software in each app's image once (when it is turned on, and right after a new image shows up under an app) and compares the lists with its weakness database, downloaded once a day at the hour chosen; it waits while the drive under Kiboto's data folder sleeps and never reads images on a timer. Only Critical and High weaknesses with a fixed version give an app a badge; the rest are counted in its details. Online only; the Java database is a second switch, off. Images of apps the host manages are read too when Kiboto can see them. Being checked on a test machine."
+        },
+        {
           "name": "App states: crashed, out of memory, a finished one-off job; a warning can be dismissed",
           "beside": "yes",
           "linux": "yes",

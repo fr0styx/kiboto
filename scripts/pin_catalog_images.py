@@ -4,11 +4,16 @@ that shipped (and soaked) with that Kiboto version; updates still follow the tag
 
     python scripts/pin_catalog_images.py            # refresh every entry
     python scripts/pin_catalog_images.py --missing  # only images without an entry
+
+Helper images Kiboto runs on its own are pinned here too. The app image scanner (Trivy) is pinned only
+after its signature checks out with cosign (installed on the releasing machine): its project signs
+every release from its own CI, and a scanner gets to read every app's image.
 """
 
 import json
 import os
 import re
+import subprocess
 import sys
 import urllib.error
 import urllib.request
@@ -31,11 +36,36 @@ ACCEPT = ", ".join(
 )
 
 
-def catalog_images() -> list[str]:
-    from backend.services import ai_pack
+# images whose pin waits for a good signature: image -> (certificate issuer, signer identity pattern)
+SIGNED = {
+    "aquasec/trivy": (
+        "https://token.actions.githubusercontent.com",
+        r"^https://github\.com/aquasecurity/trivy/\.github/workflows/.+",
+    ),
+}
 
-    # the AI pack's model servers are pulled through pinned() too (ai_pack.stream_install)
-    out = {ai_pack.IMAGE} | {
+
+def check_signature(image: str, digest: str) -> None:
+    """For an image in SIGNED: cosign verifies its signature for exactly this digest, or RuntimeError."""
+    name = image.rsplit(":", 1)[0] if ":" in image.rsplit("/", 1)[-1] else image
+    if name not in SIGNED:
+        return
+    issuer, identity = SIGNED[name]
+    cmd = ["cosign", "verify", "--certificate-oidc-issuer", issuer, "--certificate-identity-regexp", identity]
+    try:
+        done = subprocess.run([*cmd, f"{name}@{digest}"], capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise RuntimeError(f"cosign could not run ({e}); not pinned") from None
+    if done.returncode != 0:
+        raise RuntimeError("the signature did not verify: " + (done.stderr or done.stdout).strip()[-300:])
+
+
+def catalog_images() -> list[str]:
+    from backend.services import ai_pack, app_scan_trivy
+
+    # the AI pack's model servers are pulled through pinned() too (ai_pack.stream_install), and so is
+    # the app image scanner (app_scan_trivy.image_ref)
+    out = {ai_pack.IMAGE, app_scan_trivy.IMAGE} | {
         str(v["image_hint"]) for v in ai_pack.VENDOR_BACKENDS.values() if ":" in str(v.get("image_hint") or "")
     }
     for app in CURATED_APP_CATALOG:
@@ -94,7 +124,9 @@ def main() -> int:
         if only_missing and img in lock:
             continue
         try:
-            lock[img] = resolve(img)
+            digest = resolve(img)
+            check_signature(img, digest)
+            lock[img] = digest
             print(f"ok   {img} {lock[img][:19]}")
         except Exception as e:  # noqa: BLE001 - report and carry on
             failed.append(img)

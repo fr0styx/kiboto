@@ -297,6 +297,16 @@ const ACTIONS = {
     "Give {target} a public link? Anyone on the internet who has it sees Kiboto's sign-in first; only the people you allow get in.",
     true,
   ],
+  'apps.weakness_scan': [
+    'Turn on the scan',
+    "Download Trivy ({target}) and its weakness database, then read every app's image once to list its software? The database is downloaded again once a day.",
+    false,
+  ],
+  'apps.weakness_java': [
+    'Add the Java database',
+    "Also download Trivy's Java database? It adds several hundred MB, downloaded again once a day.",
+    false,
+  ],
   'security.malware_scan': [
     'Turn on the scan',
     'Start ClamAV in {target} to scan files that arrive from outside? It needs about 1.5 GB of memory, briefly up to 3 GB, and downloads its signatures first.',

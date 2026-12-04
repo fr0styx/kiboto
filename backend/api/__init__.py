@@ -9,6 +9,7 @@ from backend.api.ai_apps import router as ai_apps_router
 from backend.api.ai_conversations import router as ai_conversations_router
 from backend.api.ai_pack import router as ai_pack_router
 from backend.api.app_access import router as app_access_router
+from backend.api.app_scan import router as app_scan_router
 from backend.api.auth import router as auth_router
 from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
@@ -138,6 +139,7 @@ api_router.include_router(fleet_router)  # RES-9
 api_router.include_router(ha_router)  # high availability: the link between two boxes
 api_router.include_router(family_signin_router)  # NFEAT-6
 api_router.include_router(malware_scan_router)  # NFEAT-11
+api_router.include_router(app_scan_router)  # ADR 0009: known weaknesses in app images
 api_router.include_router(home_assistant_router)  # RES-5
 api_router.include_router(hw_helper_router)
 api_router.include_router(sftp_router)
@@ -189,6 +191,7 @@ __all__ = [
     "fleet_router",
     "family_signin_router",
     "malware_scan_router",
+    "app_scan_router",
     "home_assistant_router",
     "sftp_router",
     "vms_router",

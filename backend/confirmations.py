@@ -126,6 +126,8 @@ ACTIONS: dict[str, str] = {
     "vm.console_shares": "Allow console share links. Whoever gets one sees, or uses, one machine's screen for up to 24 hours from the home network or the tailnet",
     "vm.desktop": "Start {target}, Apache Guacamole's remote desktop service, in a container that only Kiboto can reach. Machines with a remote desktop server (RDP) can then be opened with sound",
     "apps.access_public": "Give {target} a public link. Anyone on the internet who has it sees Kiboto's sign-in first; only the people you allow get in",
+    "apps.weakness_scan": "Download Trivy ({target}) and its weakness database, then read every app's image once to list its software. The database is downloaded again once a day",
+    "apps.weakness_java": "Also download Trivy's Java database, several hundred MB more, once a day",
 }
 
 _pending: dict[str, dict[str, Any]] = {}

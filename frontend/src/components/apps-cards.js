@@ -8,7 +8,7 @@ import { t } from '../i18n.js';
 import { html, raw } from '../html.js';
 import { reconcileKeyedTable } from '../utils.js';
 import { conditionView, statusText as dockerStatus } from './app-condition.js';
-import { appIconHtml, mainAction, telemetryText } from './docker-table.js';
+import { appIconHtml, mainAction, telemetryText, weaknessBadgeHtml } from './docker-table.js';
 import { loadHistory, sparkPoints, notesKnown, notesSupported } from './app-more.js';
 import { appKey } from './apps-layout.js';
 
@@ -60,6 +60,7 @@ export function cardInner(c, host, updateInfo) {
         <button class="btn-docker-name-link cw-card-name" data-id="${c.id}" data-name="${c.name}">${c.name}</button>
         ${(c.hardware_badges || []).map((b) => html`<span class="docker-hw-badge docker-hw-${b.id} is-mini">${b.label}</span>`)}
         ${updateInfo?.has_update ? html`<button class="ci-badge badge-update-ready btn-container-act btn-docker-update-badge" data-id="${c.id}" data-name="${c.name}" data-action="update-single">⬆️ ${t('dkt.update_badge', 'Update')}</button>` : ''}
+        ${raw(weaknessBadgeHtml(c))}
       </div>
     </div>
     <div class="docker-condition is-${view.look}">
@@ -91,6 +92,7 @@ function cardSig(c, updateInfo) {
     v.look,
     v.why,
     updateInfo?.has_update ? 1 : 0,
+    c.weakness ? `${c.weakness.serious}:${c.weakness.look}` : '',
     notesKnown(appKey(c)) || '',
     notesSupported() ? 1 : 0,
     c.webui_url || '',

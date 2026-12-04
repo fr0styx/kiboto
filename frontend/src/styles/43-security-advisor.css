@@ -96,3 +96,7 @@
   font-size: var(--kb-fs-xs);
   padding: 2px 4px;
 }
+
+/* known weaknesses in app images (ADR 0009) */
+.ascan-list { margin: 4px 0; padding-left: 18px; font-size: var(--kb-fs-xs); }
+.ascan-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }

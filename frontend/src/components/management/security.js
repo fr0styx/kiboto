@@ -375,7 +375,11 @@ export async function fetchAndRenderSecurityPosture() {
     .then(() => import('./scripts-card.js')) // an administrator's own scripts, off by default
     .then((m) => m.renderScriptsCard())
     .catch(() => {});
-  import('./malware-scan.js').then((m) => m.renderMalwareScan()).catch(() => {}); // NFEAT-11
+  import('./malware-scan.js')
+    .then((m) => m.renderMalwareScan()) // NFEAT-11
+    .then(() => import('./app-scan.js')) // known weaknesses in app images (ADR 0009), below it
+    .then((m) => m.renderAppScan())
+    .catch(() => {});
   const badge = document.getElementById('sec-advisor-score-badge');
   const container = document.getElementById('sec-advisor-items');
   if (!badge && !container) return;

@@ -75,6 +75,19 @@ export function appOf(stack, parts) {
     mem_used: parts.reduce((sum, p) => sum + (p.state === 'running' ? Number(p.mem_used) || 0 : 0), 0),
     managed_by: 'compose',
     kiboto_own: parts.some((p) => p.kiboto_own),
+    weakness: weaknessOf(parts),
+  };
+}
+
+/** The known-weakness badge of a whole app: its parts' fixable serious ones added up, red when any
+ *  part's is red (ADR 0009); null when no part has one. */
+export function weaknessOf(parts) {
+  const weak = parts.map((p) => p.weakness).filter((w) => w && w.serious);
+  if (!weak.length) return null;
+  return {
+    serious: weak.reduce((sum, w) => sum + w.serious, 0),
+    look: weak.some((w) => w.look === 'red') ? 'red' : 'amber',
+    kev: weak.some((w) => w.kev),
   };
 }
 

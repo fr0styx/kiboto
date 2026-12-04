@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1061 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1065 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -247,6 +247,10 @@ request and response schemas.
 | `POST` | `/api/v1/docker/containers/{container_id}/update-image` | `containers:manage` | Updates one container to its newest image |
 | `POST` | `/api/v1/docker/convert/run` | `containers:manage` | A `docker run ...` command as a Compose file: {compose, warnings, service} |
 | `GET` | `/api/v1/docker/networks/topology` | any of `containers:read`, `containers:manage`, `system:view` | Docker networks with their attached containers and IPs, for the Network Map |
+| `GET` | `/api/v1/docker/scan` | any of `containers:read`, `containers:manage`, `system:view` | Whether the scan is on, its hour, the Java switch, the database's age, and one row per app: counts per severity, how many have a fix, and… |
+| `POST` | `/api/v1/docker/scan/now` | `system:config` | Updates the database, reads the images not read yet, and matches every app again, as a job |
+| `PUT` | `/api/v1/docker/scan/settings` | `system:config` | Turns the scan on (confirmed first: 428 until then; it downloads Trivy and its database, then reads every app's image as one job) or off,… |
+| `GET` | `/api/v1/docker/scan/{image_id}` | any of `containers:read`, `containers:manage`, `system:view` | One image's counts and its first 50 findings, the fixable serious ones first |
 | `GET` | `/api/v1/docker/stacks` | any of `containers:read`, `containers:manage` | Get Docker Stacks |
 | `DELETE` | `/api/v1/docker/stacks/{stack_name}` | `containers:manage` | Removes every part of an app; one archive of it is kept first unless asked not to |
 | `GET` | `/api/v1/docker/stacks/{stack_name}` | any of `containers:read`, `containers:manage` | Get Docker Stack Details |

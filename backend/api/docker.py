@@ -48,7 +48,11 @@ async def get_docker_containers():
 
     note_container_demand()
     fn = _resolve_read_docker_containers()
-    return await asyncio.to_thread(fn)
+    rows = await asyncio.to_thread(fn)
+    from backend.services import app_scan
+
+    # apps with a fixable Critical or High weakness carry `weakness` (ADR 0009; nothing while it is off)
+    return await asyncio.to_thread(app_scan.annotate, rows)
 
 
 @router.get(

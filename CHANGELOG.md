@@ -264,6 +264,8 @@ The Desktop app button opens a machine's screen with sound in a SPICE viewer app
 
 Off-site backups include apps and their data by default, with database dumps, and an app can be stopped briefly while it is backed up if you choose.
 
+Apps can be checked for known weaknesses with Trivy (Settings → Security, off by default); only Critical or High weaknesses that a newer image fixes give an app a badge, and its details list them.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

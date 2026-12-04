@@ -294,3 +294,15 @@
 .adm-wire-fact dt { font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 600; }
 .adm-wire-fact dd { margin: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .adm-wire-fact code { font-size: var(--kb-fs-sm); padding: 2px 6px; border-radius: 6px; background: var(--kb-shade-25); border: 1px solid var(--kb-line-8); word-break: break-all; }
+/* known weaknesses in an app's image (ADR 0009): the badge on the row and card, and the details block */
+.cw-weak-badge { margin-left: 6px; padding: 1px 6px; border-radius: 4px; border: 1px solid currentColor; background: transparent; font-size: var(--kb-fs-xs); font-weight: 700; line-height: 1.3; cursor: pointer; width: auto; min-width: 0; }
+.cw-weak-badge.is-red { color: var(--kb-text-crit); }
+.cw-weak-badge.is-amber { color: var(--kb-text-warn); }
+.ci-weak { padding: 12px; margin-top: 12px; }
+.ci-weak-lead { margin: 6px 0; font-size: var(--kb-fs-sm); }
+.ci-weak-list { margin: 4px 0 8px; padding-left: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); }
+.ci-weak-sev { display: inline-block; min-width: 56px; font-weight: 700; color: var(--kb-text-soft); }
+.ci-weak-sev.is-critical { color: var(--kb-text-crit); }
+.ci-weak-sev.is-high { color: var(--kb-text-warn); }
+.ci-weak-kev { margin-left: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; color: var(--kb-text-crit); font-weight: 700; }
+.ci-weak-more summary { cursor: pointer; font-size: var(--kb-fs-xs); color: var(--kb-text-soft); }

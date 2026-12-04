@@ -576,10 +576,21 @@ def _maybe_run_weakness_feed(now: float) -> None:
         logger.debug("[Scheduler] weakness feed due check failed", exc_info=True)
 
 
+def _maybe_scan_apps(now: float) -> None:
+    """The app image scan's minute (app_scan.tick): new images under apps, the daily database update."""
+    try:
+        from backend.services import app_scan
+
+        app_scan.tick(now)
+    except (OSError, ValueError, RuntimeError):
+        logger.debug("[Scheduler] app image scan look failed", exc_info=True)
+
+
 def _run_watchers(now: float) -> None:
     """The looks that only tell: the weakness feed, the data disk's room, apps that need a look;
     and the Recycle Bins' daily pass."""
     _maybe_run_weakness_feed(now)
+    _maybe_scan_apps(now)
     _maybe_watch_data_space(now)
     _watch_apps()
     _maybe_sweep_bins(now)

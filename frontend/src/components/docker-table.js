@@ -64,7 +64,25 @@ export function computeContainerRowSignature(c, updateInfo) {
   // the condition and its reason: a row that turns unhealthy, starts crashing or is dismissed is drawn again
   const info = condInfo(c);
   const condition = `${conditionOf(c)}:${info.kind}:${info.dismissed ? 1 : 0}:${c.reason || ''}:${info.exit_code ?? ''}:${info.restart_count || 0}`;
-  return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}|${c.logo || ''}`;
+  const weak = c.weakness ? `${c.weakness.serious}:${c.weakness.look}` : '';
+  return `${c.id || ''}|${c.name || ''}|${c.state || ''}|${hasUpdate}|${c.primary_port || ''}|${portsSig}|${hwSig}|${stack}|${image}|${condition}|${c.logo || ''}|${weak}`;
+}
+
+/**
+ * The known-weakness badge (ADR 0009): only for Critical or High weaknesses with a fixed version,
+ * red for a fixable Critical or one being exploited, amber for High. It opens the app's details.
+ * @param {any} c a row with the server's `weakness` ({serious, look, kev}), or none
+ */
+export function weaknessBadgeHtml(c) {
+  const w = c && c.weakness;
+  if (!w || !w.serious) return '';
+  const look = w.look === 'red' ? 'is-red' : 'is-amber';
+  const said = t('ascan.badge', '{count, plural, one {# serious, fix available} other {# serious, fix available}}', {
+    count: w.serious,
+  });
+  const title = t('ascan.badge_title', 'Known weaknesses in its image have a fix in a newer one. Open the details.');
+  const act = String(c.id || '').startsWith('app:') ? 'more-sheet' : 'inspect';
+  return `<button type="button" class="cw-weak-badge ${look} btn-container-act" data-id="${escapeHtml(c.id)}" data-name="${escapeHtml(c.name)}" data-action="${act}" title="${escapeHtml(title)}">${escapeHtml(said)}</button>`;
 }
 
 /** The one thing a row offers beside Open: Start, Resume, Stop (a restart loop) or Restart.
@@ -212,6 +230,7 @@ export function buildContainerRowInner(c, currentHost, updateInfo = null) {
             <button class="btn-docker-name-link clickable-container-name" data-id="${id}" data-name="${name}" title="${escapeHtml(tooltip)}">${name}</button>
             ${hwHtml}
             ${updateBadge}
+            ${weaknessBadgeHtml(c)}
           </div>
           ${sub}${image}
         </div>

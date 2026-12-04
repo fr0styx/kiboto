@@ -4,7 +4,9 @@ Docker API proxy with an allow-list (SEC-09).
 The web process no longer talks to /var/run/docker.sock directly. It talks to this
 proxy, which runs as its own process and forwards only the Docker API calls the app
 uses. Everything else (swarm, plugins, secrets, image build/load/import, commit,
-export, …) is refused with 403.
+container export, …) is refused with 403. One image may be exported by name (GET
+/images/{name}/get): the app image scan reads it into Kiboto's data folder for Trivy,
+which itself never gets a Docker socket (ADR 0009); several at once (/images/get) are not.
 
 Creating a container (or an exec) that could take over the host needs the request
 header `X-Kiboto-Elevated: 1`. Only flows the user confirms send it (installing an
@@ -69,7 +71,7 @@ ALLOW: dict[str, list[str]] = {
         r"/containers/json",
         rf"/containers/{_ID}/(json|logs|stats|top|changes|archive)",
         r"/images/json",
-        rf"/images/{_IMG}/(json|history)",
+        rf"/images/{_IMG}/(json|history|get)",
         rf"/distribution/{_IMG}/json",
         r"/networks",
         rf"/networks/{_ID}",

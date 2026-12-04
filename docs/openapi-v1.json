@@ -774,6 +774,47 @@
     "title": "AppRestoreRequest",
     "type": "object"
    },
+   "AppScanSettings": {
+    "properties": {
+     "hour": {
+      "anyOf": [
+       {
+        "maximum": 23.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hour"
+     },
+     "java": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Java"
+     },
+     "on": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "On"
+     }
+    },
+    "title": "AppScanSettings",
+    "type": "object"
+   },
    "AppSideloadRequest": {
     "properties": {
      "manifest_content": {
@@ -54673,6 +54714,172 @@
      }
     },
     "summary": "Get Docker Network Topology",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/docker/scan": {
+   "get": {
+    "description": "Whether the scan is on, its hour, the Java switch, the database's age, and one row per app:\ncounts per severity, how many have a fix, and the badge (look: red, amber or empty).",
+    "operationId": "get_app_scan_api_v1_docker_scan_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get App Scan Api V1 Docker Scan Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get App Scan",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/docker/scan/now": {
+   "post": {
+    "description": "Updates the database, reads the images not read yet, and matches every app again, as a job.",
+    "operationId": "post_app_scan_now_api_v1_docker_scan_now_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post App Scan Now Api V1 Docker Scan Now Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Post App Scan Now",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/docker/scan/settings": {
+   "put": {
+    "description": "Turns the scan on (confirmed first: 428 until then; it downloads Trivy and its database, then\nreads every app's image as one job) or off, the hour of the daily update, and the Java database\n(confirmed first too: a large download).",
+    "operationId": "put_app_scan_settings_api_v1_docker_scan_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppScanSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put App Scan Settings Api V1 Docker Scan Settings Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Scan Settings",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/docker/scan/{image_id}": {
+   "get": {
+    "description": "One image's counts and its first 50 findings, the fixable serious ones first.",
+    "operationId": "get_app_scan_image_api_v1_docker_scan__image_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "image_id",
+      "required": true,
+      "schema": {
+       "title": "Image Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get App Scan Image Api V1 Docker Scan  Image Id  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get App Scan Image",
     "tags": [
      "Docker Containers & Stacks"
     ],
