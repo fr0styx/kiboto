@@ -19,6 +19,7 @@ import pytest
 from backend import __version__
 from backend.services import ai_chat_agent as agent
 from backend.services import chat_llm_runtime, media_engine
+from tests.golden_guard import refuse_recording_off_linux
 
 GOLDEN = os.path.join(os.path.dirname(__file__), "golden", "chat_turn.json")
 ADMIN = types.SimpleNamespace(scopes=["*"], role="superadmin", username="admin", user_id="admin", id="admin")
@@ -144,6 +145,7 @@ def _run_all(monkeypatch, tools):
 
 def test_a_chat_turn_matches_the_recording(monkeypatch):
     if os.environ.get("KIBOTO_UPDATE_GOLDEN") == "1":
+        refuse_recording_off_linux()
         tools = _record_tools()
         golden = {"tools": tools, "turns": _run_all(monkeypatch, tools)}
         os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)

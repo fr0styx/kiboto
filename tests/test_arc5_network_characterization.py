@@ -25,6 +25,7 @@ import httpx
 import pytest
 
 from backend.hardware import network as net
+from tests.golden_guard import refuse_recording_off_linux
 
 GOLDEN = os.path.join(os.path.dirname(__file__), "golden", "network.json")
 OWN = ("backend.hardware.network", "backend.hardware.net")
@@ -644,6 +645,7 @@ def test_network_api_and_behaviour_match_the_recording(fake_host):
     got = {"surface": _surface(), "behaviour": _scenario(host, root)}
     got = _norm(got, [(root, "<root>")])
     if os.environ.get("KIBOTO_UPDATE_GOLDEN") == "1":
+        refuse_recording_off_linux()
         os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)
         with open(GOLDEN, "w", encoding="utf-8") as fh:
             json.dump(got, fh, indent=1, sort_keys=True)

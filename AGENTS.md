@@ -191,6 +191,28 @@ node ./node_modules/vitest/dist/cli.js run frontend/src/__tests__/<test_name>.te
 docker exec -i kiboto python3 -m pytest -v /app/tests/test_docker_updates.py
 ```
 
+### 4.3 Tests that pass on one machine and fail on another
+CI and the release checks run on Linux, in the test image built from `docker-compose.dev.yml` (`kiboto:test`). A
+laptop differs (macOS has no `/mnt` or `/boot`, no `qemu-img` or OVMF firmware, temp folders under `/private`,
+and drive-sleep checks that treat temp folders as asleep). Each rule below comes from a change that passed on a
+laptop and then failed CI or the release checks:
+
+1. **Golden files** (`tests/golden/*.json`, `KIBOTO_UPDATE_GOLDEN=1`) are recorded in the Linux test image only;
+   `tests/golden_guard.py` refuses anywhere else. Several `test_arc5_*` recordings never match on macOS.
+2. **Never read the machine's own files in a test.** Stub the function the code actually calls (for UEFI
+   firmware that is `vm_host.ovmf_for`, which looks at real paths before `_find_ovmf_firmware`).
+3. **No fixed waits.** A dialog that loads part of itself on demand draws it late on a busy machine: wait for
+   that part (`vi.waitFor` on its mount; Playwright `wait_for` on its selector), not for N ticks.
+4. **Playwright routes**: `page.route("**/api/x")` does not match `/api/x?light=1`. Use
+   `re.compile(r".*/api/x(\?.*)?$")` when the page reads a URL with a query string, and wait at least one of the
+   page's refresh intervals.
+5. **A rebuilt component updates the end-to-end journeys** (`tests/test_e2e_*.py`) in the same change: search them
+   for every class or id you rename or remove.
+6. **Function length** (`tests/test_arc22_arch_ratchets.py`, 150 lines) counts the result of all changes together;
+   several small additions to one long function can cross it. Prefer a small helper.
+7. **Pyright** runs with `pyrightconfig.json`; library overloads count (PyAV: pass `"r"` to `av.open()` when you
+   also pass `hwaccel=`).
+
 ---
 
 ## 5. Coding & Contribution Rules
@@ -241,6 +263,7 @@ docker exec -i kiboto python3 -m pytest -v /app/tests/test_docker_updates.py
 | Git commands freeze or the index corrupts | SMB/NFS file locking when the repo is used over a network share | Run all git operations in a shell on the host that owns the files (see §3.2). |
 | The backend wakes up constantly at idle | A loop that sleeps in short slices, or reads the data folder every tick (on Unraid's `/mnt/user` FUSE share each access blocks) | Wait once per interval (`Event.wait(timeout)`); cache settings with `read_json_cached(..., max_age=SETTINGS_RECHECK_SECS)`; writes through `atomic_write_json` refresh the cache. |
 | A test passes alone but fails in the full run | It relies on state another test left behind | Reset what it needs in a fixture; check with `pytest --random-order`. |
+| A test passes on a laptop but fails in CI | It depends on the machine (files, mounts, speed) or a golden file was recorded on macOS | Follow §4.3; record golden files in the Linux test image. |
 
 ---
 

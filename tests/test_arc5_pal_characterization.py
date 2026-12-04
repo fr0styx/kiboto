@@ -18,6 +18,7 @@ import types
 import pytest
 
 from backend.hardware import pal_storage as pal
+from tests.golden_guard import refuse_recording_off_linux
 
 GOLDEN = os.path.join(os.path.dirname(__file__), "golden", "pal_storage.json")
 INI_SAMPLES = [
@@ -111,6 +112,7 @@ def test_pal_api_and_behaviour_match_the_recording(tmp_path):
     got = {"surface": _surface(), "behaviour": _behaviour(str(tmp_path))}
     got = json.loads(json.dumps(got, sort_keys=True))
     if os.environ.get("KIBOTO_UPDATE_GOLDEN") == "1":
+        refuse_recording_off_linux()
         os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)
         with open(GOLDEN, "w", encoding="utf-8") as fh:
             json.dump(got, fh, indent=1, sort_keys=True)

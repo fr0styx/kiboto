@@ -24,6 +24,7 @@ import zipfile
 import pytest
 
 from backend.api import fs
+from tests.golden_guard import refuse_recording_off_linux
 
 GOLDEN = os.path.join(os.path.dirname(__file__), "golden", "fs_api.json")
 
@@ -481,6 +482,7 @@ def test_fs_api_routes_and_behaviour_match_the_recording(
     }
     got = json.loads(json.dumps(got, sort_keys=True, default=str))
     if os.environ.get("KIBOTO_UPDATE_GOLDEN") == "1":
+        refuse_recording_off_linux()
         os.makedirs(os.path.dirname(GOLDEN), exist_ok=True)
         with open(GOLDEN, "w", encoding="utf-8") as fh:
             json.dump(got, fh, indent=1, sort_keys=True)
