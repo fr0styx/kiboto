@@ -277,6 +277,11 @@ const ACTIONS = {
     'Let people sign in to the command line of {target} over the network (SSH)? Anyone with an account on the machine and its password or key gets in.',
     false,
   ],
+  'network.cast': [
+    'Turn on',
+    'Let Kiboto look for TVs and speakers on the home network, so films can be sent to them? The TV then fetches the film from this NAS over the home network.',
+    false,
+  ],
   'network.nas_name': [
     'Turn on',
     "Let the NAS answer to {target} on the home network? A small helper on the host's network does it and only answers name lookups.",

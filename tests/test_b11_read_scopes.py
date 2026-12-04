@@ -71,6 +71,7 @@ PUBLIC = {
     "/api/v1/invite/{token}": "an invite; the token is the credential",
     "/api/v1/wallpapers/download/{filename}": "the sign-in page background",
     "/api/v1/remotes/oauth/mobile-page": "cloud sign-in on a phone; the state is the credential",
+    "/api/v1/cast/media/{token}/{name}": "a TV on the home network fetches the film; the cast's token is the credential",
 }
 
 

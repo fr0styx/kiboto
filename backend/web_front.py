@@ -35,7 +35,16 @@ MAX_WAITING = 256
 BUSY_WAITING = 64
 PEEK_BUSY_SECS = 5.0
 HANDSHAKE_SECS = 15.0
-EXEMPT_PREFIXES = ("/api/health", "/health", "/healthz", "/.well-known/acme-challenge/", "/api/csp-report")
+# a TV fetching a cast film can't trust the machine's own certificate, so its address stays plain
+EXEMPT_PREFIXES = (
+    "/api/health",
+    "/health",
+    "/healthz",
+    "/.well-known/acme-challenge/",
+    "/api/csp-report",
+    "/api/cast/media/",
+    "/api/v1/cast/media/",
+)
 _HOST = re.compile(r"^(\[[0-9A-Fa-f:.%]+\]|[A-Za-z0-9.\-]+)(:[0-9]{1,5})?$")
 
 

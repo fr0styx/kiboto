@@ -2748,6 +2748,76 @@
     "title": "CaptionsIn",
     "type": "object"
    },
+   "CastControl": {
+    "properties": {
+     "action": {
+      "pattern": "^(play|pause|seek|volume|mute)$",
+      "title": "Action",
+      "type": "string"
+     },
+     "value": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Value"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "title": "CastControl",
+    "type": "object"
+   },
+   "CastSettings": {
+    "properties": {
+     "enabled": {
+      "title": "Enabled",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "enabled"
+    ],
+    "title": "CastSettings",
+    "type": "object"
+   },
+   "CastStart": {
+    "properties": {
+     "device": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Device",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     },
+     "start": {
+      "default": 0.0,
+      "maximum": 604800.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "type": "number"
+     }
+    },
+    "required": [
+     "device",
+     "path"
+    ],
+    "title": "CastStart",
+    "type": "object"
+   },
    "ChangeUserPasswordResponse": {
     "additionalProperties": true,
     "description": "POST /users/{user_id}/password",
@@ -52970,6 +53040,380 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/cast/devices": {
+   "get": {
+    "description": "{enabled, devices: [{id, name, kind, model, video, volume, password}], looked_at}: the TVs\nand speakers on the home network, looked for when asked (kept a minute; refresh=true asks again;\nlook=false only says whether casting is on and what is kept, without asking the network).",
+    "operationId": "get_cast_devices_api_v1_cast_devices_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "refresh",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Refresh",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "look",
+      "required": false,
+      "schema": {
+       "default": true,
+       "title": "Look",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Cast Devices Api V1 Cast Devices Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Cast Devices",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cast/sessions": {
+   "get": {
+    "description": "{sessions}: the casts this person started (an administrator: every one), as last seen, so a\nplayer opened again on the same film shows its controls.",
+    "operationId": "get_cast_sessions_api_v1_cast_sessions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Cast Sessions Api V1 Cast Sessions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Cast Sessions",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Sends a film or song the person may open to a device, from `start` seconds. The answer says\nwhether it goes as it is or converted (mode direct, copy or full).",
+    "operationId": "post_cast_session_api_v1_cast_sessions_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CastStart"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Cast Session Api V1 Cast Sessions Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Cast Session",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cast/sessions/{sid}": {
+   "delete": {
+    "description": "Stops the film on the device and ends its address; says where it was, to carry on here.",
+    "operationId": "delete_cast_session_api_v1_cast_sessions__sid__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Cast Session",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "get": {
+    "description": "Where the film is on the device: state (playing, paused, buffering, stopped, ended, lost),\nposition and duration in seconds of the film, the device's volume.",
+    "operationId": "get_cast_session_api_v1_cast_sessions__sid__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Cast Session",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cast/sessions/{sid}/control": {
+   "post": {
+    "description": "play, pause, seek (value: seconds into the film), volume (value 0 to 1), mute (true/false).",
+    "operationId": "post_cast_control_api_v1_cast_sessions__sid__control_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CastControl"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Cast Control Api V1 Cast Sessions  Sid  Control Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Cast Control",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/cast/settings": {
+   "get": {
+    "description": "Whether Kiboto looks for TVs and speakers, and how (itself, or a helper on the host's network).",
+    "operationId": "get_cast_settings_api_v1_cast_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Cast Settings Api V1 Cast Settings Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Cast Settings",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Turns casting on or off. Turning it on is confirmed first (428 until then): it opens local\nnetwork discovery. Off stops every cast and forgets the list.",
+    "operationId": "put_cast_settings_api_v1_cast_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CastSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Cast Settings Api V1 Cast Settings Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Cast Settings",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

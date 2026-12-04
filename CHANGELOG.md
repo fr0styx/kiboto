@@ -358,6 +358,8 @@ Watch together: start a session from the video player and share its link. Guests
 
 Watch together can let people outside the home network join through a public HTTPS link (Tailscale Funnel). The switch is off by default, per session, needs an admin and a confirmation, and the link is withdrawn when no session needs it.
 
+Casting: the video player can send a film or song to a Chromecast, Google TV, DLNA TV or AirPlay receiver on the home network, with play, pause, position, volume and stop from the player. Off until an administrator turns on Settings → Network → Find TVs and speakers on the home network.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

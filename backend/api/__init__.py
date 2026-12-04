@@ -15,6 +15,7 @@ from backend.api.app_use import router as app_use_router
 from backend.api.auth import router as auth_router
 from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
+from backend.api.cast import router as cast_router
 from backend.api.catalog import router as catalog_router
 from backend.api.chassis import router as chassis_router
 from backend.api.cloud_folders import router as cloud_folders_router
@@ -164,6 +165,7 @@ api_router.include_router(ai_conversations_router)
 api_router.include_router(ai_apps_router)  # COMP-07
 api_router.include_router(ai_pack_router)  # AI-40
 api_router.include_router(calendar_router)
+api_router.include_router(cast_router)  # casting to TVs and speakers on the home network (off by default)
 
 __all__ = [
     "api_router",

@@ -449,6 +449,8 @@ def is_public_path(path: str) -> bool:
         or (path.startswith("/api/vms/") and path.endswith(("/console/ws", "/serial/ws", "/desktop/ws")))
         # a Git push's webhook (ADR 0011): the secret in the address is the credential, home network only
         or path.startswith(("/api/docker/git-hook/", "/api/v1/docker/git-hook/"))
+        # a film a TV or speaker fetches while it is cast: the token in the address, home network only
+        or path.startswith(("/api/cast/media/", "/api/v1/cast/media/"))
     )
 
 

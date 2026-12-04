@@ -299,6 +299,8 @@ export default {
   "confirm.iscsi_enable.title": "Turn on iSCSI",
   "confirm.iscsi_save.msg": "Save this disk? The service restarts, so a computer that is using a disk is cut off for a moment.",
   "confirm.iscsi_save.title": "Save the disk",
+  "confirm.network_cast.msg": "Let Kiboto look for TVs and speakers on the home network, so films can be sent to them? The TV then fetches the film from this NAS over the home network.",
+  "confirm.network_cast.title": "Turn on",
   "confirm.network_family_invite.msg": "Invite {target} to reach this NAS from anywhere through their own Tailscale account? They see only this NAS and still sign in to Kiboto.",
   "confirm.network_family_invite.title": "Send an invite",
   "confirm.network_family_portal.msg": "Put the family portal on the internet at {target}? People you allow can open their own files and photos there with a passkey. Nothing else of the NAS is reachable that way.",

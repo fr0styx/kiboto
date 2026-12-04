@@ -83,6 +83,9 @@ READ_LIKE = {
     "/api/v1/media/online/lookup": "looks a video they may read up on TMDb, with their own key",
     "/api/v1/ai/actions/{action_id}/confirm": "their own proposed action; the tool checks its own scope",
     "/api/v1/docker/apps/layout": "their own arrangement of the Apps page (folders, pinned, order)",
+    "/api/v1/cast/sessions": "sends a film they may open to a TV on the home network (casting is an admin's switch)",
+    "/api/v1/cast/sessions/{sid}": "stops their own cast",
+    "/api/v1/cast/sessions/{sid}/control": "plays, pauses, seeks or sets the volume of their own cast",
 }
 for _p in (
     "favorites",

@@ -1,0 +1,323 @@
+"""A film playing on a TV or speaker: sending it, the address the device fetches it from, and
+play, pause, seek, volume and stop from Kiboto.
+
+The device gets an address of its own for the one film: http://<this NAS on the home network>:
+<port>/api/cast/media/<token>/<name>. The token is random, works only while the cast lasts (at
+most SESSION_MAX_S) and only from the home network, and is forgotten when the cast stops, when
+casting is turned off, and when Kiboto restarts. What the device can play decides what that
+address serves (cast_plan.py): the file as it is (with byte ranges, so the device seeks itself),
+a converted copy Kiboto already keeps, or a live conversion from video_compat (copy: sound made
+AAC; full: H.264 and AAC up to 1080p), which a seek starts again at the new place.
+
+Who may control a cast: the person who started it and administrators.
+"""
+
+from __future__ import annotations
+
+import os
+import secrets
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any
+from urllib.parse import quote
+
+from backend import runtime
+from backend.config import logger
+from backend.errors import SaidError
+from backend.services import (
+    cast,
+    cast_airplay,
+    cast_chromecast,
+    cast_dlna,
+    cast_find,
+    cast_plan,
+    media_info,
+    video_compat,
+)
+
+SESSION_MAX_S = 8 * 3600
+MAX_SESSIONS = 8
+QUALITY = "1080"
+_lock = threading.Lock()
+_sessions: dict[str, Cast] = {}
+DeviceError = (cast_chromecast.CastError, cast_dlna.DlnaError, cast_airplay.AirPlayError)
+
+
+@dataclass
+class Cast:
+    id: str
+    token: str
+    device: dict[str, Any]
+    target: str
+    name: str
+    owner: str
+    mode: str
+    duration: float | None
+    kept: str | None = None  # a converted copy already on disk, served as a file
+    offset: float = 0.0  # where in the film the live stream the device plays begins
+    expires: float = field(default_factory=lambda: time.time() + SESSION_MAX_S)
+    airplay: Any = None
+    last: dict[str, Any] = field(default_factory=dict)
+    path: str = ""  # the film as the person named it, so their player finds its cast again
+
+    @property
+    def live(self) -> bool:
+        return self.mode != cast_plan.DIRECT and not self.kept
+
+
+# --- where the device fetches the film -----------------------------------------------------------
+def _web_port() -> int:
+    from backend import settings
+    from backend.services import nas_name
+
+    if runtime.native():
+        return int(settings.current("port") or 8082)
+    return nas_name.web_port(nas_name._self())
+
+
+def media_url(c: Cast, start: float = 0.0) -> str:
+    host = str(c.device.get("via") or "") or cast_find.via(str(c.device["ip"]))
+    if not host:
+        raise SaidError("Kiboto could not tell its own address on the home network.", "cast_no_address")
+    ext = ".mp4" if c.mode != cast_plan.DIRECT else os.path.splitext(c.name)[1].lower()
+    url = f"http://{host}:{_web_port()}/api/cast/media/{c.token}/{quote('film' + ext)}"
+    return url + (f"?start={start:.3f}" if c.live and start > 0 else "")
+
+
+def mime(c: Cast) -> str:
+    return "video/mp4" if c.mode != cast_plan.DIRECT else cast_plan.mime_of(c.name)
+
+
+def by_token(token: str) -> Cast | None:
+    """The cast a media address belongs to, while it lasts."""
+    _purge()
+    with _lock:
+        return next((c for c in _sessions.values() if secrets.compare_digest(c.token, token)), None)
+
+
+def options(c: Cast) -> video_compat.Options:
+    return video_compat.options(c.mode if c.mode != cast_plan.DIRECT else video_compat.FULL, quality=QUALITY)
+
+
+# --- sending and controlling ---------------------------------------------------------------------
+def _title(c: Cast) -> str:
+    return os.path.splitext(c.name)[0]
+
+
+def _send(c: Cast, start: float) -> None:
+    """Tells the device to play the film from `start` seconds."""
+    kind, url = c.device["kind"], media_url(c, start)
+    at = 0.0 if c.live else start
+    if kind == "chromecast":
+        with cast_chromecast.Connection(c.device["ip"], c.device["port"]) as conn:
+            cast_chromecast.load(conn, url, mime(c), _title(c), at, c.live)
+    elif kind == "dlna":
+        cast_dlna.play(c.device["services"], url, _title(c), mime(c), at, c.live)
+    else:
+        if c.airplay is None:
+            c.airplay = cast_airplay.Session(c.device["ip"], c.device["port"])
+        frac = at / c.duration if c.duration and at else 0.0
+        c.airplay.play(url, frac)
+
+
+def _said(e: Exception) -> SaidError:
+    if isinstance(e, cast_airplay.AirPlayError) and e.pairing:
+        return SaidError("This AirPlay receiver asks to be paired, which Kiboto can't do yet.", "cast_pairing")
+    logger.info("[Cast] the device refused: %s", e)
+    return SaidError("The TV or speaker did not take the film.", "cast_device_failed")
+
+
+def start(dev_id: str, target: str, name: str, owner: str, at: float = 0.0, path: str = "") -> dict[str, Any]:
+    cast.require_on()
+    dev = cast.device(dev_id)
+    if dev.get("password"):
+        raise SaidError("This AirPlay receiver asks to be paired, which Kiboto can't do yet.", "cast_pairing")
+    info = media_info.probe(target) or {}
+    mode = cast_plan.choose(dev, info, name) if info else None
+    if not mode:
+        raise SaidError("This TV or speaker can't play this file.", "cast_cant_play")
+    length = float(info.get("duration") or 0) or None
+    c = Cast(secrets.token_hex(8), secrets.token_urlsafe(24), dev, target, name, owner, mode, length, path=path)
+    if mode != cast_plan.DIRECT:
+        c.kept = video_compat.cached(target, options(c))
+    at = max(0.0, min(float(at or 0), float(c.duration or at or 0)))
+    c.offset = at if c.live else 0.0
+    _make_room(owner, dev_id)
+    try:
+        _send(c, at)
+    except DeviceError as e:
+        _close(c)
+        raise _said(e) from e
+    with _lock:
+        _sessions[c.id] = c
+    c.last = {"state": "buffering", "position": at}
+    logger.info("[Cast] %s sent a film to a %s (%s)", owner, dev["kind"], mode)
+    return view(c)
+
+
+def _make_room(owner: str, dev_id: str) -> None:
+    """One cast per device (a new film replaces the old), and at most MAX_SESSIONS."""
+    with _lock:
+        old = [c for c in _sessions.values() if c.device["id"] == dev_id]
+        too_many = len(_sessions) - len(old) >= MAX_SESSIONS
+    if too_many:
+        raise SaidError("Too many films are being cast right now.", "cast_busy")
+    for c in old:
+        _forget(c)
+
+
+def _owned(sid: str, user: str, admin: bool) -> Cast:
+    _purge()
+    with _lock:
+        c = _sessions.get(sid)
+    if c is None or (c.owner != user and not admin):
+        raise KeyError(sid)
+    return c
+
+
+def _read(c: Cast) -> dict[str, Any]:
+    kind = c.device["kind"]
+    vol = None
+    if kind == "chromecast":
+        with cast_chromecast.Connection(c.device["ip"], c.device["port"]) as conn:
+            _t, st = cast_chromecast.media_status(conn)
+            vol = cast_chromecast.volume(conn)
+        if st.get("idle_reason") == "FINISHED":
+            st["state"] = "ended"
+    elif kind == "dlna":
+        st = cast_dlna.status(c.device["services"])
+        vol = cast_dlna.volume(c.device["services"])
+    else:
+        st = c.airplay.status() if c.airplay else {"state": "stopped", "position": 0.0}
+    st = {**st, "volume": vol}
+    if c.live:
+        st["position"] = c.offset + float(st.get("position") or 0.0)
+    return st
+
+
+def view(c: Cast) -> dict[str, Any]:
+    st = c.last
+    return {
+        "id": c.id,
+        "device": cast.public(c.device),
+        "mode": c.mode,
+        "converted": c.mode != cast_plan.DIRECT,
+        "state": st.get("state", "buffering"),
+        "position": round(float(st.get("position") or 0.0), 1),
+        "duration": c.duration or st.get("duration"),
+        "volume": st.get("volume"),
+        "name": c.name,
+        "path": c.path,
+    }
+
+
+def mine(user: str, admin: bool) -> list[dict[str, Any]]:
+    """The casts this person may control (an administrator: every one), as last seen."""
+    _purge()
+    with _lock:
+        every = list(_sessions.values())
+    return [view(c) for c in every if c.owner == user or admin]
+
+
+def status(sid: str, user: str, admin: bool) -> dict[str, Any]:
+    c = _owned(sid, user, admin)
+    try:
+        c.last = _read(c)
+    except DeviceError as e:
+        logger.info("[Cast] no status from the device: %s", e)
+        c.last = {**c.last, "state": "lost"}
+    return view(c)
+
+
+def control(sid: str, user: str, admin: bool, action: str, value: Any = None) -> dict[str, Any]:
+    c = _owned(sid, user, admin)
+    try:
+        _act(c, action, value)
+    except DeviceError as e:
+        raise _said(e) from e
+    return status(sid, user, admin)
+
+
+def _act(c: Cast, action: str, value: Any) -> None:
+    kind = c.device["kind"]
+    if action == "seek":
+        at = max(0.0, min(float(value or 0), float(c.duration or value or 0)))
+        if c.live:  # a live conversion starts again at the new place
+            c.offset = at
+            _send(c, at)
+            return
+        value = at
+    if action in ("volume", "mute"):
+        level = float(value) if action == "volume" else None
+        muted = bool(value) if action == "mute" else None
+        if kind == "chromecast":
+            with cast_chromecast.Connection(c.device["ip"], c.device["port"]) as conn:
+                cast_chromecast.volume(conn, level, muted)
+        elif kind == "dlna":
+            cast_dlna.volume(c.device["services"], level, muted)
+        else:
+            raise SaidError("This receiver keeps its own volume.", "cast_no_volume")
+        return
+    if action not in ("play", "pause", "seek"):
+        raise SaidError("Unknown control.", "cast_bad_action")
+    if kind == "chromecast":
+        with cast_chromecast.Connection(c.device["ip"], c.device["port"]) as conn:
+            cast_chromecast.command(conn, action, value)
+    elif kind == "dlna":
+        cast_dlna.command(c.device["services"], action, value)
+    elif c.airplay is not None:
+        c.airplay.command(action, value)
+
+
+def _close(c: Cast) -> None:
+    if c.airplay is not None:
+        c.airplay.close()
+        c.airplay = None
+
+
+def _forget(c: Cast, tell_device: bool = True) -> None:
+    """Stops the film on the device (best effort) and forgets the cast and its address."""
+    with _lock:
+        _sessions.pop(c.id, None)
+    if tell_device:
+        try:
+            if c.device["kind"] == "chromecast":
+                with cast_chromecast.Connection(c.device["ip"], c.device["port"]) as conn:
+                    cast_chromecast.quit_player(conn)
+            elif c.device["kind"] == "dlna":
+                cast_dlna.command(c.device["services"], "stop")
+            elif c.airplay is not None:
+                c.airplay.command("stop")
+        except DeviceError as e:
+            logger.info("[Cast] the device did not take the stop: %s", e)
+    _close(c)
+
+
+def stop(sid: str, user: str, admin: bool) -> dict[str, Any]:
+    c = _owned(sid, user, admin)
+    try:
+        c.last = _read(c)
+    except DeviceError:
+        logger.info("[Cast] no last position from the device", exc_info=True)
+    _forget(c)
+    return {"stopped": True, "position": round(float(c.last.get("position") or 0.0), 1)}
+
+
+def stop_all() -> None:
+    with _lock:
+        every = list(_sessions.values())
+    for c in every:
+        _forget(c)
+
+
+def _purge() -> None:
+    now = time.time()
+    with _lock:
+        old = [c for c in _sessions.values() if c.expires < now]
+    for c in old:
+        _forget(c, tell_device=False)
+
+
+if stop_all not in cast.TURNED_OFF:
+    cast.TURNED_OFF.append(stop_all)

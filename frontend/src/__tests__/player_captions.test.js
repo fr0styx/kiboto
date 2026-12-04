@@ -266,6 +266,7 @@ describe('the real player', () => {
       }
       return {};
     });
+    await import('../components/player/cast.js'); // the real Cast filler registers on load; this one replaces it
     const off = slots.registerPlayerSlot('cast', (slot) => {
       slot.innerHTML = '<button type="button" class="kbp-btn" id="cast-test">Cast</button>';
     });

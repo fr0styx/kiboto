@@ -152,3 +152,12 @@
 @media (max-width: 600px) {
   .kbp-player[data-kind="video"]:not(.hud-hidden) video::-webkit-media-text-track-container { transform: translateY(-176px); }
 }
+
+/* Cast: the panel that controls a film playing on a TV or speaker (player/cast.js) */
+.kbp-cast { left: auto; top: auto; right: 18px; bottom: 112px; transform: none; }
+.kbp-cast-row { display: flex; align-items: center; gap: 10px; }
+.kbp-cast-pos { flex: 1; min-width: 0; }
+.kbp-cast-vol { flex: 1; min-width: 0; max-width: 160px; }
+@media (max-width: 600px) {
+  .kbp-cast { left: 12px; right: 12px; width: auto; bottom: 196px; }
+}

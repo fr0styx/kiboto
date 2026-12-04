@@ -42,9 +42,13 @@ export const PI = {
   next: svg('<path d="m5 4 10 8-10 8V4zM19 5v14"/>', 16),
   note: svg('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>', 56),
   download: svg('<path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 21h16"/>', 16),
+  cast: svg(
+    '<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4"/><path d="M2 20h.01"/>',
+    16
+  ),
 };
 
-const btn = (id, cls, label, icon, extra = '') =>
+export const btn = (id, cls, label, icon, extra = '') =>
   html`<button type="button" class="${cls}" id="${id}" title="${label}" aria-label="${label}" ${raw(extra)}>${icon}</button>`;
 
 function scrub() {

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1156 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1164 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -180,6 +180,19 @@ request and response schemas.
 | `DELETE` | `/api/v1/calendar/notes/{note_id}` | any of `system:config`, `shares:user_write` | Deletes a user note or reminder |
 | `PATCH` | `/api/v1/calendar/notes/{note_id}` | any of `system:config`, `shares:user_write` | Updates or toggles completed status of a note/reminder |
 | `POST` | `/api/v1/calendar/sync` | any of `system:config`, `shares:user_write` | Syncs the caller's enabled calendar feeds and updates their cached events |
+
+### Casting
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/cast/devices` | any of `shares:read`, `storage:read`, `system:view` | {enabled, devices: [{id, name, kind, model, video, volume, password}], looked_at}: the TVs and speakers on the home network, looked for w… |
+| `GET` | `/api/v1/cast/sessions` | any of `shares:read`, `storage:read`, `system:view` | {sessions}: the casts this person started (an administrator: every one), as last seen, so a player opened again on the same film shows it… |
+| `POST` | `/api/v1/cast/sessions` | any of `shares:read`, `storage:read`, `system:view` | Sends a film or song the person may open to a device, from `start` seconds |
+| `DELETE` | `/api/v1/cast/sessions/{sid}` | any of `shares:read`, `storage:read`, `system:view` | Stops the film on the device and ends its address; says where it was, to carry on here |
+| `GET` | `/api/v1/cast/sessions/{sid}` | any of `shares:read`, `storage:read`, `system:view` | Where the film is on the device: state (playing, paused, buffering, stopped, ended, lost), position and duration in seconds of the film,… |
+| `POST` | `/api/v1/cast/sessions/{sid}/control` | any of `shares:read`, `storage:read`, `system:view` | play, pause, seek (value: seconds into the film), volume (value 0 to 1), mute (true/false) |
+| `GET` | `/api/v1/cast/settings` | `system:view` | Whether Kiboto looks for TVs and speakers, and how (itself, or a helper on the host's network) |
+| `PUT` | `/api/v1/cast/settings` | `system:config` | Turns casting on or off |
 
 ### Chassis Visualizer & Layout
 

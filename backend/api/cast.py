@@ -1,0 +1,174 @@
+"""Casting to TVs and speakers on the home network: the administrator's switch, the devices the
+player lists, a cast's controls, and the address the device fetches the film from (its token
+is the credential, and it answers the home network only)."""
+
+import asyncio
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
+from pydantic import BaseModel, Field
+from starlette.concurrency import iterate_in_threadpool
+
+from backend.api.files.media_player import readable_file
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.confirmations import confirm_or_raise
+from backend.errors import ApiError, SaidError, said
+from backend.services import cast, cast_find, cast_session, video_compat
+
+router = APIRouter(tags=["Casting"])
+READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
+# a request that came through a tunnel, a proxy or a public link carries one of these
+_NOT_HOME = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip", "true-client-ip", "cf-ray")
+_NOT_HOME_ALSO = ("tailscale-funnel-request", "x-forwarded-host")
+
+
+class CastSettings(BaseModel):
+    enabled: bool
+
+
+class CastStart(BaseModel):
+    device: str = Field(min_length=1, max_length=40)
+    path: str = Field(min_length=1, max_length=4096)
+    start: float = Field(default=0.0, ge=0, le=7 * 24 * 3600)
+
+
+class CastControl(BaseModel):
+    action: str = Field(pattern="^(play|pause|seek|volume|mute)$")
+    value: float | bool | None = None
+
+
+def _refused(e: SaidError, status: int = 409) -> ApiError:
+    slug = str(e.text.get("msg_key") or "srv.cast_refused").removeprefix("srv.")
+    return ApiError(status, str(e), slug, text=e.text)
+
+
+def _admin(principal: AuthenticatedPrincipal) -> bool:
+    return principal.has_scope("system:config")
+
+
+@router.get("/cast/settings", dependencies=[Depends(require_scope("system:view"))])
+async def get_cast_settings() -> dict[str, Any]:
+    """Whether Kiboto looks for TVs and speakers, and how (itself, or a helper on the host's network)."""
+    return await asyncio.to_thread(cast.status)
+
+
+@router.put("/cast/settings", dependencies=[Depends(require_scope("system:config"))])
+async def put_cast_settings(
+    body: CastSettings, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Turns casting on or off. Turning it on is confirmed first (428 until then): it opens local
+    network discovery. Off stops every cast and forgets the list."""
+    if body.enabled and not cast.settings()["enabled"]:
+        confirm_or_raise(request, principal, "network.cast", "")
+    return await asyncio.to_thread(cast.save, body.enabled)
+
+
+@router.get("/cast/devices", dependencies=[READ])
+async def get_cast_devices(refresh: bool = False, look: bool = True) -> dict[str, Any]:
+    """{enabled, devices: [{id, name, kind, model, video, volume, password}], looked_at}: the TVs
+    and speakers on the home network, looked for when asked (kept a minute; refresh=true asks again;
+    look=false only says whether casting is on and what is kept, without asking the network)."""
+    if not cast.settings()["enabled"]:
+        return {"enabled": False, "devices": [], "looked_at": 0}
+    try:
+        return {"enabled": True, **await asyncio.to_thread(cast.devices, refresh, look)}
+    except SaidError as e:
+        raise _refused(e, 503) from None
+
+
+@router.post("/cast/sessions", dependencies=[READ])
+async def post_cast_session(
+    body: CastStart, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Sends a film or song the person may open to a device, from `start` seconds. The answer says
+    whether it goes as it is or converted (mode direct, copy or full)."""
+    target = await asyncio.to_thread(readable_file, body.path, principal)
+    name = body.path.rsplit("/", 1)[-1]
+    try:
+        return await asyncio.to_thread(
+            cast_session.start, body.device, target, name, principal.username, body.start, body.path
+        )
+    except SaidError as e:
+        raise _refused(e) from None
+
+
+@router.get("/cast/sessions", dependencies=[READ])
+async def get_cast_sessions(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """{sessions}: the casts this person started (an administrator: every one), as last seen, so a
+    player opened again on the same film shows its controls."""
+    return {"sessions": await asyncio.to_thread(cast_session.mine, principal.username, _admin(principal))}
+
+
+def _missing() -> HTTPException:
+    return HTTPException(status_code=404, detail="No such cast.")
+
+
+@router.get("/cast/sessions/{sid}", dependencies=[READ])
+async def get_cast_session(sid: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Where the film is on the device: state (playing, paused, buffering, stopped, ended, lost),
+    position and duration in seconds of the film, the device's volume."""
+    try:
+        return await asyncio.to_thread(cast_session.status, sid, principal.username, _admin(principal))
+    except KeyError:
+        raise _missing() from None
+
+
+@router.post("/cast/sessions/{sid}/control", dependencies=[READ])
+async def post_cast_control(
+    sid: str, body: CastControl, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """play, pause, seek (value: seconds into the film), volume (value 0 to 1), mute (true/false)."""
+    try:
+        return await asyncio.to_thread(
+            cast_session.control, sid, principal.username, _admin(principal), body.action, body.value
+        )
+    except KeyError:
+        raise _missing() from None
+    except SaidError as e:
+        raise _refused(e) from None
+
+
+@router.delete("/cast/sessions/{sid}", dependencies=[READ])
+async def delete_cast_session(sid: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Stops the film on the device and ends its address; says where it was, to carry on here."""
+    try:
+        return await asyncio.to_thread(cast_session.stop, sid, principal.username, _admin(principal))
+    except KeyError:
+        raise _missing() from None
+
+
+def from_home(request: Request) -> bool:
+    """The device itself, on the home network: a private address that is not this machine, and
+    nothing says the request came through a proxy, a tunnel or a public link."""
+    headers = {k.lower() for k in request.headers}
+    if any(h in headers for h in _NOT_HOME + _NOT_HOME_ALSO):
+        return False
+    return cast_find.home_address(request.client.host if request.client else "")
+
+
+_DLNA = {"transferMode.dlna.org": "Streaming"}
+
+
+@router.api_route("/cast/media/{token}/{name}", methods=["GET", "HEAD"], include_in_schema=False)
+def get_cast_media(token: str, name: str, request: Request, start: float = 0.0):
+    """The film for the device casting it (no session: the token in the address is the credential,
+    home network only): the file with byte ranges, a converted copy, or a live conversion."""
+    if not from_home(request):
+        raise HTTPException(status_code=403, detail="This address answers the home network only.")
+    c = cast_session.by_token(token[:100])
+    if c is None:
+        raise HTTPException(status_code=404, detail="Not found.")
+    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", **_DLNA}
+    if not c.live:
+        path = c.kept or c.target
+        return FileResponse(path, media_type=cast_session.mime(c), headers=headers)
+    if request.method == "HEAD":
+        return StreamingResponse(iter(()), media_type="video/mp4", headers=headers)
+    try:
+        live = video_compat.open_stream(c.target, max(0.0, start), cast_session.options(c), f"cast|{c.id}")
+    except video_compat.Busy as e:
+        raise ApiError(
+            503, "Too many videos are being converted right now.", "video_busy", text=said("media_busy")
+        ) from e
+    return StreamingResponse(iterate_in_threadpool(live.chunks()), media_type="video/mp4", headers=headers)

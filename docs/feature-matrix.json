@@ -395,6 +395,13 @@
           "note": "From the video player, Watch together makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. The host sees who watches, removes someone, makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
         },
         {
+          "name": "Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay)",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until an administrator turns on “Find TVs and speakers on the home network” in Settings → Network. Then the player's Cast button lists Chromecast and Google TV, DLNA/UPnP TVs and AirPlay receivers that answer on the home network (asked when someone opens the menu, never on a timer; in a Companion on Docker's own network a short-lived helper on the host's network asks). The film goes as it is when the device plays its format, otherwise with its sound made AAC or converted to H.264 and AAC up to 1080p; the device fetches it from the NAS over an address of its own that works only on the home network and only while the cast lasts. Play, pause, seek, the TV's volume and stop from the player; closing the player leaves the film on the TV and opening it again shows the controls. AirPlay receivers that ask to be paired and AirPlay speakers without a screen are not supported yet. Tried in tests with fake devices, not yet with real TVs."
+        },
+        {
           "id": "photo_viewer",
           "name": "Picture viewer: every photo format, full size and deep zoom, lossless turning, marks in XMP sidecars",
           "beside": "yes",

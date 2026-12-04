@@ -11,6 +11,7 @@ import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { codecName, describeMedia, formatDuration, mediaInfoUrl } from '../media-support.js';
 import { audioMenu, initialAudio, qualityMenu } from './av-menus.js';
+import './cast.js'; // fills the "cast" slot
 import { attachTouch, fullscreenElement, setMediaSession, toggleFullscreen, updatePositionState } from './device.js';
 import { createLiveSource } from './live.js';
 import { closeMenu, menuOpen } from './menu.js';
