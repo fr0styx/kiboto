@@ -330,6 +330,41 @@ def this_machine(host: str) -> str:
     return ""
 
 
+def on_this_machine(url: str) -> str:
+    """Why a server that must run on this machine may not be used ('' when it may): the opposite of
+    this_machine(). Allowed: loopback, one of this machine's own addresses (the host's too when
+    Kiboto runs in a container), or an app or VM on one of its container bridges or Docker networks.
+    Every address a name has must be here; a name that cannot be found now, a link-local or cloud
+    metadata address, or anything else is refused. Checked at each use: a name can change."""
+    try:
+        parsed = urlparse(str(url or "").strip())
+        host = parsed.hostname or ""
+    except ValueError:
+        return "The address is not a web address."
+    if parsed.scheme.lower() not in ("http", "https") or not host:
+        return "The address is not an http(s) address."
+    name = host.strip("[]").lower().rstrip(".")
+    if name == "localhost" or name.endswith(".localhost"):
+        return ""
+    try:
+        ips = [ipaddress.ip_address(name.split("%")[0])]
+    except ValueError:
+        ips = _resolve_host_ips(name)
+    if not ips:
+        return f"{host} could not be found."
+    here = None
+    for ip in ips:
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if ip.is_loopback:
+            continue
+        if str(ip) in CLOUD_METADATA_IPS or ip.is_link_local or ip.is_unspecified:
+            return f"{host} is a reserved address."
+        here = _Here() if here is None else here
+        if not here.holds(ip):
+            return f"{host} is not on this machine."
+    return ""
+
+
 HOST_SETTINGS = frozenset({"url", "endpoint", "host", "server"})  # and every *_url and *_endpoint
 
 

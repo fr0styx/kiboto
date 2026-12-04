@@ -3,6 +3,7 @@ listed, no video opened, no sleeping drive woken), posters that come from the ca
 sleeps, and captions Kib makes only when a person asks (P1)."""
 
 import io
+import ipaddress
 import json
 import os
 import shutil
@@ -326,8 +327,24 @@ def _film(here, name="film.mkv"):
 
 
 @pytest.fixture()
-def speech(monkeypatch):
-    """Kib with a speech server that hears two lines in English."""
+def speech_here(monkeypatch):
+    """The speech server `speech` is an app on this machine's Docker network (172.18.0.0/16) and
+    `elsewhere` a computer on the home network; nothing reads the machine's own interfaces."""
+    from backend.services import ssrf_guard
+
+    names = {"speech": "172.18.0.5", "elsewhere": "192.168.1.50"}
+    monkeypatch.setattr(
+        ssrf_guard, "_resolve_host_ips", lambda name: [ipaddress.ip_address(names[name])] if name in names else []
+    )
+    monkeypatch.setattr(ssrf_guard, "own_addresses", lambda run=None: {"192.168.1.10"})
+    monkeypatch.setattr(ssrf_guard, "_host_addresses", lambda run=None: set())
+    monkeypatch.setattr(ssrf_guard, "container_networks", lambda: [ipaddress.ip_network("172.18.0.0/16")])
+    return names
+
+
+@pytest.fixture()
+def speech(monkeypatch, speech_here):
+    """Kib with a speech server on this NAS that hears two lines in English."""
     monkeypatch.setattr(auto_captions, "_rag_config", lambda: CFG)
     monkeypatch.setattr(auto_captions, "_ensure_worker", lambda: None)  # the test runs the queue itself
     calls = []
@@ -480,3 +497,46 @@ def test_the_worker_runs_the_queue_and_ends_when_it_is_empty(here, monkeypatch):
     auto_captions._worker["thread"] = SimpleNamespace(is_alive=lambda: True)
     auto_captions._run()
     assert auto_captions._worker["thread"] is None
+
+
+# --- captions only from a speech server on this NAS (P1) ----------------------------------------
+
+ELSEWHERE = {"transcribe_endpoint": "http://elsewhere:9000/v1", "transcribe_model": "whisper"}
+
+
+def test_a_speech_server_elsewhere_gets_no_sound(client, auth_headers, here, speech, monkeypatch):
+    film = _film(here)
+    monkeypatch.setattr(auto_captions, "_rag_config", lambda: ELSEWHERE)
+    state = client.get("/api/videos/captions", params={"path": film}, headers=auth_headers).json()
+    assert state["available"] is False and state["why"] == "not_here"
+    r = client.post("/api/videos/captions", json={"path": film}, headers=auth_headers)
+    assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.captions_not_here"
+    assert auto_captions._queue.empty() and speech == []
+
+
+def test_a_name_that_moves_away_stops_the_job_before_any_sound_is_sent(here, speech, speech_here):
+    film = _film(here)
+    auto_captions.start(film, "ann", "", lambda data, lang: {"path": film}, CFG)
+    speech_here["speech"] = "203.0.113.7"  # the name now points somewhere else
+    assert auto_captions.run_next() is True
+    job = auto_captions.state(film, "ann")
+    assert job["status"] == "error" and job["error_key"] == "captions_not_here"
+    assert speech == []
+
+
+def test_kibs_settings_say_when_films_get_no_captions(client, auth_headers, speech_here, monkeypatch):
+    from backend.api import media
+
+    cfg = dict(ELSEWHERE)
+    engine = SimpleNamespace(get_config=lambda: cfg, update_config=lambda u: {**cfg, **u})
+    monkeypatch.setattr(media, "get_rag_engine", lambda: engine)
+    monkeypatch.setattr(media, "encryption_at_rest", lambda: "off")
+    assert client.get("/api/ai/config", headers=auth_headers).json()["captions"] == "not_here"
+    cfg["transcribe_endpoint"] = "http://speech:8000/v1"
+    assert client.get("/api/ai/config", headers=auth_headers).json()["captions"] == ""
+    assert media.captions_server({}) == "no_server"
+    saved = client.post(
+        "/api/ai/config", json={"transcribe_endpoint": "http://elsewhere:9000/v1"}, headers=auth_headers
+    )
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["captions"] == "not_here"  # saved for transcripts, and the card says films get none

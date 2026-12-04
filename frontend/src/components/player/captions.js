@@ -1,6 +1,7 @@
 /**
  * "Make captions with Kib" in the subtitles menu (P1). Offered for a film without text subtitles,
- * to people who may use Kib, when Kib has a speech model (GET /api/videos/captions says so). Only
+ * to people who may use Kib, when Kib has a speech model on this NAS (GET /api/videos/captions says
+ * so; a speech server elsewhere gets no sound, and the menu says captions are off for that). Only
  * a press starts it: the NAS makes them as a background job (also in the Jobs centre), the menu shows
  * how far it got, and when they are done they are added to the menu and turned on. Closing the
  * player does not stop the job; the captions are there the next time the film opens.
@@ -34,10 +35,18 @@ export function createCaptions(P, subs, deps = {}) {
   const post = deps.post || ((u, b) => api.post(u, b));
   const del = deps.del || ((u) => api.delete(u));
   const poll = deps.poll || POLL_MS;
-  const st = { available: false, job: /** @type {any} */ (null), timer: /** @type {any} */ (null), dead: false };
+  const st = {
+    available: false,
+    why: '',
+    job: /** @type {any} */ (null),
+    timer: /** @type {any} */ (null),
+    dead: false,
+  };
 
   const running = () => Boolean(st.job && ACTIVE.includes(st.job.status));
-  const shown = () => running() || (st.available && !subs.hasText());
+  const notHere = () => !st.available && st.why === 'not_here';
+  const shown = () => running() || ((st.available || notHere()) && !subs.hasText());
+  const notHereLabel = () => t('player.cap_not_here', "Captions are off: Kib's speech server is not on this NAS");
 
   function progressLabel() {
     if (st.job.status === 'queued') return t('player.cap_waiting', 'Captions: waiting for Kib…');
@@ -50,6 +59,9 @@ export function createCaptions(P, subs, deps = {}) {
         { label: progressLabel(), radio: false, key: 'cap-progress', onSelect: () => P.announce(progressLabel()) },
         { label: t('player.cap_stop', 'Stop making captions'), radio: false, key: 'cap-stop', onSelect: () => stop() },
       ];
+    }
+    if (notHere()) {
+      return [{ label: notHereLabel(), radio: false, key: 'cap-not-here', onSelect: () => P.announce(notHereLabel()) }];
     }
     return [
       { label: t('player.cap_make', 'Make captions with Kib'), radio: false, key: 'cap-make', onSelect: () => start() },
@@ -64,6 +76,7 @@ export function createCaptions(P, subs, deps = {}) {
   /** A new answer from the NAS; `watched` is true when this player saw the job running. */
   function apply(r, watched) {
     st.available = Boolean(r && r.available);
+    st.why = String((r && r.why) || '');
     st.job = (r && r.job) || null;
     if (watched && st.job && st.job.status === 'done' && st.job.sidecar) {
       subs.addSidecar({ ...st.job.sidecar });

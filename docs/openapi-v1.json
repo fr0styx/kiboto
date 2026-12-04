@@ -94567,7 +94567,7 @@
     ]
    },
    "post": {
-    "description": "Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they\nare saved as name.<language>.srt next to it, or in the person's data folder when they can't\nwrite there. Only for people who may use Kib, and only when Kib has a speech model.",
+    "description": "Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they\nare saved as name.<language>.srt next to it, or in the person's data folder when they can't\nwrite there. Only for people who may use Kib, and only when Kib has a speech model on this NAS.",
     "operationId": "captions_start_api_v1_videos_captions_post",
     "requestBody": {
      "content": {

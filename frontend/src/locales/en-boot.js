@@ -634,6 +634,7 @@ export default {
   "srv.captions_no_server": "Kib has no speech model to make captions with.",
   "srv.captions_no_sound": "This film has no sound to make captions from.",
   "srv.captions_none_heard": "No speech was heard in this film.",
+  "srv.captions_not_here": "Kib makes captions only with a speech server on this NAS.",
   "srv.captions_not_video": "Captions can only be made for a video.",
   "srv.captions_other": "Someone else is making captions for this film right now.",
   "srv.captions_server_failed": "Kib's speech model did not answer.",

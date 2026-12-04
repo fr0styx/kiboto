@@ -1640,7 +1640,16 @@ def get_cached_thumbnail(
     dependencies=[Depends(require_scope("system:read", "storage:read"))],
 )
 def get_rag_config() -> dict[str, Any]:
-    return {**get_rag_engine().get_config(), "at_rest": encryption_at_rest()}
+    cfg = get_rag_engine().get_config()
+    return {**cfg, "at_rest": encryption_at_rest(), "captions": captions_server(cfg)}
+
+
+def captions_server(cfg: dict[str, Any]) -> str:
+    """Whether films can get captions from Kib's speech server (P1): "" yes, "no_server", or
+    "not_here" (it is not on this NAS, so captions are off; transcripts still use it)."""
+    from backend.services import auto_captions
+
+    return auto_captions.why_not(cfg)
 
 
 def encryption_at_rest() -> str:
@@ -1760,6 +1769,8 @@ async def update_rag_config(
     rag = get_rag_engine()
     reindex = await _reader_change_as_one_step(rag, updates)
     res = await asyncio.to_thread(rag.update_config, updates) if updates else rag.get_config()
+    if "transcribe_endpoint" in updates:
+        res = {**res, "captions": await asyncio.to_thread(captions_server, res)}
     return {**res, "reindex": reindex} if reindex else res
 
 

@@ -3,7 +3,10 @@
 Only when a person asks, for one film at a time: nothing here runs by itself. The film's sound
 goes, ten minutes at a time, to the Whisper-compatible speech server Kib already uses for
 transcripts (transcribe.py, rag config "transcribe_endpoint"), each piece taking its turn on the
-GPU behind chat and search. The times the server gives become an SRT file, saved as
+GPU behind chat and search. Captions are made on the NAS only: that server must run on this
+machine (loopback, its own addresses, or an app on its container networks; ssrf_guard.
+on_this_machine), checked again before every piece, since a name can change. A server elsewhere
+gets no sound: the request is refused, or a running job stops, with a note that says why. The times the server gives become an SRT file, saved as
 name.<language>.srt next to the film, or in the person's own data folder when the folder can't be
 written (the route hands in how to save). The player shows it in its subtitles menu when done.
 
@@ -23,7 +26,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import logger
-from backend.services import transcribe
+from backend.services import ssrf_guard, transcribe
 from backend.services.jobs import job_manager
 
 MAX_SECS = 6 * 3600  # longer than any film; the index's own limit (30 min) is for its transcripts
@@ -87,9 +90,23 @@ def _rag_config() -> dict[str, Any]:
         return {}
 
 
-def available(cfg: dict[str, Any] | None = None) -> bool:
-    """Whether Kib has a speech server to make captions with."""
-    return bool(transcribe.settings(_rag_config() if cfg is None else cfg)["endpoint"])
+def elsewhere(endpoint: str) -> str:
+    """Why the speech server may not get a film's sound ('' when it runs on this machine)."""
+    why = ssrf_guard.on_this_machine(transcribe.url_for(endpoint)) if endpoint else "No speech server is set."
+    if why:
+        logger.debug("[Captions] the speech server is not used for captions: %s", why)
+    return why
+
+
+def why_not(cfg: dict[str, Any] | None = None) -> str:
+    """Why Kib can't make captions now ("no_server", "not_here"), or "" when it can."""
+    endpoint = transcribe.settings(_rag_config() if cfg is None else cfg)["endpoint"]
+    if not endpoint:
+        return "no_server"
+    return "not_here" if elsewhere(endpoint) else ""
+
+
+NOT_HERE = "Kib makes captions only with a speech server on this NAS."
 
 
 def lang_code(value: str) -> str:
@@ -190,8 +207,11 @@ def state(path: str, user: str) -> dict[str, Any] | None:
 def start(path: str, user: str, language: str, save: Saver, cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     """Queues captions for a film; the film's job that is already queued or running is returned as it is."""
     user = user.lower()
-    if not available(cfg):
+    why = why_not(cfg)
+    if why == "no_server":
         raise Refused("Kib has no speech model to make captions with.", "captions_no_server")
+    if why:
+        raise Refused(NOT_HERE, "captions_not_here")
     name = path.rsplit("/", 1)[-1]
     with _lock:
         _prune(time.time())
@@ -327,6 +347,10 @@ def make(job: dict[str, Any], cfg: dict[str, Any] | None = None) -> None:
             if job.get("cancel"):
                 with _lock:
                     _finish(job, "cancelled")
+                return
+            if elsewhere(s["endpoint"]):  # checked before every piece: no sound leaves the NAS
+                with _lock:
+                    _finish(job, "error", NOT_HERE, "captions_not_here")
                 return
             gpu_queue.wait_turn(gpu_queue.INDEX)
             with gpu_queue.use(gpu_queue.INDEX):

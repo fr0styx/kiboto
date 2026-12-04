@@ -59,7 +59,7 @@ forgets the random install id); its usage details are off until you turn them on
 | Ask Kib weather | wttr.in | a place name you typed | same as above |
 | Immich connection | the Immich server you connect | your search text and your Immich key | when you search with Immich connected |
 | Second check of search results (reranker) | the address you set | your search text and excerpts of the matching files | on each search, if you set one |
-| Speech to text | the speech server you set | what you dictate | when you dictate, if you set one |
+| Speech to text | the speech server you set | what you dictate | when you dictate, if you set one. Captions for films never use a server outside this NAS: the sound of a film goes only to a speech server on this machine |
 | Find photos by what is in them | the photo server you set | a small copy of every photo | when photos are read, if you set one |
 | Model that reads your files, on another machine | the address you set for it | text from your files, and your searches | when files are read and searched, if you set one |
 | Desktop weather widget | api.open-meteo.com and geocoding-api.open-meteo.com (from your browser) | city name, then its coordinates | while the widget is on the desktop |

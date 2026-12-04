@@ -23,3 +23,5 @@
 .ai-web-confirm-hint, .ai-web-confirm-label { color: var(--kb-text-soft); }
 .ai-web-confirm-input { width: 100%; }
 .ai-web-confirm-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* P1: the speech server is not on this NAS, so films get no captions from it */
+.ai-captions-warn { color: var(--kb-text-warn); }

@@ -19,7 +19,7 @@ import { formatDateTime, formatFixed, formatNumber, formatTime } from '../../for
 import { setIconLabel } from '../../ui/primitives.js';
 import { renderKibStatusLine } from './kib-status-line.js';
 import { renderKibFolders } from './kib-folders.js';
-import { renderKibPrivacy } from './kib-privacy.js';
+import { renderKibPrivacy, showCaptionsNote } from './kib-privacy.js';
 import { renderModelChoice } from './kib-model-choice.js';
 import {
   said,
@@ -2076,16 +2076,18 @@ export async function fetchAndRenderAiStatus() {
       if (ep) ep.value = cfg.transcribe_endpoint || '';
       if (md) md.value = cfg.transcribe_model || '';
       if (vid) vid.checked = !!cfg.transcribe_video;
+      showCaptionsNote(document.getElementById('ai-transcribe-captions'), cfg.captions);
       if (!speechForm.dataset.bound) {
         speechForm.dataset.bound = '1';
         speechForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           try {
-            await api.post('/api/ai/config', {
+            const saved = await api.post('/api/ai/config', {
               transcribe_endpoint: ep.value.trim(),
               transcribe_model: md.value.trim(),
               transcribe_video: !!vid.checked,
             });
+            showCaptionsNote(document.getElementById('ai-transcribe-captions'), saved && saved.captions);
             showToast(
               t(
                 'ai.transcribe_saved',

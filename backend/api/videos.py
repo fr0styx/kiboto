@@ -338,12 +338,11 @@ def _film(path: str, principal: AuthenticatedPrincipal) -> str:
 
 
 def _why_not(principal: AuthenticatedPrincipal) -> str:
-    """Why this person may not have Kib make captions (off_for_you, no_server), or "" when they may."""
+    """Why this person may not have Kib make captions (off_for_you, no_server, not_here: the speech
+    server is not on this NAS), or "" when they may."""
     if not ai_access.allowed(principal):
         return "off_for_you"
-    if not auto_captions.available():
-        return "no_server"
-    return ""
+    return auto_captions.why_not()
 
 
 @router.get("/videos/captions", dependencies=[READ])
@@ -366,7 +365,7 @@ def _saver(target: str, principal: AuthenticatedPrincipal) -> auto_captions.Save
 def captions_start(body: CaptionsIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they
     are saved as name.<language>.srt next to it, or in the person's data folder when they can't
-    write there. Only for people who may use Kib, and only when Kib has a speech model."""
+    write there. Only for people who may use Kib, and only when Kib has a speech model on this NAS."""
     target = _film(body.path, principal)
     if not ai_access.allowed(principal):
         ai_access.log_request(principal, "captions", "", False, "refused")

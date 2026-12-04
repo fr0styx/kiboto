@@ -81,3 +81,41 @@ export function renderKibPrivacy(listEl, cfg) {
     .map((l) => `<li>${escapeHtml(l)}</li>`)
     .join('');
 }
+
+/**
+ * The lines under the speech server (P1): captions for films are made on this NAS only, so they
+ * use the server only when it runs here; "not_here" says that films get none from the one set.
+ * @param {string} [state] "", "no_server" or "not_here" (GET /api/ai/config's captions)
+ * @returns {{ help: string, warn: string }}
+ */
+export function captionsNote(state) {
+  const help = t(
+    'ai.transcribe_captions_help',
+    'Captions for films use this server only when it runs on this NAS: an app such as OpenVINO Model Server with a Whisper model, or a faster-whisper server, at its app address (for example http://kiboto-ovms:8000/v3). The app catalog has no speech app yet: install one as your own app.'
+  );
+  const warn =
+    state === 'not_here'
+      ? t(
+          'ai.transcribe_not_here',
+          'This server is not on this NAS, so films get no captions from it and no sound of a film is sent. Voice memos are still transcribed with it.'
+        )
+      : '';
+  return { help, warn };
+}
+
+/** Fills the captions lines under the speech server. @param {HTMLElement | null} el @param {string} [state] */
+export function showCaptionsNote(el, state) {
+  if (!el) return;
+  const { help, warn } = captionsNote(state);
+  el.replaceChildren();
+  const p = document.createElement('span');
+  p.textContent = help;
+  el.appendChild(p);
+  if (warn) {
+    const w = document.createElement('strong');
+    w.className = 'ai-captions-warn';
+    w.setAttribute('role', 'status');
+    w.textContent = ` ${warn}`;
+    el.appendChild(w);
+  }
+}

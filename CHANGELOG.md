@@ -676,6 +676,10 @@ English pages load a little less text at start-up; nothing on screen changes.
 
 Files sent from Android's share sheet to the installed Kiboto go to your Phone uploads folder in pieces that survive a weak connection, the same way Add photos sends them. An older installed app's uploads land in Phone uploads too; files already in the Inbox folder stay there.
 
+Captions for films are made only with a speech server on this NAS (on the machine itself or an app on it). A speech server anywhere else gets no sound of a film: asking is refused, a running job stops before the next piece, and the player's subtitles menu says captions are off.
+
+Kib's speech server card explains where film captions come from and warns when the server set there is not on this NAS. Voice memo transcripts still use it.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

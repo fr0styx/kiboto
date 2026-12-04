@@ -400,7 +400,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "In the player's subtitles menu, Make captions with Kib turns the film's speech into subtitles with Kib's speech model (a Whisper-compatible server set up for voice). It runs only when someone asks, as a background job in the Jobs centre with progress, a few at a time per person, and only for people who may use Kib. The captions are saved as name.<language>.srt next to the video, or in the person's own data folder when the video's folder is read-only, and are turned on when they are ready."
+          "note": "In the player's subtitles menu, Make captions with Kib turns the film's speech into subtitles with Kib's speech model (a Whisper-compatible server set up for voice). Captions are made on the NAS only: the speech server must run on this machine (on it, or an app on its own container networks), checked again before each piece of sound, and a server anywhere else gets no sound of a film: the player says captions are off and Kib's settings say why. It runs only when someone asks, as a background job in the Jobs centre with progress, a few at a time per person, and only for people who may use Kib. The captions are saved as name.<language>.srt next to the video, or in the person's own data folder when the video's folder is read-only, and are turned on when they are ready."
         },
         {
           "id": "watch_together",
