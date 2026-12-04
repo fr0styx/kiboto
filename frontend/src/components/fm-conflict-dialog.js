@@ -49,10 +49,30 @@ function sideHtml(side, head, which, cmp) {
     </span>`;
 }
 
+/**
+ * What a merge of this folder replaces, in words: the same-named files inside that the server
+ * found (`replaced`: { files, more }), or '' when an older server did not say.
+ * @param {any} c
+ */
+export function replacedText(c) {
+  const r = c && c.replaced && typeof c.replaced === 'object' ? c.replaced : null;
+  if (!r) return '';
+  const files = Array.isArray(r.files) ? r.files.map(String) : [];
+  const names = files.join(', ');
+  if (!files.length)
+    return r.more
+      ? t('fmclash.replaced_maybe', 'Merge may replace files of the same name inside.')
+      : t('fmclash.replaced_none', 'No file inside has the same name.');
+  return r.more
+    ? t('fmclash.replaced_more', 'Merge replaces these and more: {names}', { names })
+    : t('fmclash.replaced', 'Merge replaces: {names}', { names });
+}
+
 function row(c) {
   const here = clashSide(c, 'dest');
   const incoming = clashSide(c, 'source');
   const cmp = compareSides(here, incoming);
+  const replaced = here.isDir && incoming.isDir ? replacedText(c) : '';
   return html`<li class="fm-clash">
       <span class="fm-clash-icon" aria-hidden="true">${here.isDir ? '📁' : '📄'}</span>
       <span class="fm-clash-name">${c.name}</span>
@@ -60,6 +80,7 @@ function row(c) {
         ${sideHtml(here, t('fmclash.here', 'Already here'), 'here', cmp)}
         ${sideHtml(incoming, t('fmclash.incoming', 'Incoming'), 'incoming', cmp)}
       </span>
+      ${replaced ? html`<span class="fm-clash-replaced">${replaced}</span>` : ''}
     </li>`;
 }
 
@@ -76,6 +97,7 @@ function dialogHtml(list, step, total, anyDir, action) {
       </div>
       <p id="fm-collision-desc" class="fm-clash-desc">${stepText ? `${stepText}. ` : ''}${t('fmw.clash_desc', 'These names are already used in the folder:')}</p>
       <ul class="fm-clash-list">${list.map(row)}</ul>
+      ${anyDir ? html`<p class="fm-clash-merge-note">${t('fmclash.merge_note', 'Merge puts the folders together. Files with the same name inside are replaced by the incoming ones.')}</p>` : ''}
       ${
         !step && total > 1
           ? html`<label class="fm-clash-all"><input type="checkbox" id="fm-collision-apply-all" checked /> <span>${t('fm.apply_all', 'Apply to all conflicts')}</span></label>`
@@ -86,7 +108,7 @@ function dialogHtml(list, step, total, anyDir, action) {
         <button type="button" id="fm-collision-skip" class="btn-pill-toggle" title="${t('fmw.clash_skip_hint', 'Leave what is there; do not bring these')}" data-i18n-title="fmw.clash_skip_hint">${t('fm.skip', 'Skip')}</button>
         <button type="button" id="fm-collision-keep-both" class="btn-pill-toggle" title="${t('fmw.clash_keep_hint', 'Bring them with a new name, like "photo (1).jpg"')}" data-i18n-title="fmw.clash_keep_hint">${t('fm.keep_both', 'Keep both')}</button>
         <button type="button" id="fm-collision-overwrite" class="btn-pill-toggle is-danger" title="${t('fmw.clash_replace_hint', 'Replace what is there')}" data-i18n-title="fmw.clash_replace_hint">${t('fm.overwrite', 'Overwrite')}</button>
-        ${anyDir ? html`<button type="button" id="fm-collision-merge" class="btn-pill-toggle is-primary" title="${t('fmw.clash_merge_hint', 'Put the contents of the folders together')}" data-i18n-title="fmw.clash_merge_hint">${t('fm.merge', 'Merge')}</button>` : ''}
+        ${anyDir ? html`<button type="button" id="fm-collision-merge" class="btn-pill-toggle" title="${t('fmw.clash_merge_hint', 'Put the folders together; files with the same name inside are replaced')}" data-i18n-title="fmw.clash_merge_hint">${t('fm.merge', 'Merge')}</button>` : ''}
       </div>
     </div>`;
 }

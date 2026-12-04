@@ -4,19 +4,19 @@
  * The listing says when the folder is theirs (`own_folder`, browse.own_folder).
  */
 import { t } from '../i18n.js';
+import { newStrip, paneStrip } from './fm-strip.js';
 
 /** Shows or hides the bar for the listing `res`; `open()` opens the earlier versions. */
 export function ownVersionsBar(fm, res, open) {
-  let bar = fm.windowEl && fm.windowEl.querySelector('.fm-own-versions');
+  const found = paneStrip(fm, 'fm-own-versions');
+  const header = found.header;
+  let bar = found.bar;
   if (!res || !res.own_folder) {
     if (bar) bar.hidden = true;
     return null;
   }
-  const header = fm.colMtime && fm.colMtime.closest('.fm-header-row');
   if (!bar && header) {
-    bar = document.createElement('div');
-    bar.className = 'fm-bin-bar fm-own-versions';
-    bar.setAttribute('role', 'note');
+    bar = newStrip(header, 'fm-own-versions');
     const note = document.createElement('span');
     note.className = 'fm-own-note';
     const btn = document.createElement('button');
@@ -24,7 +24,6 @@ export function ownVersionsBar(fm, res, open) {
     btn.className = 'btn-pill-toggle is-small fm-own-go';
     btn.addEventListener('click', () => open());
     bar.append(note, btn);
-    header.before(bar);
   }
   if (!bar) return null;
   bar.hidden = false;

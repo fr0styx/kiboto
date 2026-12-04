@@ -60,6 +60,7 @@ import {
   deletePaths,
   planTransfer,
   movedUnderOwnName,
+  clashesWithFolder,
   liveDrag,
   readDropPayload,
   setLiveDrag,
@@ -1614,8 +1615,10 @@ export class FileManagerWindow {
   async showRecent() {
     for (const ctl of [this.searchAbortController]) ctl?.abort();
     this.searchAbortController = new AbortController();
+    const still = this.searchTicket();
     try {
       const items = await loadRecent((url, o) => api.get(url, o), { signal: this.searchAbortController.signal });
+      if (!still()) return; // another folder or tab came first: the list is its own now
       if (this.searchInput) this.searchInput.value = '';
       this.searchQuery = '';
       this.lastSearch = '';
@@ -1680,7 +1683,13 @@ export class FileManagerWindow {
   /** The permissions editor of the details panel, on `item`. */
   editPermissions(item) {
     if (!this.inspector) return;
-    if (item.path !== this.currentPath && !this.selectedPaths.has(item.path)) {
+    if (item.path === this.currentPath) {
+      // the folder in view: nothing in it stays selected, or the editor opened on that item
+      this.pane.resetSelection();
+      this.updateRowSelectionUI();
+      this.updateSelectionToolbar();
+      this.inspector.showFolder(item);
+    } else if (!this.selectedPaths.has(item.path)) {
       this.pane.resetSelection();
       this.selectedPaths.add(item.path);
       this.updateRowSelectionUI();
@@ -1762,6 +1771,20 @@ export class FileManagerWindow {
     narrowBySearch(this);
   }
 
+  /**
+   * A check for a search answer that arrives later: true while the same tab shows the same folder
+   * and no newer search started. A late answer must never fill another folder's list, where
+   * Ctrl+A and Delete would act on it.
+   * @returns {() => boolean}
+   */
+  searchTicket() {
+    const pane = this.pane;
+    const path = this.currentPath;
+    const ctl = this.searchAbortController;
+    return () =>
+      this.pane === pane && this.currentPath === path && this.searchAbortController === ctl && !ctl?.signal?.aborted;
+  }
+
   async executeBackendSearch(query) {
     const q = (query || '').trim();
     clearTimeout(this._liveTimer);
@@ -1770,16 +1793,22 @@ export class FileManagerWindow {
       this.searchAbortController.abort();
     }
     this.searchAbortController = new AbortController();
+    const still = this.searchTicket();
     const useAi = Boolean(this.aiSearchMode || q.startsWith('?') || /^ai:/i.test(q));
     const cleanQ = q.replace(/^(\?|ai:\s*)/i, '').trim() || q;
     this.lastSearch = cleanQ;
     try {
       if (useAi && cleanQ) {
-        const aiRes = await api.post('/api/media/search', {
-          query: cleanQ,
-          path_prefix: this.currentPath && this.currentPath !== '/' ? this.currentPath : null,
-          limit: 50,
-        });
+        const aiRes = await api.post(
+          '/api/media/search',
+          {
+            query: cleanQ,
+            path_prefix: this.currentPath && this.currentPath !== '/' ? this.currentPath : null,
+            limit: 50,
+          },
+          { signal: this.searchAbortController.signal }
+        );
+        if (!still()) return; // a late answer for a folder no longer shown
         const items = (aiRes?.results || []).map((r) => ({
           name: r.file_name || (r.file_path ? r.file_path.split('/').pop() : 'file'),
           path: r.file_path,
@@ -1807,6 +1836,7 @@ export class FileManagerWindow {
         return;
       }
       const res = await this.fetchSearch(q, 0);
+      if (!still()) return;
       const items = searchItems(res);
       if (res && items) {
         this._serverSearch = { q, items, total: Number(res.total) || items.length, more: res.more };
@@ -1882,8 +1912,10 @@ export class FileManagerWindow {
   async searchMore() {
     const found = this._serverSearch;
     if (!found) return;
+    const still = this.searchTicket();
     try {
       const res = await this.fetchSearch(found.q, found.items.length);
+      if (!still() || this._serverSearch !== found) return;
       const more = searchItems(res) || [];
       found.items = found.items.concat(more);
       found.total = Number(res?.total) || found.total;
@@ -2271,6 +2303,11 @@ export class FileManagerWindow {
       } catch (_) {}
     }
     this.abortController = new AbortController();
+    if (!keepView) {
+      // another folder: a search or Recent still on its way belongs to the one being left
+      clearTimeout(this._liveTimer);
+      this.searchAbortController?.abort();
+    }
     const sig = this.abortController.signal;
     const scrollBefore = keepView && this.viewport ? (opts.scrollTo ?? this.viewport.scrollTop) : 0;
     const order = `${listingQuery(this)}${opts.fresh ? '&fresh=1' : ''}`;
@@ -2346,6 +2383,8 @@ export class FileManagerWindow {
 
       // a refresh keeps a search; a new folder starts without one
       if (!(keepView && samePlace)) {
+        clearTimeout(this._liveTimer);
+        this.searchAbortController?.abort();
         if (this.searchInput) this.searchInput.value = '';
         this.searchQuery = '';
         this.isSearching = false;
@@ -2491,6 +2530,8 @@ export class FileManagerWindow {
     const input = /** @type {HTMLInputElement | null} */ (this.pathInput);
     if (input) input.value = path;
     this.fileList = [];
+    this.pane.resetSelection(); // nothing of the folder before stays selected, out of sight
+    this.updateSelectionToolbar();
     const spacer = /** @type {HTMLElement | null} */ (this.spacer);
     if (spacer) spacer.style.height = '0px';
     list.style.transform = 'none';
@@ -3936,7 +3977,9 @@ export class FileManagerWindow {
             }),
             'success'
           );
-        if (lastUndo()?.kind === 'delete') forgetUndo(); // undone already: Ctrl+Z has nothing left of it
+        // undone already: Ctrl+Z has nothing left of it, unless a newer delete is the one it undoes now
+        const last = lastUndo();
+        if (last?.kind === 'delete' && last.trashIds === trashIds) forgetUndo();
         announceChange([]);
         if (restored) loadLabels(true);
       }
@@ -4292,23 +4335,23 @@ function savedBoundsFor(dockId) {
 }
 
 export function isFmModalBlocking() {
-  const modal = document.querySelector(
+  const modals = document.querySelectorAll(
     '.smart-modal-backdrop.open:not(.window-minimized):not(#management-modal-overlay):not(#console-modal-overlay):not(#container-inspector-overlay):not(#stack-inspector-overlay), ' +
       '#modal-fm-collision.open, ' +
       '#confirm-toast-backdrop.open, ' +
       '#confirm-toast-modal.open, ' +
       '#mobile-sheet-backdrop.open, ' +
-      '.quicklook-modal-overlay'
+      '.quicklook-modal-overlay, ' +
+      // a native dialog ("Add photos" on a phone): Delete there opened a delete prompt behind it
+      'dialog[open]'
   );
-  if (!modal) return false;
-  if (
-    modal.style.display === 'none' ||
-    modal.classList.contains('hidden') ||
-    modal.classList.contains('window-minimized')
-  ) {
-    return false;
-  }
-  return true;
+  // any one shown blocks: a hidden one found first no longer hides a dialog that is open
+  return [...modals].some(
+    (modal) =>
+      /** @type {HTMLElement} */ (modal).style.display !== 'none' &&
+      !modal.classList.contains('hidden') &&
+      !modal.classList.contains('window-minimized')
+  );
 }
 
 export function scrollIndexIntoView(idx) {
@@ -4683,7 +4726,8 @@ export async function executeTransferWithConflictCheck(sources, destinationDir, 
       plan = planTransfer(other, answer, (s) => clashes(checkRes.conflicts, s));
     }
     if (!plan.sources.length) return { started }; // every clash skipped
-    await startTracked(plan.sources, destinationDir, action, plan.policy, plan.policies);
+    const intoFolder = (s) => clashesWithFolder(checkRes?.conflicts, s);
+    await startTracked(plan.sources, destinationDir, action, plan.policy, plan.policies, intoFolder);
     started = true;
   } catch (err) {
     showToast(t('toast.transfer_failed', 'Transfer failed: {error}', { error: err.message }), 'error');
@@ -4697,8 +4741,12 @@ function clashes(conflicts, src) {
   return (conflicts || []).some((c) => c.name === name || c.source === src);
 }
 
-/** Starts a transfer; a finished move is remembered so Ctrl+Z can move the items back. */
-function startTracked(sources, destinationDir, action, policy, policies = {}) {
+/**
+ * Starts a transfer; a finished move is remembered so Ctrl+Z can move the items back. Items
+ * merged into a folder that was there are left out (`intoFolder`), and when nothing can be
+ * moved back, Ctrl+Z forgets the older action rather than undo that instead.
+ */
+function startTracked(sources, destinationDir, action, policy, policies = {}, intoFolder = () => false) {
   const dest = String(destinationDir).replace(/\/+$/, '');
   return transferCenter.startTransfer({
     sources,
@@ -4708,8 +4756,11 @@ function startTracked(sources, destinationDir, action, policy, policies = {}) {
     policies,
     onDone: (task) => {
       if (action !== 'move' || task?.status !== 'completed') return;
-      const moved = movedUnderOwnName(sources, policy, policies);
-      if (!moved.length) return;
+      const moved = movedUnderOwnName(sources, policy, policies, intoFolder);
+      if (!moved.length) {
+        forgetUndo();
+        return;
+      }
       rememberUndo({
         kind: 'move',
         items: moved.map((from) => ({ from, to: `${dest}/${String(from).replace(/\/+$/, '').split('/').pop()}` })),

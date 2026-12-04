@@ -5,20 +5,20 @@
  * folder (`whole_folder`, browse.whole_folder), and this bar says so with a way there.
  */
 import { t } from '../i18n.js';
+import { newStrip, paneStrip } from './fm-strip.js';
 
 /** Shows or hides the bar above the list for the listing `res`; `go(path)` opens the whole folder. */
 export function partBar(fm, res, go) {
   const whole = res && res.whole_folder;
-  let bar = fm.windowEl && fm.windowEl.querySelector('.fm-part-bar');
+  const found = paneStrip(fm, 'fm-part-bar');
+  const header = found.header;
+  let bar = found.bar;
   if (!whole || !whole.path) {
     if (bar) bar.hidden = true;
     return null;
   }
-  const header = fm.colMtime && fm.colMtime.closest('.fm-header-row');
   if (!bar && header) {
-    bar = document.createElement('div');
-    bar.className = 'fm-bin-bar fm-part-bar';
-    bar.setAttribute('role', 'note');
+    bar = newStrip(header, 'fm-part-bar');
     const note = document.createElement('span');
     note.className = 'fm-part-note';
     const btn = document.createElement('button');
@@ -26,7 +26,6 @@ export function partBar(fm, res, go) {
     btn.className = 'btn-pill-toggle is-small fm-part-go';
     btn.addEventListener('click', () => go(bar.dataset.whole || ''));
     bar.append(note, btn);
-    header.before(bar);
   }
   if (!bar) return null;
   bar.hidden = false;

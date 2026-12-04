@@ -93,9 +93,34 @@ export function planTransfer(sources, answer, clashing) {
   return { sources: keep, policy: answer.policy, policies };
 }
 
-/** The items of a finished move that went under their own name (not kept beside as a copy). */
-export function movedUnderOwnName(sources, policy, policies = {}) {
-  return sources.filter((s) => (policies[baseName(s)] || policy) !== 'keep_both');
+/**
+ * The items of a finished move that Ctrl+Z can move back whole: those that went under their own
+ * name (not kept beside as a copy) and were not merged into a folder that was there already. A
+ * merged folder holds the destination's own files too, so moving it back would take those away.
+ * @param {string[]} sources
+ * @param {string} policy
+ * @param {Record<string, string>} [policies]
+ * @param {(src: string) => boolean} [intoFolder] whether the item's name is a folder there already
+ */
+export function movedUnderOwnName(sources, policy, policies = {}, intoFolder = () => false) {
+  return sources.filter((s) => {
+    const chosen = policies[baseName(s)] || policy;
+    return chosen !== 'keep_both' && !(chosen === 'merge' && intoFolder(s));
+  });
+}
+
+/**
+ * Whether the server's clash list says `src`'s name is a folder in the destination already
+ * (`dest_info.is_dir` from a newer server, else the flat `is_dir`).
+ * @param {any[]} conflicts
+ * @param {string} src
+ */
+export function clashesWithFolder(conflicts, src) {
+  const name = baseName(src);
+  const c = (conflicts || []).find((x) => x && (x.source === src || x.name === name));
+  if (!c) return false;
+  const info = c.dest_info && typeof c.dest_info === 'object' ? c.dest_info : null;
+  return Boolean(info && 'is_dir' in info ? info.is_dir : c.is_dir);
 }
 
 /** @type {Map<string, Promise<boolean>>} file and change time -> whether it has earlier versions */
@@ -158,22 +183,38 @@ async function deleteOneByOne(paths, largeOk, onEach) {
   return out;
 }
 
+/** The most items one delete request takes (the server's MAX_BATCH): more go in several requests. */
+export const DELETE_BATCH = 1000;
+
+/** One request for a list of paths; null when the server takes one path at a time. */
+async function deleteBatch(paths, largeOk) {
+  try {
+    const res = await api.post('/api/fs/delete', largeOk ? { paths, large_ok: true } : { paths });
+    if (!Array.isArray(res?.results)) return null;
+    return res.results.map((r, i) => ({ ...readDeleteResult(r), path: r?.path || paths[i] }));
+  } catch (err) {
+    if (err?.status !== 422) throw err; // 422: a server that takes one path at a time
+    return null;
+  }
+}
+
 /**
- * Deletes `paths` in one request where the server takes a list, else one by one.
+ * Deletes `paths` in requests of up to DELETE_BATCH items where the server takes a list, else one
+ * by one. A selection of more than a thousand was refused whole and then sent one item at a time.
  * @returns {Promise<Array<{path: string, ok: boolean, trashId: string | null, error: string | null, message: string}>>}
  */
 export async function deletePaths(paths, { largeOk = false, onEach = null } = {}) {
   if (!paths.length) return [];
-  if (paths.length > 1) {
-    try {
-      const res = await api.post('/api/fs/delete', largeOk ? { paths, large_ok: true } : { paths });
-      if (Array.isArray(res?.results)) {
-        onEach?.(paths.length);
-        return res.results.map((r, i) => ({ ...readDeleteResult(r), path: r?.path || paths[i] }));
-      }
-    } catch (err) {
-      if (err?.status !== 422) throw err; // 422: a server that takes one path at a time
+  if (paths.length === 1) return deleteOneByOne(paths, largeOk, onEach);
+  const out = [];
+  for (let i = 0; i < paths.length; i += DELETE_BATCH) {
+    const got = await deleteBatch(paths.slice(i, i + DELETE_BATCH), largeOk);
+    if (!got) {
+      const done = out.length;
+      return out.concat(await deleteOneByOne(paths.slice(i), largeOk, onEach && ((n) => onEach(done + n))));
     }
+    out.push(...got);
+    onEach?.(out.length);
   }
-  return deleteOneByOne(paths, largeOk, onEach);
+  return out;
 }

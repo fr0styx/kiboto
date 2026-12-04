@@ -608,6 +608,8 @@ export class FmInspector {
     this.fm = fmWindow;
     this.container = containerEl;
     this.isVisible = false;
+    /** @type {{ path: string, name: string, is_dir: boolean, mode?: string } | null} */
+    this.target = null;
     this.init();
   }
 
@@ -638,6 +640,24 @@ export class FmInspector {
       const to = map.get(l.getAttribute('for'));
       if (to) l.setAttribute('for', to);
     });
+  }
+
+  /**
+   * Shows the folder in view itself (not an item in it): its details and permissions.
+   * @param {{ path: string, name: string, is_dir: boolean, mode?: string }} item
+   */
+  showFolder(item) {
+    this.target = item;
+  }
+
+  /** The folder set by showFolder while nothing is selected and it is still in view, else null. */
+  folderTarget(count) {
+    const it = this.target;
+    if (!it || count > 0 || it.path !== this.fm.currentPath) {
+      this.target = null;
+      return null;
+    }
+    return it;
   }
 
   toggle(show = null) {
@@ -702,8 +722,11 @@ export class FmInspector {
 
     const count = this.fm.selectedPaths.size;
     const token = (auth && typeof auth.getToken === 'function' ? auth.getToken() : null) || '';
+    // the folder in view itself, from "Properties of this folder" → "Change permissions": shown
+    // while nothing is selected and the folder stays the same
+    const folder = this.folderTarget(count);
 
-    if (count === 0) {
+    if (count === 0 && !folder) {
       // Current folder info
       const folderName = this.fm.currentPath.split('/').filter(Boolean).pop() || 'Root';
       content.innerHTML = `
@@ -751,7 +774,7 @@ export class FmInspector {
 
     // Exactly 1 item selected
     const selPath = Array.from(this.fm.selectedPaths)[0];
-    const item = this.fm.fileList.find((f) => f.path === selPath);
+    const item = folder || this.fm.fileList.find((f) => f.path === selPath);
     if (!item) return;
 
     const kind = thumbKind(item.name);

@@ -154,6 +154,24 @@ Two running machines can no longer both be given the same USB device.
 
 Keeping a graphics card for machines is undone when the start-up image cannot be made, and now covers every installed kernel.
 
+File Explorer: Ctrl+Z after a "Merge" move no longer moves the destination folder's own files away; merged folders are left out of the undo.
+
+File Explorer: a late search, Kib search or Recent answer no longer fills the list of a folder opened since, where Select all and Delete would act on it.
+
+File Explorer: the Recycle Bin opens again after a disc image, live folder or text-search strip was shown, and split-view panes keep their own strips.
+
+Phone uploads follow "Sort into year and month folders" for photos of every size.
+
+File Explorer: Properties of this folder, then Change permissions, edits that folder rather than a selected file.
+
+File Explorer: column view shows renamed items at once instead of the old rows.
+
+File Explorer: Delete inside the phone "Add photos" dialog no longer opens a delete prompt behind it; the search filter chips keep the keyboard focus.
+
+File Explorer: deleting more than 1000 items goes in batches instead of one by one; renaming more than 1000 says so plainly; Undo on an older delete toast keeps the newer delete's Ctrl+Z.
+
+The high-availability takeover, take-back and app confirmations are translated in German, Chinese, Spanish and French.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -365,6 +383,8 @@ Storage, Pools lists the kept copies that restores and rollbacks set aside, with
 "Connect two apps" gives each connected pair a network of its own and refuses Kiboto's own containers.
 
 The Remote desktop relay (guacd) is 1.6.0 and shows as running only when Kiboto can reach it.
+
+File Explorer: the name-clash question says that Merge replaces files with the same name inside and lists them; Merge is no longer the highlighted button.
 
 #### Kiboto OS
 

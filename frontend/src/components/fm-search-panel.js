@@ -150,6 +150,7 @@ export function renderFilterBar(win, onChange) {
   clear.className = 'fm-chip-clear';
   clear.textContent = t('fmsrch.clear', 'Clear filters');
   clear.hidden = !filtersOn(f);
+  const had = focusedPart(bar);
   bar.replaceChildren(
     scope,
     chip(p, 'type', t('fmsrch.kind', 'Type'), TYPES, w.type, f.type),
@@ -174,7 +175,29 @@ export function renderFilterBar(win, onChange) {
     );
   });
   clear.addEventListener('click', () => changed(noFilters()));
+  if (had) focusAgain(bar, had);
   return bar;
+}
+
+/** Which chip of the bar has the keyboard focus, as a selector, or ''. @param {HTMLElement} bar */
+function focusedPart(bar) {
+  const el = typeof document !== 'undefined' ? /** @type {HTMLElement | null} */ (document.activeElement) : null;
+  if (!el || !bar.contains(el)) return '';
+  if (el.dataset.filter) return `select[data-filter="${el.dataset.filter}"]`;
+  if (el.dataset.scope) return `[data-scope="${el.dataset.scope}"]`;
+  return el.classList.contains('fm-chip-clear') ? '.fm-chip-clear' : '';
+}
+
+/**
+ * The focus goes back to the same chip after the bar is drawn again (each change drew new chips
+ * and the keyboard focus was lost); "Clear filters" hides itself, so its focus goes to the first chip.
+ * @param {HTMLElement} bar
+ * @param {string} sel
+ */
+function focusAgain(bar, sel) {
+  const same = /** @type {HTMLElement | null} */ (bar.querySelector(sel));
+  const to = same && !same.hidden ? same : /** @type {HTMLElement | null} */ (bar.querySelector('[data-scope]'));
+  to?.focus();
 }
 
 /** Shows or hides a pane's bar: shown while its search box has the focus, words are typed, or a filter is set. */

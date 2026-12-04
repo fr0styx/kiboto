@@ -259,9 +259,9 @@
 .fm-loc-item.is-action .fm-loc-name { font-weight: 500; color: var(--lt-ink-brand, var(--accent-cyan, #33cdb8)); }
 
 
-/* The Recycle Bin's bar: how long items stay, and Empty all (NUX-17) */
-.fm-bin-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); padding: 6px 12px; color: var(--kb-text-soft); font-size: var(--kb-fs-xs); border-bottom: 1px solid var(--kb-line); }
-.fm-bin-bar[hidden] { display: none; }
+/* The strips above the list (fm-strip.js): the Recycle Bin's bar, how long items stay, and Empty all (NUX-17); a disc image, a live folder, text search, a pool's part, earlier versions */
+.fm-strip, .fm-bin-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--kb-space-2); padding: 6px 12px; color: var(--kb-text-soft); font-size: var(--kb-fs-xs); border-bottom: 1px solid var(--kb-line); }
+.fm-strip[hidden], .fm-bin-bar[hidden] { display: none; }
 .fm-bin-goes { margin-left: 6px; white-space: nowrap; }
 
 /* A folder not opened because its disk is asleep */

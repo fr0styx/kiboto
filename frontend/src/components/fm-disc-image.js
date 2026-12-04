@@ -9,6 +9,7 @@ import { api } from '../api.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { transferCenter } from './transfer-center.js';
+import { newStrip, paneStrip } from './fm-strip.js';
 
 export const SEP = '::';
 const IMAGE_NAME = /\.iso$/i;
@@ -209,20 +210,18 @@ export function imageNote(info) {
  */
 export function imageBar(fm, res) {
   const info = res && res.disc_image;
-  let bar = fm.windowEl && fm.windowEl.querySelector('.fm-image-bar');
+  const found = paneStrip(fm, 'fm-image-bar');
+  const header = found.header;
+  let bar = found.bar;
   if (!info) {
     if (bar) bar.hidden = true;
     return null;
   }
-  const header = fm.colMtime && fm.colMtime.closest('.fm-header-row');
   if (!bar && header) {
-    bar = document.createElement('div');
-    bar.className = 'fm-bin-bar fm-image-bar';
-    bar.setAttribute('role', 'note');
+    bar = newStrip(header, 'fm-image-bar');
     const note = document.createElement('span');
     note.className = 'fm-image-note';
     bar.append(note);
-    header.before(bar);
   }
   if (!bar) return null;
   bar.hidden = false;

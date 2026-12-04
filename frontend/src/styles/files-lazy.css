@@ -70,6 +70,8 @@
 .fm-clash-side { display: flex; flex-direction: column; gap: 1px; padding: 5px 8px; border-radius: 6px; background: var(--kb-glaze-3); }
 .fm-clash-side-head { font-weight: 600; color: var(--kb-text-soft); }
 .fm-clash-mark { color: var(--kb-text-accent); font-weight: 600; }
+.fm-clash-replaced { grid-column: 2; color: var(--kb-text-soft); overflow-wrap: anywhere; }
+.fm-clash-merge-note { margin: 0; color: var(--kb-text-soft); font-size: var(--kb-fs-xs); }
 @media (max-width: 600px) { .fm-clash-sides { grid-template-columns: 1fr; } }
 .fm-clash-all { display: flex; align-items: center; gap: 8px; color: var(--kb-text-soft); font-size: var(--kb-fs-xs); }
 .fm-clash-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }

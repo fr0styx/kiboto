@@ -13,6 +13,7 @@ import { KibotoEventBus } from '../event-bus.js';
 import { t } from '../i18n.js';
 import { currentUser } from './fm-view-prefs.js';
 import { transferCenter } from './transfer-center.js';
+import { newStrip, paneStrip } from './fm-strip.js';
 
 export const RENEW_MS = 30000;
 
@@ -207,16 +208,16 @@ function bindBus() {
 
 /** "This folder changed. Refresh": a bar above the list, for a folder on a sleeping disk. */
 export function liveBar(fm, show) {
-  let bar = fm?.windowEl?.querySelector('.fm-live-bar');
+  const found = paneStrip(fm, 'fm-live-bar');
+  const header = found.header;
+  let bar = found.bar;
   if (!show) {
     if (bar) bar.hidden = true;
     return bar || null;
   }
-  const header = fm.colMtime && fm.colMtime.closest('.fm-header-row');
   if (!bar && header) {
-    bar = document.createElement('div');
-    bar.className = 'fm-bin-bar fm-live-bar';
-    bar.setAttribute('role', 'status');
+    const strip = newStrip(header, 'fm-live-bar', 'status');
+    bar = strip;
     const note = document.createElement('span');
     note.textContent = t('fmlive.changed', 'This folder changed.');
     const btn = document.createElement('button');
@@ -225,11 +226,10 @@ export function liveBar(fm, show) {
     btn.textContent = t('fmlive.refresh', 'Refresh');
     btn.title = t('fmlive.refresh_hint', 'Its disk is asleep: refreshing wakes it');
     btn.addEventListener('click', () => {
-      bar.hidden = true;
+      strip.hidden = true;
       fm.refresh();
     });
     bar.append(note, btn);
-    header.before(bar);
   }
   if (bar) bar.hidden = false;
   return bar || null;

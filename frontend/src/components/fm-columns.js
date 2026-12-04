@@ -391,6 +391,21 @@ function previewColumn(fm) {
 }
 
 /**
+ * A short signature of the listed items (path, size and change time), so a refresh that keeps the
+ * count but renames or changes an item draws the column again: it kept the old rows, and a click
+ * acted on a path that was gone.
+ * @param {any[] | undefined} list
+ */
+export function listSignature(list) {
+  let h = 0;
+  for (const f of list || []) {
+    const s = `${f?.path || ''}\u0000${f?.size ?? ''}\u0000${f?.mtime ?? ''}\u0001`;
+    for (let i = 0; i < s.length; i++) h = (Math.imul(h, 31) + s.charCodeAt(i)) | 0;
+  }
+  return (h >>> 0).toString(36);
+}
+
+/**
  * Draws the columns into the window's list. The columns of the folders on the way are kept while
  * the folder stays the same; a change of selection only redraws the current column's rows and
  * the preview.
@@ -402,7 +417,7 @@ export function renderColumns(fm) {
   list.style.transform = 'none';
   for (const a of ['role', 'aria-multiselectable', 'aria-rowcount']) list.removeAttribute(a); // the grid's, until rows return
   list.dataset.mode = 'columns';
-  const key = `${fm.currentPath}|${fm.fileList?.length || 0}|${fm.showHidden ? 1 : 0}|${fm.currentSortBy}|${fm.currentSortDir}`;
+  const key = `${fm.currentPath}|${fm.fileList?.length || 0}|${listSignature(fm.fileList)}|${fm.showHidden ? 1 : 0}|${fm.currentSortBy}|${fm.currentSortDir}`;
   const box = /** @type {any} */ (list.querySelector(':scope > .fm-mcols'));
   if (box && box.dataset.key === key) {
     columnsSelectionChanged(fm);

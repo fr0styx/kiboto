@@ -10,6 +10,10 @@ import { showToast, showActionToast } from '../toast.js';
 import { thumbKind } from './viewer-kit.js';
 import { forgetUndo, lastUndo, rememberUndo } from './fm-undo.js';
 import { openFmDialog, dlgButton } from './fm-dialog.js';
+import { formatNumber } from '../format.js';
+
+/** The most items one batch rename takes (the server's MAX_ITEMS in backend/api/files/batch.py). */
+export const RENAME_MAX = 1000;
 
 const CHECK_MS = 400;
 
@@ -183,6 +187,16 @@ function previewRows(tbody, items, names, problems) {
 export function openBatchRename(items, onDone = () => {}) {
   const list = (items || []).filter((it) => it && it.name !== '..');
   if (list.length < 2) return null;
+  if (list.length > RENAME_MAX) {
+    // the server renames at most this many at once; it answered with a raw list of field errors
+    showToast(
+      t('fmren.too_many', 'At most {max} items can be renamed at once. Select fewer and rename them in parts.', {
+        max: formatNumber(RENAME_MAX),
+      }),
+      'warning'
+    );
+    return null;
+  }
   const hasPhotos = list.some((it) => !it.is_dir && thumbKind(it.name) === 'image');
   const dlg = openFmDialog({
     id: 'fm-batch-rename',

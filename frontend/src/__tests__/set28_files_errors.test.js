@@ -13,6 +13,8 @@ const fake = (extra = {}) => ({
   searchInput: Object.assign(document.createElement('input'), { value: 'zzz' }),
   loadPath: vi.fn(),
   handleSearchInput: vi.fn(),
+  pane: { resetSelection: vi.fn() },
+  updateSelectionToolbar: vi.fn(),
   ...extra,
 });
 
@@ -35,6 +37,7 @@ describe('Files says what happened (SET-28 Files 2, finding 18)', () => {
     P.showLoadFailed.call(fm, '/mnt/user/Gone', 'It is not there any more.');
     expect(fm.list.textContent).toContain("This folder couldn't be opened: It is not there any more.");
     expect(fm.pathInput.value).toBe('/mnt/user/Gone');
+    expect(fm.pane.resetSelection).toHaveBeenCalled(); // nothing of the folder before stays selected
     const [again, back] = fm.list.querySelectorAll('button');
     expect(back.textContent).toBe('Back to Photos');
     again.click();

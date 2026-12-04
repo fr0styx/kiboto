@@ -143,6 +143,43 @@ def item_policy(name: str, default: "CollisionPolicy", policies: dict[str, str] 
     return CollisionPolicy(POLICY_WORDS.get(word, word)) if word else default
 
 
+MERGE_LIST_MAX = 20  # same-named files a merge replaces, named in the question
+MERGE_LOOK_MAX = 5000  # entries looked at to find them: a huge folder is not walked to the end
+
+
+def merge_replaces(src_dir: str, dst_dir: str) -> dict[str, Any]:
+    """The files a merge of `src_dir` into `dst_dir` replaces: those with the same name and place in
+    both (merge_directory_tree overwrites them). Paths are relative to the folder; at most
+    MERGE_LIST_MAX are named, and `more` says some were left out or the look stopped early."""
+    found: list[str] = []
+    more = False
+    looked = 0
+    todo = [(src_dir, dst_dir)]
+    while todo:
+        here, there = todo.pop()
+        if os.path.islink(there) or not os.path.isdir(there):
+            continue  # a link is kept beside, not merged into; nothing is replaced inside it
+        try:
+            entries = sorted(os.scandir(here), key=lambda e: e.name)
+        except OSError:
+            continue
+        for entry in entries:
+            looked += 1
+            if looked > MERGE_LOOK_MAX:
+                return {"files": found, "more": True}
+            if is_protected(entry.path):
+                continue
+            target = os.path.join(there, entry.name)
+            if entry.is_dir(follow_symlinks=False):
+                todo.append((entry.path, target))
+            elif os.path.lexists(target):
+                if len(found) < MERGE_LIST_MAX:
+                    found.append(os.path.relpath(entry.path, src_dir))
+                else:
+                    more = True
+    return {"files": found, "more": more}
+
+
 def check_transfer_conflicts(sources: list[str], destination_dir: str) -> dict[str, Any]:
     """Pre-flight check: inspect whether any source items conflict with existing items in destination_dir.
     An item copied into its own folder clashes with nothing: it becomes "name (copy)" (FM-1)."""
@@ -173,6 +210,8 @@ def check_transfer_conflicts(sources: list[str], destination_dir: str) -> dict[s
                     # each side on its own, to compare (FM-1)
                     "source_info": _side(src, src_stat),
                     "dest_info": _side(dst_target, dst_stat),
+                    # a merge replaces the files of the same name inside (FM-6)
+                    **({"replaced": merge_replaces(src, dst_target)} if is_dir else {}),
                 }
             )
 

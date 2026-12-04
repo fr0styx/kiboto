@@ -16,6 +16,7 @@ import { hasScope } from '../route-access.js';
 import { showToast } from '../toast.js';
 import { escapeHtml } from '../utils.js';
 import { currentUser } from './fm-view-prefs.js';
+import { newStrip, paneStrip } from './fm-strip.js';
 
 const KEY = 'kiboto_fm_match';
 
@@ -123,19 +124,15 @@ export function barNotes(res) {
 
 /** Shows or hides the bar above the results for the answer `res`. */
 export function contentBar(fm, res, user = currentUser()) {
-  let bar = fm?.windowEl?.querySelector('.fm-cs-bar');
+  const found = paneStrip(fm, 'fm-cs-bar');
+  const header = found.header;
+  let bar = found.bar;
   const notes = barNotes(res);
   if (!notes.length) {
     if (bar) bar.hidden = true;
     return null;
   }
-  const header = fm.colMtime && fm.colMtime.closest('.fm-header-row');
-  if (!bar && header) {
-    bar = document.createElement('div');
-    bar.className = 'fm-bin-bar fm-cs-bar';
-    bar.setAttribute('role', 'note');
-    header.before(bar);
-  }
+  if (!bar && header) bar = newStrip(header, 'fm-cs-bar');
   if (!bar) return null;
   const ti = res.text_index;
   const text = document.createElement('span');

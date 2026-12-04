@@ -165,7 +165,9 @@ async function findUnfinished(file, dir, fp, total) {
  */
 export async function sendOne(file, dir, onConflict, onProgress, isCancelled, opts = {}) {
   const piece = opts.piece || pieceSize();
-  if (file.size <= piece) {
+  // only the piece-by-piece way sorts into year and month folders, so a sorted upload takes it
+  // whatever the file's size (a phone's 2 MB photos went in unsorted)
+  if (file.size <= piece && !opts.sortByDate) {
     await withRetries(() => api.postRaw(uploadUrl(dir, file.name, onConflict), file), isCancelled);
     return { already: false };
   }

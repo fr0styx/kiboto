@@ -240,6 +240,8 @@ describe('pieces that survive (sendOne)', () => {
     const job = { progress: vi.fn(), finish: vi.fn() };
     vi.spyOn(transferCenter, 'startLocal').mockReturnValue(job);
     vi.spyOn(api, 'postRaw').mockResolvedValue(ok);
+    // a sorted upload goes piece by piece whatever its size: only that way sorts (UI-12)
+    vi.spyOn(api, 'post').mockImplementation(async (url) => (url === '/api/fs/upload/init' ? { upload_id: 'u9' } : {}));
     document.body.classList.add('mobile-mode');
     const p = uploadAll([{ file: new File(['0123456789'.repeat(1)], 'a.mov'), dir: DIR }], { sortByDate: true });
     setHidden(true);

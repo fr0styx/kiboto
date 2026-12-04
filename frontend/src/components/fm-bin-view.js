@@ -6,6 +6,7 @@ import { t } from '../i18n.js';
 import { showConfirmToast, showToast } from '../toast.js';
 import { hasScope } from '../route-access.js';
 import { formatDate } from '../format.js';
+import { newStrip, paneStrip } from './fm-strip.js';
 
 function setLabel(col, key, fallback) {
   if (!col) return;
@@ -104,15 +105,16 @@ export function emptyAll(onDone) {
 
 /** The bar above the list in the bin: how long items stay, how many go soon, and Empty all. */
 export function binBar(fm, inBin, onEmptied, info = {}) {
-  const header = fm.colMtime && fm.colMtime.closest('.fm-header-row');
-  let bar = fm.windowEl && fm.windowEl.querySelector('.fm-bin-bar');
+  const found = paneStrip(fm, 'fm-bin-bar');
+  const header = found.header;
+  /** @type {any} */
+  let bar = found.bar;
   if (!inBin) {
     if (bar) bar.hidden = true;
     return null;
   }
   if (!bar && header) {
-    bar = document.createElement('div');
-    bar.className = 'fm-bin-bar';
+    bar = newStrip(header, 'fm-bin-bar', '');
     const note = document.createElement('span');
     note.className = 'fm-bin-note';
     const btn = document.createElement('button');
@@ -120,7 +122,6 @@ export function binBar(fm, inBin, onEmptied, info = {}) {
     btn.className = 'btn-pill-toggle is-small is-danger fm-bin-empty';
     btn.addEventListener('click', () => emptyAll(onEmptied));
     bar.append(note, btn);
-    header.before(bar);
   }
   if (!bar) return null;
   bar.hidden = false;
