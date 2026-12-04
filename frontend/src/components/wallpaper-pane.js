@@ -167,8 +167,6 @@ function makeCard(c) {
   card.className = `wallpaper-card ${on ? 'active' : ''}`;
   card.setAttribute('data-choice', c.choice);
   card.setAttribute('data-filename', c.file || '');
-  card.setAttribute('role', 'button');
-  card.setAttribute('tabindex', '0');
   card.setAttribute('title', c.title);
   const labels = {
     'rename-btn': t('ui.rename_image', 'Rename image'),
@@ -180,7 +178,10 @@ function makeCard(c) {
   const preview = c.thumb
     ? html`<img class="wallpaper-card-thumb" src="${c.thumb}" alt="${c.label}" loading="lazy" data-img-fallback="${c.full || c.thumb}">`
     : html`<div class="wallpaper-gradient-preview"></div>`;
+  // the card's own button ("use this") lies over the card; Rename, Delete and Household sit beside
+  // it, not inside it
   card.innerHTML = html`
+    <button type="button" class="wallpaper-card-pick" aria-label="${c.label}" aria-pressed="${on ? 'true' : 'false'}"></button>
     <div class="wallpaper-card-thumb-wrap ${c.thumb ? '' : 'default-gradient-thumb'}">
       ${preview}
       <div class="wallpaper-card-active-indicator" style="display:${on ? 'flex' : 'none'};">
@@ -197,13 +198,6 @@ function makeCard(c) {
   card.addEventListener('click', (e) => {
     if (/** @type {HTMLElement} */ (e.target).closest('.wallpaper-action-btn')) return;
     pick();
-  });
-  card.addEventListener('keydown', (e) => {
-    if (/** @type {HTMLElement} */ (e.target).closest('.wallpaper-action-btn')) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      pick();
-    }
   });
   for (const [cls, run] of actions) {
     card.querySelector(`.${cls}`)?.addEventListener('click', (e) => {

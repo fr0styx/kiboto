@@ -126,7 +126,8 @@ function onKey(e) {
   const drawer = document.getElementById('hw-drawer');
   // Escape (and the phone's Back, which sends it) is the pop-up's while one is open over the panel:
   // closing the panel under it left the pop-up alone on the page
-  if (e.key === 'Escape' && popupAbove(drawer)) return;
+  // Tab too: a pop-up over the panel keeps its own focus; pulling it back into the panel trapped it
+  if ((e.key === 'Escape' || e.key === 'Tab') && popupAbove(drawer)) return;
   if (e.key === 'Escape') {
     // the panel is on top: Escape closes it and nothing behind it
     e.preventDefault();

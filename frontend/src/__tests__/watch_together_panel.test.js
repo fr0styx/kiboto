@@ -7,6 +7,9 @@ import { showToast } from '../toast.js';
 import { mountTogether } from '../components/player/together-slot.js';
 import { attachSlots, slotMarkup } from '../components/player/slots.js';
 import { chatLine, createTogether, errorWords, outsideProblem, timeLeft } from '../components/player/together.js';
+import { detailsFor } from '../error-text.js';
+import fs from 'node:fs';
+import path from 'node:path';
 
 function controls() {
   document.body.innerHTML = `<div id="root"><div class="quicklook-video-ctrl-group"><button id="ql-video-fs-btn"></button></div></div>`;
@@ -275,6 +278,61 @@ describe('the panel', () => {
     p.destroy();
   });
 
+  it('shows where to allow Funnel while Tailscale still waits for it, instead of saying outsiders can join', async () => {
+    const p = createTogether(root, h, btn, { api: net, EventSource: FakeES, copy: vi.fn() });
+    p.toggle();
+    p.panel.querySelector('[data-act="start"]').click();
+    await started();
+    net.put.mockResolvedValueOnce({
+      ...SESSION,
+      outside: true,
+      outside_url: 'https://nas.example.ts.net:8443/watch/#zwt_x',
+      result: { ok: true, error: '', approval_url: 'https://login.tailscale.com/f/funnel?node=n1' },
+    });
+    const sw = p.panel.querySelector('input[data-act="outside"]');
+    sw.checked = true;
+    sw.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(p.panel.querySelector('[data-approve]')).not.toBeNull());
+    const note = p.panel.querySelector('[data-outside-note]');
+    expect(note.textContent).toContain('One step left');
+    expect(note.textContent).not.toContain('can join with this link');
+    expect(p.panel.querySelector('[data-approve]').getAttribute('href')).toBe(
+      'https://login.tailscale.com/f/funnel?node=n1'
+    );
+    net.put.mockResolvedValueOnce({ ...SESSION, outside: false, result: { ok: true, error: '' } });
+    const off = p.panel.querySelector('input[data-act="outside"]');
+    off.checked = false;
+    off.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(p.panel.querySelector('[data-approve]')).toBeNull());
+    p.destroy();
+  });
+
+  it('closes with Escape and gives the focus back to its button; Remove names the person', async () => {
+    document.body.append(btn);
+    const p = createTogether(root, h, btn, { api: net, EventSource: FakeES, copy: vi.fn() });
+    p.toggle();
+    p.panel.querySelector('[data-act="start"]').click();
+    await started();
+    FakeES.last.emit('people', {
+      now: Date.now() / 1000,
+      people: [...SESSION.people, { id: 'g1', name: 'Ana', online: true }],
+    });
+    const remove = p.panel.querySelector('[data-remove="g1"]');
+    expect(remove.getAttribute('aria-label')).toBe('Remove Ana');
+    expect(remove.classList.contains('kbt-remove')).toBe(true);
+    const css = fs.readFileSync(path.resolve(__dirname, '../styles/watch-together-lazy.css'), 'utf8');
+    expect(css).toMatch(/\.kbt-remove \{[^}]*min-height: 44px[^}]*min-width: 44px/); // a finger-sized target
+    remove.focus();
+    remove.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await vi.waitFor(() => expect(p.panel.hidden).toBe(true));
+    expect(document.activeElement).toBe(btn);
+    p.toggle();
+    p.panel.querySelector('[data-act="close"]').click();
+    await vi.waitFor(() => expect(p.panel.hidden).toBe(true));
+    expect(document.activeElement).toBe(btn);
+    p.destroy();
+  });
+
   it('ends the session when the player closes', async () => {
     const p = createTogether(root, h, btn, { api: net, EventSource: FakeES, copy: vi.fn() });
     p.toggle();
@@ -305,7 +363,18 @@ describe('words', () => {
     expect(outsideProblem({ ok: false, funnel: { ready: false, connected: true, https: true } })).toContain(
       'Allow Funnel'
     );
-    expect(outsideProblem({ ok: false, error: 'port busy' })).toBe('port busy');
+    // Tailscale's own (English) words never become the message: they stay under Details
+    expect(outsideProblem({ ok: false, error: 'port busy' })).toBe('That did not work. Try again.');
+    expect(detailsFor('That did not work. Try again.')).toBe('port busy');
+    expect(outsideProblem({ ok: false, code: 'tailscale_failed', error: 'funnel: exit 1' })).toBe(
+      'Tailscale did not put the page on the internet. Try again.'
+    );
+    expect(detailsFor('Tailscale did not put the page on the internet. Try again.')).toBe('funnel: exit 1');
+    expect(outsideProblem({ ok: false, code: 'not_connected', error: "Tailscale isn't connected" })).toContain(
+      'Connect this NAS'
+    );
+    expect(outsideProblem({ ok: false, code: 'others_on_port', error: 'x' })).toContain('another port');
+    expect(outsideProblem({ ok: false, code: 'not_off', error: 'x' })).toContain('off the internet');
     expect(timeLeft(3 * 3600, 0)).toBe('3 hours left');
     expect(timeLeft(60, 0)).toBe('1 minute left');
     const li = chatLine({ name: 'A', text: '<i>x</i>', host: true });

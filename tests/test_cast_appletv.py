@@ -462,6 +462,60 @@ def test_without_pyatv_casting_goes_the_legacy_way_as_before(tv, tmp_path, monke
     assert e.value.text["msg_key"] == "srv.cast_pair_first"
 
 
+# AirPlay 2 video only: features bit 4 (HLS) and bit 49 (video v2), no bit 0. Made-up model names.
+V2_ONLY = {**AP_RAW, "name": "Den", "model": "ExampleTV1,1", "txt": {"features": "0x10,0x20000", "deviceid": TV_ID}}
+
+
+def test_a_tv_that_plays_video_over_airplay_2_only_is_listed_to_pair_first(tv, monkeypatch):
+    monkeypatch.setattr(cast_find, "discover", lambda: [dict(V2_ONLY)])
+    dev = _apple()
+    assert dev["video"] is True and dev["password"] is True and dev["paired"] is False and dev["pairable"] is True
+    monkeypatch.setattr(cast_appletv, "available", lambda: False)  # nothing could pair it: not listed
+    assert cast.devices(refresh=True)["devices"] == []
+    monkeypatch.setattr(cast_find, "discover", lambda: [{**V2_ONLY, "txt": {"features": "0x10,0x20000"}}])
+    monkeypatch.setattr(cast_appletv, "available", lambda: True)
+    assert cast.devices(refresh=True)["devices"] == []  # no device id to keep a pairing by
+    monkeypatch.setattr(cast_find, "discover", lambda: [{**V2_ONLY, "txt": {"features": "0x4", "deviceid": TV_ID}}])
+    assert cast.devices(refresh=True)["devices"] == []  # a speaker stays out
+
+
+def test_pair_first_names_an_apple_tv_only_when_it_is_one(tv, tmp_path, monkeypatch):
+    film = tmp_path / "a.mp4"
+    film.write_bytes(b"x")
+    monkeypatch.setattr(cast_find, "discover", lambda: [dict(V2_ONLY)])
+    with pytest.raises(cast.SaidError) as e:
+        cast_session.start(_apple()["id"], str(film), "a.mp4", "kid")
+    assert e.value.text["msg_key"] == "srv.cast_pair_first_receiver"
+    assert "AirPlay receiver" in str(e.value) and "Apple TV" not in str(e.value)
+    monkeypatch.setattr(cast_find, "discover", lambda: [{**V2_ONLY, "model": "AppleTV99,9"}])
+    with pytest.raises(cast.SaidError) as e:
+        cast_session.start(_apple()["id"], str(film), "a.mp4", "kid")
+    assert e.value.text["msg_key"] == "srv.cast_pair_first"
+
+
+def test_a_receiver_that_refused_a_film_for_pairing_is_listed_to_pair_first(tv, tmp_path, monkeypatch):
+    from tests.test_cast_protocols import FakeAirPlay
+
+    film = tmp_path / "a.mp4"
+    film.write_bytes(b"x")
+    plain = {**AP_RAW, "model": "ExampleTV2,1", "txt": {"features": "0x5A7FFFF7,0x1E", "deviceid": TV_ID}}
+    monkeypatch.setattr(cast_find, "discover", lambda: [dict(plain)])
+    apple = FakeAirPlay()
+    apple.status = 403  # it asks to be paired only when the film comes
+    monkeypatch.setattr(cast_session.cast_airplay.http.client, "HTTPConnection", lambda ip, port, timeout: apple)
+    dev = _apple()
+    assert dev["password"] is False
+    with pytest.raises(cast.SaidError) as e:
+        cast_session.start(dev["id"], str(film), "a.mp4", "kid")
+    assert e.value.text["msg_key"] == "srv.cast_pair_first_receiver"
+    assert cast.devices()["devices"][0]["password"] is True  # the list says "Asks to be paired" now
+    assert cast.devices(refresh=True)["devices"][0]["password"] is True  # and after looking again
+    sent = len(apple.requests)
+    with pytest.raises(cast.SaidError):
+        cast_session.start(dev["id"], str(film), "a.mp4", "kid")
+    assert len(apple.requests) == sent  # asked first, nothing more is sent to it
+
+
 def test_a_sealed_pairing_that_cant_be_opened_is_not_used(tv, monkeypatch):
     _pair(tv)
 

@@ -536,26 +536,28 @@ def outside_base(dns: str = "") -> str:
 
 
 def publish(web_port: int) -> dict[str, Any]:
-    """Puts /watch on the internet through Funnel. {ok, error, approval_url, funnel}: until the tailnet's
-    owner allowed Funnel and HTTPS certificates nothing is published and `funnel` says which step."""
+    """Puts /watch on the internet through Funnel. {ok, error, code, approval_url, funnel}: until the
+    tailnet's owner allowed Funnel and HTTPS certificates nothing is published and `funnel` says which
+    step. `code` names a refusal for the panel's own words; `error` keeps Tailscale's (English) ones."""
     from backend.services import public_links
 
     dns = public_links.dns_name()
     if not dns:
-        return {"ok": False, "error": NOT_CONNECTED}
+        return {"ok": False, "error": NOT_CONNECTED, "code": "not_connected"}
     ready = public_links.funnel_readiness()
     if not ready["ready"]:
-        return {"ok": False, "error": "", "funnel": ready}
+        return {"ok": False, "error": "", "code": "funnel", "funnel": ready}
     handlers, _public, _read = public_links.port_state(dns)
     if public_links.others_on_port(handlers):
-        return {"ok": False, "error": public_links.OTHERS_ON_PORT}
+        return {"ok": False, "error": public_links.OTHERS_ON_PORT, "code": "others_on_port"}
     target = f"http://127.0.0.1:{int(web_port)}{PATH}"
     code, out = public_links.tailscale(
         ["funnel", "--bg", "--yes", f"--https={tailnet_ports.SHARE_LINKS}", f"--set-path={PATH}", target]
     )
     approval = public_links.APPROVAL.search(out or "") if out else None
     if code != 0 and not approval:
-        return {"ok": False, "error": (out or "Tailscale did not publish the page.").strip()[:300]}
+        said = (out or "Tailscale did not publish the page.").strip()[:300]
+        return {"ok": False, "error": said, "code": "tailscale_failed"}
     _record(True)
     logger.info("[WatchTogether] guests' page published at %s%s/", outside_base(dns), PATH)
     return {"ok": True, "error": "", "approval_url": approval.group(0) if approval else "", "base": outside_base(dns)}
@@ -573,7 +575,7 @@ def unpublish() -> dict[str, Any]:
     handlers, public, read = public_links.port_state(dns)
     if not read or (public and _served(handlers)):
         logger.warning("[WatchTogether] taking the page off the internet was not confirmed by Tailscale")
-        return {"ok": False, "error": NOT_OFF}
+        return {"ok": False, "error": NOT_OFF, "code": "not_off"}
     _record(False)
     return {"ok": True, "error": ""}
 

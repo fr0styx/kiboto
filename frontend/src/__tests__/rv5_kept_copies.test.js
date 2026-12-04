@@ -37,6 +37,23 @@ describe('kept copies, review fixes (R5-SECSTORE-3)', () => {
     expect(out).toMatch(/data-kept-delete="a1b2c3d4e5f6" disabled/);
   });
 
+  it('names the folder on each Delete button and keeps the focus in the list after a delete', async () => {
+    const out = document.createElement('div');
+    out.innerHTML = String(keptHtml({ copies: [{ ...ROW, size: 10 }], total: 10 }));
+    expect(out.querySelector('[data-kept-delete]').getAttribute('aria-label')).toBe(`Delete the copy ${ROW.path}`);
+    const mount = mountIt();
+    const other = { ...ROW, id: 'ffff00001111', size: 5 };
+    vi.spyOn(api, 'get')
+      .mockResolvedValueOnce({ copies: [{ ...ROW, size: 10 }, other], total: 15 })
+      .mockResolvedValue({ copies: [{ ...ROW, size: 10, deleting: true }, other], total: 15 });
+    vi.spyOn(api, 'delete').mockResolvedValue({ status: 'started' });
+    await renderKeptCopies(mount);
+    const btn = /** @type {HTMLButtonElement} */ (mount.querySelector(`[data-kept-delete="${ROW.id}"]`));
+    btn.focus();
+    btn.click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(mount.querySelector('.kb-box')));
+  });
+
   it('does not keep asking while the only unknown size is on a pool that is away', async () => {
     vi.useFakeTimers();
     const mount = mountIt();

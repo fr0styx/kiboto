@@ -148,14 +148,15 @@ def create_desktop_ticket(
     from backend.services import vm_view
 
     vm = _machine(vm_id)
-    if not vm_desktop.enabled():
-        raise ApiError(409, "Remote desktop is off. An admin can turn it on.", "conflict", text=said("vmdesk_off"))
-    if not _running(vm):
-        raise ApiError(409, "Start the machine first.", "conflict", text=said("vmdesk_stopped"))
+    # a machine on the private network can't use it whatever else is done: that is said first
     if vm.get("network_mode") != "bridge":
         raise ApiError(
             409, "Remote desktop needs the machine on the home network.", "conflict", text=said("vmdesk_nat")
         )
+    if not vm_desktop.enabled():
+        raise ApiError(409, "Remote desktop is off. An admin can turn it on.", "conflict", text=said("vmdesk_off"))
+    if not _running(vm):
+        raise ApiError(409, "Start the machine first.", "conflict", text=said("vmdesk_stopped"))
     ip = vm_view.light(vm, True)["ip"]
     if not ip:
         raise ApiError(409, "The machine's address isn't known yet.", "conflict", text=said("vmdesk_noip"))

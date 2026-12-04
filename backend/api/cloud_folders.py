@@ -265,6 +265,16 @@ async def oauth_status(session_id: str, principal: AuthenticatedPrincipal = Depe
     return await remotes_api.get_oauth_session_status(session_id)
 
 
+@router.delete("/cloud/mine/oauth/{session_id}", dependencies=[OWN])
+def oauth_cancel(session_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Ends a sign-in of this person's own that they gave up on (the dialog was closed)."""
+    import backend.api.remotes as remotes_api
+
+    _own_session(session_id, _may_own(principal))
+    remotes_api._end_session(session_id)
+    return {"status": "ok"}
+
+
 def _nfs_or_refuse() -> Any:
     from backend.services import nfs_client
 

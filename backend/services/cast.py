@@ -168,11 +168,12 @@ def _complete(dev: dict[str, Any]) -> dict[str, Any] | None:
     if kind == "chromecast":
         out.update(video=cast_chromecast.plays_video(txt), volume=True)
     elif kind == "airplay":
-        if not cast_airplay.plays_video(txt):
+        pair = cast_appletv.pair_id(txt)
+        # a TV that plays video over AirPlay 2 only is listed as one to pair first, while Kiboto can pair
+        v2_only = cast_airplay.plays_video_v2_only(txt) and bool(pair) and cast_appletv.available()
+        if not cast_airplay.plays_video(txt) and not v2_only:
             return None
-        out.update(
-            video=True, volume=False, password=cast_airplay.needs_password(txt), pair_id=cast_appletv.pair_id(txt)
-        )
+        out.update(video=True, volume=False, password=cast_airplay.needs_password(txt) or v2_only, pair_id=pair)
     elif kind == "dlna":
         try:
             desc = cast_dlna.describe(str(dev.get("location") or ""), ip)
@@ -204,10 +205,26 @@ def devices(refresh: bool = False, look: bool = True) -> dict[str, Any]:
             for raw in ask():
                 dev = _complete(raw)
                 if dev:
+                    # a receiver that asked to be paired when a film came still says so
+                    if _found["devices"].get(dev["id"], {}).get("asks_pairing"):
+                        dev["asks_pairing"] = True
                     kept[dev["id"]] = dev
             _found.update(at=time.time(), devices=kept)
         listed = sorted(_found["devices"].values(), key=lambda d: (d["kind"], d["name"].lower()))
         return {"devices": [public(d) for d in listed], "looked_at": int(_found["at"])}
+
+
+def remember_pairing_asked(dev_id: str) -> None:
+    """The receiver answered 401, 403 or 470 to a film: the list shows it as one to pair first."""
+    with _lock:
+        dev = _found["devices"].get(dev_id)
+        if dev is not None:
+            dev["asks_pairing"] = True
+
+
+def asks_pairing(dev: dict[str, Any]) -> bool:
+    """It needs a pairing before it takes a film (its TXT says so, or it refused one)."""
+    return bool(dev.get("password") or dev.get("asks_pairing"))
 
 
 def pairing(dev: dict[str, Any]) -> dict[str, bool]:
@@ -228,7 +245,7 @@ def public(dev: dict[str, Any]) -> dict[str, Any]:
         "model": dev.get("model") or "",
         "video": bool(dev.get("video")),
         "volume": bool(dev.get("volume")),
-        "password": bool(dev.get("password")),
+        "password": asks_pairing(dev),
         **pairing(dev),
     }
 

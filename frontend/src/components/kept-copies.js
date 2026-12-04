@@ -58,7 +58,7 @@ function rowHtml(row) {
         : ''
     }</td>
     <td data-label="${t('kept.col_size', 'Size')}">${sizeSaid(row)}</td>
-    <td><button type="button" class="btn-pill-toggle" data-kept-delete="${row.id}"${row.deleting || row.away ? ' disabled' : ''}>${t('kept.delete', 'Delete copy')}</button></td>
+    <td><button type="button" class="btn-pill-toggle" data-kept-delete="${row.id}"${row.deleting || row.away ? ' disabled' : ''} aria-label="${t('kept.delete_named', 'Delete the copy {path}', { path: row.path })}">${t('kept.delete', 'Delete copy')}</button></td>
   </tr>`;
 }
 
@@ -102,6 +102,11 @@ async function remove(mount, id) {
     );
   }
   await renderKeptCopies(mount);
+  // the pressed button was drawn anew: focus goes to it again, or (while it deletes) to the list
+  const again = [...mount.querySelectorAll('[data-kept-delete]')].find(
+    (b) => /** @type {HTMLElement} */ (b).dataset.keptDelete === id && !(/** @type {HTMLButtonElement} */ (b).disabled)
+  );
+  /** @type {HTMLElement | null} */ (again || mount.querySelector('.kb-box'))?.focus();
 }
 
 /**

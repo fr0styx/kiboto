@@ -33025,6 +33025,18 @@
       "default": 168,
       "title": "Expires Hours"
      },
+     "language": {
+      "anyOf": [
+       {
+        "maxLength": 8,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language"
+     },
      "password": {
       "anyOf": [
        {
@@ -54364,6 +54376,54 @@
      }
     },
     "summary": "Oauth Status",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/mine/oauth/{session_id}": {
+   "delete": {
+    "description": "Ends a sign-in of this person's own that they gave up on (the dialog was closed).",
+    "operationId": "oauth_cancel_api_v1_cloud_mine_oauth__session_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session_id",
+      "required": true,
+      "schema": {
+       "title": "Session Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Oauth Cancel",
     "tags": [
      "Cloud folders"
     ],

@@ -22,6 +22,8 @@ from typing import Any
 PORT = 7000
 TIMEOUT_S = 8.0
 VIDEO_BIT = 0  # features bit 0: the receiver plays video by address
+HLS_BIT = 4  # features bit 4: it plays HTTP Live Streaming
+VIDEO_V2_BIT = 49  # features bit 49: AirPlay 2 video, which only a paired session (pyatv) sends
 PAIRING = (401, 403, 470)
 
 
@@ -46,6 +48,12 @@ def features(txt: dict[str, str]) -> int:
 
 def plays_video(txt: dict[str, str]) -> bool:
     return bool(features(txt) >> VIDEO_BIT & 1)
+
+
+def plays_video_v2_only(txt: dict[str, str]) -> bool:
+    """A TV that plays video over AirPlay 2 only (no bit 0): Kiboto reaches it once it is paired."""
+    f = features(txt)
+    return not f >> VIDEO_BIT & 1 and bool(f >> HLS_BIT & 1) and bool(f >> VIDEO_V2_BIT & 1)
 
 
 def needs_password(txt: dict[str, str]) -> bool:

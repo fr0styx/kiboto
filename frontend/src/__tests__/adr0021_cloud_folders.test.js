@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('../api.js', () => ({
-  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), invalidateCache: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn(async () => ({})), invalidateCache: vi.fn() },
 }));
 vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn() }));
 const { api } = await import('../api.js');
@@ -142,6 +142,7 @@ describe('ADR 0021: cloud folders in the File Explorer', () => {
   it('signs in with the provider and waits for the token, or takes a pasted address', async () => {
     const el = document.createElement('div');
     el.innerHTML = '<div data-cloud-paste hidden></div><input data-cloud-redirect value="" />';
+    document.body.append(el); // the dialog is open while it waits
     const open = vi.spyOn(window, 'open').mockImplementation(() => null);
     api.post.mockResolvedValueOnce({ session_id: 's 1', auth_url: 'https://auth.example/x' });
     api.get.mockResolvedValueOnce({}).mockResolvedValueOnce({ token: 'tok', drive_id: 'd1', drive_type: 'personal' });
@@ -167,7 +168,64 @@ describe('ADR 0021: cloud folders in the File Explorer', () => {
     api.post.mockResolvedValueOnce({ session_id: 's4' });
     api.get.mockResolvedValue({});
     await expect(cloud._test.oauthToken(el, 'box', { wait, tries: 2 })).rejects.toThrow('took too long');
+    expect(api.delete).toHaveBeenLastCalledWith('/api/cloud/mine/oauth/s4'); // the NAS stops waiting too
     open.mockRestore();
+  });
+
+  it('shows the sign-in page as a link, and stops waiting and connects nothing once the dialog closes', async () => {
+    api.get.mockImplementation(async (url) =>
+      url === '/api/cloud/folders' ? { can_connect_own: true, is_admin: false } : {}
+    );
+    const open = vi.spyOn(window, 'open').mockImplementation(() => null); // a browser that blocks the tab
+    let reply;
+    api.post.mockImplementation((url) =>
+      url === '/api/cloud/mine/oauth/start'
+        ? Promise.resolve({ session_id: 's9', auth_url: 'https://auth.example/s9' })
+        : new Promise((r) => {
+            reply = r;
+          })
+    );
+    const d = await cloud.openCloudConnect();
+    const go = d.el.querySelector('[data-cloud-mine]');
+    go.click();
+    await vi.waitFor(() =>
+      expect(d.el.querySelector('[data-cloud-auth]').getAttribute('href')).toBe('https://auth.example/s9')
+    );
+    expect(go.disabled).toBe(true); // a second press starts no second sign-in
+    go.click();
+    expect(api.post.mock.calls.filter(([u]) => u === '/api/cloud/mine/oauth/start')).toHaveLength(1);
+    d.close();
+    await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith('/api/cloud/mine/oauth/s9'));
+    expect(api.post).not.toHaveBeenCalledWith('/api/cloud/mine', expect.anything());
+    expect(toast.showToast).not.toHaveBeenCalledWith(expect.anything(), 'error');
+    expect(reply).toBeUndefined();
+    open.mockRestore();
+  });
+
+  it('keeps Tab inside a cloud dialog and gives focus back when it closes', async () => {
+    document.body.innerHTML = '<button id="opener">open</button>';
+    const opener = document.getElementById('opener');
+    opener.focus();
+    const d = cloud._test.dialog('cloud-x', 'Title', '<button id="only">ok</button>');
+    const buttons = [...d.el.querySelectorAll('button')];
+    buttons.at(-1).focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    buttons.at(-1).dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(buttons[0]);
+    d.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.getElementById('cloud-x')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('puts the share button beside the folder name, not inside a button', () => {
+    const box = document.createElement('div');
+    box.innerHTML = cloud.cloudItemsHtml([shared], '/mnt/remotes/photos', true);
+    const share = box.querySelector('[data-cloud-share]');
+    expect(share.closest('[role="button"]')).toBeNull();
+    const name = box.querySelector('[data-cloud-name] [role="button"]');
+    expect(name.textContent).toBe('photos');
+    expect(name.getAttribute('aria-current')).toBe('true');
   });
 
   it('shows the computers that answered', () => {

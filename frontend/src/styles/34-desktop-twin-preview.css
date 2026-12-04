@@ -250,6 +250,19 @@
   box-shadow: 0 10px 24px -6px rgba(0, 0, 0, 0.5);
 }
 
+/* the card's own button covers it; the action buttons lie above it */
+.wallpaper-card-pick {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.wallpaper-card-pick:focus-visible { outline: none; }
+.wallpaper-card:has(> .wallpaper-card-pick:focus-visible),
 .wallpaper-card:focus-visible {
   border-color: var(--ok2);
   box-shadow: 0 0 0 2px rgba(var(--ok2-rgb, 51, 205, 184), 0.4);
@@ -314,6 +327,7 @@
 
 .wallpaper-card-actions {
   position: absolute;
+  z-index: 2;
   top: 6px;
   left: 6px;
   display: flex;

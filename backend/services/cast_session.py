@@ -132,16 +132,21 @@ def _send(c: Cast, start: float) -> None:
         c.airplay.play(url, frac)
 
 
-def _pair_first() -> SaidError:
+def _pair_first(dev: dict[str, Any]) -> SaidError:
     if cast_appletv.available():
+        if str(dev.get("model") or "").startswith("AppleTV"):
+            return SaidError(
+                "This Apple TV needs to be paired once. An administrator can pair it in Settings, Network.",
+                "cast_pair_first",
+            )
         return SaidError(
-            "This Apple TV needs to be paired once. An administrator can pair it in Settings, Network.",
-            "cast_pair_first",
+            "This AirPlay receiver needs to be paired once. An administrator can pair it in Settings, Network.",
+            "cast_pair_first_receiver",
         )
     return SaidError("This AirPlay receiver asks to be paired, which Kiboto can't do yet.", "cast_pairing")
 
 
-def _said(e: Exception) -> SaidError:
+def _said(e: Exception, dev: dict[str, Any]) -> SaidError:
     if isinstance(e, cast_appletv.AppleTVError) and e.pairing:
         return SaidError(
             "This Apple TV no longer takes Kiboto's pairing. An administrator can forget it and pair it"
@@ -151,7 +156,8 @@ def _said(e: Exception) -> SaidError:
     if isinstance(e, cast_appletv.AppleTVError) and e.only_stop:
         return SaidError("This Apple TV takes only Stop from Kiboto.", "cast_only_stop")
     if isinstance(e, cast_airplay.AirPlayError) and e.pairing:
-        return _pair_first()
+        cast.remember_pairing_asked(dev["id"])  # the list says "pair first" from now on
+        return _pair_first(dev)
     logger.info("[Cast] the device refused: %s", e)
     return SaidError("The TV or speaker did not take the film.", "cast_device_failed")
 
@@ -159,8 +165,8 @@ def _said(e: Exception) -> SaidError:
 def start(dev_id: str, target: str, name: str, owner: str, at: float = 0.0, path: str = "") -> dict[str, Any]:
     cast.require_on()
     dev = cast.device(dev_id)
-    if dev.get("password") and not cast.pairing(dev)["paired"]:
-        raise _pair_first()
+    if cast.asks_pairing(dev) and not cast.pairing(dev)["paired"]:
+        raise _pair_first(dev)
     info = media_info.probe(target) or {}
     mode = cast_plan.choose(dev, info, name) if info else None
     if not mode:
@@ -176,7 +182,7 @@ def start(dev_id: str, target: str, name: str, owner: str, at: float = 0.0, path
         _send(c, at)
     except DeviceError as e:
         _close(c)
-        raise _said(e) from e
+        raise _said(e, dev) from e
     with _lock:
         _sessions[c.id] = c
     c.last = {"state": "buffering", "position": at}
@@ -263,7 +269,7 @@ def control(sid: str, user: str, admin: bool, action: str, value: Any = None) ->
     try:
         _act(c, action, value)
     except DeviceError as e:
-        raise _said(e) from e
+        raise _said(e, c.device) from e
     return status(sid, user, admin)
 
 

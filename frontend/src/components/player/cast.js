@@ -102,10 +102,19 @@ export function attachCast(opts) {
   panel.setAttribute('aria-label', t('cast.panel', 'Casting'));
   panel.hidden = true;
   root.appendChild(panel);
-  const say = (text) => {
+  let noteTimer = 0;
+  // read out, and shown on the film for a while: a TV that asks to be paired or does not answer says so
+  const say = (text, ms = 2500) => {
     const sr = root.querySelector('.kbp-sr');
     if (sr) sr.textContent = text;
+    const note = root.querySelector('#ql-video-badge');
+    if (!note) return;
+    note.textContent = text;
+    note.classList.add('show');
+    clearTimeout(noteTimer);
+    noteTimer = /** @type {any} */ (setTimeout(() => note.classList.remove('show'), ms));
   };
+  const ERROR_MS = 6000;
 
   function draw() {
     const st = S.session;
@@ -157,7 +166,7 @@ export function attachCast(opts) {
       follow(st);
       say(castStateText(st));
     } catch (e) {
-      say(/** @type {Error} */ (e).message || t('cast.failed', 'The film could not be sent.'));
+      say(/** @type {Error} */ (e).message || t('cast.failed', 'The film could not be sent.'), ERROR_MS);
     } finally {
       S.busy = false;
       button.removeAttribute('aria-busy');
@@ -169,7 +178,7 @@ export function attachCast(opts) {
     try {
       follow(await api.post(`/api/cast/sessions/${S.session.id}/control`, { action, value }));
     } catch (e) {
-      say(/** @type {Error} */ (e).message || t('cast.failed_control', 'The TV did not take that.'));
+      say(/** @type {Error} */ (e).message || t('cast.failed_control', 'The TV did not take that.'), ERROR_MS);
     }
   }
 
@@ -193,7 +202,10 @@ export function attachCast(opts) {
       const r = await api.get(`/api/cast/devices${refresh ? '?refresh=true' : ''}`, { dedupe: false });
       S.devices = r.devices || [];
     } catch (e) {
-      say(/** @type {Error} */ (e).message || t('cast.look_failed', 'Kiboto could not look on the home network.'));
+      say(
+        /** @type {Error} */ (e).message || t('cast.look_failed', 'Kiboto could not look on the home network.'),
+        ERROR_MS
+      );
       S.devices = [];
     } finally {
       button.removeAttribute('aria-busy');
@@ -228,7 +240,10 @@ export function attachCast(opts) {
     if (what === 'pos') control('seek', Number(el.value));
     else if (what === 'vol') control('volume', Number(el.value));
   };
-  const onKey = (e) => e.stopPropagation(); // Space and the arrows act on the panel, not the player here
+  // Space and the arrows act on the panel, not the player here; Escape still closes the player
+  const onKey = (e) => {
+    if (e.key !== 'Escape') e.stopPropagation();
+  };
   // only a slider being dragged holds the redraw; a button press must not freeze the panel
   const onHold = (e) => {
     S.hold = /** @type {HTMLElement} */ (e.target)?.matches?.('input[type="range"]') || false;
@@ -262,6 +277,7 @@ export function attachCast(opts) {
     destroy() {
       S.destroyed = true;
       stopPolling();
+      clearTimeout(noteTimer);
       window.removeEventListener('pointerup', onLetGo, true);
       window.removeEventListener('pointercancel', onLetGo, true);
       button.removeEventListener('click', onButton);

@@ -268,6 +268,36 @@ A whole-box restore stops apps that write into the whole apps' folder while the 
 
 An app update that could not start no longer blocks later updates or Compose changes of that app, and updating one part of a Compose app waits for a running Compose change.
 
+Casting: when a TV asks to be paired or does not answer, the reason now shows on the film itself, not only to screen readers.
+
+Casting: Escape closes the player again while the casting controls have focus.
+
+Casting: an AirPlay receiver that turns a film away because it needs pairing now shows "Asks to be paired" in the list, and the message names an Apple TV only when it is one.
+
+Watch together: when Tailscale still waits for Funnel to be allowed, the panel shows the link to allow it instead of saying people outside can already join.
+
+Watch together: problems with letting people outside join are explained in your language; Tailscale's own words are under Details.
+
+Watch together: Escape closes the panel and returns to its button; Remove is easier to tap and names the person.
+
+Cloud folders: connecting your own cloud account works in browsers that block the sign-in tab (the dialog shows a link), and closing the dialog really cancels the sign-in instead of connecting the account later.
+
+Cloud folders: dialogs keep the keyboard inside them and return focus when closed.
+
+Photos: closing Photos while choosing photos no longer leaves the choosing bar behind; pressing "Make the album" or "Show more" twice no longer makes two albums or repeats photos.
+
+Photos: People says when the NAS can't be reached instead of claiming it is off, and "Reading faces…" now updates while faces are read.
+
+Photos: a shared album's page for people outside is written in the language of whoever made the link.
+
+Remote desktop: a machine on the private network says so first, so nobody turns on the service for a machine that can't use it.
+
+Remote desktop: Full screen is hidden on phones that can't do it, and in full screen the toolbar and phone keyboard keep working.
+
+Hardware panel: the keyboard's Tab key works in pop-ups opened over the panel.
+
+Wallpapers and Kept copies: better keyboard and screen reader support (a real button per wallpaper, "Delete copy" names its folder, focus stays in the list).
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -529,6 +559,8 @@ Kiboto OS: kept copies made by the system service can be counted and deleted fro
 An unfinished cloud sign-in ends after 3 minutes; an admin can start one while a person's sign-in is unfinished, and the message says how long to wait.
 
 The Links window shows when a link's maker was deleted and that the link no longer works.
+
+Casting: TVs that play video over AirPlay 2 only are now listed (to be paired once by an administrator) instead of being left out.
 
 #### Kiboto OS
 

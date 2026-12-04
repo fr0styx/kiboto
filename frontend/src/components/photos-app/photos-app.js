@@ -97,7 +97,10 @@ function hide(/** @type {HTMLElement} */ win, /** @type {string} */ how) {
   win.style.setProperty('display', 'none', 'important');
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) (how === 'close' ? dm.closeWindow : dm.minimize).call(dm, DOCK_ID);
-  if (how === 'close') S.pick = null;
+  if (how === 'close') {
+    S.pick = null; // a choice left half-made ends with the window, and so does its bar
+    drawPickBar();
+  }
 }
 
 function ensureWindow() {
@@ -191,7 +194,10 @@ export async function showList(title, load, opts = {}) {
       ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
     paintTiles(box, items);
     box.querySelector('[data-pa-back]')?.addEventListener('click', () => setView(/** @type {string} */ (opts.back)));
-    box.querySelector('[data-pa-more]')?.addEventListener('click', async () => {
+    const moreBtn = /** @type {HTMLButtonElement|null} */ (box.querySelector('[data-pa-more]'));
+    moreBtn?.addEventListener('click', async () => {
+      if (moreBtn.disabled) return; // a second press would add the same page twice
+      moreBtn.disabled = true;
       try {
         await more();
       } catch (err) {

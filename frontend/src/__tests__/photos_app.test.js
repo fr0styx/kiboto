@@ -103,6 +103,9 @@ describe('server calls', () => {
       expect(errorText({ body: { error: code } })).not.toBe(code);
     expect(errorText({ body: { detail: 'Bad date' } })).toBe('Bad date');
     expect(errorText(new Error('boom'))).toBe('boom');
+    // the message is already in the reader's language: it wins over the server's English detail
+    const translated = Object.assign(new Error('Ungültiges Datum'), { body: { detail: 'Bad date' } });
+    expect(errorText(translated)).toBe('Ungültiges Datum');
     expect(errorText(null)).toMatch(/wrong/);
   });
 
@@ -311,6 +314,49 @@ describe('people', () => {
     expect(toasts.some(([m]) => /forgotten/.test(m))).toBe(true);
   });
 
+  it('says the NAS did not answer instead of "off"', async () => {
+    answers['/api/photos/faces'] = new Error('Kiboto is not answering');
+    const main = document.createElement('div');
+    expect(await people.renderPeople(ctxOf(main))).toBeNull();
+    expect(main.textContent).toContain('Kiboto is not answering');
+    expect(main.textContent).not.toMatch(/is off/);
+    expect(main.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it('refreshes "Reading faces…" while faces are read, a bounded number of times', async () => {
+    vi.useFakeTimers();
+    try {
+      let reads = 0;
+      answers['/api/photos/faces'] = () => {
+        reads += 1;
+        return { enabled: true, model: 'm', running: reads < 3 };
+      };
+      answers['/api/photos/people'] = { people: [] };
+      const main = document.createElement('div');
+      document.body.appendChild(main);
+      await people.renderPeople(ctxOf(main, { overview: { is_admin: false } }));
+      expect(main.textContent).toMatch(/Reading faces/);
+      await vi.advanceTimersByTimeAsync(people.RUN_MS);
+      expect(reads).toBe(2);
+      await vi.advanceTimersByTimeAsync(people.RUN_MS);
+      expect(reads).toBe(3);
+      expect(main.textContent).not.toMatch(/Reading faces/); // done: the line goes
+      await vi.advanceTimersByTimeAsync(people.RUN_MS * 3);
+      expect(reads).toBe(3); // and nothing more is asked
+      // a reading that never ends is asked about RUN_ROUNDS times, then left alone
+      answers['/api/photos/faces'] = () => {
+        reads += 1;
+        return { enabled: true, model: 'm', running: true };
+      };
+      reads = 0;
+      await people.renderPeople(ctxOf(main, { overview: { is_admin: false } }));
+      await vi.advanceTimersByTimeAsync(people.RUN_MS * (people.RUN_ROUNDS + 5));
+      expect(reads).toBe(people.RUN_ROUNDS + 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('reports a refused change', async () => {
     answers['/api/photos/faces'] = { enabled: true, model: 'm' };
     answers['/api/photos/people'] = { people: [] };
@@ -396,6 +442,33 @@ describe('shared albums', () => {
     expect(main.querySelector('.pa-title').textContent).toBe('New');
   });
 
+  it('makes one album however often "Make the album" is pressed while it is on its way', async () => {
+    answers['/api/photos/shared-albums'] = { albums: [] };
+    answers['/api/photos/invitees'] = { users: [], groups: [] };
+    let reply;
+    answers['POST /api/photos/shared-albums'] = () =>
+      new Promise((r) => {
+        reply = r;
+      });
+    answers['/api/photos/shared-albums/a9'] = { ...album, id: 'a9', title: 'New' };
+    const main = document.createElement('div');
+    document.body.appendChild(main);
+    await shared.renderShared(ctxOf(main));
+    main.querySelector('[data-sa-new]').click();
+    await flush();
+    const form = main.querySelector('form');
+    form.querySelector('[name="title"]').value = 'New';
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    expect(form.querySelector('[type="submit"]').disabled).toBe(true);
+    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    expect(calls.filter((c) => c[0] === 'POST')).toHaveLength(1);
+    reply({ id: 'a9' });
+    await flush();
+    await flush();
+    expect(main.querySelector('.pa-title').textContent).toBe('New');
+  });
+
   it('hides New album from guests and says when the list cannot be read', async () => {
     answers['/api/photos/shared-albums'] = { albums: [] };
     const main = document.createElement('div');
@@ -442,6 +515,8 @@ describe('shared albums', () => {
     main.querySelector('[data-sa-act="link"]').click();
     await flush();
     expect(main.querySelector('.pa-link input').value).toBe(`${location.origin}/s/abc`);
+    // the outsiders' page is written in the maker's language
+    expect(calls.find((c) => c[1].endsWith('/link'))[2]).toEqual({ expires_hours: 168, language: 'en' });
     main.querySelector('[data-sa-copy]').click();
     await flush();
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(`${location.origin}/s/abc`);
@@ -705,6 +780,44 @@ describe('the window', () => {
     await flush();
     await nav('places');
     expect(app.S.pick).toBeNull();
+  });
+
+  it('takes the choosing bar away when Photos is closed in the middle of choosing', async () => {
+    window.DockManager = dm();
+    const win = await app.openPhotos();
+    app.pick('Choose photos for Summer', vi.fn());
+    await flush();
+    const bar = document.querySelector('[data-pa-pickbar]');
+    expect(bar.hidden).toBe(false);
+    win.querySelector('[data-paw="close"]').click();
+    expect(app.S.pick).toBeNull();
+    expect(bar.hidden).toBe(true);
+    expect(bar.innerHTML).toBe('');
+  });
+
+  it('adds a page once however often Show more is pressed while it loads', async () => {
+    await app.openPhotos();
+    let release;
+    let asked = 0;
+    answers['/api/photos/timeline'] = (url) => {
+      if (url.includes('offset=0'))
+        return { total: 3, next_offset: 2, days: days(['2024-05-02', [photo(1), photo(2)]]) };
+      asked += 1;
+      return new Promise((r) => {
+        release = () => r({ total: 3, next_offset: null, days: days(['2024-05-02', [photo(3)]]) });
+      });
+    };
+    await nav('timeline');
+    const more = view().querySelector('[data-pa-more]');
+    more.click();
+    expect(more.disabled).toBe(true);
+    more.click();
+    await flush();
+    expect(asked).toBe(1);
+    release();
+    await flush();
+    await flush();
+    expect(view().querySelectorAll('.pa-tile')).toHaveLength(3);
   });
 
   it('says when a list cannot be read or shown further', async () => {

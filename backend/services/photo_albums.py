@@ -432,18 +432,25 @@ CSP = (
 
 
 def link_page(token: str, link: dict[str, Any]) -> str:
-    """The album's page: a grid of its photos; each opens a screen-size copy."""
+    """The album's page: a grid of its photos; each opens a screen-size copy. It is written in the
+    language of the person who made the link (English for links made before that was kept)."""
+    from backend import i18n
+
+    lang = str(link.get("language") or "en")
+    lang = lang if lang in i18n.LANGS else "en"
     paths = link_paths(link)
     key = mint_view_key(token)
-    title = html.escape(str(link.get("label") or "Photos"))
+    title = html.escape(str(link.get("label") or i18n.text("outside.photos_title", "Photos", None, lang)))
     cells = "".join(
         f'<li><a href="{token}/photo/{n}?k={key}" target="_blank" rel="noopener">'
         f'<img src="{token}/photo/{n}?k={key}&amp;thumb=1" alt="" loading="lazy"></a></li>'
         for n in range(len(paths))
     )
-    count = f"{len(paths)} photo{'s' if len(paths) != 1 else ''}"
+    count = html.escape(
+        i18n.text("outside.photos_count", "{n, plural, one {# photo} other {# photos}}", {"n": len(paths)}, lang)
+    )
     return (
-        f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" '
+        f'<!doctype html><html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" '
         f'content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">'
         f"<title>{title}</title><style>{_STYLE}</style></head><body><h1>{title}</h1><p>{count}</p>"
         f"<ul>{cells}</ul></body></html>"

@@ -807,6 +807,18 @@ def test_routes_kids_and_own_accounts(place, monkeypatch):
     assert params["token"].startswith("********")  # an admin's save never picks up a person's token
 
 
+def test_a_person_ends_only_their_own_unfinished_sign_in(place, monkeypatch):
+    from backend.api import cloud_folders as api
+    from backend.api import remotes as remotes_api
+
+    monkeypatch.setattr(remotes_api, "_ACTIVE_OAUTH_SESSIONS", {"s1": {"owner": "sam"}, "s2": {"owner": "bea"}})
+    with pytest.raises(HTTPException) as e:
+        api.oauth_cancel("s2", person("sam"))
+    assert e.value.status_code == 404 and "s2" in remotes_api._ACTIVE_OAUTH_SESSIONS
+    assert api.oauth_cancel("s1", person("sam")) == {"status": "ok"}
+    assert "s1" not in remotes_api._ACTIVE_OAUTH_SESSIONS
+
+
 def test_routes_add_a_server_on_kiboto_os(place, monkeypatch):
     from backend.api import cloud_folders as api
 

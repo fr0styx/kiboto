@@ -326,8 +326,10 @@ def test_a_session_ticket_needs_the_service_a_bridged_running_machine_and_a_pass
     url = "/api/vms/vm1/desktop/ticket"
     r = client.post(url, json={}, headers=auth_headers)
     assert r.status_code == 409 and r.json()["text"]["msg_key"] == "srv.vmdesk_off"
-    monkeypatch.setattr(vm_desktop, "enabled", lambda: True)
+    # a machine on the private network hears that first, even with the service off
     vm["network_mode"] = "slirp"
+    assert client.post(url, json={}, headers=auth_headers).json()["text"]["msg_key"] == "srv.vmdesk_nat"
+    monkeypatch.setattr(vm_desktop, "enabled", lambda: True)
     assert client.post(url, json={}, headers=auth_headers).json()["text"]["msg_key"] == "srv.vmdesk_nat"
     vm["network_mode"] = "bridge"
     monkeypatch.setattr(vm_view, "light", lambda v, running: {"ip": "192.168.1.50"})

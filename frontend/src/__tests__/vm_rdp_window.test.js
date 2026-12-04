@@ -232,6 +232,14 @@ describe('the Remote desktop window', () => {
     expect(act('on').disabled).toBe(false);
   });
 
+  it('says a machine on the private network cannot use it before offering to turn the service on', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
+    vi.mocked(api.get).mockResolvedValue({ ...READY, service: false, bridged: false });
+    await openRemoteDesktop(VM);
+    expect(panel().textContent).toContain('Remote desktop needs the machine on the home network.');
+    expect(act('on')).toBeNull(); // no download for a machine that still couldn't connect
+  });
+
   it('explains a machine on the private network instead of asking for a password', async () => {
     vi.mocked(api.get).mockResolvedValue({ ...READY, bridged: false });
     await openRemoteDesktop(VM);
@@ -414,6 +422,28 @@ describe('the Remote desktop window', () => {
     client = await connected();
     client.onstatechange(5);
     expect(panel().textContent).toContain('The remote desktop session ended.');
+  });
+
+  it('offers Full screen only where the browser has it, for the whole window with its toolbar', async () => {
+    const had = Object.getOwnPropertyDescriptor(Element.prototype, 'requestFullscreen');
+    delete (/** @type {any} */ (Element.prototype).requestFullscreen);
+    try {
+      await connected();
+      expect(act('full').hidden).toBe(true); // an iPhone: no Full screen that does nothing
+      closeRemoteDesktop();
+      fake.made.clients.length = 0;
+      const ask = vi.fn(() => Promise.resolve());
+      /** @type {any} */ (Element.prototype).requestFullscreen = ask;
+      await connected();
+      expect(act('full').hidden).toBe(false);
+      act('full').click();
+      expect(ask.mock.contexts[0]).toBe(win());
+      expect(win().contains(win().querySelector('[data-rdp-keys]'))).toBe(true);
+      expect(win().contains(win().querySelector('.vm-rdp-toolbar'))).toBe(true);
+    } finally {
+      if (had) Object.defineProperty(Element.prototype, 'requestFullscreen', had);
+      else delete (/** @type {any} */ (Element.prototype).requestFullscreen);
+    }
   });
 
   it('disconnects on request and closes with its session', async () => {

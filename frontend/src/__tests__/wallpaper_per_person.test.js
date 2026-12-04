@@ -121,7 +121,7 @@ describe('per-person wallpaper', () => {
     expect(localStorage.getItem(W.CHOICE_KEY)).toBe('shared:lake.png');
     expect(layer()).toContain('lake.png');
     expect(changed).toHaveBeenCalled(); // sent to the account
-    card('mine:cat.png').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    card('mine:cat.png').querySelector('.wallpaper-card-pick').click(); // the card's own button (Enter, Space)
     expect(localStorage.getItem(W.CHOICE_KEY)).toBe('mine:cat.png');
     card('').click();
     expect(localStorage.getItem(W.CHOICE_KEY)).toBeNull();
@@ -130,6 +130,21 @@ describe('per-person wallpaper', () => {
     expect(card('').classList.contains('active')).toBe(true);
     card('none').click();
     expect(layer()).toBe('');
+  });
+
+  it('gives each card a real button to use it, with the actions beside it, not inside it', () => {
+    vi.spyOn(api, 'get').mockResolvedValue(VIEW);
+    P.showWallpaperList(VIEW.files, VIEW.active, VIEW.version, { ...VIEW, can_manage: true });
+    for (const c of document.querySelectorAll('.wallpaper-card')) {
+      expect(c.getAttribute('role')).toBeNull();
+      expect(c.querySelector('[role="button"]')).toBeNull();
+      const pick = c.querySelector('button.wallpaper-card-pick');
+      expect(pick.getAttribute('aria-label')).toBeTruthy();
+      for (const action of c.querySelectorAll('.wallpaper-action-btn')) expect(pick.contains(action)).toBe(false);
+    }
+    expect(card('').querySelector('.wallpaper-card-pick').getAttribute('aria-pressed')).toBe(
+      String(card('').classList.contains('active'))
+    );
   });
 
   it('an admin sees the household badge and makes another picture the household default', async () => {

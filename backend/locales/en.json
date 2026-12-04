@@ -666,5 +666,7 @@
  "gate.title": "Sign in to open {app}",
  "gate.username": "User name",
  "gate.wrong": "Wrong user name or password.",
- "gate.wrong_code": "That code is not right."
+ "gate.wrong_code": "That code is not right.",
+ "outside.photos_count": "{n, plural, one {# photo} other {# photos}}",
+ "outside.photos_title": "Photos"
 }

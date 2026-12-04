@@ -2,7 +2,7 @@
 // person sees the photos in folders they may open. The maker can make a share link for outsiders
 // with today's share links (listed under "Links I shared").
 import { html, raw } from '../../html.js';
-import { t } from '../../i18n.js';
+import { getLanguage, t } from '../../i18n.js';
 import { showToast, showDangerConfirm } from '../../toast.js';
 import { photosApi, errorText } from './api.js';
 import { daysHtml, flatten, openPhoto, paintTiles } from './grid.js';
@@ -92,14 +92,22 @@ async function openForm(/** @type {any} */ ctx, /** @type {HTMLElement} */ slot,
   form.querySelector('[data-sa-cancel]')?.addEventListener('click', () => {
     slot.innerHTML = '';
   });
+  let busy = false;
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (busy) return; // a second press while the first is on its way would make a second album
+    busy = true;
+    const go = /** @type {HTMLButtonElement|null} */ (form.querySelector('[type="submit"]'));
+    if (go) go.disabled = true;
     try {
       const body = readForm(form);
       const res = album ? await photosApi.changeShared(album.id, body) : await photosApi.newShared(body);
       done(res);
     } catch (err) {
       showToast(errorText(err), 'error');
+    } finally {
+      busy = false;
+      if (go) go.disabled = false;
     }
   });
 }
@@ -151,7 +159,8 @@ export function reachNote(/** @type {any} */ link) {
 
 async function makeLink(/** @type {any} */ a, /** @type {HTMLElement} */ slot) {
   try {
-    const link = await photosApi.linkShared(a.id, { expires_hours: 168 });
+    // the outsiders' page is written in the maker's language
+    const link = await photosApi.linkShared(a.id, { expires_hours: 168, language: getLanguage() });
     const url = link.public_url || `${location.origin}${link.url}`;
     slot.innerHTML = html`<div class="pa-link" role="status">
       <p class="pa-note">${t('photos.link_made', 'Anyone with this link sees the photos of this album you may open, for 7 days. Stop it under Links I shared.')}</p>

@@ -10,7 +10,7 @@
  * folder into a cloud that doesn't encrypt asks first.
  */
 import { t } from '../i18n.js';
-import { escapeHtml } from '../utils.js';
+import { escapeHtml, trapFocus } from '../utils.js';
 import { html, raw } from '../html.js';
 import { api } from '../api.js';
 import { showToast } from '../toast.js';
@@ -64,10 +64,11 @@ export function cloudItemHtml(r, here, isAdmin = false) {
     isAdmin && !r.owner && r.kind !== 'mount'
       ? `<button type="button" class="fm-fav-remove" data-cloud-share="${escapeHtml(r.name)}" title="${escapeHtml(t('cloudf.share', 'Who can open {name}', { name: r.name }))}" aria-label="${escapeHtml(t('cloudf.share', 'Who can open {name}', { name: r.name }))}">👥</button>`
       : '';
+  // the row is not itself a button, so the share button beside the name is not inside one
   return `
-    <div class="fm-tree-item fm-tree-sub-item fmh-x-2 ${active ? 'active' : ''}${r.state === 'unreachable' ? ' is-missing' : ''}" data-path="${escapeHtml(r.path)}" data-cloud-name="${escapeHtml(r.name)}" data-cloud-owner="${escapeHtml(r.owner || '')}" data-cloud-state="${escapeHtml(r.state || 'connected')}" role="button" tabindex="0"${active ? ' aria-current="true"' : ''} title="${escapeHtml(title)}">
+    <div class="fm-tree-item fm-tree-sub-item fm-fav-item fmh-x-2 ${active ? 'active' : ''}${r.state === 'unreachable' ? ' is-missing' : ''}" data-path="${escapeHtml(r.path)}" data-cloud-name="${escapeHtml(r.name)}" data-cloud-owner="${escapeHtml(r.owner || '')}" data-cloud-state="${escapeHtml(r.state || 'connected')}" title="${escapeHtml(title)}">
       <span class="fm-tree-icon" aria-hidden="true">${ICONS[r.type] || '☁️'}</span>
-      <span class="fm-tree-label">${escapeHtml(r.name)}</span>
+      <span class="fm-tree-label" role="button" tabindex="0"${active ? ' aria-current="true"' : ''}>${escapeHtml(r.name)}</span>
       ${share}
     </div>`;
 }
@@ -123,6 +124,8 @@ export function cloudDeleteText(remote, count) {
 
 // ---------- dialogs ----------
 
+const CLOSED = 'cloud-dialog-closed';
+
 function dialog(id, title, body) {
   document.getElementById(id)?.remove();
   const backdrop = document.createElement('div');
@@ -139,15 +142,19 @@ function dialog(id, title, body) {
       </div>
       <div class="smart-modal-body">${raw(body)}</div>
     </div>`;
+  const opener = /** @type {HTMLElement | null} */ (document.activeElement);
   document.body.appendChild(backdrop);
-  const close = () => backdrop.remove();
+  const close = () => {
+    backdrop.remove();
+    backdrop.dispatchEvent(new Event(CLOSED)); // a sign-in waiting in it stops at once
+    if (opener?.isConnected) opener.focus(); // back where the dialog was opened from
+  };
   backdrop.querySelectorAll('[data-cloud-close]').forEach((b) => b.addEventListener('click', close));
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop) close();
   });
-  backdrop.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') close();
-  });
+  // Tab stays in the dialog; Esc closes it (in a text field, the first Esc leaves the field)
+  trapFocus(backdrop, close);
   /** @type {HTMLElement | null} */ (backdrop.querySelector('select, input, button'))?.focus();
   return { el: backdrop, close };
 }
@@ -238,6 +245,7 @@ function mineHtml(info) {
       ${row(t('cloudf.password', 'Password'), '<input type="password" data-cloud-pass autocomplete="new-password" />')}
     </div>
     <div data-cloud-paste hidden>
+      <p class="fm-clash-desc"><a href="#" target="_blank" rel="noopener" data-cloud-auth>${escapeHtml(t('cloudf.signin_open', 'Open the sign-in page'))}</a></p>
       <p class="fm-clash-desc">${escapeHtml(t('cloudf.signin_paste', 'Finish signing in in the new tab. If it ends on a page that does not load, paste that page’s address here:'))}</p>
       <input type="text" data-cloud-redirect />
     </div>
@@ -266,23 +274,38 @@ function serverHtml(info) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** Signs in with the provider in a new tab and waits for the token (or a pasted address). */
+/** The dialog was closed while it waited for a sign-in: nothing is said, nothing is connected. */
+export const SIGNIN_CANCELLED = 'cancelled';
+
+/**
+ * Signs in with the provider in a new tab and waits for the token (or a pasted address). The sign-in
+ * page is also a link in the dialog: a browser that blocks the tab (it opens after the NAS answered)
+ * still gets there. Closing the dialog stops the wait and ends the sign-in on the NAS.
+ */
 async function oauthToken(el, type, { wait = sleep, tries = 240 } = {}) {
   const start = await api.post('/api/cloud/mine/oauth/start', { provider_type: type });
+  const link = /** @type {HTMLAnchorElement | null} */ (el.querySelector('[data-cloud-auth]'));
+  if (link && start?.auth_url) link.href = start.auth_url;
   if (start?.auth_url && typeof window !== 'undefined' && window.open) window.open(start.auth_url, '_blank');
   const paste = /** @type {HTMLElement} */ (el.querySelector('[data-cloud-paste]'));
   if (paste) paste.hidden = false;
   const sid = encodeURIComponent(start.session_id);
+  const giveUp = (why) => {
+    api.delete(`/api/cloud/mine/oauth/${sid}`).catch(() => {});
+    return Object.assign(new Error(why), { code: why === SIGNIN_CANCELLED ? SIGNIN_CANCELLED : '' });
+  };
+  const closed = new Promise((r) => el.addEventListener(CLOSED, r, { once: true }));
   for (let i = 0; i < tries; i += 1) {
+    if (!el.isConnected) throw giveUp(SIGNIN_CANCELLED);
     const pasted = /** @type {HTMLInputElement} */ (el.querySelector('[data-cloud-redirect]'))?.value?.trim();
     const st = pasted
       ? await api.post('/api/cloud/mine/oauth/exchange', { session_id: start.session_id, redirect_url: pasted })
       : await api.get(`/api/cloud/mine/oauth/status/${sid}`);
     if (st?.token) return { token: st.token, drive_id: st.drive_id || '', drive_type: st.drive_type || '' };
     if (st?.error) throw new Error(st.error);
-    await wait(2500);
+    await Promise.race([wait(2500), closed]);
   }
-  throw new Error(t('cloudf.signin_timeout', 'The sign-in took too long. Try again.'));
+  throw giveUp(t('cloudf.signin_timeout', 'The sign-in took too long. Try again.'));
 }
 
 /** The settings of a person's own account from the dialog's fields. */
@@ -309,16 +332,22 @@ function wireMine(el, close) {
   };
   typeSel.addEventListener('change', show);
   show();
-  el.querySelector('[data-cloud-mine]').addEventListener('click', async () => {
+  const go = /** @type {HTMLButtonElement} */ (el.querySelector('[data-cloud-mine]'));
+  go.addEventListener('click', async () => {
+    if (go.disabled) return;
     const name = /** @type {HTMLInputElement} */ (el.querySelector('[data-cloud-name-input]')).value.trim();
+    go.disabled = true; // one sign-in at a time
     try {
       const parameters = await mineParameters(el, typeSel.value);
+      if (!el.isConnected) return; // closed meanwhile: nothing is connected
       await api.post('/api/cloud/mine', { name, type: typeSel.value, parameters });
       showToast(t('cloudf.connected', '{name} is connected. Find it under Storage and remotes.', { name }), 'success');
       KibotoEventBus.emit('storage:mount_changed', { name, action: 'create' });
       close();
     } catch (err) {
-      showToast(err.message, 'error');
+      if (err?.code !== SIGNIN_CANCELLED) showToast(err.message, 'error');
+    } finally {
+      go.disabled = false;
     }
   });
 }
@@ -436,4 +465,4 @@ export async function openCloudConnect() {
   return d;
 }
 
-export const _test = { oauthToken, foundHtml, stateWord };
+export const _test = { oauthToken, foundHtml, stateWord, wireMine, dialog };

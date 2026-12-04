@@ -155,6 +155,34 @@ def test_funnel_not_ready_leaves_the_switch_off(client, auth_headers, film, monk
     assert body["outside"] is False and body["result"]["error"] == wt.NOT_CONNECTED
 
 
+def test_refusals_to_publish_carry_a_code_and_the_approval_link_comes_back(monkeypatch):
+    """The panel says each refusal in the reader's language (by code); Tailscale's words stay in `error`."""
+    from backend.services import public_links
+
+    monkeypatch.setattr(public_links, "dns_name", lambda: "")
+    assert wt.publish(8080)["code"] == "not_connected"
+    monkeypatch.setattr(public_links, "dns_name", lambda: "nas.tail0.ts.net")
+    monkeypatch.setattr(public_links, "funnel_readiness", lambda: {"ready": False})
+    assert wt.publish(8080)["code"] == "funnel"
+    monkeypatch.setattr(public_links, "funnel_readiness", lambda: {"ready": True})
+    monkeypatch.setattr(public_links, "port_state", lambda dns: ({}, False, True))
+    monkeypatch.setattr(public_links, "others_on_port", lambda handlers: True)
+    assert wt.publish(8080)["code"] == "others_on_port"
+    monkeypatch.setattr(public_links, "others_on_port", lambda handlers: False)
+    monkeypatch.setattr(public_links, "tailscale", lambda args, timeout=8.0: (1, "boom from tailscale"))
+    res = wt.publish(8080)
+    assert res["code"] == "tailscale_failed" and res["error"] == "boom from tailscale"
+    monkeypatch.setattr(wt, "_record", lambda on: None)
+    url = "https://login.tailscale.com/f/funnel?node=nX1"
+    monkeypatch.setattr(public_links, "tailscale", lambda args, timeout=8.0: (1, f"Funnel is not enabled. Visit {url}"))
+    res = wt.publish(8080)
+    assert res["ok"] is True and res["approval_url"] == url
+    monkeypatch.setattr(public_links, "port_state", lambda dns: ({"/watch": {}}, True, True))
+    monkeypatch.setattr(public_links, "tailscale", lambda args, timeout=8.0: (0, ""))
+    monkeypatch.setattr(wt, "_served", lambda handlers: True)
+    assert wt.unpublish()["code"] == "not_off"
+
+
 @pytest.mark.real_confirmations
 def test_the_outside_switch_is_confirmed(client, auth_headers, film):
     s = _start(client, auth_headers, film)

@@ -507,6 +507,14 @@ def test_album_routes_and_the_share_link_page(client, auth_headers, lib, monkeyp
     assert outsider.get(f"/api/fs/shared/{token}/photo/5", params={"k": key}).status_code == 404
     assert outsider.get("/api/fs/shared/nope/photo/0", params={"k": key}).status_code == 404
 
+    assert '<html lang="en">' in page.text and "1 photo<" in page.text
+    # a link made in German writes the outsiders' page in German, with its plural
+    de = client.post(f"/api/photos/shared-albums/{aid}/link", json={"language": "de"}, headers=auth_headers).json()
+    de_page = outsider.get(f"/api/fs/shared/{de['token']}").text
+    assert '<html lang="de">' in de_page and "1 Foto<" in de_page
+    odd = client.post(f"/api/photos/shared-albums/{aid}/link", json={"language": "xx"}, headers=auth_headers).json()
+    assert '<html lang="en">' in outsider.get(f"/api/fs/shared/{odd['token']}").text  # the household's (English)
+
     secret = client.post(
         f"/api/photos/shared-albums/{aid}/link",
         json={"expires_hours": 0, "password": "Dummy-Other-77"},

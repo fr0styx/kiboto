@@ -28,6 +28,7 @@
 .kbt-tag { font-size: var(--kb-fs-xs); padding: 1px 6px; border-radius: 999px; background: var(--kb-glaze-12); color: var(--kb-text-muted); }
 .kbt-link-btn { margin-left: auto; border: none; background: none; color: var(--kb-text-accent); font: inherit; cursor: pointer; padding: 2px 4px; border-radius: 6px; }
 .kbt-link-btn:focus-visible { outline: 2px solid rgba(var(--c-primary-rgb), 0.9); }
+.kbt-remove { min-height: 44px; min-width: 44px; padding: 0 12px; }
 .kbt-chat { max-height: 180px; overflow: auto; }
 .kbt-msg { padding: 3px 0; line-height: 1.4; overflow-wrap: anywhere; }
 .kbt-msg.is-host b { color: var(--kb-text-accent); }

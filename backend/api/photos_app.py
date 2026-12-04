@@ -272,6 +272,8 @@ class PhotosAlbumPaths(BaseModel):
 class PhotosAlbumLinkIn(BaseModel):
     expires_hours: int | None = Field(default=168, ge=0, le=24 * 365)
     password: str | None = Field(default=None, max_length=200)
+    # the maker's language: the album's page for outsiders is written in it
+    language: str | None = Field(default=None, max_length=8)
 
 
 @router.get("/photos/invitees", dependencies=[WRITE])
@@ -383,6 +385,7 @@ async def photos_shared_album_link(
         "download_count": 0,
         "has_password": bool(password),
         "password_hash": await asyncio.to_thread(hash_password, password) if password else None,
+        "language": _page_language(req.language),
     }
     async with share_links._SHARE_LOCK:
         links = share_links._drop_long_expired(share_links._load_share_links(), now)
@@ -390,6 +393,14 @@ async def photos_shared_album_link(
         share_links._save_share_links(links)
     out = {k: v for k, v in link.items() if k != "password_hash"}
     return {**out, **reach, "url": f"/api/fs/shared/{token}", "public_url": public_links.public_url(token)}
+
+
+def _page_language(asked: str | None) -> str:
+    """The maker's language when it is one Kiboto speaks, else the household's."""
+    from backend.i18n import LANGS
+    from backend.services.notifications import alert_language
+
+    return asked if asked in LANGS else alert_language()
 
 
 def _album_link_photo(token: str, n: int, key: str, thumb: bool) -> tuple[bytes, str]:

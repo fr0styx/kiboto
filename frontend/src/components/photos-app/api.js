@@ -82,5 +82,6 @@ export function errorText(/** @type {any} */ err) {
   };
   const own = /** @type {Record<string, () => string>} */ (known)[code];
   if (own) return own();
-  return String(err?.body?.detail || err?.message || t('photos.err_unknown', 'Something went wrong.'));
+  // the message is already in the reader's language; the server's detail is English
+  return String(err?.message || err?.body?.detail || t('photos.err_unknown', 'Something went wrong.'));
 }

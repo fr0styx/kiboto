@@ -217,6 +217,53 @@ describe('casting from the player', () => {
     cast.destroy();
   });
 
+  it('shows on the film why a cast did not start, not only to a screen reader', async () => {
+    const { post } = mockCast();
+    const { root, button } = player();
+    const cast = attachCast({
+      root,
+      button,
+      path: SESSION.path,
+      video: true,
+      now: () => 0,
+      pause: vi.fn(),
+      resumeAt: vi.fn(),
+    });
+    await vi.waitFor(() => expect(button.hidden).toBe(false));
+    post.mockRejectedValueOnce(new Error('This AirPlay receiver needs to be paired once.'));
+    button.click();
+    await vi.waitFor(() => expect(root.querySelector('.kbp-menu')).not.toBeNull());
+    root.querySelectorAll('.kbp-menu-item')[2].click();
+    const note = root.querySelector('#ql-video-badge');
+    await vi.waitFor(() => expect(note.textContent).toBe('This AirPlay receiver needs to be paired once.'));
+    expect(note.classList.contains('show')).toBe(true);
+    expect(root.querySelector('.kbp-sr').textContent).toBe('This AirPlay receiver needs to be paired once.');
+    cast.destroy();
+  });
+
+  it('lets Escape through to the player while the casting panel has focus', async () => {
+    mockCast({ sessions: [{ ...SESSION, state: 'playing' }] });
+    const { root, button } = player();
+    const cast = attachCast({
+      root,
+      button,
+      path: SESSION.path,
+      video: true,
+      now: () => 0,
+      pause: vi.fn(),
+      resumeAt: vi.fn(),
+    });
+    await vi.waitFor(() => expect(cast.session()).not.toBeNull());
+    const outside = vi.fn();
+    root.addEventListener('keydown', outside);
+    const toggle = root.querySelector('[data-cast="toggle"]');
+    toggle.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(outside).not.toHaveBeenCalled(); // Space is the panel's
+    toggle.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(outside).toHaveBeenCalledTimes(1); // Escape closes the player as anywhere else
+    cast.destroy();
+  });
+
   it('describes the state and how the film goes', () => {
     expect(castStateText({ state: 'ended', device: { name: 'TV' } })).toBe('Finished on TV');
     expect(castStateText({ state: 'lost', device: { name: 'TV' } })).toBe('TV does not answer');

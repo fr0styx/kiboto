@@ -161,6 +161,34 @@ describe('The panel', () => {
     settings.remove();
   });
 
+  it('keeps Tab inside the panel, but leaves it to a pop-up opened over the panel', async () => {
+    const rects = vi.spyOn(Element.prototype, 'getClientRects').mockReturnValue(/** @type {any} */ ([{}]));
+    try {
+      await openHardwareDrawer(['cooling']);
+      const outside = document.getElementById('elsewhere');
+      outside.focus();
+      const tab = () => {
+        const e = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+        document.activeElement.dispatchEvent(e);
+        return e;
+      };
+      expect(tab().defaultPrevented).toBe(true); // pulled back into the panel
+      expect(document.getElementById('hw-drawer').contains(document.activeElement)).toBe(true);
+      const preset = document.createElement('div');
+      preset.className = 'smart-modal-backdrop open';
+      preset.innerHTML = '<input id="preset-name"><button id="preset-save">Save</button>';
+      document.body.append(preset);
+      const name = /** @type {HTMLElement} */ (preset.querySelector('#preset-name'));
+      name.focus();
+      expect(tab().defaultPrevented).toBe(false); // the pop-up's own Tab order
+      expect(document.activeElement).toBe(name);
+      preset.remove();
+    } finally {
+      rects.mockRestore();
+      closeHardwareDrawer();
+    }
+  });
+
   it('closes from the close button, the backdrop and the page note', async () => {
     await openHardwareDrawer(['cooling']);
     document.querySelector('.hwd-close').click();

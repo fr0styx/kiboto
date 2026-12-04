@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1177 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1178 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -222,6 +222,7 @@ request and response schemas.
 | `POST` | `/api/v1/cloud/mine/oauth/exchange` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Oauth Exchange |
 | `POST` | `/api/v1/cloud/mine/oauth/start` | any of `shares:user_write`, `storage:admin`, `shares:manage` ⏱ | A sign-in of this person's own: it ends only their own earlier one, and waits (409) while someone else's is running (rclone's sign-in has… |
 | `GET` | `/api/v1/cloud/mine/oauth/status/{session_id}` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Oauth Status |
+| `DELETE` | `/api/v1/cloud/mine/oauth/{session_id}` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Ends a sign-in of this person's own that they gave up on (the dialog was closed) |
 | `DELETE` | `/api/v1/cloud/mine/{name}` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Remove Mine |
 | `POST` | `/api/v1/cloud/servers` | any of `storage:admin`, `shares:manage` | Add Server |
 | `GET` | `/api/v1/cloud/servers/exports` | any of `storage:admin`, `shares:manage` | Server Exports |

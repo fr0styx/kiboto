@@ -32,6 +32,7 @@
 #btn-vnc-rdp[hidden], .vm-rdp-toolbar[hidden], .vm-rdp-pill[hidden], .vm-rdp-screen[hidden], .vm-rdp-panel[hidden], .vm-rdp-problem[hidden] { display: none; }
 .vm-rdp-window { top: 72px; left: max(12px, calc(50% - 512px)); width: 1024px; height: 700px; max-width: calc(100vw - 24px); max-height: calc(100vh - 96px); min-width: 360px; min-height: 280px; resize: both; }
 .vm-rdp-toolbar { justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.vm-rdp-window:fullscreen { border-radius: 0; resize: none; }
 .vm-rdp-body { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--kb-shade-40); }
 .vm-rdp-panel { margin: auto; width: min(440px, calc(100% - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 100%; font-size: 14px; }
 .vm-rdp-login { display: flex; flex-direction: column; gap: 10px; }

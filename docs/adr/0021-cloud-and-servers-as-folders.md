@@ -335,7 +335,7 @@ encrypted folder?", "Copy anyway") and sends it again with `leave_encryption_ok:
 | `GET`/`PUT /cloud/folders/{name}/access` | admins | `{name, access: {users, groups, default}, auto_mount, read_only, people, groups}` |
 | `GET`/`PUT /cloud/kids` | admins | `{kids: [{username, allowed}]}` / `{allowed: [...]}` |
 | `POST /cloud/mine {name, type, parameters}`, `DELETE /cloud/mine/{name}` | the person (not guests; kids when allowed) | the account |
-| `POST /cloud/mine/oauth/start`, `POST /cloud/mine/oauth/exchange`, `GET /cloud/mine/oauth/status/{sid}` | the person | as `/remotes/oauth/*`, sessions their own |
+| `POST /cloud/mine/oauth/start`, `POST /cloud/mine/oauth/exchange`, `GET /cloud/mine/oauth/status/{sid}`, `DELETE /cloud/mine/oauth/{sid}` | the person | as `/remotes/oauth/*`, sessions their own; DELETE ends one given up on |
 | `POST /cloud/servers {name, server, export, read_only}`, `DELETE /cloud/servers/{name}`, `GET /cloud/servers/exports?server=` | admins, Kiboto OS | the server record; the exports |
 | `POST /cloud/discover` | admins | `{machines: [{name, host, address, services}]}` |
 

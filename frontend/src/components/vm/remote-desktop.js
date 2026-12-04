@@ -93,6 +93,11 @@ export function problemWords(status) {
   return t('vmrdp.err_other', 'The remote desktop stopped.');
 }
 
+/** Whether this browser can show an element in full screen (an iPhone's Safari cannot). */
+export function canFullScreen() {
+  return typeof document.documentElement?.requestFullscreen === 'function';
+}
+
 function windowHtml() {
   const close = t('diagnostics.close_btn', 'Close');
   return html`<div class="os-window-header">
@@ -110,7 +115,7 @@ function windowHtml() {
         ${t('vm.soft_kbd', 'Keyboard')}
       </button>
       <button type="button" class="btn-console-act" data-rdp="clip">${t('vmrdp.send_clip', 'Send my clipboard')}</button>
-      <button type="button" class="btn-console-act" data-rdp="full">${t('vcon.fullscreen', 'Full screen')}</button>
+      <button type="button" class="btn-console-act" data-rdp="full" ${canFullScreen() ? '' : 'hidden'}>${t('vcon.fullscreen', 'Full screen')}</button>
       <button type="button" class="btn-console-act" data-rdp="end">${t('vmrdp.disconnect', 'Disconnect')}</button>
     </div>
     <div class="vm-rdp-body">
@@ -270,10 +275,12 @@ function showPanel(win, info) {
   showScreen(win, false);
   setPill(win, null);
   const panel = win.querySelector('[data-rdp-panel]');
-  if (!info.service) {
-    panel.innerHTML = offHtml();
-  } else if (!info.bridged) {
+  // a machine on the private network can't use it at all: said first, so nobody turns on (and
+  // downloads) the service for a machine that still couldn't connect
+  if (!info.bridged) {
     panel.innerHTML = natHtml();
+  } else if (!info.service) {
+    panel.innerHTML = offHtml();
   } else {
     panel.innerHTML = loginHtml(info);
     const form = panel.querySelector('[data-rdp-form]');
@@ -644,7 +651,8 @@ async function onAction(win, e) {
   if (what === 'keys') return /** @type {HTMLInputElement} */ (win.querySelector('[data-rdp-keys]')).focus();
   if (what === 'cad') sendCtrlAltDel(session);
   else if (what === 'clip') await sendClipboard(await loadGuacamole(), session);
-  else if (what === 'full') session.screen.requestFullscreen?.()?.catch?.(() => {});
+  // the whole window goes full screen, so its toolbar and the phone keyboard's field come along
+  else if (what === 'full') win.requestFullscreen?.()?.catch?.(() => {});
   else if (what === 'end') showProblem(win, t('vmrdp.ended', 'The remote desktop session ended.'));
   session?.screen.focus();
 }

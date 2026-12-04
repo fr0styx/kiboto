@@ -202,6 +202,28 @@ async function namePerson(/** @type {() => any} */ again, /** @type {number} */ 
   });
 }
 
+// While faces are being read, the line and the people refresh now and then, for a while at most
+export const RUN_MS = 15000;
+export const RUN_ROUNDS = 40;
+let runTimer = 0;
+let runRounds = 0;
+
+function followRun(/** @type {HTMLElement} */ box, /** @type {any} */ st, /** @type {() => any} */ again) {
+  clearTimeout(runTimer);
+  if (!st?.running) {
+    runRounds = 0;
+    return;
+  }
+  if (runRounds >= RUN_ROUNDS) return;
+  runRounds += 1;
+  runTimer = window.setTimeout(() => {
+    if (!box.isConnected) return;
+    // a name being typed or the settings opened are not drawn over: look again later
+    if (box.querySelector('.pa-name-form, details[open]')) followRun(box, st, again);
+    else again();
+  }, RUN_MS);
+}
+
 /** Draws People into ctx.main. */
 export async function renderPeople(/** @type {any} */ ctx) {
   const my = ctx.turn?.();
@@ -210,7 +232,14 @@ export async function renderPeople(/** @type {any} */ ctx) {
   const again = () => (current() ? renderPeople(ctx) : null);
   const box = /** @type {HTMLElement} */ (ctx.main);
   box.innerHTML = html`<p class="pa-note">${t('photos.loading', 'Reading…')}</p>`;
-  const st = await photosApi.faces().catch(() => ({ enabled: false }));
+  let st;
+  try {
+    st = await photosApi.faces();
+  } catch (err) {
+    // the NAS did not answer: say so, never "off"
+    if (current()) box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
+    return null;
+  }
   const admin = Boolean(ctx.overview?.is_admin);
   const line = stateText(st);
   let people = [];
@@ -227,6 +256,7 @@ export async function renderPeople(/** @type {any} */ ctx) {
     bindModel(box, again);
     followDownload(box, st, again);
   }
+  followRun(box, st, again);
   box.querySelectorAll('[data-pid]').forEach((el) =>
     el.addEventListener('click', () => {
       const pid = Number(/** @type {HTMLElement} */ (el).dataset.pid);

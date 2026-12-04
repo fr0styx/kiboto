@@ -85,7 +85,8 @@ const MESSAGES = {
 // The server's own words for a message shown in another language, for the toast's "Details"
 const DETAILS = new Map();
 
-function rememberDetails(message, detail) {
+/** Keeps the server's own words behind a translated message, for the toast's "Details". */
+export function rememberDetails(message, detail) {
   if (!detail || message.includes(detail)) return;
   if (DETAILS.size >= 50) DETAILS.delete(DETAILS.keys().next().value);
   DETAILS.set(message, detail);

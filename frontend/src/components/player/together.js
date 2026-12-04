@@ -7,6 +7,7 @@
 import '../../styles/watch-together-lazy.css';
 import { api } from '../../api.js';
 import { html } from '../../html.js';
+import { rememberDetails } from '../../error-text.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
@@ -25,7 +26,10 @@ export function errorWords(err) {
   return words[(err && err.error) || ''] || t('wtg.err_failed', 'That did not work. Try again.');
 }
 
-/** Why "Let people outside join" could not be turned on: Funnel's missing steps, or Tailscale's answer. */
+/**
+ * Why "Let people outside join" could not be turned on (or off): Funnel's missing steps, or what went
+ * wrong in the reader's language. Tailscale's own words stay under the toast's "Details".
+ */
 export function outsideProblem(result) {
   if (!result || result.ok !== false) return '';
   const f = result.funnel;
@@ -34,7 +38,19 @@ export function outsideProblem(result) {
     if (!f.https) return t('wtg.funnel_https', 'Turn on HTTPS certificates in your Tailscale admin console first.');
     return t('wtg.funnel_allow', 'Allow Funnel for this NAS in your Tailscale admin console first.');
   }
-  return result.error || t('wtg.err_failed', 'That did not work. Try again.');
+  const words = {
+    not_connected: () => t('wtg.funnel_connect', 'Connect this NAS to Tailscale first (Network).'),
+    others_on_port: () =>
+      t(
+        'wtg.err_port_taken',
+        'Tailscale already puts something else on the internet on this port. Move it to another port first.'
+      ),
+    not_off: () => t('wtg.err_not_off', 'Tailscale did not confirm that the page is off the internet. Try again.'),
+    tailscale_failed: () => t('wtg.err_tailscale', 'Tailscale did not put the page on the internet. Try again.'),
+  };
+  const said = words[result.code || '']?.() || t('wtg.err_failed', 'That did not work. Try again.');
+  rememberDetails(said, String(result.error || ''));
+  return said;
 }
 
 export function timeLeft(expiresAt, now = Date.now() / 1000) {
@@ -52,7 +68,7 @@ function peopleList(people, host = true) {
         ${p.host ? html`<span class="kbt-tag">${t('wtg.host', 'host')}</span>` : ''}
         ${p.outside ? html`<span class="kbt-tag">${t('wtg.from_outside', 'From outside')}</span>` : ''}
         ${p.online ? '' : html`<span class="kbt-tag">${t('wtg.away', 'Away')}</span>`}
-        ${host && !p.host ? html`<button type="button" class="kbt-link-btn" data-remove="${p.id}">${t('wtg.remove', 'Remove')}</button>` : ''}
+        ${host && !p.host ? html`<button type="button" class="kbt-link-btn kbt-remove" data-remove="${p.id}" aria-label="${t('wtg.remove_name', 'Remove {name}', { name: p.name })}">${t('wtg.remove', 'Remove')}</button>` : ''}
       </li>`
   )}`;
 }
@@ -71,17 +87,23 @@ function startView() {
     <button type="button" class="btn-pill-toggle is-primary" data-act="start">${t('wtg.start', 'Start watching together')}</button>`;
 }
 
-function sessionView(s) {
-  const outsideNote = s.outside
+function outsideNote(s) {
+  if (s.outside && s.approval_url)
+    return html`${t('wtg.outside_approve', 'One step left: allow Funnel for this NAS in Tailscale. People outside can join once it is allowed.')}
+      <a href="${s.approval_url}" target="_blank" rel="noopener" data-approve>${t('wtg.approve_link', 'Allow Funnel in Tailscale')}</a>`;
+  return s.outside
     ? t('wtg.outside_on', 'People outside your home network can join with this link until the session ends.')
     : t('wtg.outside_off', 'Off: the link works only at home and in your tailnet.');
+}
+
+function sessionView(s) {
   return html`<label class="kbt-label" for="kbt-link">${t('wtg.link', 'Link to send')}</label>
     <div class="kbt-row"><input id="kbt-link" class="kbt-input" readonly value="${s.outside ? s.outside_url : new URL(s.link, window.location.origin).href}">
       <button type="button" class="btn-pill-toggle" data-act="copy">${t('wtg.copy', 'Copy')}</button></div>
     <p class="kbt-note">${timeLeft(s.expires_at)}</p>
     <label class="kbt-switch"><input type="checkbox" data-act="shared" ${s.shared ? 'checked' : ''}> ${t('wtg.shared', 'Everyone may pause and seek')}</label>
     <label class="kbt-switch"><input type="checkbox" data-act="outside" ${s.outside ? 'checked' : ''}> ${t('wtg.outside', 'Let people outside join')}</label>
-    <p class="kbt-note" data-outside-note>${outsideNote}</p>
+    <p class="kbt-note" data-outside-note>${outsideNote(s)}</p>
     <h3 class="kbt-h">${t('wtg.people', 'Watching')}</h3>
     <ul class="kbt-people">${peopleList(s.people)}</ul>
     <h3 class="kbt-h">${t('wtg.chat', 'Chat')}</h3>
@@ -139,7 +161,10 @@ function wirePanel(panel, on) {
     const text = input.value.trim();
     if (text && (await on.say(text))) input.value = '';
   });
-  panel.addEventListener('keydown', (e) => e.stopPropagation()); // typing here never drives the player
+  panel.addEventListener('keydown', (e) => {
+    e.stopPropagation(); // typing here never drives the player
+    if (e.key === 'Escape') on.act('close');
+  });
 }
 
 function openChannel(ES, url, onEvent) {
@@ -153,10 +178,12 @@ function openChannel(ES, url, onEvent) {
 
 function togglePanel(panel, button, draw, force) {
   const open = typeof force === 'boolean' ? force : panel.hidden;
+  const hadFocus = panel.contains(document.activeElement);
   if (open) draw();
   panel.hidden = !open;
   button.setAttribute('aria-expanded', String(open));
   if (open) /** @type {HTMLElement | null} */ (panel.querySelector('button, input'))?.focus();
+  else if (hadFocus) button.focus(); // closing from inside the panel goes back to its button
 }
 
 /**
@@ -251,6 +278,8 @@ export function createTogether(root, host, button, deps = {}) {
     const res = await net.put(base(), { [name]: on });
     const problem = outsideProblem(res.result);
     session = { ...session, ...res };
+    // Funnel still waits for the tailnet owner's OK: the panel shows where to give it
+    if (name === 'outside') session.approval_url = (on && res.result?.approval_url) || '';
     draw();
     if (problem) showToast(problem);
   }

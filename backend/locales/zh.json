@@ -666,5 +666,7 @@
  "gate.title": "登录以打开 {app}",
  "gate.username": "用户名",
  "gate.wrong": "用户名或密码错误。",
- "gate.wrong_code": "这个验证码不对。"
+ "gate.wrong_code": "这个验证码不对。",
+ "outside.photos_count": "{n} 张照片",
+ "outside.photos_title": "照片"
 }

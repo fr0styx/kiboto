@@ -1120,6 +1120,7 @@ export default {
   "notif.see_all": "Everything that happened: the Event Log",
   "offsite.kit_copy": "Copy the key",
   "offsite.kit_msg": "Without this key nobody can read the backup, not even you, if this NAS is lost or broken. Keep it outside the NAS: in a password manager or printed.\n\nKey: {key}",
+  "outside.photos_title": "Photos",
   "overview.timezone_unset": "The server's time zone isn't set, so nightly work (backups, checks, AI indexing) runs at night in UTC.",
   "preview.flip": "Flip horizontally",
   "preview.open_map": "Open in OpenStreetMap",
