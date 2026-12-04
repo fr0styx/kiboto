@@ -1,6 +1,8 @@
 # ADR 0012: Start order, with "wait until healthy"
 
-- **Status:** Proposed (Apps phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (owner's answers 3 Dec 2026: A14 an app that started too early is
+  restarted, the early ones in turn, once a late dependency is ready; A15 one shared order list for
+  apps and virtual machines)
 - **Date:** 2026-12-03
 - **Decides:** how the parts of one app, and separate apps, start in order and wait for each
   other after a boot, a Docker restart or a restore
@@ -109,7 +111,42 @@ record links them.
 - Kiboto stopped at boot: all apps still start (Docker's policies).
 - App after VM: the app is restarted once the VM's guest agent answers.
 
-## Open questions for the owner
+## Owner's answers (3 Dec 2026)
 
-1. Is "Kiboto restarts the late ones" right as the default, with "Hold until" left for later?
-2. Should apps and VMs share one order list, or each keep its own with links between them?
+1. Yes: Docker keeps starting the apps; an app that started before what it waits for was ready is
+   restarted once, in turn (A14). "Hold until" stays for later.
+2. One shared order list for apps and virtual machines (A15).
+
+## As built
+
+- **Inside one app** (`services/compose_apply.py`): `build` reads the long form of `depends_on`
+  into each service's `after` (`condition`, `required`); an unknown condition is refused. Before a
+  service is created, `apply_built` waits for each dependency: `service_healthy` (its health check,
+  or "runs" when it has none), `service_completed_successfully` (exited 0; such one-shot parts
+  count as done, not stopped, in the final check). One that never gets there makes the apply go
+  back ("web waited for db, which did not become healthy in time"); `required: false` never
+  holds a part back.
+- **One list** (`services/start_order.py`, `<data>/start_order.json`): entries
+  `{kind: app|vm, name, wait: healthy|seconds, seconds, limit}` in order; each starts after the
+  ones above it. `wait` says what the next ones wait for after this one: healthy (an app's health
+  checks, "runs" for 5 s without one; a machine's guest agent answering) or a number of seconds
+  after it started, up to `limit` (default 180 s). At most 40 entries; a name twice or an unknown
+  name is refused (an entry whose app is gone may stay until removed).
+- **The walk** (daemon `StartOrder`): after Kiboto starts (waiting up to 3 minutes for Docker),
+  then a light look every 2 minutes. An app counts as started anew when one of its running parts
+  has a `StartedAt` the last walk did not see (kept in `<data>/start_order_seen.json`; saving the
+  list counts what runs as seen, so a new order acts from the next start). Going down the list, an
+  app started anew whose earliest part started before the entries above were ready is restarted
+  (its parts in Compose's own `depends_on` order, Kiboto itself never), then waited for. When an
+  entry above was already ready at the first look, the time it became ready comes from Docker's
+  answer (start plus seconds; the first good health check after the last failed one). Parts a
+  person stopped are left alone. One activity line names the apps restarted.
+- **Machines**: in the walk after Kiboto's own start, a machine in the list that is set to start
+  with the NAS (or that Kiboto shut down for a restart) is started at its turn, the same start as
+  autostart (`main.start_vm_now`); autostart skips the machines in the list
+  (`vm_qemu.autostart_plan(skip=...)`) and keeps its own order and wait for the others. Later walks
+  never start a machine.
+- Changing the list needs `containers:manage`; adding, moving or removing a machine also needs
+  `vms:manage`. APIs: `GET /api/start-order` (the list, the apps and machines that can be added),
+  `PUT /api/start-order {entries}`. The per-app routes of the proposal became the one list.
+- Menu: an app's "···" menu → "Start order".

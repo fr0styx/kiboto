@@ -511,9 +511,15 @@ function renderStackDetails(data) {
   // passwords are hidden until asked for; a hidden line that you change cannot be put back, so
   // the save refuses it and points here
   const hidden = !data.secrets_shown && `${data.compose_yaml || ''}\n${data.env_content || ''}`.includes('••••••••');
-  document.getElementById('stack-modal-msg').textContent = hidden
+  const said = hidden
     ? `${from}. ${t('stk.secrets_hidden', 'Passwords and keys are hidden (••••••••). Leave those lines as they are, or press “Show secrets” to edit them.')}`
     : from;
+  // ADR 0011: a file that follows a Git repository is changed there; the .env stays editable here
+  const git = data.git;
+  /** @type {HTMLTextAreaElement} */ (document.getElementById('stack-compose-editor')).readOnly = Boolean(git);
+  document.getElementById('stack-modal-msg').textContent = git
+    ? `${said} ${t('appgit.read_only', 'This file follows {url} ({ref}). Change it in the repository, or stop following it to edit it here.', { url: git.url, ref: git.ref || t('appgit.main', 'main branch') })}`
+    : said;
   const secretsBtn = document.getElementById('stack-secrets-btn');
   if (secretsBtn) {
     secretsBtn.textContent = data.secrets_shown // gitleaks:allow (a field name, not a secret)

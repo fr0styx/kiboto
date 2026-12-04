@@ -2,6 +2,8 @@ aiofiles==25.1.0
 apprise>=2.3.0
 argon2-cffi>=25.1.0
 cryptography>=50.0.2
+# Apps whose Compose file follows a Git repository (ADR 0011): pure Python, no git program needed
+dulwich>=1.2.22
 exifread==3.5.1
 fastapi>=0.165.0
 http-ece>=1.2.1

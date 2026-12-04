@@ -266,6 +266,10 @@ Off-site backups include apps and their data by default, with database dumps, an
 
 Apps can be checked for known weaknesses with Trivy (Settings → Security, off by default); only Critical or High weaknesses that a newer image fixes give an app a badge, and its details list them.
 
+An app's Compose file can follow a branch or tag of a Git repository: Kiboto shows the change and applies it on Apply; looking on a timer, applying by itself when safe, and a home-network webhook are each off until chosen.
+
+One start order for apps and virtual machines: each starts after the ones above it are healthy or after a delay.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

@@ -13,7 +13,9 @@ Kiboto's Docker access and its guard, without a Docker CLI:
   stops, a service that changes is set aside (stopped and renamed) before its successor starts, and
   only when every started container runs (and is healthy, where it has a health check) are the old
   ones removed. Otherwise everything goes back: new containers removed, old ones renamed back and
-  started, the old file restored.
+  started, the old file restored. A service whose depends_on asks for a condition waits for it
+  first (ADR 0012): service_healthy for the part's health check, service_completed_successfully for
+  a one-shot part to exit with 0; one that never gets there makes the apply go back, with that reason.
 """
 
 from __future__ import annotations
@@ -275,6 +277,25 @@ def _order(services: dict[str, Any]) -> list[str]:
     return done
 
 
+CONDITIONS = ("service_started", "service_healthy", "service_completed_successfully")
+
+
+def _after(name: str, svc: dict[str, Any]) -> list[dict[str, Any]]:
+    """What a service waits for before it starts (ADR 0012): the long form of depends_on with its
+    condition and `required`; the short list form only starts after."""
+    deps = svc.get("depends_on") or []
+    if isinstance(deps, list):
+        return [{"service": str(d), "condition": "service_started", "required": True} for d in deps]
+    out = []
+    for dep, spec in deps.items():
+        spec = spec if isinstance(spec, dict) else {}
+        cond = str(spec.get("condition") or "service_started")
+        if cond not in CONDITIONS:
+            raise ComposeError(f"{name}: the condition '{cond}' for {dep} is not one Compose knows")
+        out.append({"service": str(dep), "condition": cond, "required": spec.get("required") is not False})
+    return out
+
+
 def fingerprint(body: dict[str, Any]) -> str:
     """What a container was created from: the same file gives the same fingerprint, so an unchanged
     service is kept as it is."""
@@ -395,7 +416,11 @@ def build(compose_yaml: str, env_text: str | None, project: str, base: str) -> d
         if hc:
             body["Healthcheck"] = hc
         body["Labels"][HASH_LABEL] = fingerprint(body)
-        out.append({"name": name, "container": cname, "body": body, "healthcheck": bool(hc and hc["Test"] != ["NONE"])})
+        healthy = bool(hc and hc["Test"] != ["NONE"])
+        out.append({"name": name, "container": cname, "body": body, "healthcheck": healthy, "after": _after(name, svc)})
+    once = {d["service"] for s in out for d in s["after"] if d["condition"] == "service_completed_successfully"}
+    for s in out:
+        s["oneshot"] = s["name"] in once
     return {
         "project": project,
         "network": default_net,
@@ -562,6 +587,44 @@ def _wait_running(
         waited += 1.0
 
 
+def _wait_done(docker: Docker, cid: str, wait: Callable[[float], Any], limit: float) -> str:
+    """'' once a one-shot part (an init or migration step) has exited with 0, else why not."""
+    waited = 0.0
+    while True:
+        st, info = docker.request("GET", f"/containers/{cid}/json")
+        state = (info or {}).get("State") or {} if st == 200 else {}
+        if state.get("Status") in ("exited", "dead") and not state.get("Running"):
+            code = state.get("ExitCode")
+            return "" if code == 0 else f"stopped (exit code {code})"
+        if waited >= limit:
+            return "did not finish in time"
+        wait(1.0)
+        waited += 1.0
+
+
+def _deps_ready(
+    s: dict[str, Any],
+    ids: dict[str, str],
+    hcs: dict[str, bool],
+    docker: Docker,
+    wait: Callable[[float], Any],
+    limit: float,
+) -> tuple[str, str]:
+    """('', '') when every part this one waits for is there as its depends_on condition asks, else
+    (the part, why not). A dependency marked required: false never holds it back."""
+    for dep in s.get("after") or []:
+        cid = ids.get(dep["service"])
+        if dep["condition"] == "service_started" or not cid:
+            continue
+        if dep["condition"] == "service_completed_successfully":
+            why = _wait_done(docker, cid, wait, limit)
+        else:
+            why = _wait_running(docker, cid, hcs.get(dep["service"], False), wait, limit)
+        if why and dep["required"]:
+            return dep["service"], why
+    return "", ""
+
+
 def why_text(part: str, why: str) -> dict[str, Any]:
     """The message key and values of a part's failure (from _wait_running or a Docker answer), so
     the Jobs centre says it in the reader's language; the English stays in the error."""
@@ -638,10 +701,15 @@ def apply_built(
         aside.append({"name": name, "aside": name + ASIDE_SUFFIX, "was_running": was_running})
 
     n = len(built["services"])
+    hcs = {s["name"]: s["healthcheck"] for s in built["services"]}
+    ids = {svc: str(c.get("Id") or c.get("Name") or "").lstrip("/") for svc, c in by_service.items() if svc}
     for i, s in enumerate(built["services"]):
         action = todo[s["name"]]
         if action == "keep":
             continue
+        dep, why = _deps_ready(s, ids, hcs, docker, wait, limit)
+        if dep:
+            return go_back(f"{s['name']} waited for {dep}, which {why}.", why_text(dep, why))
         progress(f"Starting {s['name']}", 50 + int(40 * i / max(n, 1)))
         try:
             if action == "replace":
@@ -654,12 +722,14 @@ def apply_built(
         if not cid:
             return go_back(f"{s['name']} could not be created: {resp}.", why_text(s["name"], f"{resp}"))
         started.append((s["name"], cid, s["healthcheck"]))
+        ids[s["name"]] = cid
         st, resp = docker.request("POST", f"/containers/{cid}/start")
         if st not in (204, 304):
             return go_back(f"{s['name']} could not be started: {resp}.", why_text(s["name"], f"{resp}"))
     progress("Checking that everything runs", 92)
+    once = {s["name"] for s in built["services"] if s.get("oneshot")}
     for svc, cid, hc in started:
-        why = _wait_running(docker, cid, hc, wait, limit)
+        why = _wait_done(docker, cid, wait, limit) if svc in once else _wait_running(docker, cid, hc, wait, limit)
         if why:
             return go_back(f"{svc} {why}.", why_text(svc, why))
     for svc, action in todo.items():

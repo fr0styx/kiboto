@@ -352,7 +352,7 @@
   "backend.hardware.pal_storage": 3,
   "backend.hardware.storage": 1,
   "backend.hardware.storage_diagnostics": 1,
-  "backend.main": 6,
+  "backend.main": 2,
   "backend.services.ai_apps": 1,
   "backend.services.ai_chat_agent": 44,
   "backend.services.ai_pack": 2,

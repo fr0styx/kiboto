@@ -446,6 +446,8 @@ def is_public_path(path: str) -> bool:
         # Invite links: the token is the credential; accepting creates the invited account (Batch 6)
         or path.startswith(("/api/invite/", "/api/v1/invite/"))
         or (path.startswith("/api/vms/") and path.endswith(("/console/ws", "/serial/ws", "/desktop/ws")))
+        # a Git push's webhook (ADR 0011): the secret in the address is the credential, home network only
+        or path.startswith(("/api/docker/git-hook/", "/api/v1/docker/git-hook/"))
     )
 
 

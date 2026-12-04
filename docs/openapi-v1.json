@@ -23470,6 +23470,163 @@
     "title": "GetWebdavStatusResponseQuickConnect",
     "type": "object"
    },
+   "GitApply": {
+    "properties": {
+     "commit": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Commit",
+      "type": "string"
+     },
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "mfa_code": {
+      "default": "",
+      "maxLength": 32,
+      "title": "Mfa Code",
+      "type": "string"
+     }
+    },
+    "required": [
+     "commit"
+    ],
+    "title": "GitApply",
+    "type": "object"
+   },
+   "GitChange": {
+    "properties": {
+     "policy": {
+      "anyOf": [
+       {
+        "maxLength": 20,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Policy"
+     },
+     "poll": {
+      "anyOf": [
+       {
+        "maximum": 1440.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poll"
+     },
+     "ref": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref"
+     },
+     "token": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Token",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "maxLength": 100,
+      "title": "Username",
+      "type": "string"
+     },
+     "webhook": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Webhook"
+     }
+    },
+    "title": "GitChange",
+    "type": "object"
+   },
+   "GitConnect": {
+    "properties": {
+     "also": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Also",
+      "type": "array"
+     },
+     "path": {
+      "default": "compose.yaml",
+      "maxLength": 255,
+      "title": "Path",
+      "type": "string"
+     },
+     "policy": {
+      "default": "tell",
+      "maxLength": 20,
+      "title": "Policy",
+      "type": "string"
+     },
+     "poll": {
+      "default": 0,
+      "maximum": 1440.0,
+      "minimum": 0.0,
+      "title": "Poll",
+      "type": "integer"
+     },
+     "private_ok": {
+      "default": false,
+      "title": "Private Ok",
+      "type": "boolean"
+     },
+     "ref": {
+      "default": "",
+      "maxLength": 200,
+      "title": "Ref",
+      "type": "string"
+     },
+     "token": {
+      "default": "",
+      "maxLength": 500,
+      "title": "Token",
+      "type": "string"
+     },
+     "url": {
+      "maxLength": 500,
+      "title": "Url",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "maxLength": 100,
+      "title": "Username",
+      "type": "string"
+     }
+    },
+    "required": [
+     "url"
+    ],
+    "title": "GitConnect",
+    "type": "object"
+   },
    "GroupMembers": {
     "properties": {
      "members": {
@@ -31023,6 +31180,60 @@
      }
     },
     "title": "OpenaiModelsResponseDataItem",
+    "type": "object"
+   },
+   "OrderBody": {
+    "properties": {
+     "entries": {
+      "items": {
+       "$ref": "#/components/schemas/OrderEntry"
+      },
+      "maxItems": 40,
+      "title": "Entries",
+      "type": "array"
+     }
+    },
+    "title": "OrderBody",
+    "type": "object"
+   },
+   "OrderEntry": {
+    "properties": {
+     "kind": {
+      "maxLength": 8,
+      "title": "Kind",
+      "type": "string"
+     },
+     "limit": {
+      "default": 180,
+      "maximum": 1800.0,
+      "minimum": 10.0,
+      "title": "Limit",
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 128,
+      "title": "Name",
+      "type": "string"
+     },
+     "seconds": {
+      "default": 0,
+      "maximum": 600.0,
+      "minimum": 0.0,
+      "title": "Seconds",
+      "type": "integer"
+     },
+     "wait": {
+      "default": "healthy",
+      "maxLength": 10,
+      "title": "Wait",
+      "type": "string"
+     }
+    },
+    "required": [
+     "kind",
+     "name"
+    ],
+    "title": "OrderEntry",
     "type": "object"
    },
    "OutsideCheckIn": {
@@ -52630,6 +52841,330 @@
     ]
    }
   },
+  "/api/v1/docker/apps/{app}/git": {
+   "delete": {
+    "description": "Stops following: the app and its current file stay, and the editor works again.",
+    "operationId": "delete_app_git_api_v1_docker_apps__app__git_delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete App Git Api V1 Docker Apps  App  Git Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete App Git",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   },
+   "get": {
+    "description": "Whether the app follows a repository, and how ({git: null} when it does not).",
+    "operationId": "get_app_git_api_v1_docker_apps__app__git_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get App Git Api V1 Docker Apps  App  Git Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get App Git",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Follows a repository: fetched once and shown with what applying it would do; nothing runs\nuntil Apply. 409 git_url_private: the address is on the home network; ask, then send private_ok.",
+    "operationId": "post_app_git_api_v1_docker_apps__app__git_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GitConnect"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post App Git Api V1 Docker Apps  App  Git Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Git",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   },
+   "put": {
+    "description": "How the app follows: look on a timer (minutes, 0 = off), tell or apply by itself when\nhealthy, another branch or tag, a new token, the webhook. Turning the webhook on returns its\nsecret address once (hook_path).",
+    "operationId": "put_app_git_api_v1_docker_apps__app__git_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GitChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put App Git Api V1 Docker Apps  App  Git Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Git",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{app}/git/apply": {
+   "post": {
+    "description": "Applies the commit the person saw, as a job (followed like other applies). 409 git_moved:\nthe branch moved since; host-level access needs a confirmation, and on Kiboto OS a password.",
+    "operationId": "post_app_git_apply_api_v1_docker_apps__app__git_apply_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GitApply"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Post App Git Apply Api V1 Docker Apps  App  Git Apply Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Git Apply",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/apps/{app}/git/check": {
+   "post": {
+    "description": "Looks whether the branch or tag moved; when it did: the commit, the difference and the plan.",
+    "operationId": "post_app_git_check_api_v1_docker_apps__app__git_check_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "app",
+      "required": true,
+      "schema": {
+       "title": "App",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post App Git Check Api V1 Docker Apps  App  Git Check Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post App Git Check",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
+    ]
+   }
+  },
   "/api/v1/docker/apps/{name}/access": {
    "get": {
     "description": "Who can reach the app now (home, private, public), its address for that, whether Kiboto's\nsign-in stands in front of it, who may open it then, and what is wrong or missing (problems).\nFor someone who may read the people list, also the people and groups to pick from.",
@@ -54688,6 +55223,48 @@
     ],
     "x-required-scopes": [
      "containers:manage"
+    ]
+   }
+  },
+  "/api/v1/docker/git-hook/{token}": {
+   "post": {
+    "description": "A push says the repository changed: Kiboto looks (at most every 30 seconds) and does what\nthe app's choice says. The secret in the address is the credential; home network only.",
+    "operationId": "post_git_hook_api_v1_docker_git_hook__token__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "202": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Git Hook Api V1 Docker Git Hook  Token  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "security": [],
+    "summary": "Post Git Hook",
+    "tags": [
+     "Docker Containers & Stacks"
     ]
    }
   },
@@ -77307,6 +77884,86 @@
     "x-required-scopes": [
      "backup:manage",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/start-order": {
+   "get": {
+    "description": "The whole list in order, with the apps and machines that could be added.",
+    "operationId": "get_start_order_api_v1_start_order_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Start Order Api V1 Start Order Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Start Order",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:read",
+     "containers:manage",
+     "vms:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Keeps the list. Adding, moving or removing a machine also needs the right to manage\nmachines; what runs now counts as started, so the order acts from the next start on.",
+    "operationId": "put_start_order_api_v1_start_order_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OrderBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Start Order Api V1 Start Order Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Start Order",
+    "tags": [
+     "Docker Containers & Stacks"
+    ],
+    "x-required-scopes": [
+     "containers:manage"
     ]
    }
   },

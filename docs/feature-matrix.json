@@ -380,6 +380,20 @@
           "note": "The command is read, never run. Options without a Compose setting, and options that give an app power over the machine, are named."
         },
         {
+          "name": "Apps whose Compose file follows a Git repository",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until an app is connected. Kiboto shows what a new commit changes and applies it on Apply, through the safe apply; looking on a timer, applying by itself when the change is safe and the app stays healthy, and a webhook from the home network are each off until chosen. https with a read-only token (sealed); no SSH. Tried in tests, not yet on a virtual machine."
+        },
+        {
+          "name": "One start order for apps and virtual machines",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Empty until set. Each app or machine starts after the ones above it, once they are healthy or after a number of seconds; Docker still starts every app, and one that started too early is restarted once, in turn. A Compose file's depends_on conditions (healthy, finished) are waited for when it is applied. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "consumer_bundles",
           "name": "App catalog outcome bundles (Photos, Cinema, Drive, Home PC Backups)",
           "beside": "yes",

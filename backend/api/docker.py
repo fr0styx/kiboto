@@ -703,7 +703,21 @@ async def get_docker_stack_details(
         if details.get("compose_yaml"):
             details["compose_yaml"] = mask_compose_secrets(details["compose_yaml"])
     details["secrets_shown"] = shown  # the editor says which it is, and offers the other
+    from backend.services import git_stacks
+
+    details["git"] = git_stacks.view(stack_name)  # following a repository: the file is read-only (ADR 0011)
     return details
+
+
+def _git_keeps_file(stack_name: str, req: "StackSaveRequest") -> None:
+    """While an app follows a Git repository its Compose file comes from there: a save or an apply
+    from the editor keeps the file as it is and changes only the .env (ADR 0011)."""
+    from backend.services import git_stacks
+
+    if git_stacks.following(stack_name):
+        from backend.services.docker_stacks import get_stack_details
+
+        req.compose_yaml = str(get_stack_details(stack_name).get("compose_yaml") or req.compose_yaml)
 
 
 @router.post(
@@ -715,6 +729,7 @@ async def post_docker_stack_save(stack_name: str, req: StackSaveRequest):
         raise HTTPException(status_code=400, detail="Invalid stack name")
     from backend.services.docker_stacks import save_stack_config
 
+    await asyncio.to_thread(_git_keeps_file, stack_name, req)
     res = await asyncio.to_thread(save_stack_config, stack_name, req.compose_yaml, req.env_content)
     if not res.get("success"):
         raise HTTPException(status_code=400, detail=res.get("error", "Failed saving stack configuration"))
@@ -780,6 +795,7 @@ async def post_docker_stack_apply(
     from backend.services.docker_stacks import preview_stack_apply, start_stack_apply
 
     try:
+        await asyncio.to_thread(_git_keeps_file, stack_name, req)
         preview = await asyncio.to_thread(preview_stack_apply, stack_name, req.compose_yaml, req.env_content)
         elevated = bool(preview["elevated"])
         if elevated:

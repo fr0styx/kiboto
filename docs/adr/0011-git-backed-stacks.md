@@ -1,6 +1,7 @@
 # ADR 0011: Apps whose Compose file comes from a Git repository
 
-- **Status:** Proposed (Apps phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (owner's answers 3 Dec 2026: A11 dulwich; A12 tell + Apply, with an
+  opt-in "apply by itself if healthy"; A13 webhook offered, off, private network only)
 - **Date:** 2026-12-03
 - **Decides:** how an app's Compose file can follow a Git repository, how changes are checked
   and applied, and what stays off by default
@@ -114,8 +115,47 @@ Same on Kiboto OS and Companion; on Companion only apps Kiboto manages can follo
 - A Gitea app on the same NAS as the source (private address confirmation, SSH deploy key).
 - Drives asleep during a poll with no change: they stay asleep.
 
-## Open questions for the owner
+## Owner's answers (3 Dec 2026)
 
-1. `git` package or `dulwich` (pure Python)?
-2. Is `apply_safe` wanted at all, or only `tell` plus a manual Apply?
-3. Should an incoming webhook be offered (needs a reachable address; tailnet only)?
+1. dulwich (A11).
+2. Tell + Apply by default; "apply by itself if healthy" offered per app, off (A12).
+3. A webhook is offered, off, and answers the private network only (A13).
+
+## As built
+
+- `services/git_source.py`: dulwich, loaded only when used. A light look (`ls_remote`) names the
+  branch or tag's commit; only when it moved is a bare, depth-1 copy made in
+  `<data>/git/clones/`, capped at 50 MB, its files read straight from the commit's tree (regular
+  files only: links and submodules refused or left out; paths of single parts, no `..`, no
+  `.git`), and the copy removed. No working tree, so no hooks, filters or LFS ever run.
+- Addresses: https; http only for a home-network address. Userinfo, `?` and `#` are refused (the
+  token has its own field). Loopback, link-local and cloud metadata addresses are refused; a
+  private address needs a yes (409 `git_url_private`, then `private_ok`). **SSH addresses are
+  refused**: neither the image nor Kiboto OS's tool list has an `ssh` program, which dulwich needs;
+  a read-only token over https covers GitHub, GitLab and Gitea.
+- `services/git_stacks.py`: records in `<data>/git_stacks.json`, the fetched and the applied files
+  in `<data>/git/apps/<app>/` (`pending.json`, `applied.json`). A look that finds nothing new
+  touches only that record: no download, no read of the app's folder, so no drive wakes. Apply takes
+  the commit the person saw (409 `git_moved` otherwise), writes `also` files into the app's folder
+  (never through a link; put back when the apply fails) and runs `docker_stacks.start_stack_apply`
+  (same job, same go-back, same host-access confirmation and Kiboto OS password).
+- Apply by itself (`policy: apply_safe`): only when the plan adds no host-level access, removes no
+  part or named volume, changes no folder and adds no part with folders. The app's folders are kept
+  first (`app_data_guard.guard_data`, as a safe update does), the apply goes back by itself when a
+  part fails, then every part must hold up (`safe_update.wait_healthy`); when it does not, the file
+  applied before comes back, the folders are put back and the household is told
+  (`safe_update.tell_rolled_back`); that commit is never applied by itself again. Anything else is
+  told (`alert.git_stack_waits`, with the reason).
+- Looking on a timer: off by default; 15 minutes to 24 hours per app (daemon `GitApps`, one look a
+  minute for apps that are due). Each new commit is told once.
+- Webhook: off by default; turning it on makes a sealed secret and returns its address once
+  (`/api/v1/docker/git-hook/<secret>`, public path, the secret is the credential). It answers only a
+  private, loopback or tailnet (100.64.0.0/10) caller, refuses requests that carry tunnel or
+  forwarding headers from an untrusted peer, and looks at most every 30 seconds.
+- The token is sealed with `secret_box` and never returned. The app's `.env` stays on the NAS; an
+  `.env.example` next to the file is shown at connect.
+- While an app follows a repository, the stack editor shows the Compose file read-only, and a save
+  or apply from the editor keeps the file and changes only the `.env`.
+- APIs: `GET/POST/PUT/DELETE /api/docker/apps/{app}/git`, `POST .../git/check`,
+  `POST .../git/apply {commit}`, `POST /api/docker/git-hook/{secret}`.
+- Menu: an app's "···" menu → "Follow a Git repository".

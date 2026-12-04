@@ -1284,10 +1284,16 @@ def machines_first(come_back: bool = True, keep_own_units: bool = False) -> None
         logger.warning("[VMs] could not shut the virtual machines down first: %s", e)
 
 
-def autostart_plan(vms: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def autostart_plan(vms: list[dict[str, Any]], skip: set[str] | None = None) -> list[dict[str, Any]]:
     """The machines to start with the NAS, in their order (lowest first, then by name), and those
-    Kiboto shut down for a restart. Each carries its wait before it starts (autostart_delay_s)."""
-    picked = [v for v in vms if v.get("id") and (vm_view.autostart_view(v)["on"] or v.get("start_again"))]
+    Kiboto shut down for a restart. Each carries its wait before it starts (autostart_delay_s).
+    `skip`: machines in the shared start order of apps and machines (ADR 0012), started there."""
+    skip = skip or set()
+    picked = [
+        v
+        for v in vms
+        if v.get("id") and str(v.get("id")) not in skip and (vm_view.autostart_view(v)["on"] or v.get("start_again"))
+    ]
     return sorted(picked, key=lambda v: (int(v.get("autostart_order") or 0), str(v.get("name") or "").lower()))
 
 

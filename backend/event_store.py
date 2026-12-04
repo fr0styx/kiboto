@@ -48,6 +48,8 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("apps_back", "apps"),  # apps started again after a restore, or waiting for an OK
     ("prune_", "apps"),
     ("stack_", "apps"),
+    ("git_stack_", "apps"),  # an app that follows a Git repository (ADR 0011)
+    ("start_order_", "apps"),  # apps restarted in their start order (ADR 0012)
     ("backup_", "backup"),
     ("bond_", "network"),
     ("bridge_", "network"),

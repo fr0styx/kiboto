@@ -1,0 +1,32 @@
+/* An app that follows a Git repository, and the start order of apps and machines: loads with
+   frontend/src/components/app-git.js and start-order.js */
+.ag-dialog { max-width: 600px; width: calc(100% - 32px); max-height: calc(100dvh - 32px); overflow: auto; border: 1px solid var(--kb-line-10); border-radius: 12px; padding: 20px 22px; background: var(--card); color: var(--kb-text-strong); box-sizing: border-box; }
+.ag-dialog::backdrop { background: var(--kb-shade-40); backdrop-filter: blur(4px); }
+.ag-form { display: flex; flex-direction: column; gap: 12px; }
+.ag-title { margin: 0; font-size: 18px; overflow-wrap: anywhere; }
+.ag-help, .ag-msg { font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; margin: 0; overflow-wrap: anywhere; }
+.ag-mono { font-family: var(--font-mono, monospace); }
+.ag-why, .ag-warn { color: var(--kb-text-strong); }
+.ag-warn { font-size: var(--kb-fs-xs); margin: 0; padding: 8px 10px; border: 1px solid var(--kb-line-10); border-radius: 8px; background: var(--kb-shade-25); }
+.ag-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-xs); color: var(--muted); min-width: 0; }
+.ag-field input, .ag-field select, .ag-row input, .ag-row select, .so-row select, .so-secs { font-size: var(--kb-fs-xs); background: var(--kb-shade-25); color: var(--kb-text-strong); border: 1px solid var(--kb-line-10); border-radius: 8px; padding: 8px 10px; min-height: 36px; box-sizing: border-box; min-width: 0; }
+.ag-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.ag-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ag-row input, .ag-row select { flex: 1 1 200px; }
+.ag-choices { border: 1px solid var(--kb-line-10); border-radius: 10px; padding: 8px 12px; margin: 0; display: flex; flex-direction: column; gap: 6px; font-size: var(--kb-fs-xs); }
+.ag-choices legend { color: var(--muted); padding: 0 4px; }
+.ag-choices label, .ag-check { display: flex; gap: 8px; align-items: flex-start; min-height: 32px; cursor: pointer; font-size: var(--kb-fs-xs); }
+.ag-steps { margin: 0; padding-inline-start: 18px; font-size: var(--kb-fs-xs); line-height: 1.45; }
+.ag-commit { margin: 0; font-size: var(--kb-fs-xs); overflow-wrap: anywhere; }
+.ag-diff summary { cursor: pointer; font-size: var(--kb-fs-xs); min-height: 32px; display: flex; align-items: center; }
+.ag-diff pre { max-height: 260px; overflow: auto; font-size: var(--kb-fs-xs); background: var(--kb-shade-25); border-radius: 8px; padding: 8px 10px; margin: 6px 0 0; white-space: pre; }
+.ag-actions { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.so-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.so-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 10px; border: 1px solid var(--kb-line-10); border-radius: 10px; }
+.so-num { font-weight: 700; min-width: 1.5em; color: var(--muted); }
+.so-name { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; font-size: var(--kb-fs-xs); }
+.so-kind { color: var(--muted); }
+.so-secs { width: 84px; }
+.so-btns { display: inline-flex; gap: 4px; }
+.so-btns .btn-pill-toggle { min-width: 36px; min-height: 36px; }
+.so-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

@@ -23,6 +23,7 @@ import { emptyStateHtml } from './empty-state.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { showToast, showConfirmToast } from '../toast.js';
 import { openAppMenu } from './app-menu.js';
+import { sourceItems } from './app-source-items.js';
 import { followJob } from './stack-apply.js';
 import { withElevationPassword } from './elevation-password.js';
 import { t } from '../i18n.js';
@@ -1665,6 +1666,7 @@ function cwTailItems(row) {
   const items = [...dismissItems(row, reloadCw)];
   items.push({ icon: '↩', label: t('apv.restore_from', 'Restore from a backup'), onClick: () => openAppRestore(key) });
   items.push(...accessItems(key));
+  items.push(...sourceItems(row)); // follow a Git repository, start order (ADR 0011, 0012)
   items.push(...wireItems(row, _cwContainersList)); // "Connect Radarr to Prowlarr?"
   if (layoutSupported()) {
     items.push({

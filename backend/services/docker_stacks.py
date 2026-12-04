@@ -858,9 +858,11 @@ def start_stack_apply(
     elevated_ok: bool,
     owner: str | None = None,
     reauth: Any = None,
+    on_done: Any = None,
 ) -> dict[str, Any]:
     """Saves the file (the old one is kept) and applies it as a job; on failure the containers and
-    the file go back as they were. On Kiboto OS a part that asks for full control of the machine
+    the file go back as they were. `on_done(result)` is called when the job ends (Git-backed apps,
+    ADR 0011). On Kiboto OS a part that asks for full control of the machine
     needs an admin's password (`reauth`): the root service allows exactly the containers this file
     makes, before anything is saved (elevation_password.PasswordNeeded / PasswordRefused)."""
     import threading
@@ -912,6 +914,13 @@ def start_stack_apply(
             RuntimeError,
         ) as e:  # the job must end and the file go back
             res = {"ok": False, "error": f"{e}"}
+        try:
+            _finish_apply(res)
+        finally:
+            if on_done:
+                on_done(res)
+
+    def _finish_apply(res: dict[str, Any]) -> None:
         if res["ok"]:
             add_event(
                 "success",
