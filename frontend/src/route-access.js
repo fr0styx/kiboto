@@ -30,6 +30,9 @@ export const ROUTE_SCOPES = {
   notifications: ['system:config'],
   security: ['system:config'],
   connections: ['system:config'],
+  // the Photos and Videos apps (their desktop icons): the servers' READ (backend/api/photos_app.py, videos.py)
+  photos: ['shares:read', 'storage:read', 'system:view'],
+  videos: ['shares:read', 'storage:read', 'system:view'],
 };
 
 /** The server's rule (backend/auth.py has_scope): "*", "*:read" for reads, "area:*", exact. */

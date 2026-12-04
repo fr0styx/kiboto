@@ -158,8 +158,9 @@ describe('the grid', () => {
   it('marks a photo on a sleeping drive and a chosen one', () => {
     const asleep = String(grid.tileHtml(photo(1, { asleep: true, thumb: false }), 0));
     expect(asleep).toContain('is-asleep');
-    expect(asleep).toContain('pa-tile-blank');
-    expect(asleep).toContain('Asleep');
+    expect(asleep).toContain('is-plain'); // no small copy: the plain placeholder, no picture
+    expect(asleep).not.toContain('<img');
+    expect(asleep).not.toContain('Asleep'); // no badge on the tile: one notice over the view says it
     expect(asleep).toContain('on a drive that is asleep');
     const chosen = String(grid.tileHtml(photo(2), 4, new Set([photo(2).path])));
     expect(chosen).toContain('is-chosen');
@@ -179,14 +180,17 @@ describe('the grid', () => {
     expect(d[1].items.length).toBe(1);
   });
 
-  it('paints the main colour only when it is a colour', () => {
+  it('leaves the plain placeholder when a small picture does not load, and paints no colour wash', () => {
     const root = document.createElement('div');
-    const items = [photo(1), photo(2, { dominant: 'red;x' })];
+    const items = [photo(1), photo(2)];
     root.innerHTML = grid.daysHtml(days(['2024-01-01', items])).join('');
     grid.paintTiles(root, items);
     const tiles = root.querySelectorAll('.pa-tile');
-    expect(tiles[0].style.getPropertyValue('--pa-dominant')).toBe('#336699');
-    expect(tiles[1].style.getPropertyValue('--pa-dominant')).toBe('');
+    expect(tiles[0].style.getPropertyValue('--pa-dominant')).toBe('');
+    expect(tiles[0].classList.contains('is-plain')).toBe(false);
+    tiles[1].querySelector('img').dispatchEvent(new Event('error'));
+    expect(tiles[1].classList.contains('is-plain')).toBe(true);
+    expect(tiles[0].classList.contains('is-plain')).toBe(false);
   });
 
   it('opens an awake photo at once and asks before waking a drive', async () => {

@@ -194,20 +194,16 @@ describe('the face model part', () => {
     expect(redraw).toHaveBeenCalledTimes(1);
   });
 
-  it('forgets the downloaded model too only when ticked', async () => {
+  it('forgets faces only: the face model has one way out, its own Delete button', async () => {
     answers['/api/photos/faces'] = { enabled: true, model: 'm', fetch: fetchOf('ready') };
     answers['/api/photos/people'] = { people: [] };
     answers['POST /api/photos/faces/forget'] = {};
     const main = document.createElement('div');
     await people.renderPeople(ctxOf(main));
+    expect(main.querySelector('[data-fm-forget-model]')).toBeNull(); // no second way to delete it
+    expect(main.querySelectorAll('[data-fm-delete]').length).toBe(1);
     main.querySelector('[data-faces-forget]').click();
     await flush();
     expect(calls.find((c) => c[1] === '/api/photos/faces/forget')[2]).toEqual({ delete_model: false });
-    calls.length = 0;
-    await flush();
-    main.querySelector('[data-fm-forget-model]').checked = true;
-    main.querySelector('[data-faces-forget]').click();
-    await flush();
-    expect(calls.find((c) => c[1] === '/api/photos/faces/forget')[2]).toEqual({ delete_model: true });
   });
 });

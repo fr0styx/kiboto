@@ -1,12 +1,14 @@
 // People in the Photos app: faces grouped by person on the NAS, off until an administrator turns it
 // on. Names are the household's (one name per person for everyone); kids' photos are left out
-// unless an administrator allows it per kid; "Forget everything" deletes every face and name (and,
-// when ticked, the downloaded face model: face-model.js).
+// unless an administrator allows it per kid. "Forget every face" deletes every face and name and
+// turns People off; the downloaded face model has one way out of its own, its Delete button
+// (face-model.js), so there are never two ways to delete it.
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast, showDangerConfirm } from '../../toast.js';
 import { photosApi, errorText } from './api.js';
 import { askToDownload, bindModel, followDownload, modelHtml, startDownload } from './face-model.js';
+import { emptyHtml } from './grid.js';
 
 /**
  * How a face fills a round picture: background size and position from its box (fractions).
@@ -23,8 +25,7 @@ export function faceFit(box) {
 
 /** The people as cards: a face, the name (or "Name this person"), how many photos. */
 export function peopleHtml(/** @type {any[]} */ people, canName = true) {
-  if (!people.length)
-    return html`<p class="pa-note">${t('photos.people_none', 'No people yet. Faces are grouped as photos are read.')}</p>`;
+  if (!people.length) return emptyHtml(t('photos.people_none', 'No people yet. Faces are grouped as photos are read.'));
   return html`<ul class="pa-people" role="list">
     ${people.map(
       (p) => html`<li class="pa-person">
@@ -60,60 +61,67 @@ export function paintFaces(/** @type {HTMLElement} */ root, /** @type {any[]} */
   });
 }
 
-/** The administrators' part: the switch, the kids allowed, what was found and Forget everything. */
+/** The administrators' part: the switch, the face model, the kids allowed, what was found, Forget. */
 export function settingsHtml(/** @type {any} */ st) {
   const kids = st.kids || [];
   const allowed = new Set(st.kids_allowed || []);
   const check = (/** @type {boolean} */ on) => raw(on ? ' checked' : '');
   return html`<details class="pa-faces-admin"${raw(st.enabled ? '' : ' open')}>
     <summary>${t('photos.faces_admin', 'People in photos: settings for administrators')}</summary>
-    <label class="kb-toggle"><input type="checkbox" data-faces-on${check(st.enabled)} />
-      ${t('photos.faces_switch', 'Group faces by person, on this NAS only')}</label>
-    <p class="pa-note">
-      ${t(
-        'photos.faces_how',
-        'Faces are read on this NAS from the small pictures Kib keeps, so no drive wakes and nothing is sent anywhere. It is off until you turn it on.'
-      )}
-    </p>
-    ${modelHtml(st)}
-    ${
-      kids.length
-        ? html`<fieldset class="pa-kids">
-          <legend>${t('photos.faces_kids', "Kids' photos are left out. Allow them for:")}</legend>
-          ${kids.map(
-            (/** @type {string} */ k) =>
-              html`<label class="kb-toggle"><input type="checkbox" data-faces-kid="${k}"${check(allowed.has(k))} /> ${k}</label>`
-          )}
-        </fieldset>`
-        : ''
-    }
-    <p class="pa-note">
-      ${t('photos.faces_found', '{photos} photos read, {faces} faces, {people} people.', {
-        photos: st.scanned || 0,
-        faces: st.faces || 0,
-        people: st.people || 0,
-      })}
-    </p>
-    ${
-      st.fetch?.state === 'ready'
-        ? html`<label class="kb-toggle"><input type="checkbox" data-fm-forget-model />
-          ${t('photos.fmodel_forget_too', 'Also delete the downloaded face model')}</label>`
-        : ''
-    }
-    <button type="button" class="btn-pill-toggle is-danger is-small" data-faces-forget>
-      ${t('photos.faces_forget', 'Forget everything and turn it off')}
-    </button>
+    <div class="pa-admin-body">
+      <label class="kb-toggle pa-switch"><input type="checkbox" role="switch" data-faces-on${check(st.enabled)} />
+        <span>${t('photos.faces_switch', 'Group faces by person, on this NAS only')}</span></label>
+      <p class="pa-note">
+        ${t(
+          'photos.faces_how',
+          'Faces are read on this NAS from the small pictures Kib keeps, so no drive wakes and nothing is sent anywhere. It is off until you turn it on.'
+        )}
+      </p>
+      ${modelHtml(st)}
+      ${
+        kids.length
+          ? html`<fieldset class="pa-kids">
+            <legend>${t('photos.faces_kids', "Kids' photos are left out. Allow them for:")}</legend>
+            ${kids.map(
+              (/** @type {string} */ k) =>
+                html`<label class="kb-toggle"><input type="checkbox" data-faces-kid="${k}"${check(allowed.has(k))} /> <span>${k}</span></label>`
+            )}
+          </fieldset>`
+          : ''
+      }
+      <p class="pa-note">
+        ${t('photos.faces_found', '{photos} photos read, {faces} faces, {people} people.', {
+          photos: st.scanned || 0,
+          faces: st.faces || 0,
+          people: st.people || 0,
+        })}
+      </p>
+      <div class="pa-actions">
+        <button type="button" class="btn-pill-toggle is-danger is-small" data-faces-forget>
+          ${t('photos.faces_forget', 'Forget every face and turn People off')}
+        </button>
+      </div>
+    </div>
   </details>`;
 }
 
-/** The line over People: off, on without a face model, or working. */
-export function stateText(/** @type {any} */ st) {
-  if (!st?.enabled) return t('photos.faces_off', 'People in photos is off. An administrator can turn it on.');
+/** The line over People: off, on without a face model, or working. An administrator, who has the
+ *  switch and the download right below, is not told to ask an administrator. */
+export function stateText(/** @type {any} */ st, admin = false) {
+  if (!st?.enabled)
+    return admin
+      ? t('photos.faces_off_admin', 'People in photos is off. You can turn it on below.')
+      : t('photos.faces_off', 'People in photos is off. An administrator can turn it on.');
   if (!st.model)
-    return t(
-      'photos.faces_no_model',
-      'People in photos is on, but the face model is not on this NAS yet, so no faces are found. Grouping starts once an administrator downloads it.'
-    );
+    return admin
+      ? t(
+          'photos.faces_no_model_admin',
+          'People in photos is on, but the face model is not on this NAS yet, so no faces are found. Download it below to start grouping.'
+        )
+      : t(
+          'photos.faces_no_model',
+          'People in photos is on, but the face model is not on this NAS yet, so no faces are found. Grouping starts once an administrator downloads it.'
+        );
   return st.running ? t('photos.faces_running', 'Reading faces in photos…') : '';
 }
 
@@ -160,12 +168,11 @@ function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx, /*
       t('photos.faces_forget_title', 'Forget every face?'),
       t(
         'photos.faces_forget_text',
-        'Every face, person and name found in photos is deleted and people grouping is turned off. Your photos stay as they are.'
+        'Every face, person and name found in photos is deleted and People in photos is turned off. Your photos stay as they are, and so does the face model: delete it above if you want it gone.'
       ),
       async () => {
-        const model = /** @type {HTMLInputElement|null} */ (box.querySelector('[data-fm-forget-model]'));
         try {
-          await photosApi.forgetFaces(Boolean(model?.checked));
+          await photosApi.forgetFaces();
           showToast(t('photos.faces_forgotten', 'Every face and name is forgotten.'), 'success');
         } catch (err) {
           showToast(errorText(err), 'error');
@@ -241,7 +248,7 @@ export async function renderPeople(/** @type {any} */ ctx) {
     return null;
   }
   const admin = Boolean(ctx.overview?.is_admin);
-  const line = stateText(st);
+  const line = stateText(st, admin);
   let people = [];
   if (st.enabled) people = (await photosApi.people().catch(() => ({ people: [] }))).people || [];
   if (!current()) return null; // another view was picked while these loaded

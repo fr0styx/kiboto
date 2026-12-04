@@ -1,6 +1,8 @@
 // The Photos app's grid: photos by day, each a button with its small picture. A photo on a drive
-// that sleeps is an "asleep" placeholder (its picture from Kib's index when there is one) and
-// opening it asks first, because that wakes the drive. Opening uses the picture viewer.
+// that sleeps shows the small copy Kib's index keeps (a plain placeholder when there is none), and
+// opening it asks first, because that wakes the drive. One notice over the view says so, not a
+// badge on every tile; a tile is marked only when some photos shown sleep and others do not.
+// Opening uses the picture viewer.
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { formatDate } from '../../format.js';
@@ -19,31 +21,74 @@ export function dayTitle(/** @type {string} */ day) {
   return formatDate(`${day}T12:00:00`, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }, day);
 }
 
-/** One photo's button; `chosen` (a set of paths) turns the grid into a picker. */
+const MOON = '/zi-sprite.svg#zi-moon';
+const PICTURE = '/zi-sprite.svg#zi-image';
+
+/** An empty view, drawn like Kiboto's other empty lists (54-empty-state.css): an icon, the words, a next step. */
+export function emptyHtml(/** @type {string} */ text, /** @type {any} */ action = '') {
+  return html`<div class="empty-state pa-empty" role="status">
+    <svg class="zi empty-state-icon" aria-hidden="true" focusable="false"><use href="${PICTURE}" /></svg>
+    <div class="empty-state-body">${text}</div>
+    ${action}
+  </div>`;
+}
+
+/** Whether the photos shown sleep: none of them, all of them, or some (tiles then carry a mark). */
+export function asleepState(/** @type {Photo[]} */ items) {
+  const n = items.filter((p) => p.asleep).length;
+  return { n, state: n === 0 ? 'none' : n === items.length ? 'all' : 'some' };
+}
+
+/** The one notice over a view whose photos (all or some) are on a drive that is asleep. */
+export function asleepNoteHtml(/** @type {Photo[]} */ items) {
+  const { state } = asleepState(items);
+  if (state === 'none') return '';
+  const text =
+    state === 'all'
+      ? t(
+          'photos.asleep_all',
+          'These photos are on a drive that is asleep. You see the small copies Kib keeps; opening a photo wakes the drive.'
+        )
+      : t(
+          'photos.asleep_some',
+          'Some photos here are on a drive that is asleep; each has a moon. You see the small copies Kib keeps; opening one wakes its drive.'
+        );
+  return html`<p class="pa-asleep-note" role="status">
+    <svg class="zi pa-asleep-ic" aria-hidden="true" focusable="false"><use href="${MOON}" /></svg><span>${text}</span>
+  </p>`;
+}
+
+/**
+ * One photo's button; `chosen` (a set of paths) turns the grid into a picker, and `mark` puts a
+ * small moon on a sleeping photo (only when the photos around it do not all sleep).
+ */
 export function tileHtml(
   /** @type {Photo} */ p,
   /** @type {number} */ i,
-  /** @type {Set<string>|null} */ chosen = null
+  /** @type {Set<string>|null} */ chosen = null,
+  mark = false
 ) {
   const src = thumbUrl(p);
   const label = p.asleep ? t('photos.tile_asleep', '{name}, on a drive that is asleep', { name: p.name }) : p.name;
   const pressed = chosen ? raw(` aria-pressed="${chosen.has(p.path)}"`) : '';
-  const cls = `pa-tile${p.asleep ? ' is-asleep' : ''}${chosen?.has(p.path) ? ' is-chosen' : ''}`;
-  const picture = src
-    ? html`<img src="${src}" alt="" loading="lazy" decoding="async" />`
-    : html`<span class="pa-tile-blank" aria-hidden="true"></span>`;
-  const badge = p.asleep ? html`<span class="pa-asleep" aria-hidden="true">${t('photos.asleep', 'Asleep')}</span>` : '';
+  const cls = `pa-tile${p.asleep ? ' is-asleep' : ''}${src ? '' : ' is-plain'}${chosen?.has(p.path) ? ' is-chosen' : ''}`;
+  const picture = src ? html`<img src="${src}" alt="" loading="lazy" decoding="async" />` : '';
+  const moon =
+    mark && p.asleep
+      ? html`<span class="pa-tile-mark" aria-hidden="true"><svg class="zi"><use href="${MOON}" /></svg></span>`
+      : '';
   return html`<button type="button" class="${cls}" data-i="${i}" aria-label="${label}" title="${p.name}"${pressed}>
-    ${picture}${badge}
+    ${picture}<svg class="zi pa-tile-ph" aria-hidden="true" focusable="false"><use href="${PICTURE}" /></svg>${moon}
   </button>`;
 }
 
 /** The days as headed groups of tiles; data-i counts through all of them from `start`. */
 export function daysHtml(/** @type {Day[]} */ days, start = 0, /** @type {Set<string>|null} */ chosen = null) {
   let i = start;
+  const mark = asleepState(flatten(days)).state === 'some';
   return days.map((d) => {
     const count = d.count ?? d.items.length;
-    const tiles = d.items.map((p) => tileHtml(p, i++, chosen));
+    const tiles = d.items.map((p) => tileHtml(p, i++, chosen, mark));
     return html`<section class="pa-day">
       <h3 class="pa-day-title">
         ${dayTitle(d.date)}
@@ -68,13 +113,14 @@ export function mergeDays(/** @type {Day[]} */ shown, /** @type {Day[]} */ more)
   return out;
 }
 
-/** Each tile's placeholder takes the photo's main colour (from the index), set as a CSS value. */
-export function paintTiles(/** @type {HTMLElement} */ root, /** @type {Photo[]} */ items) {
-  root.querySelectorAll('.pa-tile[data-i]').forEach((el) => {
-    const p = items[Number(/** @type {HTMLElement} */ (el).dataset.i)];
-    if (p && /^#[0-9a-f]{6}$/i.test(p.dominant || '')) {
-      /** @type {HTMLElement} */ (el).style.setProperty('--pa-dominant', /** @type {string} */ (p.dominant));
-    }
+/**
+ * A small picture that does not load leaves the tile's plain placeholder (like Videos' posters),
+ * never a broken image.
+ */
+export function paintTiles(/** @type {HTMLElement} */ root, /** @type {Photo[]} */ _items = []) {
+  root.querySelectorAll('.pa-tile[data-i] img').forEach((img) => {
+    const plain = () => img.closest('.pa-tile')?.classList.add('is-plain');
+    img.addEventListener('error', plain, { once: true });
   });
 }
 

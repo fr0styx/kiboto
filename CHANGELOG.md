@@ -328,6 +328,16 @@ Apps on phones: no empty band above the list, Start and Open line up on every ca
 
 Apps: the bar for ticked apps is solid and sits at the foot of the list.
 
+The Photos window's title bar no longer shrinks to a thin strip when the timeline is long; every app window keeps the same title bar.
+
+Photos comes back when you restore it from the dock after minimising it.
+
+Opening Photos no longer puts the cursor in the search box with its text selected.
+
+On phones, switching between Photos sections no longer moves the layout; only the section scrolls.
+
+Photos on a sleeping drive show their small pictures as they are, without an "Asleep" badge on each one or a coloured wash.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -741,6 +751,14 @@ People in photos: Forget everything can also delete the downloaded face model, a
 Remote desktop: a "Release keyboard" button and Ctrl+Alt+Shift give the keyboard back to the page, with a hint while the keys go to the machine.
 
 Watch together: removing someone shows Undo for five seconds before the removal is final.
+
+Photos says once, at the top of a view, when its photos are on a drive that is asleep, and marks single photos only when some sleep and others do not.
+
+Photos and Videos have desktop icons; they appear for everyone who may open them, also on desktops you already arranged, without moving your other icons.
+
+The Photos sidebar has icons like Settings, and "A folder" is now "Pick a folder".
+
+People in photos has one clear way to delete the face model; "Forget every face" keeps the model, and administrators see wording meant for them.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

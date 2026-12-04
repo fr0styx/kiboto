@@ -43,6 +43,10 @@ export function initDraggableDesktopIcons() {
     { id: 'rb-desktop-icon', defaultLeft: 24, defaultTop: 525 },
     { id: 'dh-desktop-icon', defaultLeft: 24, defaultTop: 637 },
     { id: 'chassis-desktop-icon', defaultLeft: 24, defaultTop: 749 },
+    // the apps' icons start a second column; a desktop already arranged gets them in a free spot
+    // (refreshIconPositions: icons someone placed keep theirs), its other icons stay where they are
+    { id: 'photos-desktop-icon', defaultLeft: 164, defaultTop: 77 },
+    { id: 'videos-desktop-icon', defaultLeft: 164, defaultTop: 189 },
   ];
 
   const getAllIconElements = () => {
@@ -54,6 +58,8 @@ export function initDraggableDesktopIcons() {
       'rb-desktop-icon',
       'dh-desktop-icon',
       'chassis-desktop-icon',
+      'photos-desktop-icon',
+      'videos-desktop-icon',
     ];
     const elements = [];
     const seen = new Set();
@@ -255,6 +261,7 @@ export function initDraggableDesktopIcons() {
       else if (iconEl.id === 'chassis-desktop-icon') iconAppId = 'console';
       else if (iconEl.id === 'fm-desktop-icon' || iconEl.id === 'rb-desktop-icon') iconAppId = 'fm';
       else if (iconEl.id === 'dh-desktop-icon') iconAppId = 'smart';
+      else if (iconEl.dataset.app) iconAppId = iconEl.dataset.app; // Photos, Videos
 
       const openLabel = t('dock.open_app', 'Open');
       const nameEl = iconEl.querySelector('.icon-text');

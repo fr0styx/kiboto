@@ -5,14 +5,14 @@ import { html, raw } from '../../html.js';
 import { getLanguage, t } from '../../i18n.js';
 import { showToast, showDangerConfirm } from '../../toast.js';
 import { photosApi, errorText } from './api.js';
-import { daysHtml, flatten, openPhoto, paintTiles } from './grid.js';
+import { asleepNoteHtml, daysHtml, emptyHtml, flatten, openPhoto, paintTiles } from './grid.js';
 
 /** The album cards. */
 export function albumsHtml(/** @type {any[]} */ albums) {
   if (!albums.length)
-    return html`<p class="pa-note">
-      ${t('photos.shared_none', 'No shared albums yet. Make one and invite your family: everyone invited can add photos.')}
-    </p>`;
+    return emptyHtml(
+      t('photos.shared_none', 'No shared albums yet. Make one and invite your family: everyone invited can add photos.')
+    );
   return html`<ul class="pa-cards" role="list">
     ${albums.map(
       (a) => html`<li>
@@ -217,7 +217,8 @@ export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ 
     }
     ${albumActions(a, ctx)}
     <div data-sa-slot></div>
-    ${items.length ? daysHtml(a.days) : html`<p class="pa-note">${t('photos.album_empty', 'No photos in this album yet.')}</p>`}`;
+    ${asleepNoteHtml(items)}
+    ${items.length ? daysHtml(a.days) : emptyHtml(t('photos.album_empty', 'No photos in this album yet.'))}`;
   paintTiles(box, items);
   const slot = /** @type {HTMLElement} */ (box.querySelector('[data-sa-slot]'));
   box.querySelector('[data-sa-back]')?.addEventListener('click', () => renderShared(ctx));

@@ -2208,6 +2208,7 @@ body.mobile-mode #vm-grid .glassmorphic-card {
 }
 .os-window-header {
   height: 40px;
+  flex-shrink: 0; /* every app's title bar keeps its 40 px, however tall the window's content grows */
   background: var(--card-hi);
   border-bottom: 1px solid var(--track);
   display: flex;

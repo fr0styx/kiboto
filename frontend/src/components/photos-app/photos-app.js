@@ -9,7 +9,17 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
 import { worldMapPointsSvg } from '../image-viewer/world-map.js';
 import { photosApi, errorText } from './api.js';
-import { daysHtml, flatten, mergeDays, openPhoto, paintTiles, tileHtml } from './grid.js';
+import {
+  asleepNoteHtml,
+  asleepState,
+  daysHtml,
+  emptyHtml,
+  flatten,
+  mergeDays,
+  openPhoto,
+  paintTiles,
+  tileHtml,
+} from './grid.js';
 import { renderPeople } from './people.js';
 import { renderShared } from './shared-albums.js';
 import '../../styles/photos-app-lazy.css';
@@ -36,6 +46,18 @@ export const turn = () => ++S.seq;
 /** Whether the view that took turn `n` is still the one shown. */
 export const isCurrent = (/** @type {number} */ n) => n === S.seq;
 
+/** Each view's icon in the sidebar (from the shared icon sprite, as Settings' sidebar has them). */
+const NAV_ICONS = /** @type {Record<string, string>} */ ({
+  timeline: 'image',
+  onthisday: 'calendar',
+  places: 'map-pin',
+  things: 'tag',
+  map: 'map',
+  people: 'users',
+  shared: 'folders',
+  folder: 'folder-open',
+});
+
 function navLabel(/** @type {string} */ view) {
   const words = {
     timeline: () => t('photos.nav_timeline', 'Timeline'),
@@ -45,7 +67,7 @@ function navLabel(/** @type {string} */ view) {
     map: () => t('photos.nav_map', 'Map'),
     people: () => t('photos.nav_people', 'People'),
     shared: () => t('photos.nav_shared', 'Shared albums'),
-    folder: () => t('photos.nav_folder', 'A folder'),
+    folder: () => t('photos.nav_folder', 'Pick a folder'),
   };
   return /** @type {Record<string, () => string>} */ (words)[view]?.() || view;
 }
@@ -79,7 +101,10 @@ export function windowHtml() {
           <input type="search" class="pa-input" name="q" maxlength="200" placeholder="${t('photos.search', 'Search photos')}"
             data-i18n-aria-label="photos.search" aria-label="${t('photos.search', 'Search photos')}" />
         </form>
-        ${VIEWS.map((v) => html`<button type="button" class="pa-nav-item" data-view="${v}">${navLabel(v)}</button>`)}
+        ${VIEWS.map(
+          (v) =>
+            html`<button type="button" class="pa-nav-item" data-view="${v}"><svg class="zi pa-nav-ic" aria-hidden="true" focusable="false"><use href="/zi-sprite.svg#zi-${NAV_ICONS[v]}" /></svg><span>${navLabel(v)}</span></button>`
+        )}
       </nav>
       <main class="pa-main" tabindex="-1">
         <div class="pa-pickbar" data-pa-pickbar hidden></div>
@@ -132,6 +157,8 @@ function markNav(/** @type {string} */ view) {
   document.querySelectorAll(`#${WIN_ID} [data-view]`).forEach((b) => {
     const on = /** @type {HTMLElement} */ (b).dataset.view === view;
     b.classList.toggle('is-active', on);
+    // opening or restoring the window puts focus here (window-focus.js), not in the search box
+    b.toggleAttribute('data-focus-first', on);
     if (on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
@@ -190,7 +217,8 @@ export async function showList(title, load, opts = {}) {
         <h2 class="pa-title">${title}</h2>
         <span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: total })}</span>
       </div>
-      ${items.length ? daysHtml(days, 0, S.pick ? S.pick.chosen : null) : note(t('photos.list_empty', 'No photos here.'))}
+      ${asleepNoteHtml(items)}
+      ${items.length ? daysHtml(days, 0, S.pick ? S.pick.chosen : null) : emptyHtml(t('photos.list_empty', 'No photos here.'))}
       ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
     paintTiles(box, items);
     box.querySelector('[data-pa-back]')?.addEventListener('click', () => setView(/** @type {string} */ (opts.back)));
@@ -275,7 +303,8 @@ export function pickFrom(
   drawPickBar();
   turn();
   const box = viewEl();
-  box.innerHTML = html`<div class="pa-grid">${items.map((p, i) => tileHtml(p, i, /** @type {any} */ (S.pick).chosen))}</div>`;
+  const mark = asleepState(items).state === 'some';
+  box.innerHTML = html`<div class="pa-grid">${items.map((p, i) => tileHtml(p, i, /** @type {any} */ (S.pick).chosen, mark))}</div>`;
   paintTiles(box, items);
   bindTiles(box, items);
 }
@@ -323,7 +352,7 @@ async function showSmart(/** @type {'places'|'things'} */ which) {
       ? t('photos.places_none', 'No places yet: Kib finds them in photos that carry a location.')
       : t('photos.things_none', 'No things yet: Kib names what photos show as it reads them.');
   box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel(which)}</h2></div>
-    ${list.length ? albumCardsHtml(list) : note(empty)}`;
+    ${list.length ? albumCardsHtml(list) : emptyHtml(empty)}`;
   box.querySelectorAll('[data-key]').forEach((el) =>
     el.addEventListener('click', () => {
       const d = /** @type {HTMLElement} */ (el).dataset;
@@ -361,7 +390,7 @@ async function showMap() {
               </li>`
             )}
           </ul>`
-        : note(t('photos.map_none', 'No photos with a location yet.'))
+        : emptyHtml(t('photos.map_none', 'No photos with a location yet.'))
     }`;
   const map = box.querySelector('[data-pa-map]');
   if (map) {
@@ -394,8 +423,10 @@ async function showOnThisDay() {
   const years = res.years || [];
   const days = years.map((/** @type {any} */ y) => ({ date: '', count: y.count, items: y.items, y }));
   const items = flatten(days);
+  const mark = asleepState(items).state === 'some';
   let i = 0;
   box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel('onthisday')}</h2></div>
+    ${asleepNoteHtml(items)}
     ${
       years.length
         ? years.map(
@@ -404,10 +435,10 @@ async function showOnThisDay() {
               ${t('photos.years_ago', '{n, plural, one {# year ago} other {# years ago}}', { n: y.years_ago })}
               <span class="pa-day-count">${y.year} · ${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: y.count })}</span>
             </h3>
-            <div class="pa-grid">${y.items.map((/** @type {any} */ p) => tileHtml(p, i++))}</div>
+            <div class="pa-grid">${y.items.map((/** @type {any} */ p) => tileHtml(p, i++, null, mark))}</div>
           </section>`
           )
-        : note(t('photos.otd_none', 'No photos from this day in earlier years.'))
+        : emptyHtml(t('photos.otd_none', 'No photos from this day in earlier years.'))
     }`;
   paintTiles(box, items);
   bindTiles(box, items);
@@ -454,6 +485,8 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
   markNav(view);
   turn(); // whatever an older view still loads is dropped, also when `then` draws without a turn
   S.drawn = { view, then, blind: !S.overview };
+  const box = $('[data-pa-view]');
+  if (box) box.scrollTop = 0; // a new view starts at its top: only the view scrolls, never the window or page
   if (then) return then();
   if (view !== 'timeline' && S.pick && !S.pick.items) {
     S.pick = null;
@@ -462,8 +495,10 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
   const ov = S.overview;
   const libraryView = ['timeline', 'onthisday', 'places', 'things', 'map'].includes(view);
   if (libraryView && ov && !ov.photos) {
-    viewEl().innerHTML = html`${note(emptyText(ov))}
-      <button type="button" class="btn-pill-toggle is-small" data-view-folder>${navLabel('folder')}</button>`;
+    viewEl().innerHTML = emptyHtml(
+      emptyText(ov),
+      html`<button type="button" class="btn-pill-toggle is-primary empty-state-action" data-view-folder>${navLabel('folder')}</button>`
+    );
     viewEl()
       .querySelector('[data-view-folder]')
       ?.addEventListener('click', () => setView('folder'));
@@ -485,6 +520,8 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
 /** Opens Photos (from the dock, or File Explorer's sidebar). `view` picks the first view. */
 export async function openPhotos(/** @type {{view?: string, folder?: string}} */ opts = {}) {
   const win = ensureWindow();
+  const asked = opts.view && VIEWS.includes(opts.view) ? opts.view : opts.folder ? 'folder' : S.view;
+  markNav(VIEWS.includes(asked) ? asked : 'timeline'); // focus lands on it as the window opens
   const dm = /** @type {any} */ (window).DockManager;
   if (dm) {
     if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
@@ -515,7 +552,6 @@ export async function openPhotos(/** @type {{view?: string, folder?: string}} */
     return win;
   }
   if (opts.folder) S.folder = opts.folder;
-  const first = opts.view && VIEWS.includes(opts.view) ? opts.view : opts.folder ? 'folder' : S.view;
-  await setView(VIEWS.includes(first) ? first : 'timeline');
+  await setView(VIEWS.includes(asked) ? asked : 'timeline');
   return win;
 }

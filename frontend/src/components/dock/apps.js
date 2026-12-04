@@ -209,6 +209,12 @@ export const KNOWN_APPS = {
   },
 };
 
+// A desktop icon (data-action="open-app", dom-actions.js) opens its app as the dock does
+KibotoEventBus.on?.('app:open', (/** @type {{id?: string}} */ d) => {
+  const app = /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[d?.id || ''];
+  if (app?.launch) app.launch();
+});
+
 // Someone who doesn't manage every app gets My apps in their dock once an app is shared with them
 KibotoEventBus.on?.('session:user', (user) => {
   const scopes = user?.scopes || [];

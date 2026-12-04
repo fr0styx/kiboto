@@ -124,8 +124,10 @@ export function focusWindow(win) {
   const active = document.activeElement;
   if (active && active !== document.body && !win.contains(active)) _openers.set(win, active);
   const body = win.querySelector('.os-window-body, .modal-body, .fm-body') || win;
-  const target = Array.from(body.querySelectorAll(FOCUSABLE)).find(
-    (el) => visible(el) && !el.closest('.os-window-header')
+  // a window may name its own first stop (Photos: the view shown, not its search box)
+  const first = body.querySelector('[data-focus-first]');
+  const target = [first, ...body.querySelectorAll(FOCUSABLE)].find(
+    (el) => el && visible(el) && !el.closest('.os-window-header')
   );
   if (target) {
     target.focus({ preventScroll: true });
