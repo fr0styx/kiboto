@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1205 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1213 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -83,6 +83,19 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/led` | any of `hardware:read`, `system:view` | Get Led |
 | `POST` | `/api/v1/led` | `hardware:rgb` | Post Led |
+
+### Activity
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/activity` | `audit:read` | Everything Kiboto recorded, newest first: changes, sign-ins and security events, file activity and the event log, filtered and paged on t… |
+| `PUT` | `/api/v1/activity/alerts` | `system:config` | Which kinds of activity send an alert through the notification channels |
+| `GET` | `/api/v1/activity/export` | `audit:read` | Exactly what the filters leave, as CSV or JSON |
+| `GET` | `/api/v1/activity/groups` | `audit:read` | How many entries each person or address has under the same filters |
+| `GET` | `/api/v1/activity/mine` | signed in | The signed-in person's own sign-ins, devices and changes; never anyone else's, whatever is asked: the account comes from the session, not… |
+| `GET` | `/api/v1/activity/settings` | `system:config` | Syslog forwarding and activity alerts, with how sending is going |
+| `PUT` | `/api/v1/activity/syslog` | `system:config` | Saves where the copy of the activity goes |
+| `POST` | `/api/v1/activity/syslog/test` | `system:config` | Sends one test entry with the settings given (saved or not) and says how it went |
 
 ### Authentication
 

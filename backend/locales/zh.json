@@ -1,4 +1,9 @@
 {
+ "alert.activity.block_added": "有地址被封锁",
+ "alert.activity.msg": "{what}，由 {who}，来自 {where}",
+ "alert.activity.settings_by_non_admin": "非管理员更改了设置",
+ "alert.activity.signin_failed_outside": "来自家庭网络外的登录失败",
+ "alert.activity.token_change": "有人用 API 令牌做了更改",
  "alert.app_crashed.msg": "应用 {name} 自行停止了。可在“应用”页面查看它的日志。",
  "alert.app_crashed.title": "{name} 自行停止了",
  "alert.app_data_kept_backup.msg": "{app} 的文件夹没能全部恢复到更新前的样子。更新前的副本保留为应用备份 {where}，在“设置 → 备份”中：你可以在那里用它恢复这个应用。",
@@ -329,6 +334,8 @@
  "dh.label.soon_replace": "尽快更换",
  "dh.label.unknown": "尚未读取",
  "dh.label.watch": "需留意",
+ "ev.activity_full.msg": "已有 {rows} 条，上限 {cap} 条。记满后最早的记录会被提前删除；syslog 服务器可以保留所有内容的副本。",
+ "ev.activity_full.title": "活动记录快满了",
  "ev.ai_data_locked.msg": "{problem}",
  "ev.ai_data_locked.title": "AI 数据已锁定",
  "ev.ai_sync_done.msg": "{disk}：已索引 {indexed, plural, other {# 个文件}}，{unchanged} 个未变，{deferred} 个推迟。",

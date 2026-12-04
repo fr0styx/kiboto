@@ -1,4 +1,9 @@
 {
+ "alert.activity.block_added": "Eine Adresse wurde gesperrt",
+ "alert.activity.msg": "{what}, von {who}, über {where}",
+ "alert.activity.settings_by_non_admin": "Einstellungen wurden von jemandem geändert, der kein Administrator ist",
+ "alert.activity.signin_failed_outside": "Eine Anmeldung von außerhalb des Heimnetzes ist fehlgeschlagen",
+ "alert.activity.token_change": "Mit einem API-Token wurde etwas geändert",
  "alert.app_crashed.msg": "Die App {name} hat sich selbst beendet. Ihr Protokoll finden Sie auf der Seite Apps.",
  "alert.app_crashed.title": "{name} hat sich selbst beendet",
  "alert.app_data_kept_backup.msg": "Die Ordner von {app} konnten nicht alle auf den Stand vor dem Update zurückgesetzt werden. Die Kopie von vor dem Update bleibt als App-Sicherung {where} unter Einstellungen, Sicherung erhalten: Stellen Sie die App dort daraus wieder her.",
@@ -329,6 +334,8 @@
  "dh.label.soon_replace": "Bald austauschen",
  "dh.label.unknown": "Noch nicht gelesen",
  "dh.label.watch": "Im Auge behalten",
+ "ev.activity_full.msg": "{rows} von {cap} Einträgen. Ist sie voll, werden die ältesten früher gelöscht; ein Syslog-Server bewahrt eine Kopie von allem auf.",
+ "ev.activity_full.title": "Die Aktivitätsaufzeichnung ist fast voll",
  "ev.ai_data_locked.msg": "{problem}",
  "ev.ai_data_locked.title": "KI-Daten gesperrt",
  "ev.ai_sync_done.msg": "{disk}: {indexed, plural, one {# Datei} other {# Dateien}} indexiert, {unchanged} unverändert, {deferred} zurückgestellt.",

@@ -351,6 +351,7 @@ def _a_pool_record_of_its_own(monkeypatch, tmp_path):
 # would show up in another test (run 48: test_export_and_erase counted a home-folder change kept in
 # memory by the multi-user tests). Every new one is listed here (builder rule 31).
 _PROCESS_STORES = (
+    ("change_record", "_queue"),
     ("file_activity", "_PRIVATE"),
     ("share_activity", "_queue"),
     ("share_activity", "_seen"),

@@ -22,6 +22,7 @@ from typing import Any, Optional
 from backend import config, legacy_names
 from backend.config import DATA_DIR, logger
 from backend.ignored_errors import ignored
+from backend.logging_config import correlation_id_ctx
 from backend.passwords import hash_password, needs_rehash, verify_password
 from backend.settings import test_mode
 
@@ -186,6 +187,33 @@ def _create_device_tables(conn: Any) -> None:
     create_console_shares(conn)
 
 
+def _create_security_log(conn: sqlite3.Connection) -> None:
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS security_audit_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_type TEXT NOT NULL,
+            actor_id TEXT,
+            actor_username TEXT,
+            actor_ip TEXT,
+            actor_user_agent TEXT,
+            status TEXT NOT NULL,
+            details_json TEXT DEFAULT '{}',
+            timestamp REAL NOT NULL,
+            correlation_id TEXT DEFAULT ''
+        );
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_security_audit_ts ON security_audit_log(timestamp DESC);")
+
+
+def _index_security_log(conn: sqlite3.Connection) -> None:
+    """The Activity screen filters by person and by address (backend/services/activity_timeline.py)."""
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_security_audit_actor ON security_audit_log(actor_id, timestamp)")
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_security_audit_name ON security_audit_log(actor_username COLLATE NOCASE, timestamp)"
+    )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_security_audit_ip ON security_audit_log(actor_ip, timestamp)")
+
+
 def init_users_db(db_path: str | None = None) -> None:
     """Initialize SQLite tables for users, roles, sessions, API tokens, and audit logs."""
     target_path = db_path or USERS_DB_PATH
@@ -269,20 +297,7 @@ def init_users_db(db_path: str | None = None) -> None:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_api_tokens_user_id ON api_tokens(user_id);")
 
         # 5. Security audit log table
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS security_audit_log (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                event_type TEXT NOT NULL,
-                actor_id TEXT,
-                actor_username TEXT,
-                actor_ip TEXT,
-                actor_user_agent TEXT,
-                status TEXT NOT NULL,
-                details_json TEXT DEFAULT '{}',
-                timestamp REAL NOT NULL
-            );
-        """)
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_security_audit_ts ON security_audit_log(timestamp DESC);")
+        _create_security_log(conn)
 
         # 6. Invite links (Batch 6): only a hash of each token is stored
         conn.execute("""
@@ -322,6 +337,7 @@ def init_users_db(db_path: str | None = None) -> None:
         from backend.db_schema import ensure_columns
 
         ensure_columns(conn, "users.db")
+        _index_security_log(conn)  # after ensure_columns: an older table gains its columns first
 
         # Seed default roles if missing
         now = time.time()
@@ -1771,6 +1787,18 @@ def revoke_api_token(token_id: str, user_id: str | None = None, db_path: str | N
 revoke_scoped_api_token = revoke_api_token
 
 
+def token_names(token_ids: list[str], db_path: str | None = None) -> dict[str, str]:
+    """token id -> the name its owner gave it (the Activity screen says which token made a change)."""
+    ids = [str(t) for t in token_ids if t][:500]
+    if not ids:
+        return {}
+    with users_db_session(db_path, readonly=True) as conn:
+        rows = conn.execute(
+            f"SELECT token_id, name FROM api_tokens WHERE token_id IN ({','.join('?' * len(ids))})", ids
+        ).fetchall()
+    return {r["token_id"]: r["name"] for r in rows}
+
+
 # ==============================================================================
 # 5. Security Audit Logging
 # ==============================================================================
@@ -1819,8 +1847,9 @@ def log_security_event(
             conn.execute(
                 """
                 INSERT INTO security_audit_log (
-                    event_type, actor_id, actor_username, actor_ip, actor_user_agent, status, details_json, timestamp
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    event_type, actor_id, actor_username, actor_ip, actor_user_agent, status, details_json, timestamp,
+                    correlation_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
                 (
                     event_type,
@@ -1831,6 +1860,7 @@ def log_security_event(
                     status,
                     json.dumps(details or {}),
                     now,
+                    correlation_id_ctx.get(),  # the request's id: the Activity screen shows it once, not twice
                 ),
             )
             _prune_security_log(conn, now)

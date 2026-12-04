@@ -450,7 +450,7 @@
 .kb-activity-filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
 .kb-activity-filters input { flex: 1 1 160px; }
 .kb-activity-filters select { flex: 0 0 auto; }
-#file-activity-mount[hidden] { display: none; }
+#activity-log-mount[hidden], #activity-settings-mount[hidden] { display: none; }
 
 /* Window glass (Appearance -> Effects): the windows tint their own see-through background with
    --win-tint and their sidebars add --win-side; the panels inside stay clear, so Glass, Soft and

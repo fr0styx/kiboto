@@ -1,0 +1,683 @@
+"""One timeline of what Kiboto records (the Activity screen and My activity).
+
+Four stores, read as one list, newest first: the change record (every change made through the
+API, backend/services/change_record.py), the security log (users.db: sign-ins and the changes
+someone wrote a line for), File activity and the event log (history.db). Each is filtered in SQL
+on its own indexes and the pages are merged; the cursor is the last entry's (time, store, id), so
+"Older" goes on exactly where the page ended whatever the stores hold.
+
+What a private home folder holds is never shown here: a path inside one keeps only whose home it
+is ("<homes>/sam/…"), in every store, and a search never looks inside one.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from dataclasses import dataclass, field
+from typing import Any
+
+from backend.config import logger
+from backend.ignored_errors import ignored
+from backend.services import change_labels
+
+MAX_LIMIT = 200
+TRIGGERS = ("person", "app", "schedule", "kiboto")
+SOURCES = ("change", "security", "file", "event")
+_RANK = {"change": 3, "security": 2, "file": 1, "event": 0}
+
+# security event types -> category (first match wins; anything else is a settings change)
+_SECURITY_CATEGORIES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("signins", ("auth.%", "smb.login.%", "user.password.%", "lost_device%")),
+    ("storage", ("confirm.storage.%", "storage.%", "pool.%", "snapshot%")),
+    ("files", ("worm%", "file%", "share_link%")),
+    ("apps", ("app%", "container%", "confirm.docker.%", "confirm.vms.%")),
+    ("system", ("confirm.system.%", "confirm.updates.%", "system.%", "update%")),
+)
+# the event log's places (event_store.LINKS) -> category; anything else is a system event
+_PLACE_CATEGORY = {
+    "apps": "apps",
+    "vms": "apps",
+    "storage": "storage",
+    "drives": "storage",
+    "shares": "storage",
+    "backup": "storage",
+    "files": "files",
+    "users": "settings",
+    "settings": "settings",
+    "network": "settings",
+}
+_SCHEDULED_KINDS = ("backup_%", "sched_%", "snapshot%", "scrub%", "smart_test%")
+
+
+@dataclass
+class Filters:
+    since: float | None = None
+    until: float | None = None
+    person: str = ""  # a username
+    user_id: str = ""  # My activity: this account only, whatever else is asked
+    username: str = ""  # with user_id: the same account's name (File activity stores names)
+    address: str = ""  # an address (or its start) or a device ("iPhone", "Firefox on Windows")
+    category: str = ""
+    trigger: str = ""
+    q: str = ""
+    sources: tuple[str, ...] = SOURCES
+    homes: str = ""
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def wanted(self, source: str) -> bool:
+        if source not in self.sources:
+            return False
+        if source == "event" and (self.person or self.user_id or self.address):
+            return False  # the event log names no one and no address
+        return not (source == "file" and self.category and self.category != "files")
+
+
+def _like(text: str, start_only: bool = False) -> str:
+    esc = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return esc + "%" if start_only else "%" + esc + "%"
+
+
+def _case(column: str, table: tuple[tuple[str, tuple[str, ...]], ...], default: str) -> tuple[str, list[Any]]:
+    parts, args = [], []
+    for name, patterns in table:
+        parts.append("WHEN " + " OR ".join(f"{column} LIKE ?" for _ in patterns) + " THEN ?")
+        args += [*patterns, name]
+    return f"(CASE {' '.join(parts)} ELSE ? END)", [*args, default]
+
+
+def _security_category_sql() -> tuple[str, list[Any]]:
+    return _case("event_type", _SECURITY_CATEGORIES, "settings")
+
+
+def _event_category_sql() -> tuple[str, list[Any]]:
+    from backend.event_store import LINKS
+
+    by_cat: dict[str, list[str]] = {}
+    for prefix, place in LINKS:
+        cat = _PLACE_CATEGORY.get(place)
+        if cat:
+            by_cat.setdefault(cat, []).append(prefix + "%")
+    return _case("kind", tuple((c, tuple(p)) for c, p in by_cat.items()), "system")
+
+
+def _event_trigger_sql() -> tuple[str, list[Any]]:
+    return _case("kind", (("schedule", _SCHEDULED_KINDS),), "kiboto")
+
+
+def _device_words(text: str) -> list[str]:
+    return [w for w in re.split(r"\s+", text.strip()) if w and w.lower() != "on"][:4]
+
+
+def _cursor_sql(rank: int, cursor: tuple[float, int, int] | None, ts: str) -> tuple[str, list[Any]]:
+    if cursor is None:
+        return "", []
+    cts, crank, cid = cursor
+    if rank > crank:
+        return f"{ts} < ?", [cts]
+    if rank == crank:
+        return f"({ts} < ? OR ({ts} = ? AND id < ?))", [cts, cts, cid]
+    return f"{ts} <= ?", [cts]
+
+
+def parse_cursor(text: str) -> tuple[float, int, int] | None:
+    try:
+        ts, rank, rid = str(text or "").split(":")
+        return float(ts), int(rank), int(rid)
+    except ValueError:
+        return None
+
+
+def _range(where: list[str], args: list[Any], f: Filters, ts: str) -> None:
+    if f.since is not None:
+        where.append(f"{ts} >= ?")
+        args.append(f.since)
+    if f.until is not None:
+        where.append(f"{ts} < ?")
+        args.append(f.until)
+
+
+def mask_text(text: str, homes: str) -> str:
+    """A path inside someone's home folder anywhere in a text, as "<homes>/<name>/…"."""
+    if not homes or not text or homes.rstrip("/") not in text:
+        return text
+    root = re.escape(homes.rstrip("/"))
+    return re.sub(root + r"/([^/\s\"',]+)/[^\s\"',]+", lambda m: f"{homes.rstrip('/')}/{m.group(1)}/…", text)
+
+
+def _mask_value(value: Any, homes: str) -> Any:
+    if isinstance(value, str):
+        return mask_text(value, homes)
+    if isinstance(value, dict):
+        return {k: _mask_value(v, homes) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_mask_value(v, homes) for v in value]
+    return value
+
+
+# ---- the four stores
+
+
+def _change_where(f: Filters) -> tuple[list[str], list[Any]]:
+    where, args = ["linked = ''"], []  # a hand-written security line says it better
+    _range(where, args, f, "ts")
+    if f.user_id:
+        where.append("user_id = ?")
+        args.append(f.user_id)
+    if f.person:
+        where.append("username = ? COLLATE NOCASE")
+        args.append(f.person)
+    if f.address:
+        where.append("(ip LIKE ? ESCAPE '\\' OR device LIKE ? ESCAPE '\\')")
+        args += [_like(f.address, True), _like(f.address)]
+    if f.category:
+        where.append("category = ?")
+        args.append(f.category)
+    if f.trigger:
+        where.append("origin = ?")
+        args.append(f.trigger)
+    if f.q:
+        q = f.q.lower()
+        keys = [k for k, text in change_labels.LABELS.values() if q in text.lower()]
+        areas = [a for a, (word, _c) in change_labels.AREAS.items() if q in word.lower()]
+        ors = ["route LIKE ? ESCAPE '\\'", "path LIKE ? ESCAPE '\\'", "username LIKE ? ESCAPE '\\'", "via LIKE ?"]
+        args += [_like(f.q)] * 4
+        if keys:
+            ors.append(f"label IN ({','.join('?' * len(keys))})")
+            args += keys
+        if areas:
+            ors.append(f"(label = '' AND area IN ({','.join('?' * len(areas))}))")
+            args += areas
+        where.append("(" + " OR ".join(ors) + ")")
+    return where, args
+
+
+def _change_row(r: sqlite3.Row | tuple, homes: str) -> dict[str, Any]:
+    (rid, ts, uid, user, role, origin, via, ip, device, method, route, path, label, area, category) = r[:15]
+    status, result, cid = r[15:18]
+    return {
+        "key": f"c:{rid}",
+        "source": "change",
+        "id": rid,
+        "ts": ts,
+        "person": user,
+        "user_id": uid,
+        "address": ip,
+        "device": device,
+        "category": category,
+        "trigger": origin,
+        "via": via,
+        "kind": label,
+        "area": area,
+        "result": result,
+        "text": change_labels.english(label, area),
+        "fields": {
+            "method": method,
+            "route": route,
+            "path": mask_text(path, homes),
+            "status": status,
+            "role": role,
+            "correlation_id": cid,
+        },
+    }
+
+
+_CHANGE_COLS = (
+    "id, ts, user_id, username, role, origin, via, ip, device, method, route, path, label, area, category,"
+    " status, result, cid"
+)
+
+
+def _changes(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
+    from backend.db import db_read_session
+
+    where, args = _change_where(f)
+    c_sql, c_args = _cursor_sql(_RANK["change"], cursor, "ts")
+    if c_sql:
+        where.append(c_sql)
+        args += c_args
+    sql = f"SELECT {_CHANGE_COLS} FROM change_record WHERE {' AND '.join(where)} ORDER BY ts DESC, id DESC LIMIT ?"
+    with db_read_session() as conn:
+        return [_change_row(r, f.homes) for r in conn.execute(sql, [*args, limit]).fetchall()]
+
+
+def _security_where(f: Filters) -> tuple[list[str], list[Any]]:
+    where: list[str] = []
+    args: list[Any] = []
+    _range(where, args, f, "timestamp")
+    if f.user_id:
+        where.append("actor_id = ?")
+        args.append(f.user_id)
+    if f.person:
+        where.append("actor_username = ? COLLATE NOCASE")
+        args.append(f.person)
+    if f.address:
+        words = _device_words(f.address)
+        dev = " AND ".join("actor_user_agent LIKE ? ESCAPE '\\'" for _ in words) or "0"
+        where.append(f"(actor_ip LIKE ? ESCAPE '\\' OR ({dev}))")
+        args += [_like(f.address, True), *[_like(w) for w in words]]
+    if f.category:
+        cat, cat_args = _security_category_sql()
+        where.append(f"{cat} = ?")
+        args += [*cat_args, f.category]
+    if f.trigger:
+        where.append("(CASE WHEN COALESCE(actor_username, '') IN ('', 'system') THEN 'kiboto' ELSE 'person' END) = ?")
+        args.append(f.trigger)
+    if f.q:
+        where.append(
+            "(event_type LIKE ? ESCAPE '\\' OR actor_username LIKE ? ESCAPE '\\' OR details_json LIKE ? ESCAPE '\\')"
+        )
+        args += [_like(f.q)] * 3
+    return where, args
+
+
+def _security_category(event_type: str) -> str:
+    for name, patterns in _SECURITY_CATEGORIES:
+        for p in patterns:
+            if (p.endswith("%") and event_type.startswith(p[:-1])) or event_type == p:
+                return name
+    return "settings"
+
+
+def _security_row(r: Any, homes: str) -> dict[str, Any]:
+    from backend.services.known_devices import describe
+
+    d = dict(r)
+    try:
+        details = json.loads(d.get("details_json") or "{}")
+    except ValueError:
+        details = {"unreadable": True}
+    status = str(d.get("status") or "")
+    user = str(d.get("actor_username") or "")
+    return {
+        "key": f"s:{d['id']}",
+        "source": "security",
+        "id": d["id"],
+        "ts": d["timestamp"],
+        "person": user,
+        "user_id": d.get("actor_id") or "",
+        "address": d.get("actor_ip") or "",
+        "device": describe(str(d.get("actor_user_agent") or "")),
+        "category": _security_category(str(d["event_type"])),
+        "trigger": "kiboto" if user in ("", "system") else "person",
+        "via": "",
+        "kind": d["event_type"],
+        "result": "ok" if status == "success" else ("refused" if status in ("failure", "blocked") else "warning"),
+        "text": f"{d['event_type']} ({user or 'Kiboto'})",
+        "details": _mask_value(details, homes),
+        "fields": {"status": status, "correlation_id": d.get("correlation_id") or ""},
+    }
+
+
+def _security(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
+    from backend.users_db import users_db_session
+
+    where, args = _security_where(f)
+    c_sql, c_args = _cursor_sql(_RANK["security"], cursor, "timestamp")
+    if c_sql:
+        where.append(c_sql)
+        args += c_args
+    sql = "SELECT * FROM security_audit_log"
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY timestamp DESC, id DESC LIMIT ?"
+    with users_db_session(readonly=True) as conn:
+        return [_security_row(r, f.homes) for r in conn.execute(sql, [*args, limit]).fetchall()]
+
+
+def _file_columns(conn: sqlite3.Connection) -> set[str]:
+    return {r[1] for r in conn.execute("PRAGMA table_info(file_activity)").fetchall()}
+
+
+def _file_where(f: Filters, cols: set[str]) -> tuple[list[str], list[Any]]:
+    where: list[str] = []
+    args: list[Any] = []
+    _range(where, args, f, "ts")
+    if f.user_id:
+        where.append("username = ? COLLATE NOCASE")
+        args.append(f.username or "\x00")  # an account without a name has no file entries
+    if f.person:
+        where.append("username = ? COLLATE NOCASE")
+        args.append(f.person)
+    if f.address:
+        dev = " OR device LIKE ? ESCAPE '\\'" if "device" in cols else ""
+        where.append(f"(ip LIKE ? ESCAPE '\\'{dev})")
+        args += [_like(f.address, True)] + ([_like(f.address)] if dev else [])
+    if f.trigger:
+        where.append("(CASE WHEN via LIKE '%token%' THEN 'app' WHEN username = '' THEN 'kiboto' ELSE 'person' END) = ?")
+        args.append(f.trigger)
+    if f.q:
+        inside = f.homes.rstrip("/") + "/%" if f.homes else "\x00"
+        where.append(
+            "((path LIKE ? ESCAPE '\\' AND path NOT LIKE ?) OR (target LIKE ? ESCAPE '\\' AND target NOT LIKE ?)"
+            " OR username LIKE ? ESCAPE '\\')"
+        )
+        args += [_like(f.q), inside, _like(f.q), inside, _like(f.q)]
+    return where, args
+
+
+def _file_row(d: dict[str, Any], homes: str) -> dict[str, Any]:
+    from backend.services.file_activity import mask_home
+
+    def hide(p: str) -> str:
+        return mask_home(p, homes) if homes else p
+
+    user = str(d.get("username") or "")
+    via = str(d.get("via") or "")
+    return {
+        "key": f"f:{d['id']}",
+        "source": "file",
+        "id": d["id"],
+        "ts": d["ts"],
+        "person": user,
+        "user_id": "",
+        "address": d.get("ip") or "",
+        "device": str(d.get("device") or ""),
+        "category": "files",
+        "trigger": "app" if "token" in via else ("person" if user else "kiboto"),
+        "via": via,
+        "kind": d["action"],
+        "result": "ok",
+        "text": f"{d['action']} {hide(str(d.get('path') or ''))}".strip(),
+        "fields": {
+            "path": hide(str(d.get("path") or "")),
+            "target": hide(str(d.get("target") or "")),
+            "detail": d.get("detail") or "",
+            "protocol": d.get("protocol") or "",
+        },
+    }
+
+
+def _files(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
+    from backend.db import db_read_session
+
+    with db_read_session() as conn:
+        cols = _file_columns(conn)
+        if not cols:
+            return []
+        where, args = _file_where(f, cols)
+        c_sql, c_args = _cursor_sql(_RANK["file"], cursor, "ts")
+        if c_sql:
+            where.append(c_sql)
+            args += c_args
+        picked = [c for c in ("id", "ts", "username", "ip", "action", "path", "target", "detail", "via") if c in cols]
+        picked += [c for c in ("protocol", "device") if c in cols]
+        sql = f"SELECT {', '.join(picked)} FROM file_activity"
+        if where:
+            sql += " WHERE " + " AND ".join(where)
+        sql += " ORDER BY ts DESC, id DESC LIMIT ?"
+        rows = conn.execute(sql, [*args, limit]).fetchall()
+    return [_file_row(dict(zip(picked, r, strict=True)), f.homes) for r in rows]
+
+
+def _event_where(f: Filters) -> tuple[list[str], list[Any]]:
+    where: list[str] = []
+    args: list[Any] = []
+    _range(where, args, f, "last_ts")
+    if f.category:
+        cat, cat_args = _event_category_sql()
+        where.append(f"{cat} = ?")
+        args += [*cat_args, f.category]
+    if f.trigger:
+        if f.trigger in ("person", "app"):
+            where.append("0")
+        else:
+            trig, t_args = _event_trigger_sql()
+            where.append(f"{trig} = ?")
+            args += [*t_args, f.trigger]
+    if f.q:
+        where.append("(title LIKE ? ESCAPE '\\' OR message LIKE ? ESCAPE '\\')")
+        args += [_like(f.q)] * 2
+    return where, args
+
+
+def _event_category(kind: str, link: str) -> str:
+    from backend.event_store import link_of
+
+    return _PLACE_CATEGORY.get(link or link_of(kind), "system")
+
+
+def _event_row(r: tuple, homes: str) -> dict[str, Any]:
+    from backend.event_store import entry
+
+    e = entry(r[:10])
+    kind = str(e.get("kind") or "")
+    scheduled = any(kind.startswith(p.rstrip("%")) for p in _SCHEDULED_KINDS)
+    level = str(e.get("level") or "info")
+    return {
+        "key": f"e:{e['id']}",
+        "source": "event",
+        "id": e["id"],
+        "ts": e.get("last_ts") or e["ts"],
+        "person": "",
+        "user_id": "",
+        "address": "",
+        "device": "",
+        "category": _event_category(kind, str(e.get("link") or "")),
+        "trigger": "schedule" if scheduled else "kiboto",
+        "via": "",
+        "kind": kind,
+        "result": "failed" if level in ("error", "critical") else ("warning" if level == "warning" else "ok"),
+        "text": mask_text(f"{e.get('title') or ''}: {e.get('message') or ''}".strip(": "), homes),
+        "event": _mask_value(e, homes),
+        "fields": {"level": level, "count": e.get("count", 1)},
+    }
+
+
+def _events(f: Filters, cursor: Any, limit: int) -> list[dict[str, Any]]:
+    from backend.db import db_read_session
+    from backend.event_store import COLUMNS
+
+    where, args = _event_where(f)
+    c_sql, c_args = _cursor_sql(_RANK["event"], cursor, "last_ts")
+    if c_sql:
+        where.append(c_sql)
+        args += c_args
+    sql = f"SELECT {COLUMNS} FROM events"
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY last_ts DESC, id DESC LIMIT ?"
+    with db_read_session() as conn:
+        return [_event_row(r, f.homes) for r in conn.execute(sql, [*args, limit]).fetchall()]
+
+
+_READERS = {"change": _changes, "security": _security, "file": _files, "event": _events}
+
+
+def _flush_pending(f: Filters) -> None:
+    """What is still on its way to the stores is written first, so the newest change shows."""
+    from backend.services import change_record
+
+    try:
+        change_record.flush()
+        if f.wanted("event"):
+            from backend.state import flush_events
+
+            flush_events()
+    except (sqlite3.Error, OSError, RuntimeError):
+        logger.debug("[Activity] pending entries could not be written before a read", exc_info=True)
+
+
+def page(f: Filters, limit: int = 100, cursor: str = "") -> dict[str, Any]:
+    """Newest first: {"items": [...], "next": cursor of the next page or None}."""
+    limit = max(1, min(int(limit), MAX_LIMIT))
+    after = parse_cursor(cursor) if cursor else None
+    _flush_pending(f)
+    merged: list[dict[str, Any]] = []
+    for source, read in _READERS.items():
+        if not f.wanted(source):
+            continue
+        try:
+            merged += read(f, after, limit)
+        except sqlite3.Error:
+            ignored(f"backend.services.activity_timeline.{source}")  # a store not made yet, or unreadable
+    merged.sort(key=lambda r: (r["ts"], _RANK[r["source"]], r["id"]), reverse=True)
+    items = merged[:limit]
+    nxt = None
+    if len(items) == limit:
+        last = items[-1]
+        nxt = f"{last['ts']!r}:{_RANK[last['source']]}:{last['id']}"
+    return {"items": items, "next": nxt}
+
+
+def everything(f: Filters, max_rows: int) -> list[dict[str, Any]]:
+    """Every entry the filters leave, newest first, up to max_rows (exports)."""
+    out: list[dict[str, Any]] = []
+    cursor = ""
+    while len(out) < max_rows:
+        got = page(f, limit=min(MAX_LIMIT, max_rows - len(out)), cursor=cursor)
+        out += got["items"]
+        if not got["next"] or not got["items"]:
+            break
+        cursor = got["next"]
+    return out
+
+
+_GROUP_COLS = {
+    "person": {"change": "username", "security": "actor_username", "file": "username"},
+    "address": {"change": "ip", "security": "actor_ip", "file": "ip"},
+}
+
+
+def groups(f: Filters, by: str, limit: int = 50) -> list[dict[str, Any]]:
+    """How many entries each person (or address) has under the filters, the most first."""
+    from backend.db import db_read_session
+    from backend.users_db import users_db_session
+
+    cols = _GROUP_COLS[by]
+    counts: dict[str, dict[str, Any]] = {}
+
+    def add(rows: list[tuple]) -> None:
+        for key, n, last in rows:
+            k = str(key or "")
+            g = counts.setdefault(k.lower(), {"key": k, "count": 0, "last": 0.0})
+            g["count"] += int(n)
+            g["last"] = max(g["last"], float(last or 0))
+
+    plans: list[tuple[str, str, str, Any]] = []
+    if f.wanted("change"):
+        plans.append(("change", "change_record", "ts", _change_where(f)))
+    if f.wanted("security"):
+        plans.append(("security", "security_audit_log", "timestamp", _security_where(f)))
+    for source, table, ts, (where, args) in plans:
+        col = cols[source]
+        sql = f"SELECT {col}, COUNT(*), MAX({ts}) FROM {table}"
+        sql += (" WHERE " + " AND ".join(where) if where else "") + f" GROUP BY {col} COLLATE NOCASE"
+        try:
+            if source == "security":
+                with users_db_session(readonly=True) as conn:
+                    add(conn.execute(sql, args).fetchall())
+            else:
+                with db_read_session() as conn:
+                    add(conn.execute(sql, args).fetchall())
+        except sqlite3.Error:
+            ignored(f"backend.services.activity_timeline.groups.{source}")
+    if f.wanted("file"):
+        try:
+            with db_read_session() as conn:
+                fcols = _file_columns(conn)
+                if fcols:
+                    where, args = _file_where(f, fcols)
+                    col = cols["file"]
+                    sql = f"SELECT {col}, COUNT(*), MAX(ts) FROM file_activity"
+                    sql += (" WHERE " + " AND ".join(where) if where else "") + f" GROUP BY {col} COLLATE NOCASE"
+                    add(conn.execute(sql, args).fetchall())
+        except sqlite3.Error:
+            logger.debug("[Activity] file activity could not be grouped", exc_info=True)
+    return sorted(counts.values(), key=lambda g: (-g["count"], -g["last"]))[:limit]
+
+
+# ---- what is new since the last look (syslog forwarding and alerts, backend/services/activity_watch.py)
+
+_NEWER = {
+    "change": (
+        "change_record",
+        f"SELECT {_CHANGE_COLS} FROM change_record WHERE id > ? AND linked = '' ORDER BY id LIMIT ?",
+    ),
+    "security": ("security_audit_log", "SELECT * FROM security_audit_log WHERE id > ? ORDER BY id LIMIT ?"),
+    "event": (
+        "events",
+        "SELECT id, ts, last_ts, level, kind, link, title, message, details, count FROM events WHERE id > ? ORDER BY id LIMIT ?",
+    ),
+}
+
+
+def _max_id(conn: Any, table: str) -> int:
+    try:
+        return int(conn.execute(f"SELECT COALESCE(MAX(id), 0) FROM {table}").fetchone()[0])
+    except sqlite3.Error:
+        return 0
+
+
+def newest_ids() -> dict[str, int]:
+    from backend.db import db_read_session
+    from backend.users_db import users_db_session
+
+    with db_read_session() as conn:
+        out = {
+            s: _max_id(conn, t)
+            for s, t in (("change", "change_record"), ("file", "file_activity"), ("event", "events"))
+        }
+    with users_db_session(readonly=True) as conn:
+        out["security"] = _max_id(conn, "security_audit_log")
+    return out
+
+
+def newer(last: dict[str, int], limit: int, homes: str) -> tuple[list[dict[str, Any]], dict[str, int]]:
+    """Entries with an id past `last` in each store, oldest first, and the new high marks."""
+    from backend.db import db_read_session
+    from backend.users_db import users_db_session
+
+    rows: list[dict[str, Any]] = []
+    marks = dict(last)
+    _flush_pending(Filters(sources=("change", "event")))
+    builders = {"change": _change_row, "security": _security_row, "event": _event_row}
+    for source, (_table, sql) in _NEWER.items():
+        try:
+            if source == "security":
+                with users_db_session(readonly=True) as conn:
+                    got = conn.execute(sql, (marks.get(source, 0), limit)).fetchall()
+            else:
+                with db_read_session() as conn:
+                    got = conn.execute(sql, (marks.get(source, 0), limit)).fetchall()
+        except sqlite3.Error:
+            ignored(f"backend.services.activity_timeline.newer.{source}")
+            continue
+        for r in got:
+            row = builders[source](r, homes)
+            rows.append(row)
+            marks[source] = max(marks.get(source, 0), int(row["id"]))
+    try:
+        with db_read_session() as conn:
+            cols = _file_columns(conn)
+            if cols:
+                picked = [
+                    c
+                    for c in (
+                        "id",
+                        "ts",
+                        "username",
+                        "ip",
+                        "action",
+                        "path",
+                        "target",
+                        "detail",
+                        "via",
+                        "protocol",
+                        "device",
+                    )
+                    if c in cols
+                ]
+                got = conn.execute(
+                    f"SELECT {', '.join(picked)} FROM file_activity WHERE id > ? ORDER BY id LIMIT ?",
+                    (marks.get("file", 0), limit),
+                ).fetchall()
+                for r in got:
+                    row = _file_row(dict(zip(picked, r, strict=True)), homes)
+                    rows.append(row)
+                    marks["file"] = max(marks.get("file", 0), int(row["id"]))
+    except sqlite3.Error:
+        logger.debug("[Activity] new file activity could not be read", exc_info=True)
+    rows.sort(key=lambda r: r["ts"])
+    return rows, marks

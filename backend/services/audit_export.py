@@ -48,3 +48,77 @@ def csv_of(rows: list[dict[str, Any]]) -> str:
             ]
         )
     return "﻿" + out.getvalue()  # the mark tells Excel the file is UTF-8
+
+
+# ---- the Activity screen's export: exactly the entries its filters leave, newest first
+
+TIMELINE_COLUMNS = (
+    "time_utc",
+    "store",
+    "category",
+    "what",
+    "result",
+    "person",
+    "triggered_by",
+    "via",
+    "address",
+    "device",
+    "details",
+)
+
+
+def _timeline_details(r: dict[str, Any]) -> dict[str, Any]:
+    out = dict(r.get("fields") or {})
+    if r.get("details"):
+        out["details"] = r["details"]
+    return out
+
+
+def timeline_csv(rows: list[dict[str, Any]]) -> str:
+    """Timeline entries (backend/services/activity_timeline.py) as CSV any spreadsheet opens."""
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator="\r\n")
+    writer.writerow(TIMELINE_COLUMNS)
+    for r in rows:
+        details = _timeline_details(r)
+        writer.writerow(
+            [
+                _time(r.get("ts")),
+                safe_cell(r.get("source")),
+                safe_cell(r.get("category")),
+                safe_cell(r.get("text")),
+                safe_cell(r.get("result")),
+                safe_cell(r.get("person")),
+                safe_cell(r.get("trigger")),
+                safe_cell(r.get("via")),
+                safe_cell(r.get("address")),
+                safe_cell(r.get("device")),
+                safe_cell(json.dumps(details, ensure_ascii=False, sort_keys=True, default=str) if details else ""),
+            ]
+        )
+    return "﻿" + out.getvalue()
+
+
+def timeline_json(rows: list[dict[str, Any]], filters: dict[str, Any]) -> str:
+    """The same entries as JSON, with the filters that chose them."""
+    items = [
+        {
+            "time_utc": _time(r.get("ts")),
+            "ts": r.get("ts"),
+            "store": r.get("source"),
+            "category": r.get("category"),
+            "what": r.get("text"),
+            "kind": r.get("kind"),
+            "result": r.get("result"),
+            "person": r.get("person"),
+            "triggered_by": r.get("trigger"),
+            "via": r.get("via"),
+            "address": r.get("address"),
+            "device": r.get("device"),
+            "details": _timeline_details(r),
+        }
+        for r in rows
+    ]
+    return json.dumps(
+        {"filters": filters, "count": len(items), "items": items}, ensure_ascii=False, indent=1, default=str
+    )

@@ -1558,3 +1558,47 @@ dialog.drive-guide::backdrop {
    second column, stretched to the list's height, its words running past its edge */
 #mgmt-vms-grid > .mgmt-vm-lines, #mgmt-vms-grid > #mgmt-vms-open-window { grid-column: 1 / -1; }
 #mgmt-vms-grid > #mgmt-vms-open-window { justify-self: start; align-self: start; max-width: 100%; white-space: normal; text-align: center; }
+
+/* Activity (Settings → Security) and My activity: one timeline, frontend/src/components/activity-log.js */
+.actlog-filters, .actlog-when, .actlog-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+.actlog-filters input { flex: 1 1 150px; min-width: 0; }
+.actlog-filters select, .actlog-when select { flex: 0 1 auto; width: auto; max-width: 100%; }
+.actlog-range { font-size: var(--kb-fs-sm); font-weight: 600; color: var(--kb-text-strong); }
+.actlog-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.actlog-day { padding: 10px 2px 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--muted); text-transform: none; }
+.actlog-row, .actlog-group { border-bottom: 1px solid var(--kb-line-6); }
+.actlog-line { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.actlog-line:hover, .actlog-line:focus-visible { background: var(--kb-glaze-3); }
+.actlog-time { flex: none; width: 52px; font-size: var(--kb-fs-xs); color: var(--muted); font-variant-numeric: tabular-nums; padding-top: 2px; }
+.actlog-main { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.actlog-what { font-weight: 600; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.actlog-more, .actlog-sub { font-size: var(--kb-fs-xs); color: var(--muted); overflow-wrap: anywhere; }
+.actlog-more { font-family: var(--kb-font-mono, monospace); }
+.actlog-tags { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.actlog-row.is-refused .actlog-what, .actlog-row.is-failed .actlog-what { color: var(--kb-text-crit); }
+.actlog-details { padding: 4px 4px 12px 62px; }
+.actlog-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: var(--kb-fs-sm); }
+.actlog-facts dt { color: var(--muted); }
+.actlog-facts dd { margin: 0; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.actlog-json { margin: 0 0 8px; padding: 8px 10px; max-height: 240px; overflow: auto; border-radius: 8px; border: 1px solid var(--kb-line-7); background: var(--kb-glaze-3); font-size: var(--kb-fs-xs); white-space: pre-wrap; overflow-wrap: anywhere; }
+.actlog-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.actlog-msg:empty { display: none; }
+.actlog-notme { margin-top: 12px; padding: 12px 14px; }
+.actlog-notme-title { font-weight: 700; color: var(--kb-text-strong); margin-bottom: 4px; }
+.actlog-syslog-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px 12px; margin: 8px 0; }
+.actlog-syslog-grid label, .actlog-checks label { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); color: var(--muted); }
+.actlog-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 8px 0; }
+.actlog-checks label { flex-direction: row; align-items: center; color: var(--kb-text-strong); }
+.actlog-alerts { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--kb-line-6); }
+.actlog-status { font-size: var(--kb-fs-sm); color: var(--muted); }
+.actlog-status.is-crit { color: var(--kb-text-crit); }
+@media (max-width: 600px) {
+  .actlog-line { flex-wrap: wrap; }
+  .actlog-time { width: auto; }
+  .actlog-main { flex-basis: 100%; order: 2; }
+  .actlog-tags { order: 1; margin-left: auto; }
+  .actlog-details { padding-left: 4px; }
+  .actlog-filters input, .actlog-filters select { flex: 1 1 40%; }
+  .actlog-filters .actlog-q, .actlog-range { flex: 1 1 100%; }
+  .actlog-range { order: -1; }
+}

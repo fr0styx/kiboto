@@ -1,4 +1,9 @@
 {
+ "alert.activity.block_added": "Une adresse a été bloquée",
+ "alert.activity.msg": "{what}, par {who}, depuis {where}",
+ "alert.activity.settings_by_non_admin": "Des réglages ont été modifiés par quelqu’un qui n’est pas administrateur",
+ "alert.activity.signin_failed_outside": "Une connexion depuis l’extérieur du réseau domestique a échoué",
+ "alert.activity.token_change": "Une modification a été faite avec un jeton d’API",
  "alert.app_crashed.msg": "L'app {name} s'est arrêtée toute seule. Son journal est sur la page Apps.",
  "alert.app_crashed.title": "{name} s'est arrêtée toute seule",
  "alert.app_data_kept_backup.msg": "Les dossiers de {app} n’ont pas tous pu être remis comme avant la mise à jour. La copie d’avant la mise à jour est gardée comme sauvegarde d’app {where} dans Réglages, Sauvegarde : restaure l’app à partir de là.",
@@ -329,6 +334,8 @@
  "dh.label.soon_replace": "À remplacer bientôt",
  "dh.label.unknown": "Pas encore lu",
  "dh.label.watch": "À surveiller",
+ "ev.activity_full.msg": "{rows} entrées sur {cap}. Une fois plein, les plus anciennes sont supprimées plus tôt ; un serveur syslog garde une copie de tout.",
+ "ev.activity_full.title": "L’enregistrement d’activité est presque plein",
  "ev.ai_data_locked.msg": "{problem}",
  "ev.ai_data_locked.title": "Données IA verrouillées",
  "ev.ai_sync_done.msg": "{disk} : {indexed, plural, one {# fichier indexé} other {# fichiers indexés}}, {unchanged} inchangés, {deferred} reportés.",

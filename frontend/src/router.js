@@ -35,7 +35,17 @@ export const ROUTES = {
   hardware: () => section('mgmt-sec-hardware'),
   appearance: () => section('mgmt-sec-wallpaper'),
   overview: () => section('management-hub-view'),
+  // the Activity timeline in Security, My activity in My account (they replaced File activity)
+  'security/activity': () => inView('mgmt-pane-security', 'activity-log-mount'),
+  'account/activity': () => inView('mgmt-pane-account', 'my-activity-mount'),
 };
+
+/** Opens a section and brings one of its parts into view once it is drawn. */
+function inView(id, part) {
+  const opened = section(id);
+  setTimeout(() => document.getElementById(part)?.scrollIntoView?.({ block: 'start' }), 400);
+  return opened;
+}
 
 // the sidebar's names (SET-18, X2), as one small table: the older names above keep working
 for (const [name, id] of Object.entries({

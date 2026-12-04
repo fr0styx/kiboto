@@ -67,6 +67,8 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         ("invites", "signin_hours_json", "TEXT DEFAULT ''"),
         # when the desktop was locked on this session (0: not locked); backend/session_lock.py
         ("sessions", "locked_at", "REAL DEFAULT 0"),
+        # the request a security event came from: the Activity screen shows it once, not twice
+        ("security_audit_log", "correlation_id", "TEXT DEFAULT ''"),
     ],
     "history.db": [
         ("metrics", "net_rx_bytes_sec", "REAL DEFAULT 0.0"),

@@ -15,6 +15,7 @@ ANY_SIGNED_IN = {
     "/api/v1/storage/connect": "the address their computer opens the shared folders with (SET-22)",
     "/api/v1/auth/passkeys": "their own passkeys",
     "/api/v1/auth/sessions": "their own sessions",
+    "/api/v1/activity/mine": "their own sign-ins and changes, read for the session's account only",
     "/api/v1/users/{user_id}": "their own profile; others need users:read (checked in the route)",
     "/api/v1/users/{user_id}/export": "their own data; others need users:write and a confirmation",
     "/api/v1/ai/access/me": "what they may ask Kib",

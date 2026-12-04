@@ -1,4 +1,9 @@
 {
+ "alert.activity.block_added": "An address was blocked",
+ "alert.activity.msg": "{what}, by {who}, from {where}",
+ "alert.activity.settings_by_non_admin": "Settings were changed by someone who is not an administrator",
+ "alert.activity.signin_failed_outside": "A sign-in from outside the home network failed",
+ "alert.activity.token_change": "A change was made with an API token",
  "alert.app_crashed.msg": "The app {name} stopped by itself. Its log is on the Apps page.",
  "alert.app_crashed.title": "{name} stopped by itself",
  "alert.app_data_kept_backup.msg": "{app}'s folders could not all be put back as they were before the update. The copy made before the update is kept as the app backup {where} under Settings, Backup: restore the app from it there.",
@@ -329,6 +334,8 @@
  "dh.label.soon_replace": "Replace soon",
  "dh.label.unknown": "Not read yet",
  "dh.label.watch": "Keep an eye on it",
+ "ev.activity_full.msg": "{rows} of {cap} entries. The oldest are dropped early once it is full; a syslog server keeps a copy of everything.",
+ "ev.activity_full.title": "The activity record is nearly full",
  "ev.ai_data_locked.msg": "{problem}",
  "ev.ai_data_locked.title": "AI data locked",
  "ev.ai_sync_done.msg": "{disk}: {indexed, plural, one {# file} other {# files}} indexed, {unchanged} unchanged, {deferred} deferred.",

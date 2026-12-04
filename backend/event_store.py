@@ -90,6 +90,7 @@ LINKS: tuple[tuple[str, str], ...] = (
     ("power_", "power"),
 )
 _COLUMNS = "id, ts, last_ts, level, kind, link, title, message, details, count"
+COLUMNS = _COLUMNS  # the Activity screen reads the same rows (backend/services/activity_timeline.py)
 
 
 def kind_of(details: Any) -> str:
@@ -159,6 +160,11 @@ def _entry(row: tuple) -> dict[str, Any]:
         e["count"] = count
         e["last_ts"] = last_ts
     return e
+
+
+def entry(row: tuple) -> dict[str, Any]:
+    """A stored row (COLUMNS, in order) as the entry the stream sends."""
+    return _entry(row)
 
 
 def save(entries: list[dict[str, Any]]) -> bool:

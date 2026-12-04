@@ -12,10 +12,12 @@ export function loadSecurityPane() {
   const adminToo = !hideAdminOnly(document.getElementById('mgmt-pane-security'));
   if (adminToo) {
     import('../guard-panel.js').then((m) => m.renderGuardPanel()).catch(() => {});
-    import('../file-activity.js').then((m) => m.renderFileActivity()).catch(() => {}); // FEAT-12
+    import('../activity-settings.js').then((m) => m.renderActivitySettings()).catch(() => {}); // syslog, alerts
     import('../recovery-key-card.js').then((m) => m.renderRecoveryKeyCard()).catch(() => {}); // a machine of its own
     fetchAndRenderSecurityPosture();
   }
+  // Activity: one timeline for administrators and Auditors (it replaced File activity, FEAT-12)
+  import('../activity-log.js').then((m) => m.maySeeActivity() && m.renderActivityLog()).catch(() => {});
   return adminToo;
 }
 
@@ -26,6 +28,7 @@ export function loadAccountPane() {
   const adminToo = !hideAdminOnly(document.getElementById('mgmt-pane-account'));
   import('../users.js').then((m) => m.loadAccountParts()).catch(() => {});
   import('./user-data.js').then((m) => m.installMyData()).catch(() => {}); // your data (B8)
+  import('../my-activity.js').then((m) => m.renderMyActivity()).catch(() => {}); // their own sign-ins and changes
   import('./media-online.js').then((m) => m.installMediaOnline()).catch(() => {}); // the player's TMDb and OpenSubtitles
   const open = document.getElementById('acc-open-connections'); // API keys live on Connections (SET-23)
   if (open) open.onclick = () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-connections');

@@ -688,6 +688,10 @@ A whole-box restore starts the apps it brings back in the household's one start 
 
 Private home folders are never recorded in Activity, by any route. File Explorer no longer writes entries for changes inside private folders; entries already stored are kept until they age out. Your own Recent list in File Explorer still shows your own changes.
 
+The security log and the File activity list are now part of Activity. History's Sign-ins and Files chips show the same list.
+
+Sign-ins and changes are kept a year, file activity and system events 90 days. If the record gets close to its size limit, an alert comes before old entries are removed early.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -871,6 +875,16 @@ Shared folders: a new Activity button per shared folder. An administrator can tu
 The dialog says per protocol whether changes are recorded on this machine and why not: SMB is recorded on Kiboto OS and on Linux with Kiboto's file server (Samba 4.14 or later), not on Unraid (Unraid writes its own share settings); SFTP and NFS are not recorded.
 
 File activity entries now say how a change was made (File Explorer, file API, SMB, WebDAV) and from which device.
+
+Activity under Security: one list of every sign-in, every change made through Kiboto, file activity and system events, newest first. Administrators and Auditors can filter it by person, device or address, kind, what set it off and date, group it by person or address, open an entry to see what is stored, and save exactly what they see as CSV or JSON. Administrators can block an address from an entry.
+
+Every change made through Kiboto is now recorded: who made it (a person, an API token or Kiboto itself), from which device and address, what was changed and whether it worked. What was typed, passwords and tokens are never stored.
+
+My activity under My account, for everyone: your own sign-ins with device and address, and the changes you made. "This wasn't me" leads to a new password and to signing out your other devices.
+
+A copy of the activity on a syslog server (UDP, TCP or TLS), with a test button. Off by default.
+
+Alerts for chosen kinds of activity: a failed sign-in from outside the home network, settings changed by someone who is not an administrator, an address blocked, a change made with an API token. Off by default.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

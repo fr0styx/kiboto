@@ -5,6 +5,7 @@ Aggregates all modular sub-routers into api_router.
 
 from fastapi import APIRouter
 
+from backend.api.activity import router as activity_router
 from backend.api.ai_apps import router as ai_apps_router
 from backend.api.ai_conversations import router as ai_conversations_router
 from backend.api.ai_pack import router as ai_pack_router
@@ -138,6 +139,7 @@ api_router.include_router(remotes_router)
 api_router.include_router(cloud_folders_router)  # ADR 0021: cloud folders and other servers in Files
 api_router.include_router(samba_router)
 api_router.include_router(security_router)
+api_router.include_router(activity_router)  # the Activity screen, My activity, syslog and alerts
 api_router.include_router(ups_router)
 api_router.include_router(network_router)
 api_router.include_router(replication_router)

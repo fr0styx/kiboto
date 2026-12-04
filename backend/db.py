@@ -62,6 +62,36 @@ AI_REQUESTS_SCHEMA = (
     "CREATE INDEX IF NOT EXISTS idx_ai_requests_ts ON ai_requests(ts DESC)",
 )
 
+# Every change made through Kiboto's API (backend/services/change_record.py): who, when, from where,
+# which route and how it ended; never a body, header or cookie. Kept a year, like the security log.
+CHANGE_RECORD_SCHEMA = (
+    """CREATE TABLE IF NOT EXISTS change_record (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts REAL NOT NULL,
+        user_id TEXT NOT NULL DEFAULT '',
+        username TEXT NOT NULL DEFAULT '',
+        role TEXT NOT NULL DEFAULT '',
+        origin TEXT NOT NULL DEFAULT 'person',
+        via TEXT NOT NULL DEFAULT '',
+        ip TEXT NOT NULL DEFAULT '',
+        device TEXT NOT NULL DEFAULT '',
+        method TEXT NOT NULL,
+        route TEXT NOT NULL,
+        path TEXT NOT NULL DEFAULT '',
+        label TEXT NOT NULL DEFAULT '',
+        area TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'settings',
+        status INTEGER NOT NULL DEFAULT 0,
+        result TEXT NOT NULL DEFAULT '',
+        cid TEXT NOT NULL DEFAULT '',
+        linked TEXT NOT NULL DEFAULT ''
+    )""",
+    "CREATE INDEX IF NOT EXISTS idx_change_record_ts ON change_record(ts)",
+    "CREATE INDEX IF NOT EXISTS idx_change_record_user ON change_record(user_id, ts)",
+    "CREATE INDEX IF NOT EXISTS idx_change_record_name ON change_record(username COLLATE NOCASE, ts)",
+    "CREATE INDEX IF NOT EXISTS idx_change_record_ip ON change_record(ip, ts)",
+)
+
 # One connection kept open for the history writers (metrics, SMART): no connect and PRAGMAs
 # per write, and the WAL file is not created and deleted around every row (PERF-3).
 _HISTORY: dict[str, Any] = {"conn": None, "path": None, "ino": None}
@@ -127,6 +157,13 @@ def create_events_table(conn: sqlite3.Connection) -> None:
         )
     """)
     conn.execute("CREATE INDEX IF NOT EXISTS idx_events_last_ts ON events(last_ts)")
+
+
+def _create_activity_tables(conn: sqlite3.Connection) -> None:
+    """The event log and the change record (backend/event_store.py, backend/services/change_record.py)."""
+    create_events_table(conn)
+    for sql in CHANGE_RECORD_SCHEMA:
+        conn.execute(sql)
 
 
 def init_db():
@@ -261,7 +298,7 @@ def init_db():
                 )
             """)
             _create_file_activity(conn)
-            create_events_table(conn)
+            _create_activity_tables(conn)
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
 

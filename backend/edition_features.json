@@ -1,6 +1,11 @@
 {
  "_about": "Written by scripts/feature_matrix.py from docs/feature-matrix.json. Do not edit by hand.",
  "features": {
+  "activity_log": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "ai_pack_multivendor": {
    "beside": "yes",
    "linux": "yes",

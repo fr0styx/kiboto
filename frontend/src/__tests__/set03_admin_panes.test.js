@@ -13,7 +13,9 @@ import { fetchAndRenderSecurityPosture } from '../components/management/security
 import { fetchAndRenderNotificationConfig } from '../components/management/notifications.js';
 import { renderApiTokens } from '../components/settings.js';
 import { renderGuardPanel } from '../components/guard-panel.js';
-import { renderFileActivity } from '../components/file-activity.js';
+import { renderActivitySettings } from '../components/activity-settings.js';
+import { renderActivityLog } from '../components/activity-log.js';
+import { renderMyActivity } from '../components/my-activity.js';
 import { renderSsoPanel, renderLdapPanel } from '../components/sso.js';
 import { installMyData } from '../components/management/user-data.js';
 import { renderPushCard } from '../components/push-card.js';
@@ -22,7 +24,15 @@ vi.mock('../components/management/security.js', () => ({ fetchAndRenderSecurityP
 vi.mock('../components/management/notifications.js', () => ({ fetchAndRenderNotificationConfig: vi.fn() }));
 vi.mock('../components/settings.js', () => ({ renderApiTokens: vi.fn() }));
 vi.mock('../components/guard-panel.js', () => ({ renderGuardPanel: vi.fn() }));
-vi.mock('../components/file-activity.js', () => ({ renderFileActivity: vi.fn() }));
+vi.mock('../components/activity-settings.js', () => ({ renderActivitySettings: vi.fn() }));
+vi.mock('../components/activity-log.js', () => ({
+  renderActivityLog: vi.fn(),
+  maySeeActivity: () => {
+    const scopes = /** @type {any} */ (globalThis).kibotoUser?.scopes || [];
+    return scopes.includes('*') || scopes.includes('audit:read');
+  },
+}));
+vi.mock('../components/my-activity.js', () => ({ renderMyActivity: vi.fn() }));
 vi.mock('../components/sso.js', () => ({ renderSsoPanel: vi.fn(), renderLdapPanel: vi.fn() }));
 vi.mock('../components/management/user-data.js', () => ({ installMyData: vi.fn() }));
 vi.mock('../components/users.js', () => ({ loadAccountParts: vi.fn() }));
@@ -32,7 +42,7 @@ vi.mock('../components/push-card.js', () => ({ renderPushCard: vi.fn() }));
 vi.mock('../components/management/connections.js', () => ({ renderRedfishCard: vi.fn() }));
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
-const ADMIN_LOADERS = [fetchAndRenderSecurityPosture, renderGuardPanel, renderFileActivity]; // sign-in cards moved to Connections (SET-23)
+const ADMIN_LOADERS = [fetchAndRenderSecurityPosture, renderGuardPanel, renderActivitySettings]; // sign-in cards moved to Connections (SET-23)
 
 describe('the Security and Notifications tabs (SET-03)', () => {
   beforeEach(() => {
@@ -50,6 +60,7 @@ describe('the Security and Notifications tabs (SET-03)', () => {
     await flush();
     for (const loader of [...ADMIN_LOADERS, fetchAndRenderNotificationConfig]) expect(loader).not.toHaveBeenCalled();
     expect(installMyData).not.toHaveBeenCalled(); // your data moved to My account (SET-19)
+    expect(renderActivityLog).not.toHaveBeenCalled(); // the Activity timeline is for administrators and Auditors
     expect(renderPushCard).toHaveBeenCalledTimes(1);
     expect(document.getElementById('advisor').hidden).toBe(true);
     expect(document.getElementById('channels').hidden).toBe(true);
@@ -63,8 +74,17 @@ describe('the Security and Notifications tabs (SET-03)', () => {
     await flush();
     for (const loader of [...ADMIN_LOADERS, fetchAndRenderNotificationConfig]) expect(loader).toHaveBeenCalledTimes(1);
     expect(renderApiTokens).not.toHaveBeenCalled(); // API keys moved to My account (SET-19)
+    expect(renderActivityLog).toHaveBeenCalledTimes(1);
     expect(renderPushCard).toHaveBeenCalledTimes(1);
     expect(document.getElementById('advisor').hidden).toBe(false);
+  });
+
+  it('an Auditor gets the Activity timeline but not the set-up', async () => {
+    KibotoEventBus.emit('session:user', { scopes: ['system:view', 'logs:read', 'audit:read'] });
+    expect(loadSecurityPane()).toBe(false);
+    await flush();
+    expect(renderActivityLog).toHaveBeenCalledTimes(1);
+    expect(renderActivitySettings).not.toHaveBeenCalled();
   });
 });
 
@@ -82,6 +102,7 @@ describe('My account (SET-19, decision X4)', () => {
     await flush();
     expect(loadAccountParts).toHaveBeenCalledTimes(1);
     expect(installMyData).toHaveBeenCalledTimes(1);
+    expect(renderMyActivity).toHaveBeenCalledTimes(1); // My activity is for every person
     expect(renderApiTokens).not.toHaveBeenCalled();
     expect(document.getElementById('api').hidden).toBe(true);
     expect(document.getElementById('pwd').hidden).toBe(false);

@@ -116,6 +116,7 @@ def test_the_shared_log_names_the_threat_not_the_file(log, monkeypatch):
 # Callers that write their own entry for the same thing, or whose alerts are kept out of the log
 # that everyone with the view right reads: they must say so, or the log shows the thing twice.
 OPT_OUT = {
+    "backend/services/activity_watch.py": 1,  # the activity it alerts about is in Activity already, names and all
     "backend/services/alert_rules.py": 2,
     "backend/services/copy_engine.py": 4,
     "backend/services/drive_alerts.py": 1,

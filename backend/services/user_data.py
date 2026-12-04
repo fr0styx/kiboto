@@ -286,6 +286,12 @@ def erase_user_data(user: dict[str, Any], parts: tuple[str, ...] = PARTS) -> dic
             from backend.users_db import pseudonymise_security_log
 
             done["security_log"] = pseudonymise_security_log(str(user.get("id") or ""))
+            import hashlib
+
+            from backend.services import change_record
+
+            alias = "erased-" + hashlib.sha256(str(user.get("id") or "").encode()).hexdigest()[:10]
+            done["change_record"] = change_record.forget_user(str(user.get("id") or ""), alias)
         except Exception:
             logger.warning(
                 "[UserData] Could not pseudonymise the security log of %s", user.get("username"), exc_info=True

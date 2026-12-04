@@ -974,6 +974,9 @@ async def lifespan(app: FastAPI):
         logger.warning("Power: the last power cut was not read: %s", e)
 
     await asyncio.to_thread(snmp_agent.apply)  # the SNMP v3 agent, only while it is on
+    from backend.services import activity_watch, change_record
+
+    activity_watch.apply()  # syslog forwarding and activity alerts, only while one is on
     try:
         from backend.services import lcd_splash
 
@@ -986,6 +989,8 @@ async def lifespan(app: FastAPI):
         power_task.cancel()
         https_task.cancel()
         snmp_agent.stop()
+        activity_watch.stop()
+        change_record.flush()  # what the last requests changed
         Z_STATE.ui_wake.set()
         broadcaster.shutdown()
         close_notification_client()
@@ -1064,12 +1069,15 @@ from backend import ip_block as _ip_block_mod  # noqa: E402
 
 _auth_mod.register_write_freeze_check(_check_ransomware_write_freeze)
 _ip_block_mod.on_block_change(_sync_samba_ip_blocks)
+from backend.services import change_record as _change_record_wire  # noqa: E402, F401
 from backend.services import drive_alerts as _drive_alerts_wire  # noqa: E402, F401
 from backend.services import nfs_engine as _nfs_engine_wire  # noqa: E402, F401
 from backend.services import notifications as _notifications_wire  # noqa: E402, F401
 from backend.services import samba_engine as _samba_engine_wire  # noqa: E402, F401
 from backend.services import security_alerts as _security_alerts_wire  # noqa: E402, F401
 
+# every change made through the API, with who made it (Activity log); inner to the sign-in check
+app.add_middleware(_change_record_wire.ChangeRecorder)
 # a locked desktop's websockets and live streams (backend/session_lock.py); inner to the sign-in check
 app.add_middleware(_auth_mod.SessionLockGuard)
 app.add_middleware(http_function(auth_middleware))

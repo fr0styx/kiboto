@@ -1,4 +1,9 @@
 {
+ "alert.activity.block_added": "Se bloqueó una dirección",
+ "alert.activity.msg": "{what}, por {who}, desde {where}",
+ "alert.activity.settings_by_non_admin": "Alguien que no es administrador cambió ajustes",
+ "alert.activity.signin_failed_outside": "Falló un inicio de sesión desde fuera de la red de casa",
+ "alert.activity.token_change": "Se hizo un cambio con un token de API",
  "alert.app_crashed.msg": "La app {name} se detuvo sola. Su registro está en la página Apps.",
  "alert.app_crashed.title": "{name} se detuvo sola",
  "alert.app_data_kept_backup.msg": "No se pudieron dejar todas las carpetas de {app} como estaban antes de la actualización. La copia de antes de la actualización se guarda como la copia de la app {where} en Ajustes, Copia de seguridad: restaura la app desde ahí.",
@@ -329,6 +334,8 @@
  "dh.label.soon_replace": "Sustituir pronto",
  "dh.label.unknown": "Aún sin leer",
  "dh.label.watch": "Vigílala",
+ "ev.activity_full.msg": "{rows} de {cap} entradas. Cuando esté lleno, las más antiguas se borran antes; un servidor syslog guarda una copia de todo.",
+ "ev.activity_full.title": "El registro de actividad está casi lleno",
  "ev.ai_data_locked.msg": "{problem}",
  "ev.ai_data_locked.title": "Datos de IA bloqueados",
  "ev.ai_sync_done.msg": "{disk}: {indexed, plural, one {# archivo indexado} other {# archivos indexados}}, {unchanged} sin cambios, {deferred} aplazados.",

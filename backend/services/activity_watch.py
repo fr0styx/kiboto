@@ -1,0 +1,279 @@
+"""What happens with new activity: a copy to a syslog server, and alerts an administrator picked.
+
+Both are off until an administrator turns them on (Settings → Security → Activity). While one is
+on, a thread reads the entries that are new in the four stores of the timeline every few seconds
+(by id, on their indexes; history.db and users.db sit on the app-data disk, so no storage drive
+wakes for it) and hands each to syslog and to the alert rules. The alerts that Kiboto sent before
+(backend/services/security_alerts.py, e.g. a sign-in from a new device) go on as they were.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import os
+import socket
+import sqlite3
+import threading
+import time
+from typing import Any
+
+from backend.config import DATA_DIR, logger
+from backend.fsutil import atomic_write_json, locked_json, read_json
+from backend.ignored_errors import ignored
+from backend.services import activity_timeline, change_labels
+from backend.services.syslog_forward import SENDER, format_5424
+
+STATE_FILE = os.path.join(DATA_DIR, "activity.json")
+POLL_EVERY = 5.0
+BATCH = 500
+TRANSPORTS = ("udp", "tcp")
+DEFAULT_CATEGORIES = ("signins", "settings")
+
+# kind -> English title; the interface and the alert text name them by alert.activity.<kind>
+ALERT_KINDS: dict[str, str] = {
+    "signin_failed_outside": "A sign-in from outside the home network failed",
+    "settings_by_non_admin": "Settings were changed by someone who is not an administrator",
+    "block_added": "An address was blocked",
+    "token_change": "A change was made with an API token",
+}
+# sent already by the security alerts, whatever is chosen here (shown as always on)
+ALWAYS_SENT = ("new_device",)
+_FAILED_SIGNINS = (
+    "auth.login.failure",
+    "auth.mfa.failure",
+    "auth.passkey.failure",
+    "smb.login.failure",
+)
+
+_state: dict[str, Any] = {"thread": None, "stop": threading.Event(), "last": {}, "polls": 0}
+
+
+def _defaults() -> dict[str, Any]:
+    return {
+        "syslog": {
+            "enabled": False,
+            "host": "",
+            "port": 514,
+            "transport": "udp",
+            "tls": False,
+            "verify": True,
+            "categories": list(DEFAULT_CATEGORIES),
+        },
+        "alerts": {k: False for k in ALERT_KINDS},
+    }
+
+
+def settings() -> dict[str, Any]:
+    data = read_json(STATE_FILE, {})
+    data = data if isinstance(data, dict) else {}
+    out = _defaults()
+    out["syslog"].update({k: v for k, v in (data.get("syslog") or {}).items() if k in out["syslog"]})
+    out["alerts"].update({k: bool(v) for k, v in (data.get("alerts") or {}).items() if k in ALERT_KINDS})
+    return out
+
+
+def validate_host(host: str) -> str:
+    """ "" when the syslog server may be used: a name or an address on the home network or beyond,
+    but not this machine itself or a cloud's metadata service (ssrf_guard)."""
+    host = str(host or "").strip()
+    if not host or len(host) > 253 or any(c.isspace() for c in host) or "/" in host:
+        return "Give the syslog server's name or address."
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        if not all(part and len(part) <= 63 for part in host.split(".")):
+            return "Give the syslog server's name or address."
+    from backend.services.ssrf_guard import validate_mail_host
+
+    ok, why = validate_mail_host(host)
+    return "" if ok else why
+
+
+def save_syslog(values: dict[str, Any]) -> dict[str, Any]:
+    """Saves the syslog settings (already checked by the API's model) and applies them."""
+    with locked_json(STATE_FILE):
+        cur = settings()
+        cur["syslog"].update(values)
+        cur["syslog"]["categories"] = [c for c in cur["syslog"]["categories"] if c in change_labels.CATEGORIES]
+        atomic_write_json(STATE_FILE, cur, indent=1)
+    apply()
+    return cur["syslog"]
+
+
+def save_alerts(values: dict[str, bool]) -> dict[str, bool]:
+    with locked_json(STATE_FILE):
+        cur = settings()
+        cur["alerts"].update({k: bool(v) for k, v in values.items() if k in ALERT_KINDS})
+        atomic_write_json(STATE_FILE, cur, indent=1)
+    apply()
+    return cur["alerts"]
+
+
+def public_state() -> dict[str, Any]:
+    from backend.services import change_record
+
+    cfg = settings()
+    return {
+        "syslog": {**cfg["syslog"], "status": SENDER.status()},
+        "alerts": cfg["alerts"],
+        "alert_kinds": list(ALERT_KINDS),
+        "always_sent": list(ALWAYS_SENT),
+        "categories": list(change_labels.CATEGORIES),
+        "record": change_record.status(),
+        "watching": bool(_state["thread"] and _state["thread"].is_alive()),
+    }
+
+
+def hostname() -> str:
+    try:
+        return socket.gethostname().split(".")[0] or "kiboto"
+    except OSError:
+        return "kiboto"
+
+
+def test_message(cfg: dict[str, Any], by: str = "") -> tuple[bool, str]:
+    row = {
+        "source": "change",
+        "ts": time.time(),
+        "category": "settings",
+        "kind": "syslog_test",
+        "person": by,
+        "result": "ok",
+        "trigger": "person",
+        "text": "Kiboto test entry: the syslog server receives the activity log.",
+    }
+    return SENDER.test(cfg, format_5424(row, hostname()))
+
+
+# ---- the alerts
+
+
+def _outside(ip: str) -> bool:
+    from backend.services.known_devices import outside_home
+
+    return outside_home(ip)
+
+
+def alert_kind(row: dict[str, Any]) -> str:
+    """Which of the alert kinds an entry is ("" for none)."""
+    source, kind = row.get("source"), str(row.get("kind") or "")
+    if source == "security" and kind in _FAILED_SIGNINS and _outside(str(row.get("address") or "")):
+        return "signin_failed_outside"
+    if source == "event" and kind == "ip_blocked":
+        return "block_added"
+    if source == "change" and row.get("result") == "ok":
+        if row.get("trigger") == "app":
+            return "token_change"
+        role = str((row.get("fields") or {}).get("role") or "")
+        if (
+            row.get("trigger") == "person"
+            and role != "admin"
+            and row.get("category") in ("settings", "system", "storage")
+        ):
+            return "settings_by_non_admin"
+    return ""
+
+
+def _alert(kind: str, row: dict[str, Any]) -> None:
+    from backend.services.notifications import send_notification
+
+    who = str(row.get("person") or "")
+    where = str(row.get("address") or "")
+    what = str(row.get("text") or "")
+    message = ", ".join(x for x in (what, f"by {who}" if who else "", f"from {where}" if where else "") if x)
+    send_notification(
+        f"Kiboto activity: {ALERT_KINDS[kind]}",
+        message,
+        text={
+            "title_key": f"alert.activity.{kind}",
+            "msg_key": "alert.activity.msg",  # gitleaks:allow (a text key)
+            "params": {"what": what, "who": who or "-", "where": where or "-"},
+        },
+        level="warning",
+        event_type="security",
+        dedup_key=f"activity:{kind}:{who}:{where}",
+        record=False,  # the entry is in the timeline already
+    )
+
+
+# ---- the watcher
+
+
+def _wanted(cfg: dict[str, Any]) -> bool:
+    return bool((cfg["syslog"]["enabled"] and cfg["syslog"]["host"]) or any(cfg["alerts"].values()))
+
+
+def handle(rows: list[dict[str, Any]], cfg: dict[str, Any]) -> int:
+    """Hands new entries to syslog and the alerts; returns how many alerts went out."""
+    sys_cfg = cfg["syslog"]
+    host = hostname()
+    sent = 0
+    for row in rows:
+        if sys_cfg["enabled"] and sys_cfg["host"] and row.get("category") in sys_cfg["categories"]:
+            SENDER.put(format_5424(row, host))
+        kind = alert_kind(row)
+        if kind and cfg["alerts"].get(kind):
+            try:
+                _alert(kind, row)
+                sent += 1
+            except (OSError, ValueError, RuntimeError, KeyError, TypeError):
+                logger.warning("[Activity] An activity alert could not be sent", exc_info=True)
+    return sent
+
+
+def poll_once() -> int:
+    """Reads what is new since the last look; returns how many entries were handled."""
+    from backend.services.user_spaces import homes_root
+
+    cfg = settings()
+    last = _state["last"]
+    if not last:
+        last.update(activity_timeline.newest_ids())  # what was there before is not sent again
+        return 0
+    rows, newest = activity_timeline.newer(last, BATCH, homes_root())
+    last.update(newest)
+    handle(rows, cfg)
+    _state["polls"] += 1
+    return len(rows)
+
+
+def _loop(stop: threading.Event) -> None:
+    while not stop.wait(POLL_EVERY):
+        try:
+            poll_once()
+        except (sqlite3.Error, OSError, ValueError, KeyError, TypeError, RuntimeError):
+            ignored("backend.services.activity_watch._loop")
+
+
+def _spawn(stop_event: threading.Event) -> threading.Thread:
+    t = threading.Thread(target=_loop, args=(stop_event,), name="activity-watch", daemon=True)
+    t.start()
+    return t
+
+
+def apply() -> bool:
+    """Starts or stops the watcher and points the syslog sender at the saved server."""
+    try:
+        cfg = settings()
+    except (OSError, ValueError):
+        logger.warning("[Activity] The activity settings could not be read", exc_info=True)
+        return False
+    SENDER.configure(cfg["syslog"])
+    running = bool(_state["thread"] and _state["thread"].is_alive())
+    if _wanted(cfg) and not running:
+        _state["stop"] = threading.Event()
+        _state["last"] = {}
+        try:
+            poll_once()  # the starting point: entries from before are not sent
+        except (sqlite3.Error, OSError):
+            logger.warning("[Activity] The activity watcher starts without a starting point", exc_info=True)
+        _state["thread"] = _spawn(_state["stop"])
+    elif not _wanted(cfg) and running:
+        stop()
+    return _wanted(cfg)
+
+
+def stop() -> None:
+    _state["stop"].set()
+    _state["thread"] = None
+    SENDER.stop()
