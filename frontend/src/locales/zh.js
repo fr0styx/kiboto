@@ -12968,4 +12968,9 @@ export default {
   "srv.apply_running": "{app} 正在应用中。请等它完成。",
   "apv.skip_kept": "共享文件夹，保持原样",
   "restorebox.apps_interrupted": "应用启动期间 Kiboto 重新启动了。请再次启动应用以完成。",
+  "srv.vmx_import_outside": "该磁盘文件指向导入范围之外的其他文件，因此 Kiboto 不会读取它。",
+  "srv.vmpci_needs_admin": "要把 PCI 设备交给虚拟机，你需要更改系统设置的权限。",
+  "srv.vm_pci_busy_disk": "{slot} 是 NAS 正在使用的某个硬盘的控制器（已挂载、用作交换空间或属于阵列）。",
+  "ev.vm_loadvm_dropped.title": "虚拟机内存未恢复",
+  "ev.vm_loadvm_dropped.msg": "{name} 将在不恢复快照 {snap} 内存的情况下启动：此后它的设置已更改。",
 };

@@ -618,6 +618,8 @@
  "ev.vm_guest_crashed.title": "虚拟机客户系统崩溃",
  "ev.vm_guest_shutdown.msg": "{name} 已关机（{reason}）。",
  "ev.vm_guest_shutdown.title": "虚拟机已关机",
+ "ev.vm_loadvm_dropped.msg": "{name} 将在不恢复快照 {snap} 内存的情况下启动：此后它的设置已更改。",
+ "ev.vm_loadvm_dropped.title": "虚拟机内存未恢复",
  "ev.vm_removed.msg": "{name} 已删除。",
  "ev.vm_removed.title": "虚拟机已删除",
  "ev.vm_reset.msg": "{name} 已被重置。",

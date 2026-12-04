@@ -130,7 +130,33 @@ def _clean_target(t: dict[str, Any]) -> dict[str, Any]:
         out.update(host=str(t.get("host") or "").strip(), user=str(t.get("user") or "root").strip())
         port = t.get("port", 22)
         out["port"] = port if type(port) is int and 1 <= port <= 65535 else 22
+        _known_remote(out)
     return out
+
+
+def _known_remote(t: dict[str, Any]) -> None:
+    """Another NAS is a target only as a replication job already reaches it (host, port, user and
+    pool): a plan runs with the NAS's own replication key, which the Replication page gives out
+    only to storage administrators (AV-10). Pools here stay open to vms:manage."""
+    if t.get("type") != "remote_ssh":
+        return
+    from backend.services.replication_engine import get_replication_engine
+
+    want = (t.get("host"), int(t.get("port") or 22), t.get("user") or "root", t.get("pool"))
+    for j in get_replication_engine().list_jobs():
+        if j.get("target_type", "local") == "local":
+            continue
+        have = (
+            j.get("target_host"),
+            int(j.get("target_port") or 22),
+            j.get("target_user") or "root",
+            j.get("target_pool"),
+        )
+        if have == want:
+            return
+    raise PlanRefused(
+        "Another NAS can be a target only as a replication job already reaches it: set one up on the Replication page first."
+    )
 
 
 def _check_job_shape(plan: dict[str, Any]) -> None:
@@ -252,6 +278,7 @@ def job_for(plan: dict[str, Any], vm_id: str) -> dict[str, Any]:
     m = (plan.get("machines") or {}).get(vm_id) or {}
     if not m.get("job_id"):
         raise PlanRefused("That machine is not in this plan.")
+    _known_remote(plan.get("target") or {})  # a plan saved before the rule, or a job removed since
     try:
         pool, dataset = source_of(vm_id)
     except PlanRefused:

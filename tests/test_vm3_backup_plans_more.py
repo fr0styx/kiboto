@@ -6,6 +6,7 @@ import json
 import os
 import threading
 import time
+import types
 from types import SimpleNamespace
 
 import pytest
@@ -83,7 +84,11 @@ def test_a_plan_with_a_wrong_field_is_refused(machines, bad):
         _plan(**bad)
 
 
-def test_a_remote_target_keeps_a_sane_port(machines):
+def test_a_remote_target_keeps_a_sane_port(machines, monkeypatch):
+    job = {"target_type": "remote_ssh", "target_host": "nas2", "target_port": 22, "target_user": "root"}
+    monkeypatch.setattr(
+        re_, "get_replication_engine", lambda: types.SimpleNamespace(list_jobs=lambda: [{**job, "target_pool": "tank"}])
+    )
     p = _plan(target={"type": "remote_ssh", "pool": "tank", "host": "nas2", "port": 99999})
     assert p["target"] == {"type": "remote_ssh", "pool": "tank", "host": "nas2", "user": "root", "port": 22}
 

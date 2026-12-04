@@ -618,6 +618,8 @@
  "ev.vm_guest_crashed.title": "Plantage du système invité",
  "ev.vm_guest_shutdown.msg": "{name} s’est arrêtée ({reason}).",
  "ev.vm_guest_shutdown.title": "VM arrêtée",
+ "ev.vm_loadvm_dropped.msg": "{name} démarre sans la mémoire de l’instantané {snap} : ses réglages ont changé depuis.",
+ "ev.vm_loadvm_dropped.title": "Mémoire de la VM non restaurée",
  "ev.vm_removed.msg": "{name} a été supprimée.",
  "ev.vm_removed.title": "Machine virtuelle supprimée",
  "ev.vm_reset.msg": "{name} a été réinitialisée.",

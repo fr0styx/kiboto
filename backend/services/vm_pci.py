@@ -23,6 +23,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import time
 from typing import Any
 
@@ -193,6 +194,7 @@ def _known(sys_root: str, run: Run | None) -> dict[str, set[str]]:
     return {
         "system_disk": vp.system_disk_slots(sys_root, run),
         "pool_disk": vp.pool_disk_slots(sys_root, run),
+        "busy_disk": vp.busy_disk_slots(sys_root, run),
         "network": vp.network_slots(sys_root, run),
     }
 
@@ -248,7 +250,7 @@ def _why(slot: str, members: set[str], dev: dict[str, Any], known: dict[str, set
 
     if slot in known["system_disk"] or hit(known["system_disk"]):
         return "system_disk"
-    for why in ("pool_disk", "network"):
+    for why in ("pool_disk", "busy_disk", "network"):
         if hit(known[why]):
             return why
     if any(_read(os.path.join(sys_root, "bus", "pci", "devices", m, "boot_vga")) == "1" for m in members | {slot}):
@@ -469,9 +471,15 @@ def reserve_here(slot: str, on: bool, sys_root: str = SYS, run: Run | None = Non
     return {"reserved": sorted(keep), "restart": True}
 
 
+# every installed kernel's start-up image, so starting an older kernel keeps the cards too (AV-22);
+# a boot copy made before this change (a snapshot of the system disk) keeps its own older image
+INITRAMFS = ["update-initramfs", "-u", "-k", "all"]
+
+
 def _write_early(keep: list[str], sys_root: str, run: Run) -> None:
     from backend.fsutil import atomic_write_text
 
+    before = {p: _raw(p) for p in (VFIO_EARLY, VFIO_HOOK, RESERVED)}
     text = early_text(keep, sys_root)
     if text:
         _put(VFIO_EARLY, text)
@@ -481,9 +489,38 @@ def _write_early(keep: list[str], sys_root: str, run: Run) -> None:
         _gone(VFIO_HOOK)
     os.makedirs(os.path.dirname(RESERVED), exist_ok=True)
     atomic_write_text(RESERVED, json.dumps({"slots": keep, "at": int(time.time())}), 0o644)
-    done = run(["update-initramfs", "-u"], timeout=600)
-    if done.returncode != 0:
-        raise RuntimeError(f"update-initramfs failed: {(done.stderr or done.stdout or '').strip()[:200]}")
+    try:
+        done = run(INITRAMFS, timeout=840)
+        said = "" if done.returncode == 0 else (done.stderr or done.stdout or "").strip()[:200] or "it failed"
+    except (OSError, subprocess.SubprocessError) as e:
+        said = str(e)[:200] or "it failed"
+    if said:  # the page must not show a card as kept that the next start does not keep
+        _put_back(before, run)
+        raise RuntimeError(f"update-initramfs failed: {said}")
+
+
+def _raw(path: str) -> tuple[str, int] | None:
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read(), os.stat(path).st_mode & 0o777
+    except OSError:
+        return None
+
+
+def _put_back(before: dict[str, tuple[str, int] | None], run: Run) -> None:
+    """The files as they were before a change whose start-up image could not be made, and the image
+    made again from them (best effort: it failed once already)."""
+    from backend.fsutil import atomic_write_text
+
+    for path, was in before.items():
+        if was is None:
+            _gone(path)
+        else:
+            atomic_write_text(path, was[0], was[1])
+    try:
+        run(INITRAMFS, timeout=840)
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("[VM] the start-up image could not be made again after putting the files back")
 
 
 def _checked(user_id: str, password: str, code: str) -> None:

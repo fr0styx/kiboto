@@ -142,6 +142,18 @@ A restart during the box restore's apps step no longer holds every app at every 
 
 The install page lists every power an app asks for that Kiboto checks when it creates it.
 
+A linked clone restored in place no longer reads stale data from its old base disk.
+
+After going back to a live snapshot while off, a hardware change no longer leaves the machine unable to start: the memory restore is dropped and the activity log says so.
+
+Machines in the start order still start when Docker answers badly at boot, a crash of the order watcher no longer starts machines someone stopped, and app operators can move apps around machines again.
+
+Scheduled VM snapshots no longer wake sleeping drives or make identical copies of a stopped machine, keep a schedule change made during a run, and mark live snapshots as live.
+
+Two running machines can no longer both be given the same USB device.
+
+Keeping a graphics card for machines is undone when the start-up image cannot be made, and now covers every installed kernel.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -215,6 +227,12 @@ Family accounts no longer read every app, its update logs, Git source and the st
 "Only through Kiboto's sign-in" now also holds over IPv6.
 
 Git apps: redirects are not followed, each request's address is checked again, and a download stops at 50 MB as it arrives.
+
+VM import refuses a disk that names files outside the import (a qcow2 backing or data file, a VMDK extent or parent elsewhere), so a crafted image can no longer copy host files into a new machine; attached and ready-made disks get the same check.
+
+Passing a PCI device to a virtual machine now needs the right to change system settings, and a device under any drive the NAS uses (mounted, swap, an array member or spare) is refused.
+
+A scheduled VM backup sends machines to another NAS only when a replication job already reaches it.
 
 #### Changed
 

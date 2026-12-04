@@ -12968,4 +12968,9 @@ export default {
   "srv.apply_running": "{app} wird gerade angewendet. Warten Sie, bis der Vorgang abgeschlossen ist.",
   "apv.skip_kept": "ein freigegebener Ordner, bleibt unverändert",
   "restorebox.apps_interrupted": "Kiboto wurde neu gestartet, während die Apps starteten. Starten Sie die Apps erneut, um den Vorgang abzuschließen.",
+  "srv.vmx_import_outside": "Die Festplattendatei verweist auf andere Dateien außerhalb des Imports, daher liest Kiboto sie nicht.",
+  "srv.vmpci_needs_admin": "Um ein PCI-Gerät an eine Maschine weiterzugeben, benötigen Sie das Recht, die Systemeinstellungen zu ändern.",
+  "srv.vm_pci_busy_disk": "{slot} ist der Controller eines Laufwerks, das das NAS verwendet (eingehängt, Auslagerung oder Teil eines Verbunds).",
+  "ev.vm_loadvm_dropped.title": "VM-Arbeitsspeicher nicht wiederhergestellt",
+  "ev.vm_loadvm_dropped.msg": "{name} startet ohne den Arbeitsspeicher des Snapshots {snap}: Die Einstellungen wurden seitdem geändert.",
 };

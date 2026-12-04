@@ -303,6 +303,10 @@ def test_a_copy_here_is_test_started_and_one_elsewhere_only_checked(machines, mo
     rec1 = plans.test_plan(p["id"])
     assert started and not checked and rec1["how"] == "start" and rec1["vm_id"] == "vm-aaa"
     plans._set(p["id"], target={"type": "remote_ssh", "pool": "tank", "host": "nas2", "user": "root", "port": 22})
+    job = {"target_type": "remote_ssh", "target_host": "nas2", "target_port": 22, "target_user": "root"}
+    monkeypatch.setattr(
+        re_, "get_replication_engine", lambda: SimpleNamespace(list_jobs=lambda: [{**job, "target_pool": "tank"}])
+    )
     rec2 = plans.test_plan(p["id"])
     assert checked and rec2["how"] == "integrity"
     assert not plans.test_due(plans.get_plan(p["id"]), time.time())

@@ -128,6 +128,60 @@ def _primary_disk_problem(vm: dict[str, Any], disk_path: str) -> str | None:
     return None
 
 
+def reads_other_file(path: str, fmt: str) -> bool:
+    """A qcow2 disk image whose header names another file QEMU would read under it: a backing file
+    or an external data file (a host file the machine could read). A raw image reads nothing else."""
+    from backend.services import vm_tools
+
+    if fmt != "qcow2" or not os.path.isfile(path):
+        return False
+    try:
+        return bool(vm_tools.header_refs(path))
+    except OSError:
+        return False  # QEMU says so itself at the start
+
+
+def main_disk_base(vm: dict[str, Any], disk_path: str) -> tuple[str | None, str | None]:
+    """(the linked clone's base QEMU reads under the main disk, or None; why the disk can't be
+    started, or None). The base is named only when the disk's own header names that very base:
+    a restored disk stands alone, and an old base under it would show through (AV-2)."""
+    from backend.services import vm_tools
+
+    fmt = str(vm.get("disk_format") or ("raw" if disk_path.endswith((".raw", ".img")) else "qcow2"))
+    if fmt != "qcow2" or not os.path.isfile(disk_path):
+        return None, None
+    try:
+        refs = vm_tools.header_refs(disk_path)
+    except OSError:
+        return None, None
+    if not refs:
+        return None, None
+    base = _confined(vm.get("disk_base"), _vm_disk_roots(), "file") if vm.get("disk_base") else None
+    if base and len(refs) == 1 and refs[0][0] == "backing":
+        named = refs[0][1]
+        named = named if os.path.isabs(named) else os.path.join(os.path.dirname(disk_path), named)
+        if os.path.realpath(named) == base:
+            return base, None
+    return None, "The VM disk reads another file under it (a backing file Kiboto did not make), so it is not started."
+
+
+def new_disks_problem(disks: list[dict[str, Any]], known: list[dict[str, Any]] | None = None) -> None:
+    """400 for an extra disk being attached whose image reads another file. Disks the machine had
+    already (`known`, by file) are not read again, so an edit wakes no sleeping drive."""
+    had = {str(d.get("path")) for d in known or [] if isinstance(d, dict) and d.get("path")}
+    for i, d in enumerate(disks or []):
+        path = str(d.get("path") or "") if isinstance(d, dict) else ""
+        if not path or path in had:
+            continue
+        fmt = str(d.get("format") or ("raw" if path.endswith((".raw", ".img")) else "qcow2"))
+        real = _confined(path, _vm_disk_roots(), "file")
+        if real and reads_other_file(real, fmt):
+            raise HTTPException(
+                status_code=400,
+                detail=f"Secondary disk {i + 1}: the image reads another file under it (a backing file). Use an image that stands alone.",
+            )
+
+
 def _validate_vm_inputs(
     secondary_disks: list[dict[str, Any]] | None = None,
     iso_path: str | None = None,
@@ -266,6 +320,10 @@ def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, 
     source = _confined(image, _vm_iso_roots(), "file") if image else None
     if image and not (source and os.path.exists(source)):
         raise ValueError("The ready-made disk is missing or outside the installer folders.")
+    if source:
+        from backend.services import vm_tools
+
+        vm_tools.check_header(source)  # a backing file or extent elsewhere would copy a host file in
     if source:
         # qemu-img reads the source's own format (qcow2, VMware, Hyper-V, VirtualBox); the original stays
         run([qemu_img, "convert", "-O", "qcow2", source, disk_path], check=True, capture_output=True, timeout=1800)

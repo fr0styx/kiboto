@@ -618,6 +618,8 @@
  "ev.vm_guest_crashed.title": "VM-Gastsystem abgestürzt",
  "ev.vm_guest_shutdown.msg": "{name} wurde heruntergefahren ({reason}).",
  "ev.vm_guest_shutdown.title": "VM heruntergefahren",
+ "ev.vm_loadvm_dropped.msg": "{name} startet ohne den Arbeitsspeicher des Snapshots {snap}: Die Einstellungen wurden seitdem geändert.",
+ "ev.vm_loadvm_dropped.title": "VM-Arbeitsspeicher nicht wiederhergestellt",
  "ev.vm_removed.msg": "{name} wurde gelöscht.",
  "ev.vm_removed.title": "Virtuelle Maschine entfernt",
  "ev.vm_reset.msg": "{name} wurde zurückgesetzt.",

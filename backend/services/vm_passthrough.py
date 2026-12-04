@@ -127,6 +127,56 @@ def _pool_member_names(sys_root: str = SYS, run: Run | None = None) -> list[str]
     return [os.path.basename(os.path.realpath(p)) for p in paths if os.path.isabs(p) and os.path.exists(p)]
 
 
+PROC = "/proc"
+_MEMBER_TYPES = {"linux_raid_member", "LVM2_member", "zfs_member", "bcache", "ceph"}
+
+
+def busy_disk_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
+    """The PCI devices under the drives the NAS uses outside its pools (AV-9): handed to a machine,
+    their driver is unbound under a mounted filesystem or live swap."""
+    return block_slots(_busy_names(sys_root, run), sys_root)
+
+
+def _busy_names(sys_root: str = SYS, run: Run | None = None) -> list[str]:
+    """The block devices in use anywhere: mounted (Docker's data, /boot/efi, a backup drive), live
+    swap, held by md, LVM or encryption, a member of an array or pool by its signature (a spare
+    too), part of a mounted filesystem made of several drives, or the spare a copy writes to."""
+    run = run or _run
+    names: set[str] = set()
+    uuids: set[str] = set()
+    mounts = run(["findmnt", "-rno", "SOURCE,UUID"], timeout=10)
+    for line in (mounts.stdout or "").splitlines() if mounts.returncode == 0 else []:
+        source, _, uuid = line.partition(" ")
+        if source.startswith("/dev/"):
+            names.add(os.path.basename(os.path.realpath(source.split("[")[0])))
+        if uuid.strip():
+            uuids.add(uuid.strip())
+    for line in _read(os.path.join(PROC, "swaps")).splitlines()[1:]:
+        dev = (line.split() or [""])[0]
+        if dev.startswith("/dev/"):
+            names.add(os.path.basename(os.path.realpath(dev)))
+    for holders in glob.glob(os.path.join(sys_root, "class", "block", "*", "holders")):
+        if os.path.isdir(holders) and os.listdir(holders):
+            names.add(os.path.basename(os.path.dirname(holders)))
+    sigs = run(["lsblk", "-rno", "NAME,FSTYPE,UUID"], timeout=10)
+    for line in (sigs.stdout or "").splitlines() if sigs.returncode == 0 else []:
+        parts = line.split()
+        if len(parts) >= 2 and (parts[1] in _MEMBER_TYPES or (len(parts) >= 3 and parts[2] in uuids)):
+            names.add(parts[0])
+    return sorted(n for n in names | _spare_targets() if n and "/" not in n)
+
+
+def _spare_targets() -> set[str]:
+    """The drives a running copy to a spare writes to (Drive Health, ADR 0018)."""
+    from backend.services import spare_copy
+
+    try:
+        rows = spare_copy.copies().values()
+    except (OSError, ValueError):
+        return set()
+    return {os.path.basename(str(r.get("spare_dev") or "")) for r in rows if r.get("state") == "running"}
+
+
 def block_paths(disks: list[str], sys_root: str = SYS) -> set[str]:
     """Where these block devices sit under /sys/devices, and what they are made of (slaves): an
     encrypted or mirrored drive, the drives under it."""
@@ -205,7 +255,11 @@ def check_pci(slot: str, sys_root: str = SYS, run: Run | None = None) -> str:
     }
     if any(m in disk and not _is_bridge(sys_root, m) for m in members):
         return "system_disk"
-    for why, slots in (("pool_disk", pool_disk_slots(sys_root, run)), ("network", network_slots(sys_root, run))):
+    for why, slots in (
+        ("pool_disk", pool_disk_slots(sys_root, run)),
+        ("busy_disk", busy_disk_slots(sys_root, run)),
+        ("network", network_slots(sys_root, run)),
+    ):
         if any(m in slots and not _is_bridge(sys_root, m) for m in members | {slot}):
             return why
     if any(
@@ -225,6 +279,10 @@ _PCI_WHY = {
     "bridge": ("{slot} is a bridge: everything behind it would go with it.", "vm_pci_bridge"),
     "system_disk": ("{slot} is the controller of the system disk.", "vm_pci_system_disk"),
     "pool_disk": ("{slot} is the controller of a storage pool's drives.", "vm_pci_pool_disk"),
+    "busy_disk": (
+        "{slot} is the controller of a drive the NAS is using (mounted, swap, or part of an array).",
+        "vm_pci_busy_disk",
+    ),
     "network": ("{slot} is the network port this NAS is reached through.", "vm_pci_network"),
     "console_gpu": ("{slot} is the graphics card the NAS shows its own screen on.", "vm_pci_console_gpu"),
     "no_iommu": (
@@ -371,7 +429,8 @@ def grant_here(
         dirs: list[str] = []
         nodes = usb_nodes(vid, pid, sys_root, dev_root, storage, dirs, port=port)
         if storage:  # a disk or an enclosure: never one holding a pool's drives (like the PCI rule)
-            pool = block_paths(_pool_member_names(sys_root, run), sys_root) if pool is None else pool
+            if pool is None:  # nor one the NAS uses otherwise: mounted, swap, an array's member
+                pool = block_paths(_pool_member_names(sys_root, run) + _busy_names(sys_root, run), sys_root)
             under = [os.path.realpath(d).rstrip("/") + "/" for d in dirs]
             if any(p.startswith(u) for p in pool for u in under):
                 device = f"{vid}:{pid}"[:9]

@@ -804,6 +804,9 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
     vm_store._validate_vm_inputs(req.secondary_disks, req.iso_path, req.host_shares)
     vm_store._validate_vm_inputs([], req.driver_iso_path, [])
     vm_store._validate_vm_inputs([], req.disk_image_path, [])
+    vm_store.new_disks_problem(req.secondary_disks)
+    if vm_host._sanitize_pci_list(req.pci_passthrough):
+        _pci_needs_admin(principal)
     vms = vm_qemu._load_vms()
     if any(v["name"].lower() == req.name.lower() for v in vms):
         raise HTTPException(status_code=400, detail=f"Virtual machine '{req.name}' already exists.")
@@ -1043,6 +1046,11 @@ def update_vm(
         raise HTTPException(status_code=404, detail="Virtual machine not found.")
 
     is_running = vm_qemu._is_qemu_process_alive(vm_id) or target_vm.get("state") == "running"
+    vm_store.new_disks_problem(req.secondary_disks or [], target_vm.get("secondary_disks"))
+    pci = None if req.pci_passthrough is None else vm_host._sanitize_pci_list(req.pci_passthrough)
+    if pci is not None and pci != vm_host._sanitize_pci_list(target_vm.get("pci_passthrough")):
+        _pci_needs_admin(principal)
+    hardware_before = _hardware(target_vm)
 
     if req.name is not None and req.name.strip():
         new_name = req.name.strip()
@@ -1109,6 +1117,7 @@ def update_vm(
     if req.pci_passthrough is not None:
         target_vm["pci_passthrough"] = vm_host._sanitize_pci_list(req.pci_passthrough)
     _apply_newer_fields(vm_id, target_vm, req, is_running)
+    _drop_memory_restore(target_vm, hardware_before)
 
     vm_qemu._save_vms(vms)
     add_event(
@@ -1120,6 +1129,55 @@ def update_vm(
     from backend.services import vm_view
 
     return vm_view.full(target_vm, target_vm.get("state") in vm_qemu.ALIVE_STATES)
+
+
+def _pci_needs_admin(principal: AuthenticatedPrincipal) -> None:
+    """Handing a PCI device to a machine unbinds the host's driver as root: an administrator's
+    choice (system:config), like the PCI page itself (AV-9)."""
+    if not principal.has_scope("system:config"):
+        from backend.errors import ApiError, said
+
+        raise ApiError(
+            403,
+            "Passing a PCI device to a machine needs the right to change the system settings.",
+            "vmpci_needs_admin",
+            text=said("vmpci_needs_admin"),
+        )
+
+
+# what a live snapshot's memory was taken with: changed, QEMU cannot load that memory any more
+_HARDWARE = (
+    "vcpus", "ram_gb", "sockets", "cores", "threads", "machine", "firmware", "secure_boot", "disk_bus",
+    "video_adapter", "tpm_enabled", "usb_passthrough", "pci_passthrough", "host_shares", "clipboard_channel",
+)  # fmt: skip
+
+
+def _hardware(vm: dict[str, Any]) -> str:
+    def same(v: Any) -> Any:  # 4 and 4.0 GB are the same memory
+        return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+    disks = [
+        (d.get("path") or d.get("name"), d.get("bus") or "virtio")
+        for d in vm.get("secondary_disks") or []
+        if isinstance(d, dict)
+    ]
+    return json.dumps([[same(vm.get(k)) for k in _HARDWARE], disks], sort_keys=True, default=str)
+
+
+def _drop_memory_restore(vm: dict[str, Any], before: str) -> None:
+    """A machine gone back to a live snapshot while off starts with its memory (-loadvm); after a
+    hardware change that memory no longer fits and every start failed (AV-13). The pending restore
+    is dropped then, and said: the machine starts fresh from the snapshot's disks."""
+    snap = vm.get("loadvm_next_start")
+    if not snap or _hardware(vm) == before:
+        return
+    vm["loadvm_next_start"] = None
+    add_event(
+        "warning",
+        "VM memory not restored",
+        f"{vm.get('name')} starts without the memory of snapshot {snap}: its settings changed since.",
+        event_text("vm_loadvm_dropped", name=vm.get("name"), snap=snap),
+    )
 
 
 def _apply_newer_fields(vm_id: str, target_vm: dict[str, Any], req: VmUpdateRequest, is_running: bool) -> None:

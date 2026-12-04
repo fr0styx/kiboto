@@ -201,7 +201,7 @@ def test_keeping_a_card_takes_its_group_and_waits_for_its_drivers(box, monkeypat
     assert "options vfio-pci ids=10de:228b,10de:2484" in conf
     assert "softdep nouveau pre: vfio-pci" in conf and "softdep snd_hda_intel pre: vfio-pci" in conf
     assert "manual_add_modules vfio vfio_iommu_type1 vfio_pci" in pathlib.Path(vm_pci.VFIO_HOOK).read_text()
-    assert ["update-initramfs", "-u"] in calls
+    assert ["update-initramfs", "-u", "-k", "all"] in calls  # every kernel, an older one too (AV-22)
     assert vm_pci.reserved_slots() == ["0000:01:00.0", "0000:01:00.1"]
     assert _dev(vm_pci.page(sys_root, box[1], run=_run, managed=True), "0000:01:00.0")["state"] == "reserved"
     with pytest.raises(SaidError):  # the IOMMU can't be turned off while a card is kept

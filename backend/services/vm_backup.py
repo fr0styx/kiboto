@@ -566,7 +566,11 @@ def _new_identity(cfg: dict[str, Any], name: str | None, taken: set[str]) -> dic
 
 
 def _point_disks_home(cfg: dict[str, Any], vm_dir: str, manifest: dict[str, Any]) -> None:
-    """A restored machine's disks are the files in its own folder."""
+    """A restored machine's disks are the files in its own folder. They stand alone (qemu-img
+    convert made them whole): a linked clone's base, still there for the machine it came from,
+    would show through every area the copy left empty (AV-2), so it is no longer named."""
+    for key in ("disk_base", "linked_clone"):
+        cfg.pop(key, None)
     files = {(d.get("role"), d.get("index")): d.get("file") for d in manifest.get("disks") or []}
     main = files.get(("main", 0)) or "disk.qcow2"
     cfg["disk_path"] = os.path.join(vm_dir, main)

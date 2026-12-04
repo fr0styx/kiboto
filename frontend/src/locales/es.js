@@ -12968,4 +12968,9 @@ export default {
   "srv.apply_running": "Ya se está aplicando {app}. Espera a que termine.",
   "apv.skip_kept": "una carpeta compartida, se deja como está",
   "restorebox.apps_interrupted": "Kiboto se reinició mientras se iniciaban las aplicaciones. Inicia las aplicaciones de nuevo para terminar.",
+  "srv.vmx_import_outside": "El archivo de disco apunta a otros archivos fuera de la importación, así que Kiboto no lo lee.",
+  "srv.vmpci_needs_admin": "Para pasar un dispositivo PCI a una máquina necesitas el permiso para cambiar los ajustes del sistema.",
+  "srv.vm_pci_busy_disk": "{slot} es el controlador de una unidad que el NAS está usando (montada, de intercambio o parte de un conjunto).",
+  "ev.vm_loadvm_dropped.title": "Memoria de la VM no restaurada",
+  "ev.vm_loadvm_dropped.msg": "{name} arranca sin la memoria de la instantánea {snap}: sus ajustes cambiaron desde entonces.",
 };

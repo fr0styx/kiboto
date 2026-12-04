@@ -20,7 +20,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 
 SRV = "srv."  # the server texts' key prefix in the locale files
 
@@ -319,29 +319,32 @@ def save_schedule(
     if cadence not in CADENCE_SECONDS:
         raise ValueError(f"Unsupported cadence: {cadence}")
     clean_keep = max(1, min(90, int(keep)))
-    all_scheds = list_schedules()
-    prev = all_scheds.get(vm_id, {})
-    entry = {
-        "vm_id": vm_id,
-        "enabled": bool(enabled),
-        "cadence": cadence,
-        "keep": clean_keep,
-        "quiesce": bool(quiesce),
-        "last_run": float(prev.get("last_run", 0.0)),
-        "last_status": str(prev.get("last_status", "never")),
-        "last_snapshot": str(prev.get("last_snapshot", "")),
-    }
-    all_scheds[vm_id] = entry
-    atomic_write_json(_schedules_file(), all_scheds, indent=2)
+    with locked_json(_schedules_file()):  # a run that ends meanwhile writes its last_* onto this
+        all_scheds = list_schedules()
+        prev = all_scheds.get(vm_id, {})
+        entry = {
+            "vm_id": vm_id,
+            "enabled": bool(enabled),
+            "cadence": cadence,
+            "keep": clean_keep,
+            "quiesce": bool(quiesce),
+            "last_run": float(prev.get("last_run", 0.0)),
+            "last_status": str(prev.get("last_status", "never")),
+            "last_snapshot": str(prev.get("last_snapshot", "")),
+            **{k: prev[k] for k in ("last_ok", "disk_marks") if k in prev},
+        }
+        all_scheds[vm_id] = entry
+        atomic_write_json(_schedules_file(), all_scheds, indent=2)
     return entry
 
 
 def delete_schedule(vm_id: str) -> bool:
-    all_scheds = list_schedules()
-    if vm_id not in all_scheds:
-        return False
-    del all_scheds[vm_id]
-    atomic_write_json(_schedules_file(), all_scheds, indent=2)
+    with locked_json(_schedules_file()):
+        all_scheds = list_schedules()
+        if vm_id not in all_scheds:
+            return False
+        del all_scheds[vm_id]
+        atomic_write_json(_schedules_file(), all_scheds, indent=2)
     return True
 
 
@@ -416,67 +419,125 @@ def run_due_schedules(
     snapshot_fn: Callable[..., dict[str, Any]] | None = None,
     list_snaps_fn: Callable[[str], list[str]] | None = None,
     delete_snap_fn: Callable[[str, str], None] | None = None,
+    asleep: Callable[[str], bool] | None = None,
 ) -> list[dict[str, Any]]:
-    """Run all due VM snapshot schedules and prune excess `auto-` snapshots."""
+    """Run all due VM snapshot schedules and prune excess `auto-` snapshots. A stopped machine whose
+    drives sleep waits (never woken for it, unless it is three periods late), and one whose disks did
+    not change since its last scheduled snapshot gets no identical new one (AV-16)."""
     ts = time.time() if now is None else float(now)
     all_scheds = list_schedules()
     due_ids = [vid for vid, s in all_scheds.items() if is_schedule_due(s, ts)]
     if not due_ids:
         return []
 
-    if vms_loader is None:
-        from backend.services import vm_qemu
+    from backend.services import vm_qemu
 
-        vms = vm_qemu.load_vms()
-    else:
-        vms = vms_loader()
+    vms = vms_loader() if vms_loader is not None else vm_qemu.load_vms()
     vm_map = {str(v.get("id")): v for v in vms if isinstance(v, dict) and v.get("id")}
-
-    if running_checker is None:
-        from backend.services import vm_qemu
-
-        running_checker = vm_qemu.is_qemu_process_alive
-
-    snap_call = snapshot_fn or live_create_snapshot
+    running_checker = running_checker or vm_qemu.is_qemu_process_alive
+    calls = {"snap": snapshot_fn or live_create_snapshot, "list": list_snaps_fn or list_snapshot_names}
     results: list[dict[str, Any]] = []
+    done: dict[str, dict[str, Any]] = {}
     stamp = time.strftime("%Y%m%d-%H%M%S", time.gmtime(ts))
 
     for vm_id in due_ids:
-        sched = all_scheds[vm_id]
-        vm = vm_map.get(vm_id)
+        sched, vm = all_scheds[vm_id], vm_map.get(vm_id)
         if not vm:
-            sched["last_run"] = ts
-            sched["last_status"] = "skipped:vm_missing"
-            results.append({"vm_id": vm_id, "ok": False, "status": sched["last_status"]})
+            done[vm_id] = {"last_run": ts, "last_status": "skipped:vm_missing"}
+            results.append({"vm_id": vm_id, "ok": False, "status": "skipped:vm_missing"})
             continue
-        snap_name = f"{AUTO_PREFIX}{stamp}"
         disk_path = _disk_of(vm, vm_id)
         is_running = bool(running_checker(vm_id))
+        if not is_running and _waits_for_drives(vm_id, sched, disk_path, ts, asleep):
+            results.append({"vm_id": vm_id, "ok": False, "status": "waiting"})
+            continue  # still due: it runs at the first look that finds the drives awake
+        if not is_running and sched.get("last_snapshot") and _marks(vm, disk_path) == sched.get("disk_marks"):
+            done[vm_id] = {"last_run": ts, "last_status": "ok"}  # nothing changed: the last one still holds
+            results.append({"vm_id": vm_id, "ok": True, "unchanged": True, "snapshot": sched["last_snapshot"]})
+            continue
+        snap_name = f"{AUTO_PREFIX}{stamp}"
         try:
-            res = snap_call(
-                vm_id,
-                snap_name,
-                disk_path=disk_path,
-                is_running=is_running,
-                quiesce=bool(sched.get("quiesce", True)),
+            res = calls["snap"](
+                vm_id, snap_name, disk_path=disk_path, is_running=is_running, quiesce=bool(sched.get("quiesce", True))
             )
             remove = delete_snap_fn or (
                 lambda n, dp, _vid=vm_id, _on=is_running: delete_snapshot(_vid, n, dp, running=_on)
             )
             pruned = prune_auto_snapshots(
-                (list_snaps_fn or list_snapshot_names)(disk_path),
+                calls["list"](disk_path),
                 keep=int(sched.get("keep", 7)),
                 delete_fn=lambda n, _dp=disk_path, _rm=remove: _rm(n, _dp),
             )
-            sched["last_run"] = ts
-            sched["last_status"] = "ok"
-            sched["last_snapshot"] = snap_name
+            note_snapshots(vm_id, snap_name, res, pruned)
+            done[vm_id] = {"last_run": ts, "last_status": "ok", "last_snapshot": snap_name, "last_ok": ts}
+            done[vm_id]["disk_marks"] = None if is_running else _marks(vm, disk_path)
             results.append({"vm_id": vm_id, "ok": True, "snapshot": snap_name, "pruned": pruned, **res})
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
-            sched["last_run"] = ts
-            sched["last_status"] = f"error:{exc}"
+            done[vm_id] = {"last_run": ts, "last_status": f"error:{exc}"}
             results.append({"vm_id": vm_id, "ok": False, "error": str(exc)})
             _tell_failure(vm, vm_id, str(exc))
 
-    atomic_write_json(_schedules_file(), all_scheds, indent=2)
+    _write_last(done)
     return results
+
+
+def _waits_for_drives(
+    vm_id: str, sched: dict[str, Any], disk_path: str, now: float, asleep: Callable[[str], bool] | None
+) -> bool:
+    """A stopped machine's snapshot writes its disks: it waits while their drives sleep (sleep_wait)."""
+    from backend.services import sleep_wait
+
+    interval = CADENCE_SECONDS.get(str(sched.get("cadence") or "daily"), 86400)
+    since = sched.get("last_ok") or sched.get("last_run") or None
+    return sleep_wait.hold(f"vm_snap:{vm_id}", [os.path.dirname(disk_path)], since, since, interval, now, asleep)
+
+
+def _marks(vm: dict[str, Any], disk_path: str) -> dict[str, list[float]]:
+    """Size and change time of each disk a snapshot covers: the same marks, the same disks."""
+    out: dict[str, list[float]] = {}
+    for path in [disk_path, vars_of(str(vm.get("id") or "")), *extra_qcow2_disks(vm)]:
+        try:
+            st = os.stat(path) if path else None
+        except OSError:
+            st = None
+        if st is not None:
+            out[path] = [float(st.st_size), float(st.st_mtime)]
+    return out
+
+
+def _write_last(done: dict[str, dict[str, Any]]) -> None:
+    """Only what the runs changed (the last_* fields) goes onto the schedules as they are now: a
+    schedule changed or turned off while a long live snapshot ran keeps that change (AV-16)."""
+    if not done:
+        return
+    with locked_json(_schedules_file()):
+        fresh = list_schedules()
+        for vm_id, last in done.items():
+            if vm_id in fresh:
+                fresh[vm_id].update(last)
+        atomic_write_json(_schedules_file(), fresh, indent=2)
+
+
+def note_snapshots(vm_id: str, made: str, res: dict[str, Any], pruned: list[str]) -> None:
+    """The page's notes for a scheduled snapshot (live or not, as the manual ones), and the pruned
+    ones' notes gone: a scheduled live snapshot showed as taken while off, and going back to it
+    never brought its memory back."""
+    from backend.services import vm_store
+
+    path = vm_store.vm_file(vm_id, "snapshots.json")
+    mode = str(res.get("mode") or "offline")
+    with locked_json(path):
+        meta = read_json(path, {}) if os.path.exists(path) else {}
+        meta = meta if isinstance(meta, dict) else {}
+        for name in pruned:
+            meta.pop(name, None)
+        meta[made] = {
+            "id": made,
+            "name": made,
+            "description": "",
+            "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "state": "running" if mode == "live" else "stopped",
+            "mode": mode,
+            "quiesced": bool(res.get("quiesced", False)),
+        }
+        atomic_write_json(path, meta)

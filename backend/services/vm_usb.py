@@ -53,6 +53,8 @@ WHY = {
 
 # machine id -> {entry key: port it is attached at ("" for an entry by model: QEMU's to take)}
 _ATTACHED: dict[str, dict[str, str]] = {}
+# machine id -> the models ("vid:pid") its entries by model take: every device of the model (AV-21)
+_MODELS: dict[str, set[str]] = {}
 _DELETED: dict[tuple[str, str], threading.Event] = {}
 _lock = threading.Lock()
 # the machine list and monitor, handed over by vm_qemu (bind) instead of imported from it
@@ -261,11 +263,13 @@ def qemu_args(vm_id: str, vm: dict[str, Any], devices: list[dict[str, Any]] | No
     devices = plugged() if devices is None else devices
     args = ["-device", "qemu-xhci,id=xhci"]
     attached: dict[str, str] = {}
+    models: set[str] = set()
     for entry in normalize(vm.get("usb_passthrough") or [], devices):
         vid, pid = ids(entry)
         if entry["match"] == "model":
             args += ["-device", f"usb-host,vendorid=0x{vid},productid=0x{pid},bus=xhci.0,id={qemu_id(entry)}"]
             attached[entry["key"]] = ""  # QEMU takes any device of the model, now or when one is plugged in
+            models.add(f"{vid}:{pid}")
             continue
         dev, _why = resolve(entry, devices)
         if dev is None:
@@ -276,6 +280,7 @@ def qemu_args(vm_id: str, vm: dict[str, Any], devices: list[dict[str, Any]] | No
         attached[entry["key"]] = _port(dev)
     with _lock:
         _ATTACHED[vm_id] = attached
+        _MODELS[vm_id] = models
     return args
 
 
@@ -328,11 +333,12 @@ def _find(vm: dict[str, Any], key: str) -> dict[str, Any]:
     return entry
 
 
-def held_elsewhere(vm_id: str, port: str) -> str:
-    """The machine that has the device in this socket now ('' when none)."""
+def held_elsewhere(vm_id: str, port: str, model: str = "") -> str:
+    """The machine that has the device in this socket now, or takes every device of its model
+    ("vid:pid") by an entry by model ('' when none)."""
     with _lock:
         for other, keys in _ATTACHED.items():
-            if other != vm_id and port in keys.values():
+            if other != vm_id and ((port and port in keys.values()) or (model and model in _MODELS.get(other, ()))):
                 return other
     return ""
 
@@ -348,7 +354,7 @@ def attach(vm: dict[str, Any], key: str, devices: list[dict[str, Any]] | None = 
         why = why if why in WHY else "not_plugged"
         raise SaidError(WHY[why].format(device=name), f"vmusb_{why}", device=name)
     port = _port(dev)
-    if held_elsewhere(vm_id, port):
+    if held_elsewhere(vm_id, port, ":".join(ids(entry))):
         raise SaidError(f"{name} is in use by another machine.", "vmusb_in_use", device=name)
     with _lock:
         now = _ATTACHED.get(vm_id, {}).get(key)

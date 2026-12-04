@@ -444,7 +444,21 @@ def detect(path: str) -> str:
         return "ova"
     if low.endswith(".ovf"):
         return "ovf"
-    fmt = str(vm_tools.image_info(path).get("format") or "")
+    return _disk_format(path, os.path.dirname(os.path.realpath(path)))
+
+
+def _disk_format(path: str, folder: str) -> str:
+    """The format of a disk to import, which must read nothing but itself (and a VMDK's extents
+    beside it in `folder`): a backing file or extent elsewhere would copy a host file into the disk."""
+    try:
+        info = vm_tools.standalone_info(path, folder)
+    except vm_tools.NotStandalone as e:
+        logger.warning("[VM import] refused %s: %s", os.path.basename(path), e)
+        raise CopyRefused(
+            "The disk file points at other files outside the import, so Kiboto does not read it.",
+            "srv.vmx_import_outside",
+        ) from e
+    fmt = str(info.get("format") or "")
     if fmt not in QEMU_FORMATS:
         raise CopyRefused(f"Kiboto does not read {fmt or 'this'} disks.", "srv.vmx_import_format", format=fmt)
     return fmt
@@ -464,7 +478,13 @@ def plan_import(path: str) -> tuple[dict[str, Any], list[tuple[str, str]], str |
         with open(path, encoding="utf-8", errors="replace") as f:
             info = parse_ovf(f.read(1024 * 1024 + 1))
         here = os.path.dirname(path)
-        return info, [(os.path.join(here, os.path.basename(d)), "") for d in info["disks"]], None
+        disks = [os.path.join(here, os.path.basename(d)) for d in info["disks"]]
+        if any(not vm_store._confined(d, vm_store._vm_iso_roots(), "file") for d in disks):  # a link out of the folder
+            raise CopyRefused(
+                "The disk file points at other files outside the import, so Kiboto does not read it.",
+                "srv.vmx_import_outside",
+            )
+        return info, [(d, "") for d in disks], None
     with tarfile.open(path, "r:") as tar:
         ovf = next((m for m in tar.getmembers() if m.isfile() and m.name.lower().endswith(".ovf")), None)
         if ovf is None:
@@ -511,9 +531,12 @@ def import_vm(
 
         try:
             srcs = _unpacked(real, sources, vm_dir) if unpack else [s for s, _ in sources]
+            # every disk is checked where it lies (the unpack folder, the OVF's folder) and read
+            # with the format found then, never guessed again by the conversion
+            fmts = [_disk_format(src, os.path.dirname(src)) for src in srcs]
             convert = _converter(progress, cancelled, [(s, os.path.getsize(s)) for s in srcs])
-            for src, (_, fmt), dst in zip(srcs, sources, targets, strict=False):
-                convert(src, dst, "qcow2", os.path.getsize(src), os.path.basename(src), src_fmt=fmt or None)
+            for src, fmt, dst in zip(srcs, fmts, targets, strict=False):
+                convert(src, dst, "qcow2", os.path.getsize(src), os.path.basename(src), src_fmt=fmt)
             size = int(vm_tools.image_info(targets[0]).get("virtual-size") or 0)
             vm_qemu.save_fields(vm_id, {"disk_size_gb": max(1, -(-size // 1024**3))})
         finally:

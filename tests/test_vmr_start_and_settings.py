@@ -110,9 +110,11 @@ def test_sata_and_nvme_disks_are_attached_as_devices():
 
 def test_a_linked_clone_names_its_base(tmp_path, monkeypatch):
     """On Kiboto OS only the folders the command names reach the machine's unit."""
+    from tests.test_rv4_vms import qcow2
+
     disk, base = tmp_path / "disk.qcow2", tmp_path / "base.qcow2"
-    disk.write_text("")
     base.write_text("")
+    qcow2(disk, str(base))  # the clone's own header names its base (AV-2)
     monkeypatch.setattr(vm_store, "_vm_disk_roots", lambda: [str(tmp_path)])
     monkeypatch.setattr(vm_store, "_confined", lambda p, roots, kind: p)
     c: list[str] = []

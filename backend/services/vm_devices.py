@@ -71,11 +71,64 @@ def held_devices(vm: dict[str, Any]) -> list[tuple[str, str]]:
     return held
 
 
-def conflict(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str], bool]) -> dict[str, Any] | None:
+def _usb_claims(vm: dict[str, Any], devices: list[dict[str, Any]]) -> list[tuple[str, str, str, set[str], str]]:
+    """(label, model "vid:pid", match, sockets it takes now, key) of each USB entry. An entry by
+    model takes every plugged-in device of its model; an exact one the device it resolves to."""
+    from backend.services import vm_usb
+
+    out = []
+    for e in vm_usb.normalize(vm.get("usb_passthrough") or [], devices):
+        if e["match"] == "model":
+            ports = {vm_usb._port(d) for d in devices if vm_usb.ids(d) == vm_usb.ids(e)}
+        else:
+            dev, _why = vm_usb.resolve(e, devices)
+            ports = {vm_usb._port(dev)} if dev else set()
+        out.append((vm_usb.label(e), ":".join(vm_usb.ids(e)), e["match"], ports - {""}, e["key"]))
+    return out
+
+
+def _usb_clash(mine: tuple[str, str, str, set[str], str], theirs: tuple[str, str, str, set[str], str]) -> bool:
+    """The same entry, the same device found by serial on one side and by socket on the other, or
+    an entry by model and any entry of that model (AV-21)."""
+    if mine[4] == theirs[4] or mine[3] & theirs[3]:
+        return True
+    return mine[1] == theirs[1] and "model" in (mine[2], theirs[2])
+
+
+def conflict(
+    vm: dict[str, Any],
+    vms: list[dict[str, Any]],
+    alive: Callable[[str], bool],
+    devices: list[dict[str, Any]] | None = None,
+) -> dict[str, Any] | None:
     """A device this machine wants that another running machine holds: {"text_key", "params", "text"}."""
-    mine = dict(held_devices(vm))
-    if not mine:
+    pci = {k: label for k, label in held_devices(vm) if k.startswith("pci:")}
+    if not pci and not vm.get("usb_passthrough"):
         return None
+    if devices is None and vm.get("usb_passthrough"):
+        from backend.services import vm_usb
+
+        devices = vm_usb.plugged()
+    mine = _usb_claims(vm, devices or [])
+    for other in vms:
+        oid = str(other.get("id") or "")
+        if not oid or oid == vm.get("id") or other.get("state") not in ("running", "paused", "shutting_down"):
+            continue
+        if not alive(oid):
+            continue
+        hit = next((k for k, _l in held_devices(other) if k in pci), "")
+        device = pci.get(hit, "")
+        if not device:
+            theirs = _usb_claims(other, devices or [])
+            device = next((m[0] for m in mine for t in theirs if _usb_clash(m, t)), "")
+        if device:
+            params = {"device": device, "vm": str(other.get("name") or oid)}
+            return {
+                "text_key": SRV + "vmx_device_held",
+                "params": params,
+                "text": f"{params['device']} is in use by {params['vm']}, which is running. Shut it down first.",
+            }
+    return None
 
     def clash(key: str) -> str:
         """The key of mine this one takes: the same device, or a model entry and one of that model."""

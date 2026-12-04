@@ -618,6 +618,8 @@
  "ev.vm_guest_crashed.title": "VM guest crashed",
  "ev.vm_guest_shutdown.msg": "{name} shut down ({reason}).",
  "ev.vm_guest_shutdown.title": "VM shut down",
+ "ev.vm_loadvm_dropped.msg": "{name} starts without the memory of snapshot {snap}: its settings changed since.",
+ "ev.vm_loadvm_dropped.title": "VM memory not restored",
  "ev.vm_removed.msg": "{name} was deleted.",
  "ev.vm_removed.title": "Virtual machine removed",
  "ev.vm_reset.msg": "{name} was reset.",

@@ -618,6 +618,8 @@
  "ev.vm_guest_crashed.title": "El sistema invitado falló",
  "ev.vm_guest_shutdown.msg": "{name} se apagó ({reason}).",
  "ev.vm_guest_shutdown.title": "VM apagada",
+ "ev.vm_loadvm_dropped.msg": "{name} arranca sin la memoria de la instantánea {snap}: sus ajustes cambiaron desde entonces.",
+ "ev.vm_loadvm_dropped.title": "Memoria de la VM no restaurada",
  "ev.vm_removed.msg": "Se eliminó {name}.",
  "ev.vm_removed.title": "Máquina virtual eliminada",
  "ev.vm_reset.msg": "{name} se restableció.",

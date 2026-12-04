@@ -87,6 +87,86 @@ def image_info(path: str, runner: Callable[..., str] | None = None) -> dict[str,
     return info if isinstance(info, dict) else {}
 
 
+class NotStandalone(ValueError):
+    """An image file that names another file to read: a backing file, an external data file, or a
+    VMDK extent or parent outside its own folder."""
+
+
+_EXTENT = re.compile(r'^\s*(?:RW|RDONLY|NOACCESS)\s+\d+\s+\w+(?:\s+"([^"]*)")?', re.M)
+_PARENT_HINT = re.compile(r'^\s*parentFileNameHint\s*=\s*"([^"]*)"', re.M)
+
+
+def _vmdk_refs(text: str) -> list[tuple[str, str]]:
+    out = [("extent", name) for name in _EXTENT.findall(text) if name]
+    return out + [("parent", name) for name in _PARENT_HINT.findall(text) if name]
+
+
+def header_refs(path: str) -> list[tuple[str, str]]:
+    """The other files an image's own header names, read from the file itself so that nothing else
+    is opened: a qcow2's backing file and external data file, a VMDK descriptor's extents and parent.
+    [(kind, name)], kind one of backing, data-file, extent, parent."""
+    with open(path, "rb") as f:
+        head = f.read(512)
+        if head[:4] == b"QFI\xfb" and len(head) >= 20:
+            out = []
+            off, size = int.from_bytes(head[8:16], "big"), int.from_bytes(head[16:20], "big")
+            if off and size:
+                f.seek(off)
+                out.append(("backing", f.read(min(size, 4096)).decode("utf-8", "replace")))
+            if int.from_bytes(head[4:8], "big") >= 3 and len(head) >= 80 and int.from_bytes(head[72:80], "big") & 4:
+                out.append(("data-file", ""))  # incompatible feature bit 2: the data lives in another file
+            return out
+        if head[:4] == b"KDMV" and len(head) >= 44:  # a sparse VMDK with its descriptor inside
+            off, size = int.from_bytes(head[28:36], "little"), int.from_bytes(head[36:44], "little")
+            if not off or not size:
+                return []
+            f.seek(off * 512)
+            return _vmdk_refs(f.read(min(size * 512, 65536)).decode("utf-8", "replace"))
+        if b"\0" not in head and (head.lstrip().startswith(b"# Disk DescriptorFile") or b"createType" in head):
+            f.seek(0)
+            return _vmdk_refs(f.read(65536).decode("utf-8", "replace"))
+    return []
+
+
+def _beside(name: str, folder: str, own: str) -> bool:
+    """A file name that stays in `folder`: plain, no protocol, and a regular file when it is there."""
+    if not name or ":" in name or (os.sep in name and not os.path.isabs(name)) or "\\" in name:
+        return False
+    real = os.path.realpath(name if os.path.isabs(name) else os.path.join(folder, name))
+    if real == own:
+        return True
+    return os.path.dirname(real) == folder and (not os.path.lexists(real) or os.path.isfile(real))
+
+
+def check_header(path: str, folder: str | None = None) -> tuple[str, str]:
+    """NotStandalone when the image's header names a file other than a VMDK extent beside it in
+    `folder` (by default its own folder); else (its real path, the folder's)."""
+    own = os.path.realpath(path)
+    folder = os.path.realpath(folder or os.path.dirname(own))
+    for kind, name in header_refs(own):
+        if kind != "extent" or not _beside(name, folder, own):
+            raise NotStandalone(f"{os.path.basename(own)} reads another file ({kind}{': ' + name if name else ''}).")
+    return own, folder
+
+
+def standalone_info(path: str, folder: str | None = None, runner: Callable[..., str] | None = None) -> dict[str, Any]:
+    """qemu-img's description of an image that reads nothing but itself (and, for a VMDK, extents
+    that are plain files beside it in `folder`, by default its own folder); NotStandalone otherwise.
+    The header is checked first, so qemu-img never opens a file the image names."""
+    own, folder = check_header(path, folder)
+    info = image_info(own, runner)
+    data = (info.get("format-specific") or {}).get("data") or {}
+    if info.get("backing-filename") or info.get("full-backing-filename") or data.get("data-file"):
+        raise NotStandalone(f"{os.path.basename(own)} reads another file (backing).")
+    if str(info.get("filename") or "").startswith("json:"):
+        raise NotStandalone(f"{os.path.basename(own)} is not a plain file.")
+    for ext in data.get("extents") or []:
+        name = str((ext or {}).get("filename") or "") if isinstance(ext, dict) else ""
+        if name and not _beside(name, folder, own):
+            raise NotStandalone(f"{os.path.basename(own)} reads another file (extent: {name}).")
+    return info
+
+
 def convert(
     src: str,
     dst: str,

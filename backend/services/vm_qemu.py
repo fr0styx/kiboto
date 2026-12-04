@@ -679,9 +679,10 @@ def _append_qemu_uefi_and_boot_disks(
     disk_bus = target_vm.get("disk_bus", "virtio")
     disk_fmt = target_vm.get("disk_format") or ("raw" if disk_path.endswith((".raw", ".img")) else "qcow2")
     if os.path.exists(disk_path):
-        base = str(target_vm.get("disk_base") or "")
-        if base and disk_fmt == "qcow2" and vm_store._confined(base, vm_store._vm_disk_roots(), "file"):
-            # a linked clone's shared base, named so the machine's own unit can reach it (A15)
+        base = vm_store.main_disk_base(target_vm, disk_path)[0] if disk_fmt == "qcow2" else None
+        if base:
+            # a linked clone's shared base, named so the machine's own unit can reach it (A15); only
+            # when the disk itself names it, so a restored disk never reads an old base (AV-2)
             disk_fmt = f"qcow2,backing.driver=qcow2,backing.file.filename={base}"
         c.extend(drive_args(disk_path, str(disk_bus), disk_fmt, "drive0"))
     c.extend(fw)
@@ -747,6 +748,9 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
         sfmt = str(sdisk.get("format") or ("raw" if str(sd_path).endswith((".raw", ".img")) else "qcow2"))
         if not safe_sd or sbus not in vm_store._DISK_BUSES or sfmt not in vm_store._DISK_FORMATS:
             logger.warning(f"[VM-{vm_id}] Secondary disk {idx_d + 1} has unsafe settings; not attaching it.")
+            continue
+        if vm_store.reads_other_file(safe_sd, sfmt):  # QEMU would read a host file under it (AV-4)
+            logger.warning("[VM-%s] Secondary disk %s reads a backing file; not attaching it.", vm_id, idx_d + 1)
             continue
         if os.path.exists(safe_sd):
             c.extend(drive_args(safe_sd, sbus, sfmt, f"sdisk{idx_d}"))
@@ -897,7 +901,9 @@ def _prepare_qemu_primary_disk(
     """Validate and lazily create the primary VM disk, returning (disk_path, error_or_None)."""
     disk_path = target_vm.get("disk_path") or os.path.join(vm_dir, "disk.qcow2")
     target_vm["disk_path"] = disk_path
-    disk_problem = vm_store._primary_disk_problem(target_vm, disk_path)
+    disk_problem = (
+        vm_store._primary_disk_problem(target_vm, disk_path) or vm_store.main_disk_base(target_vm, disk_path)[1]
+    )
     if disk_problem:
         logger.error("[VM-%s] %s", vm_id, disk_problem)
         target_vm["last_error"] = disk_problem
@@ -915,6 +921,31 @@ def _prepare_qemu_primary_disk(
             vm_store._LAST_QEMU_ERRORS[vm_id] = err_msg
             return disk_path, err_msg
     return disk_path, None
+
+
+_LOADVM_FAILED = re.compile(r"VM state|loadvm|snapshot", re.I)
+
+
+def _spawn_or_without_memory(
+    target_vm: dict[str, Any], cmd: list[str], build: Callable[..., list[str]], use_bridge: bool, log_path: str
+) -> tuple[Any, int, str | None]:
+    """_spawn_with_fallback; when a live snapshot's memory could not be loaded (the machine's
+    hardware no longer matches it), once more without it, and the person is told (AV-13)."""
+    vm_id, name = str(target_vm["id"]), str(target_vm["name"])
+    slirp = (lambda: build(force_slirp=True)) if use_bridge else None
+    proc, pid, err = _spawn_with_fallback(vm_id, name, cmd, slirp, log_path)
+    if err is None or not target_vm.get("loadvm_next_start") or not _LOADVM_FAILED.search(err):
+        return proc, pid, err
+    snap = target_vm.pop("loadvm_next_start")
+    save_fields(vm_id, {"loadvm_next_start": None})
+    logger.warning("[VM-%s] the memory of snapshot %s could not be restored: %s", vm_id, snap, err)
+    add_event(
+        "warning",
+        "VM memory not restored",
+        f"{name} starts without the memory of snapshot {snap}: its settings changed since.",
+        event_text("vm_loadvm_dropped", name=name, snap=snap),
+    )
+    return _spawn_with_fallback(vm_id, name, build(force_slirp=False), slirp, log_path)
 
 
 def _spawn_with_fallback(
@@ -1063,13 +1094,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
     vm_store._STOP_ASKED.discard(vm_id)
 
     try:
-        proc, pid, err_msg = _spawn_with_fallback(
-            vm_id,
-            str(target_vm["name"]),
-            cmd,
-            (lambda: _build_cmd(force_slirp=True)) if use_bridge else None,
-            full_log_path,
-        )
+        proc, pid, err_msg = _spawn_or_without_memory(target_vm, cmd, _build_cmd, use_bridge, full_log_path)
         if err_msg is not None:
             return _record_qemu_start_error(vm_id, target_vm, err_log_path, err_msg, prefix="QEMU start failure:\n")
 
