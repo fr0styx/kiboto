@@ -279,6 +279,10 @@ def _never_the_real_machine(monkeypatch):
     monkeypatch.setattr(config, "RAW_DOCKER_SOCK", os.path.join(ROOT, "no-such-door", "raw-docker.sock"))
     for name in ("KIBOTO_DOCKER_SOCK", "KIBOTO_DOCKER_SOCK"):
         monkeypatch.delenv(name, raising=False)
+    # and every test starts and ends outside the door: host_door.main() sets KIBOTO_IN_DOOR in
+    # os.environ itself, and a later test on that worker then acted as the door (4 Dec CI)
+    monkeypatch.setenv(door.IN_DOOR, "")
+    monkeypatch.delenv(door.IN_DOOR)
     from backend.services import native_update
 
     monkeypatch.setattr(native_update, "UNIT_DIR", os.path.join(ROOT, "no-such-units"))  # not the machine's systemd
