@@ -84,16 +84,36 @@ def allow_other_users(conf: str = FUSE_CONF) -> None:
         f.write(("" if not text or text.endswith("\n") else "\n") + "user_allow_other\n")
 
 
+def _web_cache(cache_dir: str, ids: tuple[int, int]) -> str:
+    """<cache_dir>/web, made where missing (0700) and owned by the web user, never through a link:
+    rclone opens its log there before it makes any cache folder, so without it the mount stops at
+    once ("Failed to open log file")."""
+    os.makedirs(cache_dir, exist_ok=True)
+    own = os.path.join(cache_dir, "web")
+    with contextlib.suppress(FileExistsError):
+        os.mkdir(own, 0o700)
+    fd = os.open(own, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0))  # a link fails here
+    try:
+        st = os.fstat(fd)
+        if (st.st_uid, st.st_gid) != ids:
+            os.fchown(fd, *ids)
+        if st.st_mode & 0o777 != 0o700:
+            os.fchmod(fd, 0o700)
+    finally:
+        os.close(fd)
+    return own
+
+
 def as_web_user(cmd: list[str], mount_path: str, cache_dir: str, ids: tuple[int, int]) -> list[str]:
     """The mount command for the web user: the mount folder (made by root under /mnt/remotes) is
-    handed to it, and rclone keeps its cache and log in a folder it makes itself, so nothing root
-    left in the old cache stands in its way."""
+    handed to it, and rclone keeps its cache and log in a folder of the web user's own (_web_cache),
+    so nothing root left in the old cache stands in its way."""
     st = os.lstat(mount_path)
     if not os.path.isdir(mount_path) or os.path.islink(mount_path):
         raise RuntimeError(f"{mount_path} is not a folder")
     if (st.st_uid, st.st_gid) != ids:
         os.lchown(mount_path, *ids)
-    own = os.path.join(cache_dir, "web")
+    own = _web_cache(cache_dir, ids)
     out = list(cmd)
     for flag, value in (
         ("--cache-dir", own),
@@ -102,6 +122,44 @@ def as_web_user(cmd: list[str], mount_path: str, cache_dir: str, ids: tuple[int,
         if flag in out:
             out[out.index(flag) + 1] = value
     return out
+
+
+NOT_STARTED = "The NAS couldn't start the mount"  # a failure here, before the remote was reached
+
+# what rclone's log says when the mount failed on this machine, not at the remote
+_LOCAL_FAILURE = re.compile(
+    r"Failed to open log file|failed to mount FUSE fs|fusermount|/dev/fuse|mountpoint|already mounted"
+    r"|cache dir|vfs cache|mkdir [^\n]*permission denied",
+    re.I,
+)
+
+
+class MountNotStarted(RuntimeError):
+    """The mount failed on this machine (rclone stopped before it reached the remote, or its log
+    names a local cause): never said as the remote being out of reach."""
+
+
+def mount_not_started(err: BaseException | str) -> bool:
+    """Whether a mount's failure was this machine's (MountNotStarted, also when it came through the
+    host door as a plain error with its message)."""
+    return isinstance(err, MountNotStarted) or NOT_STARTED in str(err)
+
+
+def mount_failure(err: str, log_text: str, code: int) -> RuntimeError:
+    """The error for a mount that stopped: MountNotStarted when rclone wrote nothing to its log (it
+    stopped before it reached the remote) or the log names a local cause; else "Mount failed"."""
+    detail = (log_text or err or "").strip() or f"code {code}"
+    if not log_text.strip() or _LOCAL_FAILURE.search(log_text):
+        return MountNotStarted(f"{NOT_STARTED}: {detail}")
+    return RuntimeError(f"Mount failed: {detail}")
+
+
+def _log_tail(log_file: str) -> str:
+    try:
+        with open(log_file, encoding="utf-8", errors="replace") as lf:
+            return "".join(lf.readlines()[-15:]).strip()
+    except OSError:
+        return ""
 
 
 def _flag(cmd: list[str], flag: str) -> str:
@@ -162,36 +220,13 @@ def check_remote(remote_type: str, parameters: dict[str, Any]) -> None:
         raise ValueError("An encrypted drive wraps one of your other drives (name:folder).")
 
 
-HOST_SETTINGS = frozenset({"url", "endpoint", "host", "server"})  # and every *_url and *_endpoint
-
-
-def _hosts_in(parameters: dict[str, Any]) -> list[str]:
-    """The servers a drive's settings name (webdav's url, s3's endpoint, smb's and sftp's host, an
-    OAuth drive's token_url or auth_url)."""
-    from urllib.parse import urlsplit
-
-    out = []
-    for key, value in (parameters or {}).items():
-        k = str(key).lower()
-        text = str(value or "").strip()
-        if text and (k in HOST_SETTINGS or k.endswith(("_url", "_endpoint"))):
-            try:
-                out.append(urlsplit(text if "://" in text else "//" + text).hostname or text)
-            except ValueError:
-                out.append(text)
-    return out
-
-
 def check_away_from_here(parameters: dict[str, Any]) -> None:
     """A person's own account (not an admin's) never points rclone at this machine itself, a
     link-local address or a cloud's metadata service: rclone runs on the machine, behind the
-    firewall and app sign-in that keep such a person out of those services."""
+    firewall and app sign-in that keep such a person out of those services (ssrf_guard.away_from_here)."""
     from backend.services import ssrf_guard
 
-    for host in _hosts_in(parameters):
-        why = ssrf_guard.this_machine(host)
-        if why:
-            raise ValueError(why)
+    ssrf_guard.away_from_here(parameters)
 
 
 CURATED_PROVIDERS = [
@@ -1047,17 +1082,7 @@ class RcloneEngine:
                 )
                 time.sleep(1.0)
                 if proc.poll() is not None:
-                    err_msg = ""
-                    if os.path.exists(log_file):
-                        try:
-                            with open(log_file) as lf:
-                                lines = lf.readlines()
-                                err_msg = "".join(lines[-15:]).strip()
-                        except Exception:
-                            ignored("backend.services.rclone_engine.RcloneEngine.mount_remote")
-                    raise RuntimeError(
-                        f"Mount exited immediately: {err_msg if err_msg else 'code ' + str(proc.returncode)}"
-                    )
+                    raise mount_failure("", _log_tail(log_file), proc.returncode)
 
                 self._active_mounts[name] = {
                     "proc": proc,
@@ -1131,9 +1156,12 @@ class RcloneEngine:
         user: list[str] = []
         ids = web_user_ids()
         if ids is not None:  # never root's rights for a settings file the web user writes
-            if not self.owner:
-                allow_other_users()
-            cmd = as_web_user(cmd, mount_path, self.cache_dir, ids)
+            try:
+                if not self.owner:
+                    allow_other_users()
+                cmd = as_web_user(cmd, mount_path, self.cache_dir, ids)
+            except OSError as e:
+                raise MountNotStarted(f"{NOT_STARTED}: {e}") from e
             log_file = _flag(cmd, "--log-file") or log_file
             user = ["-p", f"User={ids[0]}", "-p", f"Group={ids[1]}"]
         res = run_bounded(
@@ -1157,17 +1185,11 @@ class RcloneEngine:
             text=True,
         )
         if res.returncode != 0:
-            err = (res.stderr or "").strip()
-            try:
-                with open(log_file) as lf:
-                    err = "".join(lf.readlines()[-15:]).strip() or err
-            except OSError:
-                ignored("backend.services.rclone_engine.RcloneEngine._mount_as_unit.log")
             try:
                 os.rmdir(mount_path)
             except OSError:
                 ignored("backend.services.rclone_engine.RcloneEngine._mount_as_unit.rmdir")
-            raise RuntimeError(f"Mount failed: {err or 'code ' + str(res.returncode)}")
+            raise mount_failure(res.stderr or "", _log_tail(log_file), res.returncode)
         self._active_mounts[name] = {"unit": unit, "started_at": time.time(), "mount_path": mount_path}
         logger.info("[RCLONE] Remote '%s' mounted as %s", name, unit)
         return {"status": "mounted", "name": name, "path": mount_path, "unit": unit}

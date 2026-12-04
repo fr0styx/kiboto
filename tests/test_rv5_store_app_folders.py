@@ -154,19 +154,15 @@ def _old_archive(mnt, manifest_extra, inspects=None):
     return "abk_old"
 
 
-@pytest.mark.parametrize(
-    "extra, inspects",
-    [
-        ({"working_dir": "STACK"}, None),  # an app of several parts recorded its Compose folder
-        ({}, "ONE"),  # one container: its labels are in the archive
-        ({}, "LIST"),
-    ],
-)
-def test_an_archive_from_before_puts_the_compose_folder_back(mnt, extra, inspects):
+def test_an_archive_from_before_puts_the_compose_folder_back(mnt, monkeypatch):
+    """An older backup's Compose folder is its container's as it is now (never the archive's own
+    manifest or labels, which a changed archive could fill in)."""
     stack = str(mnt["stack"])
-    extra = {k: (stack if v == "STACK" else v) for k, v in extra.items()}
-    one = {"Config": {"Labels": {WORKING_DIR: stack}}}
-    bid = _old_archive(mnt, extra, {"ONE": one, "LIST": [one]}.get(inspects))
+    bid = _old_archive(mnt, {"working_dir": stack}, [{"Config": {"Labels": {WORKING_DIR: stack}}}])
+    app_backup.save_app_backup_record(
+        {"id": bid, "app_name": "immich", "filepath": str(mnt["bk"] / "old.tar.gz"), "containers": ["immich-db"]}
+    )
+    _docker(monkeypatch, _inspect("immich-db", [], stack))
     res = app_backup.restore_app_backup(bid, recreate_container=False)
     assert res["restored_mounts"] == [str(mnt["stack"] / "postgres")] and res["refused_mounts"] == []
     assert (mnt["stack"] / "postgres" / "PG_VERSION").read_text() == "15"

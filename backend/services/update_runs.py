@@ -145,8 +145,38 @@ def _run_stack(job_id: str, stack: str) -> dict[str, Any]:
     return _line(stack, out["outcome"], str(out.get("error") or ""))
 
 
+def _project_of(name: str) -> str:
+    """The Compose project a container is a part of ("" for one on its own or one not there)."""
+    from backend.services.container_mutator import docker_request
+
+    try:
+        status, info = docker_request("GET", f"/containers/{name}/json")
+    except RuntimeError:  # Docker does not answer: the update itself says so
+        return ""
+    labels = ((info.get("Config") or {}).get("Labels") or {}) if status == 200 and isinstance(info, dict) else {}
+    return str(labels.get(PROJECT) or "") if isinstance(labels, dict) else ""
+
+
 def run_container(name: str, database_ok: bool = False, reauth: Any = None) -> dict[str, Any]:
-    """One container's safe update, said as a line of the report (never raises for a failed update)."""
+    """One container's safe update, said as a line of the report (never raises for a failed update).
+    A part of a Compose app claims that app first, as a whole-app update does: an apply of its
+    Compose file and this update never run together."""
+    from backend.services import docker_stacks
+
+    project = _project_of(name)
+    if project:
+        try:
+            docker_stacks.claim_apply(project)
+        except docker_stacks.ApplyRunning:
+            return _line(name, "skipped", "it is being updated already", key="skipped_busy")
+    try:
+        return _update_one(name, database_ok, reauth)
+    finally:
+        if project:
+            docker_stacks.release_apply(project)
+
+
+def _update_one(name: str, database_ok: bool, reauth: Any) -> dict[str, Any]:
     from backend.services import safe_update
     from backend.services.container_mutator import admin_needed_errors
     from backend.services.docker_updates import DatabaseUpgradeWaiting, UpdateRunning

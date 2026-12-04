@@ -10,6 +10,15 @@ from backend.services import console_shares as cs
 from backend.services import rfb_filter as rf
 from backend.services import vm_store
 
+
+@pytest.fixture(autouse=True)
+def _no_bridges_here(monkeypatch):
+    """This machine's container and VM bridges are stubbed: never the test machine's own."""
+    from backend.services import ssrf_guard
+
+    monkeypatch.setattr(ssrf_guard, "container_networks", lambda: [])
+
+
 HANDSHAKE = b"RFB 003.008\n" + b"\x01" + b"\x00"  # version, security "none", exclusive ClientInit
 
 

@@ -6,8 +6,10 @@ OpenCV and NumPy from the verified wheels in `<DATA_DIR>/models/faces/site`: nei
 into Kiboto's web process, and that folder never joins the web process's `sys.path`, so no other
 `import numpy` in it can pick the downloaded copy.
 
-The worker sends each small picture to that process and gets the faces back as JSON; when the
-worker has read everything, it closes the model and the process ends. A process that does not
+The worker sends each small picture to that process and gets the faces back as JSON, one line
+each, on the process's own answer channel (its first stdout, which native libraries' output never
+reaches; see face_reader.py); a line that is not one answer stops the process (ReaderGone), so a
+later picture can never get an earlier one's faces. When the worker has read everything, it closes the model and the process ends. A process that does not
 answer in time is stopped (ReaderGone): the worker loads it again and the photos not read yet
 stay to be read; only a picture that stops it twice counts as unreadable (photo_faces).
 """
@@ -90,8 +92,14 @@ class YuNetSFace:
         try:
             data = json.loads(line)
         except ValueError:
-            raise RuntimeError("the face reader answered something else") from None
-        return data if isinstance(data, dict) else {}
+            data = None
+        if not isinstance(data, dict):
+            # out of step: the answer this line stood for (or the rest of it) may still come, and
+            # would be read as the next picture's faces. The reader is stopped and loaded again.
+            self._proc.kill()
+            self.close()
+            raise ReaderGone("the face reader answered something else")
+        return data
 
     def faces(self, image: bytes) -> list[Face]:
         request = json.dumps({"image": base64.b64encode(bytes(image)).decode("ascii")}) + "\n"

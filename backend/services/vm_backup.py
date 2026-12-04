@@ -20,8 +20,10 @@ next start removes the kb-backup-* snapshot left in the disks (a disk that keeps
 every block the guest writes) and the half-written folder. Each backup also removes such leftovers
 of its machine before it starts.
 
-A restore holds the machine (it can't start, be backed up or be moved meanwhile) and writes every
-file beside its place first; only when all are written do they replace the machine's own.
+A restore holds the machine (it can't start, be backed up or be moved meanwhile), checks that its
+folder has room for every file of the backup, and writes every file beside its place first; only
+when all are written do they replace the machine's own, and a replace that fails part-way puts every
+file back as it was.
 """
 
 from __future__ import annotations
@@ -65,6 +67,18 @@ class RestoreRefused(ValueError):
 
 class RestoreBusy(RestoreRefused):
     """The machine is being backed up, moved or restored already."""
+
+
+class NotEnoughRoom(RestoreRefused):
+    """The machine's folder has too little free space for the backup's files written beside its
+    own; `need` and `free` in bytes."""
+
+    def __init__(self, need: int, free: int) -> None:
+        self.need, self.free = need, free
+        super().__init__(
+            f"Not enough free space to restore this machine: it needs {size_text(need)} and "
+            f"{size_text(free)} is free. Make room on its storage, then try again."
+        )
 
 
 @contextlib.contextmanager
@@ -519,10 +533,76 @@ def _write(opener: Callable[[], Any], dest: str) -> bool:
     return True
 
 
+STAGED = ".restoring"  # a backup's file written beside its place, before the swap
+ASIDE = ".before-restore"  # the machine's own file during the swap, until every file is in place
+ROOM_SPARE = 64 * 1024 * 1024  # left free beyond the backup's own bytes
+
+
+def _member_bytes(record: dict[str, Any]) -> int:
+    """How many bytes the backup's files take once written out (folder or tar archive)."""
+    path = str(record.get("filepath") or "")
+    if os.path.isdir(path):
+        return _size(os.path.join(path, "vm_data"))
+    with tarfile.open(path, "r:*") as tar:
+        return sum(m.size for m in tar.getmembers() if m.isfile() and m.name.startswith("vm_data/"))
+
+
+def _check_room(record: dict[str, Any], vm_dir: str) -> None:
+    """NotEnoughRoom before anything is written: every file of the backup is written beside the
+    machine's own first, so its folder needs room for all of them at once."""
+    need = _member_bytes(record) + ROOM_SPARE
+    free = shutil.disk_usage(vm_dir).free
+    if free < need:
+        raise NotEnoughRoom(need, free)
+
+
+def _clear_leftovers(vm_dir: str) -> None:
+    """Files a restore stopped by a crash left in the machine's folder (it is held: no restore runs)."""
+    for r, _, files in os.walk(vm_dir):
+        for f in files:
+            if f.endswith((STAGED, ASIDE)):
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(os.path.join(r, f))
+
+
+def _swap_in(staged: list[tuple[str, str]]) -> None:
+    """Each staged file takes its place, the machine's own moved aside first; when one fails, every
+    file already swapped goes back and the staged ones are removed, so the machine is never left
+    half its old files and half the backup's. The old files are removed once all are in place."""
+    done: list[tuple[str, str, bool]] = []
+    try:
+        for tmp, dest in staged:
+            had = os.path.lexists(dest)
+            if had:
+                os.replace(dest, dest + ASIDE)
+            done.append((tmp, dest, had))
+            os.replace(tmp, dest)
+    except OSError:
+        for tmp, dest, had in reversed(done):
+            with contextlib.suppress(FileNotFoundError):
+                if os.path.lexists(tmp):  # its own move was the one that failed
+                    os.remove(tmp)
+                elif had or os.path.lexists(dest):
+                    os.remove(dest)
+            if had:
+                os.replace(dest + ASIDE, dest)
+        for tmp, _ in staged:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(tmp)
+        raise
+    for _, dest, had in done:
+        if had:
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(dest + ASIDE)
+
+
 def _write_all(record: dict[str, Any], vm_dir: str) -> None:
-    """Every file of the backup written beside its place (name.restoring) first; only when all are
-    written do they replace the machine's own. A copy that fails half-way (no space, a read error)
-    leaves the machine's files as they were."""
+    """Every file of the backup written beside its place (name.restoring) first, after a check that
+    there is room for all of them (NotEnoughRoom); only when all are written do they replace the
+    machine's own (_swap_in, which puts everything back when a replace fails). A copy that fails
+    half-way (no space, a read error) leaves the machine's files as they were, and no staged file."""
+    _clear_leftovers(vm_dir)
+    _check_room(record, vm_dir)
     staged: list[tuple[str, str]] = []
     whole = False
     try:
@@ -531,7 +611,7 @@ def _write_all(record: dict[str, Any], vm_dir: str) -> None:
                 continue
             dest = os.path.join(vm_dir, rel)
             os.makedirs(os.path.dirname(dest), exist_ok=True)
-            staged.append((dest + ".restoring", dest))
+            staged.append((dest + STAGED, dest))
             if not _write(opener, staged[-1][0]):
                 staged.pop()
         whole = True
@@ -540,8 +620,7 @@ def _write_all(record: dict[str, Any], vm_dir: str) -> None:
             for tmp, _ in staged:
                 if os.path.exists(tmp):
                     os.remove(tmp)
-    for tmp, dest in staged:
-        os.replace(tmp, dest)
+    _swap_in(staged)
 
 
 def _new_identity(cfg: dict[str, Any], name: str | None, taken: set[str]) -> dict[str, Any]:

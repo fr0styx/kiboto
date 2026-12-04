@@ -949,7 +949,15 @@ def _prepare_qemu_primary_disk(
     return disk_path, None
 
 
-_LOADVM_FAILED = re.compile(r"VM state|loadvm|snapshot", re.I)
+# what QEMU says when a live snapshot's memory cannot be loaded (-loadvm): a device or section the
+# snapshot has and this start does not, a broken migration stream, or a snapshot a disk lacks. Not
+# any line that only says "snapshot" (a disk that does not support snapshots, snapshot=on, ...).
+_LOADVM_FAILED = re.compile(
+    r"while loading VM state|load of migration failed|Unknown savevm section|Missing section footer"
+    r"|does not have the requested snapshot|Snapshot '[^']*' does not exist|is a disk-only snapshot"
+    r"|Could not load snapshot|Error loading snapshot",
+    re.I,
+)
 
 
 def _spawn_or_without_memory(
@@ -960,7 +968,8 @@ def _spawn_or_without_memory(
     vm_id, name = str(target_vm["id"]), str(target_vm["name"])
     slirp = (lambda: build(force_slirp=True)) if use_bridge else None
     proc, pid, err = _spawn_with_fallback(vm_id, name, cmd, slirp, log_path)
-    if err is None or not target_vm.get("loadvm_next_start") or not _LOADVM_FAILED.search(err):
+    tried = "-loadvm" in cmd  # only a start that asked for the memory can fail to load it
+    if err is None or not tried or not target_vm.get("loadvm_next_start") or not _LOADVM_FAILED.search(err):
         return proc, pid, err
     snap = target_vm.pop("loadvm_next_start")
     save_fields(vm_id, {"loadvm_next_start": None})

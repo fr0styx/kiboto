@@ -198,7 +198,6 @@ def start_app_update(stack: str, owner: str | None = None, database_ok: bool = F
     from backend.services import docker_stacks
     from backend.services.docker_updates import claim_update, release_update
     from backend.services.jobs import job_manager
-    from backend.services.safe_update import RUN_LOCK
 
     parts = parts_with_updates(stack)
     if not parts:
@@ -213,27 +212,46 @@ def start_app_update(stack: str, owner: str | None = None, database_ok: bool = F
     except docker_stacks.ApplyRunning:
         release_update(f"app:{stack}")
         raise
-    job = job_manager.register(
-        "app_update",
-        f"Update {stack}",
-        owner=owner,
-        title_id="jobs.t.app_update",
-        title_params={"name": stack},
-    )
+    job_id, started = "", False
+    try:
+        job_id = job_manager.register(
+            "app_update",
+            f"Update {stack}",
+            owner=owner,
+            title_id="jobs.t.app_update",
+            title_params={"name": stack},
+        ).id
+        runner = _runner(job_id, stack, parts, database_ok)
+        threading.Thread(target=runner, daemon=True, name=f"app-update-{stack}").start()
+        started = True
+    finally:
+        if not started:  # the job never ran: its claims go, or the app could never be updated or applied again
+            docker_stacks.release_apply(stack)
+            release_update(f"app:{stack}")
+            if job_id:
+                job_manager.finish(job_id, "error", "The update could not start.")
+    return {"status": "started", "job": job_id, "parts": parts}
+
+
+def _runner(job_id: str, stack: str, parts: list[str], database_ok: bool) -> Any:
+    """The update job's thread body: one update at a time; its claims go when it ends."""
+    from backend.services import docker_stacks
+    from backend.services.docker_updates import release_update
+    from backend.services.jobs import job_manager
+    from backend.services.safe_update import RUN_LOCK
 
     def run() -> None:
         try:
             with RUN_LOCK:  # one update at a time
-                out = run_app_update(job.id, stack, parts, database_ok)
+                out = run_app_update(job_id, stack, parts, database_ok)
             if out["outcome"] == "updated":
-                job_manager.finish(job.id, "done")
+                job_manager.finish(job_id, "done")
             else:
                 job_manager.finish(
-                    job.id, "error", out["error"], error_id=out["error_id"], error_params=out["error_params"]
+                    job_id, "error", out["error"], error_id=out["error_id"], error_params=out["error_params"]
                 )
         finally:
             docker_stacks.release_apply(stack)
             release_update(f"app:{stack}")
 
-    threading.Thread(target=run, daemon=True, name=f"app-update-{stack}").start()
-    return {"status": "started", "job": job.id, "parts": parts}
+    return run

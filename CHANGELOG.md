@@ -252,6 +252,22 @@ A virtual machine whose extra disk reads another file is not started without tha
 
 Remote desktop on phones: the keyboard no longer zooms the page on iPhone, and words typed with Android keyboards arrive once.
 
+Cloud drives mount again on Kiboto OS, both your own and shared ones.
+
+When a cloud drive can't be mounted because of a problem on the NAS, Kiboto says so instead of blaming the cloud; the details stay in Details and the log.
+
+Deleting a person no longer leaves a small lock file of their cloud settings behind.
+
+People in photos: a stray message from the face reader can no longer give one photo another photo's faces.
+
+Starting a virtual machine from a snapshot no longer drops the snapshot's memory after an unrelated start error.
+
+Restoring a virtual machine checks for free space first and says how much is needed and how much is free; if replacing its files fails part-way, the machine is put back exactly as it was.
+
+A whole-box restore stops apps that write into the whole apps' folder while the folders are swapped, and starts them again right after.
+
+An app update that could not start no longer blocks later updates or Compose changes of that app, and updating one part of a Compose app waits for a running Compose change.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -343,6 +359,12 @@ A person's own cloud account can't point at the apps' container networks or the 
 Kib no longer lists every app's name and image to family members; it follows the Apps page's rights.
 
 The release steps check that every helper image Kiboto pulls has a pinned digest (`pin_catalog_images.py --check`).
+
+A person's own cloud account is checked again before every copy, move and search, not only when it is opened: one whose server name now points at the NAS, an app or a virtual machine on it is refused (also behind an encrypted folder).
+
+Console links: a tunnel app running in a container that passes connections on without saying so no longer counts as the home network, unless you trust its address as a proxy.
+
+Restoring an app backup only replaces folders Kiboto recorded for the app when the backup was made (or the app's current folders, for older backups); a changed backup file can no longer point the restore at a shared folder.
 
 #### Changed
 

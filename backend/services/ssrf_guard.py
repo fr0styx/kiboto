@@ -8,7 +8,7 @@ import contextlib
 import ipaddress
 import re
 import socket
-from typing import Union
+from typing import Any, Union
 from urllib.parse import urlparse
 
 # Cloud metadata addresses to strictly reject across all contexts
@@ -180,6 +180,12 @@ def _docker_networks() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
     return out
 
 
+def container_networks() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """The subnets of the bridges this machine's containers and VMs sit on, and of Docker's bridge
+    networks."""
+    return _bridge_networks(_ip_links()) + _docker_networks()
+
+
 def _host_addresses(run=None) -> set[str]:
     """In a container: the host's own addresses, where every port it publishes listens: the
     default gateway (the host on Docker's bridge) and the host's addresses in Unraid's network
@@ -217,7 +223,7 @@ class _Here:
 
     def __init__(self) -> None:
         self.addresses = own_addresses() | _host_addresses()
-        self.networks = _bridge_networks(_ip_links()) + _docker_networks()
+        self.networks = container_networks()
 
     def holds(self, ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
         if str(ip) in self.addresses:
@@ -254,3 +260,32 @@ def this_machine(host: str) -> str:
         if what == "apps":
             return f"{host} is an app or a virtual machine on this machine, which your own cloud accounts cannot use."
     return ""
+
+
+HOST_SETTINGS = frozenset({"url", "endpoint", "host", "server"})  # and every *_url and *_endpoint
+
+
+def hosts_in(parameters: dict[str, Any]) -> list[str]:
+    """The servers a cloud drive's settings name (webdav's url, s3's endpoint, smb's and sftp's
+    host, an OAuth drive's token_url or auth_url)."""
+    from urllib.parse import urlsplit
+
+    out = []
+    for key, value in (parameters or {}).items():
+        k = str(key).lower()
+        text = str(value or "").strip()
+        if text and (k in HOST_SETTINGS or k.endswith(("_url", "_endpoint"))):
+            try:
+                out.append(urlsplit(text if "://" in text else "//" + text).hostname or text)
+            except ValueError:
+                out.append(text)
+    return out
+
+
+def away_from_here(parameters: dict[str, Any]) -> None:
+    """ValueError when a cloud drive's settings name this machine, an app or VM on it, a link-local
+    address or a cloud's metadata service (this_machine): for a person's own account, not an admin's."""
+    for host in hosts_in(parameters):
+        why = this_machine(host)
+        if why:
+            raise ValueError(why)

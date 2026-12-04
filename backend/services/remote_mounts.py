@@ -97,9 +97,27 @@ def _still_away_from_here(owner: str, name: str) -> None:
     """A person's own account is checked again before each mount, not only when it was connected:
     rclone looks a server's name up again each time, and a name the person controls may point at
     this machine or an app on it by now (R5-SECSTORE-7). ValueError when it does."""
+    remote_guard.away_from_here(owner, name)
+
+
+def mount_error(name: str, err: BaseException) -> Any:
+    """The API's answer for a mount that failed: "the NAS couldn't start the mount" when it failed
+    on this machine (rclone_engine.mount_not_started; never blamed on the remote), else "can't reach
+    it right now". The detail stays in the English sentence (Details) and the log."""
+    from backend.errors import ApiError, said
     from backend.services import rclone_engine
 
-    rclone_engine.check_away_from_here(remote_guard.settings_of(owner, name))
+    if rclone_engine.mount_not_started(err):
+        detail = str(err).split(": ", 1)[1] if ": " in str(err) else str(err)
+        return ApiError(
+            503,
+            f"{rclone_engine.NOT_STARTED} for {name}: {detail}",
+            "mount_not_started",
+            said("cloudf_not_started", name=name),
+        )
+    return ApiError(
+        502, f"Can't reach {name} right now: {err}", "cloud_unreachable", said("cloudf_unreachable", name=name)
+    )
 
 
 def open_remote(owner: str, name: str, may_reach_here: bool = True) -> dict[str, Any]:

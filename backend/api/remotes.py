@@ -184,6 +184,8 @@ async def mount_cloud_remote(name: str, req: RemoteMountRequest | None = None):
         return res
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+    except (RuntimeError, OSError) as e:  # said: this machine's failure, or the remote out of reach
+        raise remote_mounts.mount_error(name, e) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e)) from e
 

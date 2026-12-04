@@ -144,13 +144,16 @@ def _move_or_drop(folder: str, stem: str, uid: str) -> None:
     if uid and not os.path.exists(os.path.join(folder, f"{uid}.conf")):
         with contextlib.suppress(FileNotFoundError):
             os.replace(src, os.path.join(folder, f"{uid}.conf"))
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(f"{src}.lock")  # the new name gets a lock of its own
         with contextlib.suppress(OSError):
             if os.path.isdir(cache) and not os.path.exists(os.path.join(os.path.dirname(cache), uid)):
                 os.replace(cache, os.path.join(os.path.dirname(cache), uid))
         logger.info("[Cloud] %s's own cloud accounts are now kept by account id", stem)
         return
-    with contextlib.suppress(FileNotFoundError):
-        os.remove(src)
+    for gone in (src, f"{src}.lock"):
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(gone)
     shutil.rmtree(cache, ignore_errors=True)
     logger.info("[Cloud] removed own cloud accounts left by a deleted account (%s)", stem)
 
@@ -164,8 +167,9 @@ def forget_person(owner: str, user_id: str) -> None:
     name = check_user(owner)
     key = person_key(owner, user_id)
     for path in (os.path.join(people_dir(), f"{key}.conf"), os.path.join(people_dir(), f"{name}.conf")):
-        with contextlib.suppress(FileNotFoundError):
-            os.remove(path)
+        for gone in (path, f"{path}.lock"):  # the lock beside it (rclone_conf.locked) goes too
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(gone)
         _CACHE.pop(path, None)
     for stem in {key, name}:
         shutil.rmtree(os.path.join(config.RCLONE_CACHE_DIR, PEOPLE, stem), ignore_errors=True)

@@ -811,6 +811,7 @@ def create_stack_backup(stack: str, reason: str = "on-demand", data_only: bool =
         "skipped_mounts": skipped_mounts,
         # the folders left out, and why, said to the person beside "backed up"
         "skipped": skipped_mounts,
+        "compose_dirs": manifest["compose_dirs"],  # a restore trusts these, never the archive's own
     }
     save_app_backup_record(record)
     logger.info("[App Backup] Archived the whole app '%s' (%d parts): %s", stack, len(names), archive_filename)
@@ -943,6 +944,7 @@ def create_app_backup(
             "mounts": appdata_mounts,
             "skipped_mounts": skipped_mounts,
             "skipped": skipped_mounts,  # the folders left out, and why
+            "compose_dirs": manifest["compose_dirs"],  # a restore trusts these, never the archive's own
         }
 
         save_app_backup_record(record)
@@ -1095,17 +1097,35 @@ def _app_name(manifest: dict[str, Any]) -> str:
     return name if name and "/" not in name and "\x00" not in name and name not in (".", "..") else "app"
 
 
-def compose_dirs_of(tar: tarfile.TarFile, manifest: dict[str, Any]) -> list[str]:
-    """The app's Compose folders as the backup knew them: recorded in the manifest, or for an
-    archive from before that, its "working_dir" and the containers' labels it carries."""
-    found = [str(d) for d in manifest.get("compose_dirs") or [] if isinstance(d, str)]
-    if isinstance(manifest.get("working_dir"), str):
-        found.append(manifest["working_dir"])
-    with contextlib.suppress(KeyError, ValueError, UnicodeDecodeError, tarfile.TarError):
-        f = tar.extractfile("container_inspect.json")
-        inspects = json.loads(f.read().decode("utf-8")) if f else []
-        found += working_dirs(inspects if isinstance(inspects, list) else [inspects])
+def _backup_record(backup_id: str) -> dict[str, Any]:
+    return next((r for r in get_app_backups_registry() if r.get("id") == backup_id), None) or {}
+
+
+def compose_dirs_of(record: dict[str, Any]) -> list[str]:
+    """The app's Compose folders, never from the archive itself (it sits on the storage, and a
+    changed one could name a share's subfolder as a Compose folder and widen what a restore
+    replaces): as recorded beside the backup in Kiboto's own list when it was made, or for a backup
+    from before that, the Compose folders of the backup's containers as they are on the machine now."""
+    if isinstance(record.get("compose_dirs"), list):
+        found = [str(d) for d in record["compose_dirs"] if isinstance(d, str)]
+    else:
+        names = [str(n) for n in (record.get("containers") or [record.get("container_name") or ""]) if n]
+        inspects = []
+        for n in names:
+            status, info = _docker_request("GET", f"/containers/{n.lstrip('/')}/json")
+            if status == 200 and isinstance(info, dict):
+                inspects.append(info)
+        found = working_dirs(inspects)
     return sorted({d for d in found if d.startswith("/")})
+
+
+def _make_target(src: str) -> None:
+    """The checked folder made where missing, walked from / with no link followed: a part of the
+    path swapped for a link after restore_target checked it fails here (OSError), and nothing is
+    made elsewhere."""
+    from backend.services.dir_fds import open_dir_nofollow
+
+    os.close(open_dir_nofollow(os.sep, src.lstrip(os.sep), create=True))
 
 
 def _put_back(
@@ -1115,13 +1135,14 @@ def _put_back(
     restored: list[str],
     kept_before: list[str],
     refused: list[dict],
+    compose: list[str],
 ) -> None:
     """Each folder of the archive put back where the app had it, adding to the folders restored,
     where what they held before is kept, and the folders refused with why (as it goes, so a stop
     half-way still names what is kept). A folder that is not one of the app's own is refused,
-    whatever the archive's manifest says (restore_target, ST-1)."""
+    whatever the archive's manifest says (restore_target, ST-1); `compose` is the app's Compose
+    folders (compose_dirs_of)."""
     mounts = manifest.get("mounts")
-    compose = compose_dirs_of(tar, manifest)
     for m in mounts if isinstance(mounts, list) else []:
         if not isinstance(m, dict) or not m.get("source") or not m.get("archive_prefix"):
             continue
@@ -1131,7 +1152,7 @@ def _put_back(
             logger.warning("[App Backup] Not restoring into %s: %s", m["source"], why)
             refused.append({"source": str(m["source"]), "reason": why})
             continue
-        os.makedirs(src, exist_ok=True)
+        _make_target(src)
         kept = (
             _restore_root_part(tar, arc_prefix.rstrip("/"), src, os.path.dirname(filepath)) if m.get("root") else None
         )  # unpacked by the root service, owners kept (B3-8)
@@ -1193,7 +1214,8 @@ def restore_app_backup(backup_id: str, recreate_container: bool = True) -> dict[
         for n in names:  # always stopped first, also when the containers are not recreated after
             held[n] = _hold_app(n)
 
-        _put_back(tar, manifest, filepath, extracted_mounts, kept_before, refused)
+        compose = compose_dirs_of(_backup_record(backup_id))
+        _put_back(tar, manifest, filepath, extracted_mounts, kept_before, refused, compose)
     finally:
         tar.close()
         if held:  # the app runs again whatever happened above

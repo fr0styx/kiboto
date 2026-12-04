@@ -7,7 +7,9 @@ policy) has written fresh files by then: a database's `-wal` and `-shm` beside t
 hidden stage inside it first; then the containers that work in the entries the backup holds (the apps
 of the backup) are stopped, and the stage's entries take the place of those entries (folder_swap),
 what was there kept in a hidden folder inside it and listed in Storage's kept copies. Apps the backup
-does not hold, installed since, keep their folders and keep running (R5-SECSTORE-4). Nothing is
+does not hold, installed since, keep their folders and keep running (R5-SECSTORE-4); an app that
+binds the whole apps' folder (or a folder above it) with write access is stopped for the swap only
+and started again right after. Nothing is
 deleted. A folder already replaced is noted in the
 restore's flag, so a files step that stopped half way and runs again does not replace it twice.
 """
@@ -84,6 +86,62 @@ def stop_apps_in(path: str) -> list[str]:
     return stopped
 
 
+def _writes_above(c: dict[str, Any], path: str) -> bool:
+    """A writable bind of `path` itself or of a folder that holds it (all of appdata, a whole pool):
+    such an app writes into every entry being swapped."""
+    for m in c.get("Mounts") or []:
+        if not isinstance(m, dict) or m.get("RW") is False:
+            continue
+        src = str(m.get("Source") or "")
+        if src and _inside(path, src):
+            return True
+    return False
+
+
+def stop_apps_above(path: str) -> list[tuple[str, str]]:
+    """Stops every running container, but Kiboto's own, that binds `path` or a folder holding it
+    with write access, for the swap only: [(id, name)] to start again after it (start_again). A
+    read-only bind is left running: it writes nothing into the entries."""
+    from backend import docker_client
+    from backend.services.docker_cleanup import is_self_container
+
+    stopped: list[tuple[str, str]] = []
+    for c in _containers():
+        cid = str(c.get("Id") or "")
+        name = str((c.get("Names") or [""])[0]).lstrip("/")
+        if not cid or is_self_container(cid, name) or not _writes_above(c, path):
+            continue
+        try:
+            status, _ = docker_client.request("POST", f"/containers/{cid}/stop?t=30", timeout=60)
+        except docker_client.DockerUnavailable:
+            continue
+        if status in (204, 304):
+            stopped.append((cid, name or cid[:12]))
+        elif status != 404:
+            start_again(stopped)
+            raise RuntimeError(f"The app {name or cid[:12]} could not be stopped ({status}); nothing was replaced.")
+    if stopped:
+        logger.warning("[Restore] Stopped while %s is replaced: %s", path, ", ".join(n for _, n in stopped))
+    return stopped
+
+
+def start_again(stopped: list[tuple[str, str]]) -> list[str]:
+    """Starts the containers stop_apps_above stopped; the names of those that started."""
+    from backend import docker_client
+
+    started = []
+    for cid, name in stopped:
+        try:
+            status, _ = docker_client.request("POST", f"/containers/{cid}/start", timeout=60)
+        except docker_client.DockerUnavailable:
+            status = 0
+        if status in (204, 304):
+            started.append(name)
+        else:
+            logger.warning("[Restore] %s did not start again after the swap (%s)", name, status)
+    return started
+
+
 def _drop_old_stages(path: str) -> None:
     """Stages a restore that stopped half way left in the folder: never swapped in, so only ever an
     unfinished copy of the backup."""
@@ -115,7 +173,7 @@ def replace_folder(path: str, restore_into: Callable[[str], Any]) -> dict[str, A
     the apps working in the entries the stage holds stop and those entries take their places (by
     renames, what was there kept in a hidden folder inside `path`, never beside it, where it would
     be a new top-level share on Unraid). Every other entry, and Kiboto's own folders, stay as they
-    are. A failure before the swap leaves the folder as it was. {kept, stopped}."""
+    are. A failure before the swap leaves the folder as it was. {kept, stopped, restarted}."""
     from backend.services import folder_swap, kept_copies
 
     os.makedirs(path, exist_ok=True)
@@ -130,14 +188,18 @@ def replace_folder(path: str, restore_into: Callable[[str], Any]) -> dict[str, A
                 shutil.rmtree(os.path.join(stage, name), ignore_errors=True)
         held = tuple(sorted(e for e in os.listdir(stage) if e not in own))
         stopped = [name for e in held for name in stop_apps_in(os.path.join(path, e))]
-        kept = folder_swap.swap_entries(stage, path, KEPT_INFIX, skip=own, only=held, inside=True)
+        above = stop_apps_above(path)  # the apps' folder as a whole: back right after the swap
+        try:
+            kept = folder_swap.swap_entries(stage, path, KEPT_INFIX, skip=own, only=held, inside=True)
+        finally:
+            restarted = start_again(above)
     finally:
         shutil.rmtree(stage, ignore_errors=True)  # empty once swapped in; an unfinished copy otherwise
     _note_replaced(path)
     if kept:
         logger.warning("[Restore] What %s held before the restore is kept in %s", path, kept)
         kept_copies.note(kept, "box_restore", os.path.basename(path.rstrip("/")) or path)
-    return {"kept": kept, "stopped": stopped}
+    return {"kept": kept, "stopped": stopped, "restarted": restarted}
 
 
 def with_target(args: list[str], target: str) -> list[str]:

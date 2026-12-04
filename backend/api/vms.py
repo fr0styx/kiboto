@@ -29,7 +29,7 @@ from backend import legacy_names
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import DATA_DIR, HOST_PROC, POOL_PATH, VM_ISO_DIR, logger
 from backend.confirmations import require_confirmation
-from backend.errors import ShownServerError
+from backend.errors import ApiError, ShownServerError, said
 from backend.fsutil import atomic_write_json, child_path, read_json, resolve_within
 from backend.ignored_errors import ignored
 from backend.logging_config import in_this_request
@@ -969,6 +969,9 @@ async def restore_virtual_machine_backup(backup_id: str, req: VmRestoreRequest |
         return {"status": "ok", "result": res}
     except vm_backup.RestoreBusy as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
+    except vm_backup.NotEnoughRoom as e:
+        need, free = vm_backup.size_text(e.need), vm_backup.size_text(e.free)
+        raise ApiError(507, str(e), "no_room", text=said("vm_restore_no_room", need=need, free=free)) from e
     except vm_backup.RestoreRefused as e:
         raise HTTPException(status_code=400 if as_new else 404, detail=str(e)) from e
     except VmIsRunning as e:

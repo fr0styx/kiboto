@@ -217,19 +217,38 @@ PROXIED = ("x-forwarded-for", "forwarded", "x-real-ip", "true-client-ip", "x-for
 FROM_INTERNET = ("tailscale-funnel-request", "cf-ray", "cf-connecting-ip")
 
 
+def _on_app_bridge(address: str) -> bool:
+    """`address` is on one of this machine's container or VM bridges (Docker's networks, libvirt's)."""
+    try:
+        ip = ipaddress.ip_address(str(address or "").split("%")[0])
+    except ValueError:
+        return False
+    if ip.is_global or ip.is_loopback:
+        return False
+    from backend.services import ssrf_guard
+
+    return any(ip.version == n.version and ip in n for n in ssrf_guard.container_networks())
+
+
 def from_home(ip: str, headers: Any, peer: str = "") -> bool:
     """Home network, a VPN or the tailnet; never the internet: never through Tailscale Funnel or
     Cloudflare, and never through a proxy that is not a trusted one (`peer`, the address that
     connected, must be in TRUSTED_PROXIES, as Tailscale Serve on loopback is). A tunnel in a
     container connects from a private address for every internet visitor, so a forwarded request
-    from any other peer is taken as outside. `ip` is the visitor (client_ip)."""
+    from any other peer is taken as outside; so is one with no proxy header at all from an address
+    on a container bridge (a plain TCP tunnel such as frp, rathole, newt or ngrok's tcp mode says
+    nothing), unless that address is a trusted proxy. `ip` is the visitor (client_ip)."""
+    from backend.auth import is_ip_in_trusted_proxies
+
     names = {str(k).lower() for k in headers.keys()}
     if any(h in names for h in FROM_INTERNET):
         return False
     if any(h in names for h in PROXIED):
-        from backend.auth import is_ip_in_trusted_proxies
-
         if not is_ip_in_trusted_proxies(str(peer or "")):
+            return False
+    else:
+        came_from = str(peer or ip or "")
+        if _on_app_bridge(came_from) and not is_ip_in_trusted_proxies(came_from):
             return False
     try:
         return not ipaddress.ip_address(str(ip or "").split("%")[0]).is_global

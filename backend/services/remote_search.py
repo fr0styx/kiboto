@@ -57,7 +57,7 @@ def search(root: str, query: str, recursive: bool, run: Any = None) -> tuple[lis
     except subprocess.TimeoutExpired as e:
         text = (e.stdout.decode() if isinstance(e.stdout, bytes) else e.stdout) or ""
         partial = "capped"
-    except OSError:
+    except (OSError, ValueError):  # ValueError: a person's own remote that points at this machine now
         return [], "remote"
     try:
         items = json.loads(text) if text.strip() else []

@@ -21,7 +21,6 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.errors import ApiError, said
 from backend.rate_limit import rate_limit
 from backend.services import cloud_folders, path_access, remote_meta, remote_mounts
 
@@ -105,12 +104,7 @@ async def open_folder(req: CloudOpenRequest, principal: AuthenticatedPrincipal =
         # a person's own account (not an admin's) is checked again before each mount (R5-SECSTORE-7)
         return await asyncio.to_thread(remote_mounts.open_remote, owner, req.name, admin)
     except (RuntimeError, ValueError, OSError) as e:
-        raise ApiError(
-            502,
-            f"Can't reach {req.name} right now: {e}",
-            "cloud_unreachable",
-            said("cloudf_unreachable", name=req.name),
-        ) from None
+        raise remote_mounts.mount_error(req.name, e) from None
 
 
 def _shared_exists(name: str) -> bool:

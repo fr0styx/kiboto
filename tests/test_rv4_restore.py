@@ -288,7 +288,7 @@ def test_an_unfinished_stage_from_before_is_cleared_and_docker_away_stops_nothin
 
     monkeypatch.setattr(docker_client, "request", away)
     res = box_restore_swap.replace_folder(str(folder), lambda stage: open(os.path.join(stage, "a"), "w").close())
-    assert os.listdir(folder) == ["a"] and res == {"kept": "", "stopped": []}
+    assert os.listdir(folder) == ["a"] and res == {"kept": "", "stopped": [], "restarted": []}
 
 
 def test_kiboto_own_folder_inside_the_apps_folder_is_never_swapped(restore_flag, monkeypatch):

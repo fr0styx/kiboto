@@ -140,15 +140,54 @@ def describe(path: str) -> dict[str, Any] | None:
     }
 
 
+# a person whose own cloud accounts may point at this machine (as when one is connected): a files admin
+_REACH_HERE_SCOPES = ("superadmin", "storage:admin", "shares:manage")
+
+
+def may_reach_here(owner: str) -> bool:
+    """Whether `owner`'s own cloud accounts may name this machine: an admin's may, nobody else's
+    (an account that cannot be read counts as not an admin's)."""
+    import sqlite3
+
+    from backend.auth import has_scope
+    from backend.users_db import get_user_by_username
+
+    try:
+        user = get_user_by_username(owner) or {}
+    except (sqlite3.Error, OSError, ValueError):
+        return False
+    scopes = [str(s) for s in user.get("scopes") or []]
+    return any(has_scope(scopes, s) for s in _REACH_HERE_SCOPES)
+
+
+def away_from_here(owner: str, name: str) -> None:
+    """ValueError when a person's own remote (or the remote an encrypted one wraps) names this
+    machine, an app or VM on it, a link-local address or a cloud's metadata service now: rclone looks
+    a server's name up again at each run, and a name the person controls may point here by now
+    (R5-SECSTORE-7). Checked before every mount, copy, move and search, not only when connected."""
+    from backend.services import ssrf_guard
+
+    seen: set[str] = set()
+    while name and name not in seen and len(seen) < 4:
+        seen.add(name)
+        settings = settings_of(owner, name)
+        ssrf_guard.away_from_here(settings)
+        name = str(settings.get("remote") or "").split(":", 1)[0] if settings.get("type") == "crypt" else ""
+
+
 def rclone_spec(path: str) -> tuple[str, str] | None:
     """("name:path", settings file) for rclone to reach a path in a cloud remote without the mount;
-    None for an NFS server, a path outside remotes or an owner no account has."""
+    None for an NFS server, a path outside remotes or an owner no account has. Every rclone run on a
+    remote by its spec (copies, moves, search) comes through here, so a person's own remote (not an
+    admin's) is checked again first (away_from_here): ValueError when it points at this machine."""
     where = split(path)
     if where is None:
         return None
     owner, name, inside = where
     if not owner and remote_meta.server(name) is not None:
         return None
+    if owner and not may_reach_here(owner):
+        away_from_here(owner, name)
     root = str(remote_meta.record(name).get("remote_path") or "") if not owner else ""
     sub = "/".join(p for p in (root.strip("/"), inside) if p)
     conf = conf_of(owner)

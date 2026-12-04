@@ -5,7 +5,9 @@ face_fetch checked every downloaded file: OpenCV and NumPy are imported from the
 `<site>` (put first on this process's path) and never load into Kiboto's web process, whose own
 path never holds the model's folder.
 
-One JSON line in, one JSON line out, on stdin and stdout:
+One JSON line in, one JSON line out, on stdin and the stdout this process was started with. That
+stdout is kept for the answers alone: file descriptor 1 is pointed at stderr first, so whatever
+OpenCV, NumPy or another native library prints never lands among them (answer_channel):
 - first this process answers {"ready": true}, or {"error": "load", "detail": ...} and stops;
 - then, for each {"image": <base64 of the index's small picture>}, it answers
   {"faces": [{"box": [left, top, width, height], "score": s, "vector": [128 numbers]}]} or
@@ -26,6 +28,7 @@ import base64
 import binascii
 import importlib
 import json
+import os
 import sys
 from typing import Any
 
@@ -98,8 +101,17 @@ def _say(out: Any, data: dict[str, Any]) -> None:
     out.flush()
 
 
+def answer_channel() -> Any:
+    """The answers' own stream: a copy of the stdout this process was started with. Then file
+    descriptor 1 (and so sys.stdout and any C library's printf) goes to stderr."""
+    sys.stdout.flush()
+    answers = os.dup(1)
+    os.dup2(2, 1)
+    return os.fdopen(answers, "w", encoding="utf-8")
+
+
 def main(argv: list[str], stdin: Any = None, stdout: Any = None) -> int:
-    stdin, stdout = stdin or sys.stdin, stdout or sys.stdout
+    stdin, stdout = stdin or sys.stdin, stdout or answer_channel()
     site, detector, recogniser = argv[1], argv[2], argv[3]
     if site:
         sys.path.insert(0, site)

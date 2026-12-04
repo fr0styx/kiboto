@@ -52,7 +52,14 @@ def test_apps_installed_after_the_backup_keep_their_folders_and_keep_running(res
             f.write("from the backup")
 
     res = box_restore_swap.replace_folder(str(folder), restore_into)
-    assert stops == [f"/containers/{'a' * 64}/stop?t=30"] and res["stopped"] == ["vault"]
+    # vault stays stopped for the apps step; files, which writes into the whole folder, stops for
+    # the swap only and starts again right after
+    assert stops == [
+        f"/containers/{'a' * 64}/stop?t=30",
+        f"/containers/{'f' * 64}/stop?t=30",
+        f"/containers/{'f' * 64}/start",
+    ]
+    assert res["stopped"] == ["vault"] and res["restarted"] == ["files"]
     assert os.listdir(folder / "vault") == ["app.db"]
     assert (folder / "nextcloud" / "config.php").read_text() == "installed after the backup"
     assert (folder / "notes.txt").exists()
