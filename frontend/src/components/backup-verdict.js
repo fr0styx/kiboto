@@ -54,6 +54,12 @@ export function issueText(i) {
         name,
         n: i.count || 0,
       });
+    case 'apps_out':
+      return t(
+        'bk.i_apps_out',
+        'Your {n, plural, one {app and its data are} other {# apps and their data are}} in no backup. Add them to a backup under Offsite backup.',
+        { n: i.count || 0 }
+      );
     case 'drill':
       return t('bk.i_drill', '{name}: the last test restore failed.', { name });
     case 'snap_failed':

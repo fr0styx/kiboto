@@ -8,7 +8,9 @@ background once Docker answers. An app that asks for host-level access (its own 
 privileged mode) is not started without a person's yes: it is named in the activity log instead,
 to be started from its folder.
 
-Apps are only looked for at that start, never on a timer: listing the apps' folder reads its pool."""
+Apps are only looked for at that start, never on a timer: listing the apps' folder reads its pool.
+During a whole-box restore from an off-site backup nothing starts here: the apps' files come back
+first, then the restore's own apps step starts them (box_restore_apps.py, ADR 0008)."""
 
 import os
 import threading
@@ -22,7 +24,7 @@ COMPOSE_NAMES = ("docker-compose.yml", "docker-compose.yaml", "compose.yaml", "c
 WAIT_FOR_DOCKER = 180.0
 
 
-def _compose_file(folder: str) -> str:
+def compose_file(folder: str) -> str:
     for name in COMPOSE_NAMES:
         path = os.path.join(folder, name)
         if os.path.isfile(path):
@@ -44,17 +46,18 @@ def waiting(root: str, request: Callable[..., tuple[int, Any]]) -> list[str]:
     except OSError:
         return []
     running = _projects_with_containers(request)
-    return [n for n in names if not n.startswith(".") and n not in running and _compose_file(os.path.join(root, n))]
+    return [n for n in names if not n.startswith(".") and n not in running and compose_file(os.path.join(root, n))]
 
 
-def start_one(name: str, root: str) -> str:
-    """Applies one app's file. '' when it runs, 'needs_ok' when it asks for host-level access, else why not."""
+def start_one(name: str, root: str, folder: str = "") -> str:
+    """Applies one app's file (in `folder`, else root/name). '' when it runs, 'needs_ok' when it asks
+    for host-level access, else why not."""
     from backend.services import compose_apply, docker_stacks
     from backend.services.app_catalog import pull_image_blocking
     from backend.services.container_mutator import docker_request
 
-    folder = os.path.join(root, name)
-    with open(_compose_file(folder), encoding="utf-8") as f:
+    folder = folder or os.path.join(root, name)
+    with open(compose_file(folder), encoding="utf-8") as f:
         compose = f.read()
     env = None
     if os.path.isfile(os.path.join(folder, ".env")):
@@ -78,9 +81,13 @@ def start_all(
     request: Callable[..., tuple[int, Any]] | None = None, sleep: Callable[[float], Any] = time.sleep
 ) -> dict[str, str]:
     """Waits for Docker, then starts every app that came back without a container. {name: '' or why not}."""
+    from backend.services import box_restore_flag
     from backend.services.app_catalog import default_storage_root
     from backend.state import add_event, event_text
 
+    if box_restore_flag.holds_apps():  # a whole-box restore brings the apps back after their files (ADR 0008)
+        logger.info("[Apps] A whole-box restore is under way: the apps start after their files are back")
+        return {}
     if request is None:
         from backend.services.container_mutator import docker_request as request
     waited = 0.0

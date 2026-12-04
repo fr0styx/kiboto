@@ -6,9 +6,10 @@
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
-import { html } from '../html.js';
+import { html, raw } from '../html.js';
 import { showToast } from '../toast.js';
 import { offerRecoveryKit } from './offsite-backup.js';
+import { appsEntryHtml } from './apps-in-backup.js';
 
 const KINDS = [
   {
@@ -57,7 +58,7 @@ export function locationFor(kind, target) {
 /** A place to pick: a path or remote name, or {value, label} (a paired Kiboto: its id and name). */
 const option = (o) => (typeof o === 'string' ? { value: o, label: o } : o);
 
-export function guideHtml(dest, shares) {
+export function guideHtml(dest, shares, apps = null) {
   const where = KINDS.map((k) => {
     const options = ((dest && dest[k.kind]) || []).map(option);
     return html`<fieldset class="protect-kind"><legend>${k.label()}</legend><p class="snap-help">${k.help()}</p>${
@@ -85,7 +86,7 @@ export function guideHtml(dest, shares) {
   return html`<form class="offsite-form" data-protect-form>
     <p class="snap-help">${t('protect.intro', 'A copy of your shares outside this Kiboto, with versions and encryption, every night at 2:00.')}</p>
     ${where}
-    <fieldset><legend>${t('protect.what', 'What')}</legend>${what}</fieldset>
+    <fieldset><legend>${t('protect.what', 'What')}</legend>${what}${raw(appsEntryHtml(apps))}</fieldset>
     ${more}
     <button type="submit" class="btn-pill-toggle is-primary">${t('protect.create', 'Protect')}</button>
   </form>`;
@@ -106,8 +107,9 @@ export async function protect(form, names = {}) {
   const custom = String(f.get('custom') || '').trim();
   const target = String(f.get('target') || '') || (custom ? `custom|${custom}` : '');
   const paths = f.getAll('paths').map(String);
+  const apps = f.get('apps') === 'on'; // "Apps and their data" (ADR 0008)
   if (!target) throw new Error(t('protect.pick', 'Pick where the copy goes.'));
-  if (!paths.length) throw new Error(t('protect.pick_shares', 'Pick at least one share.'));
+  if (!paths.length && !apps) throw new Error(t('protect.pick_shares', 'Pick at least one share.'));
   const [kind, place] = [target.slice(0, target.indexOf('|')), target.slice(target.indexOf('|') + 1)];
   const { hour, keep } = scheduleOf(f);
   let id;
@@ -116,7 +118,8 @@ export async function protect(form, names = {}) {
     await api.post(`/api/fleet/peers/${encodeURIComponent(place)}/backup`, { paths });
     id = `buddy-${place.slice(0, 8)}`;
     const repo = ((await api.get('/api/offsite'))?.repos || []).find((r) => r.id === id);
-    if (repo) await api.put('/api/offsite/repos', { id, name: repo.name, location: repo.location, paths, keep, hour });
+    if (repo)
+      await api.put('/api/offsite/repos', { id, name: repo.name, location: repo.location, paths, keep, hour, apps });
   } else {
     id = `protect-${kind}-${Date.now().toString(36)}`;
     const label =
@@ -128,6 +131,7 @@ export async function protect(form, names = {}) {
       paths,
       keep,
       hour,
+      apps,
     });
     await api.post(`/api/offsite/repos/${encodeURIComponent(id)}/init`, {});
   }
@@ -180,12 +184,13 @@ export async function openProtectGuide(preselect = '') {
   host.classList.add('open');
   host.querySelector('[data-close]').focus();
   try {
-    const [dest, sh, fleet] = await Promise.all([
+    const [dest, sh, fleet, offsite] = await Promise.all([
       api.get('/api/offsite/destinations'),
       api.get('/api/storage/shares').catch(() => ({ shares: [] })),
       Promise.resolve()
         .then(() => api.get('/api/fleet'))
         .catch(() => null), // only who may set the system up reads it
+      api.get('/api/offsite').catch(() => null), // the apps there are, for "Apps and their data"
     ]);
     const shares = (sh.shares || []).filter((s) => s.mountpoint).map((s) => ({ name: s.name, path: s.mountpoint }));
     const peers = (fleet?.peers || []).map((p) => ({
@@ -193,7 +198,7 @@ export async function openProtectGuide(preselect = '') {
       label: p.name || t('protect.kiboto', 'Another Kiboto'),
     }));
     names = Object.fromEntries(peers.map((p) => [p.value, p.label]));
-    body.innerHTML = guideHtml({ ...dest, kiboto: peers }, shares);
+    body.innerHTML = guideHtml({ ...dest, kiboto: peers }, shares, offsite?.apps);
     // a disk just plugged in comes chosen (Backup 5); a value that is not offered chooses nothing
     const chosen = preselect
       ? /** @type {HTMLInputElement | undefined} */ (

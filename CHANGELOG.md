@@ -88,6 +88,8 @@ An upload into a home folder with a quota no longer stays counted against that q
 
 Errors a SAS drive could not correct are counted again; they were read under a field name smartctl does not print.
 
+A whole-box restore starts the apps again, and asks before using a newer image when the recorded one is gone.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -259,6 +261,8 @@ USB devices can be attached to and detached from a running machine, and "Attach 
 A machine's screen can be shared through a link, to watch or to use, for 15 minutes up to 24 hours, with an optional PIN; links are off until an admin allows them, work only at home or on your private network, and a link that lets someone use the machine asks for your password again.
 
 The Desktop app button opens a machine's screen with sound in a SPICE viewer app.
+
+Off-site backups include apps and their data by default, with database dumps, and an app can be stopped briefly while it is backed up if you choose.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

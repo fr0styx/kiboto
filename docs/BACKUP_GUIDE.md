@@ -206,13 +206,21 @@ encrypted with the backup's recovery key.
    *Connect from a recovery kit*.
 3. **Bring back the settings.** Kiboto checks them, restarts to apply them (when Docker restarts it by
    itself, as the compose file and the Unraid template set up; otherwise restart the container) and
-   asks you to sign in with your **old** password.
+   asks you to sign in with your **old** password. Apps do not start yet: their files come first.
 4. **Bring back the files**: Backup → *Bring back everything* puts every backed-up folder back
-   where it was. Files that are already there stay as they are, so it can run again if it stops. It
-   shows in Jobs.
+   where it was, the apps' folders first. Files that are already there stay as they are, so it can run
+   again if it stops; only an app folder made since the settings came back is replaced, and when the
+   app folders hold older files Kiboto asks first. It shows in Jobs.
+5. **Start the apps**: in the same window, tick the apps and press *Start the apps*. Each starts with
+   its old data, at the image it ran. When that exact image is no longer available, Kiboto says so and
+   waits until you choose *Use the current image*. An app that asks for access to the machine itself
+   is started under Apps. Press *Finish the restore* when you are done.
+
+The apps are only in a backup that holds **Apps and their data**: new off-site backups tick it when
+apps are installed, and a backup made before offers *Add your apps to this copy* once.
 
 A backup made before Kiboto 2.0 has no copy of the settings: use the newest settings backup and its
-passphrase with **Restore from a settings backup** (above) instead, then step 4.
+passphrase with **Restore from a settings backup** (above) instead, then steps 4 and 5.
 
 Without a working Kiboto at all, the files still come back on any computer. The kit is a text file
 with the key, where the backup is, the cloud settings it needs and the exact commands. With

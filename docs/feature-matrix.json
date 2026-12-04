@@ -505,6 +505,14 @@
           "os": "yes"
         },
         {
+          "id": "apps_in_backups",
+          "name": "Apps and their data in the off-site backups; a whole-box restore starts them again",
+          "beside": "partly",
+          "linux": "check",
+          "os": "check",
+          "note": "\"Apps and their data\" is one entry of an off-site backup, ticked for a new one when apps are installed; a backup made before is offered it once and never widened by itself. Databases are dumped before each copy; an app can be marked to stop while it is backed up (off for every app). Each run stores a list of the apps with the settings copy: their folders, the image digest each ran, and data folders outside the copy, which the Backup page names. A whole-box restore holds the apps back until their files are back, puts the apps' folders back first, then starts the ticked apps at the image they ran; when that image is gone from its registry it asks before using the tag's current one. Beside another NAS system only the apps Kiboto made are in it; the host's own apps are the host's to back up. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "sftp",
           "name": "SFTP",
           "beside": "yes",

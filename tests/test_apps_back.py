@@ -5,7 +5,12 @@ import os
 import pytest
 
 from backend import state
-from backend.services import app_catalog, apps_back, compose_apply, docker_stacks
+from backend.services import app_catalog, apps_back, box_restore_apps, box_restore_flag, compose_apply, docker_stacks
+
+
+@pytest.fixture(autouse=True)
+def no_restore_under_way(tmp_path, monkeypatch):
+    monkeypatch.setattr(box_restore_flag, "FLAG_FILE", str(tmp_path / "box_restore.json"))
 
 
 @pytest.fixture

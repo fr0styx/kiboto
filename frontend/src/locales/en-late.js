@@ -994,6 +994,7 @@ export default {
   "jobs.t.resilver_pool": "Rebuilding {pool}",
   "jobs.t.restore": "Restore {name} from {repo}",
   "jobs.t.restore_all": "Bring back all files from {repo}",
+  "jobs.t.restore_apps": "Start the restored apps",
   "jobs.t.rollback": "Roll {share} back",
   "jobs.t.scrub": "Checking a storage pool for errors",
   "jobs.t.scrub_pool": "Checking {pool} for errors",

@@ -21,6 +21,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "apps_in_backups": {
+   "beside": "partly",
+   "linux": "check",
+   "os": "check"
+  },
   "apps_page_arrangement": {
    "beside": "yes",
    "linux": "yes",

@@ -7,6 +7,7 @@ import { t } from '../i18n.js';
 import { showToast, showConfirmToast, showDangerConfirm } from '../toast.js';
 import { formatBytes, formatDateTime } from '../format.js';
 import { openRestoreBox } from './restore-box.js';
+import { appsEntryHtml, appsLine, appsStopHtml } from './apps-in-backup.js';
 
 const when = (ts) => (ts ? formatDateTime(ts * 1000) : t('offsite.never', 'never'));
 
@@ -34,6 +35,7 @@ export function reposHtml(data) {
             : ''
         }</span>
         ${lockLine(r)}
+        ${appsLine(r, data.apps)}
         ${r.append_only ? `<span class="offsite-meta">${escapeHtml(t('offsite.append_only', 'The backup server only adds versions (append-only), so old ones stay there until its owner removes them.'))}</span>` : ''}
         ${r.plain_http ? `<span class="offsite-meta"><strong>${escapeHtml(t('offsite.plain_http', 'This address is outside your network and uses plain http: the backup password travels in the clear. Reach it over Tailscale, or use rest:https://.'))}</strong></span>` : ''}
         ${r.same_disk ? `<span class="offsite-meta"><strong>${escapeHtml(t('offsite.same_disk', 'Same storage as the folders it protects: a failed disk, a theft or a fire takes both. Use a USB disk, another NAS or the cloud.'))}</strong></span>` : ''}
@@ -53,7 +55,7 @@ export function reposHtml(data) {
   return `<ul class="offsite-list">${rows || `<li class="offsite-note">${escapeHtml(t('offsite.none', 'No offsite backup yet.'))}</li>`}</ul>`;
 }
 
-export function formHtml(shares) {
+export function formHtml(shares, apps = null) {
   return `<form class="offsite-form" data-off-form>
     <label>${escapeHtml(t('offsite.name', 'Name'))}<input name="name" required maxlength="80" placeholder="${escapeHtml(t('offsite.name_ph', 'USB disk at the office'))}"></label>
     <label>${escapeHtml(t('offsite.destination', 'Destination'))}<input name="location" required placeholder="/mnt/disks/usb/kiboto · rclone:mycloud:kiboto · rest:http://friend-nas:8000/backup/"></label>
@@ -79,7 +81,7 @@ export function formHtml(shares) {
         (s) =>
           `<label class="offsite-check"><input type="checkbox" name="paths" value="${escapeHtml(s.path)}"> ${escapeHtml(s.name)}</label>`
       )
-      .join('')}</fieldset>
+      .join('')}${appsEntryHtml(apps)}</fieldset>
     <label>${escapeHtml(t('offsite.daily', 'Daily versions'))}<input name="daily" type="number" min="0" max="1000" value="7"></label>
     <label>${escapeHtml(t('offsite.weekly', 'Weekly'))}<input name="weekly" type="number" min="0" max="1000" value="4"></label>
     <label>${escapeHtml(t('offsite.monthly', 'Monthly'))}<input name="monthly" type="number" min="0" max="1000" value="12"></label>
@@ -292,7 +294,9 @@ export async function renderOffsite(mount) {
   }
   mount.innerHTML =
     reposHtml(data) +
-    (data.available ? connectKitHtml() + formHtml(shares) + usbSettingsHtml(usb && usb.settings) : '') +
+    (data.available
+      ? connectKitHtml() + formHtml(shares, data.apps) + appsStopHtml(data.apps) + usbSettingsHtml(usb && usb.settings)
+      : '') +
     usbDisksHtml(usb);
   mount
     .querySelectorAll('[data-usb-open], [data-usb-eject]')
@@ -300,6 +304,17 @@ export async function renderOffsite(mount) {
       btn.addEventListener('click', () => usbDiskAction(/** @type {HTMLElement} */ (btn), () => renderOffsite(mount)))
     );
   import('./backup-needs.js').then((m) => m.applyNeeds(mount)).catch(() => {}); // rights (SET-21, B9)
+  mount.querySelector('[data-off-stop]')?.addEventListener('change', async (e) => {
+    const box = /** @type {HTMLInputElement} */ (e.target);
+    const name = box.getAttribute('data-app-stop');
+    if (!name) return;
+    try {
+      await api.put(`/api/offsite/apps/${encodeURIComponent(name)}/stop`, { stop: box.checked });
+    } catch (err) {
+      box.checked = !box.checked;
+      showToast(err.message || String(err), 'error');
+    }
+  });
   mount.querySelector('[data-off-usb]')?.addEventListener('change', async (e) => {
     const box = /** @type {HTMLInputElement} */ (e.target);
     const key = box.name === 'usb_auto_backup' ? 'auto_backup' : 'offer';
@@ -334,6 +349,7 @@ export async function renderOffsite(mount) {
       hour: Number(f.get('hour')),
       ...restSignIn(f),
       lock_days: isLockable(f.get('location')) ? Number(f.get('lock_days') || 0) : 0,
+      apps: f.get('apps') === 'on',
     };
     try {
       await api.put('/api/offsite/repos', body);
@@ -368,6 +384,10 @@ export async function renderOffsite(mount) {
             : c.error || c.note || t('offsite.lock_off', 'Object Lock is off'),
           c.ok ? 'success' : 'error'
         );
+      } else if (act === 'apps-add' || act === 'apps-no') {
+        await api.post(`/api/offsite/repos/${id}/apps`, { apps: act === 'apps-add' });
+        if (act === 'apps-add')
+          showToast(t('offsite.apps_added', 'Your apps are in this copy from the next backup on.'), 'success');
       } else if (act === 'kit') {
         await offerRecoveryKit({ id: b.dataset.id }, () => renderOffsite(mount));
         return;

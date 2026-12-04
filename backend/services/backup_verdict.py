@@ -49,6 +49,15 @@ def _repo_issues(repo: dict[str, Any], now: float) -> list[dict[str, Any]]:
     return out
 
 
+def _apps_issues(repos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Apps were there at the last backup and no backup holds "Apps and their data" (ADR 0008).
+    Read from the backups' own records, so this asks neither Docker nor the pools."""
+    seen = max((int(r.get("apps_seen") or 0) for r in repos), default=0)
+    if seen and not any(r.get("apps") for r in repos):
+        return [{"name": None, "id": None, "engine": "offsite", "kind": "apps_out", "count": seen}]
+    return []
+
+
 def _repos() -> list[dict[str, Any]]:
     try:
         from backend.services.offsite_backup import list_repos
@@ -96,6 +105,7 @@ def verdict(now: float | None = None) -> dict[str, Any]:
     issues: list[dict[str, Any]] = []
     for repo in repos:
         issues.extend(_repo_issues(repo, now))
+    issues.extend(_apps_issues(repos))
     table = _protection_rows(now)
     rows = _row_issues(table)
     failed_jobs = {i["name"] for i in rows if i["kind"] == "failed"}

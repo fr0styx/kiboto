@@ -7,7 +7,7 @@ import shutil
 import pytest
 
 from backend import config
-from backend.services import backup_engine, box_restore, nas_name
+from backend.services import backup_engine, box_restore, box_restore_apps, box_restore_flag, nas_name
 from backend.services import offsite_backup as ob
 
 needs_restic = pytest.mark.skipif(shutil.which("restic") is None, reason="restic is not installed")
@@ -35,6 +35,7 @@ def _box(tmp_path, name, monkeypatch):
     monkeypatch.setattr(backup_engine, "DATA_DIR", str(d))
     monkeypatch.setattr(ob, "SETTINGS_DIR", str(d / "backups" / "offsite-settings"))
     monkeypatch.setattr(box_restore, "RCLONE_CONFIG_FILE", str(d / "rclone" / "rclone.conf"))
+    monkeypatch.setattr(box_restore_flag, "FLAG_FILE", str(d / "box_restore.json"))
     return d
 
 

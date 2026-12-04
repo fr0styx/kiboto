@@ -1,13 +1,15 @@
 import '../styles/55-snapshots.css';
 /**
  * Bring back a whole Kiboto from its off-site backup's recovery kit (RES-7): connect the backup,
- * bring back the settings (Kiboto restarts to apply them), then put the files back where they were.
+ * bring back the settings (Kiboto restarts to apply them), then put the files back where they were,
+ * the apps' folders first, then start the apps again (ADR 0008, restore-box-apps.js).
  */
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { showToast } from '../toast.js';
 import { formatDateTime } from '../format.js';
+import { appsStepHtml, loadApps, restoreFiles, startApps, summaryHtml, waitForApps } from './restore-box-apps.js';
 
 /** The kit step: paste it or pick the file. */
 export function kitHtml() {
@@ -20,9 +22,9 @@ export function kitHtml() {
     </div>`;
 }
 
-/** What is in the backup, and the two steps: settings first, then files. */
+/** What is in the backup, and the steps: settings first, then files, then apps. */
 export function planHtml(state) {
-  const { repo, versions = [], settings = [] } = state;
+  const { repo, versions = [], settings = [], apps = null, flow = null } = state;
   const newest = versions[0];
   const copy = settings[0];
   const settingsLine = copy
@@ -45,7 +47,8 @@ export function planHtml(state) {
       <li><p>${escapeHtml(filesLine)}</p>
         <p class="snap-help">${escapeHtml(t('restorebox.files_help', 'Every folder goes back where it was. Files that are already there stay as they are, so this can run again if it stops.'))}</p>
         <button type="button" class="btn-pill-toggle" data-rb="files"${newest ? '' : ' disabled'}>${escapeHtml(t('restorebox.files_btn', 'Bring back the files'))}</button></li>
-    </ol>`;
+      ${newest ? appsStepHtml(apps, flow) : ''}
+    </ol>${summaryHtml(flow)}`;
 }
 
 /** Waits for Kiboto to go down and come back after the restart, then reloads the page. */
@@ -93,7 +96,7 @@ function dialog() {
 /** Opens the restore. With a repo id the backup is already connected (Backup → Off-site). */
 export async function openRestoreBox(repoId = null, onDone = null) {
   const dlg = dialog();
-  /** @type {{repo: any, versions: any[], settings: any[]}} */
+  /** @type {{repo: any, versions: any[], settings: any[], apps?: any, flow?: any}} */
   let state = { repo: null, versions: [], settings: [] };
   dlg.innerHTML = `<header class="snap-head"><h2>${escapeHtml(t('restorebox.title', 'Restore from a recovery kit'))}</h2>
     <button type="button" class="btn-pill-toggle is-ghost is-small" data-close>${escapeHtml(t('diagnostics.close_btn', 'Close'))}</button></header>
@@ -101,6 +104,23 @@ export async function openRestoreBox(repoId = null, onDone = null) {
   const body = () => /** @type {HTMLElement} */ (dlg.querySelector('.snap-body'));
   const show = () => {
     body().innerHTML = planHtml(state);
+  };
+  const refresh = async () => {
+    if (!state.repo?.id || !state.versions.length) return;
+    state = { ...state, ...(await loadApps(state.repo.id)) };
+    show();
+  };
+  const afterApps = async (r) => {
+    showToast(
+      t('restorebox.apps_started', 'Starting {n, plural, one {# app} other {# apps}}; it shows in Jobs.', {
+        n: (r.apps || []).length,
+      }),
+      'info'
+    );
+    state = { ...state, flow: { state: 'apps_running' } };
+    show();
+    state = { ...state, flow: await waitForApps() };
+    show();
   };
   dlg.onchange = async (e) => {
     const input = /** @type {HTMLInputElement} */ (e.target);
@@ -124,6 +144,7 @@ export async function openRestoreBox(repoId = null, onDone = null) {
         state = await api.post('/api/offsite/connect-kit', { kit });
         show();
         if (onDone) onDone();
+        await refresh();
         return;
       }
       const id = encodeURIComponent(state.repo.id);
@@ -141,8 +162,21 @@ export async function openRestoreBox(repoId = null, onDone = null) {
               )
         )}</p>`;
         if (r.restarting) waitForRestart();
+      } else if (act === 'apps') {
+        const names = [...dlg.querySelectorAll('input[name="rb-app"]:checked')].map(
+          (b) => /** @type {HTMLInputElement} */ (b).value
+        );
+        if (!names.length) throw new Error(t('restorebox.apps_pick', 'Tick at least one app.'));
+        await afterApps(await startApps(state.repo.id, names));
+      } else if (act === 'tag') {
+        const app = btn.getAttribute('data-app') || '';
+        await afterApps(await startApps(state.repo.id, [app], [btn.getAttribute('data-image') || '']));
+      } else if (act === 'close') {
+        await api.delete('/api/offsite/restore-state');
+        await refresh();
       } else if (act === 'files') {
-        const r = await api.post(`/api/offsite/repos/${id}/restore-all`, { snapshot: 'latest' });
+        const r = await restoreFiles(state.repo.id);
+        if (!r) return;
         showToast(
           t(
             'restorebox.files_started',
@@ -171,6 +205,7 @@ export async function openRestoreBox(repoId = null, onDone = null) {
       ]);
       state = { repo: repos.find((r) => r.id === repoId) || { id: repoId }, versions: snapshots, settings: copies };
       show();
+      await refresh();
     } catch (err) {
       body().textContent = err.message || String(err);
     }

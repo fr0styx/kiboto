@@ -248,12 +248,16 @@ def save_repo(
     rest_user: str = "",
     rest_password: str = "",
     lock_days: int = 0,
+    apps: bool | None = None,
 ) -> dict[str, Any]:
+    """Adds or changes a backup. `apps`: whether it holds "Apps and their data" (ADR 0008); None
+    keeps what it was (off for a new one: the pages tick it for a new backup when apps exist)."""
     if not _ID.match(repo_id or ""):
         raise ValueError("Use lowercase letters, digits and dashes for the id.")
     _check_location(location or "")
     clean_paths = [p for p in (paths or []) if p.startswith("/") and ".." not in p.split("/") and _in_storage(p)]
-    if not clean_paths:
+    old_apps = bool(_repos().get(repo_id, {}).get("apps"))
+    if not clean_paths and not (old_apps if apps is None else apps):
         raise ValueError("Choose at least one folder on the storage to back up.")
     k = {**DEFAULT_KEEP, **{x: max(0, min(int(v), 1000)) for x, v in (keep or {}).items() if x in DEFAULT_KEEP}}
     days = object_lock.lock_days(lock_days) if location.startswith("rclone:") else 0
@@ -283,9 +287,21 @@ def save_repo(
             "lock_check": old.get("lock_check") if old.get("location") == location else None,
             # a copy job this backup takes over goes off after its first good run (NREL-19)
             "replaces_job": old.get("replaces_job", ""),
+            # "Apps and their data" (ADR 0008): never turned on by itself for a backup made before
+            "apps": bool(old.get("apps")) if apps is None else bool(apps),
+            "apps_offered": bool(old.get("apps_offered")) or apps is not None,
+            "apps_seen": old.get("apps_seen", 0),
+            "apps_outside": old.get("apps_outside", []),
         }
         _save(repos)
     return _public(repos[repo_id])
+
+
+def set_apps(repo_id: str, on: bool) -> dict[str, Any]:
+    """Adds "Apps and their data" to a backup, or answers the offer with no (it is not made again)."""
+    get_repo(repo_id)
+    _update(repo_id, apps=bool(on), apps_offered=True)
+    return _public(get_repo(repo_id))
 
 
 def reseal_rest_passwords() -> int:
@@ -638,18 +654,22 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
             summary.update(msg)
 
     try:
-        from backend.services import backup_hooks
+        from backend.services import backup_apps, backup_hooks
 
         started = time.time()
+        paths = backup_apps.paths_for(repo)  # with the apps' folders when it holds the apps (ADR 0008)
+        if not paths:
+            raise ResticError("Nothing to back up: the apps' folder is not on the storage yet.")
         job_manager.update(job.id, detail="Writing database dumps")
-        dumps = backup_hooks.run_dumps(repo["paths"])  # a consistent copy of each database (REL-20)
+        dumps = backup_hooks.run_dumps(paths)  # a consistent copy of each database (REL-20)
         _unlock(repo)
         rename_old_marks(repo)
-        code, _out = _read_all(
-            repo,
-            ["backup", "--json", "--host", host_id(), "--tag", FILE_TAG, "--exclude", ".RecycleBin", *repo["paths"]],
-            line,
-        )
+        with backup_apps.stopped_for_backup(paths) as stopped:  # only apps a person marked
+            code, _out = _read_all(
+                repo,
+                ["backup", "--json", "--host", host_id(), "--tag", FILE_TAG, "--exclude", ".RecycleBin", *paths],
+                line,
+            )
         if code == WARN_EXIT and not count[0]:
             count[0] = 1
         k = repo["keep"]
@@ -662,7 +682,8 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
         job_manager.update(job.id, detail="Storing a copy of the settings")
         # RES-7: the kit alone brings a whole box back. Dated at the start of this run, so the
         # files stay the newest version for kits that say plain `restore latest`.
-        settings_copy = backup_settings(repo, at=started)
+        apps = backup_apps.manifest(paths)
+        settings_copy = backup_settings(repo, at=started, apps=apps)
         result = {
             "snapshot": summary.get("snapshot_id", "")[:8],
             "files_new": summary.get("files_new", 0),
@@ -672,9 +693,16 @@ def backup(repo_id: str, owner: str | None = None, job: Any = None) -> dict[str,
             "unreadable_files": unreadable,
             "dumps": dumps,
             "settings_copy": settings_copy,
+            "apps_stopped": stopped,
         }
         _update(
-            repo_id, last_backup=time.time(), last_result="ok", last_unreadable=count[0], unreadable_files=unreadable
+            repo_id,
+            last_backup=time.time(),
+            last_result="ok",
+            last_unreadable=count[0],
+            unreadable_files=unreadable,
+            apps_seen=len(apps.get("apps") or []),
+            apps_outside=backup_apps.outside_lines(apps),
         )
         if count[0]:
             job_manager.update(job.id, detail=f"{count[0]} files could not be read")
@@ -1178,11 +1206,13 @@ SETTINGS_FILE = "kiboto-settings.kibak"
 KEEP_SETTINGS = 30
 
 
-def backup_settings(repo: dict[str, Any], at: float | None = None) -> str | None:
+def backup_settings(repo: dict[str, Any], at: float | None = None, apps: dict[str, Any] | None = None) -> str | None:
     """After a backup run: stores Kiboto's settings, encrypted with the recovery key, as their own
     snapshot, and keeps the newest KEEP_SETTINGS of them. Returns the snapshot id, or None when it
     could not be made (the backup itself still counts). `at` dates the snapshot (a second before
-    it), so a file backup started at that time stays the newest version."""
+    it), so a file backup started at that time stays the newest version. `apps` is the list of
+    apps of the run (backup_apps.manifest), stored beside the settings for a whole-box restore."""
+    from backend.services import backup_apps
     from backend.services.backup_engine import generate_backup_zip_stream
 
     try:
@@ -1200,6 +1230,11 @@ def backup_settings(repo: dict[str, Any], at: float | None = None) -> str | None
         with os.fdopen(fd, "wb") as f:
             f.write(data)
         os.replace(tmp, path)
+        listed = os.path.join(folder, backup_apps.MANIFEST)
+        if apps is not None:
+            backup_apps.write_manifest(folder, apps)
+        elif os.path.exists(listed):
+            os.remove(listed)  # never the list of an earlier run
         out = run_restic(
             repo,
             ["backup", "--json", "--host", host_id(), "--tag", SETTINGS_TAG, *_dated(at), folder],

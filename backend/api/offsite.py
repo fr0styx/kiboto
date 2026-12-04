@@ -5,7 +5,8 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import require_confirmation
-from backend.services import box_restore
+from backend.errors import error_response
+from backend.services import backup_apps, box_restore, box_restore_apps
 from backend.services import offsite_backup as ob
 
 router = APIRouter(tags=["Offsite backup"])
@@ -24,6 +25,7 @@ class RepoIn(BaseModel):
     rest_user: str = Field(default="", max_length=64)
     rest_password: str = Field(default="", max_length=256)
     lock_days: int = Field(default=0, ge=0, le=3650, description="Object Lock period of the bucket, in days (FEAT-03)")
+    apps: bool | None = Field(default=None, description='Holds "Apps and their data"; null keeps it (ADR 0008)')
 
 
 class KitIn(BaseModel):
@@ -32,6 +34,29 @@ class KitIn(BaseModel):
 
 class VersionIn(BaseModel):
     snapshot: str = Field(default="latest", min_length=1, max_length=64)
+
+
+class FilesIn(VersionIn):
+    apps_overwrite: bool | None = Field(
+        default=None, description="During a whole-box restore: whether the backed-up app folders replace older files"
+    )
+
+
+class AppsIn(BaseModel):
+    apps: bool
+
+
+class StopIn(BaseModel):
+    stop: bool
+
+
+class RestoreAppsIn(VersionIn):
+    apps: list[str] = Field(min_length=1, max_length=200)
+    use_tag: list[str] = Field(
+        default_factory=list,
+        max_length=200,
+        description="Images whose recorded digest is gone: take the tag's current one",
+    )
 
 
 class RestoreIn(BaseModel):
@@ -62,7 +87,7 @@ def destinations():
 
 @router.get("/offsite", dependencies=[READ])
 def overview():
-    return {"available": ob.restic_available(), "repos": ob.list_repos()}
+    return {"available": ob.restic_available(), "repos": ob.list_repos(), "apps": backup_apps.summary()}
 
 
 @router.put("/offsite/repos", dependencies=[MANAGE])
@@ -78,7 +103,20 @@ def put_repo(req: RepoIn):
         req.rest_user,
         req.rest_password,
         req.lock_days,
+        req.apps,
     )
+
+
+@router.post("/offsite/repos/{repo_id}/apps", dependencies=[MANAGE])
+def put_repo_apps(repo_id: str, req: AppsIn):
+    """Adds "Apps and their data" to a backup, or answers the offer with no (ADR 0008)."""
+    return _errors(ob.set_apps, repo_id, req.apps)
+
+
+@router.put("/offsite/apps/{name}/stop", dependencies=[MANAGE])
+def put_app_stop(name: str, req: StopIn):
+    """Whether an app is stopped while it is backed up (off for every app until set; ADR 0008)."""
+    return {"stop": _errors(backup_apps.set_stop, name, req.stop)}
 
 
 @router.get("/offsite/lock-presets", dependencies=[READ])
@@ -186,8 +224,38 @@ def restore_settings(repo_id: str, req: VersionIn):
     "/offsite/repos/{repo_id}/restore-all",
     dependencies=[ADMIN, Depends(require_confirmation("offsite.restore_all"))],
 )
-def restore_all(repo_id: str, req: VersionIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+def restore_all(repo_id: str, req: FilesIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Puts every folder of a backup version back where it was, as a job; files already there
-    stay as they are (RES-7)."""
+    stay as they are (RES-7). During a whole-box restore the apps' folders come first and replace
+    what an app made since; 409 with ask=apps_overwrite when they hold older files (ADR 0008)."""
     owner = principal.username if principal else None
-    return _errors(box_restore.start_files_restore, repo_id, req.snapshot, owner=owner)
+    try:
+        return _errors(box_restore.start_files_restore, repo_id, req.snapshot, owner, req.apps_overwrite)
+    except box_restore_apps.AskFirst as e:
+        return error_response(409, str(e), "ask", ask="apps_overwrite", folders=e.folders)
+
+
+@router.get("/offsite/repos/{repo_id}/snapshots/{snapshot_id}/apps", dependencies=[READ])
+def version_apps(repo_id: str, snapshot_id: str):
+    """The apps of a backup version, from the list stored with its settings copy (ADR 0008)."""
+    return _errors(box_restore_apps.version_apps, repo_id, snapshot_id)
+
+
+@router.post("/offsite/repos/{repo_id}/restore-apps", dependencies=[ADMIN])
+def restore_apps(repo_id: str, req: RestoreAppsIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Starts the ticked apps of a backup version again, as a job (ADR 0008). An app whose recorded
+    image digest is gone waits until its image is named in use_tag."""
+    owner = principal.username if principal else None
+    return _errors(box_restore_apps.start_apps, repo_id, req.snapshot, req.apps, req.use_tag, owner)
+
+
+@router.get("/offsite/restore-state", dependencies=[READ])
+def restore_state():
+    """Where a whole-box restore stands: none, files_pending, apps_pending, apps_running or done."""
+    return box_restore_apps.state()
+
+
+@router.delete("/offsite/restore-state", dependencies=[ADMIN])
+def close_restore():
+    """Closes a whole-box restore; apps no longer wait for it."""
+    return {"closed": box_restore_apps.clear()}

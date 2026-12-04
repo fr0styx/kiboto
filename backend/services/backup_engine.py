@@ -53,6 +53,7 @@ BACKUP_EXCLUSIONS = {
     "rag_index.db-wal",
     "ai_conversations.db-shm",
     "ai_conversations.db-wal",
+    "box_restore.json",  # where a whole-box restore stands belongs to this machine (ADR 0008)
 }
 SKIP_SUFFIXES = (".pyc", ".tmp", ".swp", ".png", ".bmp", ".jpg", ".py", ".lock", "-wal", "-shm")
 

@@ -4,7 +4,9 @@ Every off-site backup run also stores a copy of Kiboto's settings, encrypted wit
 recovery key, as its own small snapshot (offsite_backup.backup_settings). On new hardware the recovery kit is
 then enough: `connect` reads the kit and adds the backup, `restore_settings` brings the settings
 back (applied at the next start), and `start_files_restore` puts the backed-up folders back where
-they were, never over a file that is already there.
+they were, never over a file that is already there. During such a restore the apps wait for
+their files, which come back first, and then start again from the list of apps stored with the
+settings copy (box_restore_apps.py, ADR 0008).
 """
 
 from __future__ import annotations
@@ -194,6 +196,9 @@ def restore_settings(repo_id: str, snapshot_id: str = "latest") -> dict[str, Any
             result = restore_backup_archive(f, passphrase=ob.recovery_key(repo_id), staged=True)
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+    from backend.services import box_restore_apps
+
+    box_restore_apps.begin(str(repo.get("location") or ""), chosen["id"])  # apps wait for their files (ADR 0008)
     return {"restored": (result or {}).get("restored"), "from": chosen["time"], **restart_to_apply()}
 
 
@@ -224,9 +229,15 @@ def restart_to_apply(delay: float = 2.0) -> dict[str, Any]:
 # ---- the files ----
 
 
-def _files_plan(repo_id: str, snapshot_id: str) -> tuple[dict[str, Any], list[list[str]], list[str]]:
+def _files_plan(
+    repo_id: str, snapshot_id: str, apps_overwrite: bool | None = None
+) -> tuple[dict[str, Any], list[list[str]], list[str]]:
     """One restic restore per folder, each into that same folder (snapshot:folder --target folder),
-    so nothing outside the folders is touched, not even their parents' permissions."""
+    so nothing outside the folders is touched, not even their parents' permissions. The apps'
+    folders come first; during a whole-box restore they replace what an app made too early
+    (box_restore_apps.overwrite_modes, ADR 0008)."""
+    from backend.services import box_restore_apps
+
     repo = ob.get_repo(repo_id)
     if not re.fullmatch(r"[0-9a-f]{6,64}|latest", snapshot_id):
         raise ValueError("Pick a backup version.")
@@ -240,16 +251,22 @@ def _files_plan(repo_id: str, snapshot_id: str) -> tuple[dict[str, Any], list[li
     paths = [p.rstrip("/") for p in chosen.get("paths") or [] if ob._in_storage(p)]
     if not paths:
         raise ValueError("None of this version's folders are on this NAS's storage. Create the shares first.")
-    runs = [["restore", "--json", f"{chosen['id']}:{p}", "--target", p, "--overwrite", "never"] for p in paths]
+    paths = box_restore_apps.apps_first(paths)
+    modes = box_restore_apps.overwrite_modes(paths, apps_overwrite)
+    runs = [["restore", "--json", f"{chosen['id']}:{p}", "--target", p, "--overwrite", modes[p]] for p in paths]
     return repo, runs, paths
 
 
-def start_files_restore(repo_id: str, snapshot_id: str = "latest", owner: str | None = None) -> dict[str, Any]:
+def start_files_restore(
+    repo_id: str, snapshot_id: str = "latest", owner: str | None = None, apps_overwrite: bool | None = None
+) -> dict[str, Any]:
     """Puts every folder of a backup version back where it was, as a job. Files that are already
-    there are left as they are (restic --overwrite never), so a half-done restore can run again."""
+    there are left as they are (restic --overwrite never), so a half-done restore can run again;
+    only the apps' folders of a whole-box restore are put back over what is there (ADR 0008)."""
+    from backend.services import box_restore_apps
     from backend.services.jobs import job_manager
 
-    repo, runs, paths = _files_plan(repo_id, snapshot_id)
+    repo, runs, paths = _files_plan(repo_id, snapshot_id, apps_overwrite)
     rid = repo["id"]
     job = job_manager.register(
         "restore",
@@ -274,6 +291,7 @@ def start_files_restore(repo_id: str, snapshot_id: str = "latest", owner: str | 
         except (ob.ResticError, OSError) as e:
             job_manager.finish(job.id, "error", error=str(e))
             raise
+        box_restore_apps.files_done()  # the apps step is next
         job_manager.finish(job.id, "done")
 
     try:

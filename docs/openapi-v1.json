@@ -1151,6 +1151,19 @@
     "title": "ApplySystemUpdateRequest",
     "type": "object"
    },
+   "AppsIn": {
+    "properties": {
+     "apps": {
+      "title": "Apps",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "apps"
+    ],
+    "title": "AppsIn",
+    "type": "object"
+   },
    "ArchiveCreateRequest": {
     "properties": {
      "archive_name": {
@@ -8245,6 +8258,31 @@
      "message"
     ],
     "title": "FieldError",
+    "type": "object"
+   },
+   "FilesIn": {
+    "properties": {
+     "apps_overwrite": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "During a whole-box restore: whether the backed-up app folders replace older files",
+      "title": "Apps Overwrite"
+     },
+     "snapshot": {
+      "default": "latest",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Snapshot",
+      "type": "string"
+     }
+    },
+    "title": "FilesIn",
     "type": "object"
    },
    "FilesView": {
@@ -36364,6 +36402,18 @@
    },
    "RepoIn": {
     "properties": {
+     "apps": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Holds \"Apps and their data\"; null keeps it (ADR 0008)",
+      "title": "Apps"
+     },
      "hour": {
       "anyOf": [
        {
@@ -36769,6 +36819,40 @@
      }
     },
     "title": "RestoreAppBackupEndpointResponseResult",
+    "type": "object"
+   },
+   "RestoreAppsIn": {
+    "properties": {
+     "apps": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "minItems": 1,
+      "title": "Apps",
+      "type": "array"
+     },
+     "snapshot": {
+      "default": "latest",
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Snapshot",
+      "type": "string"
+     },
+     "use_tag": {
+      "description": "Images whose recorded digest is gone: take the tag's current one",
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Use Tag",
+      "type": "array"
+     }
+    },
+    "required": [
+     "apps"
+    ],
+    "title": "RestoreAppsIn",
     "type": "object"
    },
    "RestoreBackupResponse": {
@@ -39169,6 +39253,19 @@
      "success"
     ],
     "title": "StopAcousticCalibrationResponse",
+    "type": "object"
+   },
+   "StopIn": {
+    "properties": {
+     "stop": {
+      "title": "Stop",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "stop"
+    ],
+    "title": "StopIn",
     "type": "object"
    },
    "StopVmResponse": {
@@ -71911,6 +72008,63 @@
     ]
    }
   },
+  "/api/v1/offsite/apps/{name}/stop": {
+   "put": {
+    "description": "Whether an app is stopped while it is backed up (off for every app until set; ADR 0008).",
+    "operationId": "put_app_stop_api_v1_offsite_apps__name__stop_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StopIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put App Stop",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "backup:manage",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/offsite/connect-kit": {
    "post": {
     "description": "Adds the backup a recovery kit describes, without a schedule, and lists its versions and\nsettings copies (RES-7). The backup is only read.",
@@ -72101,6 +72255,63 @@
      }
     },
     "summary": "Delete Repo",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "backup:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/offsite/repos/{repo_id}/apps": {
+   "post": {
+    "description": "Adds \"Apps and their data\" to a backup, or answers the offer with no (ADR 0008).",
+    "operationId": "put_repo_apps_api_v1_offsite_repos__repo_id__apps_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "repo_id",
+      "required": true,
+      "schema": {
+       "title": "Repo Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/AppsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Repo Apps",
     "tags": [
      "Offsite backup"
     ],
@@ -72458,7 +72669,7 @@
   },
   "/api/v1/offsite/repos/{repo_id}/restore-all": {
    "post": {
-    "description": "Puts every folder of a backup version back where it was, as a job; files already there\nstay as they are (RES-7).",
+    "description": "Puts every folder of a backup version back where it was, as a job; files already there\nstay as they are (RES-7). During a whole-box restore the apps' folders come first and replace\nwhat an app made since; 409 with ask=apps_overwrite when they hold older files (ADR 0008).",
     "operationId": "restore_all_api_v1_offsite_repos__repo_id__restore_all_post",
     "parameters": [
      {
@@ -72475,7 +72686,7 @@
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/VersionIn"
+        "$ref": "#/components/schemas/FilesIn"
        }
       }
      },
@@ -72504,6 +72715,62 @@
      }
     },
     "summary": "Restore All",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "*"
+    ]
+   }
+  },
+  "/api/v1/offsite/repos/{repo_id}/restore-apps": {
+   "post": {
+    "description": "Starts the ticked apps of a backup version again, as a job (ADR 0008). An app whose recorded\nimage digest is gone waits until its image is named in use_tag.",
+    "operationId": "restore_apps_api_v1_offsite_repos__repo_id__restore_apps_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "repo_id",
+      "required": true,
+      "schema": {
+       "title": "Repo Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RestoreAppsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore Apps",
     "tags": [
      "Offsite backup"
     ],
@@ -72665,6 +72932,63 @@
     ]
    }
   },
+  "/api/v1/offsite/repos/{repo_id}/snapshots/{snapshot_id}/apps": {
+   "get": {
+    "description": "The apps of a backup version, from the list stored with its settings copy (ADR 0008).",
+    "operationId": "version_apps_api_v1_offsite_repos__repo_id__snapshots__snapshot_id__apps_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "repo_id",
+      "required": true,
+      "schema": {
+       "title": "Repo Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "snapshot_id",
+      "required": true,
+      "schema": {
+       "title": "Snapshot Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Version Apps",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "backup:read",
+     "backup:manage",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/offsite/repos/{repo_id}/snapshots/{snapshot_id}/browse": {
    "get": {
     "operationId": "browse_api_v1_offsite_repos__repo_id__snapshots__snapshot_id__browse_get",
@@ -72796,6 +73120,64 @@
      "Offsite backup"
     ],
     "x-required-scopes": [
+     "backup:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/offsite/restore-state": {
+   "delete": {
+    "description": "Closes a whole-box restore; apps no longer wait for it.",
+    "operationId": "close_restore_api_v1_offsite_restore_state_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Close Restore",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "*"
+    ]
+   },
+   "get": {
+    "description": "Where a whole-box restore stands: none, files_pending, apps_pending, apps_running or done.",
+    "operationId": "restore_state_api_v1_offsite_restore_state_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Restore State",
+    "tags": [
+     "Offsite backup"
+    ],
+    "x-required-scopes": [
+     "backup:read",
      "backup:manage",
      "system:config"
     ]

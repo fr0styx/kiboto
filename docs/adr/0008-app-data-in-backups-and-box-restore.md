@@ -1,6 +1,8 @@
 # ADR 0008: App data in the backup plans, and a whole-box restore that brings the apps back
 
-- **Status:** Proposed (Apps phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (the owner's answers of 3 Dec 2026: new off-site copies tick "Apps and
+  their data"; database dumps by default and a per-app opt-in "stop while backing up"; a restore asks
+  before it uses a tag's current image when the recorded digest is gone). See "As built" below.
 - **Date:** 2026-12-03
 - **Decides:** how apps and their data become part of the ordinary backup, and in which order a
   whole-box restore puts settings, files and apps back
@@ -124,8 +126,64 @@ editions).
 - An app with host network: waits for the password; starts after it.
 - Companion on a Debian VM with Docker: only Kiboto-managed apps are listed.
 
-## Open questions for the owner
+## The owner's answers (3 Dec 2026)
 
-1. Should new off-site copies tick "Apps and their data" by default (proposed: yes)?
-2. Should "stop while backing up" be offered per app in phase 3, or only database dumps?
-3. When a recorded digest is gone, may the restore take the tag's current image without asking?
+1. New off-site copies tick "Apps and their data" by default: yes. Existing copies are not changed.
+2. Database dumps by default, and "stop while backing up" offered per app, off until a person ticks it.
+3. When a recorded digest is gone, the restore asks before it uses the tag's current image.
+
+## As built
+
+- **The entry.** A backup record has `apps` (bool) and `apps_offered`. `offsite_backup.save_repo`
+  keeps `apps` as it was when the caller leaves it out, and a new record starts with it off: the
+  pages (Protect this Kiboto, the Off-site form) tick the box for a new backup when apps are
+  installed, so a backup made by any other path (a backup buddy, a converted copy job, a kit
+  connected for a restore) is never widened by itself. A backup made before shows "Add your apps to
+  this copy" / "Not now" once. What the entry stands for is worked out at each run
+  (`services/backup_apps.py`, `folders`, `paths_for`): the apps' folder on Kiboto OS; the folders of
+  the apps Kiboto made (label `com.kiboto.managed`) on Companion. A backup of only the apps needs no
+  shared folder.
+- **Which apps there are** is asked of Docker (Compose project labels), never by listing a pool.
+  The Backup page gets `apps: {count, names, stop}` with `GET /api/offsite`.
+- **Each run** dumps the databases in every copied folder (`backup_hooks`, unchanged), stops the
+  running apps marked "stop while backing up" whose folder is copied for the restic step only and
+  starts them again whatever happened (`backup_apps.stopped_for_backup`), and writes `apps.json`
+  beside the settings copy (`backup_apps.manifest`): per app its folder, whether it is in this copy,
+  the Compose file's sha256, each service's image with the registry digest it ran, the data folders
+  it binds, those outside the copy and its named volumes, and whether it stops for backups. The
+  record keeps `apps_seen` and `apps_outside`; the page names each app's folders and volumes that are
+  not in the copy.
+- **The verdict** gets the line `apps_out` (Needs a look) when the last backup saw apps and no backup
+  holds them. It reads the backups' own records, so it asks neither Docker nor the pools. A box that
+  installs its first apps shows the line after its next backup.
+- **Where a restore stands** is `box_restore.json` in the data folder (`services/box_restore_apps.py`),
+  never part of a settings export. `restore_settings` writes `files_pending`; the restart that
+  applies the settings does not start apps while it says `files_pending`, `apps_pending` or
+  `apps_running` (`apps_back.start_all`). The flag names the backup by location, because the restored
+  settings bring the backup back under its old id.
+- **Files.** During a whole-box restore the apps' folders are restored first. They get
+  `--overwrite always` when nothing in them is older than the moment the settings came back (a scan
+  that stops at 20,000 entries; more counts as older). Otherwise `POST .../restore-all` answers 409
+  with `ask: "apps_overwrite"` and the folders; the page asks "Replace with the backup" / "Keep what
+  is there" / Cancel and sends `apps_overwrite`. The answer is kept, so a files restore that stopped
+  half way runs again without asking. Shared folders stay `--overwrite never`. A finished files job
+  moves the flag to `apps_pending`.
+- **Apps.** The list of a version comes from the settings copy of the same run (the newest one dated
+  no later than the version). Each ticked app is checked in this order: its Compose file is there
+  (else `no_files`: the page says to install it again from the App Store), the data folders it uses
+  outside the copy exist (else `folders_missing`, it waits), then each image: already here at the
+  recorded digest, or pulled as `repo@digest` and named with its tag again; a digest the registry no
+  longer has gives `needs_tag_ok` with the registry's answer, and the page offers "Use the current
+  image", which sends the image in `use_tag`. Then the Compose file is applied as at any start after
+  a restore (`apps_back.start_one`); an app that asks for host-level access gives `needs_ok` and is
+  started under Apps with the admin's password, as before. The results stay in the flag (`done`)
+  until a person presses "Finish the restore".
+- **APIs** (under `/api/offsite`, beside the restore routes that were there):
+  `GET /offsite/repos/{repo}/snapshots/{id}/apps` (read), `POST /offsite/repos/{repo}/restore-apps`
+  `{snapshot, apps, use_tag}` (admin, a job), `GET` and `DELETE /offsite/restore-state`,
+  `POST /offsite/repos/{repo}/apps` `{apps}` (the offer), `PUT /offsite/apps/{name}/stop` `{stop}`,
+  `apps` on `PUT /offsite/repos` and `apps_overwrite` on `restore-all`.
+- **Not built here.** The apps start in the order of the list (by name): the start order of
+  ADR 0012 is built separately and can order this list once it is on main. A catalog app whose files
+  are missing is named, not reinstalled by itself. The recovery kit's "Folders in it" line still names
+  the shared folders only; the apps' folder rides in each version's paths.

@@ -1,0 +1,292 @@
+"""Apps and their data in the off-site backups (ADR 0008).
+
+"Apps and their data" is one entry of an off-site backup, next to the shared folders. On a machine
+set up for Kiboto it stands for the apps' folder on the first pool (apps_place.py), named volumes
+included; on a host Kiboto runs on as a container, for the folders of the apps Kiboto manages
+(label com.kiboto.managed): the host's own apps are the host's to back up.
+
+Each run also writes a list of the apps (`apps.json`) beside the settings copy: per app its folder,
+the Compose file's hash, the images with the digest they ran, and the data folders it uses outside
+the backed-up folders. A whole-box restore reads that list to start the apps again
+(box_restore_apps.py).
+
+Databases are dumped before every copy (backup_hooks.py). An app marked "stop while backing up"
+is stopped for the copy and started again after it, for software that has no dump support.
+
+Which apps there are is asked of Docker, never by listing the pools, so the Backup page does not
+wake a sleeping drive.
+"""
+
+import hashlib
+import os
+import time
+import urllib.parse
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import Any
+
+from backend import config, legacy_names
+from backend.config import DATA_DIR, logger
+from backend.fsutil import atomic_write_json, read_json, resolve_within
+
+SETTINGS_FILE = os.path.join(DATA_DIR, "backup_apps.json")
+MANIFEST = "apps.json"
+MANIFEST_VERSION = 1
+_PROJECT = "com.docker.compose.project"
+_WORKDIR = "com.docker.compose.project.working_dir"
+_SERVICE = "com.docker.compose.service"
+
+Request = Callable[..., tuple[int, Any]]
+
+
+def _docker() -> Request:
+    from backend.services import docker_client
+
+    return docker_client.request
+
+
+def _root() -> str:
+    from backend.services.app_catalog import default_storage_root
+
+    return default_storage_root()
+
+
+def _managed_host() -> bool:
+    from backend import runtime
+
+    return runtime.managed_host()
+
+
+def _inside(path: str, roots: list[str]) -> bool:
+    p = os.path.normpath(path or "")
+    return any(p == os.path.normpath(r) or p.startswith(os.path.normpath(r).rstrip("/") + "/") for r in roots if r)
+
+
+def _in_storage(path: str) -> bool:
+    return resolve_within(path, config.ALLOWED_BROWSE_ROOTS) is not None
+
+
+def _down() -> tuple[type[Exception], ...]:
+    """What a Docker that does not answer raises."""
+    from backend.services import docker_client
+
+    return (docker_client.DockerUnavailable, OSError)
+
+
+def containers(request: Request | None = None) -> list[dict[str, Any]]:
+    """Every container Docker knows, or [] when Docker does not answer."""
+    try:
+        status, rows = (request or _docker())("GET", "/containers/json?all=1")
+    except _down():
+        return []
+    return rows if status == 200 and isinstance(rows, list) else []
+
+
+def projects(rows: list[dict[str, Any]], root: str, managed_host: bool) -> dict[str, dict[str, Any]]:
+    """The apps among the containers, by Compose project: {name: {folder, containers}}. On Kiboto OS
+    an app is a project whose folder is in the apps' folder; elsewhere a project Kiboto made."""
+    found: dict[str, dict[str, Any]] = {}
+    for c in rows:
+        labels = c.get("Labels") or {}
+        name, folder = str(labels.get(_PROJECT) or ""), str(labels.get(_WORKDIR) or "")
+        if not name or not folder:
+            continue
+        mine = _inside(folder, [root]) if managed_host else legacy_names.is_managed(labels)
+        if mine:
+            found.setdefault(name, {"folder": folder, "containers": []})["containers"].append(c)
+    return found
+
+
+def _apps(request: Request | None = None) -> dict[str, dict[str, Any]]:
+    return projects(containers(request), _root(), _managed_host())
+
+
+def _settings() -> dict[str, Any]:
+    data = read_json(SETTINGS_FILE, {}) if os.path.exists(SETTINGS_FILE) else {}
+    return data if isinstance(data, dict) else {}
+
+
+def stop_list() -> list[str]:
+    """The apps a person marked "stop while backing up" (off for every app until then)."""
+    stop = _settings().get("stop")
+    return sorted({str(n) for n in stop}) if isinstance(stop, list) else []
+
+
+def set_stop(name: str, on: bool) -> list[str]:
+    name = (name or "").strip()
+    if not name or len(name) > 128 or "/" in name:
+        raise ValueError("Pick an app.")
+    now = set(stop_list())
+    now = now | {name} if on else now - {name}
+    atomic_write_json(SETTINGS_FILE, {**_settings(), "stop": sorted(now)})
+    return sorted(now)
+
+
+def summary(request: Request | None = None) -> dict[str, Any]:
+    """For the Backup page: the apps there are and which stop while backing up. Asks only Docker."""
+    names = sorted(_apps(request))
+    return {"count": len(names), "names": names, "stop": [n for n in stop_list() if n in names]}
+
+
+def folders(request: Request | None = None) -> list[str]:
+    """The folders "Apps and their data" stands for on this machine, as they are now."""
+    if _managed_host():
+        root = _root()
+        return [root] if os.path.isdir(root) and _in_storage(root) else []
+    out = {a["folder"] for a in _apps(request).values()}
+    return sorted(p for p in out if os.path.isdir(p) and _in_storage(p))
+
+
+def paths_for(repo: dict[str, Any], request: Request | None = None) -> list[str]:
+    """What one run of a backup copies: its folders, and the apps' folders when it holds the apps."""
+    paths = list(repo.get("paths") or [])
+    if repo.get("apps"):
+        paths += [p for p in folders(request) if not _inside(p, paths)]
+    return paths
+
+
+# ---- the list of apps that rides along with the settings copy ----
+
+
+def _compose_hash(folder: str) -> str:
+    from backend.services.apps_back import compose_file
+
+    path = compose_file(folder)
+    if not path:
+        return ""
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def _digest(request: Request, image_id: str, image: str) -> str:
+    """The registry digest the container's image came with, or '' for an image built here."""
+    from backend.services.image_ref import name_and_tag, split_ref
+
+    if not image_id:
+        return ""
+    try:
+        status, info = request("GET", f"/images/{urllib.parse.quote(image_id, safe=':')}/json")
+    except _down():
+        return ""
+    if status != 200 or not isinstance(info, dict):
+        return ""
+    want = split_ref(name_and_tag(image))[:2]
+    for ref in info.get("RepoDigests") or []:
+        name, _, digest = str(ref).partition("@")
+        if split_ref(name)[:2] == want and digest:
+            return digest
+    return ""
+
+
+def _mounts(rows: list[dict[str, Any]], backed_up: list[str]) -> tuple[list[str], list[str], list[str]]:
+    """(data folders the app uses, those outside the backed-up folders, named volumes)."""
+    used: set[str] = set()
+    volumes: set[str] = set()
+    for c in rows:
+        for m in c.get("Mounts") or []:
+            if m.get("Type") == "volume":
+                volumes.add(str(m.get("Name") or ""))
+            elif m.get("Type") == "bind" and _in_storage(str(m.get("Source") or "")):
+                used.add(os.path.normpath(str(m["Source"])))  # sockets and /etc/localtime are not data
+    outside = sorted(p for p in used if not _inside(p, backed_up))
+    return sorted(used), outside, sorted(volumes - {""})
+
+
+def _entry(name: str, app: dict[str, Any], backed_up: list[str], request: Request) -> dict[str, Any]:
+    rows = app["containers"]
+    images, ids_seen = [], set()
+    for c in sorted(rows, key=lambda c: str((c.get("Labels") or {}).get(_SERVICE) or "")):
+        image = str(c.get("Image") or "")
+        if not image or image.startswith("sha256:") or (image, c.get("ImageID")) in ids_seen:
+            continue
+        ids_seen.add((image, c.get("ImageID")))
+        service = str((c.get("Labels") or {}).get(_SERVICE) or "")
+        images.append({"service": service, "image": image, "digest": _digest(request, str(c.get("ImageID")), image)})
+    used, outside, volumes = _mounts(rows, backed_up)
+    try:
+        compose_hash = _compose_hash(app["folder"])
+    except OSError:
+        compose_hash = ""
+    return {
+        "name": name,
+        "folder": app["folder"],
+        "in_copy": _inside(app["folder"], backed_up),
+        "compose_sha256": compose_hash,
+        "images": images,
+        "folders": used,
+        "outside": outside,
+        "volumes": volumes,
+        "stop_for_backup": name in stop_list(),
+    }
+
+
+def manifest(backed_up: list[str], request: Request | None = None) -> dict[str, Any]:
+    """The list of apps for one backup run. Never raises: a run whose list could not be made still
+    stores the settings, with an empty list and the reason."""
+    request = request or _docker()
+    out: dict[str, Any] = {"version": MANIFEST_VERSION, "made": time.time(), "edition": "", "apps": []}
+    try:
+        out["edition"] = "os" if _managed_host() else "companion"
+        out["folder"] = _root()
+        found = _apps(request)
+        out["apps"] = [_entry(n, found[n], backed_up, request) for n in sorted(found)]
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.warning("[Backup] The list of apps for this backup could not be made: %s", e)
+        out["error"] = str(e)[:300]
+    return out
+
+
+def write_manifest(folder: str, data: dict[str, Any]) -> None:
+    atomic_write_json(os.path.join(folder, MANIFEST), data)
+
+
+def outside_lines(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the Backup page names as not in this copy: per app, its folders and volumes outside."""
+    out = []
+    for app in data.get("apps") or []:
+        if not app.get("in_copy"):
+            continue  # the whole app is out: "Apps and their data" is off for this backup
+        if app.get("outside") or app.get("volumes"):
+            out.append({"app": app["name"], "folders": app.get("outside") or [], "volumes": app.get("volumes") or []})
+    return out
+
+
+# ---- "stop while backing up" ----
+
+
+def _running(app: dict[str, Any]) -> list[str]:
+    return [str(c.get("Id")) for c in app["containers"] if str(c.get("State") or "").lower() == "running"]
+
+
+def _post(request: Request, path: str) -> bool:
+    try:
+        status, _ = request("POST", path, timeout=120)
+    except _down() as e:
+        logger.warning("[Backup] Docker did not answer %s: %s", path, e)
+        return False
+    return status in (204, 304)
+
+
+@contextmanager
+def stopped_for_backup(paths: list[str], request: Request | None = None) -> Iterator[list[str]]:
+    """Stops the running apps marked "stop while backing up" whose folder is in `paths`, for the
+    copy, and starts the containers it stopped again afterwards, whatever happened in between."""
+    request = request or _docker()
+    wanted = set(stop_list())
+    stopped: dict[str, list[str]] = {}
+    if wanted:
+        for name, app in sorted(_apps(request).items()):
+            if name in wanted and _inside(app["folder"], paths):
+                ids = [cid for cid in _running(app) if _post(request, f"/containers/{cid}/stop?t=60")]
+                if ids:
+                    stopped[name] = ids
+                    logger.info("[Backup] %s stopped while it is backed up", name)
+    try:
+        yield sorted(stopped)
+    finally:
+        for name, ids in stopped.items():
+            failed = [cid for cid in ids if not _post(request, f"/containers/{cid}/start")]
+            if failed:
+                logger.error("[Backup] %s did not start again after the backup; start it under Apps", name)
+            else:
+                logger.info("[Backup] %s started again after the backup", name)
