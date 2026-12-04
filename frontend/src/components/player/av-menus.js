@@ -1,0 +1,105 @@
+/** The sound-track and quality menus. A new sound track restarts the stream at the same second
+ *  (&audio=N), except where the browser switches tracks itself (Safari's audioTracks). */
+import { t } from '../../i18n.js';
+import { audioPlaysHere, codecName } from '../media-support.js';
+import { openMenu } from './menu.js';
+import { savePrefs } from './prefs.js';
+import { audioTracks, defaultAudio } from './plan.js';
+import { langName, normLang } from './subtitles.js';
+
+export function channelsName(n) {
+  if (n === 1) return t('player.mono', 'Mono');
+  if (n === 2) return t('player.stereo', 'Stereo');
+  if (n === 6) return '5.1';
+  if (n === 8) return '7.1';
+  return n ? t('player.channels', '{n, plural, one {# channel} other {# channels}}', { n }) : '';
+}
+
+export function trackLabel(a, i) {
+  const name = langName(a.language) || t('player.track_n', 'Track {n}', { n: i + 1 });
+  const parts = [name, a.title || '', channelsName(a.channels), codecName(a.codec)].filter(Boolean);
+  // a title such as "Stereo" says what the channel count says: show it once
+  return parts.filter((p, i) => parts.findIndex((x) => x.toLowerCase() === p.toLowerCase()) === i).join(' · ');
+}
+
+/** The track the person picked last time in this language, else the file's default. */
+export function initialAudio(tracks, prefs) {
+  const want = prefs && prefs.audioLang;
+  const hit = want ? tracks.find((a) => normLang(a.language) === want) : null;
+  return hit || defaultAudio(tracks);
+}
+
+/** The browser's own audio tracks (Safari) can switch without a restart when they match the file's. */
+function nativeSwitch(media, tracks, pos) {
+  const list = /** @type {any} */ (media).audioTracks;
+  if (!list || list.length !== tracks.length) return false;
+  for (let i = 0; i < list.length; i++) list[i].enabled = i === pos;
+  return true;
+}
+
+export function switchAudio(P, a) {
+  const tracks = audioTracks(P.info);
+  const pos = tracks.indexOf(a);
+  Object.assign(P.prefs, savePrefs({ audioLang: normLang(a.language) || null }));
+  P.setAudio(a);
+  if ((P.plan.kind === 'direct' || P.plan.kind === 'hls') && nativeSwitch(P.media, tracks, pos)) {
+    P.announce(t('player.audio_now', 'Sound: {name}', { name: trackLabel(a, pos) }));
+    return;
+  }
+  P.replan({ audio: a.index });
+  P.announce(t('player.audio_now', 'Sound: {name}', { name: trackLabel(a, pos) }));
+}
+
+export function audioMenu(P, btn) {
+  const tracks = audioTracks(P.info);
+  const current = P.currentAudio();
+  const items = tracks.map((a, i) => ({
+    label: trackLabel(a, i),
+    hint: audioPlaysHere(a.codec, P.probe) ? '' : t('player.converted', 'converted'),
+    checked: current === a,
+    onSelect: () => switchAudio(P, a),
+  }));
+  const sections = [{ title: t('player.audio', 'Sound track'), items }];
+  if (tracks.some((a) => (a.channels || 0) > 2)) {
+    sections.push({
+      title: t('player.surround_title', 'When the NAS converts the sound'),
+      items: [
+        {
+          label: t('player.surround', 'Keep surround sound (5.1)'),
+          checked: Boolean(P.prefs.surround),
+          onSelect: () => {
+            Object.assign(P.prefs, savePrefs({ surround: !P.prefs.surround }));
+            if (P.plan.kind === 'live' || P.plan.kind === 'hls') P.replan({ channels: P.prefs.surround ? 6 : null });
+          },
+        },
+      ],
+    });
+  }
+  openMenu(btn, P.root, sections, t('player.audio', 'Sound track'));
+}
+
+export function qualityLabel(q) {
+  return (
+    {
+      auto: t('player.q_auto', 'Automatic'),
+      original: t('player.q_original', 'Original'),
+      1080: '1080p',
+      720: '720p',
+      phone: t('player.q_phone', 'Phone (small)'),
+    }[q] || q
+  );
+}
+
+export function qualityMenu(P, btn) {
+  const cur = P.choice.q || 'auto';
+  const items = ['auto', 'original', '1080', '720', 'phone'].map((q) => ({
+    label: qualityLabel(q),
+    checked: cur === q,
+    onSelect: () => {
+      Object.assign(P.prefs, savePrefs({ quality: q === 'auto' ? null : q }));
+      P.replan({ q: q === 'auto' ? null : q });
+      P.announce(t('player.quality_now', 'Quality: {q}', { q: qualityLabel(q) }));
+    },
+  }));
+  openMenu(btn, P.root, [{ title: t('player.quality', 'Quality'), items }], t('player.quality', 'Quality'));
+}

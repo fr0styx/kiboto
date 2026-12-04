@@ -42,6 +42,7 @@ from backend.api.machine import router as machine_router
 from backend.api.malware_scan import router as malware_scan_router
 from backend.api.mcp import router as mcp_router
 from backend.api.media import router as media_router
+from backend.api.media_progress import router as media_progress_router
 from backend.api.metrics import router as metrics_router
 from backend.api.nas_name import router as nas_name_router
 from backend.api.network import router as network_router
@@ -120,6 +121,7 @@ api_router.include_router(replication_router)
 api_router.include_router(family_filter_router)
 api_router.include_router(encrypted_folders_router)
 api_router.include_router(media_router)
+api_router.include_router(media_progress_router)  # the video player's progress, next episode, outside services
 api_router.include_router(photo_import_router)  # NFEAT-3
 api_router.include_router(nas_name_router)  # NFEAT-8
 api_router.include_router(machine_router)  # a machine of its own: clock and SSH
@@ -168,6 +170,7 @@ __all__ = [
     "family_filter_router",
     "encrypted_folders_router",
     "media_router",
+    "media_progress_router",
     "photo_import_router",
     "machine_router",
     "nas_name_router",

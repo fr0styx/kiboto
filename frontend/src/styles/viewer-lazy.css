@@ -3,3 +3,4 @@
    here; tests/test_lazy_css.py checks that (lazy CSS lands after every global sheet). */
 @import './48-viewer.css';
 @import './74-viewer-markup.css';
+@import './76-player.css';

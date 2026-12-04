@@ -18,6 +18,7 @@ import { formatDateTime } from '../format.js';
 import { transferCenter } from './transfer-center.js';
 import { favorites, loadFavorites, removeFavorite, isFavorite, toggleFavorite } from './fm-favorites.js';
 import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } from './fm-labels.js';
+import { continueGroupHtml, loadContinue, openContinueItem } from './fm-continue.js';
 /** Where this server keeps its files: the main pool it reported (/api/fs/roots), else the first
  *  folder Files may show, else Unraid's /mnt/user. Files used /mnt/user everywhere, which does not
  *  exist on Kiboto's own OS images (Files finding 28). */
@@ -314,6 +315,12 @@ export class FmSidebarTree {
       this.fm.renderViewport?.();
     };
     KibotoEventBus.on('fm:labels', this._onLabels);
+    // Continue watching and the watched marks on video thumbnails follow the player
+    this._onContinue = () => {
+      this.render();
+      this.fm.renderViewport?.();
+    };
+    KibotoEventBus.on('media:continue', this._onContinue);
     KibotoEventBus.on('fm:refresh', this._onMountChanged);
     KibotoEventBus.on('storage:mount_changed', this._onMountChanged);
     this.init();
@@ -328,7 +335,7 @@ export class FmSidebarTree {
 
   /** Reads the roots (and the favourites, once) and draws; open() calls this. */
   async refresh() {
-    await Promise.all([this.loadRoots(), loadFavorites(), loadLabels()]);
+    await Promise.all([this.loadRoots(), loadFavorites(), loadLabels(), loadContinue(true)]);
     this.render();
     this.updateActive(this.fm.currentPath);
   }
@@ -341,6 +348,10 @@ export class FmSidebarTree {
     if (this._onLabels) {
       KibotoEventBus.off('fm:labels', this._onLabels);
       this._onLabels = null;
+    }
+    if (this._onContinue) {
+      KibotoEventBus.off('media:continue', this._onContinue);
+      this._onContinue = null;
     }
     if (this._onMountChanged) {
       KibotoEventBus.off('fm:refresh', this._onMountChanged);
@@ -444,6 +455,8 @@ export class FmSidebarTree {
           : ''
       }
 
+      ${continueGroupHtml()}
+
       ${
         labelsInUse().length
           ? `
@@ -510,6 +523,7 @@ export class FmSidebarTree {
         const p = item.dataset.path;
         if (p) this.fm.loadPath(p);
         else if ('sharedLinks' in item.dataset) import('./shared-links.js').then((m) => m.openSharedLinks());
+        else if (item.dataset.mediaPath) openContinueItem(item, openFilePreviewModal);
         else if (item.dataset.labelColour) openLabelList(item.dataset.labelColour, this.fm);
       });
 

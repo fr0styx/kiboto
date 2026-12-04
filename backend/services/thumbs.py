@@ -2,7 +2,8 @@
 Thumbnails and screen-sized previews for the file explorer and viewer.
 
 Photos (including Apple HEIC/HEIF) are decoded with Pillow, videos with PyAV
-(the ffmpeg libraries): one frame about a second in, turned upright. Results
+(the ffmpeg libraries): one frame about a tenth of the way in (past a dark opening), turned
+upright; the same frame is the player's poster when the video has no art. Results
 are WebP files cached on disk under data/cache/thumbs, keyed by path, size,
 modification time and the requested size, so an edited file gets a fresh
 thumbnail. The cache is trimmed, oldest first, when it grows past
@@ -23,7 +24,8 @@ from backend import config, legacy_names
 logger = logging.getLogger("kiboto.thumbs")
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic", ".heif", ".dng"}
-VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".3gp", ".mts", ".m2ts", ".wmv", ".mpg", ".mpeg"}
+VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".3gp", ".mts", ".m2ts", ".wmv", ".mpg", ".mpeg", ".ogv"}
+_VIDEO_VERSION = "2"  # video frames moved from about 1 s to about 10% in: those are made again
 THUMB_SIZE = 256
 MAX_SIZE = 3840
 _VERSION = "1"
@@ -40,11 +42,22 @@ SCREEN_WAIT_S = 10.0  # the cache's size since the last walk plus what was writt
 _heif_ready = False
 
 
+def is_mpeg_ts(path: str) -> bool:
+    """A .ts file is a video when it starts like MPEG-TS (sync byte 0x47 every 188 bytes); else it
+    is TypeScript source."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(189)
+    except OSError:
+        return False
+    return len(head) == 189 and head[0] == 0x47 and head[188] == 0x47
+
+
 def kind(path: str) -> str | None:
     ext = os.path.splitext(path)[1].lower()
     if ext in IMAGE_EXTS:
         return "image"
-    if ext in VIDEO_EXTS:
+    if ext in VIDEO_EXTS or (ext == ".ts" and is_mpeg_ts(path)):
         return "video"
     return None
 
@@ -58,7 +71,8 @@ def cache_limit_bytes() -> int:
 
 
 def _key(path: str, st: os.stat_result, limit: int) -> str:
-    raw = f"{_VERSION}|{path}|{st.st_size}|{st.st_mtime_ns}|{limit}"
+    version = _VIDEO_VERSION if os.path.splitext(path)[1].lower() in VIDEO_EXTS else _VERSION
+    raw = f"{version}|{path}|{st.st_size}|{st.st_mtime_ns}|{limit}"
     return hashlib.sha256(raw.encode("utf-8", "surrogateescape")).hexdigest()
 
 
@@ -208,22 +222,30 @@ def _open_image(path: str, limit: int):
     return img
 
 
+FRAME_AT = 0.1  # a tenth of the way in: past black openings and studio logos
+
+
 def _video_frame(path: str):
     import av
 
+    from backend.services import media_info
+
     with av.open(path) as container:
-        if not container.streams.video:
+        stream = media_info.main_video(container)
+        if stream is None:
             return None
-        stream = container.streams.video[0]
         stream.thread_type = "AUTO"
         duration = container.duration / 1_000_000 if container.duration else 0
-        target = min(1.0, duration * 0.1) if duration else 0
+        target = duration * FRAME_AT if duration else 0
+        base = (container.start_time or 0) / 1_000_000
         if target > 0:
             try:
-                container.seek(int(target * 1_000_000))
+                container.seek(int((base + target) * 1_000_000))
             except Exception:
                 container.seek(0)
         for frame in container.decode(stream):
+            if frame.time is not None and frame.time < base + target - 0.05:
+                continue  # the seek lands on the keyframe before; decode up to the second asked for
             img = frame.to_image()
             rotation = getattr(frame, "rotation", 0) or 0
             if rotation:

@@ -29,7 +29,7 @@ from backend.state import add_event, event_text
 router = APIRouter()
 
 
-@router.get("/fs/download")
+@router.get("/fs/download", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 def fs_download(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     check_user_path_access(path, principal)
     target = _contained(path, must_exist=True)

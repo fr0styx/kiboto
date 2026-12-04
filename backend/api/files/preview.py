@@ -8,6 +8,7 @@ import mimetypes
 import os
 import time
 import zipfile
+from email.utils import formatdate
 from typing import IO, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -18,12 +19,59 @@ from starlette.concurrency import iterate_in_threadpool
 from backend.api.files.common import _contained, _user_file_headers
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
+from backend.errors import ApiError, said
 from backend.fsutil import prune_download, resolve_within
-from backend.logging_config import sanitize_string
+from backend.logging_config import one_line, sanitize_string
 from backend.services import media_info, thumb_prefetch, thumbs, video_compat
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
 
 router = APIRouter()
+READ_SCOPES = ("shares:read", "storage:read", "system:view")
+MEDIA_EXTS = {
+    ".mp4",
+    ".m4v",
+    ".mkv",
+    ".webm",
+    ".mov",
+    ".avi",
+    ".m2ts",
+    ".mts",
+    ".wmv",
+    ".mpg",
+    ".mpeg",
+    ".3gp",
+    ".ogv",
+    ".mp3",
+    ".wav",
+    ".ogg",
+    ".oga",
+    ".opus",
+    ".flac",
+    ".aac",
+    ".m4a",
+}
+# types the standard table lacks or gets wrong for playback
+_MEDIA_TYPES = {
+    ".mkv": "video/x-matroska",
+    ".m4v": "video/mp4",
+    ".ts": "video/mp2t",
+    ".m2ts": "video/mp2t",
+    ".mts": "video/mp2t",
+    ".wmv": "video/x-ms-wmv",
+    ".3gp": "video/3gpp",
+    ".ogv": "video/ogg",
+    ".opus": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".flac": "audio/flac",
+    ".m4a": "audio/mp4",
+}
+
+
+def media_type(path: str) -> str:
+    ext = os.path.splitext(path)[1].lower()
+    if ext == ".ts" and not thumbs.is_mpeg_ts(path):
+        return mimetypes.guess_type(path)[0] or "text/plain"
+    return _MEDIA_TYPES.get(ext) or mimetypes.guess_type(path)[0] or "application/octet-stream"
 
 
 def _extract_image_metadata(file_path: str) -> dict:
@@ -66,9 +114,8 @@ async def fs_preview(path: str, principal: AuthenticatedPrincipal = Depends(get_
         result.update(img_meta)
         return result
 
-    # 2. Media (audio / video) formats
-    media_exts = {".mp4", ".mkv", ".webm", ".mov", ".avi", ".mp3", ".wav", ".ogg", ".flac", ".aac", ".m4a"}
-    if ext in media_exts:
+    # 2. Media (audio / video) formats; a .ts file is a video only when it is MPEG-TS (else TypeScript)
+    if ext in MEDIA_EXTS or (ext == ".ts" and await asyncio.to_thread(thumbs.is_mpeg_ts, target)):
         return {
             "status": "ok",
             "type": "media",
@@ -260,42 +307,89 @@ def _queue_folder(target: str) -> int | None:
     dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))],
 )
 async def fs_media_info(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """Duration, resolution, codecs, frame rate and rotation of a video or audio file."""
-    await asyncio.to_thread(check_user_path_access, path, principal)
-    target = _contained(path, must_exist=True)
-    if os.path.isdir(target):
-        raise HTTPException(status_code=400, detail="Not a file")
+    """Duration, resolution, codecs, frame rate and rotation of a video or audio file; every audio
+    and subtitle track, subtitle files next to it, chapters, HDR, art and details (.nfo or the
+    file name), and which converted copies are kept (NVID-1)."""
+    from backend.api.files.media_player import enrich, readable_file
+
+    target = await asyncio.to_thread(readable_file, path, principal)
     info = await asyncio.to_thread(media_info.probe, target)
     if info is None:
         raise HTTPException(status_code=415, detail="Not a video or audio file")
-    if info.get("video"):
-        # which converted copies are kept, so the viewer can play one as a plain file (NVID-1)
-        info = {**info, "converted": await asyncio.to_thread(video_compat.ready, target)}
-    return info
+    return await asyncio.to_thread(enrich, info, target, principal)
 
 
-@router.get(
-    "/fs/stream/compat",
-    dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))],
-)
+def _busy(e: Exception) -> ApiError:
+    """503 only when two other viewers' conversions really are running; the player retries."""
+    err = ApiError(
+        503,
+        "Too many videos are being converted right now. Try again in a moment.",
+        "video_busy",
+        text=said("media_busy"),
+    )
+    err.headers = {"Retry-After": str(getattr(e, "retry_after", 5))}
+    return err
+
+
+def _options(mode: str, audio: int | None, channels: int, burn: int | None, q: str | None) -> video_compat.Options:
+    try:
+        return video_compat.options(mode, audio, channels, burn, q)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.get("/fs/stream/compat", dependencies=[Depends(require_scope(*READ_SCOPES))])
 def fs_stream_compat(
+    path: str,
+    start: float = 0.0,
+    mode: str = "full",
+    audio: int | None = None,
+    channels: int = 2,
+    burn: int | None = None,
+    q: str | None = None,
+    sid: str | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC
+    (mode=full), or the video as it is with AAC audio (mode=copy, NVID-1). audio=N picks the audio
+    track, channels=6 keeps 5.1, burn=N burns in a picture subtitle (full), q is original, 1080, 720
+    or phone. The same viewer (sid, else the same person and file) seeking replaces their own stream.
+    X-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before)."""
+    target = _video_target(path, principal)
+    opts = _options(mode, audio, channels, burn, q)
+    viewer = f"{(principal.username or '').lower()}|{(sid or target)[:200]}"
+    try:
+        live = video_compat.open_stream(target, max(0.0, min(start, 7 * 24 * 3600)), opts, viewer)
+    except video_compat.Busy as e:
+        raise _busy(e) from e
+    begins = live.wait_start()
+    headers = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+    if begins is not None:
+        headers["X-Kiboto-Start"] = f"{begins:.3f}"
+    return StreamingResponse(iterate_in_threadpool(live.chunks()), media_type="video/mp4", headers=headers)
+
+
+@router.get("/fs/stream/compat/start", dependencies=[Depends(require_scope(*READ_SCOPES))])
+def fs_stream_compat_start(
     path: str,
     start: float = 0.0,
     mode: str = "full",
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC
-    (mode=full), or the video as it is with AAC audio (mode=copy, NVID-1)."""
+    """{start}: the second of the file where /fs/stream/compat with the same path, start and mode
+    really begins (copy mode lands on the keyframe before), found without converting anything, so
+    the player can put subtitles on the stream's clock."""
     target = _video_target(path, principal)
+    if mode not in (video_compat.FULL, video_compat.COPY):
+        raise HTTPException(status_code=400, detail="mode is full or copy")
+    from av.error import FFmpegError
+
+    asked = max(0.0, min(start, 7 * 24 * 3600))
     try:
-        chunks, _stop = video_compat.stream(target, max(0.0, min(start, 7 * 24 * 3600)), _mode(mode))
-    except video_compat.Busy as e:
-        raise HTTPException(status_code=503, detail=str(e)) from e
-    return StreamingResponse(
-        iterate_in_threadpool(chunks),
-        media_type="video/mp4",
-        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
-    )
+        return {"start": video_compat.stream_start(target, asked, mode)}
+    except (FFmpegError, ValueError, OSError) as e:
+        logger.info("No stream start for %s: %s", one_line(os.path.basename(target)), one_line(e))
+        return {"start": round(asked, 3)}
 
 
 def _video_target(path: str, principal: AuthenticatedPrincipal) -> str:
@@ -306,120 +400,127 @@ def _video_target(path: str, principal: AuthenticatedPrincipal) -> str:
     return target
 
 
-def _mode(mode: str) -> str:
-    if mode not in (video_compat.COPY, video_compat.FULL):
-        raise HTTPException(status_code=400, detail="mode is copy or full")
-    return mode
-
-
-@router.get(
-    "/fs/video/converted",
-    dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))],
-)
+@router.get("/fs/video/converted", dependencies=[Depends(require_scope(*READ_SCOPES))])
 def fs_video_converted(
-    path: str, mode: str = "full", principal: AuthenticatedPrincipal = Depends(get_current_principal)
+    path: str,
+    mode: str = "full",
+    audio: int | None = None,
+    channels: int = 2,
+    burn: int | None = None,
+    q: str | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """The video converted once and kept, as a plain MP4 the browser buffers and seeks (NVID-1).
     A clip up to two minutes is converted now; a longer one not yet kept answers 202 and is
     converted in the background (it shows in the Jobs centre) while the viewer streams it live."""
     target = _video_target(path, principal)
-    mode = _mode(mode)
-    kept = video_compat.cached(target, mode)
+    opts = _options(mode, audio, channels, burn, q)
+    kept = video_compat.cached(target, opts)
     if kept is None:
         duration = float(((media_info.probe(target) or {}).get("duration")) or 0)
         if duration > video_compat.SHORT_S:
-            video_compat.prepare(target, mode, duration)
+            video_compat.prepare(target, opts, duration)
             return Response(status_code=202, content=b'{"status":"preparing"}', media_type="application/json")
         try:
-            kept = video_compat.convert_file(target, mode)
+            kept = video_compat.convert_file(target, opts)
         except video_compat.Busy as e:
-            raise HTTPException(status_code=503, detail=str(e)) from e
+            raise _busy(e) from e
     return FileResponse(kept, media_type="video/mp4", headers={"Cache-Control": "private, max-age=3600"})
 
 
-@router.get("/fs/stream")
+def _etag(st: os.stat_result) -> str:
+    return f'"{st.st_size:x}-{st.st_mtime_ns:x}"'
+
+
+def _byte_range(header: str, size: int) -> tuple[int, int] | None:
+    """(first, last) of a single "bytes=" range, suffix ranges included (bytes=-500 is the last
+    500 bytes); None when the header asks for something else (then the whole file is sent).
+    Raises 416 for a range outside the file."""
+    spec = header.strip()
+    if not spec.lower().startswith("bytes=") or "," in spec:
+        return None
+    first_s, _, last_s = spec[6:].strip().partition("-")
+    try:
+        if first_s == "":
+            length = int(last_s)
+            if length <= 0:
+                raise ValueError
+            return max(0, size - length), size - 1
+        first = int(first_s)
+        last = int(last_s) if last_s else size - 1
+    except ValueError:
+        raise HTTPException(
+            status_code=416, detail="Invalid range request", headers={"Content-Range": f"bytes */{size}"}
+        ) from None
+    last = min(size - 1, last)
+    if first < 0 or first > last or first >= size:
+        raise HTTPException(
+            status_code=416, detail="Requested range not satisfiable", headers={"Content-Range": f"bytes */{size}"}
+        )
+    return first, last
+
+
+def _read_span(target: str, first: int, length: int):
+    with open(target, "rb") as f:
+        f.seek(first)
+        remaining = length
+        while remaining > 0:
+            data = f.read(min(remaining, 65536))
+            if not data:
+                break
+            remaining -= len(data)
+            yield data
+
+
+@router.get("/fs/stream", dependencies=[Depends(require_scope(*READ_SCOPES))])
 def fs_stream(
     path: str,
     request: Request,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """HTTP 206 Partial Content Range streaming for video and audio playback."""
+    """HTTP 206 Partial Content Range streaming for video and audio playback: suffix ranges,
+    ETag and If-Range (a range of a file that changed since gets the whole new file)."""
     check_user_path_access(path, principal)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Cannot stream a directory")
-
-    file_size = os.path.getsize(target)
+    st = os.stat(target)
+    file_size, etag = st.st_size, _etag(st)
+    content_type = media_type(target)
+    common = {
+        "Accept-Ranges": "bytes",
+        "ETag": etag,
+        "Last-Modified": formatdate(st.st_mtime, usegmt=True),
+        **_user_file_headers(content_type),
+    }
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers=common)
+    span = None
     range_header = request.headers.get("range")
-
-    import mimetypes
-
-    content_type, _ = mimetypes.guess_type(target)
-    if not content_type:
-        content_type = "application/octet-stream"
-
-    if not range_header:
-
-        def iter_full():
-            with open(target, "rb") as f:
-                while chunk := f.read(65536):
-                    yield chunk
-
+    if range_header and file_size > 0:
+        if_range = request.headers.get("if-range")
+        if not if_range or if_range.strip() in (etag, common["Last-Modified"]):
+            span = _byte_range(range_header, file_size)
+    if span is None:
         return StreamingResponse(
-            iter_full(),
+            _read_span(target, 0, file_size),
             media_type=content_type,
-            headers={
-                "Content-Length": str(file_size),
-                "Accept-Ranges": "bytes",
-                **_user_file_headers(content_type),
-            },
+            headers={"Content-Length": str(file_size), **common},
         )
-
-    range_str = range_header.replace("bytes=", "").strip()
-    range_parts = range_str.split("-")
-    try:
-        start = int(range_parts[0]) if range_parts[0] else 0
-        end = int(range_parts[1]) if len(range_parts) > 1 and range_parts[1] else file_size - 1
-    except ValueError:
-        raise HTTPException(status_code=416, detail="Invalid range request") from None
-
-    start = max(0, start)
-    end = min(file_size - 1, end)
-    if start > end or start >= file_size:
-        raise HTTPException(
-            status_code=416,
-            detail="Requested range not satisfiable",
-            headers={"Content-Range": f"bytes */{file_size}"},
-        )
-
-    chunk_length = end - start + 1
-
-    def iter_range():
-        with open(target, "rb") as f:
-            f.seek(start)
-            remaining = chunk_length
-            while remaining > 0:
-                read_sz = min(remaining, 65536)
-                data = f.read(read_sz)
-                if not data:
-                    break
-                remaining -= len(data)
-                yield data
-
+    first, last = span
     return StreamingResponse(
-        iter_range(),
+        _read_span(target, first, last - first + 1),
         status_code=206,
         media_type=content_type,
         headers={
-            "Content-Range": f"bytes {start}-{end}/{file_size}",
-            "Accept-Ranges": "bytes",
-            "Content-Length": str(chunk_length),
-            **_user_file_headers(content_type),
+            "Content-Range": f"bytes {first}-{last}/{file_size}",
+            "Content-Length": str(last - first + 1),
+            **common,
         },
     )
 
 
-@router.get("/fs/download-zip")
+@router.get("/fs/download-zip", dependencies=[Depends(require_scope(*READ_SCOPES))])
 def fs_download_zip(
     paths: str,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),

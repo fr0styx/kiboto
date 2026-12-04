@@ -1,0 +1,485 @@
+"""The video player's file routes: subtitles as WebVTT, posters, seek previews, HLS and
+OpenSubtitles. Every route reads a file the person may open (the same rule as /fs/stream).
+
+Part of backend/api/fs.py (registered with the file API's areas)."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import os
+import re
+from typing import Any
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel
+
+from backend.api.files.common import contained
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.errors import ApiError, said
+from backend.services import (
+    hls,
+    media_art,
+    media_info,
+    media_sidecars,
+    subtitles,
+    thumbs,
+    tmdb,
+    trickplay,
+    video_pipeline,
+)
+from backend.services.path_access import check_user_path_access
+
+router = APIRouter()
+READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
+VTT = "text/vtt; charset=utf-8"
+
+
+def readable_file(path: str, principal: AuthenticatedPrincipal) -> str:
+    """The real path of a file the person may open (403/404 otherwise, 400 for a folder)."""
+    check_user_path_access(path, principal)
+    target = contained(path, must_exist=True)
+    if os.path.isdir(target):
+        raise HTTPException(status_code=400, detail="Not a file")
+    return target
+
+
+def url(route: str, **params: Any) -> str:
+    return f"/api{route}?" + urlencode({k: v for k, v in params.items() if v is not None})
+
+
+def _version(path: str) -> str:
+    st = os.stat(path)
+    return f"{st.st_size:x}{st.st_mtime_ns:x}"
+
+
+# --- what /fs/media/info adds -------------------------------------------------------------------
+
+
+def _sidecars(target: str, username: str) -> list[dict[str, Any]]:
+    from backend.services import opensubtitles
+
+    out = []
+    for s in media_sidecars.sidecar_subtitles(target):
+        entry = {**s, "url": url("/fs/subtitles", path=s["path"])}
+        if s["format"] in ("ass", "ssa"):
+            entry["raw_url"] = url("/fs/subtitles", path=s["path"], raw=1)
+        out.append(entry)
+    for name in opensubtitles.saved_for(username, target):
+        tokens = name[: -len(".srt")].split(".")
+        lang = tokens[-1] if len(tokens) > 1 and not tokens[-1].isdigit() else (tokens[-2] if len(tokens) > 2 else "")
+        out.append(
+            {
+                "path": target,
+                "saved": name,
+                "language": lang,
+                "label": lang,
+                "format": "srt",
+                "forced": False,
+                "url": url("/fs/subtitles", path=target, saved=name),
+            }
+        )
+    return out
+
+
+def enrich(info: dict[str, Any], target: str, principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    """Subtitles (with their WebVTT addresses), art, details and conversions for the player."""
+    from backend.services import video_compat
+
+    username = principal.username or ""
+    out = dict(info)
+    out["subtitle_streams"] = [
+        {
+            **s,
+            **(
+                {"url": url("/fs/subtitles", path=target, stream=s["index"])}
+                | (
+                    {"raw_url": url("/fs/subtitles", path=target, stream=s["index"], raw=1)}
+                    if s["codec"] in ("ass", "ssa")
+                    else {}
+                )
+                if s["kind"] == "text"
+                else {}
+            ),
+        }
+        for s in info.get("subtitle_streams") or []
+    ]
+    out["sidecar_subtitles"] = _sidecars(target, username) if info.get("video") else []
+    version = _version(target)
+    for kind in media_art.KINDS:
+        found = media_art.source(target, kind, username, info)
+        out[f"{kind}_url"] = url("/fs/media/art", path=target, kind=kind, v=version) if found else None
+    details = media_sidecars.details(target)
+    if info.get("kind") == "audio":
+        tags = info.get("tags") or {}
+        details = {
+            **details,
+            "title": tags.get("title") or details["title"],
+            "artist": tags.get("artist"),
+            "album": tags.get("album"),
+        }
+    online = tmdb.cached_details(target, username) if info.get("video") else None
+    if online:
+        details = {
+            **details,
+            "title": details["title"] if details.get("source") == "nfo" else online.get("title") or details["title"],
+            "year": details.get("year") or online.get("year"),
+            "plot": details.get("plot") or online.get("plot") or "",
+            "online": "tmdb",
+        }
+    elif info.get("video") and tmdb.lookup_later(target, username):
+        details = {**details, "online": "pending"}
+    out["details"] = details
+    if info.get("video"):
+        out["converted"] = video_compat.ready(target)
+        out["conversion"] = video_compat.capabilities()  # encoder, GPU decoding, tone mapping
+        out["hls"] = bool(info.get("duration"))  # POST /fs/hls makes a session for it
+        out["subtitle_search"] = _search_on(username)
+    return out
+
+
+def _search_on(username: str) -> bool:
+    """Whether this person turned OpenSubtitles on (the player then offers "Find subtitles online")."""
+    from backend.services import media_online
+
+    return bool(username) and media_online.public(username)["opensubtitles"]["enabled"]
+
+
+# --- subtitles ----------------------------------------------------------------------------------
+
+
+def _vtt_response(text: str) -> Response:
+    return Response(
+        content=text.encode("utf-8"),
+        media_type=VTT,
+        headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+def _ssa_response(text: str) -> Response:
+    return Response(
+        content=text.encode("utf-8"),
+        media_type="text/x-ssa; charset=utf-8",
+        headers={"Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+def _embedded(target: str, stream: int, offset: float, raw: bool) -> Response:
+    try:
+        if raw:
+            info = media_info.probe(target) or {}
+            codec = next((s["codec"] for s in info.get("subtitle_streams") or [] if s["index"] == stream), "")
+            if codec in ("ass", "ssa"):
+                return _ssa_response(subtitles.shift_ass(subtitles.track_ass(target, stream), offset))
+        return _vtt_response(subtitles.to_vtt(subtitles.track_cues(target, stream), offset))
+    except subtitles.NotText as e:
+        raise ApiError(
+            415,
+            "These subtitles are pictures. Choose them while converting to burn them in.",
+            "subtitles_are_pictures",
+            text=said("media_subs_picture"),
+        ) from e
+    except LookupError as e:
+        raise ApiError(
+            404, "There is no such subtitle track.", "no_subtitle_track", text=said("media_subs_none")
+        ) from e
+
+
+def _from_file(path: str, offset: float, raw: bool) -> Response:
+    fmt = subtitles.format_of(path)
+    if fmt is None:
+        raise HTTPException(status_code=415, detail="Not a subtitle file")
+    try:
+        if raw and fmt in ("ass", "ssa"):
+            return _ssa_response(subtitles.shift_ass(subtitles.read_text(path), offset))
+        return _vtt_response(subtitles.to_vtt(subtitles.file_cues(path), offset))
+    except ValueError as e:
+        raise HTTPException(status_code=415, detail="This subtitle file can't be read") from e
+
+
+@router.get("/fs/subtitles", dependencies=[READ])
+def fs_subtitles(
+    path: str,
+    stream: int | None = None,
+    offset: float = 0.0,
+    raw: int = 0,
+    saved: str | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """Subtitles as WebVTT: a text track inside the video (stream=N), a subtitle file next to it
+    (path=the file) or one saved from OpenSubtitles (saved=name). raw=1 gives ASS/SSA as they are,
+    for a renderer that keeps their styling. offset moves every cue that many seconds earlier, for a
+    converted stream that starts later than 0."""
+    target = readable_file(path, principal)
+    offset = max(0.0, min(float(offset), 7 * 24 * 3600))
+    if stream is not None:
+        return _embedded(target, stream, offset, bool(raw))
+    if saved is not None:
+        from backend.services import opensubtitles
+
+        if saved not in opensubtitles.saved_for(principal.username or "", target):
+            raise HTTPException(status_code=404, detail="No such saved subtitle")
+        return _from_file(os.path.join(opensubtitles.saved_dir(principal.username or "", target), saved), offset, False)
+    return _from_file(target, offset, bool(raw))
+
+
+# --- art ----------------------------------------------------------------------------------------
+
+
+@router.get("/fs/media/art", dependencies=[READ])
+async def fs_media_art(
+    path: str,
+    request: Request,
+    kind: str = "poster",
+    size: int | None = None,
+    v: str | None = None,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """A video's or song's poster or backdrop as WebP: a picture next to it, the cover inside it,
+    TMDb's when the person turned that on, else (posters of videos) a frame from about 10% in."""
+    if kind not in media_art.KINDS:
+        raise HTTPException(status_code=400, detail="kind is poster or backdrop")
+    target = await asyncio.to_thread(readable_file, path, principal)
+    etag = (
+        '"'
+        + hashlib.md5(f"{target}|{_version(target)}|{kind}|{size}".encode("utf-8", "surrogateescape")).hexdigest()
+        + '"'
+    )
+    cache = "private, max-age=31536000, immutable" if v else "private, max-age=3600"
+    if etag in (request.headers.get("if-none-match") or ""):
+        return Response(status_code=304, headers={"ETag": etag, "Cache-Control": cache})
+    data = await asyncio.to_thread(media_art.render, target, kind, size, principal.username or "")
+    if data is None:
+        raise HTTPException(status_code=404, detail="No picture for this file")
+    return Response(content=data, media_type="image/webp", headers={"ETag": etag, "Cache-Control": cache})
+
+
+# --- seek previews ------------------------------------------------------------------------------
+
+
+def _video_file(path: str, principal: AuthenticatedPrincipal) -> str:
+    target = readable_file(path, principal)
+    if thumbs.kind(target) != "video":
+        raise ApiError(415, "This file is not a video.", "not_a_video", text=said("media_not_video"))
+    return target
+
+
+@router.get("/fs/trickplay", dependencies=[READ])
+def fs_trickplay(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """{vtt_url} of the video's seek previews; 404 while they are being made (asking starts that)."""
+    target = _video_file(path, principal)
+    if trickplay.manifest(target) is None:
+        trickplay.queue(target)
+        raise HTTPException(status_code=404, detail="Seek previews are being made")
+    return {"vtt_url": url("/fs/trickplay/vtt", path=target, v=_version(target))}
+
+
+@router.get("/fs/trickplay/vtt", dependencies=[READ])
+def fs_trickplay_vtt(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The seek previews' WebVTT index: each cue names a tile of a sheet (#xywh=)."""
+    target = _video_file(path, principal)
+    version = _version(target)
+    text = trickplay.vtt(target, lambda n: url("/fs/trickplay/sheet", path=target, n=n, v=version))
+    if text is None:
+        raise HTTPException(status_code=404, detail="Seek previews are being made")
+    return _vtt_response(text)
+
+
+@router.get("/fs/trickplay/sheet", dependencies=[READ])
+def fs_trickplay_sheet(path: str, n: int, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """One sheet of seek previews (JPEG)."""
+    target = _video_file(path, principal)
+    sheet = trickplay.sheet_file(target, n)
+    if sheet is None or not os.path.exists(sheet):
+        raise HTTPException(status_code=404, detail="No such sheet")
+    return FileResponse(sheet, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
+# --- HLS ----------------------------------------------------------------------------------------
+
+
+class HlsRequest(BaseModel):
+    path: str
+    audio: int | None = None
+    channels: int = 2
+    burn: int | None = None
+    q: str | None = None
+
+
+def _busy(retry_after: int = 5) -> ApiError:
+    err = ApiError(
+        503,
+        "Too many videos are being converted right now. Try again in a moment.",
+        "video_busy",
+        text=said("media_busy"),
+    )
+    err.headers = {"Retry-After": str(retry_after)}
+    return err
+
+
+@router.post("/fs/hls", dependencies=[READ])
+def fs_hls_start(req: HlsRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Starts converted playback as HLS: returns the session and its playlist's address. The audio
+    track, 5.1 (channels=6), a burned-in picture subtitle (burn=N) and the quality (q) are fixed
+    for the session; choose again with a new session."""
+    target = _video_file(req.path, principal)
+    try:
+        opts = video_pipeline.options("full", req.audio, req.channels, req.burn, req.q)
+        session = hls.create(target, (principal.username or "").lower(), opts)
+    except hls.Busy as e:
+        raise _busy(e.retry_after) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {**session.public(), "playlist_url": f"/api/fs/hls/{session.id}/index.m3u8"}
+
+
+def _session(session: str, principal: AuthenticatedPrincipal) -> hls.Session:
+    try:
+        return hls.get(session, (principal.username or "").lower())
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail="This playback has ended. Open the video again.") from e
+
+
+@router.get("/fs/hls/{session}/index.m3u8", dependencies=[READ])
+def fs_hls_playlist(session: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The session's playlist: every six-second segment of the film."""
+    s = _session(session, principal)
+    return Response(
+        content=hls.playlist(s).encode(),
+        media_type="application/vnd.apple.mpegurl",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.get("/fs/hls/{session}/{segment}", dependencies=[READ])
+def fs_hls_segment(session: str, segment: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """One segment (MPEG-TS), converted when it is first asked for."""
+    m = re.fullmatch(r"(\d{1,6})\.ts", segment)
+    if not m:
+        raise HTTPException(status_code=404, detail="No such segment")
+    s = _session(session, principal)
+    try:
+        f = hls.segment(s, int(m.group(1)))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail="No such segment") from e
+    except TimeoutError as e:
+        raise _busy(2) from e
+    except RuntimeError as e:
+        if str(e) == "busy":
+            raise _busy() from e
+        raise HTTPException(status_code=500, detail="The video could not be converted") from e
+    return FileResponse(f, media_type="video/mp2t", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.delete("/fs/hls/{session}", dependencies=[READ])
+def fs_hls_stop(session: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Ends the session now (the player closed); its segments are removed."""
+    try:
+        hls.close(session, (principal.username or "").lower())
+    except LookupError:
+        return {"status": "ok"}
+    return {"status": "ok"}
+
+
+# --- OpenSubtitles ------------------------------------------------------------------------------
+
+
+class SubtitleSearch(BaseModel):
+    path: str
+    language: str = "en"
+
+
+class SubtitleDownload(BaseModel):
+    path: str
+    file_id: int
+    language: str = ""
+
+
+def _os_creds(principal: AuthenticatedPrincipal) -> dict[str, str]:
+    from backend.services import media_online
+
+    creds = media_online.credentials(principal.username or "", "opensubtitles")
+    if creds is None:
+        raise ApiError(
+            409,
+            "Turn on OpenSubtitles in My account first.",
+            "opensubtitles_off",
+            text=said("media_online_off"),
+        )
+    return creds
+
+
+def _os_error(e: Exception) -> ApiError:
+    from backend.services import opensubtitles
+
+    if isinstance(e, opensubtitles.RateLimited):
+        err = ApiError(
+            429,
+            f"OpenSubtitles asks to wait {e.retry_after} seconds.",
+            "opensubtitles_wait",
+            text=said("media_online_wait", seconds=e.retry_after),
+        )
+        err.headers = {"Retry-After": str(e.retry_after)}
+        return err
+    return ApiError(
+        502,
+        "OpenSubtitles could not be reached or refused the request.",
+        "opensubtitles_failed",
+        text=said("media_online_failed"),
+    )
+
+
+@router.post("/fs/subtitles/search", dependencies=[READ])
+def fs_subtitles_search(req: SubtitleSearch, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Subtitles OpenSubtitles has for this video in a language (by the file's hash and name)."""
+    from backend.services import opensubtitles
+
+    target = _video_file(req.path, principal)
+    creds = _os_creds(principal)
+    try:
+        return {"results": opensubtitles.search(target, req.language, creds)}
+    except (opensubtitles.RateLimited, opensubtitles.Refused, OSError) as e:
+        raise _os_error(e) from e
+
+
+def _save_subtitle(target: str, data: bytes, language: str, principal: AuthenticatedPrincipal) -> dict[str, Any]:
+    from backend import owned
+    from backend.services import opensubtitles
+
+    folder = os.path.dirname(target)
+    try:
+        check_user_path_access(folder, principal, write=True)
+        next_to_video = os.access(folder, os.W_OK)
+    except HTTPException:
+        next_to_video = False
+    if not next_to_video:
+        folder = opensubtitles.saved_dir(principal.username or "", target)
+        os.makedirs(folder, exist_ok=True)
+    name = opensubtitles.target_name(target, language, lambda n: os.path.exists(os.path.join(folder, n)))
+    dest = os.path.join(folder, name)
+    tmp = os.path.join(folder, f".{name}.part")
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, dest)
+    if next_to_video:
+        owned.like_folder(dest)
+        return {"path": dest, "next_to_video": True, "url": url("/fs/subtitles", path=dest)}
+    return {"path": target, "saved": name, "next_to_video": False, "url": url("/fs/subtitles", path=target, saved=name)}
+
+
+@router.post("/fs/subtitles/download", dependencies=[READ])
+def fs_subtitles_download(req: SubtitleDownload, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Saves a found subtitle as name.<language>.srt next to the video (or, when the person can't
+    write there, in Kiboto's data folder) and returns where, with its WebVTT address."""
+    from backend.services import opensubtitles
+
+    target = _video_file(req.path, principal)
+    creds = _os_creds(principal)
+    try:
+        data, quota = opensubtitles.download(req.file_id, creds)
+    except (opensubtitles.RateLimited, opensubtitles.Refused, OSError) as e:
+        raise _os_error(e) from e
+    saved = _save_subtitle(target, data, req.language, principal)
+    return {"status": "ok", **saved, **quota}

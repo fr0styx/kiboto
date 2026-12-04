@@ -10112,6 +10112,40 @@
       ],
       "title": "Audio"
      },
+     "audio_streams": {
+      "anyOf": [
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audio Streams"
+     },
+     "backdrop_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Backdrop Url"
+     },
+     "bit_depth": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Bit Depth"
+     },
      "bitrate": {
       "anyOf": [
        {
@@ -10122,6 +10156,18 @@
        }
       ],
       "title": "Bitrate"
+     },
+     "chapters": {
+      "anyOf": [
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chapters"
      },
      "container": {
       "anyOf": [
@@ -10134,6 +10180,33 @@
       ],
       "title": "Container"
      },
+     "conversion": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversion"
+     },
+     "converted": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Converted"
+     },
+     "details": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Details"
+     },
      "duration": {
       "anyOf": [
        {
@@ -10145,16 +10218,71 @@
       ],
       "title": "Duration"
      },
+     "hdr": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hdr"
+     },
+     "kind": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kind"
+     },
+     "poster_url": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Poster Url"
+     },
+     "sidecar_subtitles": {
+      "anyOf": [
+       {
+        "items": {},
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Sidecar Subtitles"
+     },
      "subtitle_streams": {
       "anyOf": [
        {
-        "type": "number"
+        "items": {},
+        "type": "array"
        },
        {
         "type": "null"
        }
       ],
       "title": "Subtitle Streams"
+     },
+     "tags": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tags"
      },
      "video": {
       "anyOf": [
@@ -23445,6 +23573,57 @@
     "title": "HeatShutdownIn",
     "type": "object"
    },
+   "HlsRequest": {
+    "properties": {
+     "audio": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audio"
+     },
+     "burn": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Burn"
+     },
+     "channels": {
+      "default": 2,
+      "title": "Channels",
+      "type": "integer"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     },
+     "q": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Q"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "HlsRequest",
+    "type": "object"
+   },
    "HomeAssistantIn": {
     "properties": {
      "discovery_prefix": {
@@ -27229,6 +27408,19 @@
     "title": "LookPreference",
     "type": "object"
    },
+   "LookupIn": {
+    "properties": {
+     "path": {
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "LookupIn",
+    "type": "object"
+   },
    "LostDeviceRequest": {
     "properties": {
      "current_password": {
@@ -30336,6 +30528,32 @@
      }
     },
     "title": "OidcSettings",
+    "type": "object"
+   },
+   "OnlineIn": {
+    "properties": {
+     "opensubtitles": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ServiceIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "tmdb": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/ServiceIn"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "title": "OnlineIn",
     "type": "object"
    },
    "OpenaiChatResponse": {
@@ -33940,6 +34158,39 @@
     "title": "PrecheckIn",
     "type": "object"
    },
+   "ProgressIn": {
+    "properties": {
+     "duration": {
+      "default": 0,
+      "maximum": 604800.0,
+      "minimum": 0.0,
+      "title": "Duration",
+      "type": "number"
+     },
+     "finished": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Finished"
+     },
+     "position": {
+      "maximum": 604800.0,
+      "minimum": 0.0,
+      "title": "Position",
+      "type": "number"
+     }
+    },
+    "required": [
+     "position"
+    ],
+    "title": "ProgressIn",
+    "type": "object"
+   },
    "PublicAppIn": {
     "properties": {
      "funnel_port": {
@@ -37367,6 +37618,59 @@
     "title": "SelectWallpaperResponse",
     "type": "object"
    },
+   "ServiceIn": {
+    "properties": {
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "key": {
+      "anyOf": [
+       {
+        "maxLength": 1000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Password"
+     },
+     "username": {
+      "anyOf": [
+       {
+        "maxLength": 100,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Username"
+     }
+    },
+    "title": "ServiceIn",
+    "type": "object"
+   },
    "SetSystemProfileResponse": {
     "additionalProperties": true,
     "description": "POST /system/profile",
@@ -38781,6 +39085,47 @@
      "keys"
     ],
     "title": "Subscription",
+    "type": "object"
+   },
+   "SubtitleDownload": {
+    "properties": {
+     "file_id": {
+      "title": "File Id",
+      "type": "integer"
+     },
+     "language": {
+      "default": "",
+      "title": "Language",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "file_id"
+    ],
+    "title": "SubtitleDownload",
+    "type": "object"
+   },
+   "SubtitleSearch": {
+    "properties": {
+     "language": {
+      "default": "en",
+      "title": "Language",
+      "type": "string"
+     },
+     "path": {
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "SubtitleSearch",
     "type": "object"
    },
    "SwitchIn": {
@@ -57420,6 +57765,11 @@
     "summary": "Fs Download",
     "tags": [
      "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },
@@ -57466,7 +57816,12 @@
     ],
     "x-rate-limit": {
      "description": "At most two archives are prepared at once."
-    }
+    },
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
    }
   },
   "/api/v1/fs/favorites": {
@@ -57624,6 +57979,203 @@
      }
     },
     "summary": "Fs Folder Size",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/hls": {
+   "post": {
+    "description": "Starts converted playback as HLS: returns the session and its playlist's address. The audio\ntrack, 5.1 (channels=6), a burned-in picture subtitle (burn=N) and the quality (q) are fixed\nfor the session; choose again with a new session.",
+    "operationId": "fs_hls_start_api_v1_fs_hls_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HlsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Hls Start",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/hls/{session}": {
+   "delete": {
+    "description": "Ends the session now (the player closed); its segments are removed.",
+    "operationId": "fs_hls_stop_api_v1_fs_hls__session__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session",
+      "required": true,
+      "schema": {
+       "title": "Session",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Hls Stop",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/hls/{session}/index.m3u8": {
+   "get": {
+    "description": "The session's playlist: every six-second segment of the film.",
+    "operationId": "fs_hls_playlist_api_v1_fs_hls__session__index_m3u8_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session",
+      "required": true,
+      "schema": {
+       "title": "Session",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Hls Playlist",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/hls/{session}/{segment}": {
+   "get": {
+    "description": "One segment (MPEG-TS), converted when it is first asked for.",
+    "operationId": "fs_hls_segment_api_v1_fs_hls__session___segment__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session",
+      "required": true,
+      "schema": {
+       "title": "Session",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "segment",
+      "required": true,
+      "schema": {
+       "title": "Segment",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Hls Segment",
     "tags": [
      "File System & Shares"
     ],
@@ -57840,9 +58392,96 @@
     ]
    }
   },
+  "/api/v1/fs/media/art": {
+   "get": {
+    "description": "A video's or song's poster or backdrop as WebP: a picture next to it, the cover inside it,\nTMDb's when the person turned that on, else (posters of videos) a frame from about 10% in.",
+    "operationId": "fs_media_art_api_v1_fs_media_art_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "kind",
+      "required": false,
+      "schema": {
+       "default": "poster",
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Size"
+      }
+     },
+     {
+      "in": "query",
+      "name": "v",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "V"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Media Art",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/media/info": {
    "get": {
-    "description": "Duration, resolution, codecs, frame rate and rotation of a video or audio file.",
+    "description": "Duration, resolution, codecs, frame rate and rotation of a video or audio file; every audio\nand subtitle track, subtitle files next to it, chapters, HDR, art and details (.nfo or the\nfile name), and which converted copies are kept (NVID-1).",
     "operationId": "fs_media_info_api_v1_fs_media_info_get",
     "parameters": [
      {
@@ -58713,7 +59352,7 @@
   },
   "/api/v1/fs/stream": {
    "get": {
-    "description": "HTTP 206 Partial Content Range streaming for video and audio playback.",
+    "description": "HTTP 206 Partial Content Range streaming for video and audio playback: suffix ranges,\nETag and If-Range (a range of a file that changed since gets the whole new file).",
     "operationId": "fs_stream_api_v1_fs_stream_get",
     "parameters": [
      {
@@ -58748,13 +59387,157 @@
     "summary": "Fs Stream",
     "tags": [
      "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },
   "/api/v1/fs/stream/compat": {
    "get": {
-    "description": "The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC\n(mode=full), or the video as it is with AAC audio (mode=copy, NVID-1).",
+    "description": "The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC\n(mode=full), or the video as it is with AAC audio (mode=copy, NVID-1). audio=N picks the audio\ntrack, channels=6 keeps 5.1, burn=N burns in a picture subtitle (full), q is original, 1080, 720\nor phone. The same viewer (sid, else the same person and file) seeking replaces their own stream.\nX-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before).",
     "operationId": "fs_stream_compat_api_v1_fs_stream_compat_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "start",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "title": "Start",
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "mode",
+      "required": false,
+      "schema": {
+       "default": "full",
+       "title": "Mode",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "audio",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Audio"
+      }
+     },
+     {
+      "in": "query",
+      "name": "channels",
+      "required": false,
+      "schema": {
+       "default": 2,
+       "title": "Channels",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "burn",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Burn"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sid",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Sid"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Stream Compat",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/stream/compat/start": {
+   "get": {
+    "description": "{start}: the second of the file where /fs/stream/compat with the same path, start and mode\nreally begins (copy mode lands on the keyframe before), found without converting anything, so\nthe player can put subtitles on the stream's clock.",
+    "operationId": "fs_stream_compat_start_api_v1_fs_stream_compat_start_get",
     "parameters": [
      {
       "in": "query",
@@ -58805,10 +59588,207 @@
       "$ref": "#/components/responses/ValidationFailed"
      }
     },
-    "summary": "Fs Stream Compat",
+    "summary": "Fs Stream Compat Start",
     "tags": [
      "File System & Shares"
     ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/subtitles": {
+   "get": {
+    "description": "Subtitles as WebVTT: a text track inside the video (stream=N), a subtitle file next to it\n(path=the file) or one saved from OpenSubtitles (saved=name). raw=1 gives ASS/SSA as they are,\nfor a renderer that keeps their styling. offset moves every cue that many seconds earlier, for a\nconverted stream that starts later than 0.",
+    "operationId": "fs_subtitles_api_v1_fs_subtitles_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "stream",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Stream"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "title": "Offset",
+       "type": "number"
+      }
+     },
+     {
+      "in": "query",
+      "name": "raw",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Raw",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "saved",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Saved"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Subtitles",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/subtitles/download": {
+   "post": {
+    "description": "Saves a found subtitle as name.<language>.srt next to the video (or, when the person can't\nwrite there, in Kiboto's data folder) and returns where, with its WebVTT address.",
+    "operationId": "fs_subtitles_download_api_v1_fs_subtitles_download_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SubtitleDownload"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Fs Subtitles Download",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-rate-limit": {
+     "description": "OpenSubtitles' own limits (requests a second, downloads a day) are passed on with Retry-After."
+    },
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/subtitles/search": {
+   "post": {
+    "description": "Subtitles OpenSubtitles has for this video in a language (by the file's hash and name).",
+    "operationId": "fs_subtitles_search_api_v1_fs_subtitles_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SubtitleSearch"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Fs Subtitles Search",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-rate-limit": {
+     "description": "OpenSubtitles' own limits (requests a second, downloads a day) are passed on with Retry-After."
+    },
     "x-required-scopes": [
      "shares:read",
      "storage:read",
@@ -59405,6 +60385,150 @@
     ]
    }
   },
+  "/api/v1/fs/trickplay": {
+   "get": {
+    "description": "{vtt_url} of the video's seek previews; 404 while they are being made (asking starts that).",
+    "operationId": "fs_trickplay_api_v1_fs_trickplay_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Trickplay",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/trickplay/sheet": {
+   "get": {
+    "description": "One sheet of seek previews (JPEG).",
+    "operationId": "fs_trickplay_sheet_api_v1_fs_trickplay_sheet_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "n",
+      "required": true,
+      "schema": {
+       "title": "N",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Trickplay Sheet",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/trickplay/vtt": {
+   "get": {
+    "description": "The seek previews' WebVTT index: each cue names a tile of a sheet (#xywh=).",
+    "operationId": "fs_trickplay_vtt_api_v1_fs_trickplay_vtt_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Trickplay Vtt",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/upload": {
    "post": {
     "operationId": "fs_upload_api_v1_fs_upload_post",
@@ -59790,6 +60914,64 @@
        "default": "full",
        "title": "Mode",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "audio",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Audio"
+      }
+     },
+     {
+      "in": "query",
+      "name": "channels",
+      "required": false,
+      "schema": {
+       "default": 2,
+       "title": "Channels",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "burn",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Burn"
+      }
+     },
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
       }
      }
     ],
@@ -62631,6 +63813,52 @@
     ]
    }
   },
+  "/api/v1/media/continue": {
+   "get": {
+    "description": "What this person started and has not finished, newest first, only files they can still open\n(checked by the share rules, without touching the disks).",
+    "operationId": "continue_watching_api_v1_media_continue_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 20,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Continue Watching",
+    "tags": [
+     "Media player"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/media/conversations": {
    "delete": {
     "description": "Deletes all conversations belonging to the authenticated user.",
@@ -64093,6 +65321,176 @@
     ]
    }
   },
+  "/api/v1/media/next": {
+   "get": {
+    "description": "The next episode (SxxEyy, across season folders), else the next video in the folder;\n{\"next\": null} at the end.",
+    "operationId": "next_media_api_v1_media_next_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Next Media",
+    "tags": [
+     "Media player"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/media/online": {
+   "get": {
+    "description": "This person's TMDb and OpenSubtitles switches; keys are only said to be set.",
+    "operationId": "get_online_api_v1_media_online_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Online Api V1 Media Online Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Online",
+    "tags": [
+     "Media player"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Turns TMDb or OpenSubtitles on or off for this person and keeps their key (sealed).",
+    "operationId": "put_online_api_v1_media_online_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OnlineIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Online Api V1 Media Online Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Online",
+    "tags": [
+     "Media player"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/media/online/lookup": {
+   "post": {
+    "description": "Looks the video up on TMDb now (for a person with TMDb on) and returns what was found.",
+    "operationId": "online_lookup_api_v1_media_online_lookup_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LookupIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Online Lookup",
+    "tags": [
+     "Media player"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/media/organize/apply": {
    "post": {
     "description": "Applies media renames and folder restructuring (move, copy, or hardlink).",
@@ -64278,6 +65676,149 @@
     ],
     "x-required-scopes": [
      "storage:read"
+    ]
+   }
+  },
+  "/api/v1/media/progress": {
+   "get": {
+    "description": "Where this person stopped in the file ({position: 0} when never played); a renamed or moved\nfile keeps its place (it is known by its content).",
+    "operationId": "get_progress_api_v1_media_progress_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Progress",
+    "tags": [
+     "Media player"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Keeps where this person is in the file; past 92% of the length it counts as finished.",
+    "operationId": "put_progress_api_v1_media_progress_put",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ProgressIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Progress",
+    "tags": [
+     "Media player"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/media/progress/folder": {
+   "get": {
+    "description": "This person's places in the files directly inside a folder, for the marks on video\nthumbnails ({items: [{path, position, duration, finished}]}). Read from the progress database\nby the path each file was last played from; no file is opened, so no disk wakes.",
+    "operationId": "folder_progress_api_v1_media_progress_folder_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Folder Progress",
+    "tags": [
+     "Media player"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

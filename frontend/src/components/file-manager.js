@@ -34,6 +34,7 @@ import { uploadAll, planDrop } from './fm-upload.js';
 import { favorites, isFavorite, toggleFavorite, closestPath } from './fm-favorites.js';
 import { markLabel, labelsMayHaveMoved, labelsAfterListing, loadLabels } from './fm-labels.js';
 import { thumbKind, thumbUrl } from './viewer-kit.js';
+import { marksAfterListing, watchMark } from './fm-continue.js';
 
 import { formatDateTime } from '../format.js';
 import { isCompact } from '../device.js';
@@ -2283,6 +2284,7 @@ export class FileManagerWindow {
       });
       this.currentPath = res.current;
       labelsAfterListing(res);
+      marksAfterListing(res); // how far the person got in this folder's videos
       prefetchThumbs(res);
       if (this.isPrimary) {
         try {
@@ -2611,6 +2613,7 @@ export class FileManagerWindow {
             <img src="${thumbUrl(file.path, file.mtime)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${escName}" data-img-fallback="hide-show-next:flex" />
             <div class="fm-fallback-img-icon" style="display:none;">${fileSvg}</div>
             ${isVideo ? '<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>' : ''}
+            ${isVideo ? watchMark(file.path) : ''}
           `;
         } else {
           iconContent = fileSvg;

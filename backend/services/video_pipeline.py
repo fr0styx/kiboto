@@ -1,0 +1,402 @@
+"""
+The pieces a video conversion is made of, shared by the live MP4 stream, the kept copy
+(video_compat.py) and HLS (hls.py). All in-process with PyAV; the image has no ffmpeg program.
+
+- Options: which audio track, stereo or 5.1, which picture subtitle to burn in, the quality.
+- Source: the file opened with hardware decoding (VAAPI through PyAV) when the GPU is passed
+  through and allowed, else on the CPU.
+- Picture: decoded frames scaled for the encoder with one reused scaler; an HDR film (PQ or HLG)
+  is tone mapped to SDR on the way (BT.2020 to BT.709, Hable curve) through a 3D LUT, since the
+  bundled ffmpeg has no zscale or libplacebo.
+- Burner: Blu-ray/DVD picture subtitles drawn into the frames.
+- Audio: AAC at 48 kHz, stereo, or 5.1 when asked for and the track has six channels.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import threading
+from dataclasses import dataclass
+from fractions import Fraction
+from typing import Any
+
+logger = logging.getLogger("kiboto.video_pipeline")
+
+COPY, FULL = "copy", "full"
+# longest side for each quality; "original" keeps the film's size
+QUALITY_LONG_SIDE = {"original": None, "1080": 1920, "720": 1280, "phone": 854}
+QUALITY_CRF = {"original": "21", "1080": "22", "720": "23", "phone": "26"}
+QUALITY_QSV = {"original": "22", "1080": "23", "720": "25", "phone": "28"}
+DEFAULT_QUALITY = "720"
+RENDER_NODE = "/dev/dri/renderD128"
+HDR_PEAK_NITS = 1000.0  # what most HDR10 films are mastered to; the curve maps it to SDR white
+SDR_WHITE_NITS = 100.0
+LUT_SIZE = 33
+_lut_lock = threading.Lock()
+_hw_state: dict[str, str] = {}
+
+
+@dataclass(frozen=True)
+class Options:
+    mode: str = FULL
+    audio: int | None = None  # the audio stream's index in the file; None: the default track
+    channels: int = 2  # 2 (stereo) or 6 (AAC 5.1 when the track has it)
+    burn: int | None = None  # a picture subtitle's stream index, burned in (FULL only)
+    quality: str = DEFAULT_QUALITY
+
+    def key(self) -> str:
+        """Part of a kept copy's name: the default options keep the names copies had before."""
+        extra = []
+        if self.audio is not None:
+            extra.append(f"a{self.audio}")
+        if self.channels == 6:
+            extra.append("c6")
+        if self.burn is not None and self.mode == FULL:
+            extra.append(f"b{self.burn}")
+        if self.quality != DEFAULT_QUALITY and self.mode == FULL:
+            extra.append(f"q{self.quality}")
+        return "|".join([self.mode, *extra])
+
+
+def options(
+    mode: str = FULL,
+    audio: int | None = None,
+    channels: int = 2,
+    burn: int | None = None,
+    quality: str | None = None,
+) -> Options:
+    if mode not in (COPY, FULL):
+        raise ValueError("mode is copy or full")
+    q = quality or DEFAULT_QUALITY
+    if q not in QUALITY_LONG_SIDE:
+        raise ValueError("quality is original, 1080, 720 or phone")
+    return Options(mode, audio, 6 if channels == 6 else 2, burn if mode == FULL else None, q)
+
+
+# --- opening the source -------------------------------------------------------------------------
+
+
+def _hw_allowed() -> bool:
+    from backend import config
+
+    return config.SETTINGS.video_hwenc != "off" and os.path.exists(RENDER_NODE)
+
+
+def hw_decoder() -> str | None:
+    """ "vaapi" when PyAV's ffmpeg decodes on the GPU here and hands back frames the scaler can use
+    (tried once on a tiny clip made in memory), else None (CPU decoding)."""
+    if "decode" in _hw_state:
+        return _hw_state["decode"] or None
+    found = ""
+    if _hw_allowed():
+        try:
+            from av.codec.hwaccel import hwdevices_available
+
+            if "vaapi" in hwdevices_available() and _hw_decode_works("vaapi"):
+                found = "vaapi"
+        except (ImportError, AttributeError):
+            logger.debug("This PyAV has no hardware decoding", exc_info=True)
+    _hw_state["decode"] = found
+    logger.info("Video decoding: %s", found or "CPU")
+    return found or None
+
+
+_HW_FORMATS = {"vaapi", "qsv", "cuda", "vdpau", "drm_prime", "videotoolbox"}
+
+
+def _hw_decode_works(device: str) -> bool:
+    import io
+
+    import av
+    from av.codec.hwaccel import HWAccel
+    from av.error import FFmpegError
+
+    try:
+        buf = io.BytesIO()
+        with av.open(buf, "w", format="mp4") as out:
+            v = out.add_stream("libx264", rate=10)
+            v.width, v.height, v.pix_fmt = 64, 64, "yuv420p"
+            for i in range(3):
+                frame = av.VideoFrame(64, 64, "yuv420p")
+                frame.pts = i
+                for p in v.encode(frame):
+                    out.mux(p)
+            for p in v.encode():
+                out.mux(p)
+        buf.seek(0)
+        with av.open(buf, "r", hwaccel=HWAccel(device_type=device, allow_software_fallback=False)) as src:
+            for frame in src.decode(video=0):
+                if frame.format.name in _HW_FORMATS:
+                    return False  # frames stay on the GPU: the CPU scaler can't read them
+                frame.reformat(32, 32, "yuv420p")
+                return True
+    except (FFmpegError, OSError, ValueError, TypeError, RuntimeError) as e:
+        logger.info("Hardware decoding unavailable: %s", e)
+    return False
+
+
+def open_source(path: str, decode_video: bool):
+    """The file opened for reading; with hardware decoding when the video will be decoded and it can."""
+    import av
+    from av.error import FFmpegError
+
+    device = hw_decoder() if decode_video else None
+    if device:
+        try:
+            from av.codec.hwaccel import HWAccel
+
+            return av.open(path, "r", hwaccel=HWAccel(device_type=device, allow_software_fallback=True))
+        except (FFmpegError, TypeError, ValueError, OSError, RuntimeError) as e:
+            # this file's codec isn't one the GPU decodes (or it can't now): this file on the CPU
+            logger.info("Decoding %s on the CPU: %s", os.path.basename(path), e)
+    return av.open(path)
+
+
+def pick_audio(container, index: int | None):
+    from backend.services import media_info
+
+    if index is not None:
+        for s in container.streams.audio:
+            if s.index == index:
+                return s
+        raise LookupError("no such audio track")
+    return media_info.default_audio(container)
+
+
+def pick_burn(container, index: int | None):
+    from backend.services import media_info
+
+    if index is None:
+        return None
+    for s in container.streams.subtitles:
+        if s.index == index:
+            if media_info.subtitle_kind(s.codec_context.name or "") != "image":
+                raise LookupError("only picture subtitles are burned in")
+            return s
+    raise LookupError("no such subtitle track")
+
+
+def base_time(container) -> float:
+    """Where the file's clock starts (0 for most files; MPEG-TS starts anywhere)."""
+    return (container.start_time or 0) / 1_000_000
+
+
+def scaled(width: int, height: int, quality: str) -> tuple[int, int]:
+    long_side = QUALITY_LONG_SIDE.get(quality)
+    scale = 1.0 if not long_side else min(1.0, long_side / max(width, height))
+    return max(2, int(width * scale) // 2 * 2), max(2, int(height * scale) // 2 * 2)
+
+
+# --- HDR to SDR ----------------------------------------------------------------------------------
+
+
+def _pq_to_nits(e: float) -> float:
+    m1, m2, c1, c2, c3 = 0.1593017578125, 78.84375, 0.8359375, 18.8515625, 18.6875
+    p = max(e, 0.0) ** (1 / m2)
+    return 10000.0 * (max(p - c1, 0.0) / (c2 - c3 * p)) ** (1 / m1)
+
+
+def _hlg_to_nits(e: float) -> float:
+    a, b, c = 0.17883277, 0.28466892, 0.55991073
+    import math
+
+    scene = e * e / 3 if e <= 0.5 else (math.exp((e - c) / a) + b) / 12
+    return HDR_PEAK_NITS * scene
+
+
+def _hable(x: float) -> float:
+    a, b, c, d, e, f = 0.15, 0.50, 0.10, 0.20, 0.02, 0.30
+    return ((x * (a * x + c * b) + d * e) / (x * (a * x + b) + d * f)) - e / f
+
+
+_BT2020_TO_709 = (
+    (1.6605, -0.5876, -0.0728),
+    (-0.1246, 1.1329, -0.0083),
+    (-0.0182, -0.1006, 1.1187),
+)
+
+
+def _tone(rgb: tuple[float, float, float], transfer: str) -> tuple[float, float, float]:
+    to_nits = _pq_to_nits if transfer == "pq" else _hlg_to_nits
+    lin = [to_nits(v) / SDR_WHITE_NITS for v in rgb]
+    r, g, b = (max(0.0, sum(m * v for m, v in zip(row, lin, strict=True))) for row in _BT2020_TO_709)
+    sig = max(r, g, b)
+    if sig <= 0:
+        return 0.0, 0.0, 0.0
+    ratio = (_hable(sig) / _hable(HDR_PEAK_NITS / SDR_WHITE_NITS)) / sig
+    return tuple(min(1.0, max(0.0, v * ratio)) ** (1 / 2.4) for v in (r, g, b))  # type: ignore[return-value]
+
+
+def lut_file(transfer: str) -> str:
+    """A 3D LUT (.cube) from PQ or HLG BT.2020 to SDR BT.709, made once in the cache."""
+    from backend import config
+
+    target = os.path.join(config.DATA_DIR, "cache", "video", f"hdr-{transfer}-v1.cube")
+    with _lut_lock:
+        if os.path.exists(target):
+            return target
+        n = LUT_SIZE
+        lines = [f"LUT_3D_SIZE {n}"]
+        for bi in range(n):
+            for gi in range(n):
+                for ri in range(n):
+                    out = _tone((ri / (n - 1), gi / (n - 1), bi / (n - 1)), transfer)
+                    lines.append(f"{out[0]:.5f} {out[1]:.5f} {out[2]:.5f}")
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        tmp = f"{target}.{threading.get_ident()}.tmp"
+        with open(tmp, "w", encoding="ascii") as f:
+            f.write("\n".join(lines) + "\n")
+        os.replace(tmp, target)
+    return target
+
+
+def hdr_transfer(stream) -> str | None:
+    trc = getattr(stream.codec_context, "color_trc", None)
+    return "pq" if trc == 16 else ("hlg" if trc == 18 else None)
+
+
+# --- frames for the encoder ----------------------------------------------------------------------
+
+
+class Picture:
+    """Decoded frames made ready for the encoder: scaled, tone mapped, subtitles burned in."""
+
+    def __init__(self, width: int, height: int, pix: str, hdr: str | None):
+        from av.video.reformatter import VideoReformatter
+
+        self.w, self.h, self.pix, self.hdr = width, height, pix, hdr
+        self._scaler = VideoReformatter()
+        self._graph: Any = None
+        self._graph_for: tuple | None = None
+
+    def _hdr_graph(self, frame):
+        import av.filter
+
+        shape = (frame.width, frame.height, frame.format.name)
+        if self._graph is not None and self._graph_for == shape:
+            return self._graph
+        g = av.filter.Graph()
+        chain = [
+            g.add_buffer(
+                width=frame.width, height=frame.height, format=frame.format.name, time_base=Fraction(1, 90000)
+            ),
+            g.add("scale", f"w={self.w}:h={self.h}:in_color_matrix=bt2020:in_range=tv:flags=bilinear"),
+            g.add("format", "rgb48le"),
+            g.add("lut3d", f"file={lut_file(self.hdr or 'pq')}:interp=tetrahedral"),
+            g.add("scale", "out_color_matrix=bt709:out_range=tv"),
+            g.add("format", self.pix),
+            g.add("buffersink"),
+        ]
+        for a, b in zip(chain, chain[1:], strict=False):
+            a.link_to(b)
+        g.configure()
+        self._graph, self._graph_for = (g, chain[0], chain[-1]), shape
+        return self._graph
+
+    def convert(self, frame):
+        if self.hdr:
+            _g, src, sink = self._hdr_graph(frame)
+            frame.pts = None
+            src.push(frame)
+            return sink.pull()
+        return self._scaler.reformat(frame, self.w, self.h, self.pix, interpolation="BILINEAR")
+
+
+def bitmap_rgba(rect) -> Any:
+    """A picture subtitle's rectangle (palette indices + RGBA palette) as a PIL RGBA image."""
+    from PIL import Image
+
+    w, h = int(rect.width), int(rect.height)
+    planes = list(rect.planes)
+    idx, pal = bytes(planes[0]), bytes(planes[1]) if len(planes) > 1 else b""
+    stride = len(idx) // h if h else w
+    img = Image.frombytes("P", (w, h), idx, "raw", "P", stride, 1)
+    pal = pal.ljust(1024, b"\x00")[:1024]
+    # ffmpeg keeps each colour as a native-endian 0xAARRGGBB word: B, G, R, A in memory
+    rgba = b"".join(bytes((pal[i + 2], pal[i + 1], pal[i], pal[i + 3])) for i in range(0, 1024, 4))
+    img.putpalette(rgba, "RGBA")
+    return img.convert("RGBA")
+
+
+class Burner:
+    """Keeps the picture subtitle on screen and draws it into frames that fall inside its time."""
+
+    def __init__(self, stream, out_w: int, out_h: int, base: float):
+        self.stream, self.base = stream, base
+        cc = stream.codec_context
+        self.src_w, self.src_h = (cc.width or 0), (cc.height or 0)
+        self.out_w, self.out_h = out_w, out_h
+        self.overlay: Any = None
+        self.start = self.end = 0.0
+
+    def packet(self, packet) -> None:
+        import av
+        from av.error import FFmpegError
+
+        if packet.pts is None:
+            return
+        t = float(packet.pts * packet.time_base) - self.base
+        try:
+            rects = self.stream.decode(packet)
+        except FFmpegError:
+            logger.debug("Unreadable picture subtitle", exc_info=True)
+            return
+        rects = [r for r in rects if getattr(r, "width", 0) and getattr(r, "height", 0)]
+        if not rects:
+            self.end = t  # an empty display set clears the screen
+            return
+        self.overlay = self._layer(rects)
+        self.start = t
+        self.end = t + float(packet.duration * packet.time_base) if packet.duration else float("inf")
+
+    def _layer(self, rects):
+        from PIL import Image
+
+        canvas_w = self.src_w or max(int(r.x) + int(r.width) for r in rects)
+        canvas_h = self.src_h or max(int(r.y) + int(r.height) for r in rects)
+        layer = Image.new("RGBA", (canvas_w, canvas_h), (0, 0, 0, 0))
+        for r in rects:
+            layer.alpha_composite(bitmap_rgba(r), (int(r.x), int(r.y)))
+        return layer.resize((self.out_w, self.out_h), Image.Resampling.BILINEAR)
+
+    def draw(self, frame, t: float, pix: str):
+        if self.overlay is None or not (self.start <= t < self.end):
+            return frame
+        import av
+
+        img = frame.to_image().convert("RGBA")
+        img.alpha_composite(self.overlay)
+        out = av.VideoFrame.from_image(img.convert("RGB")).reformat(format=pix)
+        return out
+
+
+# --- audio ---------------------------------------------------------------------------------------
+
+
+class AudioEncoder:
+    """AAC at 48 kHz from any audio track: stereo, or 5.1 when asked for and the track has it."""
+
+    def __init__(self, out, ain, channels: int):
+        import av
+
+        src_ch = getattr(getattr(ain.codec_context, "layout", None), "nb_channels", 2) or 2
+        self.layout = "5.1" if channels == 6 and src_ch >= 6 else "stereo"
+        self.aout = out.add_stream("aac", rate=48000)
+        self.aout.layout = self.layout
+        self.aout.bit_rate = 384_000 if self.layout == "5.1" else 160_000
+        self.resampler = av.AudioResampler(format="fltp", layout=self.layout, rate=48000)
+        self.next_pts: int | None = None
+
+    def frames(self, frame, start_at: float):
+        """Encoded packets for a decoded frame; `start_at` is the time the output's 0 stands for."""
+        if self.next_pts is None:
+            self.next_pts = int(round(max(0.0, (frame.time or start_at) - start_at) * 48_000))
+        frame.pts = None
+        for rf in self.resampler.resample(frame):
+            rf.pts, rf.time_base = self.next_pts, Fraction(1, 48_000)
+            self.next_pts += rf.samples
+            yield from self.aout.encode(rf)
+
+    def flush(self):
+        yield from self.aout.encode()

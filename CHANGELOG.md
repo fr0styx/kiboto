@@ -78,6 +78,10 @@ The mount command for a folder shared with a VM is the 9p one Kiboto really uses
 
 The update channel (Stable, Beta or Edge) chosen in Settings is remembered by Kiboto itself: a new sign-in or another browser shows the same choice, and the daily update check and its alert follow it.
 
+Subtitles stay in time after a seek or a resume while a video is converted, and a seek no longer makes a converted video show as unplayable while the NAS is busy.
+
+.m4v, .ts, .m2ts, .mts, .wmv, .mpg, .3gp and .ogv files open as videos, and full screen fills the screen instead of only the window.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -115,6 +119,8 @@ NFS shares no longer let clients act as root or as a system account; older expor
 A public link puts Kiboto's own sign-in in front of the app: Tailscale Funnel publishes only that sign-in, never the app, and the link is off until chosen and confirmed.
 
 The Apps from anywhere card now publishes an app behind Kiboto's sign-in instead of its own port; apps an older version put straight onto Funnel are moved behind the sign-in once, or taken off the internet if they can't be.
+
+Streaming and downloading a file now need the same file-reading permission as previewing it.
 
 #### Changed
 
@@ -188,6 +194,10 @@ A new machine starts from what to run: a checked download, Windows 11 with every
 
 Each machine can say why it stopped, show live graphs and its guest tools, be copied or exported, and back up as a job while it keeps running; the console can type text in a keyboard layout, send your clipboard and fit the window.
 
+Videos play as they are whenever the browser can (MKV in Chrome and Firefox, Dolby sound in Safari); otherwise the NAS converts them, keeps 5.1 sound on request, turns HDR into normal colours, and the player says why it converts.
+
+Safari plays converted videos through HLS, so seeking no longer restarts the conversion.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -197,6 +207,16 @@ On a machine installed from the USB image, the networks it was on at its first s
 Moving the network to systemd-networkd at install keeps the new setup when the port has its address and the router answers ARP, even if the router ignores ping.
 
 Running install.sh again on a machine Kiboto already runs updates it through Kiboto's updater (copy first, check, automatic way back); --force reinstalls as before.
+
+#### New
+
+The video player in Files offers every sound track and subtitle a film has, including subtitle files next to it, with a subtitles menu, a sound menu, a quality choice and a timing nudge for subtitles.
+
+Where you stopped is kept on the NAS for each person: a Resume prompt on any device, Continue watching and watched marks in Files, and the next episode starts after a short countdown.
+
+Seek previews show a picture while you drag the timeline, posters and plots come from the files next to a video, and songs play with their cover and the folder as a playlist.
+
+My account has a Films and subtitles online card to turn on posters from TMDb and subtitle search on OpenSubtitles with your own key; both are off until you do, and kids and guests can't.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

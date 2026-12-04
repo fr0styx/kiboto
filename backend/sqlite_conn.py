@@ -25,6 +25,8 @@ PROFILES: dict[str, dict[str, Any]] = {
     "ai_conversations": {"crypto": True, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON")},
     # the AI search index (may be encrypted; rag_engine also loads sqlite-vec and caps the WAL)
     "rag_index": {"crypto": True, "wal": True, "pragmas": (*_COMMON, "foreign_keys=ON", "temp_store=MEMORY")},
+    # where each person stopped in a video or song (watch_progress.py)
+    "media": {"crypto": False, "wal": True, "pragmas": _COMMON},
 }
 
 

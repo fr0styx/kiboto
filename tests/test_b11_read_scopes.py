@@ -33,9 +33,6 @@ ANY_SIGNED_IN = {
     "/api/v1/setup/checklist": "Getting started for them",
     # files: every path is checked against what they may open (share access)
     "/api/v1/browse": "folders they may open",
-    "/api/v1/fs/download": "files they may open",
-    "/api/v1/fs/download-zip": "files they may open",
-    "/api/v1/fs/stream": "files they may open",
     "/api/v1/fs/transfers/stream": "their own transfers",
     # the desktop everyone sees
     "/api/v1/stats": "the desktop (kids and guests get a reduced view, SEC-33)",

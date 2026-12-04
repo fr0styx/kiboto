@@ -1,0 +1,1109 @@
+/**
+ * The video and audio player inside the file viewer (loaded the first time a video or song opens).
+ *
+ * It plays a file as it is when the browser can (MKV in Chromium and Firefox is tried first, Dolby
+ * sound in Safari too), else as a converted stream from the NAS, and says why. It keeps the place
+ * (resume, Continue watching), offers subtitles, sound tracks and quality, real full screen, the
+ * system media controls, and plays the next episode or song at the end.
+ */
+import { api } from '../../api.js';
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { codecName, describeMedia, formatDuration, mediaInfoUrl } from '../media-support.js';
+import { audioMenu, initialAudio, qualityMenu } from './av-menus.js';
+import { attachTouch, fullscreenElement, setMediaSession, toggleFullscreen, updatePositionState } from './device.js';
+import { createLiveSource } from './live.js';
+import { closeMenu, menuOpen } from './menu.js';
+import {
+  audioTracks,
+  choosePlan,
+  decodesSmoothly,
+  hlsBody,
+  hlsPlaylist,
+  isVideoName,
+  liveUrl,
+  whyLines,
+} from './plan.js';
+import { loadPrefs, savePrefs } from './prefs.js';
+import { createProgressSaver, loadProgress, nextItem, resumePoint } from './progress.js';
+import { createSubtitles } from './subs-ui.js';
+import { chapterMarks, chaptersOf, introAt, parseThumbVtt, thumbAt, chapterAt } from './timeline.js';
+import { PI, audioMarkup, nextCard, resumeCard, unplayable, videoMarkup } from './ui.js';
+
+const AUDIO_EXT = /\.(mp3|wav|ogg|oga|flac|aac|m4a|opus|alac|aiff?|wma)$/i;
+export const isAudioName = (n) => AUDIO_EXT.test(n || '');
+const SPEEDS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+const NEXT_COUNTDOWN = 10;
+
+/** 1:02:03 / 4:05: the current second rounded down, the length rounded like the file details. */
+export function clockText(s) {
+  const v = Math.max(0, Math.floor(Number(s) || 0));
+  return formatDuration(v);
+}
+
+const localUrl = (u) => (typeof u === 'string' && u.startsWith('/') && !u.startsWith('//') ? u : '');
+
+function titleOf(info, name) {
+  const d = (info && (info.details || info.tags)) || {};
+  return d.title || String(name || '').replace(/\.[^.]+$/, '');
+}
+
+/** "S01E02", "1999" … the small line under a title. */
+function subtitleLine(info) {
+  const d = (info && info.details) || {};
+  const tags = (info && info.tags) || {};
+  const ep =
+    d.season != null && d.episode != null
+      ? `S${String(d.season).padStart(2, '0')}E${String(d.episode).padStart(2, '0')}`
+      : '';
+  return [ep, d.year, d.artist || tags.artist, d.album || tags.album].filter(Boolean).join(' · ');
+}
+
+/**
+ * ctx: {path, name, kind: 'video'|'audio', res (from /api/fs/preview), metaEl, gallery, index,
+ *       navigate(dir), openIndex(i), openPath(path, name), download(), addGalleryNav(el), stale()}
+ * Returns the controller the viewer keeps ({media, handleKey, destroy}) or null.
+ */
+export async function renderMediaPlayer(container, ctx) {
+  let info = null;
+  try {
+    info = await api.get(mediaInfoUrl(ctx.path));
+  } catch (err) {
+    console.warn('Media details unavailable:', err);
+  }
+  if (ctx.stale()) return null;
+  if (info && typeof info !== 'object') info = null;
+  const probe = document.createElement('video');
+  const prefs = loadPrefs();
+  const video = ctx.kind === 'video';
+  setMetaLine(ctx, info, video);
+
+  const progressP = loadProgress(ctx.path, (u) => api.get(u));
+  const smooth = video
+    ? await Promise.race([decodesSmoothly(info), new Promise((r) => setTimeout(() => r(null), 600))])
+    : null;
+  const prog = await progressP;
+  if (ctx.stale()) return null;
+  return createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog });
+}
+
+function setMetaLine(ctx, info, video) {
+  if (!ctx.metaEl) return;
+  const size = ctx.res && ctx.res.size !== undefined ? ` • ${ctx.sizeText(ctx.res.size)}` : '';
+  const dur = info && info.duration ? ` • ${formatDuration(info.duration)}` : '';
+  if (video && info && info.video) {
+    const v = info.video;
+    ctx.metaEl.textContent = `${t('ql.video', 'Video')}${size} • ${v.width}×${v.height} • ${codecName(v.codec)}${dur}`;
+  } else if (!video && info && info.audio) {
+    ctx.metaEl.textContent = `${t('ql.audio', 'Audio')}${size} • ${codecName(info.audio.codec)}${dur}`;
+  } else {
+    ctx.metaEl.textContent = `${video ? t('ql.video', 'Video') : t('ql.audio', 'Audio')}${size}`;
+  }
+}
+
+function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog }) {
+  const pip =
+    typeof document !== 'undefined' && 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
+  container.innerHTML = video ? videoMarkup(pip) : audioMarkup();
+  const root = /** @type {HTMLElement} */ (container.querySelector('#quicklook-video-container'));
+  const media = /** @type {HTMLMediaElement} */ (root.querySelector(video ? 'video' : 'audio'));
+  const $ = (sel) => /** @type {HTMLElement} */ (root.querySelector(sel));
+  const cleanups = [];
+  const tracks = audioTracks(info);
+  const S = {
+    plan: /** @type {any} */ ({ kind: 'direct', reasons: [] }),
+    choice: /** @type {any} */ ({ audio: null, burn: null, q: null, channels: null }),
+    live: null,
+    audio: initialAudio(tracks, prefs),
+    wantPlay: true,
+    restarting: false,
+    pendingSeek: 0,
+    awaitingResume: false,
+    destroyed: false,
+    lastPointer: 'mouse',
+    directChecked: false,
+    nextTimer: null,
+    thumbs: null,
+    shownIntro: null,
+    hls: /** @type {string | null} */ (null), // the NAS's HLS session while one plays
+    hlsSeq: 0,
+  };
+  const sid = Math.random().toString(36).slice(2, 10); // this player's live stream: a seek replaces only it
+  if (S.audio && tracks.length && S.audio !== tracks.find((a) => a.default) && S.audio !== tracks[0]) {
+    S.choice.audio = S.audio.index;
+  }
+  const chapters = chaptersOf(info);
+
+  const isLive = () => S.plan.kind === 'live' && S.live;
+  const offset = () => (isLive() ? S.live.offset : 0);
+  const now = () => (isLive() && S.restarting ? S.live.target : (media.currentTime || 0) + offset());
+  const duration = () => {
+    const own = Number.isFinite(media.duration) && media.duration > 0 ? media.duration : 0;
+    if (S.plan.kind === 'live') return (info && info.duration) || 0;
+    return own || (info && info.duration) || 0;
+  };
+
+  // ---- the shared state the menus and subtitles use
+  const P = {
+    path: ctx.path,
+    name: ctx.name,
+    info,
+    media,
+    root,
+    probe,
+    prefs,
+    get plan() {
+      return S.plan;
+    },
+    get choice() {
+      return S.choice;
+    },
+    offset,
+    now,
+    announce,
+    badge,
+    audioLang: () => (S.audio && S.audio.language) || (info && info.audio && info.audio.language) || '',
+    currentAudio: () => S.audio,
+    setAudio: (a) => {
+      S.audio = a;
+    },
+    replan: (changes) => {
+      S.choice = { ...S.choice, ...changes };
+      if (changes.audio !== undefined || changes.burn !== undefined || changes.q !== undefined) delete S.choice.live;
+      applyPlan(plan(), now(), S.wantPlay);
+    },
+  };
+  const subs = video ? createSubtitles(P) : null;
+
+  function plan() {
+    return choosePlan(info, ctx.name, ctx.path, S.choice, probe);
+  }
+
+  // ---- words on screen
+  let badgeTimer = null;
+  function badge(text, ms = 900) {
+    const el = $('#ql-video-badge');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(badgeTimer);
+    badgeTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+  function announce(text) {
+    const el = $('.kbp-sr');
+    el.textContent = '';
+    setTimeout(() => {
+      el.textContent = text; // a changed text is read out, also the same text twice
+    }, 30);
+  }
+  function status(text) {
+    const el = $('.kbp-status');
+    el.hidden = !text;
+    el.textContent = text || '';
+    if (text) announce(text);
+  }
+
+  // ---- playing
+  function playMedia() {
+    S.wantPlay = true;
+    try {
+      const p = media.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // jsdom
+    }
+  }
+  function pauseMedia() {
+    S.wantPlay = false;
+    try {
+      media.pause();
+    } catch {
+      // jsdom
+    }
+  }
+
+  /** Ends the NAS's HLS session (its segments are removed); an idle one goes by itself after minutes. */
+  function closeHls(keepalive = false) {
+    S.hlsSeq++;
+    const id = S.hls;
+    S.hls = null;
+    if (id) api.delete(`/api/fs/hls/${encodeURIComponent(id)}`, keepalive ? { keepalive: true } : {}).catch(() => {});
+  }
+
+  /** Asks the NAS for an HLS session with the person's choices and plays its playlist; a busy NAS or
+   *  a refusal falls back to the live stream from the same second. */
+  async function startHls(p, at) {
+    const my = S.hlsSeq;
+    const r = await api.post('/api/fs/hls', hlsBody(ctx.path, p.opts)).catch(() => null);
+    const stale = S.destroyed || my !== S.hlsSeq || S.plan !== p;
+    if (stale) {
+      if (r && r.session) api.delete(`/api/fs/hls/${encodeURIComponent(r.session)}`).catch(() => {});
+      return;
+    }
+    const src = hlsPlaylist(r);
+    if (!src) {
+      S.choice = { ...S.choice, live: true };
+      applyPlan(plan(), at, S.wantPlay);
+      return;
+    }
+    S.hls = r.session;
+    media.src = src;
+    if (S.wantPlay) playMedia();
+  }
+
+  function applyPlan(p, at, play) {
+    if (S.destroyed) return;
+    S.plan = p;
+    S.wantPlay = play;
+    S.directChecked = false;
+    if (S.live) {
+      S.live.destroy();
+      S.live = null;
+    }
+    closeHls();
+    if (p.kind === 'live') {
+      if (p.prepare) api.get(p.prepare).catch(() => {}); // the NAS keeps a copy for next time (NVID-1)
+      S.restarting = true;
+      S.live = createLiveSource({
+        media,
+        urlFor: (s) => liveUrl(ctx.path, { ...p.opts, start: s, sid }),
+        onStatus: liveStatus,
+      });
+      S.live.start(at, play);
+    } else if (p.kind === 'hls') {
+      S.restarting = false;
+      media.removeAttribute('src');
+      try {
+        media.load(); // stop what played before while the NAS makes the session
+      } catch {
+        // jsdom: the src is gone either way
+      }
+      S.pendingSeek = at > 0.5 ? at : 0;
+      startHls(p, at);
+    } else {
+      S.restarting = false;
+      media.src = p.src;
+      S.pendingSeek = at > 0.5 ? at : 0;
+      if (play) playMedia();
+    }
+    subs?.refresh();
+    updateButtons();
+    if (p.reasons && p.reasons.length && p.kind !== 'direct') {
+      badge(t('video.converting', 'Converted for this browser'), 2500);
+      announce(whyLines(p.reasons, ctx.name).join(' '));
+    }
+  }
+
+  function liveStatus(kind, d) {
+    if (S.destroyed) return;
+    if (kind === 'seeking' || kind === 'loading') S.restarting = true;
+    if (kind === 'seeking' || kind === 'offset') subs?.refresh();
+    if (kind === 'busy')
+      status(t('player.busy_retry', 'The NAS is busy with other videos. Trying again in {n} s…', { n: d.inS }));
+    if (kind === 'busy_stop') showBusyStop();
+    if (kind === 'failed') {
+      if (S.plan.mode === 'copy') {
+        S.choice = { ...S.choice, mode: 'full' }; // the picture can't be kept: convert it too
+        applyPlan(plan(), S.live ? S.live.target : now(), S.wantPlay);
+      } else {
+        showUnplayable(d && d.status);
+      }
+    }
+  }
+
+  /** Direct play didn't work: convert from the same second. */
+  function fallback() {
+    if (S.plan.kind !== 'direct' || !(info && info.video)) return false;
+    S.choice = { ...S.choice, force: true };
+    applyPlan(plan(), now(), S.wantPlay);
+    return true;
+  }
+
+  function onError() {
+    if (S.destroyed || !media.getAttribute('src')) return;
+    const k = S.plan.kind;
+    if (k === 'direct' && fallback()) return;
+    if (k === 'file' || k === 'hls') {
+      S.choice = { ...S.choice, live: true }; // the kept copy or the playlist failed: stream it live
+      applyPlan(plan(), now(), S.wantPlay);
+      return;
+    }
+    if (k === 'live') {
+      S.live.failed();
+      return;
+    }
+    showUnplayable(0);
+  }
+
+  /** In Chromium and Firefox an MKV with sound the browser can't decode plays silently: switch. */
+  function checkDirectSound() {
+    if (S.directChecked || S.plan.kind !== 'direct' || !(info && info.video && info.audio)) return;
+    if ((media.currentTime || 0) < 3) return;
+    S.directChecked = true;
+    const m = /** @type {any} */ (media);
+    const noSound =
+      ('webkitAudioDecodedByteCount' in m && m.webkitAudioDecodedByteCount === 0) || m.mozHasAudio === false;
+    if (noSound) fallback();
+  }
+
+  function seekTo(seconds) {
+    const len = duration();
+    const target = Math.max(0, len ? Math.min(len - 0.5, seconds) : seconds);
+    if (isLive()) {
+      S.live.seek(target, S.wantPlay);
+      S.restarting = true;
+      subs?.refresh();
+      drawTime(target);
+      return;
+    }
+    media.currentTime = target;
+  }
+
+  function seekDelta(d) {
+    seekTo(now() + d);
+    badge(d > 0 ? t('player.skipped_fwd', '+{n} s', { n: d }) : t('player.skipped_back', '−{n} s', { n: -d }));
+    showHud();
+  }
+
+  function togglePlayPause() {
+    if (S.awaitingResume) return answerResume(true);
+    if (isLive() && S.restarting) {
+      S.wantPlay = !S.wantPlay;
+      S.live.want?.(S.wantPlay);
+      updatePlayState(S.wantPlay);
+      return;
+    }
+    if (media.paused) playMedia();
+    else pauseMedia();
+  }
+
+  // ---- what the controls show
+  const playBtn = $('#ql-video-play-btn');
+  function updatePlayState(playing) {
+    root.classList.toggle('is-playing', playing);
+    $('.ql-icon-play').hidden = playing;
+    $('.ql-icon-pause').hidden = !playing;
+    const label = `${playing ? t('video.pause', 'Pause') : t('video.play', 'Play')} (Space / K)`;
+    playBtn.title = label;
+    playBtn.setAttribute('aria-label', label);
+    if (playing) showHud();
+    else root.classList.remove('hud-hidden');
+  }
+
+  function drawTime(at = now()) {
+    const len = duration();
+    const pct = len ? Math.min(100, (at / len) * 100) : 0;
+    if (!dragging) {
+      $('#ql-video-progress-bar').style.width = `${pct}%`;
+      $('#ql-video-scrub-thumb').style.left = `${pct}%`;
+    }
+    $('#ql-video-time').textContent = `${clockText(at)} / ${len ? formatDuration(len) : '0:00'}`;
+    const sl = $('#ql-video-scrub-container');
+    sl.setAttribute('aria-valuemax', String(Math.round(len)));
+    sl.setAttribute('aria-valuenow', String(Math.round(at)));
+    sl.setAttribute('aria-valuetext', `${clockText(at)} / ${formatDuration(len)}`);
+  }
+
+  function updateButtons() {
+    const cc = root.querySelector('#kbp-cc-btn');
+    const aBtn = $('#kbp-audio-btn');
+    aBtn.hidden = tracks.length < 2;
+    const q = root.querySelector('#kbp-quality-btn');
+    if (q) q.hidden = !(info && info.video) || S.plan.kind === 'direct';
+    if (cc && subs) cc.classList.toggle('active', subs.current !== 'off');
+  }
+
+  let hudTimer = null;
+  function showHud() {
+    root.classList.remove('hud-hidden');
+    clearTimeout(hudTimer);
+    if (!video) return;
+    hudTimer = setTimeout(() => {
+      if (
+        !media.paused &&
+        !menuOpen() &&
+        !root.contains(document.activeElement && document.activeElement.closest('.quicklook-video-hud'))
+      ) {
+        root.classList.add('hud-hidden');
+      }
+    }, 2800);
+  }
+
+  // ---- scrubbing, seek preview, chapters
+  let dragging = false;
+  let pendingRatio = null;
+  const scrubEl = $('#ql-video-scrub-container');
+  const ratioAt = (e) => {
+    const r = scrubEl.getBoundingClientRect();
+    return r.width ? Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) : 0;
+  };
+  function drawRatio(ratio) {
+    $('#ql-video-progress-bar').style.width = `${ratio * 100}%`;
+    $('#ql-video-scrub-thumb').style.left = `${ratio * 100}%`;
+  }
+  scrubEl.addEventListener('pointerdown', (e) => {
+    if (!duration()) return;
+    dragging = true;
+    scrubEl.classList.add('is-dragging');
+    pendingRatio = ratioAt(e);
+    drawRatio(pendingRatio);
+    preview(e);
+    const move = (ev) => {
+      pendingRatio = ratioAt(ev);
+      drawRatio(pendingRatio);
+      preview(ev);
+      if (!isLive()) seekTo(pendingRatio * duration()); // a plain file follows the finger; a conversion waits
+    };
+    const up = () => {
+      dragging = false;
+      scrubEl.classList.remove('is-dragging');
+      hidePreview();
+      if (pendingRatio !== null) seekTo(pendingRatio * duration());
+      pendingRatio = null;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
+  scrubEl.addEventListener('pointermove', (e) => preview(e));
+  scrubEl.addEventListener('pointerleave', () => !dragging && hidePreview());
+  scrubEl.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5, PageUp: 60, PageDown: -60 }[e.key];
+    if (step) {
+      e.preventDefault();
+      e.stopPropagation();
+      seekDelta(step);
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      e.stopPropagation();
+      seekTo(e.key === 'Home' ? 0 : duration());
+    }
+  });
+
+  function preview(e) {
+    const len = duration();
+    if (!len) return;
+    const ratio = ratioAt(e);
+    const at = ratio * len;
+    const tip = $('#ql-video-time-tooltip');
+    const ch = chapterAt(chapters, at);
+    tip.textContent = ch && ch.title ? `${clockText(at)} · ${ch.title}` : clockText(at);
+    tip.style.left = `${ratio * 100}%`;
+    if (video) showThumb(at, ratio);
+  }
+
+  async function loadThumbs() {
+    S.thumbs = [];
+    try {
+      const r = await api.get(`/api/fs/trickplay?path=${encodeURIComponent(ctx.path)}`);
+      const url = localUrl(r && r.vtt_url);
+      if (!url) return;
+      const res = await fetch(url, { credentials: 'same-origin' });
+      if (res.ok) S.thumbs = parseThumbVtt(await res.text(), url);
+    } catch (e) {
+      // no preview pictures yet: the NAS makes them in the background (404 meanwhile); ask again later
+      if (e && e.status === 404) setTimeout(() => !S.destroyed && (S.thumbs = null), 30000);
+    }
+  }
+
+  function showThumb(at, ratio) {
+    if (S.thumbs === null) loadThumbs();
+    const c = thumbAt(S.thumbs, at);
+    const el = $('.kbp-preview');
+    if (!c || !c.w) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    el.style.width = `${c.w}px`;
+    el.style.height = `${c.h}px`;
+    el.style.backgroundImage = `url("${c.url.replace(/"/g, '%22')}")`;
+    el.style.backgroundPosition = `-${c.x}px -${c.y}px`;
+    el.style.left = `${ratio * 100}%`;
+  }
+  function hidePreview() {
+    $('.kbp-preview').hidden = true;
+  }
+
+  function drawChapters() {
+    const box = $('.kbp-marks');
+    box.textContent = '';
+    for (const m of chapterMarks(chapters, duration())) {
+      const tick = document.createElement('span');
+      tick.className = 'kbp-mark';
+      tick.style.left = `${m.pct}%`;
+      tick.title = m.title;
+      box.appendChild(tick);
+    }
+  }
+
+  function checkIntro() {
+    if (!video) return;
+    const intro = S.restarting || !root.classList.contains('has-played') ? null : introAt(chapters, now());
+    const skip = $('.kbp-skip');
+    skip.hidden = !intro;
+    if (intro && S.shownIntro !== intro) {
+      S.shownIntro = intro;
+      announce(t('player.intro_now', 'The intro is playing. Press Skip intro to jump past it.'));
+    }
+  }
+  $('.kbp-skip').addEventListener('click', (e) => {
+    e.stopPropagation();
+    const intro = introAt(chapters, now());
+    if (intro) seekTo(intro.end);
+  });
+
+  // ---- art and details
+  function drawArt() {
+    const poster = localUrl(info && info.poster_url);
+    const backdrop = localUrl(info && info.backdrop_url) || poster;
+    if (video && poster) /** @type {HTMLVideoElement} */ (media).poster = poster;
+    if (backdrop) {
+      const bd = $('.kbp-backdrop');
+      bd.style.backgroundImage = `url("${backdrop.replace(/"/g, '%22')}")`;
+      root.classList.add('has-backdrop');
+    }
+    if (!video) {
+      $('.kbp-audio-title').textContent = titleOf(info, ctx.name);
+      $('.kbp-audio-sub').textContent = subtitleLine(info);
+      if (poster) {
+        const cover = $('.kbp-cover');
+        cover.textContent = '';
+        const img = document.createElement('img');
+        img.src = poster;
+        img.alt = '';
+        img.addEventListener('error', () => {
+          cover.innerHTML = html`<span class="kbp-cover-icon">${PI.note}</span>`;
+        });
+        cover.appendChild(img);
+      }
+    }
+  }
+
+  function infoPanel() {
+    const d = (info && info.details) || {};
+    const playsHere = S.plan.kind === 'direct';
+    const rows = describeMedia(info, playsHere);
+    const why = S.plan.kind === 'direct' ? [] : whyLines(S.plan.reasons, ctx.name);
+    const hdr = info && (info.hdr || (info.video && info.video.hdr));
+    const hdrLine =
+      hdr && S.plan.mode === 'full'
+        ? t('player.hdr_note', 'This is an HDR video. The NAS converts its colours for screens without HDR.')
+        : '';
+    return html`<div class="kbp-info-title">${titleOf(info, ctx.name)}</div>
+      ${subtitleLine(info) ? html`<div class="kbp-info-sub">${subtitleLine(info)}</div>` : ''}
+      ${d.plot ? html`<p class="kbp-info-plot">${d.plot}</p>` : ''}
+      ${why.length ? html`<p class="kbp-why">${why.join(' ')}</p>` : ''}
+      ${hdrLine ? html`<p class="kbp-why">${hdrLine}</p>` : ''}
+      <dl class="kbp-info-rows">${rows.map(([k, v]) => html`<dt>${k}</dt><dd>${v}</dd>`)}</dl>`;
+  }
+  function toggleInfo(force) {
+    const panel = $('.kbp-info');
+    const open = force !== undefined ? force : panel.hidden;
+    if (open) panel.innerHTML = infoPanel();
+    panel.hidden = !open;
+    $('#kbp-info-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+    $('#kbp-info-btn').classList.toggle('active', open);
+  }
+
+  // ---- resume and next
+  function resumeAsk(at) {
+    S.awaitingResume = true;
+    const card = $('.kbp-resume');
+    card.innerHTML = resumeCard(clockText(at));
+    card.hidden = false;
+    card.dataset.at = String(at);
+    root.classList.add('is-asking');
+    card.querySelector('[data-act="resume"]')?.focus();
+    announce(t('player.resume_ask', 'You stopped at {time}. Resume or start over?', { time: clockText(at) }));
+  }
+  function answerResume(resume) {
+    const card = $('.kbp-resume');
+    const at = resume ? Number(card.dataset.at) || 0 : 0;
+    card.hidden = true;
+    root.classList.remove('is-asking');
+    S.awaitingResume = false;
+    if (S.plan.kind === 'live') applyPlan(S.plan, at, true);
+    else {
+      if (at) {
+        if (media.readyState >= 1) media.currentTime = at;
+        else S.pendingSeek = at;
+      }
+      playMedia();
+    }
+    root.focus();
+  }
+  $('.kbp-resume').addEventListener('click', (e) => {
+    const act = /** @type {HTMLElement} */ (e.target).closest('[data-act]')?.dataset.act;
+    e.stopPropagation();
+    if (act) answerResume(act === 'resume');
+  });
+
+  async function atEnd() {
+    saver.flush(true);
+    if (media.loop) return;
+    if (!video) {
+      const i = nextOfKind(1, isAudioName);
+      if (i !== null) ctx.openIndex(i);
+      return;
+    }
+    const next = await nextItem(ctx.path, ctx.gallery, ctx.index, isVideoName, (u) => api.get(u));
+    if (!next || S.destroyed) return;
+    let left = NEXT_COUNTDOWN;
+    const card = $('.kbp-next');
+    const draw = () => {
+      card.innerHTML = nextCard(next.title || next.name, left);
+    };
+    draw();
+    card.hidden = false;
+    announce(
+      t('player.next_announce', 'Up next: {name}, in {n, plural, one {# second} other {# seconds}}', {
+        name: next.title || next.name,
+        n: left,
+      })
+    );
+    card.querySelector('[data-act="now"]')?.focus();
+    const go = () => {
+      clearInterval(S.nextTimer);
+      ctx.openPath(next.path, next.name);
+    };
+    S.nextTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) go();
+      else card.querySelector('.kbp-card-count').textContent = t('player.next_in', 'Plays in {n} s', { n: left });
+    }, 1000);
+    card.onclick = (e) => {
+      e.stopPropagation();
+      const act = /** @type {HTMLElement} */ (e.target).closest('[data-act]')?.dataset.act;
+      if (act === 'now') go();
+      if (act === 'cancel') {
+        clearInterval(S.nextTimer);
+        card.hidden = true;
+        announce(t('player.next_cancelled', 'Autoplay cancelled'));
+      }
+    };
+  }
+
+  /** Index of the next/previous file of a kind in the folder, or null. */
+  function nextOfKind(dir, test) {
+    const g = ctx.gallery || [];
+    for (let i = ctx.index + dir; i >= 0 && i < g.length; i += dir) if (test(g[i].name)) return i;
+    return null;
+  }
+
+  // ---- busy and failures
+  function showBusyStop() {
+    status('');
+    const card = $('.kbp-resume');
+    card.innerHTML = html`<div class="kbp-card-title">${t('player.busy_title', 'The NAS is busy converting other videos')}</div>
+      <div class="kbp-card-name">${t('player.busy_text', 'This video plays as soon as a conversion slot is free.')}</div>
+      <div class="kbp-card-actions"><button type="button" class="btn-pill-toggle kbp-primary" data-busy="retry">${t('player.try_again', 'Try again')}</button></div>`;
+    card.hidden = false;
+    announce(t('player.busy_title', 'The NAS is busy converting other videos'));
+    card.querySelector('[data-busy]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      card.hidden = true;
+      S.live?.retry();
+    });
+  }
+
+  function showUnplayable(httpStatus) {
+    const reasons = S.plan.reasons || [];
+    const why = [];
+    const v = info && info.video;
+    if (!video) {
+      why.push(
+        t('player.cant_audio', "This browser can't play {codec} sound files.", {
+          codec: codecName(info && info.audio && info.audio.codec),
+        })
+      );
+    } else if (reasons.some((r) => r.kind === 'burn')) {
+      why.push(t('player.cant_burn', "The NAS couldn't draw these subtitles into the picture."));
+    } else if (v) {
+      why.push(t('player.cant_convert', "The NAS couldn't convert this {codec} video.", { codec: codecName(v.codec) }));
+    } else {
+      why.push(t('player.cant_read', "Kiboto couldn't read what is inside this file."));
+    }
+    if (httpStatus && httpStatus >= 400)
+      why.push(t('player.server_said', 'The NAS answered with error {code}.', { code: httpStatus }));
+    destroy(false);
+    container.innerHTML = unplayable(
+      video
+        ? t('video.unplayable', "This video can't play in the browser")
+        : t('player.unplayable_audio', "This file can't play in the browser"),
+      why,
+      t('player.unplayable_todo', 'Download it and open it in a player such as VLC.'),
+      false
+    );
+    container.querySelector('#ql-unplayable-download')?.addEventListener('click', () => ctx.download());
+    ctx.addGalleryNav(container);
+  }
+
+  // ---- media element events
+  media.addEventListener('error', onError);
+  media.addEventListener('play', () => updatePlayState(true));
+  media.addEventListener('playing', () => {
+    S.restarting = false;
+    status('');
+    root.classList.add('has-played');
+  });
+  media.addEventListener('pause', () => {
+    if (S.restarting || S.destroyed) return;
+    updatePlayState(false);
+    saver.flush();
+  });
+  media.addEventListener('loadedmetadata', () => {
+    if (S.pendingSeek) {
+      media.currentTime = S.pendingSeek;
+      S.pendingSeek = 0;
+    }
+    if (
+      video &&
+      S.plan.kind === 'direct' &&
+      info &&
+      info.video &&
+      /** @type {HTMLVideoElement} */ (media).videoWidth === 0
+    ) {
+      fallback(); // the browser opened the file but can't show its picture
+      return;
+    }
+    drawChapters();
+    drawTime();
+  });
+  media.addEventListener('timeupdate', () => {
+    drawTime();
+    checkIntro();
+    checkDirectSound();
+    if (!media.paused) saver.tick();
+    updatePositionState(now(), duration(), media.playbackRate);
+  });
+  media.addEventListener('progress', () => {
+    const len = duration();
+    if (len && media.buffered && media.buffered.length) {
+      const end = media.buffered.end(media.buffered.length - 1) + offset();
+      $('#ql-video-buffer-bar').style.width = `${Math.min(100, (end / len) * 100)}%`;
+    }
+  });
+  media.addEventListener('ended', () => {
+    if (isLive() && now() < duration() - 30) {
+      S.live.start(now(), true); // the conversion stopped early: pick up where it stopped
+      return;
+    }
+    if (isLive() && media.loop) {
+      S.live.start(0, true);
+      return;
+    }
+    updatePlayState(false);
+    atEnd();
+  });
+  media.addEventListener('volumechange', () => drawVolume());
+
+  // ---- buttons
+  const on = (sel, fn) =>
+    root.querySelector(sel)?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      fn(e);
+    });
+  on('#ql-video-center-btn', () => togglePlayPause());
+  on('#ql-video-play-btn', () => togglePlayPause());
+  on('#ql-video-skip-back', () => seekDelta(-10));
+  on('#ql-video-skip-forward', () => seekDelta(10));
+  on('#ql-video-vol-btn', () => toggleMute());
+  on('#ql-video-speed-btn', () => stepSpeed(1));
+  on('#ql-video-loop-btn', () => toggleLoop());
+  on('#ql-video-pip-btn', () => togglePip());
+  on('#ql-video-fs-btn', () => fullscreen());
+  on('#kbp-info-btn', () => toggleInfo());
+  on('#kbp-cc-btn', (e) => subs?.menu(e.currentTarget));
+  on('#kbp-audio-btn', (e) => audioMenu(P, e.currentTarget));
+  on('#kbp-quality-btn', (e) => qualityMenu(P, e.currentTarget));
+  on('#kbp-prev', () => {
+    if ((media.currentTime || 0) > 5) return seekTo(0);
+    const i = nextOfKind(-1, isAudioName);
+    if (i !== null) ctx.openIndex(i);
+  });
+  on('#kbp-next', () => {
+    const i = nextOfKind(1, isAudioName);
+    if (i !== null) ctx.openIndex(i);
+  });
+  $('#ql-video-vol-slider').addEventListener('input', (e) => {
+    const v = parseFloat(/** @type {HTMLInputElement} */ (e.target).value);
+    media.volume = v;
+    if (v > 0 && media.muted) media.muted = false;
+    Object.assign(prefs, savePrefs({ volume: v }));
+  });
+
+  function drawVolume() {
+    const muted = media.muted || media.volume === 0;
+    $('.kbp-ic-vol').hidden = muted;
+    $('.kbp-ic-muted').hidden = !muted;
+    const label = `${muted ? t('video.unmute', 'Unmute') : t('video.mute', 'Mute')} (M)`;
+    $('#ql-video-vol-btn').title = label;
+    $('#ql-video-vol-btn').setAttribute('aria-label', label);
+    /** @type {HTMLInputElement} */ ($('#ql-video-vol-slider')).value = String(media.muted ? 0 : media.volume);
+  }
+  function volumeBadge() {
+    badge(
+      media.muted
+        ? t('player.muted', 'Muted')
+        : t('player.volume_at', 'Volume {n}%', { n: Math.round(media.volume * 100) })
+    );
+  }
+  function setVolumeDelta(d) {
+    const v = Math.max(0, Math.min(1, Math.round((media.volume + d) * 100) / 100));
+    media.volume = v;
+    if (v > 0 && media.muted) media.muted = false;
+    Object.assign(prefs, savePrefs({ volume: v }));
+    drawVolume();
+    volumeBadge();
+    showHud();
+  }
+  function toggleMute() {
+    media.muted = !media.muted;
+    if (!media.muted && media.volume === 0) media.volume = 0.5;
+    drawVolume();
+    volumeBadge();
+    showHud();
+  }
+  function stepSpeed(dir = 1) {
+    let i = SPEEDS.findIndex((s) => Math.abs(s - media.playbackRate) < 0.05);
+    if (i === -1) i = 2;
+    i = (i + dir + SPEEDS.length) % SPEEDS.length;
+    media.playbackRate = SPEEDS[i];
+    $('#ql-video-speed-btn').textContent = `${SPEEDS[i]}x`;
+    badge(t('player.speed_at', 'Speed {n}×', { n: SPEEDS[i] }));
+    showHud();
+  }
+  function toggleLoop() {
+    media.loop = !media.loop;
+    $('#ql-video-loop-btn').classList.toggle('active', media.loop);
+    $('#ql-video-loop-btn').setAttribute('aria-pressed', media.loop ? 'true' : 'false');
+    const text = media.loop ? t('player.loop_on', 'Loop on') : t('player.loop_off', 'Loop off');
+    badge(text);
+    announce(text);
+  }
+  async function togglePip() {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await /** @type {HTMLVideoElement} */ (media).requestPictureInPicture?.();
+    } catch {
+      // not allowed right now
+    }
+  }
+  function fullscreen() {
+    toggleFullscreen(root, media);
+  }
+  const onFsChange = () => {
+    const fs = fullscreenElement() === root;
+    root.classList.toggle('is-fullscreen', fs);
+    const b = root.querySelector('#ql-video-fs-btn');
+    if (b) {
+      const label = fs ? t('preview.restore', 'Exit fullscreen') : `${t('video.fullscreen', 'Fullscreen')} (F)`;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.innerHTML = html`${fs ? PI.fsExit : PI.fs}`;
+    }
+  };
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+  cleanups.push(() => {
+    document.removeEventListener('fullscreenchange', onFsChange);
+    document.removeEventListener('webkitfullscreenchange', onFsChange);
+    if (fullscreenElement() === root) document.exitFullscreen?.().catch?.(() => {});
+  });
+
+  // ---- touch and mouse on the picture
+  media.addEventListener('pointerdown', (e) => {
+    S.lastPointer = e.pointerType || 'mouse';
+  });
+  media.addEventListener('click', () => {
+    if (S.lastPointer === 'mouse') togglePlayPause();
+  });
+  media.addEventListener('dblclick', (e) => {
+    e.preventDefault();
+    if (S.lastPointer === 'mouse' && video) fullscreen();
+  });
+  if (video) {
+    cleanups.push(
+      attachTouch(media, {
+        onTap: () => {
+          if (root.classList.contains('hud-hidden')) showHud();
+          else if (!media.paused) root.classList.add('hud-hidden');
+        },
+        onDoubleTap: (side) => seekDelta(side * 10),
+        onSwipeDown: () => fullscreenElement() === root && toggleFullscreen(root, media),
+      })
+    );
+  }
+  root.addEventListener('mousemove', () => showHud());
+  root.addEventListener('focusin', () => showHud());
+  root.addEventListener('mouseleave', () => {
+    if (!media.paused && video && !menuOpen()) root.classList.add('hud-hidden');
+  });
+
+  // ---- keys (the viewer passes them on)
+  function handleKey(e) {
+    const tag = /** @type {HTMLElement} */ (e.target)?.tagName;
+    if ((tag === 'BUTTON' || tag === 'A') && (e.key === 'Enter' || e.code === 'Space')) return false;
+    if (tag === 'SELECT' || tag === 'INPUT') return false;
+    const k = e.key;
+    const keys = {
+      ' ': togglePlayPause,
+      k: togglePlayPause,
+      ArrowRight: () => seekDelta(10),
+      l: () => seekDelta(10),
+      ArrowLeft: () => seekDelta(-10),
+      j: () => seekDelta(-10),
+      ArrowUp: () => setVolumeDelta(0.1),
+      ArrowDown: () => setVolumeDelta(-0.1),
+      m: toggleMute,
+      f: () => video && fullscreen(),
+      p: () => video && togglePip(),
+      '[': () => stepSpeed(-1),
+      ']': () => stepSpeed(1),
+      c: () => subs?.toggle(),
+      z: () => subs?.nudge(-0.25),
+      x: () => subs?.nudge(0.25),
+      i: () => toggleInfo(),
+    };
+    let fn = keys[e.code === 'Space' ? ' ' : k.length === 1 ? k.toLowerCase() : k];
+    if (!fn && k >= '0' && k <= '9' && k.length === 1)
+      fn = () => duration() && seekTo((parseInt(k, 10) / 10) * duration());
+    if (!fn) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    fn();
+    return true;
+  }
+
+  // ---- progress
+  const saver = createProgressSaver(
+    ctx.path,
+    () => ({ position: now(), duration: duration() }),
+    (u, b, o) => api.put(u, b, o)
+  );
+
+  // closing the tab or the phone putting the page away: keep the place too
+  const onPageHide = () => saver.flush(false, true);
+  window.addEventListener('pagehide', onPageHide);
+  cleanups.push(() => window.removeEventListener('pagehide', onPageHide));
+
+  // ---- system media controls
+  const g = ctx.gallery || [];
+  const clearSession = setMediaSession(
+    {
+      title: titleOf(info, ctx.name),
+      artist: subtitleLine(info),
+      album: (info && info.details && info.details.album) || '',
+      artwork:
+        localUrl(info && info.poster_url) ||
+        (video ? `/api/fs/preview/image?path=${encodeURIComponent(ctx.path)}&max_dim=512` : ''),
+    },
+    {
+      play: () => playMedia(),
+      pause: () => pauseMedia(),
+      seekBy: (d) => seekTo(now() + d),
+      seekTo: (s) => seekTo(s),
+      prev:
+        g.length > 1
+          ? () => (video ? ctx.navigate(-1) : root.querySelector('#kbp-prev')?.dispatchEvent(new Event('click')))
+          : null,
+      next:
+        g.length > 1
+          ? () => (video ? ctx.navigate(1) : root.querySelector('#kbp-next')?.dispatchEvent(new Event('click')))
+          : null,
+    }
+  );
+
+  // ---- audio playlist (the folder's songs)
+  if (!video) drawPlaylist();
+  function drawPlaylist() {
+    const list = $('.kbp-playlist');
+    const items = g.map((f, i) => ({ f, i })).filter((x) => isAudioName(x.f.name));
+    list.hidden = items.length < 2;
+    list.innerHTML = html`${items
+      .slice(0, 300)
+      .map(
+        ({ f, i }) =>
+          html`<li><button type="button" class="kbp-pl-item${i === ctx.index ? ' is-current' : ''}" data-i="${i}" ${i === ctx.index ? html`aria-current="true"` : ''}>${f.name.replace(/\.[^.]+$/, '')}</button></li>`
+      )}`;
+    list.addEventListener('click', (e) => {
+      const b = /** @type {HTMLElement} */ (e.target).closest('[data-i]');
+      e.stopPropagation();
+      if (b && Number(b.dataset.i) !== ctx.index) ctx.openIndex(Number(b.dataset.i));
+    });
+    list.querySelector('.is-current')?.scrollIntoView?.({ block: 'nearest' });
+    const prevI = nextOfKind(-1, isAudioName);
+    const nextI = nextOfKind(1, isAudioName);
+    $('#kbp-next').hidden = nextI === null;
+    $('#kbp-prev').hidden = prevI === null && g.length < 2;
+  }
+
+  function destroy(final = true) {
+    if (S.destroyed) return;
+    if (final) saver.flush(false, true);
+    S.destroyed = true;
+    saver.stop();
+    closeMenu();
+    clearInterval(S.nextTimer);
+    clearTimeout(hudTimer);
+    clearTimeout(badgeTimer);
+    cleanups.forEach((fn) => fn());
+    clearSession();
+    if (S.live) S.live.destroy();
+    closeHls(true);
+    try {
+      media.pause();
+    } catch {
+      // jsdom
+    }
+  }
+
+  // ---- start
+  media.volume = Math.max(0, Math.min(1, Number(prefs.volume) || 1));
+  drawVolume();
+  drawArt();
+  drawTime(0);
+  const first = choosePlan(info, ctx.name, ctx.path, S.choice, probe);
+  if (smooth === false && first.kind === 'direct' && info && info.video) S.choice.force = true;
+  if (prefs.quality && first.kind !== 'direct') S.choice.q = prefs.quality;
+  if (prefs.surround && first.kind !== 'direct') S.choice.channels = 6;
+  const startPlan = plan();
+  const minLen = video ? 0 : 300; // songs start from the top; audiobooks and long mixes resume
+  const resumeAt = (duration() || 0) >= minLen || !info ? resumePoint(prog, info && info.duration) : 0;
+  if (resumeAt) {
+    if (startPlan.kind === 'live') {
+      S.plan = startPlan;
+    } else {
+      applyPlan(startPlan, 0, false);
+    }
+    resumeAsk(resumeAt);
+  } else {
+    applyPlan(startPlan, 0, true);
+  }
+  subs?.init();
+  updateButtons();
+  ctx.addGalleryNav(container);
+
+  return {
+    media,
+    videoEl: media,
+    handleKey,
+    destroy,
+    // kept for callers (and tests) that drive the player directly
+    togglePlayPause,
+    seekDelta,
+    seekTo,
+    setVolumeDelta,
+    toggleMute,
+    stepSpeed,
+    toggleLoop,
+    togglePip,
+    get plan() {
+      return S.plan;
+    },
+    get subs() {
+      return subs;
+    },
+  };
+}

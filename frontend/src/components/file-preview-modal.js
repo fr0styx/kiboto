@@ -5,14 +5,6 @@ import { showToast } from '../toast.js';
 
 import { formatBytes, formatDateTime } from '../format.js';
 import {
-  canPlayHere,
-  codecName,
-  compatStreamUrl,
-  convertedPlan,
-  formatDuration,
-  mediaInfoUrl,
-} from './media-support.js';
-import {
   ICONS,
   isImageName,
   isPreviewableName,
@@ -22,9 +14,6 @@ import {
   screenMaxDim,
   loadFolderGallery,
   renderMarkdown,
-  srtToVtt,
-  getResume,
-  setResume,
   attachGestures,
 } from './viewer-kit.js';
 import '../styles/files-lazy.css'; // shared with the explorer (PERF-9)
@@ -71,7 +60,25 @@ const IMAGE_EXTS = new Set([
   '.heif',
   '.dng',
 ]);
-const MEDIA_EXTS = new Set(['.mp4', '.mkv', '.webm', '.mov', '.avi', '.mp3', '.wav', '.ogg', '.flac', '.aac', '.m4a']);
+const VIDEO_EXTS = new Set([
+  '.mp4',
+  '.m4v',
+  '.mkv',
+  '.webm',
+  '.mov',
+  '.avi',
+  '.ts',
+  '.m2ts',
+  '.mts',
+  '.wmv',
+  '.mpg',
+  '.mpeg',
+  '.3gp',
+  '.ogv',
+]);
+// .ts is a video only when the server says so (it is also TypeScript): not in the folder's playlist
+const MEDIA_EXTS = new Set([...VIDEO_EXTS, '.mp3', '.wav', '.ogg', '.oga', '.flac', '.aac', '.m4a', '.opus']);
+MEDIA_EXTS.delete('.ts');
 
 function isImageFile(filename) {
   if (!filename) return false;
@@ -297,7 +304,7 @@ function bindModalGlobalEvents(overlay) {
       return;
     }
 
-    // Video-specific keybindings when video player is active
+    // The video and audio player has its own keys; page keys still move through the folder
     if (_activeVideoController) {
       if (
         e.key === 'PageDown' ||
@@ -311,70 +318,7 @@ function bindModalGlobalEvents(overlay) {
         }
         return;
       }
-      if (e.code === 'Space' || e.key === 'k' || e.key === 'K') {
-        e.preventDefault();
-        e.stopPropagation();
-        _activeVideoController.togglePlayPause();
-        return;
-      }
-      if (e.key === 'ArrowRight' || e.key === 'l' || e.key === 'L') {
-        e.preventDefault();
-        e.stopPropagation();
-        _activeVideoController.seekDelta(10);
-        return;
-      }
-      if (e.key === 'ArrowLeft' || e.key === 'j' || e.key === 'J') {
-        e.preventDefault();
-        e.stopPropagation();
-        _activeVideoController.seekDelta(-10);
-        return;
-      }
-      if (e.key === 'ArrowUp') {
-        e.preventDefault();
-        e.stopPropagation();
-        _activeVideoController.setVolumeDelta(0.1);
-        return;
-      }
-      if (e.key === 'ArrowDown') {
-        e.preventDefault();
-        e.stopPropagation();
-        _activeVideoController.setVolumeDelta(-0.1);
-        return;
-      }
-      if (e.key === 'm' || e.key === 'M') {
-        e.preventDefault();
-        e.stopPropagation();
-        _activeVideoController.toggleMute();
-        return;
-      }
-      if (e.key === 'f' || e.key === 'F') {
-        e.preventDefault();
-        e.stopPropagation();
-        toggleMaximize();
-        return;
-      }
-      if (e.key === 'p' || e.key === 'P') {
-        e.preventDefault();
-        e.stopPropagation();
-        _activeVideoController.togglePip();
-        return;
-      }
-      if (e.key >= '0' && e.key <= '9') {
-        e.preventDefault();
-        e.stopPropagation();
-        _activeVideoController.seekPercent(parseInt(e.key, 10) / 10);
-        return;
-      }
-      if (e.key === '[') {
-        e.preventDefault();
-        _activeVideoController.stepSpeed(-1);
-        return;
-      }
-      if (e.key === ']') {
-        e.preventDefault();
-        _activeVideoController.stepSpeed(1);
-        return;
-      }
+      _activeVideoController.handleKey(e);
       return;
     }
 
@@ -452,14 +396,7 @@ function bindModalGlobalEvents(overlay) {
 async function loadCurrentItem() {
   if (!_activePreviewModal) return;
 
-  if (_activeVideoController) {
-    if (_activeVideoController.videoEl && !_activeVideoController.videoEl.paused) {
-      try {
-        _activeVideoController.videoEl.pause();
-      } catch (_) {}
-    }
-    _activeVideoController = null;
-  }
+  stopPlayer();
 
   const currentItem = _gallery[_currentIndex] || { path: _currentPath, name: _currentName };
   _currentPath = currentItem.path;
@@ -578,44 +515,7 @@ async function loadCurrentItem() {
       if (filmstripBtn) filmstripBtn.style.display = 'none';
 
       if (res.type === 'media') {
-        const isVideo = ['.mp4', '.mkv', '.webm', '.mov', '.avi'].includes(res.ext);
-        metaEl.textContent = `${isVideo ? t('ql.video', 'Video') : t('ql.audio', 'Audio')}${szStr}`;
-        const streamUrl = `/api/fs/stream?path=${encodeURIComponent(_currentPath)}`;
-        if (isVideo) {
-          // Formats this browser can't play (iPhone HEVC in Firefox, MKV, AC-3 audio…) stream converted
-          const forPath = _currentPath;
-          let media = null;
-          try {
-            media = await api.get(mediaInfoUrl(forPath));
-          } catch (err) {
-            console.warn('Video details unavailable:', err);
-          }
-          if (forPath !== _currentPath) return; // moved on to another file meanwhile
-          const compat = media ? !canPlayHere(media, _currentName) : false;
-          if (media && media.video) {
-            const v = media.video;
-            metaEl.textContent = `${t('ql.video', 'Video')}${szStr} • ${v.width}×${v.height} • ${codecName(v.codec)}${media.duration ? ` • ${formatDuration(media.duration)}` : ''}`;
-          }
-          // a converted clip plays as a plain file when it's kept or short; a long one streams live
-          // the first time while the server keeps a copy for next time (NVID-1)
-          const plan = compat ? convertedPlan(media, forPath) : null;
-          if (plan && plan.prepare) api.get(plan.prepare).catch(() => {});
-          renderVideoPlayer(bodyEl, plan ? plan.src : streamUrl, {
-            ...res,
-            media,
-            compat: Boolean(plan && plan.live),
-            converted: Boolean(plan),
-            mode: plan ? plan.mode : 'full',
-          });
-          addGalleryNav(bodyEl);
-        } else {
-          bodyEl.innerHTML = `
-            <div class="qlv-col-2">
-              <div class="qlv-fs52">🎵</div>
-              <audio controls autoplay class="quicklook-audio" src="${streamUrl}"></audio>
-            </div>
-          `;
-        }
+        await renderMedia(bodyEl, metaEl, res);
       } else if (res.type === 'pdf') {
         metaEl.textContent = `${t('ql.pdf', 'PDF document')}${szStr}`;
         const pdfUrl = `/api/fs/download?path=${encodeURIComponent(_currentPath)}`;
@@ -1241,553 +1141,64 @@ export async function triggerCopy() {
   }
 }
 
-function renderVideoPlayer(container, streamUrl, meta) {
-  const isPipSupported =
-    typeof document !== 'undefined' && 'pictureInPictureEnabled' in document && document.pictureInPictureEnabled;
-
-  container.innerHTML = `
-    <div class="quicklook-video-container" id="quicklook-video-container" tabindex="0">
-      <video class="quicklook-video-element" id="quicklook-video-player" src="${escapeHtml(streamUrl)}" playsinline preload="metadata"></video>
-      
-      <!-- Floating Center Big Play/Pause Button -->
-      <button type="button" class="quicklook-video-center-btn" id="ql-video-center-btn" aria-label="${escapeHtml(t('video.play', 'Play'))}" data-i18n-aria-label="video.play">
-        <svg class="ql-icon-play" viewBox="0 0 24 24" width="34" height="34" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-      </button>
-
-      <!-- Transient badge for volume, speed, seek feedback -->
-      <div class="quicklook-video-badge" id="ql-video-badge"></div>
-
-      <!-- Glassmorphic HUD overlay -->
-      <div class="quicklook-video-hud" id="quicklook-video-hud">
-        <!-- Interactive Scrubber -->
-        <div class="quicklook-video-scrub-container" id="ql-video-scrub-container">
-          <div class="quicklook-video-scrub-track" id="ql-video-scrub-track">
-            <div class="quicklook-video-buffer-bar qlv-size-2" id="ql-video-buffer-bar"></div>
-            <div class="quicklook-video-progress-bar qlv-size-2" id="ql-video-progress-bar"></div>
-            <div class="quicklook-video-scrub-thumb qlv-x" id="ql-video-scrub-thumb"></div>
-          </div>
-          <div class="quicklook-video-time-tooltip" id="ql-video-time-tooltip">00:00</div>
-        </div>
-
-        <!-- Controls Row -->
-        <div class="quicklook-video-controls-row">
-          <!-- Left Controls -->
-          <div class="quicklook-video-ctrl-group">
-            <button type="button" class="quicklook-vctrl-btn" id="ql-video-play-btn" title="${escapeHtml(t('video.play', 'Play'))} (Space / K)">
-              <svg class="ql-icon-play" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-              <svg class="ql-icon-pause" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="display:none;"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
-            </button>
-
-            <button type="button" class="quicklook-vctrl-btn" id="ql-video-skip-back" title="${escapeHtml(t('video.skip_back', 'Rewind 10s'))} (J / ←)">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
-                <path d="M3 3v5h5"/>
-                <text x="12" y="15.5" font-size="8.5" font-family="sans-serif" font-weight="bold" fill="currentColor" text-anchor="middle" stroke="none">10</text>
-              </svg>
-            </button>
-
-            <button type="button" class="quicklook-vctrl-btn" id="ql-video-skip-forward" title="${escapeHtml(t('video.skip_forward', 'Forward 10s'))} (L / →)">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M21 12a9 9 0 1 1-9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>
-                <path d="M21 3v5h-5"/>
-                <text x="12" y="15.5" font-size="8.5" font-family="sans-serif" font-weight="bold" fill="currentColor" text-anchor="middle" stroke="none">10</text>
-              </svg>
-            </button>
-
-            <!-- Volume Container -->
-            <div class="quicklook-video-vol-container">
-              <button type="button" class="quicklook-vctrl-btn" id="ql-video-vol-btn" title="${escapeHtml(t('video.mute', 'Mute'))} (M)">
-                <svg id="ql-icon-vol-high" viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
-                <svg id="ql-icon-vol-muted" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" style="display:none;"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>
-              </button>
-              <input type="range" class="quicklook-video-vol-slider" id="ql-video-vol-slider" min="0" max="1" step="0.05" value="1" aria-label="${escapeHtml(t('video.mute', 'Volume'))}" data-i18n-aria-label="video.mute">
-            </div>
-
-            <span class="quicklook-video-time" id="ql-video-time">00:00 / 00:00</span>
-          </div>
-
-          <!-- Right Controls -->
-          <div class="quicklook-video-ctrl-group">
-            <button type="button" class="quicklook-vctrl-pill" id="ql-video-speed-btn" title="${escapeHtml(t('video.speed', 'Playback speed'))}" data-i18n-title="video.speed">1x</button>
-            <button type="button" class="quicklook-vctrl-btn" id="ql-video-loop-btn" title="${escapeHtml(t('video.loop', 'Loop'))}" data-i18n-title="video.loop" aria-label="${escapeHtml(t('video.loop', 'Loop'))}" data-i18n-aria-label="video.loop">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>
-            </button>
-            ${
-              isPipSupported
-                ? `
-            <button type="button" class="quicklook-vctrl-btn" id="ql-video-pip-btn" title="${escapeHtml(t('video.pip', 'Picture in picture'))} (P)">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="14" x="3" y="5" rx="2"/><rect width="7" height="5" x="12" y="12" rx="1"/></svg>
-            </button>`
-                : ''
-            }
-            <button type="button" class="quicklook-vctrl-btn" id="ql-video-fs-btn" title="${escapeHtml(t('video.fullscreen', 'Fullscreen'))} (F)">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-
-  const videoEl = container.querySelector('#quicklook-video-player');
-  const containerEl = container.querySelector('#quicklook-video-container');
-  const badgeEl = container.querySelector('#ql-video-badge');
-  const centerBtn = container.querySelector('#ql-video-center-btn');
-  const playBtn = container.querySelector('#ql-video-play-btn');
-  const playIcon = playBtn?.querySelector('.ql-icon-play');
-  const pauseIcon = playBtn?.querySelector('.ql-icon-pause');
-  const skipBackBtn = container.querySelector('#ql-video-skip-back');
-  const skipFwdBtn = container.querySelector('#ql-video-skip-forward');
-  const volBtn = container.querySelector('#ql-video-vol-btn');
-  const volHighIcon = container.querySelector('#ql-icon-vol-high');
-  const volMutedIcon = container.querySelector('#ql-icon-vol-muted');
-  const volSlider = container.querySelector('#ql-video-vol-slider');
-  const timeEl = container.querySelector('#ql-video-time');
-  const speedBtn = container.querySelector('#ql-video-speed-btn');
-  const loopBtn = container.querySelector('#ql-video-loop-btn');
-  const pipBtn = container.querySelector('#ql-video-pip-btn');
-  const fsBtn = container.querySelector('#ql-video-fs-btn');
-
-  const scrubContainer = container.querySelector('#ql-video-scrub-container');
-  const progressBar = container.querySelector('#ql-video-progress-bar');
-  const bufferBar = container.querySelector('#ql-video-buffer-bar');
-  const thumbEl = container.querySelector('#ql-video-scrub-thumb');
-  const tooltipEl = container.querySelector('#ql-video-time-tooltip');
-
-  let badgeTimer = null;
-  function showBadge(text, ms = 850) {
-    if (!badgeEl) return;
-    badgeEl.textContent = text;
-    badgeEl.classList.add('show');
-    clearTimeout(badgeTimer);
-    badgeTimer = setTimeout(() => {
-      badgeEl?.classList.remove('show');
-    }, ms);
-  }
-
-  const videoPath = _currentPath;
-  // A converted stream starts at the second it was asked for: keep that offset, take the
-  // length from the file's details, and seek by restarting the stream.
-  const clock = {
-    compat: !!(meta && meta.compat),
-    mode: (meta && meta.mode) || 'full',
-    offset: 0,
-    duration: (meta && meta.media && meta.media.duration) || 0,
-  };
-  const getTime = () => (videoEl ? videoEl.currentTime || 0 : 0) + (clock.compat ? clock.offset : 0);
-  const getDur = () =>
-    (clock.compat
-      ? clock.duration
-      : videoEl && Number.isFinite(videoEl.duration)
-        ? videoEl.duration
-        : clock.duration) || 0;
-  function seekTo(seconds) {
-    if (!videoEl) return;
-    const target = Math.max(0, Math.min(getDur() || seconds, seconds));
-    if (!clock.compat) {
-      videoEl.currentTime = target;
-      return;
-    }
-    const wasPlaying = !videoEl.paused;
-    clock.offset = target;
-    videoEl.src = compatStreamUrl(videoPath, target, clock.mode);
-    if (wasPlaying) {
-      const p = videoEl.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
-    }
-  }
-  function onVideoError() {
-    if (!clock.compat && meta && meta.media && meta.media.video) {
-      // The browser said it could play it but couldn't: switch to the converted stream
-      const at = getTime();
-      clock.compat = true;
-      clock.mode = 'full'; // the browser couldn't play what it was given: convert everything
-      clock.duration = clock.duration || (videoEl && Number.isFinite(videoEl.duration) ? videoEl.duration : 0);
-      showBadge(t('video.converting', 'Converted for this browser'), 2500);
-      seekTo(at);
-      return;
-    }
-    showUnplayableVideo(container, meta);
-  }
-  if (videoEl) {
-    if (clock.compat || (meta && meta.converted))
-      videoEl.addEventListener(
-        'loadeddata',
-        () => showBadge(t('video.converting', 'Converted for this browser'), 2500),
-        { once: true }
-      );
-    videoEl.addEventListener(
-      'loadedmetadata',
-      () => {
-        const at = getResume(videoPath, getDur());
-        if (at) {
-          seekTo(at);
-          const mm = Math.floor(at / 60);
-          const ss = String(Math.floor(at % 60)).padStart(2, '0');
-          showBadge(t('video.resumed', 'Continuing at {time}', { time: `${mm}:${ss}` }), 2500);
-        }
-      },
-      { once: true }
-    );
-    let lastSaved = 0;
-    videoEl.addEventListener('timeupdate', () => {
-      if (Math.abs(getTime() - lastSaved) >= 5) {
-        lastSaved = getTime();
-        setResume(videoPath, getTime(), getDur());
-      }
-    });
-    videoEl.addEventListener('ended', () => setResume(videoPath, 0, getDur()));
-    videoEl.addEventListener('error', onVideoError);
-    addSubtitles(videoEl, videoPath);
-  }
-
-  let hudTimer = null;
-  function resetHudTimer() {
-    containerEl?.classList.remove('hud-hidden');
-    clearTimeout(hudTimer);
-    if (videoEl && !videoEl.paused) {
-      hudTimer = setTimeout(() => {
-        if (videoEl && !videoEl.paused) {
-          containerEl?.classList.add('hud-hidden');
-        }
-      }, 2500);
-    }
-  }
-
-  function formatMediaTime(s) {
-    if (isNaN(s) || s < 0) s = 0;
-    const sec = Math.floor(s % 60);
-    const min = Math.floor((s / 60) % 60);
-    const hrs = Math.floor(s / 3600);
-    const pad = (n) => String(n).padStart(2, '0');
-    if (hrs > 0) return `${hrs}:${pad(min)}:${pad(sec)}`;
-    return `${pad(min)}:${pad(sec)}`;
-  }
-
-  function updatePlayState(isPlaying) {
-    containerEl?.classList.toggle('is-playing', isPlaying);
-    if (playIcon) playIcon.style.display = isPlaying ? 'none' : 'block';
-    if (pauseIcon) pauseIcon.style.display = isPlaying ? 'block' : 'none';
-    if (playBtn)
-      playBtn.title = isPlaying ? `${t('video.pause', 'Pause')} (Space / K)` : `${t('video.play', 'Play')} (Space / K)`;
-    if (isPlaying) {
-      resetHudTimer();
-    } else {
-      containerEl?.classList.remove('hud-hidden');
-    }
-  }
-
-  function togglePlayPause() {
-    if (!videoEl) return;
-    if (videoEl.paused) {
-      if (typeof videoEl.play === 'function') {
-        try {
-          const prom = videoEl.play();
-          if (prom && typeof prom.catch === 'function') prom.catch(() => {});
-        } catch (_) {}
-      }
-    } else {
-      if (typeof videoEl.pause === 'function') {
-        try {
-          videoEl.pause();
-        } catch (_) {}
-      }
-    }
-  }
-
-  function updateVolIcons() {
-    const isMuted = videoEl.muted || videoEl.volume === 0;
-    if (volHighIcon) volHighIcon.style.display = isMuted ? 'none' : 'block';
-    if (volMutedIcon) volMutedIcon.style.display = isMuted ? 'block' : 'none';
-    if (volBtn) volBtn.title = isMuted ? `${t('video.unmute', 'Unmute')} (M)` : `${t('video.mute', 'Mute')} (M)`;
-  }
-
-  function seekDelta(seconds) {
-    if (!videoEl) return;
-    const target = Math.max(0, Math.min(getDur(), getTime() + seconds));
-    seekTo(target);
-    showBadge(seconds > 0 ? `↻ +${seconds}s` : `↺ ${seconds}s`);
-    resetHudTimer();
-  }
-
-  function seekPercent(pct) {
-    if (!videoEl || !getDur()) return;
-    seekTo(Math.max(0, Math.min(getDur(), pct * getDur())));
-    showBadge(`${Math.round(pct * 100)}%`);
-    resetHudTimer();
-  }
-
-  function setVolumeDelta(delta) {
-    if (!videoEl) return;
-    const newVol = Math.max(0, Math.min(1, Math.round((videoEl.volume + delta) * 100) / 100));
-    videoEl.volume = newVol;
-    if (newVol > 0 && videoEl.muted) videoEl.muted = false;
-    if (volSlider) volSlider.value = newVol;
-    updateVolIcons();
-    showBadge(videoEl.muted ? '🔇 Muted' : `🔊 ${Math.round(newVol * 100)}%`);
-    resetHudTimer();
-  }
-
-  function toggleMute() {
-    if (!videoEl) return;
-    videoEl.muted = !videoEl.muted;
-    if (!videoEl.muted && videoEl.volume === 0) {
-      videoEl.volume = 0.5;
-      if (volSlider) volSlider.value = 0.5;
-    }
-    updateVolIcons();
-    showBadge(videoEl.muted ? '🔇 Muted' : `🔊 ${Math.round(videoEl.volume * 100)}%`);
-    resetHudTimer();
-  }
-
-  const SPEEDS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-  function stepSpeed(direction = 1) {
-    if (!videoEl) return;
-    const curRate = videoEl.playbackRate;
-    let idx = SPEEDS.findIndex((s) => Math.abs(s - curRate) < 0.05);
-    if (idx === -1) idx = 2; // 1.0
-    idx = (idx + direction + SPEEDS.length) % SPEEDS.length;
-    videoEl.playbackRate = SPEEDS[idx];
-    if (speedBtn) speedBtn.textContent = `${SPEEDS[idx]}x`;
-    showBadge(`⚡ ${SPEEDS[idx]}x`);
-    resetHudTimer();
-  }
-
-  function toggleLoop() {
-    if (!videoEl) return;
-    videoEl.loop = !videoEl.loop;
-    loopBtn?.classList.toggle('active', videoEl.loop);
-    showBadge(videoEl.loop ? '🔁 Loop On' : '➡️ Loop Off');
-    resetHudTimer();
-  }
-
-  async function togglePip() {
-    if (!videoEl) return;
-    try {
-      if (document.pictureInPictureElement) {
-        await document.exitPictureInPicture();
-      } else if (typeof videoEl.requestPictureInPicture === 'function') {
-        await videoEl.requestPictureInPicture();
-      }
-    } catch (_) {}
-  }
-
-  // Scrubber events
-  let isDraggingScrub = false;
-  let pendingSeek = null;
-  function seekFromEvent(e) {
-    if (!videoEl || !getDur() || !scrubContainer) return;
-    const rect = scrubContainer.getBoundingClientRect();
-    const clientX = e.clientX ?? (e.touches && e.touches[0]?.clientX) ?? 0;
-    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-    // A converted stream restarts on every seek, so while dragging it only seeks on release
-    if (clock.compat && isDraggingScrub) pendingSeek = ratio * getDur();
-    else seekTo(ratio * getDur());
-    if (progressBar) progressBar.style.width = `${ratio * 100}%`;
-    if (thumbEl) thumbEl.style.left = `${ratio * 100}%`;
-  }
-
-  scrubContainer?.addEventListener('pointerdown', (e) => {
-    isDraggingScrub = true;
-    scrubContainer.classList.add('is-dragging');
-    seekFromEvent(e);
-
-    const onMove = (moveEv) => {
-      if (isDraggingScrub) seekFromEvent(moveEv);
-    };
-    const onUp = () => {
-      isDraggingScrub = false;
-      if (pendingSeek !== null) {
-        seekTo(pendingSeek);
-        pendingSeek = null;
-      }
-      scrubContainer?.classList.remove('is-dragging');
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-    };
-    window.addEventListener('pointermove', onMove);
-    window.addEventListener('pointerup', onUp);
-  });
-
-  scrubContainer?.addEventListener('pointermove', (e) => {
-    if (!scrubContainer || !tooltipEl) return;
-    const rect = scrubContainer.getBoundingClientRect();
-    const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    tooltipEl.style.left = `${ratio * 100}%`;
-    if (getDur()) {
-      tooltipEl.textContent = formatMediaTime(ratio * getDur());
-    }
-  });
-
-  // Video element event listeners
-  videoEl?.addEventListener('play', () => updatePlayState(true));
-  videoEl?.addEventListener('pause', () => updatePlayState(false));
-  videoEl?.addEventListener('ended', () => updatePlayState(false));
-
-  videoEl?.addEventListener('timeupdate', () => {
-    if (!isDraggingScrub && getDur()) {
-      const pct = Math.min(100, (getTime() / getDur()) * 100);
-      if (progressBar) progressBar.style.width = `${pct}%`;
-      if (thumbEl) thumbEl.style.left = `${pct}%`;
-    }
-    if (timeEl) {
-      timeEl.textContent = `${formatMediaTime(getTime())} / ${formatMediaTime(getDur())}`;
-    }
-  });
-
-  videoEl?.addEventListener('progress', () => {
-    if (getDur() && videoEl.buffered && videoEl.buffered.length > 0 && bufferBar) {
-      const end = videoEl.buffered.end(videoEl.buffered.length - 1) + (clock.compat ? clock.offset : 0);
-      bufferBar.style.width = `${Math.min(100, (end / getDur()) * 100)}%`;
-    }
-  });
-
-  videoEl?.addEventListener('loadedmetadata', () => {
-    if (timeEl) {
-      timeEl.textContent = `${formatMediaTime(getTime())} / ${formatMediaTime(getDur())}`;
-    }
-  });
-
-  // Controls button bindings
-  centerBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    togglePlayPause();
-  });
-  playBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    togglePlayPause();
-  });
-  skipBackBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    seekDelta(-10);
-  });
-  skipFwdBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    seekDelta(10);
-  });
-  volBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleMute();
-  });
-  volSlider?.addEventListener('input', (e) => {
-    if (!videoEl) return;
-    const v = parseFloat(e.target.value);
-    videoEl.volume = v;
-    if (v > 0 && videoEl.muted) videoEl.muted = false;
-    updateVolIcons();
-  });
-  speedBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    stepSpeed(1);
-  });
-  loopBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleLoop();
-  });
-  pipBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    togglePip();
-  });
-  fsBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleMaximize();
-  });
-
-  // Direct video interactions
-  videoEl?.addEventListener('click', () => togglePlayPause());
-  videoEl?.addEventListener('dblclick', (e) => {
-    e.preventDefault();
-    toggleMaximize();
-  });
-
-  // Mouse activity HUD auto-hide
-  containerEl?.addEventListener('mousemove', () => resetHudTimer());
-  containerEl?.addEventListener('mouseenter', () => resetHudTimer());
-  containerEl?.addEventListener('mouseleave', () => {
-    if (videoEl && !videoEl.paused) containerEl?.classList.add('hud-hidden');
-  });
-
-  // Store active controller reference
-  _activeVideoController = {
-    videoEl,
-    togglePlayPause,
-    seekDelta,
-    seekPercent,
-    setVolumeDelta,
-    toggleMute,
-    stepSpeed,
-    toggleLoop,
-    togglePip,
-  };
-
-  // Attempt autoplay safely
-  if (videoEl && typeof videoEl.play === 'function') {
-    try {
-      const prom = videoEl.play();
-      if (prom && typeof prom.catch === 'function') prom.catch(() => {});
-    } catch (_) {}
-  }
-}
-
-function showUnplayableVideo(container, meta) {
-  const ext = (meta && meta.ext ? meta.ext : '').replace('.', '').toUpperCase();
-  container.innerHTML = `
-    <div class="quicklook-unplayable" role="alert">
-      <div class="quicklook-unplayable-title">${escapeHtml(t('video.unplayable', "This video can't play in the browser"))}</div>
-      <div class="quicklook-unplayable-text">${escapeHtml(t('video.unplayable_hint', "Its format or codec ({ext}) isn't supported here. Download it, or open it in VLC or Infuse.", { ext: ext || '?' }))}</div>
-      <button type="button" class="btn-pill-toggle" id="ql-unplayable-download">${ICONS.download} ${escapeHtml(t('preview.download', 'Download'))}</button>
-    </div>`;
-  container.querySelector('#ql-unplayable-download')?.addEventListener('click', () => triggerDownload());
-  addGalleryNav(container);
-}
-
-const _folderCache = new Map();
-
-/** Subtitles next to the video: movie.vtt, movie.srt, movie.en.srt … (shown when found). */
-async function addSubtitles(videoEl, path) {
-  const dir = path.slice(0, path.lastIndexOf('/')) || '/';
-  const base = path.slice(path.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
-  try {
-    if (!_folderCache.has(dir)) {
-      const res = await api.get(`/api/browse?path=${encodeURIComponent(dir)}&dirs_only=0`);
-      _folderCache.set(
-        dir,
-        (res.dirs || []).filter((f) => !f.is_dir).map((f) => f.name)
-      );
-      if (_folderCache.size > 20) _folderCache.delete(_folderCache.keys().next().value);
-    }
-    const names = _folderCache.get(dir) || [];
-    const subs = names.filter((n) => n.startsWith(base + '.') && /\.(vtt|srt)$/i.test(n)).slice(0, 4);
-    for (const name of subs) {
-      const r = await fetch(`/api/fs/download?path=${encodeURIComponent(`${dir}/${name}`)}`, {
-        credentials: 'same-origin',
-      });
-      if (!r.ok) continue;
-      const text = await r.text();
-      const vtt = /\.srt$/i.test(name) ? srtToVtt(text) : text;
-      const track = document.createElement('track');
-      track.kind = 'subtitles';
-      const lang = name.slice(base.length + 1).replace(/\.(vtt|srt)$/i, '');
-      track.label = lang || t('video.subtitles', 'Subtitles');
-      if (/^[a-z]{2,3}$/i.test(lang)) track.srclang = lang.toLowerCase();
-      track.src = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-      if (!videoEl.querySelector('track')) track.default = true;
-      videoEl.appendChild(track);
-    }
-  } catch (_) {
-    // no subtitles: the video still plays
-  }
-}
-
-export function closeFilePreviewModal() {
+/** Stops the video or song playing (it saves where it was). */
+function stopPlayer() {
   if (_activeVideoController) {
-    if (_activeVideoController.videoEl && !_activeVideoController.videoEl.paused) {
-      try {
-        _activeVideoController.videoEl.pause();
-      } catch (_) {}
+    try {
+      _activeVideoController.destroy();
+    } catch (err) {
+      console.warn('Player cleanup failed:', err);
     }
     _activeVideoController = null;
   }
+}
+
+/** Videos and songs play in the player module, loaded the first time one opens. */
+async function renderMedia(bodyEl, metaEl, res) {
+  const forPath = _currentPath;
+  const ext = String(res.ext || '').toLowerCase();
+  const kind = VIDEO_EXTS.has(ext) ? 'video' : 'audio';
+  metaEl.textContent = kind === 'video' ? t('ql.video', 'Video') : t('ql.audio', 'Audio');
+  const { renderMediaPlayer } = await import('./player/player.js');
+  if (forPath !== _currentPath || !_activePreviewModal) return; // moved on to another file meanwhile
+  const controller = await renderMediaPlayer(bodyEl, {
+    path: forPath,
+    name: _currentName,
+    kind,
+    res,
+    metaEl,
+    gallery: _gallery,
+    index: _currentIndex,
+    sizeText: formatSize,
+    stale: () => forPath !== _currentPath || !_activePreviewModal,
+    navigate: (dir) => navigateGallery(dir),
+    openIndex: (i) => {
+      if (i >= 0 && i < _gallery.length) {
+        _currentIndex = i;
+        loadCurrentItem();
+      }
+    },
+    openPath: (path, name) => {
+      const i = _gallery.findIndex((g) => g.path === path);
+      if (i >= 0) {
+        _currentIndex = i;
+        loadCurrentItem();
+      } else {
+        openFilePreviewModal(path, name);
+      }
+    },
+    download: () => triggerDownload(),
+    addGalleryNav: (el) => addGalleryNav(el),
+  });
+  if (forPath !== _currentPath || !_activePreviewModal) {
+    controller?.destroy();
+    return;
+  }
+  _activeVideoController = controller;
+}
+
+export function closeFilePreviewModal() {
+  stopPlayer();
   if (_previewKeydownListener) {
     window.removeEventListener('keydown', _previewKeydownListener);
     _previewKeydownListener = null;

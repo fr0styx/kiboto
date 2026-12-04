@@ -39,7 +39,7 @@ BASELINE = {
     "backend/api/encrypted_folders.py": 1,
     "backend/api/files/details.py": 2,
     "backend/api/files/operations.py": 1,
-    "backend/api/files/preview.py": 3,
+    "backend/api/files/preview.py": 2,
     "backend/api/files/search.py": 2,
     "backend/api/files/share_links.py": 1,
     "backend/api/files/uploads.py": 8,

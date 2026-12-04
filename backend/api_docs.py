@@ -110,6 +110,8 @@ OWN_RATE_LIMITS = {
     "POST /ha/peer/call": "30 messages a minute per address that cannot be read; readable ones are not counted.",
     "GET /stats/stream": "At most 32 live telemetry streams at once.",
     "GET /fs/download-zip": "At most two archives are prepared at once.",
+    "POST /fs/subtitles/search": "OpenSubtitles' own limits (requests a second, downloads a day) are passed on with Retry-After.",
+    "POST /fs/subtitles/download": "OpenSubtitles' own limits (requests a second, downloads a day) are passed on with Retry-After.",
     "POST /ai/openai/chat/completions": "One request at a time per app key.",
     "POST /ai/openai/embeddings": "One request at a time per app key.",
 }

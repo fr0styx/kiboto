@@ -300,6 +300,14 @@
           "os": "yes"
         },
         {
+          "id": "video_player",
+          "name": "Video and music player in Files",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Plays videos and songs from your folders as they are when the browser can (MKV in Chrome and Firefox, Dolby sound in Safari); otherwise the NAS converts them (H.264 and AAC, 5.1 kept on request, HDR turned into SDR, quality from phone to original), as a live stream or, in Safari, as HLS made around where you watch, and the player says why. Every audio and subtitle track: subtitle files next to the video and text subtitles inside it, picture subtitles drawn in by the NAS, a timing nudge. Where you stopped is kept per person on the NAS (Continue watching and marks in Files, the next episode), seek previews are made in the background, and posters and plots come from the files next to the video. TMDb art and OpenSubtitles search are each off until a person turns them on in My account with their own key."
+        },
+        {
           "name": "Apps from the catalog (Docker)",
           "beside": "yes",
           "linux": "yes",

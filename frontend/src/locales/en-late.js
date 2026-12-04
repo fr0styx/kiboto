@@ -1175,6 +1175,8 @@ export default {
   "ui.stop": "Stop",
   "ui.token_name_e_g_home": "Token Name (e.g. Home Assistant)",
   "ups.selftest_sent": "Battery self-test started.",
+  "video.resumed": "Continuing at {time}",
+  "video.unplayable_hint": "Its format or codec ({ext}) isn't supported here. Download it, or open it in VLC or Infuse.",
   "vm.allocated_ram": "Allocated VM RAM",
   "vm.bridge": "Bridge",
   "vm.clipboard_pasted": "Clipboard text sent to guest VM.",

@@ -35,7 +35,7 @@ export const ICONS = {
 };
 
 const IMAGE_RE = /\.(jpe?g|png|webp|gif|svg|bmp|ico|tiff?|heic|heif|avif|dng)$/i;
-const MEDIA_RE = /\.(mp4|mkv|webm|mov|avi|m4v|mp3|wav|ogg|flac|aac|m4a|opus)$/i;
+const MEDIA_RE = /\.(mp4|mkv|webm|mov|avi|m4v|m2ts|mts|wmv|mpe?g|3gp|ogv|mp3|wav|ogg|oga|flac|aac|m4a|opus)$/i;
 
 export const isImageName = (n) => IMAGE_RE.test(n || '');
 export const isPreviewableName = (n) => IMAGE_RE.test(n || '') || MEDIA_RE.test(n || '');

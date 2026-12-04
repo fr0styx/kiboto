@@ -308,6 +308,7 @@
 /* SET-19: My account */
 .account-body { display: flex; flex-direction: column; gap: 18px; }
 .account-section { display: flex; flex-direction: column; gap: 10px; }
+.media-online-service { border: 0; padding: 0; margin: 0 0 var(--kb-space-3); min-width: 0; }
 /* Network as one page: titled sections (SET-24) */
 .net-page-section { margin-top: 26px; }
 .net-page-section:first-child { margin-top: 0; }

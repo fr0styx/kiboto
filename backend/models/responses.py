@@ -1127,10 +1127,22 @@ class FsMediaInfoResponse(_Doc):
     """GET /fs/media/info"""
 
     audio: Any | None = None
+    audio_streams: list[Any] | None = None
+    backdrop_url: str | None = None
+    bit_depth: float | None = None
     bitrate: float | None = None
+    chapters: list[Any] | None = None
     container: str | None = None
+    conversion: Any | None = None
+    converted: Any | None = None
+    details: Any | None = None
     duration: float | None = None
-    subtitle_streams: float | None = None
+    hdr: bool | None = None
+    kind: str | None = None
+    poster_url: str | None = None
+    sidecar_subtitles: list[Any] | None = None
+    subtitle_streams: list[Any] | None = None
+    tags: Any | None = None
     video: FsMediaInfoResponseVideo | None = None
 
 

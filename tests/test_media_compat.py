@@ -102,7 +102,7 @@ def test_endpoints(client, auth_headers, tmp_path):
             ).status_code
             == 415
         )
-        with patch.object(video_compat, "stream", side_effect=video_compat.Busy("busy")):
+        with patch.object(video_compat, "open_stream", side_effect=video_compat.Busy("busy")):
             r = client.get("/api/fs/stream/compat", params={"path": str(root / "a.mov")}, headers=auth_headers)
             assert r.status_code == 503
 

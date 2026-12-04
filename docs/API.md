@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-986 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1006 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -306,18 +306,23 @@ request and response schemas.
 | `POST` | `/api/v1/fs/checksum` | any of `shares:read`, `storage:read`, `system:view` | Fs Checksum |
 | `POST` | `/api/v1/fs/conflict-check` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Conflict Check |
 | `POST` | `/api/v1/fs/delete` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Delete |
-| `GET` | `/api/v1/fs/download` | signed in | Fs Download |
-| `GET` | `/api/v1/fs/download-zip` | signed in ⏱ | Streams a zip archive containing multiple selected files or folders without staging on disk |
+| `GET` | `/api/v1/fs/download` | any of `shares:read`, `storage:read`, `system:view` | Fs Download |
+| `GET` | `/api/v1/fs/download-zip` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Streams a zip archive containing multiple selected files or folders without staging on disk |
 | `DELETE` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | Fs Remove Favorite |
 | `GET` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | The signed-in user's favorite folders; ones that are gone or no longer allowed are marked |
 | `POST` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | Fs Add Favorite |
 | `POST` | `/api/v1/fs/folder-size` | any of `shares:read`, `storage:read`, `system:view` | Fs Folder Size |
+| `POST` | `/api/v1/fs/hls` | any of `shares:read`, `storage:read`, `system:view` | Starts converted playback as HLS: returns the session and its playlist's address |
+| `DELETE` | `/api/v1/fs/hls/{session}` | any of `shares:read`, `storage:read`, `system:view` | Ends the session now (the player closed); its segments are removed |
+| `GET` | `/api/v1/fs/hls/{session}/index.m3u8` | any of `shares:read`, `storage:read`, `system:view` | The session's playlist: every six-second segment of the film |
+| `GET` | `/api/v1/fs/hls/{session}/{segment}` | any of `shares:read`, `storage:read`, `system:view` | One segment (MPEG-TS), converted when it is first asked for |
 | `GET` | `/api/v1/fs/inbox` | any of `shares:user_write`, `storage:write`, `storage:admin` | Fs Inbox |
 | `POST` | `/api/v1/fs/inbox` | any of `shares:user_write`, `storage:write`, `storage:admin` | Saves one shared file into the Inbox under a name that doesn't overwrite anything (M1) |
 | `GET` | `/api/v1/fs/labels` | any of `shares:read`, `storage:read`, `system:view` | The signed-in person's labels: the colours, the names they gave them, and path -> colour |
 | `PUT` | `/api/v1/fs/labels` | any of `shares:read`, `storage:read`, `system:view` | Puts a colour on a file or folder; no colour takes the label off |
 | `PUT` | `/api/v1/fs/labels/names` | any of `shares:read`, `storage:read`, `system:view` | Gives a colour a name of the person's own; an empty name goes back to the colour's own word |
-| `GET` | `/api/v1/fs/media/info` | any of `shares:read`, `storage:read`, `system:view` | Duration, resolution, codecs, frame rate and rotation of a video or audio file |
+| `GET` | `/api/v1/fs/media/art` | any of `shares:read`, `storage:read`, `system:view` | A video's or song's poster or backdrop as WebP: a picture next to it, the cover inside it, TMDb's when the person turned that on, else (p… |
+| `GET` | `/api/v1/fs/media/info` | any of `shares:read`, `storage:read`, `system:view` | Duration, resolution, codecs, frame rate and rotation of a video or audio file; every audio and subtitle track, subtitle files next to it… |
 | `GET` | `/api/v1/fs/permissions` | any of `shares:read`, `storage:read`, `system:view` | Fs Get Permissions |
 | `PUT` | `/api/v1/fs/permissions` | any of `shares:manage`, `storage:admin` | Fs Update Permissions |
 | `POST` | `/api/v1/fs/permissions/like-folder` | any of `shares:manage`, `storage:admin` | Hands what still belongs to the system inside a folder to the folder's people: each such file and folder gets the owner and group of the… |
@@ -332,8 +337,12 @@ request and response schemas.
 | `GET` | `/api/v1/fs/shared/{token}` | public ⏱ | Public access endpoint for shared files and folders (no session needed) |
 | `POST` | `/api/v1/fs/shared/{token}` | public ⏱ | Same as the GET route, with the password in a form or JSON body instead of the URL (SEC-21) |
 | `POST` | `/api/v1/fs/shared/{token}/upload` | public ⏱ | A file sent through a send-me-files link (NFEAT-2): the body is the file, X-File-Name its name (URL-encoded), X-Share-Password the link's… |
-| `GET` | `/api/v1/fs/stream` | signed in | HTTP 206 Partial Content Range streaming for video and audio playback |
+| `GET` | `/api/v1/fs/stream` | any of `shares:read`, `storage:read`, `system:view` | HTTP 206 Partial Content Range streaming for video and audio playback: suffix ranges, ETag and If-Range (a range of a file that changed s… |
 | `GET` | `/api/v1/fs/stream/compat` | any of `shares:read`, `storage:read`, `system:view` | The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC (mode=full), or the video as it is with AAC audio (… |
+| `GET` | `/api/v1/fs/stream/compat/start` | any of `shares:read`, `storage:read`, `system:view` | {start}: the second of the file where /fs/stream/compat with the same path, start and mode really begins (copy mode lands on the keyframe… |
+| `GET` | `/api/v1/fs/subtitles` | any of `shares:read`, `storage:read`, `system:view` | Subtitles as WebVTT: a text track inside the video (stream=N), a subtitle file next to it (path=the file) or one saved from OpenSubtitles… |
+| `POST` | `/api/v1/fs/subtitles/download` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Saves a found subtitle as name.<language>.srt next to the video (or, when the person can't write there, in Kiboto's data folder) and retu… |
+| `POST` | `/api/v1/fs/subtitles/search` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Subtitles OpenSubtitles has for this video in a language (by the file's hash and name) |
 | `POST` | `/api/v1/fs/thumbs/prefetch` | any of `shares:read`, `storage:read`, `system:view` | Queues a folder's photo and video thumbnails, so they are ready before they scroll into view (NPERF-8) |
 | `POST` | `/api/v1/fs/transfer` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Transfer |
 | `POST` | `/api/v1/fs/transfer/async` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Transfer Async |
@@ -348,6 +357,9 @@ request and response schemas.
 | `GET` | `/api/v1/fs/trash` | any of `shares:read`, `storage:read`, `system:view` | What the Recycle Bins hold, newest first; each person sees what they may open |
 | `DELETE` | `/api/v1/fs/trash/empty` | any of `shares:manage`, `storage:admin` | Permanently deletes everything in every Recycle Bin |
 | `POST` | `/api/v1/fs/trash/restore` | any of `shares:user_write`, `storage:write`, `storage:admin` | Restores an item where it was (or into target_path), never over an existing one |
+| `GET` | `/api/v1/fs/trickplay` | any of `shares:read`, `storage:read`, `system:view` | {vtt_url} of the video's seek previews; 404 while they are being made (asking starts that) |
+| `GET` | `/api/v1/fs/trickplay/sheet` | any of `shares:read`, `storage:read`, `system:view` | One sheet of seek previews (JPEG) |
+| `GET` | `/api/v1/fs/trickplay/vtt` | any of `shares:read`, `storage:read`, `system:view` | The seek previews' WebVTT index: each cue names a tile of a sheet (#xywh=) |
 | `POST` | `/api/v1/fs/upload` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Upload |
 | `POST` | `/api/v1/fs/upload/chunk` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Upload Chunk |
 | `POST` | `/api/v1/fs/upload/complete` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Upload Complete |
@@ -473,6 +485,19 @@ request and response schemas.
 | `POST` | `/api/v1/media/icloud/sign-in` | `storage:write` | Signs in with an Apple ID; the password is used for this sign-in only and never kept |
 | `POST` | `/api/v1/media/photo-import` | `storage:write` | Starts the import as a job (see /api/jobs); the export is only read |
 | `GET` | `/api/v1/media/photo-import/inspect` | `storage:read` | Which export this is (Google Takeout, iCloud or plain folder), how many photos and videos it holds and where they would go |
+
+### Media player
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/media/continue` | any of `shares:read`, `storage:read`, `system:view` | What this person started and has not finished, newest first, only files they can still open (checked by the share rules, without touching… |
+| `GET` | `/api/v1/media/next` | any of `shares:read`, `storage:read`, `system:view` | The next episode (SxxEyy, across season folders), else the next video in the folder; {"next": null} at the end |
+| `GET` | `/api/v1/media/online` | any of `shares:read`, `storage:read`, `system:view` | This person's TMDb and OpenSubtitles switches; keys are only said to be set |
+| `PUT` | `/api/v1/media/online` | any of `shares:read`, `storage:read`, `system:view` | Turns TMDb or OpenSubtitles on or off for this person and keeps their key (sealed) |
+| `POST` | `/api/v1/media/online/lookup` | any of `shares:read`, `storage:read`, `system:view` | Looks the video up on TMDb now (for a person with TMDb on) and returns what was found |
+| `GET` | `/api/v1/media/progress` | any of `shares:read`, `storage:read`, `system:view` | Where this person stopped in the file ({position: 0} when never played); a renamed or moved file keeps its place (it is known by its cont… |
+| `PUT` | `/api/v1/media/progress` | any of `shares:read`, `storage:read`, `system:view` | Keeps where this person is in the file; past 92% of the length it counts as finished |
+| `GET` | `/api/v1/media/progress/folder` | any of `shares:read`, `storage:read`, `system:view` | This person's places in the files directly inside a folder, for the marks on video thumbnails ({items: [{path, position, duration, finish… |
 
 ### Metrics
 

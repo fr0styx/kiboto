@@ -26,6 +26,7 @@ export function loadAccountPane() {
   const adminToo = !hideAdminOnly(document.getElementById('mgmt-pane-account'));
   import('../users.js').then((m) => m.loadAccountParts()).catch(() => {});
   import('./user-data.js').then((m) => m.installMyData()).catch(() => {}); // your data (B8)
+  import('./media-online.js').then((m) => m.installMediaOnline()).catch(() => {}); // the player's TMDb and OpenSubtitles
   const open = document.getElementById('acc-open-connections'); // API keys live on Connections (SET-23)
   if (open) open.onclick = () => /** @type {any} */ (window).openManagementSection?.('mgmt-pane-connections');
   return adminToo;

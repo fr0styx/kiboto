@@ -368,7 +368,9 @@
    "status": null
   },
   {
-   "deps": [],
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_download",
    "methods": [
     "GET"
@@ -626,12 +628,35 @@
     "GET"
    ],
    "params": [
+    "audio",
+    "burn",
+    "channels",
+    "mode",
+    "path",
+    "principal",
+    "q",
+    "sid",
+    "start"
+   ],
+   "path": "/fs/stream/compat",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_stream_compat_start",
+   "methods": [
+    "GET"
+   ],
+   "params": [
     "mode",
     "path",
     "principal",
     "start"
    ],
-   "path": "/fs/stream/compat",
+   "path": "/fs/stream/compat/start",
    "response_model": null,
    "status": null
   },
@@ -644,16 +669,22 @@
     "GET"
    ],
    "params": [
+    "audio",
+    "burn",
+    "channels",
     "mode",
     "path",
-    "principal"
+    "principal",
+    "q"
    ],
    "path": "/fs/video/converted",
    "response_model": null,
    "status": null
   },
   {
-   "deps": [],
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_stream",
    "methods": [
     "GET"
@@ -668,7 +699,9 @@
    "status": null
   },
   {
-   "deps": [],
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_download_zip",
    "methods": [
     "GET"
@@ -678,6 +711,192 @@
     "principal"
    ],
    "path": "/fs/download-zip",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_subtitles",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "offset",
+    "path",
+    "principal",
+    "raw",
+    "saved",
+    "stream"
+   ],
+   "path": "/fs/subtitles",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_media_art",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "kind",
+    "path",
+    "principal",
+    "request",
+    "size",
+    "v"
+   ],
+   "path": "/fs/media/art",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_trickplay",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "path",
+    "principal"
+   ],
+   "path": "/fs/trickplay",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_trickplay_vtt",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "path",
+    "principal"
+   ],
+   "path": "/fs/trickplay/vtt",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_trickplay_sheet",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "n",
+    "path",
+    "principal"
+   ],
+   "path": "/fs/trickplay/sheet",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_hls_start",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/hls",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_hls_playlist",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal",
+    "session"
+   ],
+   "path": "/fs/hls/{session}/index.m3u8",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_hls_segment",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "principal",
+    "segment",
+    "session"
+   ],
+   "path": "/fs/hls/{session}/{segment}",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_hls_stop",
+   "methods": [
+    "DELETE"
+   ],
+   "params": [
+    "principal",
+    "session"
+   ],
+   "path": "/fs/hls/{session}",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_subtitles_search",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/subtitles/search",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_subtitles_download",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/subtitles/download",
    "response_model": null,
    "status": null
   },
@@ -2540,7 +2759,7 @@
    "function": "(path: str, request: starlette.requests.Request, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_stream_compat": {
-   "function": "(path: str, start: float = 0.0, mode: str = 'full', principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "function": "(path: str, start: float = 0.0, mode: str = 'full', audio: int | None = None, channels: int = 2, burn: int | None = None, q: str | None = None, sid: str | None = None, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_transfer": {
    "async": "(req: FsTransferRequest, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"

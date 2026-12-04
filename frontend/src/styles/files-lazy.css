@@ -11,3 +11,20 @@
 .fm-menu-item { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; border: 0; background: none; color: var(--kb-text-strong); font-size: var(--kb-fs-sm); text-align: left; cursor: pointer; }
 .fm-menu-item:hover, .fm-menu-item:focus-visible { background: var(--kb-glaze-3); outline: none; }
 .fm-menu-check { width: 14px; color: var(--kb-text-accent); }
+/* How far into a video the person got (fm-continue.js): a bar while part-way, a tick when watched */
+.fm-watch-bar { position: absolute; left: 6px; right: 6px; bottom: 5px; height: 3px; border-radius: 2px; background: var(--kb-shade-40); overflow: hidden; pointer-events: none; }
+.fm-watch-fill { display: block; height: 100%; width: 0; background: rgba(var(--c-primary-rgb), 1); }
+.fm-watch-fill[data-pct="10"] { width: 10%; }
+.fm-watch-fill[data-pct="20"] { width: 20%; }
+.fm-watch-fill[data-pct="30"] { width: 30%; }
+.fm-watch-fill[data-pct="40"] { width: 40%; }
+.fm-watch-fill[data-pct="50"] { width: 50%; }
+.fm-watch-fill[data-pct="60"] { width: 60%; }
+.fm-watch-fill[data-pct="70"] { width: 70%; }
+.fm-watch-fill[data-pct="80"] { width: 80%; }
+.fm-watch-fill[data-pct="90"] { width: 90%; }
+.fm-watch-fill[data-pct="100"] { width: 100%; }
+.fm-watch-done { position: absolute; top: 5px; right: 5px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: rgba(var(--c-primary-rgb), 0.95); pointer-events: none; }
+.fm-watch-done::before { content: '✓'; color: var(--accent-contrast-fg, var(--kb-text-strong)); font-size: var(--kb-fs-xs); font-weight: 800; }
+.fm-cw-item .fm-tree-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.fm-cw-item .fm-tree-count { flex-shrink: 0; white-space: nowrap; }

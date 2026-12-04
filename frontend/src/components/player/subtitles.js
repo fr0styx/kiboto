@@ -1,0 +1,224 @@
+/**
+ * Subtitles: the choices a file offers (files next to it, text tracks inside it, picture tracks the
+ * NAS can draw in), WebVTT parsing, and putting cues on a text track at the right time. A converted
+ * stream starts at the second it was asked for, so its cues are moved by that start (the sync bug).
+ */
+import { t } from '../../i18n.js';
+import { srtToVtt } from '../viewer-kit.js';
+
+// ISO 639-2 codes (MKV tracks) to the two-letter ones Intl.DisplayNames knows
+const LANG3 = {
+  eng: 'en',
+  ger: 'de',
+  deu: 'de',
+  fre: 'fr',
+  fra: 'fr',
+  spa: 'es',
+  ita: 'it',
+  jpn: 'ja',
+  chi: 'zh',
+  zho: 'zh',
+  por: 'pt',
+  rus: 'ru',
+  kor: 'ko',
+  dut: 'nl',
+  nld: 'nl',
+  swe: 'sv',
+  nor: 'no',
+  nob: 'nb',
+  dan: 'da',
+  fin: 'fi',
+  pol: 'pl',
+  tur: 'tr',
+  ara: 'ar',
+  hin: 'hi',
+  ces: 'cs',
+  cze: 'cs',
+  hun: 'hu',
+  gre: 'el',
+  ell: 'el',
+  heb: 'he',
+  tha: 'th',
+  ukr: 'uk',
+  vie: 'vi',
+  ind: 'id',
+};
+
+/** 'eng', 'en', 'en-US' -> 'en'; '' for unknown. */
+export function normLang(code) {
+  const c = String(code || '')
+    .toLowerCase()
+    .split(/[-_]/)[0];
+  if (!c || c === 'und' || c === 'unk') return '';
+  return LANG3[c] || c;
+}
+
+export function langName(code, ui = (typeof document !== 'undefined' && document.documentElement.lang) || 'en') {
+  const c = normLang(code);
+  if (!c) return '';
+  try {
+    return new Intl.DisplayNames([ui || 'en'], { type: 'language' }).of(c) || c;
+  } catch {
+    return c;
+  }
+}
+
+/** Subtitle files next to a video, found by name (movie.srt, movie.en.srt …), when the server doesn't list them. */
+export function sidecarsFromNames(names, videoPath) {
+  const dir = videoPath.slice(0, videoPath.lastIndexOf('/')) || '/';
+  const base = videoPath.slice(videoPath.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '');
+  return (names || [])
+    .filter((n) => n.startsWith(base + '.') && /\.(vtt|srt)$/i.test(n))
+    .slice(0, 8)
+    .map((n) => {
+      const lang = n.replace(/\.(vtt|srt)$/i, '').slice(base.length + 1);
+      return {
+        path: `${dir === '/' ? '' : dir}/${n}`,
+        language: /^[a-z]{2,3}$/i.test(lang) ? lang.toLowerCase() : '',
+        label: lang,
+        format: n.split('.').pop().toLowerCase(),
+        local: true, // read as a file, not through /api/fs/subtitles
+      };
+    });
+}
+
+/** A subtitle file's choice: one saved from OpenSubtitles into Kiboto's data folder has the video's
+ *  path and its own saved name. */
+export function sidecarChoice(s) {
+  const id = s.saved ? `saved:${s.saved}` : `side:${s.path}`;
+  return { id, kind: 'side', ...s, language: s.language || '' };
+}
+
+/** Every subtitle choice, 'off' first. */
+export function subtitleChoices(info, sidecars) {
+  const out = [{ id: 'off', kind: 'off' }];
+  for (const s of sidecars || []) out.push(sidecarChoice(s));
+  const streams = Array.isArray(info && info.subtitle_streams) ? info.subtitle_streams : [];
+  for (const s of streams) {
+    if (!s || s.index == null) continue;
+    const image = s.kind === 'image';
+    out.push({ id: `${image ? 'img' : 'emb'}:${s.index}`, kind: image ? 'image' : 'text', ...s });
+  }
+  return out;
+}
+
+export function choiceLabel(c) {
+  if (c.kind === 'off') return t('player.subs_off', 'Off');
+  const name = langName(c.language) || c.label || '';
+  const extra = c.title || c.label || '';
+  const parts = [name, extra && extra !== name ? extra : ''].filter(Boolean);
+  let label = parts.join(' · ') || t('player.subs_track', 'Track {n}', { n: (c.index ?? 0) + 1 });
+  if (c.forced) label += ` (${t('player.forced', 'forced')})`;
+  if (c.kind === 'side') label += ` · ${t('player.subs_file', 'file')}`;
+  if (c.kind === 'image') label += ` · ${t('player.subs_drawn', 'drawn in by the NAS')}`;
+  return label;
+}
+
+/** Where the WebVTT for a choice comes from: the address the NAS gave, else one made from the path. */
+export function subtitleUrl(path, c) {
+  if (typeof c.url === 'string' && c.url.startsWith('/api/fs/subtitles?')) return c.url;
+  if (c.kind === 'side') {
+    if (c.local) return `/api/fs/download?path=${encodeURIComponent(c.path)}`;
+    return `/api/fs/subtitles?path=${encodeURIComponent(c.path)}`;
+  }
+  return `/api/fs/subtitles?path=${encodeURIComponent(path)}&stream=${encodeURIComponent(c.index)}`;
+}
+
+function sameLang(c, lang) {
+  return Boolean(lang) && normLang(c.language) === normLang(lang);
+}
+
+/** Which choice to show first: the person's pick for this sound language, their last pick, a forced
+ *  track, a default-flagged track, a file next to the video, else off. Picture tracks never start on their own. */
+export function pickInitial(choices, prefs, audioLang) {
+  const text = choices.filter((c) => c.kind === 'side' || c.kind === 'text');
+  const byAudio = prefs && prefs.subsByAudio ? prefs.subsByAudio[normLang(audioLang) || '*'] : undefined;
+  const wanted = byAudio !== undefined ? byAudio : prefs && prefs.subsLang;
+  if (wanted === 'off') return 'off';
+  if (wanted) {
+    const hit = text.find((c) => sameLang(c, wanted) && !c.forced) || text.find((c) => sameLang(c, wanted));
+    if (hit) return hit.id;
+  }
+  const forced = text.find((c) => c.forced && (!audioLang || sameLang(c, audioLang))) || text.find((c) => c.forced);
+  if (forced) return forced.id;
+  const flagged = text.find((c) => c.kind === 'text' && c.default);
+  if (flagged) return flagged.id;
+  const side = text.find((c) => c.kind === 'side');
+  return side ? side.id : 'off';
+}
+
+const TIME = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/;
+
+function seconds(stamp) {
+  const m = TIME.exec(stamp);
+  if (!m) return NaN;
+  return (Number(m[1]) || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4].padEnd(3, '0')) / 1000;
+}
+
+/** WebVTT (or SubRip) text to [{start, end, text, settings}]. */
+export function parseVtt(text) {
+  const src = /^\s*WEBVTT/.test(text || '') ? text : srtToVtt(text || '');
+  const blocks = String(src)
+    .replace(/\r\n?/g, '\n')
+    .split(/\n{2,}/);
+  const cues = [];
+  for (const block of blocks) {
+    const lines = block.split('\n');
+    const at = lines.findIndex((l) => l.includes('-->'));
+    if (at < 0) continue;
+    const [left, rest = ''] = lines[at].split('-->');
+    const right = rest.trim().split(/\s+/);
+    const start = seconds(left.trim());
+    const end = seconds(right[0] || '');
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+    const body = lines
+      .slice(at + 1)
+      .join('\n')
+      .trim();
+    if (body) cues.push({ start, end, text: body, settings: right.slice(1).join(' ') });
+  }
+  return cues;
+}
+
+/** Cue line for the person's position setting (null keeps the cue's own). */
+export function cueLine(pos) {
+  if (pos === 'top') return 5;
+  if (pos === 'raised') return 75;
+  return null;
+}
+
+/** The cues as they should sit on the media element's clock: file time + sync - stream start. */
+export function shiftedCues(cues, shift) {
+  return cues
+    .map((c) => ({ ...c, start: c.start + shift, end: c.end + shift }))
+    .filter((c) => c.end > 0)
+    .map((c) => ({ ...c, start: Math.max(0, c.start) }));
+}
+
+function applySettings(cue, settings, line) {
+  for (const part of String(settings || '').split(/\s+/)) {
+    const [k, v] = part.split(':');
+    if (k === 'align' && v) cue.align = v;
+    if (k === 'position' && v && 'position' in cue) cue.position = parseFloat(v);
+  }
+  if (line != null && 'line' in cue) {
+    cue.snapToLines = false;
+    cue.line = line;
+  }
+}
+
+/** Replaces a text track's cues; returns how many were placed. */
+export function fillTrack(track, cues, shift, pos, Cue = globalThis.VTTCue) {
+  if (!track || !Cue) return 0;
+  const old = track.cues ? Array.from(track.cues) : [];
+  old.forEach((c) => track.removeCue(c));
+  const line = cueLine(pos);
+  let n = 0;
+  for (const c of shiftedCues(cues, shift)) {
+    const cue = new Cue(c.start, c.end, c.text);
+    applySettings(cue, c.settings, line);
+    track.addCue(cue);
+    n++;
+  }
+  return n;
+}

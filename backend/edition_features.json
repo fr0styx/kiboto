@@ -421,6 +421,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "video_player": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "vm_backups_running": {
    "beside": "yes",
    "linux": "yes",

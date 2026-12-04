@@ -5,13 +5,19 @@ iPhones record HEVC (H.265), which Safari and some Chrome/Edge builds play but
 Firefox and many Windows and Linux browsers don't; MKV/AVI files and AC-3/DTS/PCM
 audio have the same problem. When the browser plays the video but not the audio or
 the container, the video is copied as it is and only the audio becomes AAC (COPY);
-otherwise the video becomes H.264 too (FULL), at up to 720p, with Intel Quick Sync
-when /dev/dri is passed through, else libx264 "veryfast".
+otherwise the video becomes H.264 too (FULL), at the chosen quality (720p unless asked),
+with Intel Quick Sync when /dev/dri is passed through, else libx264 "veryfast".
+The pieces (audio track choice, 5.1, HDR tone mapping, burned-in picture subtitles,
+hardware decoding) are in video_pipeline.py.
 
 A clip is converted once into data/cache/video as a complete MP4, which the browser
 buffers and seeks like any file: clips up to two minutes on the spot, longer ones in
 the background while the first viewing streams live as fragmented MP4 (the viewer
-restarts that stream to seek). At most two conversions run at once.
+restarts that stream to seek).
+
+At most two live conversions run at once, and kept copies made in the background have a
+slot of their own. A viewer that seeks replaces its own stream: the old one is stopped
+and its slot handed over, so a seek never finds the server busy with the stream it leaves.
 """
 
 import logging
@@ -19,17 +25,42 @@ import os
 import queue
 import threading
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from fractions import Fraction
 
 from backend.services import media_info
+from backend.services.video_pipeline import (
+    COPY,
+    FULL,
+    QUALITY_CRF,
+    QUALITY_QSV,
+    AudioEncoder,
+    Burner,
+    Options,
+    Picture,
+    base_time,
+    hdr_transfer,
+    open_source,
+    options,
+    pick_audio,
+    pick_burn,
+    scaled,
+)
 
 logger = logging.getLogger("kiboto.video_compat")
 
-MAX_LONG_SIDE = 1280
-_slots = threading.BoundedSemaphore(2)
+__all__ = ["COPY", "FULL", "Busy", "Options", "options"]
+
+MAX_LIVE = 2
+_slots = threading.BoundedSemaphore(MAX_LIVE)  # live streams and conversions someone waits for
+_background = threading.BoundedSemaphore(1)  # kept copies made in the background
 _encoder_choice: dict[str, str] = {}
 _RENDER_NODE = "/dev/dri/renderD128"
+SLOT_WAIT_S = 2.0  # a new stream waits this long for a slot before the server says it is busy
+HANDOVER_WAIT_S = 6.0  # how long a viewer's new stream waits for its old one to stop
+RETRY_AFTER_S = 5
+_viewers: dict[str, "LiveStream"] = {}
+_viewers_lock = threading.Lock()
 
 
 def _hwenc_allowed() -> bool:
@@ -67,8 +98,15 @@ def pick_encoder() -> str:
     return codec
 
 
+def capabilities() -> dict[str, object]:
+    """What this machine's conversions can use, for the viewer and the support bundle."""
+    from backend.services.video_pipeline import hw_decoder
+
+    return {"encoder": pick_encoder(), "decoder": hw_decoder() or "cpu", "tone_mapping": "lut3d-hable"}
+
+
 class Busy(RuntimeError):
-    pass
+    retry_after = RETRY_AFTER_S
 
 
 class _Sink:
@@ -79,41 +117,40 @@ class _Sink:
         self.stop = stop
 
     def write(self, data) -> int:
-        if self.stop.is_set():
-            raise BrokenPipeError("client went away")
-        self.q.put(bytes(data))
-        return len(data)
+        chunk = bytes(data)
+        while True:
+            if self.stop.is_set():
+                raise BrokenPipeError("client went away")
+            try:
+                self.q.put(chunk, timeout=0.5)
+                return len(data)
+            except queue.Full:
+                continue
 
     def flush(self) -> None:
         return None
 
 
-def _scaled(width: int, height: int) -> tuple[int, int]:
-    scale = min(1.0, MAX_LONG_SIDE / max(width, height))
-    return max(2, int(width * scale) // 2 * 2), max(2, int(height * scale) // 2 * 2)
-
-
-COPY, FULL = "copy", "full"  # copy: the video as it is, only the audio made AAC; full: H.264 too (NVID-1)
-
-
 class _VideoOut:
     """The video track: copied packet by packet (COPY) or re-encoded to H.264 (FULL)."""
 
-    def __init__(self, out, vin, path: str, mode: str):
+    def __init__(self, out, vin, path: str, opts: Options, on_origin: Callable[[float], None] | None = None):
         from av.video.stream import VideoStream
 
-        self.out, self.vin, self.mode = out, vin, mode
+        self.out, self.vin, self.mode = out, vin, opts.mode
         self.origin: float | None = None  # COPY: the source time the output starts at
+        self.on_origin = on_origin
         self.last_pts = -1
-        if mode == COPY:
+        if self.mode == COPY:
             self.vout = out.add_stream_from_template(vin)  # codec and its side data (rotation) kept
             if vin.codec_context.name == "hevc":
                 self.vout.codec_tag = "hvc1"  # the tag browsers want for HEVC in MP4
             return
         fps = vin.average_rate or Fraction(30, 1)
-        self.w, self.h = _scaled(vin.codec_context.width, vin.codec_context.height)
+        self.w, self.h = scaled(vin.codec_context.width, vin.codec_context.height, opts.quality)
         codec = pick_encoder()
         self.pix = "nv12" if codec == "h264_qsv" else "yuv420p"
+        self.picture = Picture(self.w, self.h, self.pix, hdr_transfer(vin))
         vout = out.add_stream(codec, rate=fps)
         if not isinstance(vout, VideoStream):
             raise TypeError(f"{codec} is not a video encoder")
@@ -130,37 +167,49 @@ class _VideoOut:
         gop = str(max(12, int(round(float(fps)) * 2)))
         if codec == "h264_qsv":
             # no B-frames: Quick Sync's reordered timestamps are refused by a complete (non-fragmented) MP4
-            vout.options = {"preset": "veryfast", "global_quality": "25", "look_ahead": "0", "g": gop, "bf": "0"}
+            vout.options = {
+                "preset": "veryfast",
+                "global_quality": QUALITY_QSV[opts.quality],
+                "look_ahead": "0",
+                "g": gop,
+                "bf": "0",
+            }
         else:
-            vout.options = {"preset": "veryfast", "crf": "23", "g": gop}
+            vout.options = {"preset": "veryfast", "crf": QUALITY_CRF[opts.quality], "g": gop}
         # opened now, before any packet: the audio may be written first, and a complete MP4's
         # header needs the video encoder's settings by then
         vout.codec_context.open()
         self.vout = vout
+        self.burner: Burner | None = None
 
     def packet(self, packet, start: float) -> None:
+        """`start`: the source time (on the file's own clock) the output begins at."""
         if self.mode == COPY:
-            self._copy(packet)
+            self._copy(packet, start)
             return
         import av
 
         for frame in packet.decode():
             if not isinstance(frame, av.VideoFrame) or (frame.time is not None and frame.time < start):
                 continue
-            t = (frame.time or 0.0) - start
-            scaled = frame.reformat(width=self.w, height=self.h, format=self.pix)
+            t = (frame.time or start) - start
+            ready = self.picture.convert(frame)
+            if self.burner is not None:
+                ready = self.burner.draw(ready, t + start - self.burner.base, self.pix)
             # Timestamps from the stream's start point, always increasing
             self.last_pts = max(self.last_pts + 1, int(round(max(0.0, t) * 90_000)))
-            scaled.pts, scaled.time_base = self.last_pts, Fraction(1, 90_000)
-            for p in self.vout.encode(scaled):
+            ready.pts, ready.time_base = self.last_pts, Fraction(1, 90_000)
+            for p in self.vout.encode(ready):
                 self.out.mux(p)
 
-    def _copy(self, packet) -> None:
+    def _copy(self, packet, start: float) -> None:
         stamp = packet.dts if packet.dts is not None else packet.pts
         if stamp is None:
             return  # the demuxer's flush packet
         if self.origin is None:
             self.origin = float(stamp * packet.time_base)  # the keyframe a seek landed on
+            if self.on_origin:
+                self.on_origin(self.origin)
         shift = int(round(self.origin / packet.time_base))
         packet.pts = None if packet.pts is None else packet.pts - shift
         packet.dts = None if packet.dts is None else packet.dts - shift
@@ -178,16 +227,11 @@ class _VideoOut:
 
 
 class _AudioOut:
-    """The audio track, always AAC stereo 48 kHz (PCM, AC-3, DTS and the like don't play in browsers)."""
+    """The audio track as AAC (PCM, AC-3, DTS and the like don't play in browsers)."""
 
-    def __init__(self, out, ain):
-        import av
-
+    def __init__(self, out, ain, channels: int = 2):
         self.out = out
-        self.aout = out.add_stream("aac", rate=48000)
-        self.aout.layout = "stereo"
-        self.resampler = av.AudioResampler(format="fltp", layout="stereo", rate=48000)
-        self.next_pts: int | None = None
+        self.encoder = AudioEncoder(out, ain, channels)
 
     def packet(self, packet, origin: float | None) -> None:
         import av
@@ -197,86 +241,183 @@ class _AudioOut:
         for frame in packet.decode():
             if not isinstance(frame, av.AudioFrame) or (frame.time is not None and frame.time < origin):
                 continue
-            if self.next_pts is None:
-                self.next_pts = int(round(max(0.0, (frame.time or origin) - origin) * 48_000))
-            frame.pts = None
-            for rf in self.resampler.resample(frame):
-                rf.pts, rf.time_base = self.next_pts, Fraction(1, 48_000)
-                self.next_pts += rf.samples
-                for p in self.aout.encode(rf):
-                    self.out.mux(p)
+            for p in self.encoder.frames(frame, origin):
+                self.out.mux(p)
 
     def flush(self) -> None:
-        for p in self.aout.encode():
+        for p in self.encoder.flush():
             self.out.mux(p)
 
 
-def _convert(path: str, start: float, sink, mode: str = FULL, fragmented: bool = True) -> None:
+def _convert(
+    path: str,
+    start: float,
+    sink,
+    mode: str | Options = FULL,
+    fragmented: bool = True,
+    on_origin: Callable[[float], None] | None = None,
+) -> None:
     """Writes the converted video to `sink`: a _Sink for a live fragmented stream from `start`,
-    or a file name for a complete MP4 with its index at the front (the cache)."""
+    or a file name for a complete MP4 with its index at the front (the cache). `on_origin` hears
+    where the output really starts, in seconds from the file's start (COPY lands on a keyframe)."""
     import av
 
-    with av.open(path) as src:
-        if not src.streams.video:
+    opts = mode if isinstance(mode, Options) else options(mode)
+    with open_source(path, decode_video=opts.mode == FULL) as src:
+        vin = media_info.main_video(src)
+        if vin is None:
             raise ValueError("no video stream")
-        vin = src.streams.video[0]
         vin.thread_type = "AUTO"
-        ain = src.streams.audio[0] if src.streams.audio else None
+        ain = pick_audio(src, opts.audio)
+        sub = pick_burn(src, opts.burn)
+        base = base_time(src)
+        begin = base + max(0.0, start)
         if start > 0:
-            src.seek(int(start * 1_000_000))  # nearest keyframe before; earlier frames are dropped below
+            src.seek(int(begin * 1_000_000))  # nearest keyframe before; earlier frames are dropped below
         flags = "frag_keyframe+empty_moov+default_base_moof" if fragmented else "+faststart"
         with av.open(sink, "w", format="mp4", options={"movflags": flags}) as out:
-            video = _VideoOut(out, vin, path, mode)
-            audio = _AudioOut(out, ain) if ain is not None else None
+            video = _VideoOut(out, vin, path, opts, (lambda o: on_origin(o - base)) if on_origin else None)
+            if opts.mode == FULL:
+                if on_origin:
+                    on_origin(max(0.0, start))
+                if sub is not None:
+                    video.burner = Burner(sub, video.w, video.h, base)
+            audio = _AudioOut(out, ain, opts.channels) if ain is not None else None
             stop = getattr(sink, "stop", None)
-            for packet in src.demux(*([vin] + ([ain] if ain is not None else []))):
+            wanted = [vin] + ([ain] if ain is not None else []) + ([sub] if sub is not None else [])
+            for packet in src.demux(*wanted):
                 if stop is not None and stop.is_set():
                     break
-                if packet.stream is vin or packet.stream.index == vin.index:
-                    video.packet(packet, start)
+                if packet.stream.index == vin.index:
+                    video.packet(packet, begin)
+                elif sub is not None and packet.stream.index == sub.index:
+                    if video.burner is not None:
+                        video.burner.packet(packet)
                 elif audio is not None:
-                    audio.packet(packet, video.start_time(start))
+                    audio.packet(packet, video.start_time(begin))
             video.flush()
             if audio is not None:
                 audio.flush()
 
 
-def stream(path: str, start: float = 0.0, mode: str = FULL) -> tuple[Iterator[bytes], threading.Event]:
-    """(chunks, stop): iterate the chunks; set stop when the client disconnects."""
-    if not _slots.acquire(blocking=False):
+class LiveStream:
+    """One viewer's live conversion: its chunks, where it really starts, and how to stop it."""
+
+    def __init__(self, viewer: str | None):
+        self.viewer = viewer
+        self.q: queue.Queue[bytes | None] = queue.Queue(maxsize=64)
+        self.stop = threading.Event()
+        self.done = threading.Event()
+        self._started = threading.Event()
+        self.start_at: float | None = None
+
+    def _origin(self, at: float) -> None:
+        self.start_at = round(max(0.0, at), 3)
+        self._started.set()
+
+    def wait_start(self, timeout: float = 15.0) -> float | None:
+        """Seconds into the file the stream's first frame stands for (None if not known in time)."""
+        self._started.wait(timeout)
+        return self.start_at
+
+    def halt(self) -> None:
+        self.stop.set()
+        while True:  # unblock the worker so it notices the stop
+            try:
+                self.q.get_nowait()
+            except queue.Empty:
+                break
+
+    def chunks(self) -> Iterator[bytes]:
+        try:
+            while True:
+                item = self.q.get()
+                if item is None:
+                    return
+                yield item
+        finally:
+            self.halt()
+
+
+def _hand_over(viewer: str | None) -> None:
+    """The viewer's previous stream (a seek leaves it) stops and frees its slot first."""
+    if not viewer:
+        return
+    with _viewers_lock:
+        old = _viewers.pop(viewer, None)
+    if old is not None:
+        old.halt()
+        if not old.done.wait(HANDOVER_WAIT_S):
+            logger.info("A replaced video stream is slow to stop")
+
+
+def open_stream(path: str, start: float = 0.0, opts: Options | None = None, viewer: str | None = None) -> LiveStream:
+    """Starts a live conversion; raises Busy when both slots are taken by other viewers."""
+    opts = opts or options()
+    _hand_over(viewer)
+    if not _slots.acquire(timeout=SLOT_WAIT_S):
         raise Busy("Two videos are already being converted")
-    q: queue.Queue[bytes | None] = queue.Queue(maxsize=64)
-    stop = threading.Event()
+    live = LiveStream(viewer)
+    if viewer:
+        with _viewers_lock:
+            _viewers[viewer] = live
 
     def worker():
         try:
-            _convert(path, max(0.0, start), _Sink(q, stop), mode)
+            _convert(path, max(0.0, start), _Sink(live.q, live.stop), opts, on_origin=live._origin)
         except BrokenPipeError:
             logger.debug("Viewer closed the converted stream of %s", path)
         except Exception as e:
             logger.warning("Video conversion failed for %s: %s", path, e)
         finally:
             _slots.release()
-            q.put(None)
+            live.done.set()
+            live._started.set()
+            with _viewers_lock:
+                if viewer and _viewers.get(viewer) is live:
+                    _viewers.pop(viewer, None)
+            live.q.put(None)
 
     threading.Thread(target=worker, name="video-compat", daemon=True).start()
+    return live
 
-    def chunks() -> Iterator[bytes]:
-        try:
-            while True:
-                item = q.get()
-                if item is None:
-                    return
-                yield item
-        finally:
-            stop.set()
-            while not q.empty():  # unblock the worker so it notices the stop
-                try:
-                    q.get_nowait()
-                except queue.Empty:
-                    break
 
-    return chunks(), stop
+def stream_start(path: str, start: float, mode: str = FULL) -> float:
+    """Where a live stream asked for at `start` really begins, found without converting or taking
+    a slot: the asked second (FULL), or the keyframe before it a copied stream lands on (COPY),
+    read the same way _convert reads it (the first video packet after the seek)."""
+    start = max(0.0, start)
+    if mode != COPY or start <= 0:
+        return round(start, 3)
+    with open_source(path, decode_video=False) as src:
+        vin = media_info.main_video(src)
+        if vin is None:
+            raise ValueError("no video stream")
+        base = base_time(src)
+        src.seek(int((base + start) * 1_000_000))
+        for packet in src.demux(vin):
+            stamp = packet.dts if packet.dts is not None else packet.pts
+            if stamp is not None:
+                return round(max(0.0, float(stamp * packet.time_base) - base), 3)
+    return round(start, 3)
+
+
+def take_slot(viewer: str, timeout: float | None = None) -> bool:
+    """A conversion slot for work that is not a LiveStream (HLS segments); give_slot() frees it.
+    It waits long enough for the session's previous encoder to stop."""
+    return _slots.acquire(timeout=HANDOVER_WAIT_S + SLOT_WAIT_S if timeout is None else timeout)
+
+
+def give_slot(viewer: str) -> None:
+    _slots.release()
+
+
+def stream(
+    path: str, start: float = 0.0, mode: str = FULL, opts: Options | None = None, viewer: str | None = None
+) -> tuple[Iterator[bytes], threading.Event]:
+    """(chunks, stop): iterate the chunks; set stop when the client disconnects."""
+    live = open_stream(path, start, opts or options(mode), viewer)
+    return live.chunks(), live.stop
 
 
 # --- converted clips kept on disk (NVID-1) ---------------------------------------------------
@@ -301,15 +442,19 @@ def cache_limit_bytes() -> int:
     return max(64, config.SETTINGS.video_cache_mb) * 1024 * 1024
 
 
-def _cache_file(path: str, mode: str) -> str:
+def _opts(mode: str | Options) -> Options:
+    return mode if isinstance(mode, Options) else options(mode)
+
+
+def _cache_file(path: str, mode: str | Options) -> str:
     import hashlib
 
     st = os.stat(path)
-    raw = f"{_VERSION}|{path}|{st.st_size}|{st.st_mtime_ns}|{mode}"
+    raw = f"{_VERSION}|{path}|{st.st_size}|{st.st_mtime_ns}|{_opts(mode).key()}"
     return os.path.join(cache_dir(), hashlib.sha256(raw.encode("utf-8", "surrogateescape")).hexdigest() + ".mp4")
 
 
-def cached(path: str, mode: str) -> str | None:
+def cached(path: str, mode: str | Options) -> str | None:
     """The kept conversion of this version of the file, or None."""
     target = _cache_file(path, mode)
     if not os.path.exists(target):
@@ -327,7 +472,7 @@ def ready(path: str) -> dict[str, bool]:
     return {mode: cached(path, mode) is not None for mode in (COPY, FULL)}
 
 
-def convert_file(path: str, mode: str) -> str:
+def convert_file(path: str, mode: str | Options, background: bool = False) -> str:
     """Converts the clip into the cache (waiting for a free slot) and returns the file."""
     done = cached(path, mode)
     if done:
@@ -335,25 +480,26 @@ def convert_file(path: str, mode: str) -> str:
     target = _cache_file(path, mode)
     os.makedirs(cache_dir(), exist_ok=True)
     tmp = f"{target}.{os.getpid()}.{threading.get_ident()}.tmp"
-    if not _slots.acquire(timeout=120):
+    slot = _background if background else _slots
+    if not slot.acquire(timeout=3600 if background else 120):
         raise Busy("Two videos are already being converted")
     try:
-        _convert(path, 0.0, tmp, mode, fragmented=False)
+        _convert(path, 0.0, tmp, _opts(mode), fragmented=False)
         os.replace(tmp, target)
     finally:
-        _slots.release()
+        slot.release()
         if os.path.exists(tmp):
             os.remove(tmp)
     prune()
     return target
 
 
-def prepare(path: str, mode: str, duration: float | None) -> bool:
+def prepare(path: str, mode: str | Options, duration: float | None) -> bool:
     """Converts a clip into the cache in the background, shown in the Jobs centre; False when it
     is kept already, being prepared, or too long to keep."""
     if (duration or 0) > CACHE_MAX_S or cached(path, mode):
         return False
-    key = f"{mode}|{path}"
+    key = f"{_opts(mode).key()}|{path}"
     with _prep_lock:
         if key in _preparing:
             return False
@@ -367,9 +513,9 @@ def prepare(path: str, mode: str, duration: float | None) -> bool:
         )
         job_manager.update(job.id, detail=os.path.basename(path))
         try:
-            convert_file(path, mode)
+            convert_file(path, mode, background=True)
             job_manager.finish(job.id)
-        except (OSError, ValueError, Busy) as e:
+        except (OSError, ValueError, LookupError, Busy) as e:
             logger.warning("Could not keep a converted copy of %s: %s", path, e)
             job_manager.finish(job.id, "error", str(e))
         finally:

@@ -176,8 +176,8 @@
  "frontend/src/components/file-preview-modal.js": {
   "buttons": 0,
   "globals": 2,
-  "styles": 11,
-  "templates": 14
+  "styles": 9,
+  "templates": 11
  },
  "frontend/src/components/file-versions.js": {
   "buttons": 0,

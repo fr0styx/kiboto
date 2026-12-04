@@ -64,6 +64,13 @@ READ_LIKE = {
     "/api/v1/fs/labels/names": "the names they give their own label colours",
     "/api/v1/network/mesh-vpn/tailscale/ping": "a ping; changes nothing",
     "/api/v1/media/organize/preview": "a preview; changes nothing",
+    "/api/v1/fs/hls": "converted playback of a video they may read; changes no file",
+    "/api/v1/fs/hls/{session}": "ends their own playback session",
+    "/api/v1/fs/subtitles/search": "asks OpenSubtitles about a video they may read, with their own key",
+    "/api/v1/fs/subtitles/download": "saves a subtitle next to the video only where they may write, else in their own data",
+    "/api/v1/media/progress": "where they stopped in a video (their own)",
+    "/api/v1/media/online": "their own switches and keys for TMDb and OpenSubtitles",
+    "/api/v1/media/online/lookup": "looks a video they may read up on TMDb, with their own key",
     "/api/v1/ai/actions/{action_id}/confirm": "their own proposed action; the tool checks its own scope",
     "/api/v1/docker/apps/layout": "their own arrangement of the Apps page (folders, pinned, order)",
 }
