@@ -26,20 +26,39 @@ export function clashSide(c, side) {
   };
 }
 
-function describe(side) {
-  const what = side.isDir ? t('fm.kind_folder', 'Folder') : formatBytes(side.size);
-  return side.mtime ? `${what} · ${formatDateTime(side.mtime, { dateStyle: 'medium', timeStyle: 'short' })}` : what;
+/** Which side is newer and which is larger: 'here', 'incoming' or '' (the same, or not known). */
+export function compareSides(here, incoming) {
+  const pick = (a, b) => (a > b ? 'here' : b > a ? 'incoming' : '');
+  return {
+    newer: here.mtime && incoming.mtime ? pick(here.mtime, incoming.mtime) : '',
+    larger: here.isDir || incoming.isDir ? '' : pick(here.size, incoming.size),
+  };
+}
+
+/** One column of a clash: its heading, its size, its date and whether it is the newer or larger. */
+function sideHtml(side, head, which, cmp) {
+  const marks = [
+    cmp.newer === which ? t('fmclash.newer', 'Newer') : '',
+    cmp.larger === which ? t('fmclash.larger', 'Larger') : '',
+  ].filter(Boolean);
+  return html`<span class="fm-clash-side">
+      <span class="fm-clash-side-head">${head}</span>
+      <span>${side.isDir ? t('fm.kind_folder', 'Folder') : formatBytes(side.size)}</span>
+      <span>${side.mtime ? formatDateTime(side.mtime, { dateStyle: 'medium', timeStyle: 'short' }) : '–'}</span>
+      ${marks.length ? html`<span class="fm-clash-mark">${marks.join(' · ')}</span>` : ''}
+    </span>`;
 }
 
 function row(c) {
   const here = clashSide(c, 'dest');
   const incoming = clashSide(c, 'source');
+  const cmp = compareSides(here, incoming);
   return html`<li class="fm-clash">
       <span class="fm-clash-icon" aria-hidden="true">${here.isDir ? '📁' : '📄'}</span>
       <span class="fm-clash-name">${c.name}</span>
       <span class="fm-clash-sides">
-        <span>${t('fmw.clash_here', 'Already here: {what}', { what: describe(here) })}</span>
-        <span>${t('fmw.clash_incoming', 'Incoming: {what}', { what: describe(incoming) })}</span>
+        ${sideHtml(here, t('fmclash.here', 'Already here'), 'here', cmp)}
+        ${sideHtml(incoming, t('fmclash.incoming', 'Incoming'), 'incoming', cmp)}
       </span>
     </li>`;
 }

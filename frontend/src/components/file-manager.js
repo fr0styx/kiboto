@@ -36,7 +36,24 @@ import { favorites, isFavorite, toggleFavorite, closestPath } from './fm-favorit
 import { markLabel, labelsMayHaveMoved, labelsAfterListing, loadLabels } from './fm-labels.js';
 import { thumbKind, thumbUrl } from './viewer-kit.js';
 import { marksAfterListing, watchMark } from './fm-continue.js';
-import { insertFmWindow, slotIds } from './fm-window-template.js';
+import { insertFmWindow, insertSplitSide, slotIds } from './fm-window-template.js';
+import {
+  afterOpen,
+  bindTabButtons,
+  forgetTabs,
+  isTabKey,
+  newTab,
+  renderTabs,
+  restoreTabs,
+  saveTabsSoon,
+  tabKey,
+  tabsOf,
+  toggleSplit,
+} from './fm-tabs.js';
+import { LIVE_MS, filtersOn, narrowing, noFilters, searchUrl, showFilterBar } from './fm-search-panel.js';
+import { actionWord, loadRecent, placeNote } from './fm-recent.js';
+import { PreviewPane, previewWanted } from './fm-preview-pane.js';
+import { qrToggle, showLinkList } from './fm-share-sheet.js';
 import { ExplorerPane, paneOf } from './fm-pane.js';
 import { RecentWindows, concerns, freeSlot, parentsOf, slotOf } from './fm-windows.js';
 import {
@@ -231,6 +248,22 @@ export class FileManagerWindow {
     this.transfersCockpit = null;
     this._springLoadTimer = null;
     this._springLoadTarget = null;
+
+    // FM phase 2: tabs, split view, the search's filters and the preview pane
+    /** @type {any} the window a second pane belongs to (null for a window) */
+    this.host = null;
+    /** @type {any} the second pane of split view, while it is open */
+    this.splitSide = null;
+    /** @type {any} */
+    this.tabSet = null;
+    /** @type {PreviewPane | null} */
+    this.previewPane = null;
+    /** @type {HTMLElement | null} */
+    this.filterBar = null;
+    /** @type {(() => void) | null} */
+    this._onFilters = null;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    this._liveTimer = undefined;
   }
 
   // The pane's state, read and written through the window (fm-pane.js): tabs and split view give
@@ -375,6 +408,32 @@ export class FileManagerWindow {
     paneOf(this).total = v;
   }
 
+  /** @returns {any} */
+  get _serverSearch() {
+    return paneOf(this).serverSearch;
+  }
+
+  /** @param {any} v */
+  set _serverSearch(v) {
+    paneOf(this).serverSearch = v;
+  }
+
+  /** @returns {boolean} */
+  get _inBin() {
+    return paneOf(this).inBin;
+  }
+
+  /** @param {boolean} v */
+  set _inBin(v) {
+    paneOf(this).inBin = v;
+  }
+
+  /** The element that stands for the window: the window itself, or for a split side the window it is in. */
+  /** The window element around this pane: its own, or for a second pane its window's. */
+  frame() {
+    return this.host ? this.host.windowEl : this.windowEl;
+  }
+
   isOpen() {
     return Boolean(
       this.windowEl &&
@@ -468,6 +527,13 @@ export class FileManagerWindow {
     this.btnTransfersToggle = q('.fm-btn-transfers-toggle');
     this.btnInspectorToggle = q('.fm-btn-inspector-toggle');
     this.marqueeBox = q('.fm-marquee-box');
+    this.filterBar = q('.fm-search-filters');
+    this._onFilters = () => this.liveSearch(0);
+    const previewEl = this.host ? null : q('.fm-3pane-layout > .fm-preview-pane');
+    if (previewEl) {
+      this.previewPane = new PreviewPane(this, previewEl); // FM phase 2: off until turned on in View
+      if (previewWanted() && !isCompact()) this.previewPane.toggle(true);
+    }
     installToolbarMenus(this.windowEl, () => this.hiddenCount); // Files 3, design B: View and More menus
     installLiveToggle(this); // ADR 0019: "Live folders" in the View menu
     trackWindow(this);
@@ -524,6 +590,8 @@ export class FileManagerWindow {
   openListItem(file) {
     if (file.in_image && !file.is_dir) {
       openImageFile(file); // a file inside a disc image (ADR 0022)
+    } else if (file._recent && !file._dirKnown) {
+      this.showInFolder(file); // a moved item of Recent: a file or a folder, the server didn't say
     } else if (file.is_dir) {
       this.loadPath(file.path);
     } else {
@@ -545,6 +613,7 @@ export class FileManagerWindow {
     _recent.touch(this.id);
     const dockWin = window.DockManager?.windows?.[this.dockId];
     if (dockWin) dockWin.lastUsed = Date.now();
+    if (this.splitSide) this.markSide(0);
   }
 
   bindEvents() {
@@ -553,12 +622,15 @@ export class FileManagerWindow {
     this._life = new AbortController();
     const life = { signal: this._life.signal };
 
-    makeDraggable(this.windowEl, this.windowEl.querySelector('.os-window-header'), this.dockId);
+    const host = this.host;
+    if (!host) makeDraggable(this.windowEl, this.windowEl.querySelector('.os-window-header'), this.dockId);
 
     const activate = (e) => {
-      bringToFront(this.windowEl);
+      // a press in the second pane of split view is that pane's (it marks itself)
+      if (!host && e?.target && this.splitSide?.windowEl?.contains(e.target)) return;
+      bringToFront(this.frame());
       this.markUsed();
-      this.windowEl.classList.add('active-window');
+      this.frame().classList.add('active-window');
       document.querySelectorAll('.chassis-hero-box').forEach((el) => {
         try {
           el.blur();
@@ -577,6 +649,7 @@ export class FileManagerWindow {
       placePath(this.windowEl, isCompact()); // a phone turned on its side, a window made narrow
       this.renderViewport();
       this.restoreAfterWiden();
+      if (!host) this.fitSplit();
     };
     window.addEventListener('resize', this._onResize, life);
 
@@ -717,6 +790,7 @@ export class FileManagerWindow {
       e.stopPropagation();
       const fabItems = [
         { icon: '📁', label: t('fm.new_folder', 'New folder'), onClick: () => this.newFolderBtn?.click() },
+        { icon: '📝', label: t('fmren.new_file', 'New text file'), onClick: () => this.newTextFile() },
         { icon: '⬆️', label: t('fm.sheet_upload', 'Upload files'), onClick: () => this.uploadInput?.click() },
         // photos into the person's Phone uploads folder, picking up after the phone slept (ADR 0023)
         { icon: '🖼️', label: t('fmph.title', 'Add photos'), onClick: () => this.openPhoneUpload() },
@@ -759,6 +833,7 @@ export class FileManagerWindow {
             this.executeBackendSearch(this.searchInput.value);
           }
         }
+        showFilterBar(this); // the filters are for the search by name, not by meaning
       });
     }
     if (this.searchInput) {
@@ -776,6 +851,7 @@ export class FileManagerWindow {
         }
       });
     }
+    this.bindPhase2(life);
 
     // New Window button
     this.newWinBtn?.addEventListener('click', () => {
@@ -996,9 +1072,9 @@ export class FileManagerWindow {
         const touchTap = this.isTouchTap(e);
         if (!file || (file.name === '..' && !touchTap)) return;
 
-        bringToFront(this.windowEl);
+        bringToFront(this.frame());
         this.markUsed();
-        this.windowEl.classList.add('active-window');
+        this.frame().classList.add('active-window');
         document.querySelectorAll('.chassis-hero-box').forEach((el) => {
           try {
             el.blur();
@@ -1255,6 +1331,25 @@ export class FileManagerWindow {
     }
   }
 
+  /** FM phase 2's controls: the filter chips, New text file, the preview pane, tabs and split view. */
+  bindPhase2(life) {
+    const host = this.host;
+    // the filter chips show while the search is in use
+    this.searchInput?.addEventListener('focus', () => showFilterBar(this, true), life);
+    this.searchInput?.addEventListener('blur', () => setTimeout(() => showFilterBar(this), 0), life);
+    this.filterBar?.addEventListener('focusout', () => setTimeout(() => showFilterBar(this), 0), life);
+    const tool = (sel) => this.windowEl.querySelector(`:scope > .fm-toolbar ${sel}`);
+    tool('.fm-new-file-btn')?.addEventListener('click', () => this.newTextFile(), life);
+    tool('.fm-preview-btn')?.addEventListener('click', () => (host || this).previewPane?.toggle(), life);
+    tool('.fm-close-side-btn')?.addEventListener('click', () => toggleSplit(host || this), life);
+    if (host) {
+      tool('.fm-split-btn')?.addEventListener('click', () => toggleSplit(host), life);
+      tool('.fm-new-tab-btn')?.addEventListener('click', () => newTab(host, this.currentPath), life);
+    } else {
+      bindTabButtons(this, life.signal);
+    }
+  }
+
   ensureFocus() {
     if (
       document.activeElement &&
@@ -1375,6 +1470,16 @@ export class FileManagerWindow {
    * one was only hidden, and its listeners were removed and never added again.
    */
   destroy() {
+    if (this.splitSide) {
+      const side = this.splitSide;
+      this.splitSide = null;
+      side.destroy();
+    }
+    if (!this.host && this.tabSet) {
+      forgetTabs(this.dockId); // closed: it comes back with one tab
+      this.tabSet = null;
+    }
+    clearTimeout(this._liveTimer);
     for (const obs of [this._crumbObserver, this.resizeObserver]) {
       try {
         obs?.disconnect();
@@ -1420,6 +1525,201 @@ export class FileManagerWindow {
     }
   }
 
+  // ---- FM phase 2: tabs and split view ----
+
+  /** The pane in `this.pane` comes on screen (another tab): its search, its list, then its folder read again. */
+  showPane() {
+    const pane = this.pane;
+    clearTimeout(this._liveTimer); // a search typed in the other tab stays there
+    if (this.searchInput) {
+      this.searchInput.value = pane.serverSearch?.recent
+        ? ''
+        : pane.isSearching
+          ? pane.lastSearch || pane.searchQuery
+          : '';
+    }
+    this.filterBar?.replaceChildren();
+    showFilterBar(this);
+    placeNote(this, pane.serverSearch?.recent ? () => this.endRecent() : null);
+    if (this.pathInput) this.pathInput.value = pane.currentPath;
+    this.updateNavButtons();
+    this.renderBreadcrumbs();
+    this.updateSelectionToolbar();
+    this.renderViewport();
+    return this.loadPath(pane.currentPath, pane.historyIndex >= 0, true, {
+      keepView: true,
+      scrollTo: pane.scrollTop || 0,
+    });
+  }
+
+  /** Split view on: `pane` beside this window's own (never on a phone). */
+  openSplit(pane) {
+    if (this.host || isCompact() || !this.windowEl) return null;
+    const side = this.splitSide;
+    if (side && side.isAlive()) {
+      if (side.pane !== pane) {
+        for (const ctl of [side.abortController, side.searchAbortController]) ctl?.abort();
+        side.pane = pane;
+        side.showPane();
+      }
+    } else {
+      this.splitSide = new SplitSide(this, pane);
+      _fmInstances.set(this.splitSide.id, this.splitSide);
+      this.splitSide.open();
+    }
+    this.markSide(tabsOf(this).current.focus);
+    renderTabs(this);
+    return this.splitSide;
+  }
+
+  /** Split view off; the pane's state stays with its tab. */
+  closeSplit() {
+    const side = this.splitSide;
+    if (!side) return;
+    this.splitSide = null;
+    if (_activeFmInstance === side) _activeFmInstance = this;
+    side.destroy();
+    this.markSide(0);
+    renderTabs(this);
+  }
+
+  /** Which of the two panes is in use: it gets the mark, and the tab remembers it. */
+  markSide(which) {
+    const two = Boolean(this.splitSide);
+    this.viewport?.closest('.fm-main-pane')?.classList.toggle('fm-side-on', two && which === 0);
+    this.splitSide?.windowEl?.classList.toggle('fm-side-on', two && which === 1);
+    const tab = this.tabSet?.current;
+    if (two && tab && tab.focus !== which) {
+      tab.focus = which;
+      saveTabsSoon(this);
+    }
+  }
+
+  /** A window made narrow loses its second pane until it is wide again. */
+  fitSplit() {
+    renderTabs(this);
+    const right = this.tabSet?.current?.right;
+    if (isCompact() && this.splitSide) this.closeSplit();
+    else if (!isCompact() && right && !this.splitSide) this.openSplit(right);
+  }
+
+  /** "Open in a new tab" on a folder. */
+  openInNewTab(path) {
+    return newTab(this.host || this, path || this.currentPath);
+  }
+
+  // ---- FM phase 2: Recent, Properties, New text file, Rename several ----
+
+  /** The Recent place: the person's own recent files in this pane, until another folder opens. */
+  async showRecent() {
+    for (const ctl of [this.searchAbortController]) ctl?.abort();
+    this.searchAbortController = new AbortController();
+    try {
+      const items = await loadRecent((url, o) => api.get(url, o), { signal: this.searchAbortController.signal });
+      if (this.searchInput) this.searchInput.value = '';
+      this.searchQuery = '';
+      this.lastSearch = '';
+      this._serverSearch = { q: '', items, total: items.length, recent: true };
+      this.fileList = items;
+      this.isSearching = true;
+      this.pane.resetSelection();
+      placeNote(this, () => this.endRecent());
+      this.sidebarTree?.container?.querySelectorAll('.fm-tree-item').forEach((el) => {
+        el.classList.toggle('active', 'recent' in /** @type {HTMLElement} */ (el).dataset);
+      });
+      this.updateSelectionToolbar();
+      if (this.viewport) this.viewport.scrollTop = 0;
+      this.renderViewport();
+    } catch (err) {
+      if (err?.name !== 'AbortError') showToast(err?.message || String(err), 'error');
+    }
+  }
+
+  /** Back from Recent to the folder. */
+  endRecent() {
+    this._serverSearch = null;
+    this.isSearching = false;
+    placeNote(this, null);
+    this.applyHidden();
+    this.sidebarTree?.updateActive(this.currentPath);
+    this.renderViewport();
+  }
+
+  /** A search result or a Recent item: its folder opens with it selected. */
+  async showInFolder(item) {
+    const path = String(item?.path || '');
+    const dir = path.slice(0, path.lastIndexOf('/')) || '/';
+    await this.loadPath(dir);
+    if (this.currentPath !== dir) return;
+    const idx = this.fileList.findIndex((f) => f.path === path);
+    if (idx < 0) return;
+    this.pane.resetSelection();
+    this.selectedPaths.add(path);
+    this.lastSelectedIndex = idx;
+    this.scrollIndexIntoView(idx);
+    this.updateRowSelectionUI();
+    this.updateSelectionToolbar();
+  }
+
+  /** Properties of `item`, or of the folder in view when it is left out. */
+  async openProperties(item = null) {
+    const here = {
+      path: this.currentPath,
+      name: this.currentPath.split('/').filter(Boolean).pop() || '/',
+      is_dir: true,
+    };
+    const it = item && item.name !== '..' ? item : here;
+    const { openProperties } = await import('./fm-properties.js');
+    return openProperties(it, {
+      canWrite: this.canWrite,
+      onShowFolder: (dir, path) => this.showInFolder({ path }),
+      onEditPermissions: this.inspector ? () => this.editPermissions(it) : undefined,
+    });
+  }
+
+  /** The permissions editor of the details panel, on `item`. */
+  editPermissions(item) {
+    if (!this.inspector) return;
+    if (item.path !== this.currentPath && !this.selectedPaths.has(item.path)) {
+      this.pane.resetSelection();
+      this.selectedPaths.add(item.path);
+      this.updateRowSelectionUI();
+    }
+    this.inspector.activeTab = 'permissions';
+    this.btnInspectorToggle?.classList.add('active');
+    this.inspector.toggle(true);
+  }
+
+  /** "New text file" in the New menu: an empty file, named by the person, made here. */
+  newTextFile() {
+    if (!this.mayWrite()) return;
+    const dir = this.currentPath;
+    showPromptToast(
+      t('fmren.new_file', 'New text file'),
+      t('fmren.new_file_ask', 'Name of the new file:'),
+      t('fmren.new_file_name', 'New text file.txt'),
+      async (name) => {
+        const clean = String(name || '').trim();
+        if (!clean) return;
+        try {
+          const res = await api.post('/api/fs/new-file', { dir, name: clean });
+          announceChange(res?.dirs || [dir]);
+          showToast(t('fmren.new_file_made', 'Made {name}.', { name: res?.name || clean }), 'success');
+        } catch (err) {
+          showToast(err?.message || String(err), 'error');
+        }
+      }
+    );
+  }
+
+  /** Rename several: the selected items, with a preview the server checks first, and Undo. */
+  async renameMany() {
+    const items = this.fileList.filter((f) => this.selectedPaths.has(f.path) && f.name !== '..');
+    if (items.length < 2 || !this.mayWrite()) return null;
+    const { openBatchRename } = await import('./fm-batch-rename.js');
+    return openBatchRename(items, (dirs) => announceChange(dirs));
+  }
+
   goBack() {
     const prevPath = this.pane.stepBack();
     return prevPath ? this.loadPath(prevPath, true) : Promise.resolve();
@@ -1454,6 +1754,7 @@ export class FileManagerWindow {
     contentBar(this, null);
     narrowBySearch(this);
     this.renderViewport();
+    this.liveSearch(); // and the server's results follow a moment later (FM phase 2)
   }
 
   /** Narrows the shown list to the typed words; items that arrive later join it (applyHidden). */
@@ -1463,7 +1764,8 @@ export class FileManagerWindow {
 
   async executeBackendSearch(query) {
     const q = (query || '').trim();
-    if (!q) return;
+    clearTimeout(this._liveTimer);
+    if (!q && !narrowing(this.pane.filters)) return; // a filter searches without words
     if (this.searchAbortController) {
       this.searchAbortController.abort();
     }
@@ -1472,7 +1774,7 @@ export class FileManagerWindow {
     const cleanQ = q.replace(/^(\?|ai:\s*)/i, '').trim() || q;
     this.lastSearch = cleanQ;
     try {
-      if (useAi) {
+      if (useAi && cleanQ) {
         const aiRes = await api.post('/api/media/search', {
           query: cleanQ,
           path_prefix: this.currentPath && this.currentPath !== '/' ? this.currentPath : null,
@@ -1546,8 +1848,34 @@ export class FileManagerWindow {
 
   /** One page of a search of this folder and the folders inside it. */
   fetchSearch(q, offset) {
-    const url = `/api/fs/search?path=${encodeURIComponent(this.currentPath)}&q=${encodeURIComponent(q)}&limit=${SEARCH_PAGE}&offset=${offset}${matchParam(this)}`;
+    const url =
+      searchUrl({ path: this.currentPath, q, filters: this.pane.filters, offset, limit: SEARCH_PAGE }) +
+      matchParam(this);
     return api.get(url, { signal: this.searchAbortController?.signal });
+  }
+
+  /**
+   * Results as you type: the server is asked a moment after the last letter (two letters at least,
+   * or a filter set); one letter only narrows this folder. Kib's search by meaning waits for Enter.
+   */
+  liveSearch(delay = LIVE_MS) {
+    clearTimeout(this._liveTimer);
+    this.searchAbortController?.abort(); // an answer to fewer letters is not wanted any more
+    const q = String(this.searchInput?.value || '').trim();
+    const f = this.pane.filters;
+    if (this.aiSearchMode || /^(\?|ai:)/i.test(q)) return;
+    if (!q && !narrowing(f)) {
+      this.searchAbortController?.abort();
+      if (this._serverSearch && !this._serverSearch.recent) {
+        this._serverSearch = null;
+        this.lastSearch = '';
+        narrowBySearch(this);
+        this.renderViewport();
+      }
+      return;
+    }
+    if (q.length < 2 && !filtersOn(f)) return;
+    this._liveTimer = setTimeout(() => this.executeBackendSearch(q), delay);
   }
 
   /** "Show more" under the search results: the next page joins the list. */
@@ -1781,6 +2109,7 @@ export class FileManagerWindow {
       this.inspector.update();
     }
     if (this.viewMode === 'column') columnsSelectionChanged(this);
+    (this.host || this).previewPane?.show(this);
   }
 
   renderBreadcrumbs() {
@@ -1927,10 +2256,11 @@ export class FileManagerWindow {
    * @param {string} path
    * @param {boolean} [isNavigatingHistory] Back or Forward: the history is not extended
    * @param {boolean} [keepSelection] keep what is selected when it is still there
-   * @param {{ background?: boolean, keepView?: boolean, fresh?: boolean }} [opts] `keepView` keeps the
+   * @param {{ background?: boolean, keepView?: boolean, fresh?: boolean, scrollTo?: number }} [opts] `keepView` keeps the
    *   scroll and a search (a refresh); `background` is a refresh nobody asked for: it never asks to
    *   wake a disk and never shows an error, it leaves the list as it was; `fresh` reads the folder
-   *   again rather than the server's copy of it (the Refresh button: a change made over the network)
+   *   again rather than the server's copy of it (the Refresh button: a change made over the network);
+   *   `scrollTo` puts the list back at a saved scroll position (a tab coming back)
    */
   async loadPath(path, isNavigatingHistory = false, keepSelection = false, opts = {}) {
     const background = Boolean(opts.background);
@@ -1942,7 +2272,7 @@ export class FileManagerWindow {
     }
     this.abortController = new AbortController();
     const sig = this.abortController.signal;
-    const scrollBefore = keepView && this.viewport ? this.viewport.scrollTop : 0;
+    const scrollBefore = keepView && this.viewport ? (opts.scrollTo ?? this.viewport.scrollTop) : 0;
     const order = `${listingQuery(this)}${opts.fresh ? '&fresh=1' : ''}`;
 
     try {
@@ -2021,6 +2351,10 @@ export class FileManagerWindow {
         this.isSearching = false;
         this._serverSearch = null;
         contentBar(this, null);
+        this.pane.filters = noFilters();
+        this.filterBar?.replaceChildren();
+        showFilterBar(this);
+        placeNote(this, null);
       }
       // One sort for a click on a header and for every refresh (SET-05)
       this.applyHidden(); // hidden files only when the person asked for them (Files decision 8)
@@ -2039,6 +2373,8 @@ export class FileManagerWindow {
       }
       this.renderViewport();
       followFolder(this); // ADR 0019: the window hears when this folder changes
+      renderTabs(this); // the tab says the folder; kept for after a reload
+      saveTabsSoon(this);
     } catch (err) {
       if (err?.name === 'AbortError' || background) return; // a refresh in the background stays quiet
       if (err?.error === 'cancelled' && err?.status === 428) {
@@ -2230,15 +2566,30 @@ export class FileManagerWindow {
       box.className = 'fmx-fs13-muted-center fm-no-match';
       box.setAttribute('role', 'status');
       const p = document.createElement('p');
-      p.textContent = t('fm.no_match', 'Nothing here matches "{q}".', { q: this.lastSearch || this.searchQuery || '' });
+      const words = this.lastSearch || this.searchQuery || '';
+      const recent = Boolean(this._serverSearch?.recent);
+      if (recent) p.textContent = t('fmrec.empty', 'Nothing yet: files you open, upload or change show up here.');
+      else if (words) p.textContent = t('fm.no_match', 'Nothing here matches "{q}".', { q: words });
+      else p.textContent = t('fmsrch.no_match', 'Nothing matches these filters.');
       const clear = document.createElement('button');
       clear.type = 'button';
       clear.className = 'btn-pill-toggle';
-      clear.textContent = t('fm.clear_search', 'Clear the search');
+      clear.textContent = recent
+        ? t('fm.back_to', 'Back to {name}', { name: this.currentPath.split('/').filter(Boolean).pop() || '/' })
+        : t('fm.clear_search', 'Clear the search');
       clear.addEventListener('click', () => {
+        if (recent) {
+          this.endRecent();
+          return;
+        }
         const input = /** @type {HTMLInputElement | null} */ (this.searchInput);
         if (input) input.value = '';
+        if (this.pane && filtersOn(this.pane.filters)) {
+          this.pane.filters = noFilters(); // the filters go with the words
+          this.filterBar?.replaceChildren();
+        }
         this.handleSearchInput('');
+        if (this.pane) showFilterBar(this);
       });
       box.append(p, clear);
       gridRole(list, 0);
@@ -2477,7 +2828,7 @@ export class FileManagerWindow {
     const isDiskDir = this.currentPath === '/mnt/disks';
     let icon = ICONS.file;
     if (file.is_dir) icon = isRemoteDir ? ICONS.cloud : isDiskDir ? ICONS.disk : ICONS.folder;
-    const mtimeStr = up
+    let mtimeStr = up
       ? ''
       : formatDateTime(file.mtime, {
           year: 'numeric',
@@ -2486,6 +2837,7 @@ export class FileManagerWindow {
           hour: '2-digit',
           minute: '2-digit',
         });
+    if (file._recent && actionWord(file._recent)) mtimeStr = `${actionWord(file._recent)} · ${mtimeStr}`;
     let kind = up
       ? ''
       : file.is_dir
@@ -2501,12 +2853,9 @@ export class FileManagerWindow {
       kind = this.foundIn(file); // a search result says where it is
       kindTitle = file.path;
     }
-    const sizeText = up ? '' : file.is_dir ? size?.text || '' : formatBytes(file.size);
-    const sub = up
-      ? ''
-      : [file._found ? kind : '', file.is_dir ? sizeText : formatBytes(file.size), mtimeStr]
-          .filter(Boolean)
-          .join(' · ');
+    const sized = file.size !== null && file.size !== undefined; // Recent says no size
+    const sizeText = up ? '' : file.is_dir ? size?.text || '' : sized ? formatBytes(file.size) : '';
+    const sub = up ? '' : [file._found ? kind : '', sizeText, mtimeStr].filter(Boolean).join(' · ');
     const thumb = !file.is_dir && !file.in_image && ['image', 'video'].includes(thumbKind(file.name));
     const leading = thumb
       ? html`<img class="fm-row-thumb" src="${thumbUrl(file.path, file.mtime)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:inline-flex" /><span class="fm-row-thumb-fallback fm-start-hidden">${raw(icon)}</span>`
@@ -2614,6 +2963,22 @@ export class FileManagerWindow {
           label: t('fm.sheet_share', 'Make a share link'),
           onClick: () => this.handleAction('share', path, oldName),
         },
+        ...(isDir
+          ? [
+              {
+                icon: '📥',
+                label: t('fmshr.ask_ctx', 'Ask for files…'),
+                writes: true,
+                onClick: () => this.handleAction('ask-files', path, oldName),
+              },
+              { icon: '🗂', label: t('fmtab.ctx_new_tab', 'Open in a new tab'), onClick: () => this.openInNewTab(path) },
+            ]
+          : []),
+        {
+          icon: 'ℹ️',
+          label: t('fmprop.open', 'Properties'),
+          onClick: () => this.openProperties(file || { path, name: oldName, is_dir: isDir }),
+        },
         {
           icon: '✏️',
           label: t('fm.rename_title', 'Rename item'),
@@ -2669,6 +3034,8 @@ export class FileManagerWindow {
       openFilePreviewModal(path, oldName);
     } else if (act === 'share') {
       openShareLinkModal(path, oldName);
+    } else if (act === 'ask-files') {
+      openShareLinkModal(path, oldName, null, { mode: 'upload', isDir: true }); // a folder asks for files
     } else if (act === 'download') {
       window.open(`/api/fs/download?path=${encodeURIComponent(path)}`, '_blank');
     } else if (act === 'delete') {
@@ -2687,7 +3054,7 @@ export class FileManagerWindow {
 
   handleKeydown(e) {
     if (!e || e.defaultPrevented) return;
-    if (!isFmActive(this.windowEl)) return;
+    if (!isFmActive(this.frame())) return;
 
     const target = e.target;
     const isTextInput =
@@ -2704,6 +3071,8 @@ export class FileManagerWindow {
 
     const minSelectableIndex = this.fileList[0]?.name === '..' ? 1 : 0;
     const hasSelectableFiles = this.fileList.length > minSelectableIndex;
+
+    if (this.phase2Key(e)) return; // tabs, split view, Properties, Rename several
 
     // F2 -> Inline rename selected item (if exactly 1 item selected)
     if (e.key === 'F2') {
@@ -3142,6 +3511,27 @@ export class FileManagerWindow {
         this.handleAction('preview', targetItem.path, targetItem.name);
       }
     }
+  }
+
+  /**
+   * FM phase 2's keys: tabs and split view (Ctrl(+Alt)+T, Ctrl(+Alt)+W, Ctrl+Tab,
+   * Ctrl+Alt+PageDown/PageUp, F3), Alt+Enter for Properties, F2 with several selected for Rename
+   * several. True when the key was one of them.
+   */
+  phase2Key(e) {
+    if (tabKey(this, e)) return true;
+    const props = e.key === 'Enter' && e.altKey && !e.ctrlKey && !e.metaKey;
+    const many = e.key === 'F2' && this.selectedPaths.size > 1;
+    if (!props && !many) return false;
+    e.preventDefault();
+    e.stopPropagation();
+    if (many) {
+      if (this.mayWrite()) this.renameMany();
+      return true;
+    }
+    const [one] = this.selectedPaths.size === 1 ? [...this.selectedPaths] : [];
+    this.openProperties(one ? this.fileList.find((f) => f.path === one) || null : null);
+    return true;
   }
 
   clearSelection() {
@@ -3749,6 +4139,80 @@ const ICONS = {
 };
 
 /** The list's grid role, its name, and how many rows it has in all (a screen reader hears "row 5 of 900"). */
+/**
+ * The second pane of split view (FM phase 2): a File Explorer pane of its own (folder, history,
+ * selection, search, toolbar and list) inside its window, beside the first pane. It has no title
+ * bar, no dock entry, no folder tree and no details panel: those are the window's. Files dragged
+ * between the two panes move or copy as between two windows.
+ */
+class SplitSide extends FileManagerWindow {
+  /** @param {FileManagerWindow} host @param {ExplorerPane} pane */
+  constructor(host, pane) {
+    super(`${host.id}-side`, `${host.dockId}-side`, pane.currentPath);
+    this.host = host;
+    this.prefix = `${host.prefix}side-`;
+    this.pane = pane;
+    this.viewMode = host.viewMode;
+    this.showHidden = host.showHidden;
+    this.currentSortBy = host.currentSortBy;
+    this.currentSortDir = host.currentSortDir;
+  }
+
+  initDOM() {
+    if (this.windowEl && this.windowEl.isConnected) return;
+    this.windowEl = insertSplitSide(
+      this.host.windowEl,
+      { id: this.id, prefix: this.prefix },
+      this.viewMode,
+      this.showHidden
+    );
+    const contentEl = /** @type {HTMLElement | null} */ (this.windowEl?.querySelector('.fm-content'));
+    if (contentEl) contentEl.style.position = 'relative';
+    // the window's own: its details panel, transfers, other windows, split view and the preview pane
+    this.windowEl
+      ?.querySelectorAll(
+        ':scope > .fm-toolbar :is(.fm-btn-inspector-toggle, .fm-btn-transfers-toggle, .fm-new-win-btn, .fm-organize-btn, .fm-split-btn, .fm-preview-btn)'
+      )
+      .forEach((el) => el.remove());
+  }
+
+  restoreSavedBounds() {}
+
+  placeIfUnplaced() {}
+
+  getTitle() {
+    return this.host.getTitle();
+  }
+
+  isOpen() {
+    return super.isOpen() && this.host.isOpen();
+  }
+
+  markUsed() {
+    _activeFmInstance = this;
+    _recent.touch(this.host.id);
+    const dockWin = window.DockManager?.windows?.[this.host.dockId];
+    if (dockWin) dockWin.lastUsed = Date.now();
+    this.host.markSide(1);
+  }
+
+  open() {
+    if (!this.windowEl || !this.windowEl.isConnected) {
+      this.init();
+      _fmInstances.set(this.id, this);
+    }
+    return this.showPane();
+  }
+
+  minimize() {
+    this.host.minimize();
+  }
+
+  toggleMaximize() {
+    this.host.toggleMaximize();
+  }
+}
+
 function gridRole(list, count) {
   list.setAttribute('role', 'grid');
   list.setAttribute('aria-label', t('fmx.files', 'Files'));
@@ -3934,7 +4398,7 @@ export function handleFmKeydown(e) {
 
   let inst = null;
   if (target && typeof target.closest === 'function') {
-    const winEl = target.closest('.file-manager-window');
+    const winEl = target.closest('.fm-split-side, .file-manager-window');
     if (winEl && winEl.id && _fmInstances.has(winEl.id)) {
       inst = _fmInstances.get(winEl.id);
     }
@@ -3942,7 +4406,7 @@ export function handleFmKeydown(e) {
   if (!inst) {
     inst = getActiveFmInstance();
   }
-  if (!inst || !isFmActive(inst.windowEl)) return;
+  if (!inst || !isFmActive(inst.frame())) return;
 
   // Intercept File Explorer keyboard actions to prevent focus leakage to desktop icons
   const fmNavKeys = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageDown', 'PageUp'];
@@ -3951,7 +4415,14 @@ export function handleFmKeydown(e) {
     (e.ctrlKey || e.metaKey) && ['a', 'c', 'x', 'v', 'd', 'f', 'n', 'z'].includes(e.key?.toLowerCase());
   const isTyping = !e.ctrlKey && !e.metaKey && !e.altKey && typeof e.key === 'string' && e.key.length === 1;
 
-  if (fmNavKeys.includes(e.key) || fmActKeys.includes(e.key) || isLetterShortcut || isNewWindowKey(e) || isTyping) {
+  if (
+    fmNavKeys.includes(e.key) ||
+    fmActKeys.includes(e.key) ||
+    isLetterShortcut ||
+    isNewWindowKey(e) ||
+    isTabKey(e) ||
+    isTyping
+  ) {
     if (target && !inst.windowEl.contains(target)) {
       document.querySelectorAll('.chassis-hero-box').forEach((el) => {
         try {
@@ -3987,6 +4458,7 @@ function dropDetached() {
 /** Built at start-up and never used yet: the first window waits like this until File Explorer opens. */
 function isIdle(inst) {
   const dockWin = window.DockManager?.windows?.[inst.dockId];
+  if (inst.host) return false; // the second pane of split view belongs to its window
   return inst.isAlive() && !inst.isOpen() && inst.historyIndex === -1 && (!dockWin || dockWin.closed);
 }
 
@@ -4019,7 +4491,8 @@ export function openNewFileManagerWindow(path = null, opts = {}) {
   const from = getActiveFmInstance();
   const { inst, fresh } = windowFor(opts.dockId || null);
   if (!fresh && inst.isAlive() && opts.restoring) return inst; // already back
-  const targetPath = path || (opts.restoring ? lastFolder() : from?.currentPath) || lastFolder();
+  let targetPath = path || (opts.restoring ? lastFolder() : from?.currentPath) || lastFolder();
+  if (opts.restoring) targetPath = restoreTabs(inst) || targetPath; // its tabs and split, as they were
   inst.currentPath = targetPath;
   if (fresh && !inst.windowEl.style.left && !isCompact()) {
     // no place of its own yet: a little below and right of the others
@@ -4032,6 +4505,7 @@ export function openNewFileManagerWindow(path = null, opts = {}) {
     inst.windowEl.style.height = '500px';
   }
   inst.open(targetPath, { minimized: Boolean(opts.minimized) });
+  afterOpen(inst);
   return inst;
 }
 window.openNewFileManagerWindow = openNewFileManagerWindow;
@@ -4445,8 +4919,17 @@ export function openMediaOrganizerModal(initialPath = '') {
   modal.classList.add('open');
 }
 
-export function openShareLinkModal(path, fileName, anchorEl = null) {
+/**
+ * The share sheet of an item: a new link (to download it, or for a folder to ask for files), the
+ * links already made for it, and a QR code of the new link.
+ * @param {string} path
+ * @param {string} fileName
+ * @param {HTMLElement | null} [anchorEl]
+ * @param {{ mode?: 'upload', isDir?: boolean }} [opts] `mode: 'upload'`: "Ask for files" chosen already
+ */
+export function openShareLinkModal(path, fileName, anchorEl = null, opts = {}) {
   const anchorRect = shareAnchorRect(anchorEl);
+  const asking = opts.mode === 'upload';
   let modal = document.getElementById('modal-fm-share-link');
   if (!modal) {
     modal = document.createElement('div');
@@ -4461,14 +4944,22 @@ export function openShareLinkModal(path, fileName, anchorEl = null) {
   modal.innerHTML = `
     <div class="smart-modal-window fm-share-popover" role="dialog" aria-labelledby="fm-share-title" data-dock-icon="#i-globe">
       <div class="smart-modal-header">
-        <span class="smart-modal-title" id="fm-share-title"><span aria-hidden="true">🔗</span> ${t('fm.share_title', 'Share link')}</span>
+        <span class="smart-modal-title" id="fm-share-title"><span aria-hidden="true">${asking ? '📥' : '🔗'}</span> ${asking ? escapeHtml(t('fmshr.ask_title', 'Ask for files')) : t('fm.share_title', 'Share link')}</span>
         <div class="os-window-controls">
           <button type="button" id="fm-share-close" class="win-btn close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
         </div>
       </div>
       <div class="smart-modal-body fm-share-body">
       <div class="fmx-xs-muted-3">
-        ${t('fm.share_intro', 'A download link for {name} that anyone who has it can use.', { name: `<strong class="fmx-strong">${safeName}</strong>` })}
+        ${
+          asking
+            ? t('fmshr.ask_intro', "A link people use to send files into {name}. They don't see what is in it.", {
+                name: `<strong class="fmx-strong">${safeName}</strong>`,
+              })
+            : t('fm.share_intro', 'A download link for {name} that anyone who has it can use.', {
+                name: `<strong class="fmx-strong">${safeName}</strong>`,
+              })
+        }
       </div>
 
       <div id="fm-share-create-section">
@@ -4489,13 +4980,15 @@ export function openShareLinkModal(path, fileName, anchorEl = null) {
         </div>
 
         <div class="form-group fmx-x-4" id="fm-share-upload-row" hidden>
-          <label class="fmx-xs-semi-muted"><input type="checkbox" id="fm-share-upload" /> ${escapeHtml(t('fm.share_upload', "Let people send files into this folder instead (they can't see what is in it)"))}</label>
+          <label class="fmx-xs-semi-muted"><input type="checkbox" id="fm-share-upload"${asking ? ' checked' : ''} /> ${escapeHtml(t('fm.share_upload', "Let people send files into this folder instead (they can't see what is in it)"))}</label>
         </div>
 
         <div class="form-group fmx-x-4">
           <label class="fmx-xs-semi-muted" for="fm-share-max-dl">${t('fm.share_max', 'Most downloads (optional)')}</label>
           <input class="fmx-xs-strong-box" type="number" id="fm-share-max-dl" min="1" placeholder="${t('ui.unlimited', 'Unlimited')}" />
         </div>
+
+        <div id="fm-share-links" class="fm-share-links-box"></div>
 
         <div class="fmx-row-12">
           <button id="fm-share-mine" class="btn-pill-toggle is-ghost">${t('links.see_mine', 'See my links')}</button>
@@ -4511,6 +5004,7 @@ export function openShareLinkModal(path, fileName, anchorEl = null) {
             <input class="fmx-xs-strong-mono-box-grow" type="text" id="fm-share-url-output" readonly />
             <button id="fm-share-copy-btn" class="btn-pill-toggle active is-primary">📋 ${t('fm.ctx_copy', 'Copy')}</button>
           </div>
+          <div id="fm-share-qr" class="fm-share-qr" hidden></div>
         </div>
         <div class="fmx-xs-muted-3" id="fm-share-meta-info"></div>
         <div class="fmx-row-14">
@@ -4590,6 +5084,12 @@ export function openShareLinkModal(path, fileName, anchorEl = null) {
         );
 
         const copyBtn = modal.querySelector('#fm-share-copy-btn');
+        const qrBox = /** @type {HTMLElement | null} */ (modal.querySelector('#fm-share-qr'));
+        if (copyBtn && qrBox) {
+          qrBox.hidden = true;
+          qrBox.replaceChildren();
+          copyBtn.after(qrToggle(qrBox, fullUrl)); // a phone's camera reads the link (FM phase 2)
+        }
         if (copyBtn) {
           copyBtn.onclick = () => {
             copyTextToClipboard(fullUrl);
@@ -4637,9 +5137,12 @@ export function openShareLinkModal(path, fileName, anchorEl = null) {
 
   // a folder can also receive files (NFEAT-2)
   const fmInst = /** @type {any} */ (window).getActiveFmInstance?.();
-  const isDir = Boolean(fmInst?.fileList?.find((f) => f.path === path)?.is_dir);
+  const isDir = opts.isDir ?? (asking || Boolean(fmInst?.fileList?.find((f) => f.path === path)?.is_dir));
   const uploadRow = /** @type {HTMLElement | null} */ (modal.querySelector('#fm-share-upload-row'));
   if (uploadRow) uploadRow.hidden = !isDir;
+  showLinkList(/** @type {HTMLElement | null} */ (modal.querySelector('#fm-share-links')), path).catch((err) =>
+    console.warn('Share links unavailable:', err)
+  );
   modal.style.display = 'flex';
   modal.classList.add('open');
   const pop = modal.querySelector('.fm-share-popover');

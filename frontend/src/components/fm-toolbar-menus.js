@@ -9,11 +9,19 @@ import { escapeHtml } from '../utils.js';
 
 const VIEW_SVG =
   '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="20" y2="18"></line></svg>';
+const NEW_SVG =
+  '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>';
 const MORE_SVG =
   '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg>';
 
 /** The selectors a menu proxies, in menu order, with their names and how their state is read. */
 export function menuItems(kind) {
+  if (kind === 'new') {
+    return [
+      { sel: '.fm-new-folder-btn', role: 'menuitem', label: t('fm.new_folder', 'New folder') },
+      { sel: '.fm-new-file-btn', role: 'menuitem', label: t('fmren.new_file', 'New text file') },
+    ];
+  }
   if (kind === 'view') {
     return [
       { sel: '.fm-btn-view-list', role: 'menuitemradio', label: t('fm.v_list', 'List') },
@@ -22,9 +30,12 @@ export function menuItems(kind) {
       { sel: '.fm-btn-view-column', role: 'menuitemradio', label: t('fmcol.menu', 'Columns') }, // ADR 0022, desktop only
       { sel: '.fm-btn-hidden', role: 'menuitemcheckbox', label: t('fm.show_hidden', 'Show hidden items') },
       { sel: '.fm-btn-live', role: 'menuitemcheckbox', label: t('fmlive.menu', 'Live folders') }, // ADR 0019
+      { sel: '.fm-split-btn', role: 'menuitemcheckbox', label: t('fmtab.split', 'Split view (F3)') },
+      { sel: '.fm-preview-btn', role: 'menuitemcheckbox', label: t('fmtab.preview', 'Preview pane') },
     ];
   }
   return [
+    { sel: '.fm-new-tab-btn', role: 'menuitem', label: t('fmtab.new_tab', 'New tab (Ctrl+Alt+T)') },
     { sel: '.fm-new-win-btn', role: 'menuitem', label: t('fm.m_new_window', 'New window') },
     { sel: '.fm-organize-btn', role: 'menuitem', label: t('fm.m_organize', 'Tidy films and series') },
     { sel: '.fm-btn-transfers-toggle', role: 'menuitem', label: t('fm.m_transfers', 'Transfers') },
@@ -42,15 +53,18 @@ function isOn(el) {
 }
 
 /**
- * Puts View and More after New folder in the window's toolbar; returns the two buttons.
+ * Puts New before New folder (which it holds, with New text file) and View and More after it in
+ * the window's toolbar; returns the three buttons.
  * `hiddenCount` tells how many hidden items the folder has: "Show hidden items" says so (the note
  * under the list that did is gone).
  */
 export function installToolbarMenus(windowEl, hiddenCount = null) {
-  const bar = windowEl?.querySelector('.fm-toolbar');
+  const bar = windowEl?.querySelector(':scope > .fm-toolbar');
   const anchor = bar?.querySelector('.fm-new-folder-btn');
   if (!bar || !anchor || bar.querySelector('.fm-menu-btn')) return null;
-  for (const it of [...menuItems('view'), ...menuItems('more')]) bar.querySelector(it.sel)?.classList.add('fm-moved');
+  for (const it of [...menuItems('new'), ...menuItems('view'), ...menuItems('more')]) {
+    bar.querySelector(it.sel)?.classList.add('fm-moved');
+  }
   // a group whose buttons all moved would leave its empty frame behind
   for (const g of bar.querySelectorAll('.fm-view-mode-group, .fm-aux-tool-group')) {
     if ([...g.children].every((c) => c.classList.contains('fm-moved'))) g.classList.add('fm-moved');
@@ -70,10 +84,12 @@ export function installToolbarMenus(windowEl, hiddenCount = null) {
     });
     return b;
   };
+  const added = make('new', NEW_SVG, t('fmtab.m_new', 'New'));
   const view = make('view', VIEW_SVG, t('fm.m_view', 'View'));
   const more = make('more', MORE_SVG, t('fm.m_more', 'More'));
+  anchor.before(added);
   anchor.after(view, more);
-  return { view, more };
+  return { new: added, view, more };
 }
 
 function closeMenus(bar) {

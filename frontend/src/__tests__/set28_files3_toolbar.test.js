@@ -25,12 +25,16 @@ describe('Files 3 toolbar, design B', () => {
     expect(r?.view.getAttribute('aria-label')).toBe('View');
     expect(r?.more.getAttribute('aria-label')).toBe('More');
     expect(w.querySelector('.fm-new-folder-btn')?.nextElementSibling).toBe(r?.view);
-    expect(w.querySelectorAll('.fm-moved').length).toBe(10);
+    expect(w.querySelectorAll('.fm-moved').length).toBe(11);
     expect(w.querySelector('.fm-view-mode-group')?.classList.contains('fm-moved')).toBe(true);
-    expect(w.querySelector('.fm-new-folder-btn')?.classList.contains('fm-moved')).toBe(false);
+    // New folder lives in the New menu (FM phase 2), which comes just before it
+    expect(w.querySelector('.fm-new-folder-btn')?.classList.contains('fm-moved')).toBe(true);
+    expect(w.querySelector('.fm-new-folder-btn')?.previousElementSibling).toBe(r?.new);
+    expect(r?.new.getAttribute('aria-label')).toBe('New');
     expect(installToolbarMenus(w)).toBeNull(); // once
     expect(installToolbarMenus(null)).toBeNull();
-    expect(menuItems('view').length).toBe(6); // column view (ADR 0022) and Live folders (ADR 0019)
+    expect(menuItems('view').length).toBe(8); // column view (ADR 0022), Live folders (ADR 0019), split view, preview pane
+    expect(menuItems('new').map((i) => i.sel)).toEqual(['.fm-new-folder-btn', '.fm-new-file-btn']);
   });
 
   it('View shows the current choices and presses the original button', () => {

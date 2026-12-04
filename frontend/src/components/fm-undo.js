@@ -10,7 +10,8 @@ import { transferCenter } from './transfer-center.js';
 
 /** @typedef {{ kind: 'rename', from: string, to: string }
  *   | { kind: 'delete', trashIds: string[] }
- *   | { kind: 'move', items: Array<{ from: string, to: string }> }} UndoStep */
+ *   | { kind: 'move', items: Array<{ from: string, to: string }> }
+ *   | { kind: 'batch', token: string, dirs?: string[] }} UndoStep */
 
 /** @type {UndoStep | null} */
 let _last = null;
@@ -56,6 +57,15 @@ export async function undoLast() {
   if (step.kind === 'rename') {
     await api.post('/api/fs/rename', renameBody(step.to, baseName(step.from)));
     return { ok: true, text: undoneText(step, 1), dirs: [parentOf(step.from)] };
+  }
+  if (step.kind === 'batch') {
+    // several renamed at once (fm-batch-rename.js): the server gives them their names back
+    const res = await api.post('/api/fs/rename-batch/undo', { token: step.token });
+    return {
+      ok: Boolean(res?.ok),
+      text: t('fmren.undone', 'The old names are back.'),
+      dirs: res?.dirs || step.dirs || [],
+    };
   }
   if (step.kind === 'delete') {
     let back = 0;

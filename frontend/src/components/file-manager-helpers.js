@@ -427,6 +427,10 @@ export class FmSidebarTree {
         ${onUnraid ? place('/mnt/user/appdata', '⚡', t('fm.place_appdata', 'App data'), at('/mnt/user/appdata')) : ''}
         ${onUnraid ? place('/mnt/user/system', '⚙️', t('fm.place_system', 'System files'), at('/mnt/user/system')) : ''}
         ${place(`${base}/.RecycleBin`, '🗑️', t('dock.recycle_bin', 'Recycle Bin'), here.includes('.RecycleBin'))}
+        <div class="fm-tree-item${this.fm._serverSearch?.recent ? ' active' : ''}" data-recent role="button" tabindex="0" data-i18n-title="fmrec.hint" title="${escapeHtml(t('fmrec.hint', 'Files you opened, uploaded or changed lately'))}">
+          <span class="fm-tree-icon" aria-hidden="true">🕘</span>
+          <span class="fm-tree-label">${escapeHtml(t('fmrec.recent', 'Recent'))}</span>
+        </div>
         <div class="fm-tree-item" data-shared-links role="button" tabindex="0">
           <span class="fm-tree-icon" aria-hidden="true">🔗</span>
           <span class="fm-tree-label">${escapeHtml(t('links.title', 'Links I shared'))}</span>
@@ -521,6 +525,7 @@ export class FmSidebarTree {
         if (item.dataset.cloudName) openCloudItem(this.fm, item); // ADR 0021: connected first if needed
         else if ('cloudConnect' in item.dataset) openCloudConnect();
         else if (p) this.fm.loadPath(p);
+        else if ('recent' in item.dataset) this.fm.showRecent?.();
         else if ('sharedLinks' in item.dataset) import('./shared-links.js').then((m) => m.openSharedLinks());
         else if ('photosApp' in item.dataset) import('./photos-app/photos-app.js').then((m) => m.openPhotos());
         else if (item.dataset.mediaPath) openContinueItem(item, openFilePreviewModal);
@@ -1041,9 +1046,8 @@ export class FmInspector {
 
       <div class="fm-inspector-section">
         <div class="fm-inspector-row"><span>${escapeHtml(t('fm.i_modified', 'Changed:'))}</span> <span>${dateModified}</span></div>
-        <div class="fm-inspector-row"><span>${escapeHtml(t('fm.i_mode', 'Mode:'))}</span> <span id="fm-insp-mode">${item.mode || '--'}</span></div>
-        <div class="fm-inspector-row"><span>${escapeHtml(t('fm.i_owner_c', 'Owner:'))}</span> <span id="fm-insp-owner">${escapeHtml(t('common.loading', 'Loading…'))}</span></div>
         ${isVideo ? '<div id="fm-insp-media" class="fm-inspector-media" aria-live="polite"></div>' : ''}
+        ${typeof this.fm.openProperties === 'function' ? `<button type="button" id="fm-insp-props-btn" class="btn-pill-toggle is-block is-small fmh-x-5">${escapeHtml(t('fmprop.open', 'Properties'))}</button>` : ''}
         <button type="button" id="fm-insp-go-perms-btn" class="btn-pill-toggle is-block is-small fmh-x-5">🔒 ${escapeHtml(t('fm.i_edit_perms', 'Change permissions'))}</button>
       </div>
 
@@ -1111,19 +1115,10 @@ export class FmInspector {
         .catch((err) => console.warn('Video details unavailable:', err));
     }
 
-    // Fetch POSIX permissions
-    try {
-      const pRes = await fetch(`/api/fs/permissions?path=${encodeURIComponent(item.path)}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (pRes.ok) {
-        const pData = await pRes.json();
-        const modeEl = content.querySelector('[data-sid="fm-insp-mode"]');
-        const ownerEl = content.querySelector('[data-sid="fm-insp-owner"]');
-        if (modeEl) modeEl.textContent = `${pData.mode_octal} (${pData.mode_human})`;
-        if (ownerEl) ownerEl.textContent = `${pData.owner}:${pData.group}`;
-      }
-    } catch (_) {}
+    // size, who can open it and the Linux permissions in words: the Properties dialog (FM phase 2)
+    content
+      .querySelector('[data-sid="fm-insp-props-btn"]')
+      ?.addEventListener('click', () => this.fm.openProperties?.(item));
 
     // Checksum calculator button
     const shaBtn = content.querySelector('[data-sid="fm-btn-calc-sha"]');
@@ -1293,6 +1288,12 @@ export class FmContextMenu {
     // one item selected read its name from nothing, threw, and no menu opened
     const one = isSingle && Boolean(fileItem);
     const inBin = Boolean(this.fm._inBin);
+    // FM phase 2: Properties in place of "Get info", tabs, and renaming several at once
+    const canProps = typeof this.fm.openProperties === 'function';
+    const props = canProps ? t('fmprop.open', 'Properties') : t('fm.ctx_info', 'Get info');
+    const canTab = typeof this.fm.openInNewTab === 'function';
+    const canMany = typeof this.fm.renameMany === 'function';
+    const many = this.fm.selectedPaths.size > 1 && !inBin;
 
     const mod = modKey();
     const it = ctxItem;
@@ -1321,7 +1322,10 @@ export class FmContextMenu {
           it('open-image', '💿', t('fmiso.open_folder', 'Open as folder')),
         fileItem && fileItem.trash_id && it('restore', '↩️', t('fm.restore', 'Restore')),
         it('new-window', '🪟', t('fm.ctx_new_window', 'Open in a new window')),
-        one && it('info', 'ℹ️', t('fm.ctx_info', 'Get info')),
+        canTab && (!fileItem || isDir) && it('new-tab', '🗂', t('fmtab.ctx_new_tab', 'Open in a new tab')),
+        fileItem?._found && it('show-in-folder', '📂', t('fmsrch.show_in_folder', 'Show in its folder')),
+        one && it('info', 'ℹ️', props, t('fmprop.kbd', 'Alt+Enter')),
+        !fileItem && canProps && it('info-here', 'ℹ️', t('fmprop.ctx_here', 'Properties of this folder')),
       ]),
       line,
       group([
@@ -1330,6 +1334,7 @@ export class FmContextMenu {
         mayWrite && it('paste', '📥', t('fm.ctx_paste', 'Paste'), `${mod}+V`),
         hasSelection && mayWrite && it('duplicate', '📄', t('fm.ctx_duplicate', 'Duplicate'), `${mod}+D`),
         one && mayWrite && it('rename', '✏️', t('fm.ctx_rename', 'Rename'), 'F2'),
+        many && mayWrite && canMany && it('rename-many', '✏️', t('fmren.ctx', 'Rename several…'), 'F2'),
       ]),
       line,
       group([
@@ -1340,8 +1345,9 @@ export class FmContextMenu {
           it('photo-import', '🏠', t('fm.ctx_photo_import', 'Bring photos home…')),
         one && isDir && it('icloud-photos', '☁️', t('fm.ctx_icloud_photos', 'Download from iCloud photos…')),
         one && it('share', '🔗', t('fm.ctx_share', 'Share a link…')),
+        one && isDir && !inBin && mayWrite && it('ask-files', '📥', t('fmshr.ask_ctx', 'Ask for files…')),
         one && !inBin && fileItem.name !== '..' && it('label', '🏷️', t('fm.ctx_label', 'Label…')),
-        one && !isDir && it('checksum', '🛡️', t('fm.ctx_checksum', 'Show its SHA-256 checksum')),
+        one && !isDir && this.fm.inspector && it('checksum', '🛡️', t('fm.ctx_checksum', 'Show its SHA-256 checksum')),
         one && it('ask-kib', '✨', t('fm.ask_kib', 'Ask Kib about this')),
         one && isDir && fav(false),
         !fileItem && fav(true),
@@ -1367,7 +1373,7 @@ export class FmContextMenu {
       // a deleted item: put it back, look at it, or delete it for good. The menu had 16 entries
       // here, most of which do not apply to it, and its delete said "Move to the Recycle Bin".
       itemsHtml = [
-        group([it('restore', '↩️', t('fm.restore', 'Restore')), one && it('info', 'ℹ️', t('fm.ctx_info', 'Get info'))]),
+        group([it('restore', '↩️', t('fm.restore', 'Restore')), one && it('info', 'ℹ️', props)]),
         line,
         group([
           it('trash', '🗑️', t('fm.delete_for_good', 'Delete for good'), t('fm.kbd_delete', 'Delete'), 'text-danger'),
@@ -1507,9 +1513,25 @@ export class FmContextMenu {
       case 'share':
         if (item) this.fm.handleAction('share', item.path, item.name);
         break;
+      case 'new-tab':
+        this.fm.openInNewTab?.(item && item.is_dir ? item.path : this.fm.currentPath);
+        break;
+      case 'show-in-folder':
+        if (item) this.fm.showInFolder?.(item);
+        break;
+      case 'rename-many':
+        this.fm.renameMany?.();
+        break;
+      case 'ask-files':
+        if (item) this.fm.handleAction('ask-files', item.path, item.name);
+        break;
+      case 'info-here':
+        this.fm.openProperties?.(null);
+        break;
       case 'info':
-        // the info panel on this item; a folder is counted straight away
-        if (item && this.fm.inspector) {
+        // the Properties dialog (FM phase 2); without it, the info panel on this item
+        if (item && typeof this.fm.openProperties === 'function') this.fm.openProperties(item);
+        else if (item && this.fm.inspector) {
           const insp = this.fm.inspector;
           this.fm.btnInspectorToggle?.classList.add('active');
           Promise.resolve(insp.toggle(true)).then(() => {

@@ -57,9 +57,10 @@ describe('Files says what happened (SET-28 Files 2, finding 18)', () => {
   });
 
   it('typing a search remembers what was searched', () => {
-    const fm = { rawFileList: [{ name: 'a' }], renderViewport: vi.fn() };
+    const fm = { rawFileList: [{ name: 'a' }], renderViewport: vi.fn(), liveSearch: vi.fn() };
     P.handleSearchInput.call(fm, ' qq ');
     expect(fm.lastSearch).toBe('qq');
     expect(fm.fileList).toEqual([]);
+    expect(fm.liveSearch).toHaveBeenCalled(); // the server's results follow as you type
   });
 });

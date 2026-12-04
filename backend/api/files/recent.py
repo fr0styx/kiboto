@@ -40,6 +40,8 @@ _ACTIONS: dict[str, str | None] = {
     "delete": None,
     "delete_permanent": None,
 }
+# whether the item is a folder, where the action says so; a move or copy does not
+_FOLDER: dict[str, bool] = {"mkdir": True, "extract": True, "upload": False, "new_file": False, "archive": False}
 
 
 class OpenedRequest(BaseModel):
@@ -73,20 +75,21 @@ def _where(row: dict[str, Any]) -> str:
     return path
 
 
-def _events(username: str, limit: int) -> list[tuple[float, str, str | None, str]]:
-    """(when, the item's path now, what was done, the path it left) newest first."""
+def _events(username: str, limit: int) -> list[tuple[float, str, str | None, str, bool | None]]:
+    """(when, the item's path now, what was done, the path it left, whether it is a folder) newest
+    first; None where the action does not say."""
     from backend.services import file_activity
 
-    out: list[tuple[float, str, str | None, str]] = []
+    out: list[tuple[float, str, str | None, str, bool | None]] = []
     for row in file_activity.for_user(username, limit=limit):
         action = str(row.get("action") or "")
         if action not in _ACTIONS:
             continue
         left = (row.get("path") or "") if action in ("rename", "move") else ""
-        out.append((float(row.get("ts") or 0), _where(row), _ACTIONS[action], left))
+        out.append((float(row.get("ts") or 0), _where(row), _ACTIONS[action], left, _FOLDER.get(action)))
     with _OPENED_LOCK:
         opened = list(_OPENED.get(username) or [])
-    out += [(ts, path, "opened", "") for ts, path in opened]
+    out += [(ts, path, "opened", "", False) for ts, path in opened]
     out.sort(key=lambda e: e[0], reverse=True)
     return out
 
@@ -95,7 +98,7 @@ def recent_for(principal: AuthenticatedPrincipal, limit: int) -> list[dict[str, 
     readable = path_access.indexed_path_checker(principal)
     items: list[dict[str, Any]] = []
     gone: set[str] = set()
-    for ts, path, action, left in _events(_who(principal), limit * 6):
+    for ts, path, action, left, folder in _events(_who(principal), limit * 6):
         if left:
             gone.add(left)  # what it was before the move is not recent any more
         if not path or path in gone:
@@ -103,7 +106,10 @@ def recent_for(principal: AuthenticatedPrincipal, limit: int) -> list[dict[str, 
         gone.add(path)  # the newest entry for a path stands for it
         if action is None or not readable(path):
             continue
-        items.append({"path": path, "name": os.path.basename(path.rstrip("/")), "action": action, "ts": ts})
+        item: dict[str, Any] = {"path": path, "name": os.path.basename(path.rstrip("/")), "action": action, "ts": ts}
+        if folder is not None:
+            item["is_dir"] = folder
+        items.append(item)
         if len(items) >= limit:
             break
     return items
@@ -115,7 +121,8 @@ def fs_recent(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """The person's own recent files, newest first: opened, uploaded, changed, moved or created.
-    Only what they may still open; a file deleted since is left out."""
+    Only what they may still open; a file deleted since is left out. `is_dir` is given where the
+    action says whether the item is a folder (a move or copy does not)."""
     return {"items": recent_for(principal, limit)}
 
 

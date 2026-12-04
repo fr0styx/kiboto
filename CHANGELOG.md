@@ -246,6 +246,8 @@ Copies and moves to or from a cloud folder are done by rclone, with its retries 
 
 Deletes in a cloud folder say whether they go to the provider's own bin or are gone for good; a copy out of an encrypted folder into a cloud that doesn't encrypt asks first.
 
+The clash dialog shows both items' size and date side by side and marks the newer and the larger one.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -331,6 +333,20 @@ Cloud folders for everyone: admins share a connected cloud folder or another com
 Cloud folders connect when opened and let go after 15 idle minutes; shared ones come back after a restart.
 
 Kiboto OS: other computers' NFS folders in the File Explorer, and "Look for computers on the network" on the home network when an admin presses it.
+
+File Explorer has tabs and split view in one window: Ctrl+Alt+T opens a tab (Ctrl+T where the browser allows), Ctrl+Alt+W closes it, F3 puts a second pane beside the first, each with its own folder, history and selection, and files drag between them. Tabs and the split come back after a reload; on a phone the tabs are a small switcher.
+
+File Explorer search shows results as you type, with filter chips for kind, date, size and this folder or everywhere; each result says where it lives and can be shown in its folder.
+
+A Recent place in File Explorer's sidebar lists the files you opened, uploaded or changed lately.
+
+Properties for a file or folder: size and item count (sleeping disks are not woken), date, where it lives, who can open it in plain words, and for administrators the Linux permissions.
+
+Rename several items at once with a live preview: find and replace, numbering or the date a photo was taken, checked by the server first and undoable. New text file is in File Explorer's New menu.
+
+An optional preview pane beside the File Explorer list for pictures, video posters, a PDF's first page and text, turned on in View.
+
+The share sheet lists the links already made for an item, can ask for files into a folder, and shows a QR code of a new link.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

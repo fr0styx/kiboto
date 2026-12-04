@@ -45,6 +45,9 @@ const SVG = {
   restore:
     '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>',
   move: '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><polyline points="12 11 15 14 12 17"></polyline><line x1="8" y1="14" x2="15" y2="14"></line></svg>',
+  split:
+    '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="12" y1="4" x2="12" y2="20"></line></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>',
   trash:
     '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>',
 };
@@ -80,6 +83,23 @@ function selectionBar(p) {
     </div>`;
 }
 
+/** The search's filter chips (fm-search-panel.js fills them); shown while a search is on. */
+function filterBar(p) {
+  return html`<div id="${p}search-filters" class="fm-search-filters" role="group" aria-label="${t('fmsrch.filters', 'Search filters')}" data-i18n-aria-label="fmsrch.filters" hidden></div>`;
+}
+
+/** The list part of a pane: the filters, the selection bar, the column heads and the rows. */
+function listPart(p) {
+  return html`${filterBar(p)}
+            ${selectionBar(p)}
+            ${headerRow(p)}
+            <div id="${p}viewport" class="fm-viewport" data-scrollable="true" tabindex="0">
+              <div id="${p}spacer" class="fm-spacer"></div>
+              <div id="${p}list" class="fm-list"></div>
+              <div class="fm-marquee-box" data-start-hidden></div>
+            </div>`;
+}
+
 function headerRow(p) {
   const col = (cls, sort, key, fallback) =>
     html`<div class="fm-col ${cls}" data-sort="${sort}"><span class="fm-col-label" data-i18n="${key}">${t(key, fallback)}</span><span class="fm-sort-icon"></span></div>`;
@@ -93,7 +113,7 @@ function headerRow(p) {
     </div>`;
 }
 
-function toolbar(p, viewMode, showHidden) {
+function toolbar(p, viewMode, showHidden, side = false) {
   const on = (yes) => (yes ? ' active' : '');
   const folders = t('fm.folders', 'Folders');
   return html`<div class="fm-toolbar">
@@ -117,6 +137,9 @@ function toolbar(p, viewMode, showHidden) {
       </div>
       ${toolBtn('fm-upload-btn', `${p}upload-btn`, 'fm.sheet_upload', 'Upload files', SVG.upload)}
       ${toolBtn('fm-new-folder-btn', `${p}new-folder-btn`, 'fm.new_folder', 'New folder', SVG.newFolder)}
+      ${toolBtn('fm-new-file-btn fm-moved', `${p}new-file-btn`, 'fmren.new_file', 'New text file', SVG.plus)}
+      ${toolBtn('fm-new-tab-btn fm-moved', `${p}new-tab-btn`, 'fmtab.new_tab', 'New tab (Ctrl+Alt+T)', SVG.plus)}
+      <button type="button" class="fm-tool-btn fm-tabs-phone" hidden></button>
       ${toolBtn('fm-new-win-btn', `${p}new-window-btn`, 'fm.new_window', 'New window (Ctrl+Alt+N)', SVG.newWindow)}
       ${toolBtn('fm-organize-btn', `${p}organize-btn`, 'fm.organize_media', 'Organize media', SVG.organize)}
       <div class="fm-view-mode-group">
@@ -125,11 +148,14 @@ function toolbar(p, viewMode, showHidden) {
         ${toolBtn(`fm-btn-view-icon${on(viewMode === 'icon')}`, `${p}btn-view-icon`, 'fm.view_icon', 'Icon view', SVG.icons)}
         ${toolBtn(`fm-btn-view-column${on(viewMode === 'column')}`, `${p}btn-view-column`, 'fmcol.view', 'Column view', SVG.columns)}
         ${toolBtn(`fm-btn-hidden${on(showHidden)}`, `${p}btn-hidden`, 'fm.show_hidden', 'Show hidden items', SVG.eye, ` aria-pressed="${showHidden ? 'true' : 'false'}"`)}
+        ${toolBtn('fm-split-btn', `${p}split-btn`, 'fmtab.split', 'Split view (F3)', SVG.split, ' aria-pressed="false"')}
+        ${toolBtn('fm-preview-btn', `${p}preview-btn`, 'fmtab.preview', 'Preview pane', SVG.eye, ' aria-pressed="false"')}
       </div>
       <div class="fm-aux-tool-group fmx-row-4">
         <button type="button" id="${p}btn-transfers" class="fm-tool-btn fm-btn-transfers-toggle" title="${t('fm.transfers', 'Background transfers')}" data-i18n-title="fm.transfers" aria-label="${t('transfers.title', 'Transfers')}" data-i18n-aria-label="transfers.title">${raw(SVG.transfers)}<span class="fm-transfers-count-badge"></span></button>
         ${toolBtn('fm-btn-inspector-toggle', `${p}btn-inspector`, 'fm.inspector_toggle', 'Toggle inspector', SVG.info)}
       </div>
+      ${side ? toolBtn('fm-close-side-btn', `${p}close-side-btn`, 'fmtab.close_side', 'Close this pane (F3)', SVG.clear) : ''}
     </div>`;
 }
 
@@ -157,19 +183,15 @@ export function fmWindowHtml({ id, prefix, viewMode = 'list', showHidden = false
           ${ctl('close-btn', 'close', 'diagnostics.close_btn', 'Close')}
         </div>
       </div>
+      <div class="fm-tabs" role="toolbar" aria-label="${t('fmtab.tabs', 'Tabs')}" data-i18n-aria-label="fmtab.tabs" hidden></div>
       ${toolbar(p, viewMode, showHidden)}
       <div class="fm-content fmx-col">
         <div class="fm-3pane-layout fmx-row-5">
           <div class="fm-sidebar-tree"><div class="fm-tree-scroll"></div></div>
           <div class="fm-main-pane fmx-col-2">
-            ${selectionBar(p)}
-            ${headerRow(p)}
-            <div id="${p}viewport" class="fm-viewport" data-scrollable="true" tabindex="0">
-              <div id="${p}spacer" class="fm-spacer"></div>
-              <div id="${p}list" class="fm-list"></div>
-              <div class="fm-marquee-box" data-start-hidden></div>
-            </div>
+            ${listPart(p)}
           </div>
+          <aside class="fm-preview-pane" aria-label="${t('fmtab.preview', 'Preview pane')}" data-i18n-aria-label="fmtab.preview" hidden></aside>
           <div class="fm-inspector-pane" data-start-hidden>
             <div class="fm-inspector-header fmx-row-box">
               <span class="fmx-xs-bold">${t('fmx.inspector', 'Inspector')}</span>
@@ -198,5 +220,39 @@ export function insertFmWindow({ id, prefix }, viewMode, showHidden) {
   });
   el.style.display = 'none';
   el.removeAttribute('data-start-hidden');
+  return el;
+}
+
+/**
+ * The second pane of split view: a toolbar of its own (Back, Forward, Up, the path, Refresh, Search,
+ * Upload, New) and a list, inside the window beside the first pane. No title bar, no folder tree,
+ * no inspector: those are the window's.
+ */
+export function fmSideHtml({ id, prefix, viewMode = 'list', showHidden = false }) {
+  const p = prefix;
+  return html`<section id="${id}" class="fm-split-side fmx-col-2" tabindex="-1" aria-label="${t('fmtab.second_pane', 'Second pane')}" data-i18n-aria-label="fmtab.second_pane">
+      ${toolbar(p, viewMode, showHidden, true)}
+      <div class="fm-content fmx-col">
+        <div class="fm-3pane-layout fmx-row-5">
+          <div class="fm-main-pane fmx-col-2">
+            ${listPart(p)}
+          </div>
+        </div>
+        <input type="file" class="fm-file-upload-input" multiple hidden />
+      </div>
+    </section>`;
+}
+
+/** Puts a window's second pane beside its first and returns its element. */
+export function insertSplitSide(hostEl, { id, prefix }, viewMode, showHidden) {
+  document.getElementById(id)?.remove();
+  const main = hostEl.querySelector('.fm-3pane-layout > .fm-main-pane');
+  if (!main) return null;
+  main.insertAdjacentHTML('afterend', String(fmSideHtml({ id, prefix, viewMode, showHidden })));
+  const el = /** @type {HTMLElement} */ (document.getElementById(id));
+  el.querySelectorAll('[data-start-hidden]').forEach((n) => {
+    /** @type {HTMLElement} */ (n).style.display = 'none';
+    n.removeAttribute('data-start-hidden');
+  });
   return el;
 }

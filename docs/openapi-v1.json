@@ -64199,7 +64199,7 @@
   },
   "/api/v1/fs/recent": {
    "get": {
-    "description": "The person's own recent files, newest first: opened, uploaded, changed, moved or created.\nOnly what they may still open; a file deleted since is left out.",
+    "description": "The person's own recent files, newest first: opened, uploaded, changed, moved or created.\nOnly what they may still open; a file deleted since is left out. `is_dir` is given where the\naction says whether the item is a folder (a move or copy does not).",
     "operationId": "fs_recent_api_v1_fs_recent_get",
     "parameters": [
      {

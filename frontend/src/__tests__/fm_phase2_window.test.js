@@ -1,0 +1,414 @@
+// File Explorer phase 2 in a real window: results as you type with filter chips, the Recent place,
+// New text file, Properties, Rename several, the preview pane, the menus and the share sheet.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  initFileManager,
+  openNewFileManagerWindow,
+  closeAllFileManagerWindows,
+  openShareLinkModal,
+} from '../components/file-manager.js';
+import { DockManager } from '../components/dock/dock-manager.js';
+import { FmContextMenu } from '../components/file-manager-helpers.js';
+import { KibotoEventBus } from '../event-bus.js';
+import { api } from '../api.js';
+import { showPromptToast, showBottomSheet, showToast } from '../toast.js';
+
+const listing = (path) => ({
+  current: path,
+  dirs: [
+    { name: 'a.txt', path: `${path}/a.txt`, is_dir: false, size: 1, mtime: 1 },
+    { name: 'b.jpg', path: `${path}/b.jpg`, is_dir: false, size: 2, mtime: 2 },
+    { name: 'sub', path: `${path}/sub`, is_dir: true, size: null, mtime: 1 },
+  ],
+  roots: ['/mnt/user'],
+  can_write: true,
+});
+
+vi.mock('../api.js', () => ({
+  api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
+  auth: { getToken: vi.fn().mockReturnValue('t') },
+  ApiError: class ApiError extends Error {},
+}));
+
+vi.mock('../toast.js', () => ({
+  showToast: vi.fn(),
+  showConfirmToast: vi.fn(),
+  showPromptToast: vi.fn(),
+  showDangerConfirm: vi.fn(),
+  showBottomSheet: vi.fn(),
+  showActionToast: vi.fn(),
+}));
+
+vi.mock('../components/remote-access.js', () => ({
+  qrSvg: vi.fn(async () => '<svg xmlns="http://www.w3.org/2000/svg"><rect/></svg>'),
+}));
+
+const flush = () => new Promise((r) => setTimeout(r, 0));
+const until = async (fn, tries = 60) => {
+  for (let i = 0; i < tries && !fn(); i++) await new Promise((r) => setTimeout(r, 10));
+};
+const searchCalls = () =>
+  vi
+    .mocked(api.get)
+    .mock.calls.map((c) => String(c[0]))
+    .filter((u) => u.startsWith('/api/fs/search'));
+
+let recentItems = [];
+let searchResults = [];
+
+beforeEach(() => {
+  document.body.className = '';
+  document.body.innerHTML =
+    '<div id="desktop"><div id="fm-desktop-icon"></div></div><div id="os-dock-container"><div id="os-dock"></div></div>';
+  window.DockManager = DockManager;
+  DockManager.windows = {};
+  DockManager.activeId = null;
+  localStorage.clear();
+  recentItems = [];
+  searchResults = [];
+  vi.mocked(api.get).mockImplementation(async (url) => {
+    const u = String(url);
+    if (u.startsWith('/api/fs/recent')) return { items: recentItems };
+    if (u.startsWith('/api/fs/search')) return { results: searchResults, total: searchResults.length, more: false };
+    if (u.startsWith('/api/fs/share-links'))
+      return [{ token: 'k', path: '/mnt/user/a/sub', kind: 'upload', url: '/s/k' }];
+    if (u.startsWith('/api/browse')) return listing(decodeURIComponent(u.match(/path=([^&]*)/)?.[1] || '/mnt/user'));
+    return {};
+  });
+  vi.mocked(api.post).mockResolvedValue({});
+  window._fmInitialized = false;
+  delete document._fmDocKbBound;
+  initFileManager();
+});
+
+afterEach(() => {
+  closeAllFileManagerWindows();
+  document.querySelectorAll('#fm-properties, #fm-batch-rename, #modal-fm-share-link').forEach((el) => el.remove());
+  document.body.innerHTML = '';
+  delete window.DockManager;
+  delete (/** @type {any} */ (globalThis).kibotoUser);
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+
+async function open(path = '/mnt/user/a') {
+  const win = openNewFileManagerWindow(path);
+  await until(() => win.fileList.length > 0);
+  return win;
+}
+
+describe('search as you type, with filters', () => {
+  it('asks the server a moment after two letters; one letter only narrows this folder', async () => {
+    const win = await open();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    win.searchInput.value = 'b';
+    win.searchInput.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(400);
+    expect(searchCalls()).toEqual([]);
+    expect(win.fileList.map((f) => f.name)).toEqual(['sub', 'b.jpg']); // folders first
+    searchResults = [{ name: 'b.jpg', path: '/mnt/user/a/deep/b.jpg', is_dir: false, size: 2, mtime: 2 }];
+    win.searchInput.value = 'b.';
+    win.searchInput.dispatchEvent(new Event('input'));
+    win.searchInput.value = 'b.j';
+    win.searchInput.dispatchEvent(new Event('input'));
+    await vi.advanceTimersByTimeAsync(400);
+    vi.useRealTimers();
+    await until(() => win._serverSearch);
+    expect(searchCalls()).toEqual(['/api/fs/search?path=%2Fmnt%2Fuser%2Fa&q=b.j&limit=200&offset=0']); // once
+    expect(win.list.textContent).toContain('deep'); // where it lives
+    // emptied: the folder again, and nothing more asked
+    win.searchInput.value = '';
+    win.searchInput.dispatchEvent(new Event('input'));
+    expect(win._serverSearch).toBeNull();
+    expect(win.fileList.length).toBe(3);
+  });
+
+  it('Kib’s search by meaning stays a choice: it waits for Enter', async () => {
+    const win = await open();
+    win.aiSearchToggle.click();
+    expect(win.filterBar.hidden).toBe(true);
+    win.searchInput.value = 'red car';
+    win.liveSearch(0);
+    win.searchInput.value = '?red car';
+    win.aiSearchMode = false;
+    win.liveSearch(0);
+    await flush();
+    expect(searchCalls()).toEqual([]);
+  });
+
+  it('shows the chips while searching; a filter alone searches, and Clear takes it away', async () => {
+    const win = await open();
+    win.searchInput.dispatchEvent(new Event('focus'));
+    expect(win.filterBar.hidden).toBe(false);
+    const kind = win.filterBar.querySelector('select[data-filter="type"]');
+    kind.value = 'photo';
+    kind.dispatchEvent(new Event('change'));
+    await until(() => searchCalls().length);
+    expect(searchCalls()[0]).toContain('type=photo');
+    await until(() => win.list.textContent.includes('Nothing matches these filters.'));
+    win.searchInput.dispatchEvent(new Event('blur'));
+    await flush();
+    expect(win.filterBar.hidden).toBe(false); // a filter is on
+    win.list.querySelector('.fm-no-match button').click();
+    expect(win.pane.filters.type).toBe('');
+    expect(win.filterBar.hidden).toBe(true);
+    expect(win.fileList.length).toBe(3);
+    // everywhere, with words
+    win.filterBar.hidden = false;
+    win.pane.filters = { ...win.pane.filters, scope: 'everywhere' };
+    win.searchInput.value = 'x';
+    win._onFilters();
+    await until(() => searchCalls().length > 1);
+    expect(searchCalls().at(-1)).toContain('scope=everywhere');
+    expect(searchCalls().at(-1)).toContain('q=x');
+  });
+
+  it('a new folder starts without words or filters', async () => {
+    const win = await open();
+    win.pane.filters = { type: 'video', when: '', size: '', scope: 'here' };
+    win.searchInput.value = 'zz';
+    await win.loadPath('/mnt/user/a/sub');
+    expect(win.searchInput.value).toBe('');
+    expect(win.pane.filters.type).toBe('');
+  });
+});
+
+describe('Recent', () => {
+  it('is a place in the sidebar: the person’s files, what was done, and the way back', async () => {
+    recentItems = [
+      { path: '/mnt/user/x/opened.pdf', name: 'opened.pdf', action: 'opened', ts: 1700000000, is_dir: false },
+      { path: '/mnt/user/x/moved', name: 'moved', action: 'moved', ts: 1600000000 },
+    ];
+    const win = await open();
+    const item = win.windowEl.querySelector('.fm-tree-item[data-recent]');
+    expect(item.textContent).toContain('Recent');
+    item.click();
+    await until(() => win._serverSearch?.recent);
+    expect(win.fileList.map((f) => f.name)).toEqual(['opened.pdf', 'moved']);
+    expect(item.classList.contains('active')).toBe(true);
+    const row = win.list.querySelector('.fm-row');
+    expect(row.textContent).toContain('Opened ·');
+    expect(row.querySelector('.fm-col-size').textContent).toBe(''); // no size known
+    expect(row.querySelector('.fm-col-type').textContent).toBe('/mnt/user/x'); // where it lives
+    const note = win.windowEl.querySelector('.fm-place-note');
+    expect(note).toBeTruthy();
+    // a moved item may be a file or a folder: its folder opens with it selected
+    win.openListItem(win.fileList[1]);
+    await until(() => win.currentPath === '/mnt/user/x');
+    expect(win._serverSearch).toBeNull();
+    expect(win.windowEl.querySelector('.fm-place-note')).toBeNull();
+    // back from Recent
+    await win.showRecent();
+    win.windowEl.querySelector('.fm-place-note button').click();
+    expect(win._serverSearch).toBeNull();
+    expect(win.fileList.length).toBe(3);
+  });
+
+  it('says so when nothing is recent, and a failure is said', async () => {
+    const win = await open();
+    await win.showRecent();
+    expect(win.list.textContent).toContain('Nothing yet');
+    win.list.querySelector('.fm-no-match button').click();
+    expect(win.isSearching).toBe(false);
+    vi.mocked(api.get).mockRejectedValueOnce(new Error('recent down'));
+    await win.showRecent();
+    expect(showToast).toHaveBeenLastCalledWith('recent down', 'error');
+  });
+
+  it('“Show in its folder” selects a search result in its own folder', async () => {
+    const win = await open();
+    await win.showInFolder({ path: '/mnt/user/b/b.jpg' });
+    expect(win.currentPath).toBe('/mnt/user/b');
+    expect([...win.selectedPaths]).toEqual(['/mnt/user/b/b.jpg']);
+    await win.showInFolder({ path: '/mnt/user/b/missing' }); // gone since: its folder, nothing selected
+    expect(win.selectedPaths.size).toBe(0);
+  });
+});
+
+describe('New text file, Properties, Rename several', () => {
+  it('New holds New folder and New text file; the file is made where the person is', async () => {
+    const win = await open();
+    const newBtn = win.windowEl.querySelector(':scope > .fm-toolbar .fm-menu-btn');
+    expect(newBtn.getAttribute('aria-label')).toBe('New');
+    newBtn.click();
+    const items = [...win.windowEl.querySelectorAll('.fm-menu-item')].map((i) => i.textContent);
+    expect(items).toEqual(['New folder', 'New text file']);
+    vi.mocked(api.post).mockResolvedValueOnce({ path: '/mnt/user/a/n.txt', name: 'n.txt', dirs: ['/mnt/user/a'] });
+    const heard = vi.fn();
+    KibotoEventBus.on('fm:refresh', heard);
+    win.windowEl.querySelectorAll('.fm-menu-item')[1].click();
+    const [, , suggested, done] = vi.mocked(showPromptToast).mock.calls.at(-1);
+    expect(suggested).toBe('New text file.txt');
+    await done('n.txt');
+    expect(api.post).toHaveBeenCalledWith('/api/fs/new-file', { dir: '/mnt/user/a', name: 'n.txt' });
+    expect(heard.mock.calls[0][0]).toEqual({ dirs: ['/mnt/user/a'] });
+    expect(showToast).toHaveBeenLastCalledWith('Made n.txt.', 'success');
+    await done('   '); // nothing typed: nothing made
+    vi.mocked(api.post).mockRejectedValueOnce(new Error('exists'));
+    await done('n.txt');
+    expect(showToast).toHaveBeenLastCalledWith('exists', 'error');
+    KibotoEventBus.off('fm:refresh', heard);
+    // the phone's + offers it too
+    win.mobileFab.click();
+    const sheet = vi.mocked(showBottomSheet).mock.calls.at(-1)[0];
+    expect(sheet.items.map((i) => i.label)).toContain('New text file');
+  });
+
+  it('Alt+Enter opens Properties of the selection, or of the folder', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'bob', scopes: [] };
+    const win = await open();
+    win.viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true }));
+    await until(() => document.getElementById('fm-properties'));
+    expect(document.querySelector('#fm-properties h3').textContent).toBe('Properties of a');
+    win.selectedPaths.add('/mnt/user/a/a.txt');
+    win.viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', altKey: true, bubbles: true }));
+    await until(() => document.querySelector('#fm-properties h3')?.textContent === 'Properties of a.txt');
+    // "Open the folder it is in" from a search result's Properties
+    const dlg = await win.openProperties({ path: '/mnt/user/z/q.txt', name: 'q.txt', is_dir: false, size: 1 });
+    [...dlg.box.querySelectorAll('button')].find((b) => b.textContent === '/mnt/user/z').click();
+    await until(() => win.currentPath === '/mnt/user/z');
+  });
+
+  it('“Change permissions” in Properties opens the details panel’s editor', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { username: 'root', scopes: ['*'] };
+    const win = await open();
+    win.inspector.toggle = vi.fn();
+    win.editPermissions({ path: '/mnt/user/a/a.txt', name: 'a.txt' });
+    expect([...win.selectedPaths]).toEqual(['/mnt/user/a/a.txt']);
+    expect(win.inspector.activeTab).toBe('permissions');
+    expect(win.inspector.toggle).toHaveBeenCalledWith(true);
+  });
+
+  it('F2 with several selected opens Rename several', async () => {
+    const win = await open();
+    win.selectedPaths.add('/mnt/user/a/a.txt');
+    win.selectedPaths.add('/mnt/user/a/b.jpg');
+    win.viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+    await until(() => document.getElementById('fm-batch-rename'));
+    expect(document.querySelector('#fm-batch-rename h3').textContent).toBe('Rename 2 items');
+    win.selectedPaths.delete('/mnt/user/a/b.jpg');
+    expect(await win.renameMany()).toBeNull();
+  });
+});
+
+describe('the menus', () => {
+  it('right-click: Properties, a new tab, Show in its folder, Rename several and Ask for files', async () => {
+    const win = await open();
+    const sub = win.fileList.find((f) => f.name === 'sub');
+    win.selectedPaths.add(sub.path);
+    const menu = win.contextMenu;
+    const acts = () => [...document.querySelectorAll('#fm-context-menu [data-act]')].map((el) => el.dataset.act);
+    menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), sub);
+    expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Properties');
+    expect(acts()).toEqual(expect.arrayContaining(['new-tab', 'info', 'ask-files']));
+    expect(acts()).not.toContain('show-in-folder');
+    menu.handleAction('new-tab');
+    expect(win.tabSet.tabs.length).toBe(2);
+    expect(win.tabSet.current.left.currentPath).toBe(sub.path);
+    menu.targetItem = sub;
+    menu.handleAction('ask-files');
+    expect(document.querySelector('#fm-share-title').textContent).toContain('Ask for files');
+    expect(document.querySelector('#fm-share-upload').checked).toBe(true);
+    menu.hide();
+    await flush();
+    // a search result: Show in its folder; several selected: Rename several
+    win.showInFolder = vi.fn();
+    const found = { name: 'q.txt', path: '/mnt/user/z/q.txt', is_dir: false, _found: true };
+    win.selectedPaths.clear();
+    win.selectedPaths.add('/mnt/user/a/a.txt');
+    win.selectedPaths.add('/mnt/user/a/b.jpg');
+    menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), found);
+    expect(acts()).toEqual(expect.arrayContaining(['show-in-folder', 'rename-many']));
+    menu.handleAction('show-in-folder');
+    expect(win.showInFolder).toHaveBeenCalledWith(found);
+    win.renameMany = vi.fn();
+    menu.handleAction('rename-many');
+    expect(win.renameMany).toHaveBeenCalled();
+    // empty space: Properties of this folder
+    menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), null);
+    expect(acts()).toContain('info-here');
+    win.openProperties = vi.fn();
+    menu.handleAction('info-here');
+    expect(win.openProperties).toHaveBeenCalledWith(null);
+    menu.targetItem = sub;
+    menu.handleAction('info');
+    expect(win.openProperties).toHaveBeenCalledWith(sub);
+    menu.hide();
+  });
+
+  it('a phone’s ··· sheet offers Properties, Ask for files and a new tab', async () => {
+    const win = await open();
+    win.handleAction('more-sheet', '/mnt/user/a/sub', 'sub');
+    const sheet = vi.mocked(showBottomSheet).mock.calls.at(-1)[0];
+    const labels = sheet.items.map((i) => i.label);
+    expect(labels).toEqual(expect.arrayContaining(['Properties', 'Ask for files…', 'Open in a new tab']));
+    sheet.items.find((i) => i.label === 'Open in a new tab').onClick();
+    expect(win.tabSet.tabs.length).toBe(2);
+    win.openProperties = vi.fn();
+    sheet.items.find((i) => i.label === 'Properties').onClick();
+    expect(win.openProperties).toHaveBeenCalledWith(expect.objectContaining({ path: '/mnt/user/a/sub' }));
+  });
+
+  it('the details panel sends the person to Properties', async () => {
+    const win = await open();
+    win.openProperties = vi.fn();
+    win.selectedPaths.add('/mnt/user/a/a.txt');
+    await win.inspector.toggle(true);
+    const btn = win.inspector.container.querySelector('[data-sid="fm-insp-props-btn"]');
+    expect(btn.textContent).toBe('Properties');
+    expect(win.inspector.container.querySelector('[data-sid="fm-insp-mode"]')).toBeNull();
+    btn.click();
+    expect(win.openProperties).toHaveBeenCalledWith(expect.objectContaining({ path: '/mnt/user/a/a.txt' }));
+  });
+
+  it('a menu without Properties keeps “Get info”', () => {
+    const fm = {
+      selectedPaths: new Set(['/x']),
+      fileList: [],
+      currentPath: '/',
+      currentSortBy: 'name',
+      currentSortDir: 'asc',
+    };
+    const menu = new FmContextMenu(fm);
+    menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), { name: 'x', path: '/x' });
+    expect(document.querySelector('#fm-context-menu [data-act="info"]').textContent).toContain('Get info');
+    expect(document.querySelector('#fm-context-menu [data-act="new-tab"]')).toBeNull();
+    menu.hide();
+  });
+});
+
+describe('the preview pane', () => {
+  it('is off by default, turns on in View, and follows the selection', async () => {
+    const win = await open();
+    const pane = win.windowEl.querySelector('.fm-preview-pane');
+    expect(pane.hidden).toBe(true);
+    win.windowEl.querySelector(':scope > .fm-toolbar .fm-preview-btn').click();
+    expect(pane.hidden).toBe(false);
+    expect(localStorage.getItem('kiboto_fm_preview')).toBe('1');
+    win.selectedPaths.add('/mnt/user/a/a.txt');
+    win.updateRowSelectionUI();
+    await until(() => pane.textContent.includes('a.txt'));
+    closeAllFileManagerWindows();
+    const again = await open('/mnt/user/b');
+    expect(again.windowEl.querySelector('.fm-preview-pane').hidden).toBe(false); // remembered
+  });
+});
+
+describe('the share sheet', () => {
+  it('lists the links already made for the item, and offers a QR code of the new one', async () => {
+    vi.mocked(api.post).mockResolvedValue({ url: '/s/new', kind: 'download', expires_at: null });
+    openShareLinkModal('/mnt/user/a/sub', 'sub');
+    await until(() => document.querySelector('#fm-share-links .fm-share-link'));
+    expect(document.querySelector('#fm-share-links').textContent).toContain('Asks for files');
+    expect(document.querySelector('#fm-share-title').textContent).toContain('Share link');
+    document.querySelector('#fm-share-password').value = 'pw';
+    document.querySelector('#fm-share-submit').click();
+    await until(() => document.querySelector('#fm-share-result-section').style.display === 'block');
+    const qr = [...document.querySelectorAll('#fm-share-result-section button')].find(
+      (b) => b.textContent === 'QR code'
+    );
+    qr.click();
+    await until(() => document.querySelector('#fm-share-qr svg'));
+    expect(document.querySelector('#fm-share-qr').hidden).toBe(false);
+  });
+});

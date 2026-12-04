@@ -30,6 +30,13 @@ export class ExplorerPane {
     /** @type {boolean | null} */
     this.canWrite = null;
     this.total = 0;
+    /** @type {any} results the server found (a search, or the Recent place), shown instead of the folder */
+    this.serverSearch = null;
+    this.inBin = false;
+    /** where the list was scrolled when its tab was left */
+    this.scrollTop = 0;
+    /** the search's filters: a kind of file, changed since, a size, and where to look */
+    this.filters = { type: '', when: '', size: '', scope: 'here' };
   }
 
   /** Records a visit to `path`: a new place cuts the forward history, as in a browser. */

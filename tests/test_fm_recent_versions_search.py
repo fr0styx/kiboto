@@ -56,6 +56,8 @@ def test_recent_is_the_persons_own_newest_first():
         (f"{home}/c.txt", "moved"),
     ]
     assert items[0]["name"] == "notes.md" and items[0]["ts"] >= items[1]["ts"]
+    # a folder is said where the action shows it; a move does not, so the page leaves it open
+    assert [i.get("is_dir") for i in items] == [False, True, None, None]
     assert len(recent.recent_for(bob, 2)) == 2
 
 
