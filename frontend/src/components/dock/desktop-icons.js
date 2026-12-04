@@ -14,6 +14,7 @@ import {
 import { KibotoEventBus } from '../../event-bus.js';
 import { hideDesktopContextMenu } from '../desktop-context-menu.js';
 import { KNOWN_APPS } from './apps.js';
+import { DockManager } from './dock-manager.js';
 import { initDesktopLasso } from './lasso.js';
 import { restoreWindowsAfterWiden } from './window-state.js';
 import { isCompact } from '../../device.js';
@@ -267,6 +268,10 @@ export function initDraggableDesktopIcons() {
       const nameEl = iconEl.querySelector('.icon-text');
       const iconName = nameEl ? (nameEl.innerText || nameEl.textContent || '').trim() : '';
       const isCustom = iconEl.classList.contains('custom-desktop-shortcut') || !!iconEl.dataset.shortcutId;
+      // the app the icon opens can sit in the dock too (the Recycle Bin opens File Explorer: no pin)
+      const pinId =
+        !isCustom && iconEl.id !== 'rb-desktop-icon' && iconAppId && KNOWN_APPS[iconAppId] ? iconAppId : null;
+      const pinned = pinId ? DockManager.isPinned(pinId) : false;
 
       ctxMenu.innerHTML = `
         <div class="ctx-item" id="ctx-open-app">
@@ -279,6 +284,16 @@ export function initDraggableDesktopIcons() {
           <div class="ctx-item" id="ctx-new-window">
             <span class="cxm-ico">🪟</span>
             <span>${escapeHtml(t('dock.new_fm_window', 'New Window'))}</span>
+          </div>
+        `
+            : ''
+        }
+        ${
+          pinId
+            ? `
+          <div class="ctx-item" id="ctx-pin-dock">
+            <span class="cxm-ico">${pinned ? '📌' : '📍'}</span>
+            <span>${escapeHtml(pinned ? t('dock.unpin', 'Unpin from Dock') : t('dock.pin', 'Pin to Dock'))}</span>
           </div>
         `
             : ''
@@ -307,6 +322,12 @@ export function initDraggableDesktopIcons() {
         } else {
           iconEl.click();
         }
+      });
+
+      document.getElementById('ctx-pin-dock')?.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        hideMenu();
+        if (pinId) DockManager.togglePin(pinId);
       });
 
       document.getElementById('ctx-new-window')?.addEventListener('click', (ev) => {

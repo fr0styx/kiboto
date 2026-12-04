@@ -808,6 +808,8 @@ The player's speed, volume, languages and subtitle look follow you to every devi
 
 On phones, only the list scrolls and the bar and tabs stay put.
 
+Right-click a desktop icon to pin its app to the dock, or unpin it.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 
