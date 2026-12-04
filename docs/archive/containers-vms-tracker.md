@@ -93,4 +93,4 @@ Status as of 2026-10-21. **COMPLETED** = in code with automated tests; **IMPLEME
 Run from the repository root on the host that owns the repo (see `AGENTS.md` §3.1–§4.2):
 - **Python Lint & Format**: `npm run lint`
 - **Frontend Test Suite**: `npm test`
-- **Backend Test Suite**: `docker exec -i zettnas-toolkit python3 -m pytest -q /app/tests`
+- **Backend Test Suite**: `docker exec -i kiboto python3 -m pytest -q /app/tests`

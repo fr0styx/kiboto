@@ -82,6 +82,8 @@ Subtitles stay in time after a seek or a resume while a video is converted, and 
 
 .m4v, .ts, .m2ts, .mts, .wmv, .mpg, .3gp and .ogv files open as videos, and full screen fills the screen instead of only the window.
 
+The built-in app catalog, the main shared folder's description seen from other computers and the SFTP sign-in greeting no longer show the product's old name on servers set up before the rename.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

@@ -71,6 +71,11 @@ OLD_ZFS_HOLD = "zettnas-worm"  # a locked snapshot's hold: the new one is placed
 OLD_BACKUP_TAG = "zettnas"  # the restic tag on off-site file backups made before: retagged once per repo
 OLD_RESTIC_HOST_START = "zettnas-"  # the restic host of backups made before: kept hex, moved once per repo
 OLD_LOG_FILE = "zettnas.log"  # the log file and its rotations carry on under the new name
+# Default texts saved into settings files before the rebrand (a text someone typed is left alone).
+OLD_CATALOG_NAME = "ZettNAS Curated Suite"
+OLD_CATALOG_DESCRIPTION = "Hand-crafted, tested homelab stacks built directly into ZettNAS."
+OLD_SHARE_COMMENT = "ZettNAS Primary Storage Pool"
+OLD_SFTP_BANNER = "Welcome to ZettNAS Secure SFTP Storage"
 
 
 def managed_labels() -> dict[str, str]:
@@ -175,9 +180,62 @@ def rename_app_files(data_dir: str, write_json) -> int:
     return changed
 
 
+def _renamed_text(value: str) -> str:
+    return (
+        value.replace(OLD_CATALOG_NAME, "Kiboto Curated Suite")
+        .replace(OLD_CATALOG_DESCRIPTION, "Hand-crafted, tested homelab stacks built directly into Kiboto.")
+        .replace(OLD_SHARE_COMMENT, "Kiboto Primary Storage Pool")
+        .replace(OLD_SFTP_BANNER, "Welcome to Kiboto Secure SFTP Storage")
+    )
+
+
+def _renamed_texts(value):
+    if isinstance(value, dict):
+        return {k: _renamed_texts(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_renamed_texts(v) for v in value]
+    return _renamed_text(value) if isinstance(value, str) else value
+
+
+def rename_default_texts(data_dir: str, write_json) -> int:
+    """The built-in catalog's name and description, the first share's comment and the SFTP banner
+    as they were saved before the rebrand, in Kiboto's words; the Samba configuration made from
+    them too. Only those exact default texts change. Returns how many files changed."""
+    import json
+
+    changed = 0
+    for name in ("catalog_sources.json", os.path.join("samba", "shares.json"), os.path.join("sftp", "config.json")):
+        path = os.path.join(data_dir, name)
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            continue
+        new = _renamed_texts(data)
+        if new != data:
+            write_json(path, new)
+            changed += 1
+    conf = os.path.join(data_dir, "samba", "smb.conf")
+    try:
+        with open(conf, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return changed
+    if OLD_SHARE_COMMENT in text:
+        st = os.stat(conf)
+        tmp = conf + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(text.replace(OLD_SHARE_COMMENT, "Kiboto Primary Storage Pool"))
+        os.chmod(tmp, st.st_mode & 0o7777)
+        os.replace(tmp, conf)
+        changed += 1
+    return changed
+
+
 def rename_at_start(data_dir: str, write_json) -> None:
     """The one-time renames of names stored before the rebrand; each finds nothing once done."""
     rename_app_files(data_dir, write_json)
+    rename_default_texts(data_dir, write_json)
 
 
 def existing(folder: str, name: str, old_name: str) -> str:

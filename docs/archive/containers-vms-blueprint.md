@@ -22,7 +22,7 @@
    - [2.3 High-Reliability Hypervisor Modernization Specifications & Concrete Code Designs](#23-high-reliability-hypervisor-modernization-specifications--concrete-code-designs)
 4. [Section 3: Competitive Benchmark & Feature Parity Matrix (Requirement R3)](#4-section-3-competitive-benchmark--feature-parity-matrix-requirement-r3)
    - [3.1 6-Platform Competitive Matrix across 25+ Architectural Dimensions](#31-6-platform-competitive-matrix-across-25-architectural-dimensions)
-   - [3.2 Parity Features Already Achieved in Kiboto](#32-parity-features-already-achieved-in-zettnas-toolkit)
+   - [3.2 Parity Features Already Achieved in Kiboto](#32-parity-features-already-achieved-in-kiboto)
    - [3.3 Six Unique Architectural Differentiators](#33-six-unique-architectural-differentiators)
    - [3.4 Structured High-Impact Feature Gap Catalog (P0, P1, P2)](#34-structured-high-impact-feature-gap-catalog-p0-p1-p2)
 5. [Section 4: Performance & Reliability Optimization Blueprint (Requirement R4)](#5-section-4-performance--reliability-optimization-blueprint-requirement-r4)
@@ -826,16 +826,16 @@ node ./node_modules/vitest/dist/cli.js run frontend/src/__tests__/vm_manager_and
 
 #### 3. Backend Pytest Hypervisor & Container Test Suite
 ```bash
-docker exec -i zettnas-toolkit python3 -m pytest -q /app/tests/test_vms_api.py /app/tests/test_docker_updates.py /app/tests/test_docker_stats_enriched.py
+docker exec -i kiboto python3 -m pytest -q /app/tests/test_vms_api.py /app/tests/test_docker_updates.py /app/tests/test_docker_stats_enriched.py
 ```
 
 #### 4. Frontend Asset Compilation & Container Deployment Gate
 ```bash
 npm run build
-docker cp ./static/. zettnas-toolkit:/app/static/
+docker cp ./static/. kiboto:/app/static/
 curl -sI http://127.0.0.1:8082 | head -n 5
 ```
 
 ---
 
-*Authored and published to `/Volumes/appdata/zettnas-toolkit/docs/CONTAINERS_AND_VMS_MODERNIZATION_BLUEPRINT.md` by Teamwork Modernization Blueprint Writer.*
+*Authored and published to `/Volumes/appdata/kiboto/docs/CONTAINERS_AND_VMS_MODERNIZATION_BLUEPRINT.md` by Teamwork Modernization Blueprint Writer.*

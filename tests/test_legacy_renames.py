@@ -555,3 +555,36 @@ def test_the_boot_unit_moves_zfs_marks_only_where_zfs_is(monkeypatch):
     monkeypatch.setattr(legacy_names, "adopt_zfs_marks", lambda run, prop, hold: seen.append((prop, hold)) or 3)
     assert pools_at_boot.adopt_zfs_marks() == 3 and seen == [("org.kiboto:name", "kiboto-worm")]
     assert pools_at_boot._PROGRAMS["zfs"] == "zfs"
+
+
+def test_default_texts_saved_before_take_kibotos_words(tmp_path):
+    """The built-in catalog, the first share's comment and the SFTP banner were saved with the old
+    name as their default text; they read Kiboto's words after a start, and a typed text stays."""
+    old = legacy_names
+    (tmp_path / "samba").mkdir()
+    (tmp_path / "sftp").mkdir()
+    (tmp_path / "catalog_sources.json").write_text(
+        json.dumps([{"id": "builtin", "name": old.OLD_CATALOG_NAME, "description": old.OLD_CATALOG_DESCRIPTION}])
+    )
+    (tmp_path / "samba" / "shares.json").write_text(
+        json.dumps({"media": {"comment": old.OLD_SHARE_COMMENT}, "kids": {"comment": "Our own words"}})
+    )
+    (tmp_path / "samba" / "smb.conf").write_text(f"[media]\n   comment = {old.OLD_SHARE_COMMENT}\n")
+    os.chmod(tmp_path / "samba" / "smb.conf", 0o640)
+    (tmp_path / "sftp" / "config.json").write_text(json.dumps({"banner": old.OLD_SFTP_BANNER, "port": 2222}))
+
+    legacy_names.rename_at_start(str(tmp_path), atomic_write_json)
+
+    catalog = json.loads((tmp_path / "catalog_sources.json").read_text())[0]
+    assert catalog["name"] == "Kiboto Curated Suite"
+    assert catalog["description"].endswith("built directly into Kiboto.")
+    shares = json.loads((tmp_path / "samba" / "shares.json").read_text())
+    assert shares == {"media": {"comment": "Kiboto Primary Storage Pool"}, "kids": {"comment": "Our own words"}}
+    assert (tmp_path / "samba" / "smb.conf").read_text() == "[media]\n   comment = Kiboto Primary Storage Pool\n"
+    assert os.stat(tmp_path / "samba" / "smb.conf").st_mode & 0o777 == 0o640
+    assert json.loads((tmp_path / "sftp" / "config.json").read_text()) == {
+        "banner": "Welcome to Kiboto Secure SFTP Storage",
+        "port": 2222,
+    }
+    # once done, a second start finds nothing to change
+    assert legacy_names.rename_default_texts(str(tmp_path), atomic_write_json) == 0
