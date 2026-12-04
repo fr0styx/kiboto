@@ -250,6 +250,8 @@ The clash dialog shows both items' size and date side by side and marks the newe
 
 The exposure summary and the Funnel port check know the watch together path.
 
+The English text file loaded after the page opens is built in a tenth of a second instead of half a minute; the result is the same.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

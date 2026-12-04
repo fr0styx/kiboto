@@ -100,11 +100,17 @@ export async function collectEnLate(rootDir = ROOT, boot = null) {
     }
   };
   walk(path.join(rootDir, 'frontend'));
+  // every key-shaped string the code quotes in full ('k', "k" or `k`), found in one pass: the same
+  // answer as code.includes(`'${k}'`) per key, without scanning megabytes once for each of the
+  // ~13,000 keys (half a minute on the NAS). The closing quote is only looked at, never taken, so
+  // in 'a'b' both a and b are found.
+  const quoted = new Set();
+  for (const m of code.matchAll(/(['"`])([\w.-]+)(?=\1)/g)) quoted.add(m[2]);
   const late = {};
   for (const k of Object.keys(en).sort()) {
     if (k in inBoot || typeof en[k] !== 'string') continue;
     // a key written out in full is either in the boot file or carries its English beside it
-    if (code.includes(`'${k}'`) || code.includes(`"${k}"`) || code.includes('`' + k + '`')) continue;
+    if (quoted.has(k)) continue;
     late[k] = en[k];
   }
   return late;
