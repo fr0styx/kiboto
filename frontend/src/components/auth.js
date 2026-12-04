@@ -25,6 +25,9 @@ let _formDrawn = false;
 let _autoLockTimer = null;
 let _isLocked = false;
 let _clockInterval = null;
+// The second step of an unlock is on screen: its code goes to /api/auth/unlock, for this same session
+let _unlockStep = false;
+let _timeoutAtLock = '';
 
 const DEFAULT_IDLE_TIMEOUT_MS = 4 * 60 * 60 * 1000; // 4 hours default (can be set to Never / 7d in UI)
 
@@ -69,6 +72,13 @@ export function initAuth() {
       }
     }
     if (dock) dock.style.display = 'none';
+  });
+
+  // The server says this session is locked (another tab locked it, or this tab was opened on a
+  // locked session): the lock screen comes up here too. Not while someone signs in as another person.
+  KibotoEventBus.on('auth:session-locked', () => {
+    if (_isLocked || document.documentElement.classList.contains('auth-required')) return;
+    lockDesktop({ tellServer: false });
   });
 
   // Handle auth:login
@@ -178,6 +188,10 @@ export function initAuth() {
     btnBackToLogin.addEventListener('click', (e) => {
       e.preventDefault();
       _pendingMfaToken = null;
+      if (_unlockStep) {
+        backToLockScreen();
+        return;
+      }
       document.getElementById('login-step-credentials').style.display = 'block';
       document.getElementById('login-step-mfa').style.display = 'none';
     });
@@ -505,6 +519,12 @@ async function doLogin() {
 export function finishSignIn(data) {
   const overlay = document.getElementById('login-overlay');
   const dock = document.getElementById('os-dock-container');
+  if (_isLocked) {
+    // a passkey as the unlock's second step: a new session, which is not locked
+    _unlockStep = false;
+    clearLockState();
+    KibotoEventBus.emit('auth:unlocked');
+  }
   if (data.token) auth.setToken(data.token);
   if (data.user) setCurrentUser(data.user);
   if (data.previous_signin)
@@ -602,7 +622,7 @@ async function submitMfaChallenge() {
   }
 
   try {
-    const res = await window.fetch('/api/auth/mfa/challenge', {
+    const res = await window.fetch(_unlockStep ? '/api/auth/unlock' : '/api/auth/mfa/challenge', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
@@ -611,6 +631,7 @@ async function submitMfaChallenge() {
 
     const data = await res.json();
     if (res.ok && data.status === 'ok') {
+      _unlockStep = false;
       if (data.token) auth.setToken(data.token);
       if (data.user) setCurrentUser(data.user);
 
@@ -630,11 +651,7 @@ async function submitMfaChallenge() {
       _pendingMfaToken = null;
       codeInput.value = '';
       if (_isLocked) {
-        _isLocked = false;
-        sessionStorage.removeItem('kiboto_desktop_locked');
-        document.documentElement.classList.remove('is-desktop-locked');
-        document.body.classList.remove('desktop-locked');
-        clearInterval(_clockInterval);
+        clearLockState();
         resetInactivityTimer();
         KibotoEventBus.emit('auth:unlocked');
       }
@@ -683,17 +700,10 @@ export function initLockOverlay() {
     const cur = localStorage.getItem('kiboto_auto_lock_timeout_ms') || String(DEFAULT_IDLE_TIMEOUT_MS);
     timeoutSelect.value = cur;
     timeoutSelect.addEventListener('change', () => {
-      const val = timeoutSelect.value;
-      localStorage.setItem('kiboto_auto_lock_timeout_ms', val);
+      localStorage.setItem('kiboto_auto_lock_timeout_ms', timeoutSelect.value);
       resetInactivityTimer();
-      window
-        .fetch('/api/system/client-preferences', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ auto_lock_timeout_ms: parseInt(val, 10) }),
-          credentials: 'include',
-        })
-        .catch(() => {});
+      // a locked session reaches nothing else on the server: it is saved there once unlocked
+      if (!_isLocked) saveLockTimeout(timeoutSelect.value);
     });
   }
 
@@ -706,16 +716,61 @@ export function initLockOverlay() {
   });
 }
 
+/** The auto-lock time, for the other browsers too (the server's client preferences). */
+function saveLockTimeout(val) {
+  window
+    .fetch('/api/system/client-preferences', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auto_lock_timeout_ms: parseInt(val, 10) }),
+      credentials: 'include',
+    })
+    .catch(() => {});
+}
+
+/** The lock screen's state ends in this tab (unlocked, switched account, signed out). */
+function clearLockState() {
+  _isLocked = false;
+  sessionStorage.removeItem('kiboto_desktop_locked');
+  document.documentElement.classList.remove('is-desktop-locked');
+  document.body.classList.remove('desktop-locked');
+  clearInterval(_clockInterval);
+}
+
+/** The server locks this session too: until it is unlocked, it answers the lock screen's own
+ * requests only, in every tab, including one opened later. */
+function tellServerLocked() {
+  window.fetch('/api/auth/lock', { method: 'POST', credentials: 'include', keepalive: true }).catch(() => {});
+}
+
+/** Back from the unlock's second step to the lock screen. */
+function backToLockScreen() {
+  _unlockStep = false;
+  const overlay = document.getElementById('login-overlay');
+  if (overlay) overlay.style.display = 'none';
+  const credsStep = document.getElementById('login-step-credentials');
+  const mfaStep = document.getElementById('login-step-mfa');
+  if (credsStep) credsStep.style.display = 'block';
+  if (mfaStep) mfaStep.style.display = 'none';
+  lockDesktop({ tellServer: false });
+}
+
 if (typeof window !== 'undefined') {
   window.lockDesktopScreen = lockDesktop;
   window.lockDesktop = lockDesktop;
 }
 
-export function lockDesktop() {
+/**
+ * Shows the lock screen. The server is told (tellServer), so the session is locked there too;
+ * not when the lock came from the server's own answer.
+ * @param {{ tellServer?: boolean } | Event} [opts]
+ */
+export function lockDesktop(opts) {
   if (isLcdMode()) return;
   const lockOverlay = document.getElementById('lock-overlay');
   if (!lockOverlay) return;
 
+  if (!(opts && 'tellServer' in opts && opts.tellServer === false)) tellServerLocked();
   _isLocked = true;
   sessionStorage.setItem('kiboto_desktop_locked', 'true');
   document.documentElement.classList.add('is-desktop-locked');
@@ -738,6 +793,7 @@ export function lockDesktop() {
   const timeoutSelect = /** @type {HTMLSelectElement} */ (document.getElementById('lock-timeout-select'));
   if (timeoutSelect) {
     timeoutSelect.value = localStorage.getItem('kiboto_auto_lock_timeout_ms') || String(DEFAULT_IDLE_TIMEOUT_MS);
+    _timeoutAtLock = timeoutSelect.value;
   }
   if (errorEl) errorEl.style.display = 'none';
   if (pwdInput) {
@@ -758,22 +814,21 @@ export async function unlockDesktop() {
   const password = pwdInput.value;
   if (!password) return;
 
-  const user = getCurrentUser();
-  const username = user?.username || 'admin';
-
   if (unlockBtn) unlockBtn.disabled = true;
 
   try {
-    const res = await window.fetch('/api/auth/login', {
+    // the same person, the same session: only their password (and second step) unlocks it
+    const res = await window.fetch('/api/auth/unlock', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, remember_me: true }),
+      body: JSON.stringify({ password }),
       credentials: 'include',
     });
 
     const data = await res.json();
     if (res.ok && data.status === 'mfa_required') {
       _pendingMfaToken = data.mfa_token;
+      _unlockStep = true;
       if (lockOverlay) lockOverlay.style.display = 'none';
       clearInterval(_clockInterval);
       const overlay = document.getElementById('login-overlay');
@@ -781,18 +836,15 @@ export async function unlockDesktop() {
         overlay.style.removeProperty('opacity');
         overlay.style.display = 'flex';
       }
-      showMfaChallengeView(username);
+      showSecondStepChoices(data);
+      showMfaChallengeView(getCurrentUser()?.username || '');
       pwdInput.value = '';
       return;
     }
 
-    if (res.ok && (data.status === 'ok' || data.token)) {
-      if (data.token) auth.setToken(data.token);
-      _isLocked = false;
-      sessionStorage.removeItem('kiboto_desktop_locked');
-      document.documentElement.classList.remove('is-desktop-locked');
-      document.body.classList.remove('desktop-locked');
-      clearInterval(_clockInterval);
+    if (res.ok && data.status === 'ok') {
+      const timeoutSelect = /** @type {HTMLSelectElement} */ (document.getElementById('lock-timeout-select'));
+      clearLockState();
 
       if (lockOverlay) {
         lockOverlay.style.transition = 'opacity 0.25s ease';
@@ -803,16 +855,19 @@ export async function unlockDesktop() {
         }, 250);
       }
 
-      const timeoutSelect = /** @type {HTMLSelectElement} */ (document.getElementById('lock-timeout-select'));
       if (timeoutSelect) {
         localStorage.setItem('kiboto_auto_lock_timeout_ms', timeoutSelect.value);
+        if (timeoutSelect.value !== _timeoutAtLock) saveLockTimeout(timeoutSelect.value);
       }
       pwdInput.value = '';
       resetInactivityTimer();
+      fetchCurrentProfile(); // a tab opened while locked knew only the lock card's part of the account
       KibotoEventBus.emit('auth:unlocked');
     } else {
       if (errorEl) {
-        errorEl.textContent = t('ui.incorrect_password', 'Incorrect password');
+        // too many tries: the server's own words say how long to wait
+        errorEl.textContent =
+          res.status === 429 && data.detail ? data.detail : t('ui.incorrect_password', 'Incorrect password');
         errorEl.style.display = 'block';
       }
       pwdInput.select();
@@ -843,11 +898,8 @@ export function switchUser() {
   flushDesktopPrefs(); // a change of the last second is saved for the person leaving
   const lockOverlay = document.getElementById('lock-overlay');
   if (lockOverlay) lockOverlay.style.display = 'none';
-  clearInterval(_clockInterval);
-  _isLocked = false;
-  sessionStorage.removeItem('kiboto_desktop_locked');
-  document.documentElement.classList.remove('is-desktop-locked');
-  document.body.classList.remove('desktop-locked');
+  clearLockState();
+  _unlockStep = false;
 
   // Trigger full login overlay in chooser mode
   _selectedUser = null;
@@ -868,10 +920,8 @@ export function switchUser() {
 export async function logout() {
   // a change of the last second is saved while the session is still theirs (never waits long)
   await Promise.race([flushDesktopPrefs(), new Promise((r) => setTimeout(r, 1500))]);
-  sessionStorage.removeItem('kiboto_desktop_locked');
-  document.documentElement.classList.remove('is-desktop-locked');
-  document.body.classList.remove('desktop-locked');
-  _isLocked = false;
+  clearLockState();
+  _unlockStep = false;
   _selectedUser = null;
 
   try {

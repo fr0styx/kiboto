@@ -65,6 +65,8 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         # SET-19: what an invite gives besides its role (Users decision 11)
         ("invites", "shares_json", "TEXT DEFAULT '{}'"),
         ("invites", "signin_hours_json", "TEXT DEFAULT ''"),
+        # when the desktop was locked on this session (0: not locked); backend/session_lock.py
+        ("sessions", "locked_at", "REAL DEFAULT 0"),
     ],
     "history.db": [
         ("metrics", "net_rx_bytes_sec", "REAL DEFAULT 0.0"),

@@ -346,8 +346,10 @@ class GetCurrentUserProfileResponse(_Doc):
     preferences: GetCurrentUserProfileResponsePreferences
     quota_enforcement: Any | None = None
     role: str
+    role_id: str | None = None
     role_name: str
     scopes: list[str]
+    session_locked: bool | None = None
     status: str
     storage_quota_bytes: float
     username: str

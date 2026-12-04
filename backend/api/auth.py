@@ -308,6 +308,11 @@ async def _verify_current_password(user: dict[str, Any], password: str) -> bool:
     return bool(stored) and await run_in_threadpool(verify_password, password, stored)
 
 
+# shared with the lock screen's unlock (backend/api/desktop_lock.py)
+credential_user = _credential_user
+recheck_signin = _verify_current_password  # the account's own password again
+
+
 def retire_admin_password_copy() -> None:
     """Retires the admin password hash kept in security.json (ARC-9).
 
@@ -1154,6 +1159,7 @@ def get_current_user_profile(request: Request):
             "username": config.ADMIN_USERNAME or "admin",
             "display_name": "Administrator",
             "role": "superadmin",
+            "role_id": "superadmin",
             "role_name": "SuperAdmin",
             "scopes": ["*"],
             "email": config.ADMIN_EMAIL,
@@ -1165,12 +1171,15 @@ def get_current_user_profile(request: Request):
             "preferences": {},
             "advanced": True,
         }
+    if (getattr(request.state, "session", None) or {}).get("locked"):
+        return _locked_profile(user, is_def_pwd)
     return {
         "id": user["id"],
         "username": user["username"],
         "display_name": user["display_name"],
         "email": user.get("email", ""),
         "role": user["role_id"],
+        "role_id": user["role_id"],  # the same name as the sign-in answer's; the page reads this one
         "role_name": user.get("role_name", "User"),
         "scopes": user.get("scopes", []),
         "status": user.get("status", "active"),
@@ -1185,6 +1194,36 @@ def get_current_user_profile(request: Request):
         "advanced": advanced_for(user),
         "is_default_password": is_def_pwd,
         "mfa_setup_required": mfa_policy.account_needs_setup(user),
+        "session_locked": False,
+    }
+
+
+def _locked_profile(user: dict[str, Any], is_def_pwd: bool) -> dict[str, Any]:
+    """The desktop is locked on this session (backend/session_lock.py): only what the lock screen
+    shows (name, picture, role); the rest of the account is read again once it is unlocked. A new
+    tab opened on the session opens on the lock screen from session_locked."""
+    return {
+        "id": user["id"],
+        "username": user["username"],
+        "display_name": user["display_name"],
+        "email": "",
+        "role": user["role_id"],
+        "role_id": user["role_id"],
+        "role_name": user.get("role_name", "User"),
+        "scopes": [],
+        "status": user.get("status", "active"),
+        "mfa_enabled": bool(user.get("mfa_enabled")),
+        "idp_type": user.get("idp_type", "local"),
+        "must_change_password": False,
+        "avatar_url": user.get("avatar_url", ""),
+        "home_directory": "",
+        "storage_quota_bytes": 0,
+        "quota_enforcement": None,
+        "preferences": {},
+        "advanced": False,
+        "is_default_password": is_def_pwd,
+        "mfa_setup_required": False,
+        "session_locked": True,
     }
 
 

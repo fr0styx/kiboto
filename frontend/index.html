@@ -270,12 +270,28 @@
   html.auth-required #login-overlay {
     display: flex !important;
   }
+  #lock-overlay {
+    display: none;
+  }
   html.is-desktop-locked #lock-overlay {
-    display: flex !important;
-    opacity: 1 !important;
+    display: flex;
   }
   html.is-desktop-locked body {
-    overflow: hidden !important;
+    overflow: hidden;
+  }
+  /* While the desktop is locked nothing of it is drawn, with or without blur (eco mode and reduced
+     transparency turn every blur off): the windows, widgets, dock, top bar and toasts are not
+     painted (opacity takes the whole subtree, whatever a part of it says about its own visibility)
+     and can't be reached. Only the lock screen and the sign-in screen (switch account, the unlock's
+     second step) stay. In a cascade layer, as no-blur and hidden-attr are: an important declaration
+     in a layer wins over every unlayered one. */
+  @layer desktop-locked {
+    html.is-desktop-locked body > :not(#lock-overlay):not(#login-overlay),
+    body.desktop-locked > :not(#lock-overlay):not(#login-overlay) {
+      opacity: 0 !important;
+      visibility: hidden !important;
+      pointer-events: none !important;
+    }
   }
   html.auth-required .studio-viewport-wrapper,
   html.auth-required .suite-navbar,
@@ -377,7 +393,7 @@
 </div>
 
 <!-- Inactivity Auto-Lock & Manual Lock Screen Overlay -->
-<div id="lock-overlay" style="display: none;">
+<div id="lock-overlay">
   <div class="lck-div1">
     <div class="lck-fs42-bold-strong-mono" id="lock-clock">12:00</div>
     <div class="lck-xs-muted" id="lock-date" data-sample>—</div>
@@ -386,7 +402,7 @@
       <div id="lock-avatar" class="lck-avatar" style="display: flex;">A</div>
       <div class="lck-grow">
         <div class="lck-fs135-bold-strong" id="lock-display-name" data-sample>—</div>
-        <div id="lock-role-badge" class="lck-role-badge" data-i18n="role.superadmin">Administrator</div>
+        <div id="lock-role-badge" class="lck-role-badge" data-sample>—</div>
       </div>
     </div>
 

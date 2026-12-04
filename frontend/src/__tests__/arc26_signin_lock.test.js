@@ -227,7 +227,10 @@ describe('sign-in and lock screen (auth.js)', () => {
     expect(sessionStorage.getItem('kiboto_desktop_locked')).toBe('true');
     expect(byId('lock-clock').textContent).not.toBe('');
     expect(locked).toHaveBeenCalled();
+    // the server locks the session too
+    expect(fetchMock).toHaveBeenCalledWith('/api/auth/lock', expect.objectContaining({ method: 'POST' }));
 
+    fetchMock.mockClear();
     await A.unlockDesktop(); // no password: nothing happens
     expect(fetchMock).not.toHaveBeenCalled();
     byId('lock-password').value = 'bad';
@@ -240,17 +243,19 @@ describe('sign-in and lock screen (auth.js)', () => {
     expect(byId('lock-error').textContent).toBe('Connection error');
 
     byId('lock-password').value = 'pw';
-    fetchMock.mockResolvedValueOnce(res({ status: 'ok', token: 'T3' }));
+    fetchMock.mockResolvedValueOnce(res({ status: 'ok', locked: false }));
     byId('lock-password').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await vi.waitFor(() => expect(A.isDesktopLocked()).toBe(false));
-    expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toMatchObject({ username: 'alice', password: 'pw' });
+    // the same session is unlocked on the server with the password: no new sign-in
+    expect(fetchMock.mock.calls.at(-1)[0]).toBe('/api/auth/unlock');
+    expect(JSON.parse(fetchMock.mock.calls.at(-1)[1].body)).toEqual({ password: 'pw' });
     expect(sessionStorage.getItem('kiboto_desktop_locked')).toBeNull();
   });
 
   it('unlocking with two-step sign-in finishes on the second step', async () => {
     A.lockDesktop();
     byId('lock-password').value = 'pw';
-    fetchMock.mockResolvedValueOnce(res({ status: 'mfa_required', mfa_token: 'L' }));
+    fetchMock.mockResolvedValueOnce(res({ status: 'mfa_required', mfa_token: 'L', code: true, passkey: false }));
     await A.unlockDesktop();
     expect(shown('lock-overlay')).toBe('none');
     expect(shown('login-overlay')).toBe('flex');
@@ -262,6 +267,64 @@ describe('sign-in and lock screen (auth.js)', () => {
     byId('form-mfa-challenge').dispatchEvent(new Event('submit', { cancelable: true }));
     await vi.waitFor(() => expect(unlocked).toHaveBeenCalled());
     expect(A.isDesktopLocked()).toBe(false);
+    // the second step goes to the unlock of this session too
+    expect(fetchMock.mock.calls.at(-1)[0]).toBe('/api/auth/unlock');
+    const sent = JSON.parse(fetchMock.mock.calls.at(-1)[1].body);
+    expect(sent.mfa_token).toBe('L');
+    expect(sent.code || sent.recovery_code).toBe('654321'); // the field's mode is left from an earlier test
+  });
+
+  it('back from the unlock second step returns to the lock screen', async () => {
+    A.lockDesktop();
+    byId('lock-password').value = 'pw';
+    fetchMock.mockResolvedValueOnce(res({ status: 'mfa_required', mfa_token: 'L', code: true }));
+    await A.unlockDesktop();
+    expect(shown('login-step-mfa')).toBe('block');
+    byId('mfa-back-btn').click();
+    expect(shown('login-overlay')).toBe('none');
+    expect(shown('lock-overlay')).toBe('flex');
+    expect(A.isDesktopLocked()).toBe(true);
+  });
+
+  it('too many wrong passwords: the lock screen says how long to wait', async () => {
+    A.lockDesktop();
+    byId('lock-password').value = 'pw';
+    fetchMock.mockResolvedValueOnce(res({ detail: 'Too many failed attempts. Try again in 20s.' }, 429));
+    await A.unlockDesktop();
+    expect(byId('lock-error').textContent).toBe('Too many failed attempts. Try again in 20s.');
+    expect(A.isDesktopLocked()).toBe(true);
+  });
+
+  it('a locked answer from the server shows the lock screen, without locking again', () => {
+    expect(A.isDesktopLocked()).toBe(false);
+    document.documentElement.classList.remove('auth-required');
+    KibotoEventBus.emit('auth:session-locked', { url: '/api/stats' });
+    expect(A.isDesktopLocked()).toBe(true);
+    expect(shown('lock-overlay')).toBe('flex');
+    expect(document.documentElement.classList.contains('is-desktop-locked')).toBe(true);
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/auth/lock')).toBe(false);
+  });
+
+  it('a locked answer while someone signs in as another person leaves the sign-in screen', () => {
+    document.documentElement.classList.add('auth-required');
+    KibotoEventBus.emit('auth:session-locked', { url: '/api/stats' });
+    expect(A.isDesktopLocked()).toBe(false);
+  });
+
+  it('the auto-lock time chosen on the lock screen is saved for other browsers once unlocked', async () => {
+    A.lockDesktop();
+    const sel = byId('lock-timeout-select');
+    sel.value = '0';
+    sel.dispatchEvent(new Event('change'));
+    expect(fetchMock.mock.calls.some(([url]) => url === '/api/system/client-preferences')).toBe(false);
+    byId('lock-password').value = 'pw';
+    fetchMock.mockResolvedValueOnce(res({ status: 'ok', locked: false }));
+    await A.unlockDesktop();
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/system/client-preferences',
+      expect.objectContaining({ body: JSON.stringify({ auto_lock_timeout_ms: 0 }) })
+    );
+    localStorage.removeItem('kiboto_auto_lock_timeout_ms');
   });
 
   it('switch user from the lock screen shows the chooser', async () => {

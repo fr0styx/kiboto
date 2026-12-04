@@ -314,6 +314,12 @@ HTTPS: a new Let's Encrypt certificate and its key are put in place together, so
 
 Kiboto OS: NFS folders from another NAS get the tools they need (nfs-common).
 
+The lock screen now holds on the server: a locked session is refused everywhere but unlock and sign out, and a new tab opens on the lock screen.
+
+The lock screen hides the desktop completely, also in Eco mode and with reduced transparency, where the blur is switched off.
+
+The lock card and the user menu show each person's real role instead of "Family member" after a reload.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

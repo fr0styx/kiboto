@@ -240,7 +240,7 @@ def init_users_db(db_path: str | None = None) -> None:
                 last_active_at REAL NOT NULL,
                 ip_address TEXT DEFAULT '',
                 user_agent TEXT DEFAULT '',
-                is_remembered INTEGER DEFAULT 0
+                is_remembered INTEGER DEFAULT 0, locked_at REAL DEFAULT 0
             );
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);")
@@ -1229,6 +1229,7 @@ def create_user_session(
         # the account's sign-in hours. A session started after the hours were saved was remembered
         # without them and never checked again: it worked past their end for up to 30 days (SET-10)
         "signin_hours": _signin_hours_of(u_row) if u_row else None,
+        "locked": False,
     }
     with _SESSION_CACHE_LOCK:
         _SESSION_CACHE[token_hash] = session_data
@@ -1257,6 +1258,13 @@ def _signin_hours_of(row: Any) -> dict[str, Any] | None:
         return from_json(row["signin_hours_json"])
     except (IndexError, KeyError):
         return None
+
+
+def _locked_of(row: Any) -> bool:
+    try:
+        return bool(row["locked_at"])
+    except (IndexError, KeyError):
+        return False  # a sessions table from before the lock column (it is added at start)
 
 
 def forget_cached_sessions(user_id: str) -> None:
@@ -1332,12 +1340,45 @@ def validate_user_session(raw_token: str, db_path: str | None = None) -> dict[st
             "must_change_password": bool(row["must_change_password"]),
             "is_remembered": bool(row["is_remembered"]),
             "signin_hours": _signin_hours_of(row),
+            "locked": _locked_of(row),
         }
 
         with _SESSION_CACHE_LOCK:
             _SESSION_CACHE[token_hash] = session_data
 
         return session_data
+
+
+def set_session_locked(raw_token: str, locked: bool, db_path: str | None = None) -> bool:
+    """Locks or unlocks one session (the desktop's lock screen, backend/session_lock.py). Kept in the
+    sessions table, so a restart keeps it; True when the session exists."""
+    if not raw_token:
+        return False
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    with users_db_session(db_path) as conn:
+        found = (
+            conn.execute(
+                "UPDATE sessions SET locked_at = ? WHERE session_id_hash = ?",
+                (time.time() if locked else 0, token_hash),
+            ).rowcount
+            > 0
+        )
+    with _SESSION_CACHE_LOCK:
+        cached = _SESSION_CACHE.get(token_hash)
+        if cached is not None:
+            cached["locked"] = locked
+    return found
+
+
+def session_locked(raw_token: str) -> bool:
+    """Whether a session is locked, from the in-memory sessions only: cheap enough for every chunk of a
+    live stream. A session not held in memory is read again (locked or not) at its next request."""
+    if not raw_token:
+        return False
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    with _SESSION_CACHE_LOCK:
+        cached = _SESSION_CACHE.get(token_hash)
+        return bool(cached and cached.get("locked"))
 
 
 def revoke_user_session(raw_token: str, db_path: str | None = None) -> None:

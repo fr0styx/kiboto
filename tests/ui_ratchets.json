@@ -2,7 +2,7 @@
  "frontend/index.html": {
   "buttons": 0,
   "globals": 0,
-  "styles": 70,
+  "styles": 69,
   "templates": 0
  },
  "frontend/src/a11y.js": {

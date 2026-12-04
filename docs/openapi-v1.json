@@ -14391,6 +14391,17 @@
       "title": "Role",
       "type": "string"
      },
+     "role_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Role Id"
+     },
      "role_name": {
       "title": "Role Name",
       "type": "string"
@@ -14401,6 +14412,17 @@
       },
       "title": "Scopes",
       "type": "array"
+     },
+     "session_locked": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Session Locked"
      },
      "status": {
       "title": "Status",
@@ -42394,6 +42416,54 @@
     "title": "TriggerTestNotificationResponse",
     "type": "object"
    },
+   "UnlockRequest": {
+    "properties": {
+     "code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
+     },
+     "mfa_token": {
+      "anyOf": [
+       {
+        "maxLength": 4096,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Token"
+     },
+     "password": {
+      "default": "",
+      "maxLength": 1024,
+      "title": "Password",
+      "type": "string"
+     },
+     "recovery_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Recovery Code"
+     }
+    },
+    "title": "UnlockRequest",
+    "type": "object"
+   },
    "Unsubscribe": {
     "properties": {
      "endpoint": {
@@ -50841,6 +50911,36 @@
     ]
    }
   },
+  "/api/v1/auth/lock": {
+   "post": {
+    "description": "Locks the calling session: everything but the lock screen's own requests is refused until it\nis unlocked. A session that has no lock (an API token, proxy sign-in) answers locked: false.",
+    "operationId": "lock_desktop_api_v1_auth_lock_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Lock Desktop Api V1 Auth Lock Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Lock Desktop",
+    "tags": [
+     "Authentication & Security"
+    ]
+   }
+  },
   "/api/v1/auth/login": {
    "post": {
     "operationId": "login_api_v1_auth_login_post",
@@ -51883,6 +51983,53 @@
     "tags": [
      "Authentication & Security"
     ]
+   }
+  },
+  "/api/v1/auth/unlock": {
+   "post": {
+    "description": "Unlocks the calling session with the person's password and, if the account has one, second step.\n\nAn account with a second step is answered status mfa_required and a token; the second call\nsends that token with the code.",
+    "operationId": "unlock_desktop_api_v1_auth_unlock_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UnlockRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "title": "Response Unlock Desktop Api V1 Auth Unlock Post"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Unlock Desktop",
+    "tags": [
+     "Authentication & Security"
+    ],
+    "x-rate-limit": {
+     "description": "Wrong passwords or codes count like failed sign-ins: the address and the account wait a while."
+    }
    }
   },
   "/api/v1/auth/users-list": {

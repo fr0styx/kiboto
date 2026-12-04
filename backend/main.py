@@ -1021,6 +1021,8 @@ from backend.services import notifications as _notifications_wire  # noqa: E402,
 from backend.services import samba_engine as _samba_engine_wire  # noqa: E402, F401
 from backend.services import security_alerts as _security_alerts_wire  # noqa: E402, F401
 
+# a locked desktop's websockets and live streams (backend/session_lock.py); inner to the sign-in check
+app.add_middleware(_auth_mod.SessionLockGuard)
 app.add_middleware(http_function(auth_middleware))
 
 

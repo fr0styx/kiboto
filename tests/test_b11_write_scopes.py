@@ -9,6 +9,8 @@ OWN_OR_SIGN_IN = {
     "/api/v1/auth/login": "signing in",
     "/api/v1/snapshots/mine/{name}/restore": "a file back into their own private folder, checked in the route (E3)",
     "/api/v1/auth/logout": "signing out",
+    "/api/v1/auth/lock": "locking their own session (the lock screen)",
+    "/api/v1/auth/unlock": "unlocking their own session with their password",
     "/api/v1/auth/mfa/challenge": "signing in",
     "/api/v1/auth/passkey/login": "signing in",
     "/api/v1/auth/passkey/login/options": "signing in",

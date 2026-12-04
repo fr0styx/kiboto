@@ -274,6 +274,11 @@ async function request(endpoint, options = {}) {
     throw new ApiError('Unauthorized', { status: 401, error: 'unauthorized' });
   }
 
+  if (res.status === 423 && res.headers?.get?.('X-Session-Locked') === '1') {
+    // the desktop was locked on this session (in this tab or another): the lock screen shows here too
+    KibotoEventBus.emit('auth:session-locked', { url });
+  }
+
   if (res.status === 428 && !options._confirmRetry) {
     let info;
     try {

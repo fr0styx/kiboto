@@ -496,7 +496,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // A tab hidden for 30 s closes its live stream; showing it reconnects (PERF-3)
   installHiddenPause({
     start: () => {
-      if (auth.hasToken()) startSSE();
+      // a locked session's stream is refused: it starts again at unlock
+      if (auth.hasToken() && !document.documentElement.classList.contains('is-desktop-locked')) startSSE();
     },
     stop: stopSSE,
     enabled: () => !state.isLcdDirect && !state.isVmConsoleDirect,

@@ -335,6 +335,59 @@ class BodySizeLimit:
             await send({"type": "http.response.body", "body": body})
 
 
+class SessionLockGuard:
+    """Websockets and live streams of a locked session (backend/session_lock.py); auth_middleware
+    refuses its other requests.
+
+    A websocket opened with a locked session's cookie is refused before it is accepted. A live
+    stream (text/event-stream) that was open when its session was locked ends at its next event:
+    the browser reconnects, and that request gets the 423 that shows the lock screen."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: dict, receive: Any, send: Any) -> None:
+        if scope["type"] == "websocket":
+            if await _websocket_locked(scope):
+                from backend.session_lock import LOCKED_ERROR, WS_LOCKED_CODE
+
+                await send({"type": "websocket.close", "code": WS_LOCKED_CODE, "reason": LOCKED_ERROR})
+                return
+            await self.app(scope, receive, send)
+            return
+        if scope["type"] != "http" or not scope.get("path", "").startswith("/api/"):
+            await self.app(scope, receive, send)
+            return
+        from backend.session_lock import event_stream
+        from backend.users_db import session_locked
+
+        watch: dict[str, Any] = {"token": "", "ended": False}
+
+        async def guarded_send(message: dict) -> None:
+            if watch["ended"]:
+                return  # the stream was ended for the lock: what the route still sends is dropped
+            if message["type"] == "http.response.start" and event_stream(message):
+                watch["token"] = (scope.get("state") or {}).get("token") or ""  # set by auth_middleware
+            elif message.get("more_body") and watch["token"] and session_locked(watch["token"]):
+                watch["ended"] = True
+                await send({"type": "http.response.body", "body": b"", "more_body": False})
+                return
+            await send(message)
+
+        await self.app(scope, receive, guarded_send)
+
+
+async def _websocket_locked(scope: dict) -> bool:
+    from starlette.requests import HTTPConnection
+
+    conn = HTTPConnection(scope)
+    token = session_cookie(conn.cookies) or conn.cookies.get("session_token") or ""
+    if not token:
+        return False
+    sess = await asyncio.to_thread(validate_user_session, token)  # a database read: off the event loop
+    return bool(sess and sess.get("locked"))
+
+
 def client_ip(request: Request) -> str:
     """Address of the real client (SEC-20).
 
@@ -491,6 +544,8 @@ def is_ip_in_trusted_proxies(client_ip: str, trusted_list: list[str] | None = No
 _PASSWORD_CHANGE_ALLOWED = {
     ("GET", "/api/auth/me"),
     ("POST", "/api/auth/logout"),
+    ("POST", "/api/auth/lock"),  # the lock screen works before the password is changed too
+    ("POST", "/api/auth/unlock"),
     ("POST", "/api/auth/ticket"),
     ("GET", "/api/security"),
     ("POST", "/api/security"),
@@ -620,6 +675,43 @@ def _writes_frozen() -> bool:
     return bool(check())
 
 
+async def _session_held_back(method: str, path: str, sess: dict[str, Any], is_api: bool) -> Any:
+    """The answer for a signed-in request the session may not make yet: a key for apps off its
+    address, a locked desktop (session_lock), a password to change or two-step sign-in to set up."""
+    if app_key_off_its_address(sess, path):
+        return error_response(403, _APP_KEY_ONLY, error="app_key_only")
+    from backend import session_lock
+
+    if session_lock.refused(method, path, sess):
+        return error_response(
+            423,
+            "The desktop is locked. Unlock it with your password.",
+            error=session_lock.LOCKED_ERROR,
+            headers={session_lock.LOCKED_HEADER: "1"},
+        )
+
+    if (
+        getattr(config, "ENFORCE_PASSWORD_CHANGE", True)
+        and is_api
+        and password_change_pending(sess)
+        and not _allowed_while_password_change_pending(method, path, sess)
+    ):
+        return error_response(403, "Change your password before continuing.", error="password_change_required")
+
+    from backend import mfa_policy
+
+    if (
+        is_api
+        and sess.get("role_id") in mfa_policy.required_roles()
+        and not _allowed_while_mfa_setup_pending(method, path)
+        and await asyncio.to_thread(mfa_policy.setup_pending, sess, get_user_by_id)
+    ):
+        return error_response(
+            403, "Turn on two-step sign-in before continuing: your role requires it.", error="mfa_setup_required"
+        )
+    return None
+
+
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
 
@@ -721,28 +813,9 @@ async def auth_middleware(request: Request, call_next):
             else:
                 logger.warning("Auth failed for client %s accessing %s", client_host, path)
             return error_response(401, "Unauthorized. Please log in.")
-        if app_key_off_its_address(sess, path):
-            return error_response(403, _APP_KEY_ONLY, error="app_key_only")
-
-        if (
-            getattr(config, "ENFORCE_PASSWORD_CHANGE", True)
-            and is_api
-            and password_change_pending(sess)
-            and not _allowed_while_password_change_pending(request.method, path, sess)
-        ):
-            return error_response(403, "Change your password before continuing.", error="password_change_required")
-
-        from backend import mfa_policy
-
-        if (
-            is_api
-            and sess.get("role_id") in mfa_policy.required_roles()
-            and not _allowed_while_mfa_setup_pending(request.method, path)
-            and await asyncio.to_thread(mfa_policy.setup_pending, sess, get_user_by_id)
-        ):
-            return error_response(
-                403, "Turn on two-step sign-in before continuing: your role requires it.", error="mfa_setup_required"
-            )
+        held = await _session_held_back(request.method, path, sess, is_api)
+        if held is not None:
+            return held
 
         # CSRF (SEC-17): a write that authenticates only with the browser's cookie must
         # come from this server's own pages. Bearer-token clients are not affected.

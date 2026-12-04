@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1180 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1182 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -104,6 +104,7 @@ request and response schemas.
 | `GET` | `/api/v1/auth/audit` | `audit:read` | Get Security Audit Logs |
 | `GET` | `/api/v1/auth/audit/export` | `audit:read` | The security log as a CSV file, to keep a record outside the NAS |
 | `GET` | `/api/v1/auth/first-run` | public | Whether the first sign-in is still waiting, and where its password is found: so the sign-in page can say it |
+| `POST` | `/api/v1/auth/lock` | signed in | Locks the calling session: everything but the lock screen's own requests is refused until it is unlocked |
 | `POST` | `/api/v1/auth/login` | public ⏱ | Login |
 | `POST` | `/api/v1/auth/logout` | signed in | Logout |
 | `GET` | `/api/v1/auth/me` | signed in | Get Current User Profile |
@@ -118,6 +119,7 @@ request and response schemas.
 | `GET` | `/api/v1/auth/sessions` | signed in | Get My Active Sessions |
 | `DELETE` | `/api/v1/auth/sessions/{session_id_hash}` | signed in | Revoke Specific Session |
 | `POST` | `/api/v1/auth/ticket` | signed in | Generate a single-use, 60-second ticket for SSE or WebSocket connections |
+| `POST` | `/api/v1/auth/unlock` | signed in ⏱ | Unlocks the calling session with the person's password and, if the account has one, second step |
 | `GET` | `/api/v1/auth/users-list` | public | User tiles for the login screen, only when the admin turned them on (SEC-19) |
 | `POST` | `/api/v1/confirmations` | signed in | Issues a single-use token for one destructive action (see backend/confirmations.py) |
 | `GET` | `/api/v1/family-filter` | `users:read` | The AdGuard Home connection (never its password), each filtered account's devices and blocked services, the family accounts that can be f… |

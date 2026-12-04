@@ -21,6 +21,7 @@ from backend.api.chassis import router as chassis_router
 from backend.api.cloud_folders import router as cloud_folders_router
 from backend.api.console_share import router as console_share_router
 from backend.api.ddns import router as ddns_router
+from backend.api.desktop_lock import router as desktop_lock_router
 from backend.api.diagnostics import router as diagnostics_router
 from backend.api.docker import router as docker_router
 from backend.api.drive_check import router as drive_check_router
@@ -102,6 +103,7 @@ api_router.include_router(passkeys_router)
 api_router.include_router(invites_router)
 api_router.include_router(immich_router)
 api_router.include_router(auth_router)
+api_router.include_router(desktop_lock_router)  # the lock screen, held by the server
 api_router.include_router(user_data_router)
 api_router.include_router(protection_router)
 api_router.include_router(oidc_router)

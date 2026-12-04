@@ -50,6 +50,13 @@ export function promptRequiredMfa(data) {
   return true;
 }
 
+/** The lock card's name, picture and role, from a locked session's short profile; a person already
+ * known on this page keeps their full profile (the desktop's settings are not touched). */
+function showLockedUser(data) {
+  if (!_currentUser || _currentUser.id !== data.id) _currentUser = data;
+  updateUserInterfaceElements();
+}
+
 export function getCurrentUser() {
   return _currentUser;
 }
@@ -59,6 +66,13 @@ export async function fetchCurrentProfile() {
     const res = await apiFetch('/api/auth/me', { credentials: 'include' });
     if (res.ok) {
       const data = await res.json();
+      if (data.session_locked) {
+        // locked on the server: the answer holds only what the lock card shows (the rest of the
+        // account is read again at unlock), and this tab opens on the lock screen
+        showLockedUser(data);
+        KibotoEventBus.emit('auth:session-locked', { url: '/api/auth/me' });
+        return data;
+      }
       setCurrentUser(data);
       promptRequiredMfa(data);
       return data;
@@ -73,7 +87,8 @@ export function updateUserInterfaceElements() {
   if (!_currentUser) return;
   const username = _currentUser.username || 'admin';
   const displayName = _currentUser.display_name || username;
-  const roleId = _currentUser.role_id || 'share_user';
+  // the sign-in answer says role_id; an older server's /api/auth/me said only role
+  const roleId = _currentUser.role_id || _currentUser.role || 'share_user';
   const avatarLetter = (displayName[0] || username[0] || 'U').toUpperCase();
 
   // Update Topbar User Pill
