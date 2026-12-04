@@ -320,6 +320,14 @@ The lock screen hides the desktop completely, also in Eco mode and with reduced 
 
 The lock card and the user menu show each person's real role instead of "Family member" after a reload.
 
+Apps on phones: one header row, the stopped-apps banner on its own line, and the details switch beside the folders instead of squeezing the banner.
+
+Apps on phones: buttons in sideways rows fade before the arrow instead of hiding under it; List and Cards are one toggle with the chosen half lit.
+
+Apps on phones: no empty band above the list, Start and Open line up on every card, one state icon style and one chip style; folder counts match the filter counts.
+
+Apps: the bar for ticked apps is solid and sits at the foot of the list.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

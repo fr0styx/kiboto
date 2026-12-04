@@ -154,3 +154,28 @@ describe('wide tables say they go on (U7)', () => {
     expect(document.querySelector('.users-table-wrap')?.getAttribute('data-side-watch')).toBe('1');
   });
 });
+
+describe('the arrow never sits on a word', () => {
+  it('a row of buttons fades out before the badge, the badge stays whole, and an end row shows its last button whole', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const touch = fs.readFileSync(path.resolve(__dirname, '../styles/61-touch.css'), 'utf8');
+    const rule = (sel) => touch.match(new RegExp(`${sel} \\{([^}]*)\\}`))?.[1] || '';
+    // measured in the content box, where the badge is centred (the rows have padding below)
+    expect(rule('\\[data-more\\]:not\\(\\[data-more-block\\]\\)')).toContain('mask-origin: content-box;');
+    const end = rule("\\[data-more='end'\\]:not\\(\\[data-more-block\\]\\)");
+    // a hole the size of the badge (30 px, 2 px from the edge) and a fade before it; no colour of what is behind
+    expect(end).toContain(
+      'mask-image: radial-gradient(circle at calc(100% - 17px) 50%, currentColor 15.5px, transparent 16px), linear-gradient(to left, transparent 34px, currentColor 64px);'
+    );
+    expect(end).toContain('-webkit-mask-image:');
+    expect(rule("\\[data-more='start'\\]:not\\(\\[data-more-block\\]\\)")).toContain('circle at 17px 50%');
+    const both = rule("\\[data-more='both'\\]:not\\(\\[data-more-block\\]\\)");
+    expect(both).toContain('circle at 17px 50%');
+    expect(both).toContain('circle at calc(100% - 17px) 50%');
+    // scrolled to the end the row is marked "start" (no fade at the end), or "" when all of it fits
+    expect(sidesWithMore(row(700, 400, 300))).toBe('start');
+    // the badge itself: 30 px, 2 px in from the edge (the hole above is drawn for that)
+    expect(touch).toMatch(/content: '\\203A';\s*right: 2px;\s*margin-left: -30px;/);
+  });
+});

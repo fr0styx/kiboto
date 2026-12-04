@@ -261,3 +261,32 @@ describe('the Apps window', () => {
     expect(document.getElementById('cw-docker-containers-tbody').textContent).toContain('Permission denied');
   });
 });
+
+describe('every state and main button has a line icon of one weight', () => {
+  it('draws each sign with the icon set (a "■" stayed a small square of text beside the ✓ icon)', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const icons = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../icons/emoji-icons.json'), 'utf8'));
+    const { mainAction } = await import('../components/docker-table.js');
+    const states = [
+      'running',
+      'starting',
+      'unhealthy',
+      'restarting',
+      'crashed',
+      'dead',
+      'stopped',
+      'paused',
+      'created',
+      'removing',
+      'unknown',
+      'finished',
+    ];
+    for (const condition of states) expect(icons[conditionView({ condition }).icon], condition).toBeTruthy();
+    // Start, Resume and Stop as buttons too ("↻ Restart" keeps its narrow sign: the desktop's actions
+    // column has a fixed width that the German "Neu starten" already fills; an icon is wider)
+    for (const c of [{ state: 'paused' }, { condition: 'restarting' }, { state: 'exited' }])
+      expect(icons[mainAction(c).icon], JSON.stringify(c)).toBeTruthy();
+    expect(mainAction({ state: 'running' }).icon).toBe('↻');
+  });
+});

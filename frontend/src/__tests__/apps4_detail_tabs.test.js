@@ -38,8 +38,11 @@ describe('detail tabs by Docker details (SET-25)', () => {
 
   it('on a phone an app is a card of two lines, in both views', () => {
     const css = fs.readFileSync(path.resolve(__dirname, '../styles/containers-lazy.css'), 'utf8');
-    for (const cell of ['docker-name-cell', 'docker-status-cell', 'docker-open-cell', 'docker-actions-cell']) {
+    for (const cell of ['docker-name-cell', 'docker-status-cell', 'docker-open-cell']) {
       expect(css).toContain(`#containers-manager-window .docker-table tbody td.${cell} { grid-area:`);
     }
+    // the actions cell steps aside: its buttons take their places in the card themselves
+    expect(css).toContain('#containers-manager-window .docker-table tbody td.docker-actions-cell,\n');
+    expect(css).toContain('.docker-actions-btn-group > .cw-more-btn { grid-area:');
   });
 });

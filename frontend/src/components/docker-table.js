@@ -91,7 +91,7 @@ export function mainAction(c) {
   if (canResume(c))
     return { act: 'unpause', icon: '▶', key: 'appmenu.resume', english: 'Resume', cls: 'btn-docker-resume' };
   if (conditionOf(c) === 'restarting')
-    return { act: 'stop', icon: '■', key: 'appmenu.stop', english: 'Stop', cls: 'btn-docker-stop' };
+    return { act: 'stop', icon: '⏹', key: 'appmenu.stop', english: 'Stop', cls: 'btn-docker-stop' };
   if (canStop(c))
     return { act: 'restart', icon: '↻', key: 'appmenu.restart', english: 'Restart', cls: 'btn-docker-restart' };
   return { act: 'start', icon: '▶', key: 'appmenu.start', english: 'Start', cls: 'btn-docker-start' };

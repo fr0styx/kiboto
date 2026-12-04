@@ -178,12 +178,17 @@ export function renderFolderBar(bar, rows, onChange) {
   if (!bar) return;
   bar.hidden = !_supported;
   if (!_supported) return;
-  const keys = new Set(keysOf(rows));
-  const count = (apps) => apps.filter((k) => keys.has(k)).length;
+  // each count is what the list shows when the chip is chosen: with the Docker details a stack is
+  // several rows, so "All apps 29" stood beside the filter's "All 56" for the same list
+  const rowKeys = rows.map(appKey);
+  const count = (apps) => {
+    const inIt = new Set(apps);
+    return rowKeys.filter((k) => inIt.has(k)).length;
+  };
   const pinnedCount = count(_layout.pinned);
   const chip = (id, label, n) =>
     html`<button type="button" class="btn-pill-toggle is-small cw-folder-chip${id === _active ? ' active' : ''}" data-folder="${id}" aria-pressed="${id === _active}">${label}<span class="docker-count-badge">${n}</span></button>`;
-  const chips = [chip('', t('apv.folder_all', 'All apps'), keys.size)];
+  const chips = [chip('', t('apv.folder_all', 'All apps'), rows.length)];
   if (pinnedCount || _active === PINNED) chips.push(chip(PINNED, t('apv.folder_pinned', 'Pinned'), pinnedCount));
   for (const f of _layout.folders) chips.push(chip(f.name, f.name, count(f.apps)));
   const own = _active && _active !== PINNED;

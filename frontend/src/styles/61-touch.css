@@ -121,6 +121,27 @@
   left: calc(100% - 34px);
   margin: 2px 0 -32px;
 }
+/* ... and never sits on a word: the row's buttons fade out before the badge (a mask, so it needs no
+   colour of what is behind the row), the badge itself is left whole. The badge sat on the label of
+   the button it overlapped ("Compose sta›", "Sto›"). Scrolled to its end, the row has no end badge
+   and no fade, so the last button shows whole. The mask is measured in the content box, where the
+   badge is centred (the rows have padding below). */
+[data-more]:not([data-more-block]) {
+  -webkit-mask-origin: content-box;
+  mask-origin: content-box;
+}
+[data-more='end']:not([data-more-block]) {
+  -webkit-mask-image: radial-gradient(circle at calc(100% - 17px) 50%, currentColor 15.5px, transparent 16px), linear-gradient(to left, transparent 34px, currentColor 64px);
+  mask-image: radial-gradient(circle at calc(100% - 17px) 50%, currentColor 15.5px, transparent 16px), linear-gradient(to left, transparent 34px, currentColor 64px);
+}
+[data-more='start']:not([data-more-block]) {
+  -webkit-mask-image: radial-gradient(circle at 17px 50%, currentColor 15.5px, transparent 16px), linear-gradient(to right, transparent 34px, currentColor 64px);
+  mask-image: radial-gradient(circle at 17px 50%, currentColor 15.5px, transparent 16px), linear-gradient(to right, transparent 34px, currentColor 64px);
+}
+[data-more='both']:not([data-more-block]) {
+  -webkit-mask-image: radial-gradient(circle at 17px 50%, currentColor 15.5px, transparent 16px), radial-gradient(circle at calc(100% - 17px) 50%, currentColor 15.5px, transparent 16px), linear-gradient(to right, transparent 34px, currentColor 64px, currentColor calc(100% - 64px), transparent calc(100% - 34px));
+  mask-image: radial-gradient(circle at 17px 50%, currentColor 15.5px, transparent 16px), radial-gradient(circle at calc(100% - 17px) 50%, currentColor 15.5px, transparent 16px), linear-gradient(to right, transparent 34px, currentColor 64px, currentColor calc(100% - 64px), transparent calc(100% - 34px));
+}
 
 /* a line that opens something ("Advanced", "Technical details") was 15 px tall under a finger;
    :where() so that a summary with its own padding keeps it */

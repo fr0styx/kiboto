@@ -9,19 +9,20 @@
 import { t, getLanguage } from '../i18n.js';
 import { formatTime } from '../format.js';
 
-// condition -> [look, icon, key, English]
+// condition -> [look, icon, key, English]. The icons are signs the icon set draws (emoji-icons.json),
+// so each state has a line icon of one weight: "■", "○", "…" and "?" stayed text of another size
 const VIEWS = {
   running: ['ok', '✓', 'appst.running', 'Running'],
-  starting: ['info', '…', 'appst.starting', 'Starting'],
+  starting: ['info', '⏳', 'appst.starting', 'Starting'],
   unhealthy: ['warn', '⚠', 'overview.word_look', 'Needs a look'],
   restarting: ['warn', '⚠', 'appst.restarting', 'Keeps restarting'],
   crashed: ['crit', '✕', 'appst.crashed', 'Stopped unexpectedly'],
   dead: ['crit', '✕', 'appst.crashed', 'Stopped unexpectedly'],
-  stopped: ['muted', '■', 'appst.stopped', 'Stopped'],
+  stopped: ['muted', '⏹', 'appst.stopped', 'Stopped'],
   paused: ['muted', '⏸', 'appst.paused', 'Paused'],
-  created: ['muted', '○', 'appst.created', 'Not started yet'],
-  removing: ['muted', '…', 'appst.removing', 'Being removed'],
-  unknown: ['muted', '?', 'appst.unknown', 'Unknown'],
+  created: ['muted', '⏹', 'appst.created', 'Not started yet'],
+  removing: ['muted', '⏳', 'appst.removing', 'Being removed'],
+  unknown: ['muted', '❓', 'appst.unknown', 'Unknown'],
   // a one-shot app (exit 0, no restart policy, a short run) did its job: no warning
   finished: ['muted', '✓', 'apv.finished', 'Finished'],
 };

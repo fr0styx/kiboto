@@ -209,6 +209,18 @@ describe('the folder bar', () => {
     expect(bar.innerHTML).toBe('');
   });
 
+  it('counts what the list shows when the chip is chosen: each row, so a stack with the Docker details is its containers', () => {
+    // with the details the list has a row for each container: "All apps" stood at 29 beside the filter's "All 56"
+    const bar = document.createElement('div');
+    _setLayoutForTesting(media(), true);
+    renderFolderBar(bar, rows, vi.fn());
+    expect(chips(bar)).toEqual(['All apps:4', 'Pinned:1', 'Media:3']);
+    // without them a stack is one row, and so one app
+    const merged = [{ name: 'plex' }, { name: 'arr', stack: 'arr', __app: true }, { name: 'b' }];
+    renderFolderBar(bar, merged, vi.fn());
+    expect(chips(bar)).toEqual(['All apps:3', 'Pinned:1', 'Media:2']);
+  });
+
   it('has All, Pinned and each folder with its count; Rename and Remove only for a chosen folder', () => {
     const bar = document.createElement('div');
     document.body.append(bar);
@@ -216,7 +228,7 @@ describe('the folder bar', () => {
     _setLayoutForTesting(media(), true);
     renderFolderBar(bar, rows, onChange);
     expect(bar.hidden).toBe(false);
-    expect(chips(bar)).toEqual(['All apps:3', 'Pinned:1', 'Media:2']);
+    expect(chips(bar)).toEqual(['All apps:4', 'Pinned:1', 'Media:3']);
     expect(bar.querySelector('[data-folder-act="rename"]')).toBeNull();
     expect(bar.querySelector('.cw-folder-chip.active')?.getAttribute('data-folder')).toBe('');
     /** @type {HTMLElement} */ (bar.querySelector('[data-folder="Media"]')).click();
@@ -237,11 +249,11 @@ describe('the folder bar', () => {
     const bar = document.createElement('div');
     _setLayoutForTesting({ folders: [], pinned: [], order: [] }, true, PINNED);
     renderFolderBar(bar, rows, vi.fn());
-    expect(chips(bar)).toEqual(['All apps:3', 'Pinned:0']);
+    expect(chips(bar)).toEqual(['All apps:4', 'Pinned:0']);
     expect(bar.querySelector('[data-folder-act="remove"]')).toBeNull(); // Pinned is not a folder
     _setLayoutForTesting({ folders: [], pinned: [], order: [] }, true);
     renderFolderBar(bar, rows, vi.fn());
-    expect(chips(bar)).toEqual(['All apps:3']);
+    expect(chips(bar)).toEqual(['All apps:4']);
   });
 
   it('makes, renames and removes a folder', async () => {

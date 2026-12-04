@@ -48,15 +48,32 @@
 .cw-details-switch { margin-left: 0; white-space: nowrap; }
 #containers-manager-window .cwm-row > .cw-action-btns-wrap { margin-left: auto; }
 @media (max-width: 768px) {
-  /* above the list: what is true of the apps beside the details switch, then the buttons. The counts
-     stand on the filter buttons already. */
-  #containers-manager-window .containers-telemetry-header > .cwm-row { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; align-items: center !important; gap: 6px 10px !important; margin-bottom: 0 !important; }
-  #containers-manager-window .containers-telemetry-header > .cwm-row > .cwm-row-2 { grid-area: 1 / 1; min-width: 0; justify-content: flex-start !important; }
-  #containers-manager-window .containers-telemetry-header > .cwm-row > .cw-details-switch { grid-area: 1 / 2; }
-  #containers-manager-window .containers-telemetry-header > .cwm-row > .cw-action-btns-wrap { grid-area: 2 / 1 / 3 / 3; margin-left: 0; }
-  #containers-manager-window .containers-telemetry-header .cwm-row-xs-muted { display: none !important; }
+  /* above the list, one flow of lines: what is true of the apps (with "Show them" on one line), the
+     buttons, the filters, the search with List / Cards, the folders with the details switch. The
+     counts stand on the filter buttons already. The switch squeezed that sentence on a 412 px phone
+     (its words and the button's two words wrapped), and the window's title bar above it was a second
+     row of chrome. The rows' own boxes step aside (display: contents) so their items share lines. */
+  #containers-manager-window .containers-telemetry-header { display: flex !important; flex-flow: row wrap; align-items: center; gap: 8px; }
+  #containers-manager-window .containers-telemetry-header > :is(.cwm-row, .cwm-row-4) { display: contents !important; }
+  #containers-manager-window .containers-telemetry-header .cwm-row-2 { order: 1; flex: 1 0 100%; min-width: 0; justify-content: flex-start !important; }
+  #containers-manager-window .containers-telemetry-header .cw-action-btns-wrap { order: 2; flex: 1 0 100%; margin-left: 0; }
+  #containers-manager-window .containers-telemetry-header .cw-docker-filter-pills { order: 3; flex: 1 0 100%; }
+  #containers-manager-window .containers-telemetry-header .cw-docker-search-wrap { order: 4; flex: 1 0 calc(100% - 150px); min-width: 0; }
+  #containers-manager-window .containers-telemetry-header .cw-view-toggle { order: 5; }
+  #containers-manager-window .containers-telemetry-header .cw-folder-bar { order: 6; flex: 1 1 0; min-width: 40%; margin-top: 0; }
+  #containers-manager-window .containers-telemetry-header .cw-details-switch { order: 7; flex: 0 0 auto; min-height: 44px; }
   #containers-manager-window .cw-docker-status-chip { white-space: normal; min-width: 0; }
-  #containers-manager-window .containers-telemetry-header > .cwm-row-4 { margin-top: 6px; gap: 6px !important; }
+  #containers-manager-window .cwm-row-2:has(#cw-needs-look-btn:not([hidden])) > .cw-docker-status-chip { display: flex; flex: 1 1 auto; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; }
+  #containers-manager-window .cw-docker-status-chip > #cw-stat-daemon { flex: 1 1 auto; min-width: 0; }
+  /* drawn 36 px tall inside the line, a finger-sized area around it (61-touch.css: 44 px) */
+  #containers-manager-window .cw-needs-look-btn { position: relative; flex: 0 0 auto; margin-left: 0; min-height: 36px; padding: 0 12px; white-space: nowrap; }
+  #containers-manager-window .cw-needs-look-btn::after { content: ""; position: absolute; inset: -4px -2px; }
+  /* List or Cards: one control in two halves, the chosen half in the colour of a chosen filter */
+  #containers-manager-window .cw-view-toggle { gap: 0; flex: 0 0 auto; }
+  #containers-manager-window .cw-view-toggle > .cw-view-btn { min-width: 64px; margin: 0; }
+  #containers-manager-window .cw-view-toggle > .cw-view-btn:first-child { border-radius: 8px 0 0 8px; }
+  #containers-manager-window .cw-view-toggle > .cw-view-btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }
+  #containers-manager-window .cw-view-toggle > .cw-view-btn:not([aria-pressed="true"]) { background: transparent; color: var(--kb-text-soft); }
 
   /* the list */
   #containers-manager-window .docker-table tbody { gap: 8px !important; }
@@ -72,8 +89,26 @@
   /* the first two lines: name over state, the buttons beside both */
   #containers-manager-window .docker-table tbody td.docker-name-cell { grid-area: 1 / 1 / 2 / 5; flex-direction: column; align-items: flex-start !important; }
   #containers-manager-window .docker-table tbody td.docker-status-cell { grid-area: 2 / 1 / 3 / 5; }
+  /* the right column: one place for what the app can do now (Open, Start or Resume: an app that runs
+     has no Start, one that does not has no Open), then "···" at the card's edge. The main button
+     leaves its cell for that place, so Open and Start stand at the same spot; each is a word on a
+     button of one width (Open was a word, Start a narrower icon, and the buttons shifted per card). */
   #containers-manager-window .docker-table tbody td.docker-open-cell { grid-area: 1 / 5 / 3 / 6; margin-left: 10px; }
-  #containers-manager-window .docker-table tbody td.docker-actions-cell { grid-area: 1 / 6 / 3 / 7; margin-left: 8px; }
+  #containers-manager-window .docker-table tbody td.docker-actions-cell,
+  #containers-manager-window .docker-table tbody td.docker-actions-cell > .docker-actions-btn-group { display: contents !important; }
+  #containers-manager-window .docker-table .docker-actions-btn-group > :is(.btn-docker-start, .btn-docker-resume) { grid-area: 1 / 5 / 3 / 6; margin-left: 10px; }
+  #containers-manager-window .docker-table .docker-actions-btn-group > .cw-more-btn { grid-area: 1 / 6 / 3 / 7; margin-left: 8px; border-radius: 8px; }
+  #containers-manager-window .docker-table tbody :is(td.docker-open-cell > .cw-open-btn, .docker-actions-btn-group > .btn-docker-start, .docker-actions-btn-group > .btn-docker-resume) {
+    box-sizing: border-box; height: 44px; padding: 0 12px; gap: 0; justify-content: center;
+    border: 1px solid var(--kb-line-10); border-radius: 8px; background: var(--kb-glaze-5); color: var(--kb-text-strong);
+    font-size: var(--kb-fs-sm); font-weight: 600; text-decoration: none;
+  }
+  #containers-manager-window .docker-table .docker-actions-btn-group > :is(.btn-docker-start, .btn-docker-resume) > [aria-hidden="true"] { display: none; }
+  /* a list too long to draw at once stands in for the rows above and below with an empty row of
+     their height: as a card it was 50 px of empty band above the first app, even with no height. It
+     is a plain box of its height (the rule for a row with one wide cell, below), takes back the gap
+     after it, and is hidden when it stands for nothing (containers-manager.js) */
+  #containers-manager-window .docker-table tbody tr.cw-virtual-spacer { margin-bottom: -8px; }
   #containers-manager-window .docker-name-cell > div:first-child { max-width: 100%; min-width: 0; gap: 8px !important; }
   #containers-manager-window .docker-name-cell .btn-docker-name-link { min-width: 0; min-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--kb-fs-sm) !important; }
   #containers-manager-window .docker-name-cell .docker-row-select { width: 24px; height: 24px; }
@@ -84,28 +119,31 @@
   #containers-manager-window .docker-status-cell .docker-condition { flex-wrap: wrap; gap: 0 8px; min-width: 0; }
   #containers-manager-window .docker-status-cell .docker-state-badge { padding-left: 0; background: none; }
   #containers-manager-window .docker-status-cell .docker-status-text { max-width: 100%; white-space: normal; }
-  /* one button for what the app can do now; restart, stop and the rest are in the menu beside it */
-  #containers-manager-window .docker-table .docker-actions-btn-group > .btn-container-act:not(.cw-more-btn, .btn-docker-start, .btn-docker-resume) { display: none !important; }
   #containers-manager-window .docker-table .docker-actions-btn-group > :is(.btn-docker-start, .btn-docker-resume) { display: inline-flex !important; }
-  #containers-manager-window .docker-table .docker-actions-btn-group > .btn-docker-resume { background: rgba(var(--c-primary-rgb), 0.12); color: var(--ok2); border-color: rgba(var(--c-primary-rgb), 0.3); }
   /* the third line, with the Docker details: stack, hardware, load, ports. An empty one takes no room,
      a long one is cut short (all of it is under Details), and the load is always whole. */
   #containers-manager-window .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell) { margin: 8px 8px 0 0; gap: 4px; overflow: hidden; white-space: nowrap; }
   #containers-manager-window .docker-table tbody td.docker-telemetry-cell { grid-area: 3 / 1 / 4 / 3; }
   #containers-manager-window .docker-table tbody td.docker-ports-cell { grid-area: 3 / 3 / 4 / 7; margin-right: 0; }
-  #containers-manager-window .docker-table tbody td.docker-telemetry-cell:not(:has(.docker-telemetry-pill)),
-  #containers-manager-window .docker-table tbody td.docker-ports-cell:not(:has(.btn-webui-badge, .docker-port-tag)) { display: none !important; }
   #containers-manager-window .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell) > * { flex: 0 0 auto; white-space: nowrap; }
-  #containers-manager-window .docker-ports-cell .btn-webui-badge { min-height: 26px !important; min-width: 0 !important; padding: 2px 8px; }
-  /* the phone sheets show every cell and the filter row; the household view keeps them hidden there too */
-  #containers-manager-window.cw-simple .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell) { display: none !important; }
+  /* one chip look for the load and the ports (the load was a dark chip, the web page's port a
+     brand-coloured one, the other ports a third); the port's page is the Open button's, so its chip
+     is a label here, not a second small button for the same page */
+  #containers-manager-window .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell) > :is(.docker-telemetry-pill, .btn-webui-badge, .docker-port-tag) {
+    display: inline-flex !important; align-items: center; gap: 5px; box-sizing: border-box; height: 24px; min-height: 24px !important; min-width: 0 !important;
+    margin: 0; padding: 0 7px; border: 1px solid var(--kb-line-8); border-radius: 4px; background: var(--kb-glaze-5); color: var(--kb-text-soft);
+    font-family: var(--font-mono); font-size: var(--kb-fs-xs); font-weight: 600; box-shadow: none; transform: none;
+  }
+  #containers-manager-window .docker-table tbody .docker-telemetry-pill > :is(.telem-cpu, .telem-mem) { color: inherit; font-weight: inherit; }
+  #containers-manager-window .docker-table tbody .docker-ports-cell > .btn-webui-badge { pointer-events: none; }
   /* the phone's card: the table's column widths do not apply */
   #containers-manager-window .docker-table { table-layout: auto; }
   #containers-manager-window .docker-table .docker-actions-btn-group > .cw-main-act .cw-main-label { display: none; }
+  #containers-manager-window .docker-table .docker-actions-btn-group > :is(.btn-docker-start, .btn-docker-resume) .cw-main-label { display: inline; }
   #containers-manager-window .cw-image-note { display: none; }
   #containers-manager-window .cw-view-toggle { margin-left: 0; }
   /* nothing to list: the note stands in the middle (it hung to the right) */
-  #containers-manager-window .docker-table tbody tr:not(.cw-virtual-spacer):has(> td[colspan]) { display: block !important; padding: 0 !important; }
+  #containers-manager-window .docker-table tbody tr:has(> td[colspan]) { display: block !important; padding: 0 !important; }
   #containers-manager-window .docker-table tbody tr:not(.cw-virtual-spacer) > td[colspan] { display: block !important; width: 100% !important; padding: 16px 0 !important; text-align: center !important; }
   /* a card is one thing: the table's row hover (which stays after a touch) darkened each cell */
   #containers-manager-window .docker-table tbody tr:not(.cw-stack-head, :has(> [colspan])) > td { background: transparent !important; }
@@ -113,6 +151,31 @@
   /* a stack's heading is a line of text at the cards' left edge, not an empty card */
   #containers-manager-window .docker-table tbody tr.cw-stack-head { padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
   #containers-manager-window .docker-table tbody tr.cw-stack-head th.cw-stack-head-cell { display: block; padding: 8px 2px 0; border-bottom: 0; }
+  /* a card in the Cards view says its state as a card in the list does, its buttons are those of the
+     list's cards (words on buttons of one width, squares for the notes and the menu), and an app that
+     does not run has no empty load line with a dash */
+  #containers-manager-window .cw-card .docker-state-badge { padding-left: 0; background: none; }
+  #containers-manager-window .cw-card-foot { gap: 8px; }
+  #containers-manager-window .cw-card-foot > :is(.cw-open-btn, .cw-main-act) { box-sizing: border-box; height: 44px; padding: 0 12px; gap: 6px; justify-content: center; border-radius: 8px; font-size: var(--kb-fs-sm); font-weight: 600; }
+  #containers-manager-window .cw-card-foot > .btn-container-act:not(.cw-main-act) { width: 44px; height: 44px; border-radius: 8px; }
+  #containers-manager-window .cw-card-load:has(.cw-card-nums > .cw-dash) { display: none; }
+  /* what a phone's card leaves out (this rule outranks the phone sheets, which show every cell and
+     button): the list's subtitle, an empty Open cell, the buttons other than the one for what the app
+     can do now (restart, stop and the rest are in the menu beside it), an empty load or ports line,
+     and in the household view the load and ports lines altogether */
+  #containers-manager-window .containers-telemetry-header .cwm-row-xs-muted,
+  #containers-manager-window .docker-table tbody td.docker-open-cell:empty,
+  #containers-manager-window .docker-table .docker-actions-btn-group > .btn-container-act:not(.cw-more-btn, .btn-docker-start, .btn-docker-resume),
+  #containers-manager-window .docker-table tbody td.docker-telemetry-cell:not(:has(.docker-telemetry-pill)),
+  #containers-manager-window .docker-table tbody td.docker-ports-cell:not(:has(.btn-webui-badge, .docker-port-tag)),
+  #containers-manager-window.cw-simple .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell) { display: none !important; }
+  /* the word buttons (Open, Start, Resume) are one width in the list and in Cards */
+  #containers-manager-window .docker-table tbody :is(td.docker-open-cell > .cw-open-btn, .docker-actions-btn-group > .btn-docker-start, .docker-actions-btn-group > .btn-docker-resume),
+  #containers-manager-window .cw-card-foot > :is(.cw-open-btn, .cw-main-act) { min-width: 88px !important; }
+  /* the bar for the ticked apps: at the foot of the list and solid. The phone sheet makes every box in
+     the list transparent and borderless, so the cards showed through the bar, and under it 12 px above
+     the foot. Its bottom takes back the list's own padding below (25-mobile-ergonomics.css). */
+  #containers-manager-window .containers-content-body > #cw-docker-bulk-bar { bottom: calc(-24px - env(safe-area-inset-bottom, 0px)); margin: 8px 0 0; background: var(--card) !important; border: 1px solid var(--kb-line-12) !important; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 -8px 24px var(--kb-shade-40); }
 }
 
 /* Add your own app (Apps decision 3) */
@@ -210,9 +273,14 @@
 .cw-folder-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
 .cw-folder-chip.active { background: var(--kb-glaze-12); color: var(--kb-text-strong); }
 .cw-folder-new { border-style: dashed; }
-/* the simple view: search and "Needs a look" stay; the other filters are Docker words */
-#containers-manager-window.cw-simple .cw-filter-btn:not([data-filter="all"], [data-filter="look"]) { display: none; }
-#containers-manager-window .cw-filter-btn[hidden] { display: none; }
+/* the simple view: search and "Needs a look" stay; the other filters are Docker words. Above the
+   sheets' rules: the stacked and tablet sheets show every button without an inline display on touch
+   screens, so Running, Stopped, Stacks and Standalone came back there, and a hidden "Needs a look 0"
+   showed. The phone's page has Back above it and the Apps tab lit below: the window's title bar was
+   a second row of chrome that only said "Apps" again (601-768 px has no tabs and keeps it). */
+#containers-manager-window.cw-simple .cw-filter-btn:not([data-filter="all"], [data-filter="look"]),
+#containers-manager-window .cw-filter-btn[hidden],
+body.phone-shell #containers-manager-window > .os-window-header { display: none !important; }
 /* the catalog has its own search; the list's view switch and folders are for installed apps */
 #containers-manager-window.cw-in-catalog :is(.cw-view-toggle, .cw-folder-bar, #cw-cards-grid) { display: none; }
 
@@ -280,10 +348,9 @@
 .cw-menu-item.is-danger { color: var(--kb-text-crit); }
 .cw-menu-icon { width: 18px; text-align: center; flex: 0 0 auto; }
 .stk-more .ci-more-row { margin-top: 0; }
-/* a phone: the search and the view switch share a line, the folders scroll sideways */
+/* a phone: the folders scroll sideways (the search and the view switch share a line: above) */
 @media (max-width: 768px) {
-  #containers-manager-window .cwm-row-4 > .cw-docker-search-wrap { flex: 1 1 0; min-width: 0; }
-  #containers-manager-window .cw-folder-bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  #containers-manager-window .cw-folder-bar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; } /* the arrow at its edge says it goes on (side-scroll.js) */
   #containers-manager-window .cw-folder-bar > * { flex: 0 0 auto; }
   .cw-card-why { min-height: 0; }
 }

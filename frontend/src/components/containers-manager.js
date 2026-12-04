@@ -1270,10 +1270,14 @@ function bindCwReorder(root) {
 }
 
 function renderCwFolders(rows) {
-  renderFolderBar(document.getElementById('cw-folder-bar'), rows, () => {
+  const bar = document.getElementById('cw-folder-bar');
+  renderFolderBar(bar, rows, () => {
     clearSelectedContainers();
     renderContainersWindowTable();
   });
+  // the folders scroll sideways on a phone and say so at the edge; watched once shown (a hidden row
+  // has no flex layout and would get the arrow laid over its corner instead)
+  if (bar && !bar.hidden) watchSideScroll(bar);
 }
 
 /** What the live numbers must not change for the fast path: the apps, their states and conditions. */
@@ -1363,8 +1367,11 @@ export function applyAppsView() {
   const view = appsView();
   const win = document.getElementById('containers-manager-window');
   win?.classList.toggle('cw-cards-on', view === 'cards');
-  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.cw-view-btn')))
+  // the chosen half of the List / Cards control looks like a chosen filter (aria-pressed says it)
+  for (const b of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('.cw-view-btn'))) {
     b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    b.classList.toggle('active', b.dataset.view === view);
+  }
   if (_cwInCatalogView) return;
   const tableWrap = /** @type {HTMLElement | null} */ (win?.querySelector('.cw-docker-table-wrap'));
   const grid = document.getElementById('cw-cards-grid');
@@ -1558,7 +1565,9 @@ function createCwSpacerRow(item) {
 function updateCwSpacerRow(tr, item) {
   const td = tr.firstElementChild;
   if (td) td.style.height = `${item.height}px`;
-  tr.style.display = item.height > 0 ? '' : 'none';
+  // a spacer that stands for nothing is hidden above any sheet's rule (the phone's cards show every row)
+  if (item.height > 0) tr.style.removeProperty('display');
+  else tr.style.setProperty('display', 'none', 'important');
 }
 
 function ensureCwVirtualScroll(tbody) {

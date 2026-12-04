@@ -11,6 +11,7 @@ import {
   _setCwUpdatesCacheForTesting,
 } from '../components/containers-manager.js';
 import { DockManager } from '../components/dock.js';
+import { _setLayoutForTesting } from '../components/apps-layout.js';
 import { api } from '../api.js';
 import { showBottomSheet } from '../toast.js';
 
@@ -24,6 +25,17 @@ vi.mock('../toast.js', () => ({
 const css = fs.readFileSync(path.resolve(__dirname, '../styles/containers-lazy.css'), 'utf8');
 const phone = css.slice(css.indexOf('/* Apps on a phone: one short card for each app'));
 const labels = (items) => items.map((i) => i.label);
+/** The declarations of every rule whose selector list holds `sel` (several rules share one list). */
+function declsFor(text, sel) {
+  const out = [];
+  for (let at = text.indexOf(sel); at >= 0; at = text.indexOf(sel, at + 1)) {
+    const open = text.indexOf('{', at);
+    const close = text.indexOf('}', at);
+    if (open < 0 || close < open || !/^\s*(,[^{}]*)?$/.test(text.slice(at + sel.length, open))) continue;
+    out.push(text.slice(open + 1, close).trim());
+  }
+  return out;
+}
 
 /** A row's button group as the table draws it: the menu button and the buttons it presses. */
 function group(...actions) {
@@ -121,21 +133,134 @@ describe('the Apps window, for a phone', () => {
     expect(at('docker-name-cell')).toBe('1/1/2/5');
     expect(at('docker-status-cell')).toBe('2/1/3/5');
     expect(at('docker-open-cell')).toBe('1/5/3/6');
-    expect(at('docker-actions-cell')).toBe('1/6/3/7');
     // the stack and the hardware badge moved into the name line; the third line is load and ports
     expect(at('docker-telemetry-cell')).toBe('3/1/4/3');
     expect(at('docker-ports-cell')).toBe('3/3/4/7');
   });
 
-  it('a card shows one button for what the app can do now, and the menu', () => {
-    expect(phone).toContain(
-      '.docker-actions-btn-group > .btn-container-act:not(.cw-more-btn, .btn-docker-start, .btn-docker-resume) { display: none !important; }'
+  it('the right column: Open, Start and Resume at one place, a word on a button of one width, then the menu', () => {
+    // the main button leaves its cell (display: contents) for the place Open has; "···" at the edge
+    expect(phone).toContain('td.docker-actions-cell > .docker-actions-btn-group { display: contents !important; }');
+    const place = (sel) => (phone.match(new RegExp(`${sel} \\{ grid-area: ([0-9 /]+);`)) || [])[1]?.replace(/\s/g, '');
+    expect(place('> :is\\(\\.btn-docker-start, \\.btn-docker-resume\\)')).toBe('1/5/3/6');
+    expect(place('> \\.cw-more-btn')).toBe('1/6/3/7');
+    // one style for the three: the same width whatever the word, the word shown (not the icon)
+    const primary = phone.match(
+      /:is\(td\.docker-open-cell > \.cw-open-btn, \.docker-actions-btn-group > \.btn-docker-start, \.docker-actions-btn-group > \.btn-docker-resume\) \{([^}]*)\}/
+    )?.[1];
+    expect(primary).toContain('height: 44px');
+    expect(
+      declsFor(
+        phone,
+        '.docker-table tbody :is(td.docker-open-cell > .cw-open-btn, .docker-actions-btn-group > .btn-docker-start, .docker-actions-btn-group > .btn-docker-resume)'
+      )
+    ).toContain('min-width: 88px !important;');
+    expect(declsFor(phone, '.cw-card-foot > :is(.cw-open-btn, .cw-main-act)').join(' ')).toContain('height: 44px');
+    expect(phone).toContain(':is(.btn-docker-start, .btn-docker-resume) .cw-main-label { display: inline; }');
+    expect(phone).toContain(':is(.btn-docker-start, .btn-docker-resume) > [aria-hidden="true"] { display: none; }');
+    expect(declsFor(phone, 'td.docker-open-cell:empty')).toContain('display: none !important;');
+  });
+
+  it('the load and the ports wear one chip, and the port is a label beside Open', () => {
+    expect(phone).toMatch(
+      /> :is\(\.docker-telemetry-pill, \.btn-webui-badge, \.docker-port-tag\) \{[^}]*border: 1px solid var\(--kb-line-8\);[^}]*\}/
     );
+    expect(phone).toContain('.docker-ports-cell > .btn-webui-badge { pointer-events: none; }');
+  });
+
+  it('above the list: one flow of lines, the sentence with "Show them" on a line of its own', () => {
+    expect(phone).toContain(
+      '.containers-telemetry-header > :is(.cwm-row, .cwm-row-4) { display: contents !important; }'
+    );
+    const order = (cls) => Number((phone.match(new RegExp(`header \\.${cls} \\{ order: (\\d+);`)) || [])[1]);
+    const lines = [
+      'cwm-row-2',
+      'cw-action-btns-wrap',
+      'cw-docker-filter-pills',
+      'cw-docker-search-wrap',
+      'cw-view-toggle',
+      'cw-folder-bar',
+      'cw-details-switch',
+    ];
+    expect(lines.map(order)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(phone).toMatch(/\.cw-needs-look-btn \{[^}]*white-space: nowrap;/);
+    // the window's title bar is gone on the phone's page (Back above, the Apps tab lit below)
+    expect(declsFor(css, 'body.phone-shell #containers-manager-window > .os-window-header')).toContain(
+      'display: none !important;'
+    );
+  });
+
+  it('a list too long to draw at once has no empty band above its first app', () => {
+    // a plain box of its height (the rule for a row with one wide cell), the gap after it taken back
+    expect(phone).toContain('tbody tr:has(> td[colspan]) { display: block !important; padding: 0 !important; }');
+    expect(phone).toContain('tr.cw-virtual-spacer { margin-bottom: -8px; }');
+    expect(phone).toContain('tr:not(.cw-virtual-spacer) > td[colspan] { display: block !important;');
+  });
+
+  it('the household view keeps its two filters on touch screens, and a hidden filter stays hidden', () => {
+    expect(
+      declsFor(
+        css,
+        '#containers-manager-window.cw-simple .cw-filter-btn:not([data-filter="all"], [data-filter="look"])'
+      )
+    ).toContain('display: none !important;');
+    expect(declsFor(css, '#containers-manager-window .cw-filter-btn[hidden]')).toContain('display: none !important;');
+  });
+
+  it('the bar of ticked apps is solid and at the foot of the list', () => {
+    expect(phone).toMatch(/> #cw-docker-bulk-bar \{[^}]*background: var\(--card\) !important;/);
+  });
+
+  it('List or Cards: the chosen half is pressed and looks chosen', () => {
+    initContainersManager();
+    const btn = (view) => /** @type {HTMLElement} */ (document.querySelector(`.cw-view-btn[data-view="${view}"]`));
+    expect(btn('table').getAttribute('aria-pressed')).toBe('true');
+    expect(btn('table').classList.contains('active')).toBe(true);
+    expect(btn('cards').classList.contains('active')).toBe(false);
+    btn('cards').click();
+    expect(btn('cards').getAttribute('aria-pressed')).toBe('true');
+    expect(btn('cards').classList.contains('active')).toBe(true);
+    expect(btn('table').classList.contains('active')).toBe(false);
+    expect(btn('table').getAttribute('aria-pressed')).toBe('false');
+    btn('table').click();
+    localStorage.removeItem('kiboto_apps_view');
+    expect(phone).toContain(
+      '.cw-view-toggle > .cw-view-btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; }'
+    );
+  });
+
+  it('the folders row is watched for the arrow once it shows (a hidden row has no flex layout to carry it)', () => {
+    initContainersManager();
+    const bar = /** @type {HTMLElement} */ (document.getElementById('cw-folder-bar'));
+    _setLayoutForTesting({ folders: [], pinned: [], order: [] }, false);
+    renderContainersWindowTable([{ id: 'c1', name: 'web', image: 'nginx', state: 'running' }]);
+    expect(bar.hidden).toBe(true);
+    expect(bar.dataset.sideWatch).toBeUndefined();
+    _setLayoutForTesting({ folders: [{ name: 'Media', apps: ['web'] }], pinned: [], order: [] }, true);
+    renderContainersWindowTable();
+    expect(bar.hidden).toBe(false);
+    expect(bar.dataset.sideWatch).toBe('1');
+    _setLayoutForTesting({ folders: [], pinned: [], order: [] }, false);
+  });
+
+  it('a card shows one button for what the app can do now, and the menu', () => {
+    expect(
+      declsFor(
+        phone,
+        '.docker-actions-btn-group > .btn-container-act:not(.cw-more-btn, .btn-docker-start, .btn-docker-resume)'
+      )
+    ).toContain('display: none !important;');
     expect(phone).toContain('.docker-name-cell code { display: none; }'); // the id is under Details
   });
 
   it('above the list, the counts are left to the filter buttons, and nothing to list stands in the middle', () => {
-    expect(phone).toContain('.cwm-row-xs-muted { display: none !important; }');
+    expect(declsFor(phone, '.cwm-row-xs-muted')).toContain('display: none !important;');
+    expect(
+      declsFor(
+        phone,
+        '#containers-manager-window.cw-simple .docker-table tbody td:is(.docker-telemetry-cell, .docker-ports-cell)'
+      )
+    ).toContain('display: none !important;');
     expect(phone).toMatch(
       /> td\[colspan\] \{ display: block !important; width: 100% !important;[^}]*text-align: center !important; \}/
     );

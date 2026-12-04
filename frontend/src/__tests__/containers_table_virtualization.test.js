@@ -66,6 +66,9 @@ describe('Containers table virtualization', () => {
     expect(rows.length).toBeGreaterThan(10);
     expect(rows.length).toBeLessThan(60);
     expect(spacer('top').style.display).toBe('none');
+    // above any sheet's rule: the phone's cards show every row
+    expect(spacer('top').style.getPropertyPriority('display')).toBe('important');
+    expect(spacer('bottom').style.display).toBe('');
     expect(parseInt(spacer('bottom').firstElementChild.style.height, 10)).toBeGreaterThan(0);
   });
 
@@ -93,6 +96,7 @@ describe('Containers table virtualization', () => {
     expect(keys).toContain('c150');
     expect(keys).not.toContain('c0');
     expect(spacer('top').style.display).toBe('');
+    expect(spacer('top').style.getPropertyPriority('display')).toBe('');
     expect(getSelectedContainerIds()).toEqual(['c0']);
   });
 
