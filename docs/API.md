@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1171 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1174 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -758,7 +758,10 @@ request and response schemas.
 | `GET` | `/api/v1/photos/albums` | any of `shares:read`, `storage:read`, `system:view` | Smart albums: the places and the things the person's photos show (from Kib's index) |
 | `GET` | `/api/v1/photos/faces` | any of `shares:read`, `storage:read`, `system:view` | Whether people grouping is on and which face model reads faces; for an administrator also the kids allowed and how far it got |
 | `PUT` | `/api/v1/photos/faces` | `system:config` | An administrator turns people grouping on or off and chooses the kids whose photos may be read |
-| `POST` | `/api/v1/photos/faces/forget` | `system:config` | Deletes every face, person and name found in photos, and turns people grouping off |
+| `POST` | `/api/v1/photos/faces/forget` | `system:config` | Deletes every face, person and name found in photos, and turns people grouping off; with delete_model also the downloaded face model |
+| `DELETE` | `/api/v1/photos/faces/model` | `system:config` | Deletes the downloaded face model files (faces already found stay until Forget everything) |
+| `POST` | `/api/v1/photos/faces/model` | `system:config` | Starts the one-time download of the face model (YuNet and SFace with OpenCV and NumPy, from fixed addresses, checked against fixed SHA-25… |
+| `POST` | `/api/v1/photos/faces/model/cancel` | `system:config` | Stops the face model download; the part fetched so far is deleted |
 | `GET` | `/api/v1/photos/invitees` | any of `shares:read`, `storage:read`, `system:view` | The people and groups an album can be shared with (names only) |
 | `GET` | `/api/v1/photos/map` | any of `shares:read`, `storage:read`, `system:view` | Where the photos were taken, in squares of `cell` degrees, for the app's offline map |
 | `GET` | `/api/v1/photos/on-this-day` | any of `shares:read`, `storage:read`, `system:view` | Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year |

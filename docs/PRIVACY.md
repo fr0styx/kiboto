@@ -24,7 +24,9 @@ If something here is wrong, please open an issue.
   the groups and the names given to people are stored in that index (encrypted with it when the
   install has a data key). Nothing about a face is sent anywhere. Kids' photos are left out unless
   an administrator allows them per kid; **Forget everything** deletes every face, group and name
-  and turns it off.
+  and turns it off. The face model is not in Kiboto's image: when an administrator turns People on
+  and agrees, Kiboto downloads it once (see the table below) into `models/faces` in its data folder.
+  Turning People off keeps it; Forget everything deletes it too when ticked.
 - Shared albums in Photos, kept on the NAS (`photo_albums.json`: the album's name, who is invited
   and which photos are in it). A link for outsiders shows screen-size copies of the album's photos
   that the link's maker may open, without the photos' details (camera, place); it expires and is
@@ -73,6 +75,7 @@ forgets the random install id); its usage details are off until you turn them on
 | App catalog | github.com / raw.githubusercontent.com and the catalog sources you add | template requests | when you open or refresh the catalog |
 | App logos in the catalog | cdn.jsdelivr.net (the dashboard-icons set) or raw.githubusercontent.com, asked by Kiboto, never by your browser | the logo's address | once per logo; Kiboto keeps a copy, and logos from any other host aren't shown |
 | Model search and install | huggingface.co, the Ollama registry | model names you search for or install | when you search for or install a model |
+| Face model for People in photos | media.githubusercontent.com (YuNet and SFace from OpenCV Zoo) and files.pythonhosted.org (OpenCV and NumPy from PyPI) | the download requests for four fixed files; nothing about your photos or faces. The sites see your home's internet address | once, when an administrator turns on People in photos and agrees to the download (off by default); again only if the files are deleted or fail their check |
 | VM installer images | the OS vendor download servers: releases.ubuntu.com, old-releases.ubuntu.com, cloud-images.ubuntu.com, cdimage.debian.org, cloud.debian.org, download.fedoraproject.org (and the Fedora mirror it sends you to), archives.fedoraproject.org, downloads.openwrt.org, fedorapeople.org (Windows drivers), dl-cdn.alpinelinux.org, download.sys.truenas.net, software-download.microsoft.com, github.com and its download host release-assets.githubusercontent.com (Home Assistant OS) | the download request | when you download an ISO or a ready-made disk from the VM catalog |
 | Notifications | the services you set up (ntfy.sh, Slack, Discord, email, Telegram), or an address on your own network such as Home Assistant or Gotify (never this NAS itself or a cloud metadata address) | the alert text | when an alert fires |
 | Phone notifications (Web Push) | the push service of the phone's browser maker (Google, Mozilla, Apple or Microsoft) | the alert, encrypted for that phone: the push service sees only ciphertext and when it was sent | when an alert fires, to phones where you turned notifications on |

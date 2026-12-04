@@ -420,10 +420,10 @@
         {
           "id": "photos_people",
           "name": "People in photos: faces grouped by person, on the NAS only",
-          "beside": "soon",
-          "linux": "soon",
-          "os": "soon",
-          "note": "Off until an administrator turns it on. Faces are read on the NAS from the small pictures in Kib's index and stored in that index; kids' photos are left out unless an administrator allows them per kid; names are the household's; Forget everything deletes every face and name. The grouping is built, but no face model comes with Kiboto yet, so turning it on finds no faces."
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Off until an administrator turns it on. Turning it on explains and starts a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB; the image does not grow): fixed addresses, every file checked against a fixed SHA-256, with progress and Cancel in the Jobs centre; a file that does not match is deleted and said. Linux on x86-64 or ARM64 only. Faces are read on the NAS from the small pictures in Kib's index and stored in that index; kids' photos are left out unless an administrator allows them per kid; names are the household's; Forget everything deletes every face and name, and the downloaded model when ticked; turning it off keeps the model. Tried in tests with a stand-in model, not yet on a real machine."
         },
         {
           "id": "photos_shared_albums",

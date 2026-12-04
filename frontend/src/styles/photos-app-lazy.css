@@ -51,6 +51,8 @@
 .pa-faces-admin summary { cursor: pointer; font-weight: 600; margin-bottom: 6px; }
 .pa-faces-admin .kb-toggle, .pa-who .kb-toggle { margin: 6px 0; }
 .pa-kids, .pa-who { border: 1px solid var(--kb-line-8); border-radius: 8px; margin: 8px 0; padding: 6px 10px; }
+.pa-fm { border: 1px solid var(--kb-line-8); border-radius: 8px; margin: 8px 0; padding: 8px 10px; }
+.pa-fm-bar { width: 100%; height: 8px; accent-color: var(--brand); margin: 0 0 6px; }
 .pa-form { display: flex; flex-direction: column; gap: 8px; margin: 0 0 12px; max-width: 560px; }
 .pa-field { display: flex; flex-direction: column; gap: 4px; font-size: var(--kb-fs-sm); color: var(--kb-text-soft); }
 .pa-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }

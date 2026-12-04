@@ -29,7 +29,10 @@ export const photosApi = {
     api.get(`/api/fs/photo/timeline?${query({ folder, recursive: 'true', offset, limit: PAGE })}`),
   faces: () => api.get('/api/photos/faces'),
   setFaces: (/** @type {any} */ body) => api.put('/api/photos/faces', body),
-  forgetFaces: () => api.post('/api/photos/faces/forget', {}),
+  forgetFaces: (deleteModel = false) => api.post('/api/photos/faces/forget', { delete_model: deleteModel }),
+  fetchModel: () => api.post('/api/photos/faces/model', {}),
+  cancelModel: () => api.post('/api/photos/faces/model/cancel', {}),
+  deleteModel: () => api.delete('/api/photos/faces/model'),
   people: (hidden = false) => api.get(`/api/photos/people${hidden ? '?hidden=true' : ''}`),
   person: (/** @type {number} */ id, offset = 0) =>
     api.get(`/api/photos/people/${enc(id)}?${query({ offset, limit: PAGE })}`),

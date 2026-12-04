@@ -260,6 +260,8 @@ Everyone's wallpaper set and the household default are now changed only by admin
 
 The image ships pyatv (MIT) with aiohttp and zeroconf for AirPlay 2, about 6 MB more to download; they are loaded only when an Apple TV is paired or sent a film.
 
+Settings backups leave out the downloaded face model folder (models/faces), which is fetched again when wanted.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -379,6 +381,10 @@ Each person picks their own wallpaper, and it follows their account to every bro
 People can add pictures of their own for the wallpaper (up to 50, seen only by them; guests pick but do not add); admins choose whether an upload goes to everyone's pictures.
 
 Casting: newer Apple TVs that ask to be paired can be paired once by an administrator in Settings → Network (the TV shows four digits, typed in Kiboto), and then take films over AirPlay 2; "Forget this device" removes the pairing, which is kept encrypted.
+
+People in photos: turning it on offers a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB on Linux x86-64 or ARM64), with progress and Cancel in Photos and the Jobs centre; every file is checked against a fixed SHA-256 when downloaded and again each time the model loads, and the image does not grow.
+
+People in photos: Forget everything can also delete the downloaded face model, and the settings offer "Delete the face model files"; turning People off keeps the model.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

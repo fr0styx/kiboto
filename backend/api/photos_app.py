@@ -20,7 +20,7 @@ from backend.auth import AuthenticatedPrincipal, get_current_principal, require_
 from backend.errors import ApiError
 from backend.passwords import hash_password
 from backend.rate_limit import rate_limit
-from backend.services import photo_albums, photo_faces, photo_library, photo_screen, public_links
+from backend.services import face_fetch, photo_albums, photo_faces, photo_library, photo_screen, public_links
 
 router = APIRouter(tags=["Photos"])
 READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
@@ -134,6 +134,10 @@ class PhotosFacesIn(BaseModel):
     kids_allowed: list[str] | None = Field(default=None, max_length=200)
 
 
+class PhotosForgetIn(BaseModel):
+    delete_model: bool = False
+
+
 class PhotosPersonIn(BaseModel):
     name: str | None = Field(default=None, max_length=200)
     hidden: bool | None = None
@@ -154,9 +158,39 @@ async def photos_faces_put(req: PhotosFacesIn):
 
 
 @router.post("/photos/faces/forget", dependencies=[ADMIN])
-async def photos_faces_forget():
-    """Deletes every face, person and name found in photos, and turns people grouping off."""
-    await asyncio.to_thread(photo_faces.forget_all)
+async def photos_faces_forget(req: PhotosForgetIn | None = None):
+    """Deletes every face, person and name found in photos, and turns people grouping off; with
+    delete_model also the downloaded face model."""
+    await asyncio.to_thread(photo_faces.forget_all, bool(req and req.delete_model))
+    return await asyncio.to_thread(photo_faces.status, True)
+
+
+def _fetch_refused(e: face_fetch.FetchError) -> ApiError:
+    return ApiError(409, str(e), e.code, extra={"params": e.params})
+
+
+@router.post("/photos/faces/model", dependencies=[ADMIN])
+async def photos_face_model_fetch():
+    """Starts the one-time download of the face model (YuNet and SFace with OpenCV and NumPy, from
+    fixed addresses, checked against fixed SHA-256 fingerprints) as a task in the Jobs centre."""
+    try:
+        await asyncio.to_thread(photo_faces.fetch_model)
+    except face_fetch.FetchError as e:
+        raise _fetch_refused(e) from None
+    return await asyncio.to_thread(photo_faces.status, True)
+
+
+@router.post("/photos/faces/model/cancel", dependencies=[ADMIN])
+async def photos_face_model_cancel():
+    """Stops the face model download; the part fetched so far is deleted."""
+    await asyncio.to_thread(face_fetch.cancel)
+    return await asyncio.to_thread(photo_faces.status, True)
+
+
+@router.delete("/photos/faces/model", dependencies=[ADMIN])
+async def photos_face_model_delete():
+    """Deletes the downloaded face model files (faces already found stay until Forget everything)."""
+    await asyncio.to_thread(face_fetch.delete_files)
     return await asyncio.to_thread(photo_faces.status, True)
 
 

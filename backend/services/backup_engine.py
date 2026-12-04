@@ -73,6 +73,8 @@ HEAVY_BACKUP_DIRS = {
     "cache",  # thumbnails and video previews, rebuilt by themselves (hundreds of MB)
     "restic_cache",
 }
+# downloaded again when wanted: People in photos' face model and its OpenCV (about 300 MB, face_fetch.py)
+HEAVY_BACKUP_PATHS = (os.path.join("models", "faces") + os.sep,)
 # VM folders hold disks; only their definitions and firmware/TPM state are exported.
 VM_DIR = "vms"
 VM_KEEP_SUFFIXES = (".json", ".fd", ".xml", ".conf", ".yaml", ".yml")
@@ -92,7 +94,7 @@ BACKUP_HISTORY_FILE = os.path.join(DATA_DIR, "backup_history.json")
 def _wanted(rel_path: str, size: int) -> bool:
     parts = rel_path.split(os.sep)
     name = parts[-1]
-    if any(p in HEAVY_BACKUP_DIRS for p in parts[:-1]):
+    if any(p in HEAVY_BACKUP_DIRS for p in parts[:-1]) or rel_path.startswith(HEAVY_BACKUP_PATHS):
         return False
     if len(parts) == 1 and name in BACKUP_EXCLUSIONS:
         return False

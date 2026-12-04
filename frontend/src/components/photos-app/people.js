@@ -1,10 +1,12 @@
 // People in the Photos app: faces grouped by person on the NAS, off until an administrator turns it
 // on. Names are the household's (one name per person for everyone); kids' photos are left out
-// unless an administrator allows it per kid; "Forget everything" deletes every face and name.
+// unless an administrator allows it per kid; "Forget everything" deletes every face and name (and,
+// when ticked, the downloaded face model: face-model.js).
 import { html, raw } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast, showDangerConfirm } from '../../toast.js';
 import { photosApi, errorText } from './api.js';
+import { askToDownload, bindModel, followDownload, modelHtml, startDownload } from './face-model.js';
 
 /**
  * How a face fills a round picture: background size and position from its box (fractions).
@@ -73,6 +75,7 @@ export function settingsHtml(/** @type {any} */ st) {
         'Faces are read on this NAS from the small pictures Kib keeps, so no drive wakes and nothing is sent anywhere. It is off until you turn it on.'
       )}
     </p>
+    ${modelHtml(st)}
     ${
       kids.length
         ? html`<fieldset class="pa-kids">
@@ -91,6 +94,12 @@ export function settingsHtml(/** @type {any} */ st) {
         people: st.people || 0,
       })}
     </p>
+    ${
+      st.fetch?.state === 'ready'
+        ? html`<label class="kb-toggle"><input type="checkbox" data-fm-forget-model />
+          ${t('photos.fmodel_forget_too', 'Also delete the downloaded face model')}</label>`
+        : ''
+    }
     <button type="button" class="btn-pill-toggle is-danger is-small" data-faces-forget>
       ${t('photos.faces_forget', 'Forget everything and turn it off')}
     </button>
@@ -103,7 +112,7 @@ export function stateText(/** @type {any} */ st) {
   if (!st.model)
     return t(
       'photos.faces_no_model',
-      'People in photos is on, but this NAS has no face model yet, so no faces are found. Grouping starts once one is added.'
+      'People in photos is on, but the face model is not on this NAS yet, so no faces are found. Grouping starts once an administrator downloads it.'
     );
   return st.running ? t('photos.faces_running', 'Reading faces in photos…') : '';
 }
@@ -118,7 +127,25 @@ function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx) {
     renderPeople(ctx);
   };
   box.querySelector('[data-faces-on]')?.addEventListener('change', (e) => {
-    save({ enabled: /** @type {HTMLInputElement} */ (e.target).checked });
+    const input = /** @type {HTMLInputElement} */ (e.target);
+    const fetch = ctx.faces?.fetch;
+    if (!input.checked || !['absent', 'failed'].includes(fetch?.state)) {
+      save({ enabled: input.checked });
+      return;
+    }
+    askToDownload(
+      fetch,
+      async () => {
+        await photosApi
+          .setFaces({ enabled: true })
+          .catch((/** @type {any} */ err) => showToast(errorText(err), 'error'));
+        await startDownload();
+        renderPeople(ctx);
+      },
+      () => {
+        input.checked = false;
+      }
+    );
   });
   box.querySelectorAll('[data-faces-kid]').forEach((el) =>
     el.addEventListener('change', () => {
@@ -136,8 +163,9 @@ function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx) {
         'Every face, person and name found in photos is deleted and people grouping is turned off. Your photos stay as they are.'
       ),
       async () => {
+        const model = /** @type {HTMLInputElement|null} */ (box.querySelector('[data-fm-forget-model]'));
         try {
-          await photosApi.forgetFaces();
+          await photosApi.forgetFaces(Boolean(model?.checked));
           showToast(t('photos.faces_forgotten', 'Every face and name is forgotten.'), 'success');
         } catch (err) {
           showToast(errorText(err), 'error');
@@ -188,7 +216,12 @@ export async function renderPeople(/** @type {any} */ ctx) {
     ${st.enabled ? peopleHtml(people, ctx.overview?.can_name !== false) : ''}
     ${admin ? settingsHtml(st) : ''}`;
   paintFaces(box, people);
-  if (admin) bindSettings(box, ctx);
+  ctx.faces = st;
+  if (admin) {
+    bindSettings(box, ctx);
+    bindModel(box, () => renderPeople(ctx));
+    followDownload(box, st, () => renderPeople(ctx));
+  }
   box.querySelectorAll('[data-pid]').forEach((el) =>
     el.addEventListener('click', () => {
       const pid = Number(/** @type {HTMLElement} */ (el).dataset.pid);

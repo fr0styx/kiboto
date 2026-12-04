@@ -33093,6 +33093,17 @@
     "title": "PhotosFacesIn",
     "type": "object"
    },
+   "PhotosForgetIn": {
+    "properties": {
+     "delete_model": {
+      "default": false,
+      "title": "Delete Model",
+      "type": "boolean"
+     }
+    },
+    "title": "PhotosForgetIn",
+    "type": "object"
+   },
    "PhotosPersonIn": {
     "properties": {
      "hidden": {
@@ -78178,8 +78189,57 @@
   },
   "/api/v1/photos/faces/forget": {
    "post": {
-    "description": "Deletes every face, person and name found in photos, and turns people grouping off.",
+    "description": "Deletes every face, person and name found in photos, and turns people grouping off; with\ndelete_model also the downloaded face model.",
     "operationId": "photos_faces_forget_api_v1_photos_faces_forget_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/PhotosForgetIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Req"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Faces Forget",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/photos/faces/model": {
+   "delete": {
+    "description": "Deletes the downloaded face model files (faces already found stay until Forget everything).",
+    "operationId": "photos_face_model_delete_api_v1_photos_faces_model_delete",
     "responses": {
      "200": {
       "content": {
@@ -78196,7 +78256,63 @@
       "$ref": "#/components/responses/Forbidden"
      }
     },
-    "summary": "Photos Faces Forget",
+    "summary": "Photos Face Model Delete",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "Starts the one-time download of the face model (YuNet and SFace with OpenCV and NumPy, from\nfixed addresses, checked against fixed SHA-256 fingerprints) as a task in the Jobs centre.",
+    "operationId": "photos_face_model_fetch_api_v1_photos_faces_model_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Face Model Fetch",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/photos/faces/model/cancel": {
+   "post": {
+    "description": "Stops the face model download; the part fetched so far is deleted.",
+    "operationId": "photos_face_model_cancel_api_v1_photos_faces_model_cancel_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Face Model Cancel",
     "tags": [
      "Photos"
     ],

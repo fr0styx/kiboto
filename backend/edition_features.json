@@ -397,9 +397,9 @@
    "os": "check"
   },
   "photos_people": {
-   "beside": "soon",
-   "linux": "soon",
-   "os": "soon"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "photos_shared_albums": {
    "beside": "check",

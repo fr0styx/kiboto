@@ -1,10 +1,11 @@
 """THE FACE MODEL INTERFACE for the Photos app's people grouping (photo_faces.py).
 
-Kiboto ships NO face model today, so people grouping stays unavailable even when an administrator
-turns it on: `current()` answers None and the Photos app says a face model is missing. Everything
+Kiboto's image carries no face model. When an administrator turns People on and agrees, face_fetch.py
+downloads YuNet and SFace with OpenCV (fixed addresses, fixed SHA-256 pins) and face_yunet.py
+implements `FaceModel` with them; the worker that reads faces loads it and calls `register()`. Until
+then `current()` answers None and the Photos app says the face model is not here yet. Everything
 around the model (which photos are read, kids left out, grouping, names, forgetting) is built and
-tested against this interface, so adding a model is one module that implements `FaceModel` and
-calls `register()` at import.
+tested against this interface.
 
 What a model must do, all on the NAS (no picture ever leaves it):
 - `faces(image)`: find the faces in one small picture (the index's stored thumbnail, WebP or JPEG
@@ -14,10 +15,9 @@ What a model must do, all on the NAS (no picture ever leaves it):
 - `threshold`: the cosine similarity from which two vectors count as the same person;
 - `name`: a short id; vectors of different models are never mixed (a new model starts over).
 
-Suggested model (not included; its files and library are not in the image): OpenCV's YuNet face
-detector (MIT, about 230 kB) with the SFace recogniser (Apache-2.0, about 37 MB, 128-number
-vectors, same person from a cosine of about 0.36), run with opencv-python-headless (Apache-2.0,
-about 50 MB wheel for linux amd64/arm64).
+The downloaded model: OpenCV's YuNet face detector (MIT, about 230 kB) with the SFace recogniser
+(Apache-2.0, about 37 MB, 128-number vectors, same person from a cosine of about 0.363), run with
+opencv-python-headless (Apache-2.0) and NumPy (BSD-3-Clause) wheels for Linux on x86-64 or ARM64.
 """
 
 from __future__ import annotations
@@ -56,6 +56,6 @@ def register(model: FaceModel | None) -> None:
 
 
 def current() -> FaceModel | None:
-    """The face model on this NAS, or None (today: always None unless one was registered)."""
+    """The face model on this NAS, or None until one was registered."""
     with _LOCK:
         return _MODEL

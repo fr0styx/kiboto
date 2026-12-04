@@ -1,7 +1,8 @@
 """People in photos for the Photos app: faces grouped by person, on the NAS only, OFF by default.
 
 An administrator turns it on (data/photo_faces.json). Nothing is grouped until a face model is
-on the NAS (face_model.py: none ships today, so the switch alone finds nothing). With one, the
+on the NAS: none ships in the image; the administrator's one-time download (face_fetch.py) brings
+YuNet and SFace, checked against fixed fingerprints and loaded only in the worker. With one, the
 index's stored thumbnails are read (never a drive, never sent anywhere), each face's vector is
 kept in the index (encrypted with it when the install has a data key) and faces close enough
 are put together as one person.
@@ -11,7 +12,8 @@ are put together as one person.
 - Names belong to the household: one name per person for everyone on this NAS. Naming a person
   with a name another person has puts the two together.
 - A person sees only people in photos they may open, counted over those photos.
-- Forget everything deletes every face, person and name and turns the feature off.
+- Forget everything deletes every face, person and name and turns the feature off; asked, it also
+  deletes the downloaded model. Turning the feature off keeps the model.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from typing import Any
 from backend import config
 from backend.config import logger
 from backend.fsutil import atomic_write_json, read_json
-from backend.services import face_model, photo_index, rag_schema
+from backend.services import face_fetch, face_model, photo_index, rag_schema
 
 BATCH = 16
 PAUSE = 0.5  # seconds between batches, so the index stays free for searches
@@ -195,7 +197,7 @@ def group(conn: Any, model: Any) -> int:
 def _worker(key: str) -> None:
     try:
         while settings()["enabled"]:
-            model = face_model.current()
+            model = face_model.current() or face_fetch.load()
             if model is None or run_batch(model) == 0:
                 break
             time.sleep(PAUSE)
@@ -207,8 +209,9 @@ def _worker(key: str) -> None:
 
 
 def start() -> bool:
-    """Reads the photos not read yet, in the background, when it is on and a model is here."""
-    if not settings()["enabled"] or face_model.current() is None:
+    """Reads the photos not read yet, in the background, when it is on and a model is here (one
+    downloaded is loaded by the worker, never here)."""
+    if not settings()["enabled"] or (face_model.current() is None and not face_fetch.ready()):
         return False
     with _RUN_LOCK:
         if "faces" in _RUN:
@@ -266,8 +269,14 @@ def _tidy(conn: Any) -> None:
     )
 
 
-def forget_all() -> None:
-    """Every face, person and name is deleted, and the feature is turned off."""
+def fetch_model() -> bool:
+    """An administrator's one-time download of the face model; reading starts when it is here."""
+    return face_fetch.start(on_ready=start)
+
+
+def forget_all(delete_model: bool = False) -> None:
+    """Every face, person and name is deleted, and the feature is turned off; with `delete_model`
+    the downloaded face model goes too."""
 
     def drop(conn: Any) -> None:
         for table in ("photo_faces", "photo_face_scans", "photo_face_people"):
@@ -276,6 +285,8 @@ def forget_all() -> None:
     if os.path.exists(_engine().db_path):
         _write(drop)
     atomic_write_json(_file(), {**settings(), "enabled": False})
+    if delete_model:
+        face_fetch.delete_files()
 
 
 _SEEN_SQL = """
@@ -403,10 +414,11 @@ def status(admin: bool) -> dict[str, Any]:
     model = face_model.current()
     out: dict[str, Any] = {
         "enabled": cfg["enabled"],
-        "model": model.name if model is not None else None,
+        "model": model.name if model is not None else face_fetch.model_name(),
         "running": running(),
     }
     if admin:
+        out["fetch"] = face_fetch.state()
         out["kids_allowed"] = cfg["kids_allowed"]
         out["kids"] = [k["username"] for k in kids()]
         out.update(_counts() if cfg["enabled"] or model is not None else {"scanned": 0, "faces": 0, "people": 0})

@@ -1006,6 +1006,7 @@ export default {
   "jobs.t.captions": "Describing photos for search",
   "jobs.t.convert": "Make {share} snapshot-ready",
   "jobs.t.docker_cleanup": "Cleaning up Docker",
+  "jobs.t.face_model": "Downloading the face model for People in photos",
   "jobs.t.iso": "Downloading {name}",
   "jobs.t.media_import": "Import from the SD card / USB drive",
   "jobs.t.model": "Downloading the AI model {model}",

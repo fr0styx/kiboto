@@ -227,7 +227,7 @@ describe('people', () => {
 
   it('says whether it is off, waiting for a model or reading', () => {
     expect(people.stateText(null)).toMatch(/off/);
-    expect(people.stateText({ enabled: true, model: null })).toMatch(/no face model/);
+    expect(people.stateText({ enabled: true, model: null })).toMatch(/face model is not on this NAS/);
     expect(people.stateText({ enabled: true, model: 'm', running: true })).toMatch(/Reading/);
     expect(people.stateText({ enabled: true, model: 'm', running: false })).toBe('');
   });
