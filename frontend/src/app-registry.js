@@ -1,0 +1,305 @@
+/**
+ * Kiboto's own apps, in one list (Start menu, stage 1a): the dock (KNOWN_APPS), Spotlight's app
+ * entries and later the Start menu read their names, icons and gates from here, so a new app is
+ * added once instead of in seven lists that drifted apart.
+ *
+ * Data only: no app opens from this file. An app opens through the dock's launcher of the same id
+ * (components/dock/apps.js KNOWN_APPS, which keeps the per-app launch arguments a restore needs) or,
+ * for the tools and Settings places, through its route (router.js ROUTES). `app:open` does both.
+ *
+ * First-load budget: this module is imported only by modules of the dock's first-load chunk
+ * (dock/apps.js, spotlight.js), so the build keeps it inside that chunk. A lazy module (the Start
+ * panel) must be handed the list by its first-load stub instead of importing it, or the build
+ * splits it out as a new first-load file (app_registry.test.js checks who imports it).
+ * Titles stay literal t() calls with the en.js text, so build-en-boot.mjs and the i18n lint see them.
+ */
+import { t } from './i18n.js';
+
+/** The groups, in the order Start shows them: Files & media, Installed apps, Virtual machines,
+ *  Tools, Storage & backup, System. */
+export const APP_GROUPS = ['files', 'installed', 'vms', 'tools', 'storage', 'system'];
+
+/**
+ * @typedef {object} AppEntry
+ * @property {string} id stable: the dock pin and restore id, never renamed once stored
+ * @property {'app'|'tool'|'page'} kind an app with a window, a tool that opens from cold, a Settings place
+ * @property {() => string} title the one name every launcher shows
+ * @property {() => string} [subtitle] one line on what it is for
+ * @property {string} icon an id of the SVG sprite
+ * @property {string} group one of APP_GROUPS
+ * @property {string[]} [keywords] more words that find it (English; translated words live with the pages)
+ * @property {string} [route] router.js ROUTES key: how a tool or place opens, and route-access.js's gate
+ * @property {string[]} [scopes] any of these opens it, for an entry without a route
+ * @property {boolean} [advanced] hidden while the person's Advanced switch is off
+ * @property {'lcd'|'hardware'} [needs] hidden without that hardware
+ * @property {string} [windowId] the dock id of its window, for running marks
+ * @property {string[]} [childWindows] dock ids of other windows that belong to it (not apps of their own)
+ * @property {string} [desktopIconId] its static desktop icon (frontend/index.html), never renamed
+ * @property {boolean} [listed] false: kept for the dock and restore, not listed in Start or search
+ */
+
+/** @type {AppEntry[]} */
+export const APPS = [
+  // Files & media
+  {
+    id: 'fm',
+    kind: 'app',
+    title: () => t('dock.file_manager', 'File Explorer'),
+    subtitle: () => t('sp.files_sub', 'Browse shares, pools and datasets'),
+    icon: '#i-storage',
+    group: 'files',
+    keywords: ['files', 'storage', 'browse', 'shares', 'disk'],
+    route: 'files',
+    windowId: 'fm',
+    desktopIconId: 'fm-desktop-icon',
+  },
+  {
+    id: 'recycle',
+    kind: 'tool',
+    title: () => t('dock.recycle_bin', 'Recycle Bin'),
+    subtitle: () => t('sp.bin_sub', 'Restore files or delete them for good'),
+    icon: '#i-trash',
+    group: 'files',
+    keywords: ['trash', 'recycle', 'bin', 'restore', 'delete'],
+    route: 'bin',
+    desktopIconId: 'rb-desktop-icon',
+  },
+  {
+    id: 'photos',
+    kind: 'app',
+    title: () => t('photos.title', 'Photos'),
+    icon: '#i-camera',
+    group: 'files',
+    keywords: ['pictures', 'albums', 'camera', 'images'],
+    route: 'photos',
+    windowId: 'photos',
+    desktopIconId: 'photos-desktop-icon',
+  },
+  {
+    id: 'videos',
+    kind: 'app',
+    title: () => t('vapp.title', 'Videos'),
+    icon: '#i-video',
+    group: 'files',
+    keywords: ['movies', 'films', 'shows', 'player'],
+    route: 'videos',
+    windowId: 'videos',
+    desktopIconId: 'videos-desktop-icon',
+  },
+  {
+    id: 'versions',
+    kind: 'tool',
+    title: () => t('fm.own_go', 'Earlier versions'),
+    icon: '#i-clock',
+    group: 'files',
+    keywords: ['snapshot', 'restore', 'previous versions', 'undo', 'get a file back'],
+    route: 'versions',
+  },
+  {
+    id: 'links',
+    kind: 'tool',
+    title: () => t('links.title', 'Links I shared'),
+    icon: '#i-globe',
+    group: 'files',
+    keywords: ['share link', 'shared', 'public link', 'send a file'],
+    route: 'links',
+  },
+  {
+    id: 'transfers',
+    kind: 'tool',
+    title: () => t('transfers.title', 'Transfers'),
+    icon: '#i-upload',
+    group: 'files',
+    keywords: ['copy', 'move', 'upload', 'download', 'progress'],
+    route: 'transfers',
+  },
+  // Installed apps
+  {
+    id: 'containers',
+    kind: 'app',
+    title: () => t('dock.containers', 'Apps'),
+    icon: '#i-chip',
+    group: 'installed',
+    keywords: ['docker', 'containers', 'stacks', 'compose'],
+    route: 'apps',
+    advanced: true,
+    windowId: 'containers',
+    childWindows: ['container-inspector', 'app-deploy'],
+    desktopIconId: 'containers-desktop-icon',
+  },
+  {
+    id: 'catalog',
+    kind: 'tool',
+    title: () => t('sp.catalog', 'App catalog'),
+    subtitle: () => t('sp.catalog_sub', 'Tested apps that install in one click'),
+    icon: '#i-docker',
+    group: 'installed',
+    keywords: ['docker', 'store', 'templates', 'jellyfin', 'plex', 'immich'],
+    route: 'apps/catalog',
+  },
+  {
+    id: 'myapps',
+    kind: 'app',
+    title: () => t('myapps.title', 'My apps'),
+    icon: '#i-chip',
+    group: 'installed',
+    windowId: 'myapps',
+    listed: false, // the apps shared with a person are listed one by one instead
+  },
+  {
+    id: 'netmap',
+    kind: 'tool',
+    title: () => t('cw.netmap_title', 'Container network map'),
+    icon: '#i-net',
+    group: 'installed',
+    keywords: ['docker', 'networks', 'ip', 'containers'],
+    route: 'apps/map',
+  },
+  // Virtual machines
+  {
+    id: 'vm',
+    kind: 'app',
+    title: () => t('dock.vm_manager', 'Virtual Machines'),
+    icon: '#i-vm',
+    group: 'vms',
+    keywords: ['vm', 'windows', 'linux', 'virtual machine'],
+    route: 'vms',
+    advanced: true,
+    windowId: 'vm',
+    desktopIconId: 'vm-desktop-icon',
+  },
+  // Tools
+  {
+    id: 'kib',
+    kind: 'app',
+    title: () => t('dock.kib', 'Ask Kib'),
+    subtitle: () => t('sp.ai_sub', 'Ask about your recipes and documents, or find photos by scene or colour'),
+    icon: '#i-kib',
+    group: 'tools',
+    keywords: ['ai', 'rag', 'search', 'recipe', 'photos', 'pool', 'beach', 'car', 'npu', 'gpu'],
+    route: 'ask',
+    windowId: 'kib',
+  },
+  {
+    id: 'calendar',
+    kind: 'page',
+    title: () => t('mgmt.sidebar_calendar', 'Calendar'),
+    icon: '#i-calendar',
+    group: 'tools',
+    keywords: ['dates', 'agenda', 'appointments', 'reminders'],
+    route: 'calendar',
+  },
+  {
+    id: 'duplicates',
+    kind: 'tool',
+    title: () => t('dup.title', 'Duplicate files'),
+    icon: '#i-search',
+    group: 'tools',
+    keywords: ['copies', 'same photo', 'free space', 'clean up'],
+    route: 'duplicates',
+  },
+  // Storage & backup
+  {
+    id: 'smart',
+    kind: 'app',
+    title: () => t('dh.title', 'Drive Health'),
+    subtitle: () => t('sp.health_sub', 'Every drive: is it healthy, why, and what to do; self-tests'),
+    icon: '#i-disk',
+    group: 'storage',
+    keywords: ['drive', 'disk', 'smart', 's.m.a.r.t', 'health', 'temperature', 'self-test', 'sectors', 'replace'],
+    route: 'drives',
+    advanced: true,
+    windowId: 'drive-health',
+    desktopIconId: 'dh-desktop-icon',
+  },
+  {
+    id: 'storage',
+    kind: 'page',
+    title: () => t('mgmt.sidebar_storage', 'Storage'),
+    icon: '#i-disk',
+    group: 'storage',
+    keywords: ['disks', 'drives', 'pools', 'space', 'full', 'raid', 'parity'],
+    route: 'storage',
+    childWindows: ['cloud-remote'],
+  },
+  {
+    id: 'backup',
+    kind: 'page',
+    title: () => t('mgmt.sidebar_backup', 'Backup'),
+    icon: '#i-save',
+    group: 'storage',
+    keywords: ['copy', 'restore', 'snapshot', 'cloud', 'safe', 'recovery'],
+    route: 'backup',
+  },
+  // System
+  {
+    id: 'management',
+    kind: 'app',
+    title: () => t('dock.management', 'Settings'),
+    subtitle: () => t('sp.mc_sub', 'Dashboard, hardware and services'),
+    icon: '#i-management',
+    group: 'system',
+    keywords: ['dashboard', 'services', 'overview', 'hardware', 'unraid'],
+    windowId: 'management',
+    childWindows: ['personalization'],
+    desktopIconId: 'management-desktop-icon',
+  },
+  {
+    id: 'users',
+    kind: 'page',
+    title: () => t('mgmt.sidebar_people', 'People'),
+    icon: '#i-users',
+    group: 'system',
+    keywords: ['users', 'family', 'kids', 'accounts', 'invite', 'guest'],
+    route: 'users',
+  },
+  {
+    id: 'activity',
+    kind: 'app',
+    title: () => t('actapp.title', 'Activity'),
+    subtitle: () =>
+      t('actapp.sp_sub', 'Your sign-ins and changes; administrators and Viewers also see the whole household’s'),
+    icon: '#i-activity',
+    group: 'system',
+    keywords: ['activity', 'audit', 'log', 'sign-ins', 'signins', 'changes', 'who', 'history', 'security'],
+    route: 'security/activity',
+    windowId: 'activity',
+  },
+  {
+    id: 'jobs',
+    kind: 'tool',
+    title: () => t('jobs.title', 'Jobs'),
+    icon: '#i-chip',
+    group: 'system',
+    keywords: ['running', 'progress', 'tasks', 'cancel'],
+    route: 'jobs',
+    windowId: 'jobs',
+  },
+  {
+    id: 'console',
+    kind: 'app',
+    title: () => t('dock.kiboto', 'Kiboto'),
+    subtitle: () => t('sp.lcd_sub', 'Preview of the front screen'),
+    icon: '#i-screen',
+    group: 'system',
+    keywords: ['lcd', 'display', 'screen', 'twin', 'front'],
+    advanced: true,
+    needs: 'lcd',
+    windowId: 'console',
+    desktopIconId: 'chassis-desktop-icon',
+  },
+  {
+    id: 'notif',
+    kind: 'app',
+    title: () => t('dock.notifications', 'Notification Center'),
+    icon: '#i-bell',
+    group: 'system',
+    windowId: 'notif',
+    listed: false, // always in the dock
+  },
+];
+
+/** The entry with this id, or null. */
+export function appById(id) {
+  return APPS.find((a) => a.id === id) || null;
+}

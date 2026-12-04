@@ -7,12 +7,18 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
 import { bringToFront } from './window-drag.js';
+import { appById } from '../../app-registry.js';
+import { ROUTES } from '../../router.js';
+
+/** A dock entry for an app of the registry: its name and icon come from app-registry.js, its
+ *  launcher (with the arguments a restore passes) stays here. */
+function registered(id, own) {
+  const entry = appById(id);
+  return { id, icon: entry.icon, getTitle: entry.title, ...own };
+}
 
 export const KNOWN_APPS = {
-  fm: {
-    id: 'fm',
-    icon: '#i-storage',
-    getTitle: () => t('dock.file_manager', 'File Explorer'),
+  fm: registered('fm', {
     launch: (path = null) => {
       if (typeof window.openFileManager === 'function') {
         window.openFileManager(path);
@@ -20,7 +26,7 @@ export const KNOWN_APPS = {
         const fmWin = document.getElementById('file-manager-window');
         if (fmWin) {
           if (window.DockManager && !window.DockManager.windows['fm']) {
-            window.DockManager.register('fm', fmWin, '#i-storage', t('dock.file_manager', 'File Explorer'), false);
+            window.DockManager.register('fm', fmWin, '#i-storage', appById('fm').title(), false);
           }
           if (window.DockManager) window.DockManager.restore('fm');
           KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined });
@@ -29,11 +35,8 @@ export const KNOWN_APPS = {
         }
       }
     },
-  },
-  management: {
-    id: 'management',
-    icon: '#i-management',
-    getTitle: () => t('dock.management', 'Settings'),
+  }),
+  management: registered('management', {
     launch: (pane = null) => {
       if (typeof window.openManagementWindow === 'function') {
         window.openManagementWindow(pane === 'hub' ? null : pane);
@@ -41,21 +44,15 @@ export const KNOWN_APPS = {
         document.getElementById('management-desktop-icon')?.click();
       }
     },
-  },
-  console: {
-    id: 'console',
-    icon: '#i-screen',
-    getTitle: () => t('dock.kiboto', 'Kiboto'),
+  }),
+  console: registered('console', {
     launch: () => {
       openConsoleWindow();
     },
-  },
-  smart: {
-    id: 'smart',
-    icon: '#i-disk',
-    getTitle: () => t('dh.title', 'Drive Health'),
+  }),
+  smart: registered('smart', {
     launch: (devName = null) => KibotoEventBus.emit('modal:smart:open', devName),
-  },
+  }),
   'container-inspector': {
     id: 'container-inspector',
     icon: '#i-chip',
@@ -69,10 +66,7 @@ export const KNOWN_APPS = {
         .catch((err) => console.error('Could not open the container inspector:', err));
     },
   },
-  containers: {
-    id: 'containers',
-    icon: '#i-chip',
-    getTitle: () => t('dock.containers', 'Containers'),
+  containers: registered('containers', {
     launch: () => {
       if (typeof window.openContainersManager === 'function') {
         window.openContainersManager();
@@ -82,7 +76,7 @@ export const KNOWN_APPS = {
         const cWin = document.getElementById('containers-manager-window');
         if (cWin) {
           if (window.DockManager && !window.DockManager.windows['containers']) {
-            window.DockManager.register('containers', cWin, '#i-chip', t('dock.containers', 'Containers'), false);
+            window.DockManager.register('containers', cWin, '#i-chip', appById('containers').title(), false);
           }
           if (window.DockManager) window.DockManager.restore('containers');
           KibotoEventBus.emit('window:open', { id: 'containers-manager-window' });
@@ -91,11 +85,8 @@ export const KNOWN_APPS = {
         }
       }
     },
-  },
-  vm: {
-    id: 'vm',
-    icon: '#i-vm',
-    getTitle: () => t('dock.vm_manager', 'Virtual Machines'),
+  }),
+  vm: registered('vm', {
     launch: () => {
       if (typeof window.openVmManager === 'function') {
         window.openVmManager();
@@ -103,7 +94,7 @@ export const KNOWN_APPS = {
         const vmWin = document.getElementById('vm-manager-window');
         if (vmWin) {
           if (window.DockManager && !window.DockManager.windows['vm']) {
-            window.DockManager.register('vm', vmWin, '#i-vm', t('dock.vm_manager', 'Virtual Machines'), false);
+            window.DockManager.register('vm', vmWin, '#i-vm', appById('vm').title(), false);
           }
           if (window.DockManager) window.DockManager.restore('vm');
           KibotoEventBus.emit('window:open', { id: 'vm-manager-window' });
@@ -112,7 +103,7 @@ export const KNOWN_APPS = {
         }
       }
     },
-  },
+  }),
   'app-deploy': {
     id: 'app-deploy',
     icon: '#i-chip',
@@ -126,17 +117,14 @@ export const KNOWN_APPS = {
       }
     },
   },
-  notif: {
-    id: 'notif',
-    icon: '#i-bell',
-    getTitle: () => t('dock.notifications', 'Notification Center'),
+  notif: registered('notif', {
     launch: () => {
       const panel = document.getElementById('notif-center-panel');
       if (panel && (panel.style.display === 'none' || panel.style.display === '')) {
         if (window.toggleNotificationCenter) window.toggleNotificationCenter();
       }
     },
-  },
+  }),
   'cloud-remote': {
     id: 'cloud-remote',
     icon: '#i-cloud',
@@ -164,49 +152,34 @@ export const KNOWN_APPS = {
       }
     },
   },
-  myapps: {
-    id: 'myapps',
-    icon: '#i-chip',
-    getTitle: () => t('myapps.title', 'My apps'),
+  myapps: registered('myapps', {
     // the apps shared with this person (ADR 0010); its module loads on first use
     launch: () =>
       import('../my-apps.js').then((m) => m.openMyApps()).catch((err) => console.error('Could not open My apps:', err)),
-  },
-  photos: {
-    id: 'photos',
-    icon: '#i-camera',
-    getTitle: () => t('photos.title', 'Photos'),
+  }),
+  photos: registered('photos', {
     // the Photos app (from Kib's photo index); its module loads on first use
     launch: (opts = {}) =>
       import('../photos-app/photos-app.js')
         .then((m) => m.openPhotos(opts || {}))
         .catch((err) => console.error('Could not open Photos:', err)),
-  },
-  videos: {
-    id: 'videos',
-    icon: '#i-video',
-    getTitle: () => t('vapp.title', 'Videos'),
+  }),
+  videos: registered('videos', {
     // the video player as an app of its own; its module loads on first use
     launch: () =>
       import('../videos/videos-app.js')
         .then((m) => m.openVideosApp())
         .catch((err) => console.error('Could not open Videos:', err)),
-  },
-  activity: {
-    id: 'activity',
-    icon: '#i-activity',
-    getTitle: () => t('actapp.title', 'Activity'),
+  }),
+  activity: registered('activity', {
     // sign-ins and changes: everyone's own, the household's for administrators and Auditors. In
     // Spotlight and Settings → Security; on nobody's desktop or dock until they put it there
     launch: (opts = {}) =>
       import('../activity-app.js')
         .then((m) => m.openActivityApp(opts || {}))
         .catch((err) => console.error('Could not open Activity:', err)),
-  },
-  kib: {
-    id: 'kib',
-    icon: '#i-kib',
-    getTitle: () => t('dock.kib', 'Ask Kib'),
+  }),
+  kib: registered('kib', {
     launch: () => {
       const openKib = /** @type {any} */ (window).openKibWindow;
       if (typeof openKib === 'function') {
@@ -217,13 +190,17 @@ export const KNOWN_APPS = {
         document.getElementById('management-desktop-icon')?.click();
       }
     },
-  },
+  }),
 };
 
-// A desktop icon (data-action="open-app", dom-actions.js) opens its app as the dock does
+// A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as
+// the dock does; a tool or Settings place of the registry without a dock launcher opens by its route
 KibotoEventBus.on?.('app:open', (/** @type {{id?: string}} */ d) => {
-  const app = /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[d?.id || ''];
-  if (app?.launch) app.launch();
+  const id = d?.id || '';
+  const app = /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[id];
+  if (app?.launch) return app.launch();
+  const route = appById(id)?.route;
+  if (route && ROUTES[route]) ROUTES[route]();
 });
 
 // Someone who doesn't manage every app gets My apps in their dock once an app is shared with them

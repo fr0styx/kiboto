@@ -1,7 +1,9 @@
 /**
  * Deep links (UX-4): #/apps, #/apps/catalog, #/files, #/photos, #/videos, #/storage, #/shares, #/backup,
  * #/users, #/network, #/power, #/ai, #/vms, #/settings open the one place that does that job; the sidebar's
- * names since SET-18 too: #/people, #/folders, #/kib, #/away, #/notifications, #/security, #/general.
+ * names since SET-18 too: #/people, #/folders, #/kib, #/away, #/notifications, #/security, #/general;
+ * the tools that open from cold (app-registry.js): #/bin, #/versions, #/links, #/transfers, #/duplicates,
+ * #/apps/map, #/jobs.
  */
 import { KibotoEventBus } from './event-bus.js';
 
@@ -38,7 +40,20 @@ export const ROUTES = {
   // the Activity timeline (the Activity app, also under Security), My activity in My account
   'security/activity': () => KibotoEventBus.emit('app:open', { id: 'activity' }),
   'account/activity': () => inView('mgmt-pane-account', 'my-activity-mount'),
+  // the tools that open from cold (app-registry.js): each loads its own module on first use
+  bin: () => window.openRecycleBin?.(),
+  versions: () => tool(import('./components/snapshot-browser.js'), (m) => m.openOwnVersions()),
+  links: () => tool(import('./components/shared-links.js'), (m) => m.openSharedLinks()),
+  transfers: () => tool(import('./components/transfer-center.js'), (m) => m.transferCenter.toggle(true)),
+  duplicates: () => tool(import('./components/management/duplicates.js'), (m) => m.openDuplicates()),
+  'apps/map': () => tool(import('./components/container-network-map.js'), (m) => m.openNetworkMap()),
+  jobs: () => /** @type {any} */ (window).openJobsCentre?.(),
 };
+
+/** Opens a tool once its module has loaded; a module that fails to load is logged, not thrown. */
+function tool(loading, open) {
+  return loading.then(open).catch((e) => console.warn('[Kiboto] could not open', e));
+}
 
 /** Opens a section and brings one of its parts into view once it is drawn. */
 function inView(id, part) {

@@ -13,6 +13,7 @@ import { t } from '../i18n.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { ADVANCED_SPOTLIGHT, advancedOn } from '../advanced.js';
 import { canOpen, canRun, currentUser } from '../route-access.js';
+import { appById } from '../app-registry.js';
 // Destructive actions always ask first (FE-07).
 function confirmThen(title, msg, action) {
   return new Promise((resolve, reject) => {
@@ -146,104 +147,53 @@ export async function loadSpotlightPages() {
   [..._pages.pageItems(), ..._pages.tabItems(), ..._pages.taskItems()].forEach(registerSpotlightItem);
 }
 
+// Spotlight's apps, in this order. Their data comes from the app registry; the ids they had stay, so
+// the rights and Advanced tables keyed by them (route-access.js, advanced.js) keep working.
+const SPOTLIGHT_APPS = ['management', 'fm', 'console', 'smart', 'catalog', 'recycle', 'kib', 'activity'];
+const SPOTLIGHT_ID = { management: 'app-mc', console: 'app-screen' };
+const GLYPH = {
+  management: '🖥️',
+  fm: '📁',
+  console: '📟',
+  smart: '💽',
+  catalog: '📦',
+  recycle: '🗑️',
+  kib: '🧠',
+  activity: '🕘',
+};
+// until every launcher shows one name per app (Start menu stage 1d), two keep Spotlight's own name,
+// and Kib's entry still opens its search page
+const OWN_TITLE = {
+  console: () => t('sp.lcd', 'Front screen'),
+  kib: () => t('sp.ai', 'Ask Kib and photo search'),
+};
+const OWN_RUN = {
+  kib: () => window.openManagementWindow?.('mgmt-sec-ai', 'mgmt-pane-ai-rag'),
+};
+
+/** A registry app as a Spotlight entry: it opens as the dock opens it (app:open, dock/apps.js), and
+ *  only for those its route lets in. */
+export function spotlightAppItem(id) {
+  const entry = appById(id);
+  return {
+    id: SPOTLIGHT_ID[id] || `app-${id}`,
+    title: (OWN_TITLE[id] || entry.title)(),
+    subtitle: entry.subtitle ? entry.subtitle() : '',
+    icon: GLYPH[id] || '',
+    category: 'app',
+    keywords: entry.keywords || [],
+    route: entry.route,
+    run: OWN_RUN[id] || (() => KibotoEventBus.emit('app:open', { id })),
+  };
+}
+
 // The typed commands, the same in every language
 const CMD = { snap: '>snap pool <id>', locate: '>locate drive <dev>', trash: '>trash empty' };
 
 function _buildDefaultSpotlightItems() {
   _spotlightItems = [
-    // Applications
-    {
-      id: 'app-mc',
-      title: t('dock.management', 'Settings'),
-      subtitle: t('sp.mc_sub', 'System dashboard, metrics, and services'),
-      icon: '🖥️',
-      category: 'app',
-      keywords: ['dashboard', 'services', 'overview', 'hardware', 'unraid'],
-      run: () => {
-        const mcIcon = document.getElementById('management-desktop-icon');
-        if (mcIcon) mcIcon.click();
-      },
-    },
-    {
-      id: 'app-fm',
-      title: t('sp.files', 'File Explorer'),
-      subtitle: t('sp.files_sub', 'Browse shares, pools and datasets'),
-      icon: '📁',
-      category: 'app',
-      keywords: ['files', 'storage', 'browse', 'shares', 'disk'],
-      run: () => {
-        const fmIcon = document.getElementById('fm-desktop-icon');
-        if (fmIcon) fmIcon.click();
-      },
-    },
-    {
-      id: 'app-screen',
-      title: t('sp.lcd', 'Front screen'),
-      subtitle: t('sp.lcd_sub', 'Preview of the front screen'),
-      icon: '📟',
-      category: 'app',
-      keywords: ['lcd', 'display', 'screen', 'twin', 'front'],
-      run: () => {
-        const chassisIcon = document.getElementById('chassis-desktop-icon');
-        if (chassisIcon) chassisIcon.click();
-      },
-    },
-    {
-      id: 'app-smart',
-      title: t('sp.health', 'Drive Health'),
-      subtitle: t('sp.health_sub', 'Every drive: is it healthy, why, and what to do; self-tests'),
-      icon: '💽',
-      category: 'app',
-      keywords: ['drive', 'disk', 'smart', 's.m.a.r.t', 'health', 'temperature', 'self-test', 'sectors', 'replace'],
-      run: () => KibotoEventBus.emit('modal:smart:open', null),
-    },
-    {
-      id: 'app-catalog',
-      title: t('sp.catalog', 'App catalog'),
-      subtitle: t('sp.catalog_sub', 'Tested apps that install in one click'),
-      icon: '📦',
-      category: 'app',
-      keywords: ['docker', 'store', 'templates', 'jellyfin', 'plex', 'immich'],
-      run: () => /** @type {any} */ (window).openContainersManager?.({ view: 'catalog' }), // the Apps window (SET-25)
-    },
-    {
-      id: 'app-recycle',
-      title: t('dock.recycle_bin', 'Recycle Bin'),
-      subtitle: t('sp.bin_sub', 'Restore files or delete them for good'),
-      icon: '🗑️',
-      category: 'app',
-      keywords: ['trash', 'recycle', 'bin', 'restore', 'delete'],
-      run: () => {
-        const rbIcon = document.getElementById('rb-desktop-icon');
-        if (rbIcon) rbIcon.click();
-      },
-    },
-    {
-      id: 'app-kib',
-      title: t('sp.ai', 'Ask Kib and photo search'),
-      subtitle: t('sp.ai_sub', 'Ask about your recipes and documents, or find photos by scene or colour'),
-      icon: '🧠',
-      category: 'app',
-      keywords: ['ai', 'rag', 'search', 'recipe', 'photos', 'pool', 'beach', 'car', 'npu', 'gpu'],
-      run: () => {
-        if (typeof window.openManagementWindow === 'function') {
-          window.openManagementWindow('mgmt-sec-ai', 'mgmt-pane-ai-rag');
-        }
-      },
-    },
-    {
-      // the Activity app: everyone's own sign-ins and changes, the household's for administrators and Auditors
-      id: 'app-activity',
-      title: t('actapp.title', 'Activity'),
-      subtitle: t(
-        'actapp.sp_sub',
-        'Your sign-ins and changes; administrators and Viewers also see the whole household’s'
-      ),
-      icon: '🕘',
-      category: 'app',
-      keywords: ['activity', 'audit', 'log', 'sign-ins', 'signins', 'changes', 'who', 'history', 'security'],
-      run: () => KibotoEventBus.emit('app:open', { id: 'activity' }),
-    },
+    // Applications: from the app registry (app-registry.js)
+    ...SPOTLIGHT_APPS.map(spotlightAppItem),
 
     {
       id: 'app-machine',

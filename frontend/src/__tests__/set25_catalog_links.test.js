@@ -15,6 +15,7 @@ describe('the catalog opens in the Apps window (SET-25, Apps finding 14)', () =>
 
   it("Spotlight's App Catalog opens the Apps window on its catalog", async () => {
     const { initSpotlight, openSpotlight, filterSpotlightResults } = await import('../components/spotlight.js');
+    await import('../components/dock/apps.js'); // Spotlight's apps open as the dock opens them (app:open)
     const open = vi.fn();
     /** @type {any} */ (window).openContainersManager = open;
     document.body.innerHTML = '';

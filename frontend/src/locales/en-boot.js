@@ -508,7 +508,6 @@ export default {
   "snap.keep_daily_n": "{n, plural, one {plus one a day for # day} other {plus one a day for # days}}",
   "snap.locked_days": "locked {n, plural, one {# day} other {# days}}",
   "snap.rollback": "Roll back the whole folder to this",
-  "sp.mc_sub": "Dashboard, hardware and services",
   "spc.time_days": "about {n, plural, one {# day} other {# days}}",
   "spc.time_hours": "about {n, plural, one {# hour} other {# hours}}",
   "spc.time_minutes": "about {n, plural, one {# minute} other {# minutes}}",

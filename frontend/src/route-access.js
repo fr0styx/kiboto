@@ -10,6 +10,8 @@ let _user = null;
 export const ROUTE_SCOPES = {
   apps: ['containers:read', 'containers:manage'],
   'apps/catalog': ['containers:manage'],
+  'apps/map': ['containers:read', 'containers:manage'],
+  duplicates: ['shares:read', 'storage:read', 'system:read'], // the server's rule (backend/api/media.py)
   storage: ['storage:read'],
   drives: ['storage:read', 'hardware:read'],
   shares: ['shares:manage', 'storage:admin'],
