@@ -55,12 +55,15 @@ def picker(devices: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def held_devices(vm: dict[str, Any]) -> list[tuple[str, str]]:
-    """(key, label) of each device a machine is given: usb:<vid>:<pid>, pci:<slot>."""
+    """(key, label) of each device a machine is given: usb:<vid>:<pid> (any device of the model),
+    usb:<vid>:<pid>@serial:<s> or @port:<p> (one exact device, ADR 0014), pci:<slot>."""
     held = []
     for dev in vm.get("usb_passthrough") or []:
         if isinstance(dev, dict) and dev.get("vendor_id") and dev.get("product_id"):
-            label = str(dev.get("description") or dev.get("product") or _ids(dev))
-            held.append((f"usb:{_ids(dev)}", label))
+            label = str(dev.get("label") or dev.get("description") or dev.get("product") or _ids(dev))
+            match = dev.get("match")
+            exact = f"@{match}:{dev.get(match)}" if match in ("serial", "port") and dev.get(match) else ""
+            held.append((f"usb:{_ids(dev)}{exact}", label))
     for dev in vm.get("pci_passthrough") or []:
         if isinstance(dev, dict) and dev.get("slot"):
             slot = str(dev["slot"]).lower().removeprefix("0000:")
@@ -73,14 +76,25 @@ def conflict(vm: dict[str, Any], vms: list[dict[str, Any]], alive: Callable[[str
     mine = dict(held_devices(vm))
     if not mine:
         return None
+
+    def clash(key: str) -> str:
+        """The key of mine this one takes: the same device, or a model entry and one of that model."""
+        if key in mine:
+            return key
+        model = key.split("@")[0]
+        if key.startswith("usb:"):
+            return next((k for k in mine if k.split("@")[0] == model and ("@" not in k or "@" not in key)), "")
+        return ""
+
     for other in vms:
         oid = str(other.get("id") or "")
         if not oid or oid == vm.get("id") or other.get("state") not in ("running", "paused", "shutting_down"):
             continue
         if not alive(oid):
             continue
-        for key, _label in held_devices(other):
-            if key in mine:
+        for theirs, _label in held_devices(other):
+            key = clash(theirs)
+            if key:
                 params = {"device": mine[key], "vm": str(other.get("name") or oid)}
                 return {
                     "text_key": SRV + "vmx_device_held",

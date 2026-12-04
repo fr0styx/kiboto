@@ -451,6 +451,16 @@
    "linux": "yes",
    "os": "yes"
   },
+  "vm_pci_page": {
+   "beside": "view",
+   "linux": "view",
+   "os": "check"
+  },
+  "vm_usb_stable_names": {
+   "beside": "partly",
+   "linux": "partly",
+   "os": "yes"
+  },
   "vm_window_rebuild": {
    "beside": "yes",
    "linux": "yes",

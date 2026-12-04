@@ -58,14 +58,16 @@ def usb_nodes(
     dev_root: str = DEV,
     storage: list[str] | None = None,
     dirs: list[str] | None = None,
+    port: str = "",
 ) -> list[str]:
     """The device nodes of every plugged-in USB device with that vendor and product; never a hub.
-    `dirs` collects the devices' own folders under /sys (to find the drives under them)."""
+    With `port` (3-1.4), only the device in that socket (ADR 0014: one exact device, not every one
+    of the model). `dirs` collects the devices' own folders under /sys (to find the drives under them)."""
     vid, pid = vid.lower().removeprefix("0x"), pid.lower().removeprefix("0x")
     if not (_HEX4.match(vid) and _HEX4.match(pid)):
         return []
     found = []
-    for d in sorted(glob.glob(os.path.join(sys_root, "bus", "usb", "devices", "*"))):
+    for d in sorted(glob.glob(os.path.join(sys_root, "bus", "usb", "devices", port or "*"))):
         if _read(os.path.join(d, "idVendor")).lower().lstrip("0") != vid.lstrip("0"):
             continue
         if _read(os.path.join(d, "idProduct")).lower().lstrip("0") != pid.lstrip("0"):
@@ -233,36 +235,76 @@ _PCI_WHY = {
 
 
 USB_RULES = "/etc/udev/rules.d/71-kiboto-vm-usb.rules"
+# what a grant names: vid:pid (every device of the model), vid:pid@port (the one in that socket),
+# vid:pid@port#serial (that one, kept by its serial number when made again) (ADR 0014)
+USB_ITEM = re.compile(
+    r"^(?:0x)?([0-9a-fA-F]{1,4}):(?:0x)?([0-9a-fA-F]{1,4})"
+    r"(?:@(\d{1,3}-\d{1,3}(?:\.\d{1,3}){0,6}))?(?:#([A-Za-z0-9._:-]{1,64}))?$"
+)
 
 
-def usb_rule_text(ids: list[tuple[str, str]], user: str, setfacl: str) -> str:
+_RULE_SERIAL = re.compile(r"^[A-Za-z0-9._:-]{1,64}$")
+_RULE_PORT = re.compile(r"^\d{1,3}-\d{1,3}(?:\.\d{1,3}){0,6}$")
+
+
+def _rule_entry(item: tuple[str, ...]) -> tuple[str, str, str, str] | None:
+    """(vid, pid, kind, value): kind "model" (every device of it), "port" (the one in that socket)
+    or "serial" (the one with that serial number); None for anything else."""
+    vid, pid = item[0].lower().removeprefix("0x").zfill(4), item[1].lower().removeprefix("0x").zfill(4)
+    kind, value = (item[2], item[3]) if len(item) == 4 else ("model", "")
+    if not (re.fullmatch(r"[0-9a-f]{4}", vid) and re.fullmatch(r"[0-9a-f]{4}", pid)):
+        return None
+    if (kind == "port" and _RULE_PORT.match(value)) or (kind == "serial" and _RULE_SERIAL.match(value)):
+        return vid, pid, kind, value
+    return (vid, pid, "model", "") if kind == "model" else None
+
+
+def usb_rule_text(ids: list[tuple[str, ...]], user: str, setfacl: str) -> str:
     """One udev line per device: its node, made again when it is plugged in again or resets (a
-    Zigbee stick after a firmware update), gets Kiboto's user's entry too. Only four-hex ids."""
+    Zigbee stick after a firmware update), gets Kiboto's user's entry too. Only four-hex ids; a
+    device kept by its socket or serial number (ADR 0014) gets a line for that one device only."""
     lines = ["# Written by Kiboto: USB devices handed to its virtual machines keep that when made again.\n"]
-    for vid, pid in sorted(set(ids)):
-        v, p = vid.lower().removeprefix("0x").zfill(4), pid.lower().removeprefix("0x").zfill(4)
-        if (
-            re.fullmatch(r"[0-9a-f]{4}", v)
-            and re.fullmatch(r"[0-9a-f]{4}", p)
-            and re.fullmatch(r"[a-z_][a-z0-9_-]*", user)
-        ):
-            lines.append(
-                f'ACTION=="add", SUBSYSTEM=="usb", ENV{{DEVTYPE}}=="usb_device", ATTR{{idVendor}}=="{v}", '
-                f'ATTR{{idProduct}}=="{p}", ATTR{{bDeviceClass}}!="09", RUN+="{setfacl} -m u:{user}:rw $devnode"\n'
-            )
+    if not re.fullmatch(r"[a-z_][a-z0-9_-]*", user):
+        return lines[0]
+    for vid, pid, kind, value in sorted({e for e in map(_rule_entry, ids) if e}):
+        exact = {"port": f'KERNEL=="{value}", ', "serial": f'ATTR{{serial}}=="{value}", '}.get(kind, "")
+        lines.append(
+            f'ACTION=="add", SUBSYSTEM=="usb", ENV{{DEVTYPE}}=="usb_device", {exact}ATTR{{idVendor}}=="{vid}", '
+            f'ATTR{{idProduct}}=="{pid}", ATTR{{bDeviceClass}}!="09", RUN+="{setfacl} -m u:{user}:rw $devnode"\n'
+        )
     return "".join(lines)
 
 
+def _rule_entries(text: str) -> list[tuple[str, str, str, str]]:
+    found: list[tuple[str, str, str, str]] = []
+    for line in text.splitlines():
+        m = re.search(r'ATTR\{idVendor\}=="([0-9a-f]{4})", ATTR\{idProduct\}=="([0-9a-f]{4})"', line)
+        if not m:
+            continue
+        port = re.search(r'KERNEL=="([^"]+)"', line)
+        serial = re.search(r'ATTR\{serial\}=="([^"]+)"', line)
+        kind, value = ("port", port.group(1)) if port else ("serial", serial.group(1)) if serial else ("model", "")
+        entry = _rule_entry((m.group(1), m.group(2), kind, value))
+        if entry:
+            found.append(entry)
+    return found
+
+
 def keep_usb_rule(
-    ids: list[tuple[str, str]], user: str, setfacl: str, path: str = USB_RULES, run: Run | None = None
+    ids: list[tuple[str, ...]], user: str, setfacl: str, path: str = USB_RULES, run: Run | None = None
 ) -> bool:
     """Root: the devices granted so far in the rule, with these added (C3-8: a device made again had
-    no entry and was lost to its machine until it was restarted). True when the file changed."""
+    no entry and was lost to its machine until it was restarted). A model kept as one exact device
+    now loses its every-device line (ADR 0014), unless this grant asks for the model again. True
+    when the file changed."""
     old = ""
     with contextlib.suppress(OSError), open(path, encoding="utf-8") as f:
         old = f.read()
-    known = re.findall(r'ATTR\{idVendor\}=="([0-9a-f]{4})", ATTR\{idProduct\}=="([0-9a-f]{4})"', old)
-    text = usb_rule_text([*known, *ids], user, setfacl)
+    new = [e for e in map(_rule_entry, ids) if e]
+    exact = {(v, p) for v, p, kind, _ in new if kind != "model"}
+    asked = {(v, p) for v, p, kind, _ in new if kind == "model"}
+    known = [e for e in _rule_entries(old) if e[2] != "model" or (e[0], e[1]) not in exact - asked]
+    text = usb_rule_text([*known, *new], user, setfacl)
     if text == old or text.count("\n") < 2:
         return False
     if not os.path.isdir(os.path.dirname(path)):
@@ -321,27 +363,31 @@ def grant_here(
     found = []
     pool: set[str] | None = None
     for item in usb[:16]:
-        vid, _, pid = str(item).partition(":")
+        m = USB_ITEM.match(str(item).strip())
+        if not m:
+            continue
+        vid, pid, port, serial = m.group(1).lower(), m.group(2).lower(), m.group(3) or "", m.group(4) or ""
         storage: list[str] = []
         dirs: list[str] = []
-        nodes = usb_nodes(vid, pid, sys_root, dev_root, storage, dirs)
+        nodes = usb_nodes(vid, pid, sys_root, dev_root, storage, dirs, port=port)
         if storage:  # a disk or an enclosure: never one holding a pool's drives (like the PCI rule)
             pool = block_paths(_pool_member_names(sys_root, run), sys_root) if pool is None else pool
             under = [os.path.realpath(d).rstrip("/") + "/" for d in dirs]
             if any(p.startswith(u) for p in pool for u in under):
                 device = f"{vid}:{pid}"[:9]
                 raise SaidError(f"{device} holds drives of a storage pool.", "vm_usb_pool_disk", device=device)
-        found.append((vid, pid, nodes, storage))
+        rule = (vid, pid, "serial", serial) if serial else (vid, pid, "port", port) if port else (vid, pid)
+        found.append((rule, nodes, storage))
     granted: dict[str, list[str]] = {"usb": [], "pci": []}
     ids = []
-    for vid, pid, nodes, storage in found:
+    for rule, nodes, storage in found:
         for node in nodes:
             if run([setfacl, "-m", f"u:{user}:rw", node]).returncode == 0:
                 granted["usb"].append(node)
         # kept for a re-plug only when it was granted now and is not a disk: the rule stays, and a
         # second enclosure of the same model holding a pool must never get the entry by itself
         if nodes and not storage:
-            ids.append((vid, pid))
+            ids.append(rule)
     if ids and sys_root == SYS:
         keep_usb_rule(ids, user, setfacl, run=run)
     if slots:
@@ -362,16 +408,19 @@ def grant_here(
     return granted
 
 
-def grant(vm: dict[str, Any]) -> dict[str, list[str]]:
-    """The web side: before a machine starts on Kiboto OS, its devices through the root service."""
+def grant(vm: dict[str, Any], usb: list[str] | None = None) -> dict[str, list[str]]:
+    """The web side: before a machine starts on Kiboto OS, its devices through the root service.
+    `usb` names the exact devices (vm_usb.grant_items, ADR 0014); without it, every device of each
+    entry's model, as before."""
     from backend import door
     from backend.services import vm_host
 
-    usb = [
-        f"{str(u.get('vendor_id', '')).lower().removeprefix('0x')}:{str(u.get('product_id', '')).lower().removeprefix('0x')}"
-        for u in vm.get("usb_passthrough") or []
-        if isinstance(u, dict)
-    ]
+    if usb is None:
+        usb = [
+            f"{str(u.get('vendor_id', '')).lower().removeprefix('0x')}:{str(u.get('product_id', '')).lower().removeprefix('0x')}"
+            for u in vm.get("usb_passthrough") or []
+            if isinstance(u, dict)
+        ]
     pci = [p["slot"] for p in vm_host._sanitize_pci_list(vm.get("pci_passthrough"))]
     if not usb and not pci:
         return {"usb": [], "pci": []}

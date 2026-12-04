@@ -13,6 +13,7 @@ import { makeDraggable, bringToFront } from '../dock.js';
 import { vmState } from './state.js';
 import { asDialog, askBeforeDiscard } from './dialog-a11y.js';
 import { usbUseNote, confirmUsbUse } from './usb-use.js';
+import { usbPickValue, sameUsbDevice } from './usb-entries.js';
 import { loadIsos, fillIsoSelect } from './isos.js';
 import { openIsoManagerModal } from './iso-manager.js';
 import { vtpmBadgeHtml } from './shared.js';
@@ -621,15 +622,7 @@ export function openVmCreateModal() {
       if (usable.length > 0) {
         usable.forEach((d) => {
           const opt = document.createElement('option');
-          opt.value = JSON.stringify({
-            vendor_id: d.vendor_id,
-            product_id: d.product_id,
-            description: d.description || d.product,
-            manufacturer: d.manufacturer,
-            bus: d.bus,
-            dev: d.dev,
-            nas_use: d.nas_use || '',
-          });
+          opt.value = JSON.stringify(usbPickValue(d)); // its serial and socket: that exact device (ADR 0014)
           const use = usbUseNote(d);
           opt.textContent = `[${d.vendor_id}:${d.product_id}] ${d.description || d.product}${use ? ` (${use})` : ''}`;
           usbSelect.appendChild(opt);
@@ -652,7 +645,7 @@ export function openVmCreateModal() {
       }
       try {
         const item = JSON.parse(val);
-        if (!createUsbDevices.some((d) => d.vendor_id === item.vendor_id && d.product_id === item.product_id)) {
+        if (!createUsbDevices.some((d) => sameUsbDevice(d, item))) {
           confirmUsbUse(item, () => {
             createUsbDevices.push(item);
             renderUsbList();

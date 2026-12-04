@@ -29,6 +29,8 @@ import { recordHistory, refreshShots, startLive, stopLive, watchThumbs } from '.
 import { openWhyStopped } from './vm/why-stopped.js';
 import { openVmDetails } from './vm/details.js';
 import { openAllBackups } from './vm/backups.js';
+import { openVmDevicesPage } from './vm/devices-page.js';
+import { openVmUsbDialog } from './vm/usb-entries.js';
 import { openCloneDialog, openExportDialog } from './vm/clone-export.js';
 import { installConsoleExtras } from './vm/console-extras.js';
 import { refusalText, shownIp, summaryWords } from './vm/words.js';
@@ -152,6 +154,7 @@ export function initVmManager() {
   on('btn-vm-empty-create', () => openVmCreateWizard());
   on('btn-vm-isos', () => openIsoManagerModal('catalog'));
   on('btn-vm-backups', () => openAllBackups());
+  on('btn-vm-devices', () => openVmDevicesPage());
   on('btn-vm-refresh', () => loadVmDashboard());
 
   if (vmState.window) {
@@ -188,6 +191,7 @@ function windowHtml() {
                 <button id="btn-vm-refresh" class="btn-pill-toggle is-small" data-i18n="vm.refresh">${t('vm.refresh', 'Refresh')}</button>
                 <button id="btn-vm-isos" class="btn-pill-toggle is-small">${t('vmm.iso_library', 'ISO library')}</button>
                 <button id="btn-vm-backups" class="btn-pill-toggle is-small">${t('vmx.m_backups', 'Backups')}</button>
+                <button id="btn-vm-devices" class="btn-pill-toggle is-small">${t('vmpci.devices_btn', 'Devices')}</button>
                 <button id="btn-vm-create" class="btn-pill-toggle is-small is-primary" data-i18n="vm.create_btn">${create}</button>
               </div>
             </div>
@@ -472,6 +476,7 @@ export function runCardAction(vmId, act) {
     all: () => openVmConnectModal(vmId),
     details: () => openVmDetails(vmId),
     edit: () => openVmEditModal(vmId),
+    usb: () => openVmUsbDialog(vm),
     snapshots: () => openVmSnapshotsModal(vmId),
     backups: () => openVmSnapshotsModal(vmId, null, 'backups'),
     why: () => openWhyStoppedFor(vmId),

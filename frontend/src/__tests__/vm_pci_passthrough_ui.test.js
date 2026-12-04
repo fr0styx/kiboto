@@ -157,4 +157,10 @@ describe('PCI / GPU passthrough card', () => {
     modal = await openEdit(baseVm({ pci_passthrough: [{ slot: '00:02.0', name: 'GPU iGPU' }] }));
     expect(/** @type {HTMLElement} */ (modal.querySelector('.vm-pci-card')).hidden).toBe(false);
   });
+
+  it('is shown on Kiboto OS, where the device is handed over as the machine starts (ADR 0013)', async () => {
+    const modal = await openEdit(baseVm(), { ...GROUPS, binds_at_start: true });
+    expect(/** @type {HTMLElement} */ (modal.querySelector('.vm-pci-card')).hidden).toBe(false);
+    expect(modal.querySelector('#btn-edit-pci-page')).not.toBeNull();
+  });
 });

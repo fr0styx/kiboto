@@ -372,6 +372,8 @@ function readDetails(root, s) {
           product_id: pid,
           description: d.description || d.product || '',
           manufacturer: d.manufacturer || '',
+          serial: d.serial || '', // that exact stick, by its serial or socket (ADR 0014)
+          sysfs_path: d.sysfs_path || '',
         });
     });
   }
@@ -639,6 +641,8 @@ export function openVmCreateWizard() {
             vendor_id: d.vendor_id,
             product_id: d.product_id,
             description: d.description || d.product || '',
+            serial: d.serial || '',
+            sysfs_path: d.sysfs_path || '',
           }));
       }
       return go(2);

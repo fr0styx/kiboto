@@ -89,6 +89,7 @@ export function moreItems(vm) {
     items.push({ cmd: 'force_off', label: t('vmm.force_stop', 'Turn off now'), danger: true });
   items.push({ cmd: 'details', label: t('vmx.m_details', 'Details and live graphs') });
   items.push({ cmd: 'edit', label: t('vmx.m_edit', 'Settings') });
+  if ((vm.usb_passthrough || []).length) items.push({ cmd: 'usb', label: t('vmusb.m_usb', 'USB devices') });
   items.push({ cmd: 'snapshots', label: t('vm.snapshots', 'Snapshots') });
   items.push({ cmd: 'backups', label: t('vmx.m_backups', 'Backups') });
   if (lastError(vm)) items.push({ cmd: 'why', label: t('vmx.why', 'Why it stopped') });

@@ -207,3 +207,6 @@ api_router.include_router(tiering_router)  # old files move to the slow pool at 
 from backend.api.app_care import router as app_care_router  # noqa: E402
 
 api_router.include_router(app_care_router)  # the Apps page: dismissals, update jobs, notes, wiring, run -> Compose
+from backend.api.vms_devices import router as vms_devices_router  # noqa: E402
+
+api_router.include_router(vms_devices_router)  # VMs: PCI and graphics cards, USB devices while running

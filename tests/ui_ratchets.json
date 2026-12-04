@@ -531,7 +531,7 @@
   "buttons": 0,
   "globals": 0,
   "styles": 24,
-  "templates": 6
+  "templates": 5
  },
  "frontend/src/components/vm/iso-manager.js": {
   "buttons": 0,

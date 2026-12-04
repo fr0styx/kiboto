@@ -1025,6 +1025,17 @@ def _vm_grant_devices(usb: list[Any], pci: list[Any]) -> dict[str, list[str]]:
     return vm_passthrough.grant_here([str(u) for u in usb], [str(p) for p in pci])
 
 
+def _vm_pci(name: str) -> Callable[..., Any]:
+    """The passthrough page's root work (ADR 0013), each with the admin's password checked there."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import vm_pci
+
+        return getattr(vm_pci, name)(**kw)
+
+    return run
+
+
 def _ssh_admin(name: str) -> Callable[..., Any]:
     def run(**kw: Any) -> Any:
         from backend.services import ssh_admin
@@ -1378,6 +1389,15 @@ OPERATIONS: dict[str, Operation] = {
     # A15: a machine (or its vTPM) in a unit of its own, as Kiboto's user; the log path is the door's
     "vm.run_unit": Operation(_vm_run_unit, {"vm_id": TEXT, "argv": LIST, "tpm": ON}, max_len=64),
     "vm.grant_devices": Operation(_vm_grant_devices, {"usb": LIST, "pci": LIST}, max_len=64),
+    # the IOMMU flags and cards kept from the start (ADR 0013): fixed files, the admin's password
+    "vm.iommu_flags": Operation(
+        _vm_pci("iommu_with_password"), {"on": ON, "user_id": TEXT, "password": TEXT, "code": TEXT}, max_len=256
+    ),
+    "vm.reserve_pci": Operation(
+        _vm_pci("reserve_with_password"),
+        {"slot": TEXT, "on": ON, "user_id": TEXT, "password": TEXT, "code": TEXT},
+        max_len=256,
+    ),
     "firstrun.notice": Operation(_firstrun("notice"), {}),
     "firstrun.clear": Operation(_firstrun("clear"), {}),
     "console.refresh": Operation(_console_refresh, {}),

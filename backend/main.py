@@ -530,6 +530,9 @@ def startup_system():
         from backend.services.data_health import data_guard_daemon
 
         supervise("DataGuard", data_guard_daemon, beat_every=3600)  # REL-2: daily data snapshot
+        from backend.services.vm_usb import watch_daemon as vm_usb_watch
+
+        supervise("VmUsbWatch", vm_usb_watch, beat_every=30)  # USB plugged in and out of running VMs
 
     _start_network_services()
 

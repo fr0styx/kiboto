@@ -419,6 +419,22 @@
           "note": "Not in the smaller -core image. On Kiboto OS each machine runs as a service of its own, so a Kiboto update or restart leaves it running, and the USB and PCI devices chosen for it are handed over as it starts (never a hub, a bridge or the system disk's controller); a device another running machine holds stops the start with its name. A new machine joins the home bridge when there is one, else the private network, and the page says when a chosen bridge was missing; Docker's own bridges are never offered. The list shows CPU, memory, the address while running and the guest agent. Machines start with the NAS in their own order, each after its wait. Tried on a virtual machine; PCI devices not yet on real hardware; the rebuilt network, start order and memory budget tried in tests, not yet on a virtual machine."
         },
         {
+          "id": "vm_pci_page",
+          "name": "PCI and graphics card passthrough page",
+          "beside": "view",
+          "linux": "view",
+          "os": "check",
+          "note": "Not in the smaller -core image. VMs, Devices: each PCI device with its name (from the PCI ID list), grouped as the hardware groups them, what it is used for now, and why it can't go to a machine (the system disk's or a pool's controller, the network port the NAS is reached through, the card the NAS shows its own screen on). On Kiboto OS, Kiboto turns the IOMMU on for the next start and keeps a card for machines from the start (off by default), each with an admin's password; you restart the NAS yourself. On the Companion the page only shows, and the host binds the cards. Tried in tests; not yet on a virtual machine, nor with a real second graphics card."
+        },
+        {
+          "id": "vm_usb_stable_names",
+          "name": "USB devices for machines by serial number or socket, plugged in and out while they run",
+          "beside": "partly",
+          "linux": "partly",
+          "os": "yes",
+          "note": "Not in the smaller -core image. Two sticks of the same model each go to the right machine: a device is found by its serial number, or by its socket when it has no usable one; entries from before are converted by themselves when only one such device is plugged in, with a note. Every machine gets a USB controller, so devices attach and detach while it runs, and a device with \"Attach when plugged in\" (on for new entries) comes back by itself after a re-plug. On the Companion, a device plugged in after the container started needs the host to allow new USB device nodes. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "vm_live_snapshots",
           "name": "Live VM snapshots (QGA fsfreeze) and automatic snapshot schedules",
           "beside": "yes",

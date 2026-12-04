@@ -1,6 +1,6 @@
 # ADR 0013: A PCI and graphics card passthrough page on Kiboto OS
 
-- **Status:** Proposed (VMs phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (3 Dec 2026; the owner's answers are under "Answers" at the end)
 - **Date:** 2026-12-03
 - **Decides:** what the passthrough page shows, what Kiboto prepares on the machine by itself,
   and what it refuses
@@ -131,8 +131,40 @@ comes back, fed by the same list.
 - ROM read refused for the console GPU and for a device in use; a bad uploaded file refused.
 - Real GPU passthrough needs real hardware: a test box with two GPUs, not a VM.
 
-## Open questions for the owner
+## Answers (owner, 3 Dec 2026)
 
-1. May Kiboto OS add `pciutils` (or `hwdata`) for device names?
-2. Should "Keep a card for machines from the start" be offered, or only bind at start as now?
-3. Is there a test machine with a second graphics card for a real trial?
+1. **pciutils:** yes. Kiboto OS installs `pciutils` (GPL-2.0; its PCI ID list comes with it as
+   Debian's `pci.ids` package) with the rest of its packages (`packaging/install.sh`, TOOLS), and an
+   update to this version installs it on machines that lack it (`native_update.add_missing_tools`).
+   The Companion image does not get it: its page shows the ids without names and says why.
+2. **"Keep this card for machines from the start":** offered, **off** for every card.
+3. **A test machine with a second graphics card:** none. Passthrough is tried on a virtual machine's
+   emulated devices and stays "Being checked" in the feature table until real hardware.
+
+## What was built
+
+- `backend/services/vm_pci.py`: the page (`page()`), names from `pci.ids` (read once per list, only
+  the vendors asked), kinds in words, states, the refusals of `check_pci` worked out once per page,
+  warnings ("an app uses this card": a container with `/dev/dri` mapped; "may not reset": no
+  `reset_method` but bus), and the checklist (firmware IOMMU, kernel flags, vfio-pci, interrupt
+  remapping from the IOMMU units' capabilities, "Above 4G decoding" and CSM as things to check).
+- Root work in the host door, each with the admin's password checked against the root service's own
+  copy (`ssh_admin._reauth`): `vm.iommu_flags` `{on}` writes `/etc/default/grub.d/92-kiboto-iommu.cfg`
+  (fixed flags by processor maker) and `/etc/modules-load.d/kiboto-vfio.conf`, then `update-grub`;
+  `vm.reserve_pci` `{slot, on}` keeps the card and the rest of its group:
+  `/etc/modprobe.d/kiboto-vfio.conf` (`ids=` and a `softdep` on each host driver), an initramfs hook
+  that adds the vfio modules, `update-initramfs -u`, and `/etc/kiboto/vfio-reserved.json`. Turning
+  the IOMMU off is refused while a card is kept. Nothing restarts the machine.
+- Refusals: every `check_pci` refusal, plus a card of the same model as a device outside its group
+  (the kernel keeps cards by model, so it would keep both).
+- Boot copies keep the flags (`boot_environments.with_iommu_flags`).
+- APIs: `GET /api/vms/devices/pci`, `POST /api/vms/devices/iommu` `{on, current_password, mfa_code}`,
+  `POST /api/vms/devices/pci/{slot}/reserve` (same body). Without a password they answer 409
+  `vmpci_password_needed` (`code_needed` says whether the account has a second step); off Kiboto OS
+  409 `vmpci_only_os`.
+- The page: VMs → Devices. The Edit dialog's card shows on Kiboto OS again, with names, and links
+  to the page.
+
+Not built: reading or uploading a card's vBIOS (`vm.read_rom`, `romfile=`). It needs a card that is
+not the console card and not in use, which no test machine has; it is left for when real hardware
+can try it.

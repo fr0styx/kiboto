@@ -1,6 +1,6 @@
 # ADR 0014: USB devices for machines by a stable name, plugged in and out while they run
 
-- **Status:** Proposed (VMs phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (3 Dec 2026; the owner's answers are under "Answers" at the end)
 - **Date:** 2026-12-03
 - **Decides:** how a USB device is named for a machine, how it follows re-plugs and port changes,
   and how it is attached to or taken from a running machine
@@ -120,8 +120,39 @@ the same names.
 - Attach and Detach buttons on a running Debian guest (`lsusb` inside).
 - The udev rule grants only the chosen device.
 
-## Open questions for the owner
+## Answers (owner, 3 Dec 2026)
 
-1. Should old entries (by model) be converted by themselves at the next start when the match is
-   unambiguous, or only on a person's yes?
-2. Is "Attach when plugged in" right as on by default for new entries?
+1. **Old entries (by model):** converted by themselves when it is unambiguous, with a note.
+2. **"Attach when plugged in":** on for new entries.
+
+## What was built
+
+- `backend/services/vm_usb.py`: each entry is stored with `match` (`serial`, `port` or `model`),
+  `serial`, `port`, `label`, `auto_attach` and a `key`. An entry from the page's picker (it carries
+  the device's serial and socket) gets the best match at once; an entry with neither (stored before,
+  or typed as vendor and product) stays by model and is converted at the machine's next start when
+  exactly one device of the model is plugged in. The note goes on the machine (`usb_notes`, also when
+  two of the model are plugged in and nothing was converted; said once, not at every start).
+  Converted entries keep "attach when plugged in" on: QEMU took any device of the model back by
+  itself before, so a re-plug still brings it back.
+- At start: `qemu-xhci` on every machine; serial and port entries plugged in now go to QEMU by
+  `hostbus`/`hostport` (with vendor and product as a second check); by-model entries as before. The
+  door is asked for exact devices: `vid:pid@port` and `vid:pid@port#serial`; the udev rule gets a
+  line for that one device (`KERNEL==` or `ATTR{serial}==`) and drops the model's every-device line.
+- While running: `POST /api/vms/{id}/usb/attach` `{key}` (grant through the door, then QMP
+  `device_add` on `xhci.0`), `…/usb/detach` (`device_del`, waits for `DEVICE_DELETED`),
+  `…/usb/rematch` (the entry follows the only device of its model plugged in now), and
+  `GET /api/vms/{id}/usb` (plugged in, attached, why not, notes). A machine started before this
+  change is told to restart once.
+- The watcher (`VmUsbWatch`, supervised): kernel uevents where it can read them, a look at
+  `/sys/bus/usb/devices` every three seconds either way; nothing is read from the pools. On a
+  removal the device is taken from its machine and noted; on an arrival an entry with
+  `auto_attach` is attached to its running machine.
+- A device held by another running machine is now compared exactly: two sticks of one model on two
+  machines no longer refuse each other; a by-model entry still clashes with any of its model.
+- The page: Settings → USB shows each device's name field, how it is found and the switch; the
+  card's menu has "USB devices" with Attach, Detach and "Use the one plugged in now".
+
+Not built: after Kiboto itself restarts while machines run (they run on in their own units), it
+does not know which devices it attached before; Attach then reports the device as attached
+(QEMU's duplicate id), and an unplug in that time is not noted.

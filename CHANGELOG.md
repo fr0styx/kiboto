@@ -210,6 +210,8 @@ Settings describes the Beta channel as it works now: new releases before their i
 
 The README and every guide describe Kiboto as it is now: current menu paths and button names, the release channels, built-in HTTPS, per-app access and the new Drive Health, picture viewer and video player.
 
+A machine's USB devices are found by serial number or by socket, so two sticks of the same model each go to the right machine; older entries switch over by themselves when that is certain.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -243,6 +245,10 @@ Drive Health offers "Copy to the spare now" for a failing drive in a pool that k
 Drive Health says in one line what is getting worse in a drive's history (for example sectors waiting to be replaced grew from 0 to 24 this week), and a Home or Careful setting decides how early you are warned.
 
 SAS drives are judged on their own counters, and an NVMe drive's error log is shown on its page.
+
+VMs → Devices lists PCI and graphics cards with their names, groups and why a card can't go to a machine; on Kiboto OS it turns on the IOMMU and can keep a card for machines from the start (off by default), each with an admin's password and taking effect at the next restart.
+
+USB devices can be attached to and detached from a running machine, and "Attach when plugged in" brings a device back after it is plugged in again.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

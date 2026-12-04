@@ -13,6 +13,8 @@ import { makeDraggable, bringToFront } from '../dock.js';
 import { vmState } from './state.js';
 import { asDialog, askBeforeDiscard } from './dialog-a11y.js';
 import { usbUseNote, confirmUsbUse } from './usb-use.js';
+import { usbEntryCard, usbPickValue, sameUsbDevice } from './usb-entries.js';
+import { openVmDevicesPage } from './devices-page.js';
 import { loadIsos, fillIsoSelect } from './isos.js';
 import { openKvmDiagnosticsModal } from './connect-modal.js';
 import { vtpmBadgeHtml } from './shared.js';
@@ -402,14 +404,15 @@ export function openVmEditModal(vmId, vmObj = null) {
           <div class="vme-x-4" id="vm-edit-usb-list" style="display: flex;"></div>
         </div>
 
-        <!-- Host PCI / GPU Passthrough (VFIO): hidden until Kiboto can prepare the device itself (VMs
-             decision 7); shown only for a machine that already has a device, so it can be removed -->
+        <!-- Host PCI / GPU Passthrough (VFIO): shown where Kiboto hands a device over itself (Kiboto OS,
+             ADR 0013) and for a machine that already has a device, so it can be removed -->
         <div class="vm-config-card vm-pci-card vme-box-2"${currentPciDevices.length ? '' : ' hidden'}>
           <div class="vme-x-2">
             <div class="vme-xs-bold-strong" data-i18n="vm.pci_title">PCI / GPU passthrough (VFIO)</div>
             <div class="vme-xs-muted-3" data-i18n="vm.pci_desc">${t('vm.pci_desc', 'Give the VM exclusive use of a host PCI device such as a GPU. The device must be bound to the vfio-pci driver on the host.')}</div>
           </div>
           <div class="vme-x-5" id="vm-edit-pci-list" style="display: flex;"></div>
+          <button type="button" class="btn-pill-toggle is-ghost is-small" id="btn-edit-pci-page">${t('vmpci.open', 'PCI and graphics cards…')}</button>
         </div>
 
         <!-- Host Folder Passthrough (VirtIO-FS / 9p) -->
@@ -814,9 +817,14 @@ export function openVmEditModal(vmId, vmObj = null) {
     };
     if (pciList) {
       pciList.innerHTML = pciNote(t('vm.pci_scanning', 'Scanning host PCI devices…'));
+      modal.querySelector('#btn-edit-pci-page')?.addEventListener('click', () => openVmDevicesPage());
       api
         .get('/api/vms/iommu-groups')
-        .then(renderPciList)
+        .then((data) => {
+          const card = /** @type {HTMLElement | null} */ (modal.querySelector('.vm-pci-card'));
+          if (card && data?.binds_at_start && data?.iommu_enabled) card.hidden = false;
+          renderPciList(data);
+        })
         .catch(() => {
           pciList.innerHTML = pciNote(t('vm.pci_scan_failed', 'Failed to scan host PCI devices.'), true);
         });
@@ -842,29 +850,11 @@ export function openVmEditModal(vmId, vmObj = null) {
         return;
       }
       currentUsbDevices.forEach((dev, idx) => {
-        const card = document.createElement('div');
-        card.className = 'usb-device-card';
-        card.innerHTML = `
-        <div class="vme-row-7">
-          <span class="vme-fs14">🔌</span>
-          <div class="vme-size-2">
-            <div class="vme-xs-bold-strong-2">
-              ${escapeHtml(dev.description || dev.product || 'USB Device')}
-            </div>
-            <div class="vme-xs-muted-3">
-              ${escapeHtml(dev.manufacturer || 'Generic')} ${dev.bus ? `· Bus ${dev.bus} Dev ${dev.dev}` : ''}
-            </div>
-          </div>
-        </div>
-        <div class="vme-row-2">
-          <span class="usb-vidpid-badge">${escapeHtml(dev.vendor_id)}:${escapeHtml(dev.product_id)}</span>
-          <button type="button" class="btn-remove-usb vme-xs-crit-box" data-idx="${idx}" title="${t('ui.remove_device', 'Remove device')}" data-i18n-title="ui.remove_device">✕</button>
-        </div>
-      `;
-        card.querySelector('.btn-remove-usb').onclick = () => {
+        // its name, how Kiboto finds it again, "Attach when plugged in" (ADR 0014)
+        const card = usbEntryCard(dev, () => {
           currentUsbDevices.splice(idx, 1);
           renderUsbList();
-        };
+        });
         usbList.appendChild(card);
       });
     };
@@ -882,15 +872,7 @@ export function openVmEditModal(vmId, vmObj = null) {
         if (usable.length > 0) {
           usable.forEach((d) => {
             const opt = document.createElement('option');
-            opt.value = JSON.stringify({
-              vendor_id: d.vendor_id,
-              product_id: d.product_id,
-              description: d.description || d.product,
-              manufacturer: d.manufacturer,
-              bus: d.bus,
-              dev: d.dev,
-              nas_use: d.nas_use || '',
-            });
+            opt.value = JSON.stringify(usbPickValue(d)); // its serial and socket: that exact device
             const use = usbUseNote(d);
             opt.textContent = `[${d.vendor_id}:${d.product_id}] ${d.description || d.product}${use ? ` (${use})` : ''}`;
             usbSelect.appendChild(opt);
@@ -913,7 +895,7 @@ export function openVmEditModal(vmId, vmObj = null) {
         }
         try {
           const item = JSON.parse(val);
-          if (!currentUsbDevices.some((d) => d.vendor_id === item.vendor_id && d.product_id === item.product_id)) {
+          if (!currentUsbDevices.some((d) => sameUsbDevice(d, item))) {
             confirmUsbUse(item, () => {
               currentUsbDevices.push(item);
               renderUsbList();

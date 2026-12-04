@@ -178,3 +178,24 @@
   .vmx-facts-list > div { grid-template-columns: 1fr; gap: 2px; }
   .vmx-bk { flex-direction: column; align-items: stretch; }
 }
+/* VMs → Devices: PCI and graphics cards (ADR 0013), and a machine's USB devices (ADR 0014) */
+.vmd-h { margin: 14px 0 6px; font-size: var(--kb-fs-sm); color: var(--kb-text-strong); }
+.vmd-checks, .vmd-devs, .vmu-notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.vmd-check { display: flex; gap: 8px; align-items: baseline; }
+.vmd-check .kb-tag { text-transform: none; flex-shrink: 0; }
+.vmd-groups { display: flex; flex-direction: column; gap: 10px; }
+.vmd-group { padding: 8px 10px; border: 1px solid var(--kb-line-8); border-radius: 8px; }
+.vmd-group > .vmx-hint { margin: 0 0 6px; }
+.vmd-dev { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
+.vmd-dev-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vmd-dev.is-refused .vmd-dev-main > strong { color: var(--kb-text-soft); }
+.vmd-why, .vmd-warn { font-size: var(--kb-fs-xs); color: var(--kb-text-warn, var(--kb-text-muted)); }
+.vmd-keep { font-size: var(--kb-fs-xs); max-width: 260px; }
+.vmu-card { align-items: flex-start; }
+.vmu-main { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
+.vmu-field { display: flex; flex-direction: column; gap: 2px; font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+.vmu-field input { max-width: 240px; }
+.vmu-notes li { font-size: var(--kb-fs-xs); color: var(--kb-text-muted); }
+@media (max-width: 600px) {
+  .vmd-keep { max-width: none; }
+}

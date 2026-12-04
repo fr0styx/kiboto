@@ -6,7 +6,7 @@ import uuid
 
 import pytest
 
-from backend.services import vm_host, vm_qemu, vm_store
+from backend.services import vm_host, vm_qemu, vm_store, vm_usb
 
 
 class FakeProc:
@@ -38,6 +38,7 @@ def host(tmp_path, monkeypatch):
     monkeypatch.setattr(vm_store, "_primary_disk_problem", lambda vm, path: None)
     monkeypatch.setattr(vm_host, "_can_use_kvm", lambda: False)
     monkeypatch.setattr(vm_host, "scan_bridges", lambda **kw: [])
+    monkeypatch.setattr(vm_usb, "plugged", lambda scan=None: [])  # never this machine's own USB devices
     monkeypatch.setattr(vm_host, "_sanitize_pci_list", lambda lst: lst or [])
     monkeypatch.setattr(vm_store, "_confined", lambda path, roots, kind: path)
     monkeypatch.setattr(vm_qemu.time, "sleep", lambda s: None)

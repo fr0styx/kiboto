@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1026 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1033 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1266,6 +1266,9 @@ request and response schemas.
 | `GET` | `/api/v1/vms/catalog/tasks` | any of `vms:read`, `system:config` | Returns status and telemetry of active and recent ISO download tasks |
 | `DELETE` | `/api/v1/vms/catalog/tasks/{task_id}` | any of `vms:manage`, `system:config` | Cancels an in-flight ISO download task or removes a finished/failed task record |
 | `POST` | `/api/v1/vms/catalog/{catalog_id}/download` | any of `vms:manage`, `system:config` | Initiates a background download of a verified official distribution ISO |
+| `POST` | `/api/v1/vms/devices/iommu` | `system:config` | Turns the IOMMU on (or off) for the next start: fixed kernel flags and vfio-pci at boot |
+| `GET` | `/api/v1/vms/devices/pci` | any of `vms:read`, `system:config` | The PCI devices as the hardware groups them, with names, what each is used for, why one can't go to a machine, warnings, the checklist of… |
+| `POST` | `/api/v1/vms/devices/pci/{slot}/reserve` | `system:config` | "Keep this card for machines from the start" (off by default): vfio-pci claims the card and the rest of its group before their own driver… |
 | `GET` | `/api/v1/vms/disk-images` | any of `vms:read`, `system:config` | Ready-made disks a new machine can start from (VMs decision 5) |
 | `POST` | `/api/v1/vms/import` | any of `vms:manage`, `system:config` | A new machine from a file in the ISO folders: OVA or OVF (VMware, VirtualBox), or a disk (vmdk, vdi, vhdx, qcow2, raw), its format read f… |
 | `GET` | `/api/v1/vms/iommu-groups` | any of `vms:read`, `system:config` | Scans Linux host sysfs /sys/kernel/iommu_groups to report IOMMU isolation groups and PCI devices |
@@ -1309,6 +1312,10 @@ request and response schemas.
 | `GET` | `/api/v1/vms/{vm_id}/status` | any of `vms:read`, `system:config` | Queries live QMP monitor socket for hypervisor execution state and vCPU threads |
 | `POST` | `/api/v1/vms/{vm_id}/stop` | any of `vms:manage`, `system:config` | Stops the target virtual machine |
 | `POST` | `/api/v1/vms/{vm_id}/type` | any of `vms:write`, `vms:manage`, `system:config` | Types the text on the machine's keyboard as key presses, for the keyboard layout the guest uses (en-us, de, fr, es) |
+| `GET` | `/api/v1/vms/{vm_id}/usb` | any of `vms:read`, `system:config` | The machine's USB devices: how each is found, whether it is plugged in and attached, and the notes (converted entries, devices unplugged… |
+| `POST` | `/api/v1/vms/{vm_id}/usb/attach` | any of `vms:manage`, `system:config` | Hands one of the machine's USB devices to it while it runs |
+| `POST` | `/api/v1/vms/{vm_id}/usb/detach` | any of `vms:manage`, `system:config` | Takes one of the machine's USB devices from it while it runs |
+| `POST` | `/api/v1/vms/{vm_id}/usb/rematch` | any of `vms:manage`, `system:config` | The entry follows the only device of its model plugged in now ("plugged in elsewhere?") |
 
 ### Wallpapers
 

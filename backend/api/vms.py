@@ -43,7 +43,7 @@ router = APIRouter(prefix="/vms", tags=["Virtual Machines"])
 
 # Split into service modules (ARC-01); names stay importable from here.
 from backend.auth import session_cookie
-from backend.services import vm_guest, vm_host, vm_passthrough, vm_qemu, vm_store, vm_unit  # noqa: E402, F401
+from backend.services import vm_guest, vm_host, vm_passthrough, vm_pci, vm_qemu, vm_store, vm_unit, vm_usb  # noqa: E402, F401
 from backend.services.vm_guest import (  # noqa: E402, F401
     _VM_IP_BACKGROUND,
     _VM_IP_CACHE,
@@ -758,7 +758,7 @@ def _new_vm_record(req: VmCreateRequest) -> dict[str, Any]:
         "secure_boot": bool(req.secure_boot) if req.secure_boot is not None else False,
         "video_adapter": req.video_adapter or req.display_adapter or "virtio-gpu",
         "tpm_enabled": bool(req.tpm_enabled),
-        "usb_passthrough": req.usb_passthrough or [],
+        "usb_passthrough": vm_usb.normalize(req.usb_passthrough or []),
         "pci_passthrough": vm_host._sanitize_pci_list(req.pci_passthrough),
         "clipboard_channel": bool(req.clipboard_channel),
         "cloud_image_id": req.cloud_image_id or (req.catalog_id if req.cloud_init else None),
@@ -908,6 +908,10 @@ def get_host_iommu_groups():
         except Exception as e:
             logger.warning(f"Error scanning IOMMU groups: {e}")
 
+    # names from the PCI ID list (pciutils on Kiboto OS, ADR 0013), read once for the whole list
+    found = vm_pci.names({(d["vendor_id"], d["device_id"]) for g in groups for d in g["devices"]})
+    for d in (d for g in groups for d in g["devices"]):
+        d["name"] = found.get(f"{d['vendor_id']}:{d['device_id']}") or d["name"]
     return {
         "iommu_enabled": has_iommu and len(groups) > 0,
         "vfio_available": vm_host._vfio_available() or binds,
@@ -1095,7 +1099,7 @@ def update_vm(
         target_vm["tpm_enabled"] = bool(req.tpm_enabled)
 
     if req.usb_passthrough is not None:
-        target_vm["usb_passthrough"] = req.usb_passthrough
+        target_vm["usb_passthrough"] = vm_usb.normalize(req.usb_passthrough)  # each by a stable name (ADR 0014)
     if req.pci_passthrough is not None:
         target_vm["pci_passthrough"] = vm_host._sanitize_pci_list(req.pci_passthrough)
     _apply_newer_fields(vm_id, target_vm, req, is_running)

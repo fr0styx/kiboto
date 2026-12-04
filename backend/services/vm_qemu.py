@@ -40,6 +40,7 @@ from backend.services import (
     vm_stats,
     vm_store,
     vm_unit,
+    vm_usb,
     vm_view,
 )
 from backend.services.vm_engine import QmpEngine
@@ -132,6 +133,7 @@ _QMP_EVENT_LOG = {
 
 def _on_qmp_event(vm_id: str, event: str, data: dict[str, Any]) -> None:
     """Logs notable QEMU events to the system event log."""
+    vm_usb.on_qmp_event(vm_id, event, data)  # a USB device taken away (ADR 0014)
     spec = _QMP_EVENT_LOG.get(event)
     if not spec:
         return
@@ -748,23 +750,12 @@ def _append_qemu_shares_disks_and_passthrough(c: list[str], vm_id: str, vm_dir: 
         if os.path.exists(safe_sd):
             c.extend(drive_args(safe_sd, sbus, sfmt, f"sdisk{idx_d}"))
 
-    usb_devices = target_vm.get("usb_passthrough", [])
-    if usb_devices:
-        if not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
-            with contextlib.suppress(OSError):
-                os.makedirs("/dev/bus", exist_ok=True)
-                os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
-        c.extend(["-device", "qemu-xhci,id=xhci"])
-        for idx_u, udev in enumerate(usb_devices):
-            raw_vid = str(udev.get("vendor_id", "")).strip().lower().replace("0x", "")
-            raw_pid = str(udev.get("product_id", "")).strip().lower().replace("0x", "")
-            if (
-                raw_vid
-                and raw_pid
-                and re.match(r"^[0-9a-fA-F]{1,4}$", raw_vid)
-                and re.match(r"^[0-9a-fA-F]{1,4}$", raw_pid)
-            ):
-                c.extend(["-device", f"usb-host,vendorid=0x{raw_vid},productid=0x{raw_pid},id=usb_pass_{idx_u}"])
+    if target_vm.get("usb_passthrough") and not os.path.exists("/dev/bus/usb") and os.path.exists("/host/dev/bus/usb"):
+        with contextlib.suppress(OSError):
+            os.makedirs("/dev/bus", exist_ok=True)
+            os.symlink("/host/dev/bus/usb", "/dev/bus/usb")
+    # always a USB controller, so a device can be attached while the machine runs (ADR 0014)
+    c.extend(vm_usb.qemu_args(vm_id, target_vm))
 
     for idx_p, pdev in enumerate(vm_host._sanitize_pci_list(target_vm.get("pci_passthrough"))):
         c.extend(["-device", f"vfio-pci,host={pdev['slot']},id=vfio_pass_{idx_p}"])
@@ -976,10 +967,11 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
             f.write("99999")
         return True, None
 
+    usb_now = vm_usb.prepare_start(target_vm)  # entries by model found by serial or port when they can be (ADR 0014)
     if vm_unit.in_units():
         # QEMU runs as Kiboto's user there: the root service hands it the chosen devices (A6)
         try:
-            vm_passthrough.grant(target_vm)
+            vm_passthrough.grant(target_vm, usb=vm_usb.grant_items(target_vm, usb_now))
         except (ValueError, OSError, RuntimeError) as e:
             return _record_qemu_start_error(vm_id, target_vm, err_log_path, str(e))
     pci_problem = vm_host._pci_passthrough_problem(target_vm)
@@ -1292,3 +1284,12 @@ load_vms = _load_vms
 save_vms = _save_vms
 is_qemu_process_alive = _is_qemu_process_alive
 qmp_engine = _QMP_ENGINE
+
+
+# the machine list and monitor for USB devices plugged in and out (vm_usb imports nothing of this module)
+vm_usb.bind(
+    qmp=lambda *a, **k: _qmp_command(*a, **k),
+    load=lambda: load_vms(),
+    save=lambda vm_id, fields: save_fields(vm_id, fields),
+    alive=lambda vm_id: is_machine_running(vm_id),
+)

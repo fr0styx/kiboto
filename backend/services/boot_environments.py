@@ -56,6 +56,15 @@ def _kernel_cmdline(default_grub: str | None = None) -> str:
     return "quiet"
 
 
+def with_iommu_flags(kargs: str) -> str:
+    """The IOMMU flags Kiboto's own GRUB file adds (VMs, ADR 0013): a copy started from the menu
+    keeps passthrough working like the main system."""
+    from backend.services import vm_pci
+
+    words = kargs.split()
+    return " ".join([*words, *(f for f in vm_pci.written_flags() if f not in words)])
+
+
 def _acquire_top_lock(lock_path: str | None = None):
     """The top level's lock (one mount of it at a time). Not re-entrant: flock on a second open of
     the same file waits for the first, so code holding it never calls code that takes it."""
@@ -375,7 +384,7 @@ def grub_script(
     """The /etc/grub.d script that lists the copies (a fixed menu, written again with every change).
     A copy may name its kernel ("kver": the system made a copy only at the next start); `staged` is
     the copy that becomes the main system at the next start (its entry is chosen for that start)."""
-    kargs = _kernel_cmdline() if cmdline is None else cmdline
+    kargs = with_iommu_flags(_kernel_cmdline()) if cmdline is None else cmdline
 
     def entry(title: str, entry_id: str, sub: str, kver: str) -> str:
         return (

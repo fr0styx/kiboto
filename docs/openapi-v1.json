@@ -43517,6 +43517,43 @@
     "title": "VmCreateRequest",
     "type": "object"
    },
+   "VmDeviceSwitchRequest": {
+    "properties": {
+     "current_password": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Current Password"
+     },
+     "mfa_code": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mfa Code"
+     },
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "VmDeviceSwitchRequest",
+    "type": "object"
+   },
    "VmDiskResizeRequest": {
     "properties": {
      "disk_index": {
@@ -44142,6 +44179,20 @@
      }
     },
     "title": "VmUpdateRequest",
+    "type": "object"
+   },
+   "VmUsbKeyRequest": {
+    "properties": {
+     "key": {
+      "pattern": "^u[0-9a-f]{10}$",
+      "title": "Key",
+      "type": "string"
+     }
+    },
+    "required": [
+     "key"
+    ],
+    "title": "VmUsbKeyRequest",
     "type": "object"
    },
    "WallpaperRenameRequest": {
@@ -86638,6 +86689,147 @@
     ]
    }
   },
+  "/api/v1/vms/devices/iommu": {
+   "post": {
+    "description": "Turns the IOMMU on (or off) for the next start: fixed kernel flags and vfio-pci at boot. The\nNAS is never restarted here: the answer says a restart finishes it.",
+    "operationId": "set_iommu_api_v1_vms_devices_iommu_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmDeviceSwitchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Set Iommu Api V1 Vms Devices Iommu Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Set Iommu",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/devices/pci": {
+   "get": {
+    "description": "The PCI devices as the hardware groups them, with names, what each is used for, why one can't\ngo to a machine, warnings, the checklist of what passthrough needs, and the cards kept for\nmachines from the start. Read-only on the Companion (\"managed\": false).",
+    "operationId": "pci_page_api_v1_vms_devices_pci_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Pci Page Api V1 Vms Devices Pci Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Pci Page",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/devices/pci/{slot}/reserve": {
+   "post": {
+    "description": "\"Keep this card for machines from the start\" (off by default): vfio-pci claims the card and\nthe rest of its group before their own drivers, from the next start.",
+    "operationId": "reserve_pci_api_v1_vms_devices_pci__slot__reserve_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "slot",
+      "required": true,
+      "schema": {
+       "pattern": "^(?:[0-9a-fA-F]{4}:)?[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\\.[0-7]$",
+       "title": "Slot",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmDeviceSwitchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Reserve Pci Api V1 Vms Devices Pci  Slot  Reserve Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Reserve Pci",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/disk-images": {
    "get": {
     "description": "Ready-made disks a new machine can start from (VMs decision 5).",
@@ -88768,6 +88960,244 @@
     ],
     "x-required-scopes": [
      "vms:write",
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/usb": {
+   "get": {
+    "description": "The machine's USB devices: how each is found, whether it is plugged in and attached, and the\nnotes (converted entries, devices unplugged while it ran).",
+    "operationId": "usb_status_api_v1_vms__vm_id__usb_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Usb Status Api V1 Vms  Vm Id  Usb Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Usb Status",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/usb/attach": {
+   "post": {
+    "description": "Hands one of the machine's USB devices to it while it runs.",
+    "operationId": "usb_attach_api_v1_vms__vm_id__usb_attach_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmUsbKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Usb Attach Api V1 Vms  Vm Id  Usb Attach Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Usb Attach",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/usb/detach": {
+   "post": {
+    "description": "Takes one of the machine's USB devices from it while it runs.",
+    "operationId": "usb_detach_api_v1_vms__vm_id__usb_detach_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmUsbKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Usb Detach Api V1 Vms  Vm Id  Usb Detach Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Usb Detach",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/usb/rematch": {
+   "post": {
+    "description": "The entry follows the only device of its model plugged in now (\"plugged in elsewhere?\").",
+    "operationId": "usb_rematch_api_v1_vms__vm_id__usb_rematch_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmUsbKeyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Usb Rematch Api V1 Vms  Vm Id  Usb Rematch Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Usb Rematch",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
      "vms:manage",
      "system:config"
     ]

@@ -22,6 +22,8 @@ IN_DOOR = "KIBOTO_IN_DOOR"  # set in the door process itself
 MAX_REPLY = 1 << 20
 LONG = {  # seconds an operation may take, where the default is too short
     "storage.create_pool": 900,
+    "vm.iommu_flags": 600,  # update-grub
+    "vm.reserve_pci": 900,  # update-initramfs
     "storage.import_pool": 900,
     "storage.export_pool": 600,
     "storage.erase_pool": 900,
