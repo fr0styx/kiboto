@@ -24,7 +24,7 @@ import backend.config as config
 from backend import __version__, legacy_names, runtime
 from backend import settings as _settings
 from backend.api_tokens import load_tokens, revoke_token
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.config import (
     ALLOWED_BROWSE_ROOTS,
     BUTTON_CFG_FILE,
@@ -904,6 +904,8 @@ def _token_folders_for(folders: list[str] | None, principal: Any) -> list[str]:
 
 @router.post("/tokens", dependencies=[Depends(require_scope("users:write", "system:config"))])
 def create_token(req: TokenCreateRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    # a token is made by a person signed in: a token making tokens could drop its folder limit and end
+    refuse_unless_person(principal)
     if principal and not principal.has_scope("*"):
         caller_scopes = set(principal.scopes or [])
         requested_scopes = set(req.scopes or [])

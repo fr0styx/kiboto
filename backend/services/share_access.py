@@ -30,7 +30,7 @@ import time
 from typing import Any, Optional
 
 from backend import config, places
-from backend.fsutil import atomic_write_json, read_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.ignored_errors import ignored
 
 logger = logging.getLogger("Kiboto")
@@ -152,6 +152,22 @@ def forget_share(name: str) -> bool:
     cfg["shares"].pop(name)
     save_config(cfg)
     return True
+
+
+def forget_person(username: str) -> bool:
+    """A deleted account's own levels leave every share: they are kept by name, so a new account
+    with the same name would have opened what the old one could. True when there were some."""
+    name = (username or "").lower()
+    if not name:
+        return False
+    with locked_json(_file()):
+        cfg = load_config()
+        touched = [e for e in cfg["shares"].values() if name in (e.get("users") or {})]
+        for entry in touched:
+            entry["users"].pop(name)
+        if touched:
+            save_config(cfg)
+    return bool(touched)
 
 
 def share_level(cfg: dict[str, Any], share: str, username: str, role_id: str) -> str:

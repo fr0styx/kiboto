@@ -133,6 +133,10 @@ ACTIONS: dict[str, str] = {
     "watch.outside": "Let people outside join watch together for {target}. Anyone on the internet with the session's link can watch this film and chat until the session ends, 24 hours at most",
 }
 
+# a person's own data is downloaded or erased by a person signed in, never by an API token: no
+# confirmation for these goes to a token (the routes refuse tokens too)
+PERSON_ONLY = frozenset({"users.export_data", "users.erase_data"})
+
 _pending: dict[str, dict[str, Any]] = {}
 _lock = threading.Lock()
 

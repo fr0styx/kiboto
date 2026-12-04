@@ -90,6 +90,12 @@ def allowed(hours: dict[str, Any] | None, now: datetime | None = None) -> bool:
     return any(_row_allows(r, now) for r in rows_of(hours))
 
 
+def account_allowed(user: dict[str, Any] | None) -> bool:
+    """Whether an account (as users_db reads it: hours stored as signin_hours_json) may be signed in
+    now: for the doors that check a password or a cookie themselves (WebDAV's page, proxy sign-in)."""
+    return allowed(from_json((user or {}).get("signin_hours_json")))
+
+
 def _row_allows(hours: dict[str, Any], now: datetime) -> bool:
     t = now.hour * 60 + now.minute
     s, e = _minutes(hours["start"]), _minutes(hours["end"])

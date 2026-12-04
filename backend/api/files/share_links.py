@@ -169,6 +169,7 @@ async def create_share_link(
         "filename": os.path.basename(real_target),
         "label": req.label or os.path.basename(real_target),
         "created_by": principal.username,
+        "created_by_id": principal.user_id,  # the maker is this account, never a later one of the same name
         "created_at": now,
         "expires_at": expires_at,
         "max_downloads": req.max_downloads if req.max_downloads and req.max_downloads > 0 else None,
@@ -197,6 +198,45 @@ async def create_share_link(
     return sanitized
 
 
+def _maker_account(item: dict[str, Any], users: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """The account that made a link, whatever its state: by the id the link keeps; for a link made
+    before ids were kept, the account of that name unless it was made after the link (then the
+    maker's account was deleted and someone else took the name). None when the maker is gone.
+    `users` caches the accounts by name for one listing."""
+    from backend.users_db import get_user_by_username
+
+    name = str(item.get("created_by") or "")
+    if not name:
+        return None
+    if users is not None and name in users:
+        user = users[name]
+    else:
+        user = get_user_by_username(name)
+        if users is not None:
+            users[name] = user
+    if not user:
+        return None
+    maker_id = item.get("created_by_id")
+    if maker_id:
+        return user if user.get("id") == maker_id else None
+    made = float(item.get("created_at") or 0)
+    return None if made and float(user.get("created_at") or 0) > made else user
+
+
+def _maker_deleted(item: dict[str, Any], users: dict[str, Any] | None = None) -> bool:
+    """A link whose maker's account was deleted: it stops working and stays listed for an
+    administrator, who can delete it. Links saved before makers were recorded have none."""
+    return bool(item.get("created_by")) and _maker_account(item, users) is None
+
+
+def _made_by(item: dict[str, Any], principal: AuthenticatedPrincipal, users: dict[str, Any]) -> bool:
+    """Whether this signed-in person made the link (not a later account with the maker's name)."""
+    if item.get("created_by") != principal.username:
+        return False
+    maker = _maker_account(item, users)
+    return maker is not None and maker.get("id") == principal.user_id
+
+
 _OWN_LINKS = ("files:read", "shares:user_write", "storage:read", "storage:admin")
 
 
@@ -211,19 +251,23 @@ def list_share_links(
     now = time.time()
 
     results = []
+    users: dict[str, Any] = {}
     for token, item in links.items():
-        if not is_admin and item.get("created_by") != principal.username:
+        if not is_admin and not _made_by(item, principal, users):
             continue
         expired = item.get("expires_at") and now > item["expires_at"]
         limit_reached = item.get("max_downloads") and item.get("download_count", 0) >= item["max_downloads"]
+        maker_deleted = _maker_deleted(item, users)
 
         res = dict(item)
         res.pop("password_hash", None)
+        res.pop("created_by_id", None)
         res["url"] = f"/api/fs/shared/{token}"
         res["public_url"] = public_links.public_url(token)
         res["is_expired"] = bool(expired)
         res["limit_reached"] = bool(limit_reached)
-        res["is_active"] = not expired and not limit_reached
+        res["maker_deleted"] = maker_deleted
+        res["is_active"] = not expired and not limit_reached and not maker_deleted
         results.append(res)
 
     results.sort(key=lambda x: x.get("created_at", 0), reverse=True)
@@ -246,7 +290,7 @@ async def revoke_share_link(
             raise HTTPException(status_code=404, detail="Share link not found")
         item = links[token]
         is_admin = principal.has_scope("superadmin") or principal.has_scope("storage:admin") or principal.has_scope("*")
-        if not is_admin and item.get("created_by") != principal.username:
+        if not is_admin and not await asyncio.to_thread(_made_by, item, principal, {}):
             raise HTTPException(status_code=403, detail="Cannot revoke share link created by another user")
         del links[token]
         _save_share_links(_drop_long_expired(links, time.time()))
@@ -533,6 +577,8 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
 
     if item.get("expires_at") and now > item["expires_at"]:
         raise HTTPException(status_code=410, detail="Share link has expired")
+    if await asyncio.to_thread(_maker_deleted, item):  # kept for an administrator, but stopped
+        raise HTTPException(status_code=410, detail="This share link is no longer available")
 
     if item.get("kind") == "upload":  # a send-me-files page: the folder itself is never shown (NFEAT-2)
         if info:
@@ -674,6 +720,8 @@ async def upload_to_shared_folder(token: str, request: Request):
         raise HTTPException(status_code=404, detail="Share link not found or revoked")
     if item.get("expires_at") and time.time() > item["expires_at"]:
         raise HTTPException(status_code=410, detail="Share link has expired")
+    if await asyncio.to_thread(_maker_deleted, item):
+        raise HTTPException(status_code=410, detail="This link is no longer available.")
     if item.get("has_password"):
         await _check_share_rate_limit(ip)
         given = (request.headers.get("X-Share-Password") or "").strip()

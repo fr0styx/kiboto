@@ -254,6 +254,9 @@ async def passkey_login(req: LoginIn, request: Request):
     user = await run_in_threadpool(get_user_by_id, user_id)
     if not user or user.get("status") != "active":
         return error_response(403, "Account is disabled or locked.", error="account_disabled")
+    # both steps passed: the failures the password step left against this address end now
+    clear_failures(ip)
+    clear_failures(f"user:{str(user.get('username') or '').lower()}@{ip}")
     return build_session_response(user, bool(extra.get("remember_me")), request, method="passkey")
 
 

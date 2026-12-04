@@ -1614,15 +1614,18 @@ def validate_scoped_api_token(raw_token: str, db_path: str | None = None) -> dic
 
         if row["expires_at"] and row["expires_at"] <= now:
             return None
+        scopes = cap_token_scopes(json.loads(row["scopes_json"] or "[]"), json.loads(row["role_scopes_json"] or "[]"))
+        if not scopes:
+            # nothing its owner's role still allows: the token signs in to nothing, not to every
+            # route that only asks for a sign-in
+            return None
 
         token_data = {
             "token_id": row["token_id"],
             "user_id": row["user_id"],
             "username": row["username"],
             "role_id": row["role_id"],
-            "scopes": cap_token_scopes(
-                json.loads(row["scopes_json"] or "[]"), json.loads(row["role_scopes_json"] or "[]")
-            ),
+            "scopes": scopes,
             "name": row["name"],
             "expires_at": row["expires_at"],
             "lifetime_days": _lifetime_of(row),

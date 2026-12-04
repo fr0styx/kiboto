@@ -16,6 +16,7 @@ from starlette.concurrency import run_in_threadpool
 import backend.config as config
 from backend import legacy_names
 from backend.auth import (
+    NON_SESSION_FLAGS,
     SESSION_COOKIE,
     AuthenticatedPrincipal,
     create_session,
@@ -24,6 +25,8 @@ from backend.auth import (
     get_current_session,
     has_scope,
     invalidate_all_sessions,
+    is_person_session,
+    refuse_unless_person,
     require_scope,
     revoke_session,
     validate_session,
@@ -220,7 +223,7 @@ def _persist_security() -> None:
 
 
 ADMIN_USER_ID = "admin-00000000-0000-0000-0000-000000000001"
-_NON_SESSION_FLAGS = ("is_api_token", "is_stream_ticket", "is_console_ticket", "is_system")
+_NON_SESSION_FLAGS = NON_SESSION_FLAGS
 
 
 def _credential_user(sess: dict[str, Any]) -> dict[str, Any] | None:
@@ -278,7 +281,7 @@ def _get_authenticated_user(request: Request) -> dict[str, Any] | None:
 
 def _is_person_session(user: dict[str, Any] | None) -> bool:
     """A person's sign-in session, not an API token, a ticket or the internal token."""
-    return bool(user) and not any(user.get(f) for f in _NON_SESSION_FLAGS)
+    return is_person_session(user)
 
 
 def _is_builtin_admin(user: dict[str, Any] | None) -> bool:
@@ -489,12 +492,14 @@ def _build_session_response(
 # ==============================================================================
 
 
-def _password_was_right(user: dict, password: str, ip: str, target_username: str) -> None:
-    """The password was right: the failures counted against this address end, and a network
-    password Samba did not take is handed over again (not for two-step or directory accounts, nor
-    while a first-time password must be changed)."""
-    _clear_failures(ip)
-    _clear_failures(f"user:{target_username}@{ip}")
+def _password_was_right(user: dict, password: str, ip: str, target_username: str, second_step: bool) -> None:
+    """The password was right: the failures counted against this address end (with a second step
+    to come, only once that step is passed too), and a network password Samba did not take is
+    handed over again (not for two-step or directory accounts, nor while a first-time password
+    must be changed)."""
+    if not second_step:
+        _clear_failures(ip)
+        _clear_failures(f"user:{target_username}@{ip}")
     if user.get("idp_type") != "ldap" and not user.get("mfa_enabled") and not user.get("must_change_password"):
         _hand_password_to_samba_again(user["username"], password)
 
@@ -513,6 +518,37 @@ def _hand_password_to_samba_again(username: str, password: str) -> None:
             logger.info("[Samba] the network password of %s was handed over at sign-in", username)
 
     threading.Thread(target=again, name="SambaAgain", daemon=True).start()
+
+
+def _inline_second_step(
+    user: dict[str, Any], req: LoginRequest, request: Request, ip: str, target_username: str
+) -> JSONResponse:
+    """The code or recovery code sent with the password. A wrong one counts against the address and
+    the account, as at the second step (NSEC-14); only a right one clears the address counters."""
+    user_mfa = get_user_mfa(user["id"])
+    mfa_ok = False
+    method = "totp"
+    if req.mfa_code and user_mfa and user_mfa.get("mfa_secret"):
+        mfa_ok = verify_totp_code(user_mfa["mfa_secret"], req.mfa_code, user_id=user["id"])
+    if not mfa_ok and req.recovery_code:
+        mfa_ok = consume_user_recovery_code(user["id"], req.recovery_code)
+        method = "recovery_code"
+    if not mfa_ok:
+        _register_failure(ip)
+        _register_failure(f"user:{target_username}@{ip}")
+        _register_failure(f"account:{target_username}")
+        log_security_event(
+            "auth.mfa.failure",
+            "failure",
+            actor_id=user["id"],
+            actor_username=user["username"],
+            actor_ip=ip,
+            details={"reason": "invalid_code"},
+        )
+        return error_response(401, "Invalid verification code or recovery code.", error="invalid_mfa_code")
+    _clear_failures(ip)
+    _clear_failures(f"user:{target_username}@{ip}")
+    return _build_session_response(user, req.remember_me, request, method=method)
 
 
 @router.post("/auth/login")
@@ -604,7 +640,10 @@ async def login(req: LoginRequest, request: Request):
         )
         return error_response(403, "Account is disabled or locked.", error="account_disabled")
 
-    _password_was_right(user, req.password, ip, target_username)
+    from backend.services import passkeys
+
+    has_passkey = await run_in_threadpool(passkeys.has_passkeys, user["id"])
+    _password_was_right(user, req.password, ip, target_username, bool(user.get("mfa_enabled")) or has_passkey)
 
     # 4. Transparent zero-downtime hash upgrade to modern Argon2id (never for directory accounts:
     # their password must not be stored here)
@@ -620,35 +659,10 @@ async def login(req: LoginRequest, request: Request):
             logger.warning(f"Failed to upgrade password hash for '{target_username}': {e}")
 
     # 5. Check Multi-Factor Authentication (MFA / 2FA): a code, or a passkey as the second step (RES-3)
-    from backend.services import passkeys
-
-    has_passkey = await run_in_threadpool(passkeys.has_passkeys, user["id"])
     if bool(user.get("mfa_enabled")) or has_passkey:
         # If user passed MFA code or recovery code directly with credentials
         if req.mfa_code or req.recovery_code:
-            user_mfa = get_user_mfa(user["id"])
-            mfa_ok = False
-            method = "totp"
-            if req.mfa_code and user_mfa and user_mfa.get("mfa_secret"):
-                mfa_ok = verify_totp_code(user_mfa["mfa_secret"], req.mfa_code, user_id=user["id"])
-            if not mfa_ok and req.recovery_code:
-                mfa_ok = consume_user_recovery_code(user["id"], req.recovery_code)
-                method = "recovery_code"
-
-            if not mfa_ok:
-                _register_failure(ip)
-                _register_failure(f"user:{target_username}@{ip}")
-                log_security_event(
-                    "auth.mfa.failure",
-                    "failure",
-                    actor_id=user["id"],
-                    actor_username=user["username"],
-                    actor_ip=ip,
-                    details={"reason": "invalid_code"},
-                )
-                return error_response(401, "Invalid verification code or recovery code.", error="invalid_mfa_code")
-
-            return _build_session_response(user, req.remember_me, request, method=method)
+            return _inline_second_step(user, req, request, ip, target_username)
 
         # Issue intermediate MFA token
         mfa_tok = create_mfa_token(user["id"], user["username"], req.remember_me)
@@ -999,8 +1013,10 @@ def create_confirmation_token(
     req: ConfirmationTokenRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
     """Issues a single-use token for one destructive action (see backend/confirmations.py)."""
-    from backend.confirmations import ACTIONS, TOKEN_TTL_SECS, issue
+    from backend.confirmations import ACTIONS, PERSON_ONLY, TOKEN_TTL_SECS, issue
 
+    if req.action in PERSON_ONLY:
+        refuse_unless_person(principal)
     try:
         token = issue(principal, req.action, req.target)
     except ValueError as e:
@@ -1411,8 +1427,11 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
     if not current:
         return error_response(401, "Authentication required.", error="unauthorized")
     is_user_admin = has_scope(current.get("scopes") or [], "users:write")
-    if current["id"] != user_id and not is_user_admin:
+    is_self = current["id"] == user_id
+    if not is_self and not is_user_admin:
         return error_response(403, "Permission denied.", error="forbidden")
+    if is_self:
+        refuse_unless_person(current)  # the person's own account, as passkeys and two-step are
 
     # Non-admins cannot alter their own role, status, or storage quota
     role_to_set = (data.role_id or "").strip() or None  # an empty role is "not sent", not a role
@@ -1448,7 +1467,9 @@ def update_user_endpoint(user_id: str, data: UserUpdateRequest, request: Request
             )
     if role_to_set and not _role_within(caller_scopes, role_to_set):
         return error_response(403, "You can't give someone more permissions than you have.", error="forbidden")
-    if (role_to_set or status_to_set) and not _role_within(caller_scopes, before.get("role_id")):
+    # nobody edits an account that can do more than they can (SEC-26): not its role or status, nor
+    # its e-mail address or settings
+    if (role_to_set or status_to_set or not is_self) and not _role_within(caller_scopes, before.get("role_id")):
         return error_response(403, "Only someone with the same permissions can change this account.", error="forbidden")
     refused = admin_copy.role_change(before, role_to_set, current["id"], data.current_password or "")
     if refused is not None:  # Kiboto OS: the root service's copy follows who is an administrator
@@ -1629,6 +1650,19 @@ def _forget_clouds(username: str, user_id: str) -> None:
     forget_person(username, user_id)
 
 
+def _forget_name_grants(username: str) -> None:
+    """What was given to the account by its name goes with it, so a new account with the same name
+    gets none of it: share levels, encrypted folders' people lists, alert addresses and the
+    browsers that get its alerts. (Its share links stay, stopped: share_links knows their maker.)"""
+    from backend.services import encrypted_folders, share_access, web_push
+    from backend.services.notifications import forget_route
+
+    share_access.forget_person(username)
+    encrypted_folders.forget_person(username)
+    forget_route(username)
+    web_push.forget_person(username)
+
+
 @router.delete(
     "/users/{user_id}",
     dependencies=[Depends(require_scope("users:delete")), Depends(_confirm_person_delete)],
@@ -1680,6 +1714,7 @@ def delete_user_endpoint(
 
             forget_person(str(user_id))  # and their own wallpapers
             _forget_clouds(target["username"], str(user_id))
+            _forget_name_grants(target["username"])
             files_done = _retire_files(target, files, recipient["username"] if recipient else "", home)
         log_security_event(
             "user.deleted",
@@ -1866,6 +1901,7 @@ def get_my_active_sessions(request: Request):
     user = _get_authenticated_user(request)
     if not user:
         return {"sessions": []}
+    refuse_unless_person(user)  # where the person is signed in is theirs to see, not an API token's
     current_token = extract_token(request)
     from hashlib import sha256
 
@@ -1885,6 +1921,7 @@ def revoke_specific_session(session_id_hash: str, request: Request):
     user = _get_authenticated_user(request)
     if not user:
         return error_response(401, "Not authenticated.")
+    refuse_unless_person(user)
 
     from backend.users_db import revoke_session_by_hash
 
@@ -1897,6 +1934,7 @@ def revoke_all_other_sessions(request: Request):
     user = _get_authenticated_user(request)
     if not user:
         return error_response(401, "Not authenticated.")
+    refuse_unless_person(user)
     current_token = extract_token(request)
     revoke_all_sessions_for_user(user["id"], except_token=current_token)
     return {"status": "ok", "message": "All other sessions have been revoked."}

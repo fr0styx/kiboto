@@ -2478,6 +2478,7 @@
    "body": {
     "created_at": "<float>",
     "created_by": "admin",
+    "created_by_id": "admin-<id9>",
     "download_count": 0,
     "expires_at": "<float>",
     "filename": "a.txt",
@@ -2497,6 +2498,7 @@
    "body": {
     "created_at": "<float>",
     "created_by": "admin",
+    "created_by_id": "admin-<id9>",
     "download_count": 0,
     "expires_at": "<float>",
     "filename": "sub",

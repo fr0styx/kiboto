@@ -31,13 +31,13 @@ def _end(path, token_id):
 def test_a_new_token_ends_after_90_days_unless_chosen_and_never_after_a_year(db):
     path, uid = db
     now = time.time()
-    _raw, meta = users_db.create_scoped_api_token(uid, "t", ["system:read"], db_path=path)
+    _raw, meta = users_db.create_scoped_api_token(uid, "t", ["system:view"], db_path=path)
     assert abs(meta["expires_at"] - (now + 90 * DAY)) < 60 and meta["lifetime_days"] == 90
-    _raw, meta = users_db.create_scoped_api_token(uid, "y", ["system:read"], expires_in_days=365, db_path=path)
+    _raw, meta = users_db.create_scoped_api_token(uid, "y", ["system:view"], expires_in_days=365, db_path=path)
     assert abs(meta["expires_at"] - (now + 365 * DAY)) < 60
     for bad in (0, 366, 10_000):
         with pytest.raises(ValueError):
-            users_db.create_scoped_api_token(uid, "x", ["system:read"], expires_in_days=bad, db_path=path)
+            users_db.create_scoped_api_token(uid, "x", ["system:view"], expires_in_days=bad, db_path=path)
 
 
 def test_the_token_form_offers_up_to_a_year_and_no_never(client, auth_headers):
@@ -54,7 +54,7 @@ def test_the_token_form_offers_up_to_a_year_and_no_never(client, auth_headers):
 
 def test_every_token_in_use_renews_at_most_once_a_day(db):
     path, uid = db
-    raw, meta = users_db.create_scoped_api_token(uid, "ha", ["system:read"], expires_in_days=30, db_path=path)
+    raw, meta = users_db.create_scoped_api_token(uid, "ha", ["system:view"], expires_in_days=30, db_path=path)
     tok = users_db.validate_scoped_api_token(raw, db_path=path)
     assert tok["lifetime_days"] == 30
     now = time.time()
@@ -69,7 +69,7 @@ def test_every_token_in_use_renews_at_most_once_a_day(db):
 
 def test_an_unused_token_still_ends_on_its_date(db):
     path, uid = db
-    raw, _meta = users_db.create_scoped_api_token(uid, "t", ["system:read"], expires_in_days=1, db_path=path)
+    raw, _meta = users_db.create_scoped_api_token(uid, "t", ["system:view"], expires_in_days=1, db_path=path)
     with sqlite3.connect(path) as conn:
         conn.execute("UPDATE api_tokens SET expires_at = ?", (time.time() - 1,))
     users_db._TOKEN_CACHE.clear()
@@ -78,7 +78,7 @@ def test_an_unused_token_still_ends_on_its_date(db):
 
 def test_a_token_made_with_an_end_before_lifetimes_were_kept_renews_by_it(db):
     path, uid = db
-    raw, meta = users_db.create_scoped_api_token(uid, "old", ["system:read"], expires_in_days=180, db_path=path)
+    raw, meta = users_db.create_scoped_api_token(uid, "old", ["system:view"], expires_in_days=180, db_path=path)
     with sqlite3.connect(path) as conn:
         conn.execute("UPDATE api_tokens SET lifetime_days = 0 WHERE token_id = ?", (meta["token_id"],))
     users_db._TOKEN_CACHE.clear()
@@ -101,7 +101,7 @@ def test_using_a_token_asks_for_its_renewal(client, monkeypatch):
 
 def test_old_tokens_get_an_end_a_year_away_and_the_owner_is_told_once(db, monkeypatch):
     path, uid = db
-    _raw, meta = users_db.create_scoped_api_token(uid, "old", ["system:read"], db_path=path)
+    _raw, meta = users_db.create_scoped_api_token(uid, "old", ["system:view"], db_path=path)
     with sqlite3.connect(path) as conn:  # as a token made before every token ended
         conn.execute("UPDATE api_tokens SET expires_at = NULL WHERE token_id = ?", (meta["token_id"],))
     events = []

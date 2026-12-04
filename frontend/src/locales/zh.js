@@ -6097,6 +6097,7 @@ export default {
   "links.received": "已接收文件：{n}",
   "links.kind_upload": "向我发送文件",
   "links.by": "由 {who} 创建",
+  "links.by_deleted": "由 {who} 创建，该账户已被删除：链接已失效",
   "links.copy": "复制链接",
   "links.stop": "停止分享",
   "links.stop_q": "停止分享“{name}”？链接将立即失效，文件保留在原处。",

@@ -366,6 +366,20 @@ Console links: a tunnel app running in a container that passes connections on wi
 
 Restoring an app backup only replaces folders Kiboto recorded for the app when the backup was made (or the app's current folders, for older backups); a changed backup file can no longer point the restore at a shared folder.
 
+Deleting an account now removes its name from shared-folder access, encrypted folders' people lists, alert settings and phone/browser alerts, so a new account with the same name gets none of it.
+
+Share links made by a deleted account stop working and can never pass to a new account with the same name. Administrators still see them, marked as made by a deleted account, and can delete them.
+
+API tokens can no longer download or erase their owner's data, change their alerts, account details or sign-ins, or make new tokens: those need you signed in. A token whose rights your role no longer allows stops working.
+
+A wrong two-step code sent together with the password now counts toward the account lockout, and a right password alone no longer resets the failed-attempt count while the second step is still due.
+
+Notification addresses for Apprise (json://, form://, xml://, mailto:// and others) and the mail server can't point at the NAS itself or a cloud metadata address.
+
+Sign-in hours now also apply to the WebDAV page and to sign-in through a reverse proxy.
+
+Someone who manages accounts can no longer change the e-mail address or settings of a person with more rights.
+
 #### Changed
 
 On a phone, tapping a tab while a dialog is open closes the dialog and opens the tab; VM Create and Edit ask first when they have unsaved changes.
@@ -513,6 +527,8 @@ Photos: making an album link says how many of the album's photos it shows, and a
 Kiboto OS: kept copies made by the system service can be counted and deleted from the page.
 
 An unfinished cloud sign-in ends after 3 minutes; an admin can start one while a person's sign-in is unfinished, and the message says how long to wait.
+
+The Links window shows when a link's maker was deleted and that the link no longer works.
 
 #### Kiboto OS
 

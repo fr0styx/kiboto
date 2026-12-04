@@ -12,7 +12,7 @@ vi.mock('../utils.js', async (orig) => ({ ...(await orig()), copyTextToClipboard
 const { api } = await import('../api.js');
 const { showToast, showDangerConfirm } = await import('../toast.js');
 const { copyTextToClipboard } = await import('../utils.js');
-const { renderSharedLinks, openSharedLinks, linkState } = await import('../components/shared-links.js');
+const { renderSharedLinks, openSharedLinks, linkState, makerLine } = await import('../components/shared-links.js');
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const LINKS = [
@@ -153,5 +153,21 @@ describe('Links I shared (SET-01)', () => {
     expect(document.getElementById('shared-links-title').textContent).toContain('Links I shared');
     document.getElementById('shared-links-close').click();
     expect(document.getElementById('shared-links-modal')).toBeNull();
+  });
+
+  it('marks a link whose maker was deleted: stopped, no copy button, still deletable', async () => {
+    const gone = { ...LINKS[0], token: 'ddd', created_by: 'olga', maker_deleted: true, is_active: false };
+    expect(makerLine(gone, 'admin')).toContain('olga, whose account was deleted');
+    expect(makerLine(gone, 'olga')).toContain('whose account was deleted');
+    expect(makerLine(LINKS[0], 'anna')).toBe('');
+    expect(makerLine(LINKS[0], 'admin')).toBe('Made by anna');
+    expect(makerLine({ token: 'x' }, 'admin')).toBe('');
+    api.get.mockResolvedValue([gone]);
+    await renderSharedLinks(mount, { me: 'admin' });
+    const row = mount.querySelector('.shared-link[data-token="ddd"]');
+    expect(row.classList.contains('is-ended')).toBe(true);
+    expect(row.querySelector('[data-link-copy]')).toBeNull();
+    expect(row.querySelector('[data-link-stop]')).not.toBeNull();
+    expect(row.textContent).toContain('the link no longer works');
   });
 });

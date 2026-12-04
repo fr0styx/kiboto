@@ -3,7 +3,8 @@
 Anyone may export or erase their own; an administrator may for others (users:write to export,
 users:delete to erase), which is how a parent handles a kid's account. Exporting someone else's
 data and erasing ask for the usual confirmation, and the person is told when someone else
-downloaded their data (B11, SEC-30); both are written to the security log.
+downloaded their data (B11, SEC-30); both are written to the security log. Both need a person
+signed in: an API token gets neither.
 """
 
 import contextlib
@@ -15,7 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal
+from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person
 from backend.confirmations import confirm_or_raise, require_confirmation
 from backend.services import user_data
 
@@ -24,6 +25,12 @@ router = APIRouter(tags=["users"])
 
 class EraseRequest(BaseModel):
     parts: list[str] = Field(default_factory=lambda: list(user_data.PARTS), max_length=len(user_data.PARTS))
+
+
+def _person_only(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> None:  # noqa: B008
+    """A person's chats and Kib log go to a person signed in, never to an API token (checked
+    before the confirmation, which a token can't get for these either)."""
+    refuse_unless_person(principal)
 
 
 def _target(user_id: str, principal: AuthenticatedPrincipal, scope: str) -> dict[str, Any]:
@@ -62,7 +69,7 @@ def _tell_the_person(user: dict[str, Any], principal: AuthenticatedPrincipal) ->
         )
 
 
-@router.get("/users/{user_id}/export")
+@router.get("/users/{user_id}/export", dependencies=[Depends(_person_only)])
 def export_user_data(
     user_id: str, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ) -> Response:
@@ -82,7 +89,10 @@ def export_user_data(
     )
 
 
-@router.post("/users/{user_id}/erase-data", dependencies=[Depends(require_confirmation("users.erase_data"))])
+@router.post(
+    "/users/{user_id}/erase-data",
+    dependencies=[Depends(_person_only), Depends(require_confirmation("users.erase_data"))],
+)
 def erase_user_data(
     user_id: str,
     req: EraseRequest,

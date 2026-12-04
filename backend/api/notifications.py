@@ -3,7 +3,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, refuse_unless_person, require_scope
 from backend.services.notifications import (
     load_notification_config,
     mask_notification_config,
@@ -98,7 +98,7 @@ def get_notifications():
 @router.post("/config", dependencies=[Depends(require_scope("system:config"))])
 def update_notifications(req: NotificationConfigModel):
     """Save notification settings, preserving existing secrets when masked."""
-    from backend.services.ssrf_guard import validate_notification_url
+    from backend.services.ssrf_guard import validate_apprise_url
 
     for url_val, label in [
         (req.discord_webhook_url, "Discord Webhook"),
@@ -106,25 +106,36 @@ def update_notifications(req: NotificationConfigModel):
         (req.ntfy_url, "ntfy"),
     ]:
         if url_val and url_val.strip() and url_val.strip() != "https://ntfy.sh":
-            ok, err = validate_notification_url(url_val.strip())
+            ok, err = validate_apprise_url(url_val.strip())
             if not ok:
                 raise HTTPException(status_code=400, detail=f"Invalid {label} URL: {err}")
 
     for u in req.apprise_urls:
         if u and u.strip():
-            ok, err = validate_notification_url(u.strip())
+            ok, err = validate_apprise_url(u.strip())
             if not ok:
                 raise HTTPException(status_code=400, detail=f"Invalid Apprise URL '{u}': {err}")
+    _check_mail_host(req.smtp_host)
 
     data = req.model_dump()
     save_notification_config(data)
     return {"status": "ok", "config": mask_notification_config(load_notification_config())}
 
 
+def _check_mail_host(host: Any) -> None:
+    """The mail server must not be this machine or a cloud's metadata service (ssrf_guard)."""
+    from backend.services.ssrf_guard import validate_mail_host
+
+    ok, err = validate_mail_host(str(host or ""))
+    if not ok:
+        raise HTTPException(status_code=400, detail=f"Invalid mail server: {err}")
+
+
 def _check_urls(cfg: dict[str, Any] | None) -> None:
     """The addresses a test sends to pass the same check as saved ones (ssrf_guard)."""
-    from backend.services.ssrf_guard import validate_notification_url
+    from backend.services.ssrf_guard import validate_apprise_url
 
+    _check_mail_host((cfg or {}).get("smtp_host"))
     for key, value in (cfg or {}).items():
         values = value if isinstance(value, list) else [value]
         if not (str(key).endswith("_url") or str(key).endswith("_urls")):
@@ -132,7 +143,7 @@ def _check_urls(cfg: dict[str, Any] | None) -> None:
         for url in values:
             url = str(url or "").strip()
             if url and url != "https://ntfy.sh":
-                ok, err = validate_notification_url(url)
+                ok, err = validate_apprise_url(url)
                 if not ok:
                     raise HTTPException(status_code=400, detail=f"Invalid URL in {key}: {err}")
 
@@ -171,6 +182,7 @@ def get_my_alerts(principal: AuthenticatedPrincipal = Depends(get_current_princi
 def put_my_alerts(req: MyAlertsIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     from backend.services.notifications import set_route
 
+    refuse_unless_person(principal)  # where a person's alerts go is theirs to choose, not an API token's
     try:
         return {"route": set_route(principal.username, req.ntfy_topic, req.email, req.events, req.min_level)}
     except ValueError as e:

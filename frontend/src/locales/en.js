@@ -6097,6 +6097,7 @@ export default {
   "links.received": "Files received: {n}",
   "links.kind_upload": "Send me files",
   "links.by": "Made by {who}",
+  "links.by_deleted": "Made by {who}, whose account was deleted: the link no longer works",
   "links.copy": "Copy link",
   "links.stop": "Stop sharing",
   "links.stop_q": "Stop sharing “{name}”? The link stops working at once. The file stays where it is.",

@@ -121,6 +121,74 @@ def validate_notification_url(url: str) -> tuple[bool, str]:
     return True, ""
 
 
+# Apprise schemes whose address names a server the alert is sent to (self-hosted services, plain
+# JSON/form/XML posts, mail): that server must not be this machine or a cloud's metadata service.
+# Other schemes (tgram://, discord://, slack://...) carry tokens where a host would be, and Apprise
+# sends them to the service's own address.
+_APPRISE_HOST_NAMES = (
+    "json form xml ntfy gotify apprise mmost rocket matrix hassio nctalk ncloud kodi xbmc emby enigma2 "
+    "synology mqtt signal mailto growl rsyslog pjet parsep bark misskey mastodon toot lametric pushdeer"
+)
+APPRISE_HOST_SCHEMES = frozenset(n + tls for n in _APPRISE_HOST_NAMES.split() for tls in ("", "s"))
+
+
+def _host_refusal(host: str) -> str:
+    """Why a server a notification goes to may not be used ('' when it may): loopback, unspecified,
+    link-local or a cloud metadata address, by name or once resolved. A name that can't be found
+    now is let through, as validate_notification_url does at save time."""
+    name = str(host or "").strip().strip("[]").lower().rstrip(".")
+    if not name:
+        return ""
+    if name == "localhost" or name.endswith(".localhost"):
+        return "Loopback destination prohibited in notification targets"
+    try:
+        ips = [ipaddress.ip_address(name.split("%")[0])]
+    except ValueError:
+        ips = _resolve_host_ips(name)
+    for ip in ips:
+        ip = getattr(ip, "ipv4_mapped", None) or ip
+        if is_loopback_or_metadata(ip):
+            return f"Prohibited notification destination (loopback/metadata): {ip}"
+    return ""
+
+
+def validate_mail_host(host: str) -> tuple[bool, str]:
+    """The mail server alerts are sent through (smtp_host, a name or an address, maybe with a
+    port): the same loopback and metadata check as notification addresses."""
+    name = str(host or "").strip()
+    if name.count(":") == 1:  # host:port; an IPv6 address has more colons
+        name = name.split(":", 1)[0]
+    why = _host_refusal(name)
+    return (not why), why
+
+
+def validate_apprise_url(url: str) -> tuple[bool, str]:
+    """validate_notification_url, and for Apprise's own schemes that name a server (json://,
+    form://, xml://, mailto://, ntfy://...) the same loopback and metadata check on that server,
+    and on a mailto URL's smtp= server."""
+    ok, why = validate_notification_url(url)
+    if not ok:
+        return ok, why
+    try:
+        parsed = urlparse(str(url).strip())
+        host = parsed.hostname or ""
+    except ValueError as e:
+        return False, f"Malformed URL: {e}"
+    scheme = parsed.scheme.lower()
+    if scheme in ("http", "https"):
+        return True, ""
+    hosts = [host] if scheme in APPRISE_HOST_SCHEMES else []
+    if scheme.startswith("mailto"):
+        from urllib.parse import parse_qs
+
+        hosts += parse_qs(parsed.query).get("smtp", [])
+    for h in hosts:
+        why = _host_refusal(h)
+        if why:
+            return False, why
+    return True, ""
+
+
 def _ip_links(run=None) -> list[dict]:
     """`ip -j addr show` as a list of links ([] when it cannot be read)."""
     import json

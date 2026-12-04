@@ -717,6 +717,9 @@ KNOWN_NAMES = {
     "api.github.com": "140.82.112.5",
     "discord.com": "162.159.128.233",
     "ntfy.sh": "159.203.148.75",
+    # mail servers and Apprise servers are checked against loopback and metadata addresses too
+    "smtp.mailgun.org": "192.0.2.25",
+    "gotify.example": "192.0.2.80",
 }
 
 

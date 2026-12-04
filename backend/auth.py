@@ -14,9 +14,10 @@ from fastapi import Depends, HTTPException, Request
 
 from backend import config
 from backend.config import SESSION_TTL, SESSIONS_FILE, logger
-from backend.errors import error_response
+from backend.errors import ApiError, error_response
 from backend.fsutil import atomic_write_json
 from backend.ignored_errors import ignored
+from backend.signin_hours import account_allowed
 from backend.users_db import (
     create_user_session,
     get_user_by_id,
@@ -685,6 +686,11 @@ async def auth_middleware(request: Request, call_next):
                 if user and user.get("idp_type") != "proxy_sso":
                     _refuse_proxy_local_account(user)
                     user = None  # the request goes on unauthenticated: a session or token still works
+                if user and user.get("status") == "active" and not account_allowed(user):
+                    # the account's sign-in hours hold for proxy sign-in too (COMP-13)
+                    return error_response(
+                        403, "This account can't be signed in at this time.", error="outside_signin_hours"
+                    )
                 if user and user.get("status") == "active":
                     # The proxy adds the identity header to every request it lets through, so a
                     # write must come from this server's own pages (same rule as cookie sessions).
@@ -846,6 +852,24 @@ def get_current_principal(request: Request) -> AuthenticatedPrincipal:
         raise HTTPException(status_code=403, detail=_APP_KEY_ONLY)
 
     return AuthenticatedPrincipal(sess)
+
+
+# what marks a credential that is not a person's own sign-in: an API token, a ticket, the internal token
+NON_SESSION_FLAGS = ("is_api_token", "is_stream_ticket", "is_console_ticket", "is_system")
+SESSION_ONLY = "Only a person signed in to Kiboto can do this, not an API token."
+
+
+def is_person_session(sess: Any) -> bool:
+    """A person's sign-in session (a session dict, or a principal made from one), not an API token,
+    a ticket or the internal token: what the person's own settings, sessions and data ask for."""
+    data = sess.raw_data if isinstance(sess, AuthenticatedPrincipal) else sess
+    return bool(data) and not any(data.get(f) for f in NON_SESSION_FLAGS)
+
+
+def refuse_unless_person(principal: Any) -> None:
+    """403 session_required unless the request comes from a person's own sign-in session."""
+    if not is_person_session(principal):
+        raise ApiError(403, SESSION_ONLY, "session_required")
 
 
 # AI decision 10 (owner, 16 Nov 2026): Kib's settings are for administrators only, behind this one

@@ -921,6 +921,19 @@ def set_route(
     return route
 
 
+@json_locked(lambda *a, **k: ROUTES_FILE)
+def forget_route(username: str) -> bool:
+    """A deleted account's own alert addresses go with it, so a new account with the same name
+    doesn't take them over. True when it had some."""
+    data = read_json(ROUTES_FILE, {}) or {}
+    people = data.get("people") or {}
+    if username not in people:
+        return False
+    people.pop(username)
+    atomic_write_json(ROUTES_FILE, data)
+    return True
+
+
 ADMIN_ONLY_EVENTS = ("security",)
 
 

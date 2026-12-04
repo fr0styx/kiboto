@@ -27,6 +27,7 @@ from backend.logging_config import one_line
 from backend.passwords import verify_password
 from backend.services.webdav_engine import get_webdav_engine
 from backend.services.webdav_portal import render_webdav_login, render_webdav_portal
+from backend.signin_hours import account_allowed
 
 logger = logging.getLogger("Kiboto.WebDAVApi")
 
@@ -202,6 +203,13 @@ async def webdav_portal_login(request: Request):
                     ),
                     status_code=403,
                 )
+            if not account_allowed(user):
+                # outside the account's sign-in hours (COMP-13): refused, but the right password
+                # isn't a failed sign-in, so nothing is counted against the account
+                return HTMLResponse(
+                    render_webdav_login(error_msg="This account can't be signed in at this time."),
+                    status_code=403,
+                )
             authenticated = True
             is_admin = user.get("role_id") in ("superadmin", "storage_admin")
 
@@ -305,7 +313,12 @@ def _get_webdav_portal_user(request: Request, cfg: dict[str, Any]) -> dict[str, 
             from backend.users_db import get_user_by_username
 
             user = get_user_by_username(username)
-            if user and user.get("status") == "active" and not user.get("mfa_enabled"):
+            if (
+                user
+                and user.get("status") == "active"
+                and not user.get("mfa_enabled")
+                and account_allowed(user)  # the cookie works only within the sign-in hours (COMP-13)
+            ):
                 is_admin = user.get("role_id") in ("superadmin", "storage_admin")
                 return {
                     "username": user["username"],

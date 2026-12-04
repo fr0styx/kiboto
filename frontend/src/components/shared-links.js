@@ -18,6 +18,17 @@ export function linkState(link) {
   return t('links.until', 'Works until {when}', { when: formatDateTime(link.expires_at * 1000) });
 }
 
+/** Who made a link, when it was someone else, or a maker whose account was deleted (the link is stopped). */
+export function makerLine(link, me) {
+  if (!link.created_by) return '';
+  if (link.maker_deleted) {
+    return t('links.by_deleted', 'Made by {who}, whose account was deleted: the link no longer works', {
+      who: link.created_by,
+    });
+  }
+  return link.created_by !== me ? t('links.by', 'Made by {who}', { who: link.created_by }) : '';
+}
+
 function rowHtml(link, me) {
   const upload = link.kind === 'upload';
   const meta = [
@@ -28,7 +39,7 @@ function rowHtml(link, me) {
     upload
       ? t('links.received', 'Files received: {n}', { n: link.received_count || 0 })
       : t('links.opened', 'Downloads: {n}', { n: link.download_count || 0 }),
-    link.created_by && link.created_by !== me ? t('links.by', 'Made by {who}', { who: link.created_by }) : '',
+    makerLine(link, me),
   ].filter(Boolean);
   const name = link.label || link.filename || link.path;
   return `

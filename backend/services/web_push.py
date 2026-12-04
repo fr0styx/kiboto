@@ -134,6 +134,17 @@ def unsubscribe(endpoint: str, username: str | None = None) -> bool:
     return False
 
 
+def forget_person(username: str) -> int:
+    """A deleted account's browsers get no more alerts: a new account with the same name must not
+    receive them. How many subscriptions went."""
+    with _lock:
+        subs = _load_subs()
+        kept = {e: v for e, v in subs.items() if v.get("user") != username}
+        if len(kept) != len(subs):
+            _save_subs(kept)
+    return len(subs) - len(kept)
+
+
 def device_id(endpoint: str) -> str:
     """A short name for a subscription the app can show and send back: the endpoint itself works like a
     password for pushing to that device, so it never leaves the server."""

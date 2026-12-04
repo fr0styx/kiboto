@@ -1254,6 +1254,7 @@ class ListShareLinksResponseItem(_Doc):
     is_expired: bool | None = None
     label: str | None = None
     limit_reached: bool | None = None
+    maker_deleted: bool | None = None  # its maker's account was deleted: the link is stopped, kept for an admin
     max_downloads: float | None = None
     path: str | None = None
     token: str | None = None

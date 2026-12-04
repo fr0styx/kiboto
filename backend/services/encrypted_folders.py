@@ -436,6 +436,25 @@ def set_people(name: str, people: list[str] | None) -> dict[str, Any]:
     return {"name": name, "people": ei.people_of(name)}
 
 
+@json_locked(lambda *a, **k: ei.SETTINGS_FILE)
+def forget_person(username: str) -> list[str]:
+    """A deleted account leaves every folder's list of people (NSEC-5), so a new account with the
+    same name can't open them. A list it was alone on stays, empty: nobody may open that folder
+    until an administrator chooses again (never "everyone who may use the share"). Returns the
+    folders whose lists changed."""
+    name = (username or "").strip().lower()
+    s = _settings()
+    changed = []
+    for folder, f in s["folders"].items():
+        people = f.get("people")
+        if name and isinstance(people, list) and any(str(p).lower() == name for p in people):
+            f["people"] = [p for p in people if str(p).lower() != name]
+            changed.append(folder)
+    if changed:
+        atomic_write_json(ei.SETTINGS_FILE, s)
+    return changed
+
+
 def lock_path(path: str) -> None:
     _unmount(path)
     try:

@@ -27113,6 +27113,17 @@
       ],
       "title": "Limit Reached"
      },
+     "maker_deleted": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Maker Deleted"
+     },
      "max_downloads": {
       "anyOf": [
        {
