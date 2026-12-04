@@ -135,7 +135,7 @@ def _on_qmp_event(vm_id: str, event: str, data: dict[str, Any]) -> None:
     """Logs notable QEMU events to the system event log."""
     vm_usb.on_qmp_event(vm_id, event, data)  # a USB device taken away (ADR 0014)
     spec = _QMP_EVENT_LOG.get(event)
-    if not spec:
+    if not spec or vm_id.startswith("kbtest-"):  # a backup's hidden test start says nothing here
         return
     if event == "SHUTDOWN" and not data.get("guest", False):
         return  # host-initiated stops are already logged by the action that caused them
@@ -944,10 +944,19 @@ def _spawn_with_fallback(
     return proc, pid, err_msg
 
 
-def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
-    vm_id = target_vm["id"]
+def _running_or_held(vm_id: str) -> tuple[bool, str | None] | None:
+    """Already running → (True, None); its disks being copied into a dataset of its own (ADR 0015) → (False, why)."""
     if _is_qemu_process_alive(vm_id):
         return True, None
+    if vm_id in vm_store.MOVING:
+        return False, vm_store.MOVING_SAID
+    return None
+
+
+def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
+    vm_id = target_vm["id"]
+    if (said := _running_or_held(vm_id)) is not None:
+        return said
 
     vm_dir = os.path.join(pool_places.vms_root(DATA_DIR), vm_id)
     os.makedirs(vm_dir, exist_ok=True)

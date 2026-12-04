@@ -89,6 +89,11 @@ const ACTIONS = {
     'Restore the backup {target}? The machine’s disks and settings are replaced by the backup’s.',
     true,
   ],
+  'vm.plan_restore': [
+    'Restore the copy',
+    'Restore a machine from a copy of the backup plan {target}? Restored over a machine, its disks and settings are replaced; its old disks are kept until its next good backup.',
+    true,
+  ],
   'backup.delete': ['Delete the backup', 'Delete the backup {target}?', true],
   'system.restore': [
     'Restore settings',

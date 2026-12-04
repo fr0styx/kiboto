@@ -1054,6 +1054,18 @@ def _replication(name: str) -> Callable[..., Any]:
     return run
 
 
+def _vm_place(name: str) -> Callable[..., Any]:
+    """vm_places' own function: a machine's folder as a dataset or subvolume of its own (ADR 0015);
+    names are checked there and looked up under the machines' folder."""
+
+    def run(**kw: Any) -> Any:
+        from backend.services import vm_places
+
+        return getattr(vm_places, name)(**kw)
+
+    return run
+
+
 OPERATIONS: dict[str, Operation] = {
     "door.ping": Operation(lambda: "pong", {}),
     "door.version": Operation(lambda: LOADED, {}),
@@ -1336,6 +1348,10 @@ OPERATIONS: dict[str, Operation] = {
     "replication.copies": Operation(_replication("copies_here"), {"job": MAP}, max_len=512),
     "replication.bring_back": Operation(_replication("bring_back_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),
     "replication.forget_host": Operation(_forget_replication_host, {"host": TEXT, "port": NUMBER}, max_len=256),
+    # ADR 0015: a machine's copy opened for a test start or a restore, closed again, checked over SSH
+    "replication.open_copy": Operation(_replication("open_copy_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),
+    "replication.close_copy": Operation(_replication("close_copy_here"), {"job": MAP}, max_len=512),
+    "replication.check_copy": Operation(_replication("check_copy_here"), {"job": MAP, "snapshot": TEXT}, max_len=512),
     "button.wait": Operation(_button_wait, {"seconds": NUMBER}),
     "merge.add": Operation(
         _merge("add_here"), {"name": TEXT, "path": TEXT, "slow_mount": TEXT, "slow_pool": TEXT}, max_len=4096
@@ -1398,6 +1414,9 @@ OPERATIONS: dict[str, Operation] = {
         {"slot": TEXT, "on": ON, "user_id": TEXT, "password": TEXT, "code": TEXT},
         max_len=256,
     ),
+    "vm.place_make": Operation(_vm_place("make_here"), {"vm_id": TEXT}, max_len=64),
+    "vm.place_convert": Operation(_vm_place("convert_here"), {"vm_id": TEXT}, max_len=64),
+    "vm.place_drop": Operation(_vm_place("drop_here"), {"name": TEXT}, max_len=128),
     "firstrun.notice": Operation(_firstrun("notice"), {}),
     "firstrun.clear": Operation(_firstrun("clear"), {}),
     "console.refresh": Operation(_console_refresh, {}),

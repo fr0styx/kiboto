@@ -33,6 +33,8 @@ from backend.fsutil import atomic_write_json, json_locked, read_json
 REPLICATION_JOBS_FILE = os.path.join(DATA_DIR, "replication_jobs.json")
 REPLICATION_HISTORY_FILE = os.path.join(DATA_DIR, "replication_history.json")
 INTERVALS = {"hourly": 3600, "daily": 86400, "weekly": 7 * 86400}
+# keep the newest copy of each of the last N days, weeks and months that have one (ADR 0015)
+CALENDAR = {"daily": "%Y-%m-%d", "weekly": "%G-%V", "monthly": "%Y-%m"}
 OWNED = ("zettos", "generic_linux")  # where Kiboto manages the pools itself
 _NAME = re.compile(r"^[A-Za-z0-9_\-./]{1,256}$")
 _HOST = re.compile(r"^[A-Za-z0-9_\-.:]{1,256}$")
@@ -47,6 +49,7 @@ KEY = KEY_DIR + "/id_ed25519"
 # ssh could not tell the other machine is the one it was before (its host key changed, or this is the
 # first copy where no key is accepted on first contact): said in words, with a key the page acts on
 CHANGED_HOST = "host_key_changed"
+TEST_SUFFIX = "-kbtest"  # a ZFS replica's copy opened for a test start: a clone beside it (ADR 0015)
 HOST_KEY_SAID = (
     "Kiboto does not recognise the other machine: its identity (SSH host key) is not the one Kiboto "
     "remembered. If that machine was reinstalled, forget its old key and run the copy again; if not, "
@@ -130,6 +133,16 @@ def validate(job: dict[str, Any]) -> None:
             raise ValueError("That user name can't be used.")
     if job.get("schedule", "daily") not in ("manual", *INTERVALS):
         raise ValueError("The schedule is manual, hourly, daily or weekly.")
+    keep = job.get("keep")
+    if keep is not None and not (
+        isinstance(keep, dict)
+        and set(keep) <= set(CALENDAR)
+        and all(type(v) is int and 0 <= v <= 400 for v in keep.values())
+        and any(keep.values())
+    ):
+        raise ValueError("keep holds daily, weekly and monthly counts")
+    if job.get("step") not in (None, "snapshot", "send"):
+        raise ValueError("A run's step is snapshot or send.")
 
 
 _ALLOWED_CMDS = frozenset({"zfs", "zpool", "btrfs", "ssh", "ls", "mkdir", "mv", "test"})
@@ -148,6 +161,12 @@ def _run(cmd: list[str], timeout: int = 600, feed: str | None = None) -> str:
         lines = (res.stderr or res.stdout or f"exit {res.returncode}").strip().splitlines()
         raise ReplicationError(lines[-1][:300] if lines else f"exit {res.returncode}")
     return res.stdout
+
+
+def run_tool(cmd: list[str], timeout: int = 600) -> str:
+    """One of the storage tools this engine may run (zfs, btrfs, …), for the other root operations
+    on copies and machines' datasets (vm_places); ReplicationError with its last words."""
+    return _run(cmd, timeout)
 
 
 def _ok(argv: list[str]) -> bool:
@@ -262,20 +281,48 @@ def _adopt_base(job: dict[str, Any]) -> None:
         job["last_snapshot"] = _renamed(job, base)
 
 
-def _prune(names: list[str], keep: int, newest: str) -> list[str]:
-    """The job's snapshots to delete, oldest first: all but the newest `keep` (at least one), and
-    never `newest`, the snapshot just sent and the next run's base, nor the newest one from before
-    a freeze of the ransomware guard (restore_pins; the names carry local time)."""
+def _prune(names: list[str], keep: "int | dict[str, int]", newest: str) -> list[str]:
+    """The job's snapshots to delete, oldest first: all but the newest `keep` (at least one), or
+    with a calendar keep ({"daily": 7, "weekly": 4, "monthly": 3}) all but the newest of each of
+    the last so many days, weeks and months; never `newest`, the snapshot just sent and the next
+    run's base, nor the newest one from before a freeze of the ransomware guard (restore_pins; the
+    names carry local time)."""
     from backend.services import restore_pins
 
     pinned = restore_pins.kept_before(names, lambda n: restore_pins.stamp_time(n, utc=False))
-    old = sorted(names)[: max(0, len(names) - max(1, keep))]
+    if isinstance(keep, dict):
+        kept = calendar_kept(names, keep)
+        old = [n for n in sorted(names) if n not in kept]
+    else:
+        old = sorted(names)[: max(0, len(names) - max(1, keep))]
     return [n for n in old if n != newest and n not in pinned]
+
+
+def calendar_kept(names: list[str], keep: dict[str, int]) -> set[str]:
+    """Of the stamped names, the newest of each of the last keep["daily"] days that have one, of
+    the last keep["weekly"] weeks and of the last keep["monthly"] months (one name may count for
+    all three). A name without a stamp is kept: it is not known to be old."""
+    from backend.services import restore_pins
+
+    dated = sorted(((restore_pins.stamp_time(n, utc=False), n) for n in names), key=lambda x: x[1], reverse=True)
+    kept = {n for t, n in dated if t is None}
+    for period, fmt in CALENDAR.items():
+        seen: set[str] = set()
+        for t, n in dated:
+            if t is None:
+                continue
+            key = time.strftime(fmt, time.localtime(t))
+            if key not in seen and len(seen) < int(keep.get(period) or 0):
+                seen.add(key)
+                kept.add(n)
+    return kept
 
 
 class _Zfs:
     raw = False  # the last copy went raw: the replica keeps the source's encryption (E2)
     source_encrypted = False
+    base: str | None = None  # the incremental base both sides have (check)
+    exists = False  # the target is there already (check)
 
     def __init__(self, job: dict[str, Any], side: _Side):
         self.job, self.side = job, side
@@ -313,6 +360,13 @@ class _Zfs:
         return n
 
     def replicate(self, snap: str) -> int:
+        self.check()
+        self.snapshot(snap)
+        return self.send(snap)
+
+    def check(self) -> None:
+        """What refuses a copy, asked before the snapshot is made: a target that is not this job's
+        replica, datasets inside the source. Notes whether the copy goes raw."""
         base = self.job.get("last_snapshot")
         exists = self.side.ok(["zfs", "list", "-H", "-o", "name", "--", self.tgt])
         has_base = bool(base) and base in self._snaps(self.src, False) and base in self._snaps(self.tgt, True)
@@ -335,17 +389,36 @@ class _Zfs:
         # a raw increment can't go onto it (a new target starts an encrypted one).
         self.source_encrypted = self._encrypted(self.src, False)
         self.raw = self.source_encrypted and (not has_base or self._encrypted(self.tgt, True))
+        self.base, self.exists = (base if has_base else None), exists
+
+    def snapshot(self, snap: str) -> None:
         _run(["zfs", "snapshot", "--", f"{self.src}@{snap}"])
+
+    def send(self, snap: str) -> int:
+        """Sends the snapshot `snap` (made by snapshot, after check), from the last base when both
+        sides have it."""
         send = [
             "zfs",
             "send",
             *(["-w"] if self.raw else []),
-            *(["-i", f"@{base}"] if has_base else []),
+            *(["-i", f"@{self.base}"] if self.base else []),
             "--",
             f"{self.src}@{snap}",
         ]
-        recv = ["zfs", "receive", "-u", *([] if exists else ["-o", "readonly=on"]), "--", self.tgt]
+        recv = ["zfs", "receive", "-u", *([] if self.exists else ["-o", "readonly=on"]), "--", self.tgt]
         return _pipe(send, self.side.cmd(recv), self.job.get("bandwidth_limit_kbps"))
+
+    def mine(self) -> list[str]:
+        """This job's snapshots here."""
+        return self._snaps(self.src, False)
+
+    def unsent(self) -> list[str]:
+        """This job's snapshots here that never reached the replica (a run whose send failed)."""
+        there = set(self._snaps(self.tgt, True))
+        return [n for n in self.mine() if n not in there]
+
+    def drop(self, snap: str) -> None:
+        _run(["zfs", "destroy", "--", f"{self.src}@{snap}"])
 
     def copies(self) -> list[str]:
         """This job's copies on the replica, newest first."""
@@ -366,6 +439,48 @@ class _Zfs:
         _run(["zfs", "mount", "--", dest])
         return _run(["zfs", "get", "-H", "-o", "value", "mountpoint", "--", dest]).strip()
 
+    def open_copy(self, snap: str) -> str:
+        """A read-only clone of the replica's copy `snap` beside it (on this NAS), mounted; its
+        folder. One made before and left behind is this job's only when it is a clone of its copy."""
+        name = self.tgt + TEST_SUFFIX
+        if _ok(["zfs", "list", "-H", "-o", "name", "--", name]):
+            if not self._our_clone(name):
+                raise ReplicationError(f"{name} already exists, so it is not used")
+            _run(["zfs", "destroy", "--", name])
+        _run(["zfs", "clone", "-o", "readonly=on", "--", f"{self.tgt}@{snap}", name])
+        _ok(["zfs", "mount", "--", name])  # mounted by itself where the pool mounts its datasets
+        mnt = _run(["zfs", "get", "-H", "-o", "value", "mountpoint", "--", name]).strip()
+        if not (mnt.startswith("/") and os.path.ismount(mnt)):
+            _run(["zfs", "destroy", "--", name])
+            raise ReplicationError("The copy could not be opened (an encrypted copy needs its pool's key loaded)")
+        return mnt
+
+    def close_copy(self) -> bool:
+        name = self.tgt + TEST_SUFFIX
+        if _ok(["zfs", "list", "-H", "-o", "name", "--", name]) and self._our_clone(name):
+            _run(["zfs", "destroy", "--", name])
+            return True
+        return False
+
+    def _our_clone(self, name: str) -> bool:
+        try:
+            origin = _run(["zfs", "get", "-H", "-o", "value", "origin", "--", name]).strip()
+        except ReplicationError:
+            return False
+        return origin.startswith(f"{self.tgt}@{_tag(self.job)}")
+
+    def check_copy(self, snap: str) -> dict[str, Any]:
+        """Whether the replica's copy is the snapshot sent from here (the same guid) and its pool
+        is healthy. Reads no data: metadata on both sides."""
+        here = _run(["zfs", "get", "-H", "-o", "value", "guid", "--", f"{self.src}@{snap}"]).strip()
+        there = self.side.run(["zfs", "get", "-H", "-o", "value", "guid", "--", f"{self.tgt}@{snap}"]).strip()
+        try:
+            health = self.side.run(["zpool", "list", "-H", "-o", "health", "--", self.tgt.split("/")[0]]).strip()
+        except ReplicationError as e:
+            health = str(e)
+        same = bool(here) and here == there
+        return {"ok": same and health == "ONLINE", "same": same, "health": health}
+
     def _unlock(self, dest: str) -> None:
         """A copy brought back raw keeps the key the pool had: opened with the pool's own key when
         it unlocks by itself here; otherwise it stays locked, and the pool's recovery key opens it."""
@@ -384,7 +499,7 @@ class _Zfs:
             f"(zfs load-key {dest}, then zfs mount {dest})"
         )
 
-    def prune(self, keep: int, newest: str) -> int:
+    def prune(self, keep: "int | dict[str, int]", newest: str) -> int:
         n = 0
         for name in _prune(self._snaps(self.src, False), keep, newest):
             _run(["zfs", "destroy", "--", f"{self.src}@{name}"])
@@ -393,6 +508,15 @@ class _Zfs:
             self.side.run(["zfs", "destroy", "--", f"{self.tgt}@{name}"])
             n += 1
         return n
+
+
+def _field(text: str, key: str) -> str:
+    """A "Key: value" line's value from btrfs's output ("" when it has none)."""
+    for line in text.splitlines():
+        name, _, value = line.strip().partition(":")
+        if name.strip() == key:
+            return value.strip()
+    return ""
 
 
 def _within(path: str, root: str) -> None:
@@ -404,6 +528,7 @@ def _within(path: str, root: str) -> None:
 
 class _Btrfs:
     raw = False  # btrfs sends are never raw: a copy of a pool on LUKS lands unencrypted unless its target is
+    has_base = False  # both sides have the last copy's snapshot (check)
 
     def __init__(self, job: dict[str, Any], side: _Side, adapter: Any):
         self.job, self.side = job, side
@@ -458,9 +583,16 @@ class _Btrfs:
             return []
 
     def replicate(self, snap: str) -> int:
+        self.check(snap)
+        self.snapshot(snap)
+        return self.send(snap)
+
+    def check(self, snap: str = "") -> None:
+        """What refuses a copy, asked before the snapshot is made: a copy of that name on the
+        target already, subvolumes inside the source. Makes the target's folder."""
         base = self.job.get("last_snapshot")
-        has_base = bool(base) and base in self._local() and base in self._remote()
-        if self.side.ok(["test", "-e", os.path.join(self.tgt, snap)]):
+        self.has_base = bool(base) and base in self._local() and base in self._remote()
+        if snap and self.side.ok(["test", "-e", os.path.join(self.tgt, snap)]):
             raise ReplicationError(f"{os.path.join(self.tgt, snap)} already exists, so it is not overwritten")
         nested = self._nested()
         if nested:
@@ -471,10 +603,29 @@ class _Btrfs:
                 "would leave out: replicate each of them instead"
             )
         self.side.run(["mkdir", "-p", "--", self.tgt])
+
+    def snapshot(self, snap: str) -> None:
         os.makedirs(self.snapdir, exist_ok=True)
+        _run(["btrfs", "subvolume", "snapshot", "-r", "--", self.src, os.path.join(self.snapdir, snap)])
+
+    def mine(self) -> list[str]:
+        """This job's snapshots here."""
+        return self._local()
+
+    def unsent(self) -> list[str]:
+        """This job's snapshots here that never reached the replica (a run whose send failed)."""
+        there = set(self._remote())
+        return [n for n in self._local() if n not in there]
+
+    def drop(self, snap: str) -> None:
+        _run(["btrfs", "subvolume", "delete", "--", os.path.join(self.snapdir, snap)])
+
+    def send(self, snap: str) -> int:
+        """Sends the snapshot `snap` (made by snapshot, after check), from the last base when both
+        sides have it; a receive that stopped leaves nothing behind."""
+        base = self.job.get("last_snapshot")
         path = os.path.join(self.snapdir, snap)
-        _run(["btrfs", "subvolume", "snapshot", "-r", "--", self.src, path])
-        send = ["btrfs", "send", *(["-p", os.path.join(self.snapdir, str(base))] if has_base else []), "--", path]
+        send = ["btrfs", "send", *(["-p", os.path.join(self.snapdir, str(base))] if self.has_base else []), "--", path]
         try:
             return _pipe(
                 send, self.side.cmd(["btrfs", "receive", "--", self.tgt]), self.job.get("bandwidth_limit_kbps")
@@ -555,7 +706,33 @@ class _Btrfs:
                 os.rmdir(stage)
         return dest
 
-    def prune(self, keep: int, newest: str) -> int:
+    def open_copy(self, snap: str) -> str:
+        """The replica's copy `snap` (on this NAS): a read-only subvolume, read where it is."""
+        path = os.path.join(self.tgt, snap)
+        _within(path, self.tgt)
+        if not os.path.isdir(path):
+            raise ReplicationError("That copy is not on the replica.")
+        return path
+
+    def close_copy(self) -> bool:
+        return False  # nothing was made to open it
+
+    def check_copy(self, snap: str) -> dict[str, Any]:
+        """Whether the replica's copy was received from the snapshot here (its received UUID) and
+        the other filesystem counts no device errors. Reads no data."""
+        here = _field(_run(["btrfs", "subvolume", "show", "--", os.path.join(self.snapdir, snap)]), "UUID")
+        there = _field(
+            self.side.run(["btrfs", "subvolume", "show", "--", os.path.join(self.tgt, snap)]), "Received UUID"
+        )
+        try:
+            self.side.run(["btrfs", "device", "stats", "-c", "--", self.tgt])
+            health = "ONLINE"
+        except ReplicationError as e:
+            health = str(e) or "device errors"
+        same = bool(here) and here not in ("-",) and here == there
+        return {"ok": same and health == "ONLINE", "same": same, "health": health}
+
+    def prune(self, keep: "int | dict[str, int]", newest: str) -> int:
         n = 0
         for name in _prune(self._local(), keep, newest):
             _run(["btrfs", "subvolume", "delete", "--", os.path.join(self.snapdir, name)])
@@ -585,16 +762,25 @@ def replicate(job: dict[str, Any], adapter: Any = None, key: str = "") -> dict[s
     side = _Side(job, key)
     kind = _fs_type(adapter, str(job["source_pool"]))
     engine = _Zfs(job, side) if kind == "zfs" else _Btrfs(job, side, adapter)
-    snap = _tag(job) + _stamp()
-    engine.adopt_old_names()
-    sent = engine.replicate(snap)
+    step = job.get("step")
+    if step == "snapshot":
+        return _snapshot_step(job, engine, kind)
+    if step == "send":
+        snap = _made_snapshot(job, engine)
+        engine.check()
+        sent = engine.send(snap)
+    else:
+        snap = _tag(job) + _stamp()
+        engine.adopt_old_names()
+        sent = engine.replicate(snap)
     pruned = 0
     try:
         from backend.services.ransomware_guard import frozen_on_disk
 
         # during an attack the copies made before it are the good ones: none is pruned away (B3-3);
         # read from the guard's file each run, as this runs in the root service on Kiboto OS
-        pruned = 0 if frozen_on_disk() else engine.prune(int(job.get("retention_count") or 14), snap)
+        keep = job["keep"] if isinstance(job.get("keep"), dict) else int(job.get("retention_count") or 14)
+        pruned = 0 if frozen_on_disk() else engine.prune(keep, snap)
     except ReplicationError as err:  # the copy is made; old snapshots go next time
         logger.warning(f"[Replication] Pruning {job.get('name')} failed: {err}")
     # whether the replica keeps the pool's encryption: raw ZFS sends do; btrfs (on LUKS or not) and a
@@ -612,6 +798,31 @@ def replicate(job: dict[str, Any], adapter: Any = None, key: str = "") -> dict[s
         "encrypted_copy": bool(engine.raw),
         "plain_copy_of_encrypted": encrypted_source and not engine.raw,
     }
+
+
+def _snapshot_step(job: dict[str, Any], engine: Any, kind: str) -> dict[str, Any]:
+    """A run in two steps (ADR 0015): the snapshot alone, so the caller can hold a machine's files
+    still for that moment only, then the send (step "send"). Snapshots an earlier run made and never
+    sent go first: they would count as copies here that the replica does not have. Only those newer
+    than the last copy sent: a replica that can't be reached lists nothing, and the older ones are
+    copies it holds."""
+    engine.adopt_old_names()
+    engine.check()
+    base = str(job.get("last_snapshot") or "")
+    for name in engine.unsent():
+        if name > base:
+            engine.drop(name)
+    snap = _tag(job) + _stamp()
+    engine.snapshot(snap)
+    return {"snapshot": snap, "bytes": 0, "pruned": 0, "fs": kind}
+
+
+def _made_snapshot(job: dict[str, Any], engine: Any) -> str:
+    """The snapshot a send step names: one plain name of this job's that is here."""
+    snap = str(job.get("snapshot") or "")
+    if not re.fullmatch(re.escape(_tag(job)) + r"\d{8}-\d{4,6}", snap) or snap not in engine.mine():
+        raise ReplicationError("That snapshot is not one of this copy's here, so it is not sent.")
+    return snap
 
 
 def _engine(job: dict[str, Any], adapter: Any, key: str) -> Any:
@@ -651,6 +862,57 @@ def bring_back(job: dict[str, Any], snapshot: str, adapter: Any = None, key: str
         raise ValueError("That copy is not on the replica.")
     path = engine.bring_back(matched, restored_name(job))
     return {"snapshot": matched, "path": path}
+
+
+def _copy_named(engine: Any, snapshot: Any) -> str:
+    if not isinstance(snapshot, str) or not re.fullmatch(r"[A-Za-z0-9_.:-]{1,200}", snapshot) or ".." in snapshot:
+        raise ValueError("That copy is not on the replica.")  # one plain name, never a path
+    if snapshot not in engine.copies():
+        raise ValueError("That copy is not on the replica.")
+    return snapshot
+
+
+def open_copy(job: dict[str, Any], snapshot: str, adapter: Any) -> str:
+    """One of a local replica's copies, readable for a test start or a restore (ADR 0015): a
+    read-only clone on ZFS (close_copy removes it), the received subvolume itself on btrfs."""
+    if job.get("target_type", "local") != "local":
+        raise ValueError("Only a copy on this NAS can be opened where it is.")
+    engine = _engine(job, adapter, "")
+    return engine.open_copy(_copy_named(engine, snapshot))
+
+
+def close_copy(job: dict[str, Any], adapter: Any) -> bool:
+    if job.get("target_type", "local") != "local":
+        raise ValueError("Only a copy on this NAS is opened where it is.")
+    return bool(_engine(job, adapter, "").close_copy())
+
+
+def check_copy(job: dict[str, Any], snapshot: str, adapter: Any, key: str = "") -> dict[str, Any]:
+    """The replica's copy checked without reading its data (ADR 0015, for another NAS): it is the
+    snapshot sent from here, and the other pool is healthy."""
+    engine = _engine(job, adapter, key)
+    snap = _copy_named(engine, snapshot)
+    if snap not in engine.mine():
+        raise ValueError("That copy's snapshot is no longer here to compare with.")
+    return engine.check_copy(snap)
+
+
+def open_copy_here(job: dict[str, Any], snapshot: str) -> str:
+    """The host door's operation: a local replica's copy opened (open_copy)."""
+    adapter, _key = _door_checked(job)
+    return open_copy(job, snapshot, adapter)
+
+
+def close_copy_here(job: dict[str, Any]) -> bool:
+    """The host door's operation: what open_copy made is removed."""
+    adapter, _key = _door_checked(job)
+    return close_copy(job, adapter)
+
+
+def check_copy_here(job: dict[str, Any], snapshot: str) -> dict[str, Any]:
+    """The host door's operation: a replica's copy checked (check_copy)."""
+    adapter, key = _door_checked(job)
+    return check_copy(job, snapshot, adapter, key)
 
 
 def copy_encryption(res: dict[str, Any]) -> str:

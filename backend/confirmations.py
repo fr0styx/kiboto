@@ -55,6 +55,7 @@ ACTIONS: dict[str, str] = {
     "docker.prune.volumes": "Delete every Docker volume that no app uses. What is in them is lost",
     "vm.delete": "Delete virtual machine {target}",
     "vm.restore": "Restore backup {target} over its virtual machine, replacing its disks and settings",
+    "vm.plan_restore": "Restore a machine from the copies of backup plan {target}; over a machine, its disks are set aside",
     "backup.delete": "Delete backup {target}",
     "system.restore": "Restore system settings from a backup, replacing the current ones",
     "system.apply_restore": "Restart Kiboto now and apply the settings backup that is waiting. It replaces people, passwords, shares and cloud keys",

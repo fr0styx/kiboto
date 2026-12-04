@@ -254,6 +254,16 @@ def _run_replication(now: float) -> None:
         logger.warning("[Scheduler] Replication schedules failed: %s", e)
 
 
+def _run_vm_plans(now: float) -> None:
+    """Scheduled machine backups (ADR 0015)."""
+    try:
+        from backend.services import vm_backup_plans
+
+        vm_backup_plans.run_due(now)
+    except (OSError, RuntimeError, ValueError) as e:
+        logger.warning("[Scheduler] Machine backup plans failed: %s", e)
+
+
 def _run_pool_checks(now: float) -> None:
     """Degraded pools, disks, scrub errors and full pools (REL-11), and the weekly report."""
     try:
@@ -741,6 +751,7 @@ def _run_scheduled_tasks():
         _run_drive_notes(now)
         on_its_own("alert retries", _run_alert_retries, now)
         _run_replication(now)
+        _run_vm_plans(now)
         _run_usb_disks()
         _run_upload_sweep(now)
         _run_route_check(now)

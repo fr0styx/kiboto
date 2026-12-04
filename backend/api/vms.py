@@ -829,6 +829,9 @@ def create_vm(req: VmCreateRequest, principal: AuthenticatedPrincipal = Depends(
 
     vms.append(new_vm)
     vm_qemu._save_vms(vms)
+    from backend.services import vm_places
+
+    vm_places.make_own(new_vm["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
 
     add_event(
         "info",
@@ -1813,6 +1816,9 @@ def delete_vm(
         vm_dir = child_path(pool_places.vms_root(DATA_DIR), vm_id)
         if os.path.exists(vm_dir):
             shutil.rmtree(vm_dir, ignore_errors=True)
+        from backend.services import vm_places
+
+        vm_places.drop_after_delete(vm_id)
 
     add_event(
         "info", "VM Removed", f"VM '{target['name']}' was deleted.", event_text("vm_removed", name=target["name"])

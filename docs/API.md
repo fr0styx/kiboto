@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1033 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1044 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1258,6 +1258,15 @@ request and response schemas.
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/vms` | any of `vms:read`, `system:config` | Lists configured virtual machines with live states and resource allocations |
 | `POST` | `/api/v1/vms` | any of `vms:manage`, `system:config` | Provisions a new virtual machine with dynamic headroom validation and volume mappings |
+| `GET` | `/api/v1/vms/backup-plans` | any of `vms:read`, `system:config` | Every plan with its machines' last copies and test, where plans can copy to, and whether they can run here |
+| `POST` | `/api/v1/vms/backup-plans` | any of `vms:manage`, `system:config` | A new plan: machines, target, schedule, copies kept (7 daily, 4 weekly, 3 monthly by default) and monthly test starts (on by default) |
+| `DELETE` | `/api/v1/vms/backup-plans/{plan_id}` | any of `vms:manage`, `system:config` | The plan goes; the copies it made stay on the target |
+| `PUT` | `/api/v1/vms/backup-plans/{plan_id}` | any of `vms:manage`, `system:config` | Changes a plan; a new target starts new copies there (the old ones stay where they are) |
+| `GET` | `/api/v1/vms/backup-plans/{plan_id}/copies` | any of `vms:manage`, `system:config` | A machine's copies on the plan's target, newest first, to restore one |
+| `POST` | `/api/v1/vms/backup-plans/{plan_id}/restore` | any of `vms:manage`, `system:config` | A copy back as a new machine, or over its machine while it is off (its disks kept until the next good backup); as a job |
+| `POST` | `/api/v1/vms/backup-plans/{plan_id}/run` | any of `vms:manage`, `system:config` | Backs up the plan's machines now, as a job |
+| `POST` | `/api/v1/vms/backup-plans/{plan_id}/test` | any of `vms:manage`, `system:config` | Tests one machine's newest copy now (a hidden start here, a check on another NAS), as a job |
+| `GET` | `/api/v1/vms/backup-plans/{plan_id}/test-shot` | any of `vms:read`, `system:config` | The screen of the last test start that passed, as proof |
 | `GET` | `/api/v1/vms/backups` | any of `vms:read`, `system:config` | Lists every VM backup, also those of machines deleted since (vm_exists false): they can be restored as they were or as a new machine |
 | `DELETE` | `/api/v1/vms/backups/{backup_id}` | any of `vms:manage`, `system:config` | Deletes a VM backup archive from disk and updates registry |
 | `POST` | `/api/v1/vms/backups/{backup_id}/restore` | any of `vms:manage`, `system:config` | Restores a machine from a backup (a folder or an older archive), over the machine or, with as_new, as a new machine of its own (new id, n… |
@@ -1298,6 +1307,8 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/eject` | any of `vms:manage`, `system:config` | Takes the installer disc out and boots from the disk: at once in a running machine (the monitor's eject), and for every start after |
 | `GET` | `/api/v1/vms/{vm_id}/error` | any of `vms:read`, `system:config` | Returns the last recorded QEMU error or startup failure log for a virtual machine |
 | `POST` | `/api/v1/vms/{vm_id}/export` | any of `vms:manage`, `system:config` | Writes the machine into the ISO folder's exports as an OVA (for VMware, VirtualBox, Proxmox) or qcow2 disks, as a job ({"job_id", "path"}) |
+| `GET` | `/api/v1/vms/{vm_id}/place` | any of `vms:read`, `system:config` | Whether the machine has a dataset or subvolume of its own, and whether it can be moved into one |
+| `POST` | `/api/v1/vms/{vm_id}/place/move` | any of `vms:manage`, `system:config` | Moves a machine that is off into a dataset or subvolume of its own (a person's yes), as a job |
 | `POST` | `/api/v1/vms/{vm_id}/resize-disk` | any of `vms:manage`, `system:config` | Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize |
 | `POST` | `/api/v1/vms/{vm_id}/restart` | any of `vms:manage`, `system:config` | Restarts the target virtual machine |
 | `GET` | `/api/v1/vms/{vm_id}/screenshot` | any of `vms:read`, `system:config` | A picture of the machine's screen, for its card (asked every few seconds while shown) |

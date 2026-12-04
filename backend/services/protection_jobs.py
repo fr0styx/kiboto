@@ -132,6 +132,28 @@ def _backups(now: float) -> list[dict[str, Any]]:
             )
     except Exception:
         logger.debug("[Protection] off-site repositories unreadable", exc_info=True)
+    out.extend(_vm_plans(late))
+    return out
+
+
+def _vm_plans(late: dict[tuple[str, Any], dict[str, Any]]) -> list[dict[str, Any]]:
+    """Machine backup plans (ADR 0015), as backups."""
+    out = []
+    try:
+        from backend.services import vm_backup_plans
+
+        for p in vm_backup_plans.list_plans():
+            if not p.get("enabled", True):
+                continue
+            b = late.get(("vm_plan", p.get("id")))
+            failed = b and "failed" in b["why"]
+            status = "failed" if failed else ("overdue" if b else "ok")
+            out.append(
+                _job("backup", f"vm-plan-{p.get('id')}", str(p.get("name") or ""), status, b["why"] if b else "",
+                     schedule=p.get("schedule") or "", last_ok=p.get("last_ok") or None)
+            )  # fmt: skip
+    except (OSError, ValueError, TypeError):
+        logger.debug("[Protection] machine backup plans unreadable", exc_info=True)
     return out
 
 

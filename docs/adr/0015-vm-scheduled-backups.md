@@ -1,6 +1,6 @@
 # ADR 0015: Scheduled machine backups to another pool or a second NAS, with test restores
 
-- **Status:** Proposed (VMs phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (owner's answers of 3 Dec 2026, below; the repository method is not built yet)
 - **Date:** 2026-12-03
 - **Decides:** how a machine's backups run on a schedule, where they go, how many are kept, and
   how Kiboto proves a copy starts
@@ -125,10 +125,60 @@ while it is off). Runs are jobs, and the plans appear in the protection list
 - Repository method to a folder on another virtual disk; restore as a new machine.
 - Drives asleep at the scheduled hour: the run waits, then runs when awake.
 
-## Open questions for the owner
+## Owner's answers (3 Dec 2026)
 
-1. Keep counts 7 daily / 4 weekly / 3 monthly as the default?
-2. Test restores monthly by default once a plan exists, or off until switched on?
-3. For SSH targets, is a monthly full transfer for the test acceptable, or should those plans only
-   check the copy's integrity?
-4. Convert existing machines into their own datasets on a person's yes (proposed), or only new ones?
+1. Keep 7 daily / 4 weekly / 3 monthly as the default.
+2. Test restores monthly by default once a plan exists.
+3. SSH targets: an integrity check only, no full transfer for a test.
+4. Existing machines move into their own datasets only on a person's yes; new ones automatically.
+
+## What was built
+
+- **Own datasets** (`services/vm_places.py`). On a managed host a new machine's folder (created,
+  cloned, imported, or restored as new) is made a ZFS dataset or btrfs subvolume through the door
+  (`vm.place_make`, the share folder maker `_make_share_dir`; the machines' folder itself first
+  when it is not there yet, so ZFS can hold one per machine). An existing machine moves only on a
+  person's press in its Backups tab, while off (`vm.place_convert`, the share conversion
+  `convert_to_subvolume`); it can't start meanwhile (`vm_store.MOVING`), and its old folder is
+  removed after its first good scheduled backup. A deleted machine's emptied dataset goes too
+  (`vm.place_drop`, only when empty, or a copy brought back). On ZFS a plain `vms` folder made
+  before this can't hold datasets: the tab says so.
+- **Plans** (`services/vm_backup_plans.py`, `data/vm_backup_plans.json`): name, machines, target
+  (another ZFS/btrfs pool here, or a NAS over SSH, with the replication key), daily or weekly at an
+  hour, keep counts, test monthly or off. Only the snapshot replication method is built; each
+  machine is a replication job of the plan's (`kiboto-<vm>-<plan>` on the target), never shown on
+  the Replication page.
+- **A run**: the machine's definition is written into its folder (`kiboto-machine.json`); a
+  running machine's agent freezes its files, the snapshot is taken in a step of its own
+  (`replication.run` with `step: "snapshot"`), the thaw follows the snapshot or 60 s, whichever is
+  first; then `step: "send"` sends it. Without an agent the copy is crash-consistent and the card
+  says so; an agent that does not thaw is not frozen again. A snapshot never sent is dropped at the
+  next run. `replication_engine` gained the calendar keep (`keep: {daily, weekly, monthly}`),
+  pruning both sides, never the newest.
+- **Schedule**: the scheduler's minute look; waits for sleeping drives (`sleep_wait`), runs anyway
+  when three intervals late. Failed or late plans go to the backup watch (alert once a day), the
+  protection list and "Are your files safe?"; plans to another NAS count as copies outside.
+- **Test starts** (`services/vm_backup_test.py`), monthly after a scheduled run, or on "Test now":
+  one machine per plan in turn. A copy here is opened read-only where it lies
+  (`replication.open_copy`: a read-only ZFS clone, or the received btrfs subvolume), and started
+  with thin overlays in a scratch folder (`kbtest-<vm>`), `-nic none`, no USB, PCI or shared
+  folders, its own TPM state copy, only with room in the memory budget (else skipped and said). It
+  passes on a guest agent answer within 5 minutes, or a screen that changed while it kept running;
+  the last screen is kept (`GET …/test-shot`). Then QEMU quits, the overlays go and the clone is
+  destroyed (`replication.close_copy`), whatever happened. A copy on another NAS is checked only
+  (`replication.check_copy`): the same ZFS guid / btrfs received UUID as the snapshot here, and the
+  other pool healthy (`zpool list -o health`, `btrfs device stats -c`); no data is read.
+- **Restore** from a copy: as a new machine (new id, name and MAC) or over the machine while off;
+  the replaced files stay in `.replaced-<stamp>` inside its folder until its next good backup. A
+  copy on another NAS is brought back first (`replication.bring_back`) and removed after.
+- **APIs**: `GET/POST /api/vms/backup-plans`, `PUT/DELETE /api/vms/backup-plans/{id}`,
+  `POST …/{id}/run`, `POST …/{id}/test`, `GET …/{id}/test-shot`, `GET …/{id}/copies?vm_id=`,
+  `POST …/{id}/restore` (confirmed: `vm.plan_restore`), `GET /api/vms/{vm_id}/place`,
+  `POST /api/vms/{vm_id}/place/move`. Runs, tests, restores and moves are jobs (`vm_plan`,
+  `vm_plan_test`, `vm_plan_restore`, `vm_place`).
+- **UI**: the machine's Backups tab: its plans (target, schedule, kept copies, each machine's last
+  copy and how it was held still, the last test with its screen), Back up now, Test now, Copies…
+  (restore), Edit, Delete; New plan…; and the move into its own dataset.
+
+Not built: the repository (restic) method for ext4 pools, Companion and non-ZFS/btrfs second
+NASes; Companion says plans need Kiboto OS.

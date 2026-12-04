@@ -5156,6 +5156,65 @@ class UpdateVmResponse(_Doc):
     video_adapter: str
 
 
+class ListBackupPlansResponse(_Doc):
+    """GET /vms/backup-plans"""
+
+    available: bool
+    plans: list[dict[str, Any]]
+    targets: dict[str, Any]
+    why_not: str
+
+
+class CreateBackupPlanResponse(_Doc):
+    """POST /vms/backup-plans"""
+
+    plan: dict[str, Any]
+
+
+class UpdateBackupPlanResponse(_Doc):
+    """PUT /vms/backup-plans/{plan_id}"""
+
+    plan: dict[str, Any]
+
+
+class DeleteBackupPlanResponse(_Doc):
+    """DELETE /vms/backup-plans/{plan_id}"""
+
+    plan_id: str
+    status: str
+
+
+class StartBackupPlanJobResponse(_Doc):
+    """POST /vms/backup-plans/{plan_id}/run, /test and /restore"""
+
+    job_id: str
+    plan_id: str | None = None
+
+
+class BackupPlanCopiesResponse(_Doc):
+    """GET /vms/backup-plans/{plan_id}/copies"""
+
+    copies: list[dict[str, Any]]
+
+
+class VmPlaceResponse(_Doc):
+    """GET /vms/{vm_id}/place"""
+
+    can_move: bool
+    kept: str
+    kind: str
+    moving: bool
+    own: bool
+    problems: list[str]
+    why_not: str
+
+
+class MoveVmPlaceResponse(_Doc):
+    """POST /vms/{vm_id}/place/move"""
+
+    job_id: str
+
+
 # Route ("METHOD /path" under /api/v1) -> its response schema
 ROUTE_RESPONSES: dict[str, Any] = {
     "DELETE /ai/apps/keys/{token_id}": DeleteAppKeyResponse,
@@ -5183,6 +5242,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "DELETE /snapshots/schedules/{share}": RemoveScheduleResponse,
     "DELETE /tokens/{token_id}": DeleteTokenResponse,
     "DELETE /users/{user_id}": DeleteUserEndpointResponse,
+    "DELETE /vms/backup-plans/{plan_id}": DeleteBackupPlanResponse,
     "DELETE /vms/backups/{backup_id}": DeleteVirtualMachineBackupResponse,
     "DELETE /vms/catalog/tasks/{task_id}": CancelOrRemoveCatalogTaskResponse,
     "DELETE /vms/isos": DeleteIsoImageResponse,
@@ -5302,6 +5362,8 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /users/{user_id}": GetUserDetailResponse,
     "GET /users/{user_id}/export": ExportUserDataResponse,
     "GET /vms": list[ListVmsResponseItem],
+    "GET /vms/backup-plans": ListBackupPlansResponse,
+    "GET /vms/backup-plans/{plan_id}/copies": BackupPlanCopiesResponse,
     "GET /vms/backups": ListAllVirtualMachineBackupsResponse,
     "GET /vms/catalog": list[GetOfficialCatalogResponseItem],
     "GET /vms/catalog/tasks": list[GetCatalogDownloadTasksResponseItem],
@@ -5317,6 +5379,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "GET /vms/{vm_id}/backups": ListVirtualMachineBackupsResponse,
     "GET /vms/{vm_id}/connection-info": GetVmConnectionInfoResponse,
     "GET /vms/{vm_id}/error": GetVmErrorResponse,
+    "GET /vms/{vm_id}/place": VmPlaceResponse,
     "GET /vms/{vm_id}/snapshots": list[GetVmSnapshotsResponseItem],
     "GET /vms/{vm_id}/status": GetVmQmpStatusResponse,
     "GET /wallpaper_url": GetWallpaperUrlResponse,
@@ -5469,6 +5532,10 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /users/admin/disable": DisableDefaultAdminEndpointResponse,
     "POST /users/{user_id}/password": ChangeUserPasswordResponse,
     "POST /vms": CreateVmResponse,
+    "POST /vms/backup-plans": CreateBackupPlanResponse,
+    "POST /vms/backup-plans/{plan_id}/restore": StartBackupPlanJobResponse,
+    "POST /vms/backup-plans/{plan_id}/run": StartBackupPlanJobResponse,
+    "POST /vms/backup-plans/{plan_id}/test": StartBackupPlanJobResponse,
     "POST /vms/backups/{backup_id}/restore": RestoreVirtualMachineBackupResponse,
     "POST /vms/catalog/{catalog_id}/download": DownloadOfficialIsoResponse,
     "POST /vms/isos/upload": UploadIsoFileResponse,
@@ -5476,6 +5543,7 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "POST /vms/{vm_id}/backup": BackupVirtualMachineResponse,
     "POST /vms/{vm_id}/console/token": CreateConsoleTokenResponse,
     "POST /vms/{vm_id}/disk/resize": ResizeVmDiskResponse,
+    "POST /vms/{vm_id}/place/move": MoveVmPlaceResponse,
     "POST /vms/{vm_id}/resize-disk": ResizeVmDiskResponse2,
     "POST /vms/{vm_id}/restart": RestartVmResponse,
     "POST /vms/{vm_id}/snapshots": CreateVmSnapshotResponse,
@@ -5499,5 +5567,6 @@ ROUTE_RESPONSES: dict[str, Any] = {
     "PUT /ups/nut-server": PutNutServerResponse,
     "PUT /usb/settings": UsbSettingsResponse,
     "PUT /users/{user_id}": UpdateUserEndpointResponse,
+    "PUT /vms/backup-plans/{plan_id}": UpdateBackupPlanResponse,
     "PUT /vms/{vm_id}": UpdateVmResponse,
 }

@@ -32,6 +32,9 @@ LONG = {  # seconds an operation may take, where the default is too short
     "packages.add_missing": 1800,
     "packages.check": 360,
     "replication.run": 2 * 86400,  # a first copy of a large pool takes hours
+    "replication.bring_back": 2 * 86400,  # a whole copy back from the replica
+    "vm.place_convert": 6 * 3600,  # a machine's disks copied into a dataset of their own
+    "vm.place_drop": 900,
     "button.wait": 3700,  # waits for a press of the COPY button, up to an hour
     "merge.add": 300,  # moves the folder aside and waits for the merge to come up
     "merge.remove": 300,

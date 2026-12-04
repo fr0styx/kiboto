@@ -180,6 +180,9 @@ _RUNNING_QEMU_PROCS: dict[str, dict[str, Any]] = {}
 _LAST_QEMU_ERRORS: dict[str, str] = {}
 _LAST_EXIT_CODES: dict[str, int] = {}  # how each QEMU process ended (C3: one that died unasked is told)
 _STOP_ASKED: set[str] = set()  # machines Kiboto was asked to stop: their end is not "by itself"
+# machines being moved into a dataset of their own (vm_places, ADR 0015): they don't start meanwhile
+MOVING: set[str] = set()
+MOVING_SAID = "The machine is being moved into its own dataset; start it when that is done."
 
 
 def unpack_xz(path: str) -> str:

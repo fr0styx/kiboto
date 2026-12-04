@@ -212,6 +212,12 @@ The README and every guide describe Kiboto as it is now: current menu paths and 
 
 A machine's USB devices are found by serial number or by socket, so two sticks of the same model each go to the right machine; older entries switch over by themselves when that is certain.
 
+Backup plans copy virtual machines on a schedule to another ZFS or btrfs pool or a second NAS over SSH, keeping 7 daily, 4 weekly and 3 monthly copies, with a running machine's files held still by its guest agent only for the snapshot; failed or late plans are alerted and shown in the protection list.
+
+Once a month a plan test-starts a machine's newest copy hidden and without network and keeps its screen as proof (a copy on another NAS is checked only), and copies restore as a new machine or over the machine.
+
+New virtual machines on Kiboto OS get a dataset of their own, and existing ones move into one on a press while off.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

@@ -436,6 +436,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "vm_backup_plans": {
+   "beside": "no",
+   "linux": "no",
+   "os": "check"
+  },
   "vm_backups_running": {
    "beside": "yes",
    "linux": "yes",

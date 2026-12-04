@@ -32,7 +32,7 @@ from typing import Any
 
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json
-from backend.services import pool_places, vm_store, vm_tools
+from backend.services import pool_places, vm_places, vm_store, vm_tools
 
 _RUNNING: set[str] = set()
 _LOCK = threading.Lock()
@@ -459,6 +459,8 @@ def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> di
     vm_dir = os.path.dirname(vm_store.vm_file(cfg["id"], "x"))
     _point_disks_home(cfg, vm_dir, manifest)
     _check(cfg)
+    if as_new:
+        vm_places.make_own(cfg["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
     os.makedirs(vm_dir, exist_ok=True)
     for rel, opener in _members(record):  # the copying holds no lock: the list stays usable
         if _safe_rel(rel):

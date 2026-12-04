@@ -76,6 +76,7 @@ from backend.api.update_watch import router as update_watch_router
 from backend.api.ups import router as ups_router
 from backend.api.user_data import router as user_data_router
 from backend.api.user_scripts import router as user_scripts_router
+from backend.api.vm_backup_plans import router as vm_backup_plans_router
 from backend.api.vms import router as vms_router
 from backend.api.vms_more import router as vms_more_router
 from backend.api.wallpapers import router as wallpapers_router
@@ -139,6 +140,7 @@ api_router.include_router(home_assistant_router)  # RES-5
 api_router.include_router(hw_helper_router)
 api_router.include_router(sftp_router)
 api_router.include_router(vms_more_router)  # before vms: /vms/networks ahead of /vms/{vm_id}
+api_router.include_router(vm_backup_plans_router)  # before vms: /vms/backup-plans ahead of /vms/{vm_id}
 api_router.include_router(vms_router)
 api_router.include_router(ai_conversations_router)
 api_router.include_router(ai_apps_router)  # COMP-07
@@ -187,6 +189,7 @@ __all__ = [
     "sftp_router",
     "vms_router",
     "vms_more_router",
+    "vm_backup_plans_router",
     "ai_apps_router",
     "ai_pack_router",
     "ai_conversations_router",

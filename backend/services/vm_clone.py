@@ -25,7 +25,7 @@ from collections.abc import Callable
 from typing import Any
 
 from backend.config import DATA_DIR, logger
-from backend.services import pool_places, vm_store, vm_tools
+from backend.services import pool_places, vm_places, vm_store, vm_tools
 
 NAME_RE = re.compile(r"[a-zA-Z0-9_-]{2,64}")
 IMPORT_EXTS = (".ova", ".ovf", ".vmdk", ".vdi", ".vhdx", ".vhd", ".qcow2", ".img", ".raw")
@@ -157,7 +157,7 @@ def clone(
     disks = _disks(vm)
     main = next((d for d in disks if d["role"] == "main"), None)
     new_dir = _vm_dir(new["id"])
-    os.makedirs(new_dir, exist_ok=True)
+    vm_places.make_own(new["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
     if linked:
         if not main or main["format"] != "qcow2":
             raise CopyRefused("A linked clone needs a qcow2 system disk.", "srv.vmx_linked_format")
@@ -493,7 +493,7 @@ def import_vm(
     name = _unique(name or re.sub(r"[^A-Za-z0-9_-]", "-", str(info.get("name") or "imported"))[:60], vms)
     vm_id = f"vm-{uuid.uuid4().hex[:8]}"
     vm_dir = _vm_dir(vm_id)
-    os.makedirs(vm_dir, exist_ok=True)
+    vm_places.make_own(vm_id)
     targets = [os.path.join(vm_dir, "disk.qcow2" if i == 0 else f"extra-{i - 1}.qcow2") for i in range(len(sources))]
     new = {
         **defaults,

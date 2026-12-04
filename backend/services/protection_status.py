@@ -76,6 +76,14 @@ def copies() -> list[dict[str, Any]]:
                 )
     except Exception:
         logger.debug("protection_status: replication jobs unreadable", exc_info=True)
+    try:
+        from backend.services import vm_backup_plans
+
+        for p in vm_backup_plans.list_plans():  # machines copied to another NAS (ADR 0015)
+            if (p.get("target") or {}).get("type") == "remote_ssh" and p.get("enabled", True):
+                out.append({"name": p.get("name"), "kind": "nas", "engine": "vm_plan", "last_ok": p.get("last_ok")})
+    except (OSError, ValueError, TypeError):
+        logger.debug("protection_status: machine backup plans unreadable", exc_info=True)
     return out
 
 

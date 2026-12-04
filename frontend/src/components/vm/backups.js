@@ -12,6 +12,7 @@ import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
 import { followVmJob, progressHtml, showProgress } from './jobs.js';
 import { isOff } from './power.js';
+import { mountPlanCard } from './backup-plans.js';
 
 const NAME_RE = /^[a-zA-Z0-9_-]{2,64}$/;
 
@@ -187,7 +188,8 @@ function bindRows(container, reload, ownVm = null) {
  */
 export async function mountVmBackups(root, vm) {
   const running = !isOff(vm);
-  root.innerHTML = html`<div class="vmx-bk-head">
+  root.innerHTML = html`<section class="vmx-plans" data-vm-plans></section>
+    <div class="vmx-bk-head">
       <p class="vmx-hint">${
         running
           ? t(
@@ -237,7 +239,10 @@ export async function mountVmBackups(root, vm) {
       if (box) box.hidden = true;
     }
   });
-  await reload();
+  const listed = reload(); // the list is asked for first, the plans beside it
+  const plansBox = /** @type {HTMLElement | null} */ (root.querySelector('[data-vm-plans]'));
+  if (plansBox) mountPlanCard(plansBox, vm); // scheduled backups (ADR 0015)
+  await listed;
 }
 
 /** One list with the backups of every machine, deleted machines included. */

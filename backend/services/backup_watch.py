@@ -79,6 +79,12 @@ def overdue_backups(now: float | None = None) -> list[dict[str, Any]]:
         out.extend(overdue(now))  # REL-5
     except Exception:
         logger.debug("backup_watch: replication jobs unreadable", exc_info=True)
+    try:
+        from backend.services import vm_backup_plans
+
+        out.extend(vm_backup_plans.overdue(now))  # ADR 0015
+    except (OSError, ValueError, TypeError):
+        logger.debug("backup_watch: machine backup plans unreadable", exc_info=True)
     return out
 
 

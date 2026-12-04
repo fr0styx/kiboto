@@ -1569,6 +1569,25 @@
     "title": "BackupJobModel",
     "type": "object"
    },
+   "BackupPlanCopiesResponse": {
+    "additionalProperties": true,
+    "description": "GET /vms/backup-plans/{plan_id}/copies",
+    "properties": {
+     "copies": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Copies",
+      "type": "array"
+     }
+    },
+    "required": [
+     "copies"
+    ],
+    "title": "BackupPlanCopiesResponse",
+    "type": "object"
+   },
    "BackupVirtualMachineResponse": {
     "additionalProperties": true,
     "description": "POST /vms/{vm_id}/backup",
@@ -3457,6 +3476,22 @@
     "title": "CreateAppKeyResponseSettings",
     "type": "object"
    },
+   "CreateBackupPlanResponse": {
+    "additionalProperties": true,
+    "description": "POST /vms/backup-plans",
+    "properties": {
+     "plan": {
+      "additionalProperties": true,
+      "title": "Plan",
+      "type": "object"
+     }
+    },
+    "required": [
+     "plan"
+    ],
+    "title": "CreateBackupPlanResponse",
+    "type": "object"
+   },
    "CreateCalendarNoteResponse": {
     "additionalProperties": true,
     "description": "POST /calendar/notes",
@@ -5281,6 +5316,26 @@
      "status"
     ],
     "title": "DeleteAppKeyResponse",
+    "type": "object"
+   },
+   "DeleteBackupPlanResponse": {
+    "additionalProperties": true,
+    "description": "DELETE /vms/backup-plans/{plan_id}",
+    "properties": {
+     "plan_id": {
+      "title": "Plan Id",
+      "type": "string"
+     },
+     "status": {
+      "title": "Status",
+      "type": "string"
+     }
+    },
+    "required": [
+     "plan_id",
+     "status"
+    ],
+    "title": "DeleteBackupPlanResponse",
     "type": "object"
    },
    "DeleteCalendarFeedResponse": {
@@ -25771,6 +25826,41 @@
     "title": "ListBackupJobsResponseJobsItem",
     "type": "object"
    },
+   "ListBackupPlansResponse": {
+    "additionalProperties": true,
+    "description": "GET /vms/backup-plans",
+    "properties": {
+     "available": {
+      "title": "Available",
+      "type": "boolean"
+     },
+     "plans": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "title": "Plans",
+      "type": "array"
+     },
+     "targets": {
+      "additionalProperties": true,
+      "title": "Targets",
+      "type": "object"
+     },
+     "why_not": {
+      "title": "Why Not",
+      "type": "string"
+     }
+    },
+    "required": [
+     "available",
+     "plans",
+     "targets",
+     "why_not"
+    ],
+    "title": "ListBackupPlansResponse",
+    "type": "object"
+   },
    "ListCalendarFeedsResponse": {
     "additionalProperties": true,
     "description": "GET /calendar/feeds",
@@ -29394,6 +29484,21 @@
     "title": "ModelSelectRequest",
     "type": "object"
    },
+   "MoveVmPlaceResponse": {
+    "additionalProperties": true,
+    "description": "POST /vms/{vm_id}/place/move",
+    "properties": {
+     "job_id": {
+      "title": "Job Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "MoveVmPlaceResponse",
+    "type": "object"
+   },
    "MultimodalSearchRequest": {
     "properties": {
      "color": {
@@ -31705,6 +31810,185 @@
      "token"
     ],
     "title": "PhotoUndoIn",
+    "type": "object"
+   },
+   "PlanKeep": {
+    "properties": {
+     "daily": {
+      "default": 7,
+      "maximum": 400.0,
+      "minimum": 0.0,
+      "title": "Daily",
+      "type": "integer"
+     },
+     "monthly": {
+      "default": 3,
+      "maximum": 400.0,
+      "minimum": 0.0,
+      "title": "Monthly",
+      "type": "integer"
+     },
+     "weekly": {
+      "default": 4,
+      "maximum": 400.0,
+      "minimum": 0.0,
+      "title": "Weekly",
+      "type": "integer"
+     }
+    },
+    "title": "PlanKeep",
+    "type": "object"
+   },
+   "PlanRequest": {
+    "properties": {
+     "enabled": {
+      "default": true,
+      "title": "Enabled",
+      "type": "boolean"
+     },
+     "hour": {
+      "default": 1,
+      "maximum": 23.0,
+      "minimum": 0.0,
+      "title": "Hour",
+      "type": "integer"
+     },
+     "keep": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlanKeep"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     },
+     "schedule": {
+      "default": "daily",
+      "pattern": "^(daily|weekly)$",
+      "title": "Schedule",
+      "type": "string"
+     },
+     "target": {
+      "$ref": "#/components/schemas/PlanTarget"
+     },
+     "test": {
+      "default": "monthly",
+      "pattern": "^(monthly|off)$",
+      "title": "Test",
+      "type": "string"
+     },
+     "vms": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 64,
+      "minItems": 1,
+      "title": "Vms",
+      "type": "array"
+     }
+    },
+    "required": [
+     "name",
+     "vms",
+     "target"
+    ],
+    "title": "PlanRequest",
+    "type": "object"
+   },
+   "PlanRestoreRequest": {
+    "properties": {
+     "as_new": {
+      "default": false,
+      "title": "As New",
+      "type": "boolean"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 64,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "snapshot": {
+      "pattern": "^[A-Za-z0-9_.:-]{1,200}$",
+      "title": "Snapshot",
+      "type": "string"
+     },
+     "vm_id": {
+      "pattern": "^[A-Za-z0-9_-]{1,64}$",
+      "title": "Vm Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "vm_id",
+     "snapshot"
+    ],
+    "title": "PlanRestoreRequest",
+    "type": "object"
+   },
+   "PlanTarget": {
+    "properties": {
+     "host": {
+      "anyOf": [
+       {
+        "maxLength": 256,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Host"
+     },
+     "pool": {
+      "maxLength": 256,
+      "minLength": 1,
+      "title": "Pool",
+      "type": "string"
+     },
+     "port": {
+      "default": 22,
+      "maximum": 65535.0,
+      "minimum": 1.0,
+      "title": "Port",
+      "type": "integer"
+     },
+     "type": {
+      "default": "local",
+      "pattern": "^(local|remote_ssh)$",
+      "title": "Type",
+      "type": "string"
+     },
+     "user": {
+      "anyOf": [
+       {
+        "maxLength": 32,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "User"
+     }
+    },
+    "required": [
+     "pool"
+    ],
+    "title": "PlanTarget",
     "type": "object"
    },
    "PoolEraseRequest": {
@@ -38639,6 +38923,32 @@
     "title": "StartAcousticCalibrationResponseStatus",
     "type": "object"
    },
+   "StartBackupPlanJobResponse": {
+    "additionalProperties": true,
+    "description": "POST /vms/backup-plans/{plan_id}/run, /test and /restore",
+    "properties": {
+     "job_id": {
+      "title": "Job Id",
+      "type": "string"
+     },
+     "plan_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Plan Id"
+     }
+    },
+    "required": [
+     "job_id"
+    ],
+    "title": "StartBackupPlanJobResponse",
+    "type": "object"
+   },
    "StartCopyRequest": {
     "properties": {
      "dest": {
@@ -40666,6 +40976,22 @@
      }
     },
     "title": "UnsubscribeResponse",
+    "type": "object"
+   },
+   "UpdateBackupPlanResponse": {
+    "additionalProperties": true,
+    "description": "PUT /vms/backup-plans/{plan_id}",
+    "properties": {
+     "plan": {
+      "additionalProperties": true,
+      "title": "Plan",
+      "type": "object"
+     }
+    },
+    "required": [
+     "plan"
+    ],
+    "title": "UpdateBackupPlanResponse",
     "type": "object"
    },
    "UpdateBondConfigEndpointResponse": {
@@ -43704,6 +44030,54 @@
      "status"
     ],
     "title": "VmJobResponse",
+    "type": "object"
+   },
+   "VmPlaceResponse": {
+    "additionalProperties": true,
+    "description": "GET /vms/{vm_id}/place",
+    "properties": {
+     "can_move": {
+      "title": "Can Move",
+      "type": "boolean"
+     },
+     "kept": {
+      "title": "Kept",
+      "type": "string"
+     },
+     "kind": {
+      "title": "Kind",
+      "type": "string"
+     },
+     "moving": {
+      "title": "Moving",
+      "type": "boolean"
+     },
+     "own": {
+      "title": "Own",
+      "type": "boolean"
+     },
+     "problems": {
+      "items": {
+       "type": "string"
+      },
+      "title": "Problems",
+      "type": "array"
+     },
+     "why_not": {
+      "title": "Why Not",
+      "type": "string"
+     }
+    },
+    "required": [
+     "can_move",
+     "kept",
+     "kind",
+     "moving",
+     "own",
+     "problems",
+     "why_not"
+    ],
+    "title": "VmPlaceResponse",
     "type": "object"
    },
    "VmRestoreRequest": {
@@ -86342,6 +86716,457 @@
     ]
    }
   },
+  "/api/v1/vms/backup-plans": {
+   "get": {
+    "description": "Every plan with its machines' last copies and test, where plans can copy to, and whether\nthey can run here.",
+    "operationId": "list_backup_plans_api_v1_vms_backup_plans_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ListBackupPlansResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Backup Plans",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "A new plan: machines, target, schedule, copies kept (7 daily, 4 weekly, 3 monthly by default)\nand monthly test starts (on by default).",
+    "operationId": "create_backup_plan_api_v1_vms_backup_plans_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlanRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CreateBackupPlanResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Backup Plan",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/backup-plans/{plan_id}": {
+   "delete": {
+    "description": "The plan goes; the copies it made stay on the target.",
+    "operationId": "delete_backup_plan_api_v1_vms_backup_plans__plan_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{12}$",
+       "title": "Plan Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeleteBackupPlanResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Backup Plan",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Changes a plan; a new target starts new copies there (the old ones stay where they are).",
+    "operationId": "update_backup_plan_api_v1_vms_backup_plans__plan_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{12}$",
+       "title": "Plan Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlanRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UpdateBackupPlanResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Update Backup Plan",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/backup-plans/{plan_id}/copies": {
+   "get": {
+    "description": "A machine's copies on the plan's target, newest first, to restore one.",
+    "operationId": "backup_plan_copies_api_v1_vms_backup_plans__plan_id__copies_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{12}$",
+       "title": "Plan Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BackupPlanCopiesResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Backup Plan Copies",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/backup-plans/{plan_id}/restore": {
+   "post": {
+    "description": "A copy back as a new machine, or over its machine while it is off (its disks kept until the\nnext good backup); as a job.",
+    "operationId": "restore_from_backup_plan_api_v1_vms_backup_plans__plan_id__restore_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{12}$",
+       "title": "Plan Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlanRestoreRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StartBackupPlanJobResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Restore From Backup Plan",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/backup-plans/{plan_id}/run": {
+   "post": {
+    "description": "Backs up the plan's machines now, as a job.",
+    "operationId": "run_backup_plan_api_v1_vms_backup_plans__plan_id__run_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{12}$",
+       "title": "Plan Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StartBackupPlanJobResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Run Backup Plan",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/backup-plans/{plan_id}/test": {
+   "post": {
+    "description": "Tests one machine's newest copy now (a hidden start here, a check on another NAS), as a job.",
+    "operationId": "test_backup_plan_api_v1_vms_backup_plans__plan_id__test_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{12}$",
+       "title": "Plan Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/StartBackupPlanJobResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Test Backup Plan",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/backup-plans/{plan_id}/test-shot": {
+   "get": {
+    "description": "The screen of the last test start that passed, as proof.",
+    "operationId": "backup_plan_test_shot_api_v1_vms_backup_plans__plan_id__test_shot_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "plan_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[a-f0-9]{12}$",
+       "title": "Plan Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Backup Plan Test Shot",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/backups": {
    "get": {
     "description": "Lists every VM backup, also those of machines deleted since (vm_exists false): they can be\nrestored as they were or as a new machine.",
@@ -88192,6 +89017,106 @@
      }
     },
     "summary": "Export Vm",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/place": {
+   "get": {
+    "description": "Whether the machine has a dataset or subvolume of its own, and whether it can be moved into one.",
+    "operationId": "vm_place_api_v1_vms__vm_id__place_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/VmPlaceResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Vm Place",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/place/move": {
+   "post": {
+    "description": "Moves a machine that is off into a dataset or subvolume of its own (a person's yes), as a job.",
+    "operationId": "move_vm_place_api_v1_vms__vm_id__place_move_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MoveVmPlaceResponse"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Move Vm Place",
     "tags": [
      "Virtual Machines"
     ],
