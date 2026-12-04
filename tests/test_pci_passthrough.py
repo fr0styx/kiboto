@@ -85,6 +85,7 @@ def test_create_and_update_persist_sanitized_pci_list(client, auth_headers):
         "ram_gb": 1.0,
         "disk_size_gb": 10,
         "pci_passthrough": [{"slot": "0000:01:00.0", "name": "GPU"}, {"slot": "bad"}],
+        "override_limits": True,  # not a RAM test: the host's free memory (low under a test run) must not decide it
     }
     res = client.post("/api/vms", json=req, headers=auth_headers)
     assert res.status_code == 200, res.text
