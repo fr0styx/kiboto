@@ -9,10 +9,12 @@ describe('wallpaper gallery text (NUX-20)', () => {
 
   it('counts backgrounds with a plural and titles each card', () => {
     renderWallpaperGallery(['fjord-sunset.jpg', 'neon-city.png'], 'neon-city.png', 3);
-    expect(document.getElementById('wallpaper-count-badge').textContent).toBe('3 backgrounds');
+    // the household default, the theme gradient and the two pictures
+    expect(document.getElementById('wallpaper-count-badge').textContent).toBe('4 backgrounds');
     const cards = document.querySelectorAll('.wallpaper-card');
-    expect(cards[0].getAttribute('title')).toBe('Use the theme gradient');
-    expect(cards[1].getAttribute('title')).toBe('Use fjord-sunset.jpg as the wallpaper');
+    expect(cards[0].getAttribute('title')).toBe('Use the household default');
+    expect(cards[1].getAttribute('title')).toBe('Use the theme gradient');
+    expect(cards[2].getAttribute('title')).toBe('Use fjord-sunset.jpg as the wallpaper');
     filterGalleryByCategory('scenic');
     expect(document.getElementById('wallpaper-count-badge').textContent).toBe('1 background');
   });

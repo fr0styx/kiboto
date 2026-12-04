@@ -162,6 +162,8 @@ class WallpaperSelectRequest(BaseModel):
 class WallpaperRenameRequest(BaseModel):
     old_name: str = Field(..., max_length=255)
     new_name: str = Field(..., max_length=255)
+    # one of the person's own pictures, not the shared set (per-person wallpaper, 3 Dec)
+    own: bool = False
 
 
 class MkdirRequest(BaseModel):

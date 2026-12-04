@@ -12882,4 +12882,13 @@ export default {
   "vmrdp.ended": "远程桌面会话已结束。",
   "vmrdp.clip_empty": "你的剪贴板里没有文字，或者此浏览器不允许 Kiboto 读取它。",
   "vmrdp.clip_sent": "已发送。请在机器里粘贴。",
+  "wpown.toast_default": "你的桌面已恢复使用全家默认壁纸",
+  "wpown.toast_household": "全家默认壁纸：{name}",
+  "wpown.toast_household_gradient": "全家默认壁纸现在是主题渐变",
+  "wpown.make_household": "设为全家默认壁纸",
+  "wpown.household": "全家默认",
+  "wpown.household_hint": "没有自己选图片的人都会看到全家默认壁纸。",
+  "wpown.use_household": "使用全家默认壁纸",
+  "wpown.mine_heading": "你自己的图片",
+  "wpown.upload_shared": "添加到大家的图片",
 };

@@ -554,8 +554,8 @@
  "frontend/src/components/wallpaper-pane.js": {
   "buttons": 0,
   "globals": 1,
-  "styles": 2,
-  "templates": 2
+  "styles": 1,
+  "templates": 0
  },
  "frontend/src/components/wallpapers.js": {
   "buttons": 0,

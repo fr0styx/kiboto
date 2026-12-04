@@ -48,6 +48,8 @@ ANY_SIGNED_IN = {
     "/api/v1/wallpaper_url": "the desktop background",
     "/api/v1/wallpapers": "the desktop backgrounds",
     "/api/v1/wallpapers/thumb/{filename}": "the desktop backgrounds",
+    "/api/v1/wallpapers/mine/{filename}": "their own wallpapers, only ever from their own folder",
+    "/api/v1/wallpapers/mine/thumb/{filename}": "their own wallpapers, only ever from their own folder",
     # no data
     "/api/v1/mcp": "answers 405 (the MCP endpoint is POST)",
     "/api/v1/{unmatched_path:path}": "answers 404",

@@ -2788,6 +2788,13 @@ class ListWallpapersResponse(_Doc):
     active: str | None = None
     files: list[str] | None = None
     version: float | None = None
+    household: str | None = None
+    mine: list[str] | None = None
+    mine_version: float | None = None
+    choice: str | None = None
+    can_manage: bool | None = None
+    can_upload: bool | None = None
+    max_own: int | None = None
 
 
 class GetWebdavStatusResponseQuickConnect(_Doc):
@@ -4921,6 +4928,7 @@ class UploadWallpaperResponse(_Doc):
     filename: str
     success: bool
     url: str
+    own: bool | None = None
 
 
 class UpdateWebdavConfigResponseQuickConnect(_Doc):

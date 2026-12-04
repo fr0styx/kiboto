@@ -1341,6 +1341,7 @@ export default {
   "vsn.live": "Memory and disk",
   "vsn.snaps_desc": "A snapshot keeps the disk as it is now, so you can go back to it.",
   "vsn.snaps_live": "While {name} runs, a snapshot keeps its memory and disk, and it pauses for a moment. Shut it down first to go back to one.",
+  "wp.active": "Active",
   "zvpn.cf_create": "Create a free Tunnel in Cloudflare Zero Trust -> Networks -> Tunnels.",
   "zvpn.cf_deploy": "Deploy the cloudflared app from Kiboto App Catalog with your tunnel token.",
   "zvpn.cf_hostname": "Add a public hostname (e.g. home.yourdomain.com) with the path {path} and the service {service}. Never leave the path empty: that would put Kiboto's own page on the internet.",

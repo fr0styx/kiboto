@@ -12882,4 +12882,13 @@ export default {
   "vmrdp.ended": "La session de bureau à distance est terminée.",
   "vmrdp.clip_empty": "Votre presse-papiers ne contient pas de texte, ou ce navigateur n'a pas laissé Kiboto le lire.",
   "vmrdp.clip_sent": "Envoyé. Collez-le dans la machine.",
+  "wpown.toast_default": "Votre bureau suit de nouveau le fond de la maison",
+  "wpown.toast_household": "Fond de la maison : {name}",
+  "wpown.toast_household_gradient": "Le fond de la maison est maintenant le dégradé du thème",
+  "wpown.make_household": "En faire le fond de la maison",
+  "wpown.household": "Fond de la maison",
+  "wpown.household_hint": "Toute personne qui n’a pas choisi sa propre image voit le fond de la maison.",
+  "wpown.use_household": "Utiliser le fond de la maison",
+  "wpown.mine_heading": "Vos propres images",
+  "wpown.upload_shared": "Ajouter aux images de tout le monde",
 };

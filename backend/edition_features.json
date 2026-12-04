@@ -556,6 +556,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "wallpaper_per_person": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "watch_together": {
    "beside": "check",
    "linux": "check",

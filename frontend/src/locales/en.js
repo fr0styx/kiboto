@@ -12882,4 +12882,13 @@ export default {
   "vmrdp.ended": "The remote desktop session ended.",
   "vmrdp.clip_empty": "Your clipboard has no text, or this browser didn't let Kiboto read it.",
   "vmrdp.clip_sent": "Sent. Paste it inside the machine.",
+  "wpown.toast_default": "Your desktop follows the household default again",
+  "wpown.toast_household": "Household default: {name}",
+  "wpown.toast_household_gradient": "The household default is now the theme gradient",
+  "wpown.make_household": "Make this the household default",
+  "wpown.household": "Household default",
+  "wpown.household_hint": "Everyone who has not picked their own picture sees the household default.",
+  "wpown.use_household": "Use the household default",
+  "wpown.mine_heading": "Your own pictures",
+  "wpown.upload_shared": "Add to everyone’s pictures",
 };

@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1164 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1166 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1472,14 +1472,16 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/wallpaper_url` | signed in | Get Wallpaper Url |
-| `GET` | `/api/v1/wallpapers` | signed in | List Wallpapers |
-| `GET` | `/api/v1/wallpapers/download/{filename}` | public | Download Wallpaper |
-| `POST` | `/api/v1/wallpapers/rename` | any of `system:config`, `shares:user_write` | Rename Wallpaper |
-| `POST` | `/api/v1/wallpapers/select` | any of `system:config`, `shares:user_write` | Select Wallpaper |
+| `GET` | `/api/v1/wallpaper_url` | signed in | The picture the asking person's desktop shows: their own choice, else the household default |
+| `GET` | `/api/v1/wallpapers` | signed in | The shared set and the household default, and the asking person's own pictures and choice |
+| `GET` | `/api/v1/wallpapers/download/{filename}` | public | A picture of the shared set (public: the sign-in page shows the household default) |
+| `GET` | `/api/v1/wallpapers/mine/thumb/{filename}` | signed in | Get Own Wallpaper Thumbnail |
+| `GET` | `/api/v1/wallpapers/mine/{filename}` | signed in | One of the asking person's own pictures: only ever from their own folder |
+| `POST` | `/api/v1/wallpapers/rename` | any of `system:config`, `shares:user_write` | Renames a picture of the shared set (admins) or one of the person's own (own=true) |
+| `POST` | `/api/v1/wallpapers/select` | `system:config` | The household default: what everyone sees who has not picked their own (admins only) |
 | `GET` | `/api/v1/wallpapers/thumb/{filename}` | signed in | Get Wallpaper Thumbnail |
-| `POST` | `/api/v1/wallpapers/upload` | any of `system:config`, `shares:user_write` | Upload Wallpaper |
-| `DELETE` | `/api/v1/wallpapers/{filename}` | any of `system:config`, `shares:user_write` | Delete Wallpaper |
+| `POST` | `/api/v1/wallpapers/upload` | any of `system:config`, `shares:user_write` | Adds a picture: to the person's own pictures, or (an admin, with own=false) to the shared set |
+| `DELETE` | `/api/v1/wallpapers/{filename}` | any of `system:config`, `shares:user_write` | Deletes a picture of the shared set (admins) or one of the person's own (?own=true) |
 
 ### WebDAV Storage
 

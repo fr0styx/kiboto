@@ -1,49 +1,89 @@
 /**
  * Kiboto Visual Wallpaper Gallery: thumbnail grid, 1-click live preview, drag-and-drop
  * upload, rename and delete, and the readability and glass sliders. Loaded when Mission Control's
- * wallpaper pane opens or an image is dropped on the desktop (NUX-15); wallpapers.js keeps what
- * the first paint needs.
+ * wallpaper pane opens or an image is dropped (NUX-15); wallpapers.js keeps what the first paint needs.
+ *
+ * Each person picks their own wallpaper (3 Dec): the choice is one of their desktop settings, so it
+ * follows their account; "Household default" goes back to the admin's choice for everyone. Pictures a
+ * person adds are their own; an admin may add pictures to everyone's set and choose the household default.
  */
 import { api } from '../api.js';
+import { KibotoEventBus } from '../event-bus.js';
+import { html, raw } from '../html.js';
 import { showToast, showPromptToast, showConfirmToast } from '../toast.js';
 import { escapeHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import {
+  CHOICE_KEY,
   applyGlassSettings,
+  applyWallpaperChoice,
   applyWallpaperReadability,
   blurFromPosition,
   loadWallpapers,
+  readChoice,
+  resolveWallpaper,
   setWallpaper,
 } from './wallpapers.js';
 
 let _wallpapersInitialized = false;
+let _view = {}; // the last list drawn: shared set, own pictures, household default, rights
 
-export async function selectWallpaper(filename) {
-  const selectDropdown = /** @type {HTMLSelectElement} */ (document.getElementById('wallpaper-select'));
-  if (selectDropdown) {
-    selectDropdown.value = filename || '';
+function storeChoice(choice) {
+  try {
+    if (choice) localStorage.setItem(CHOICE_KEY, choice);
+    else localStorage.removeItem(CHOICE_KEY);
+  } catch {
+    /* storage blocked */
   }
+  KibotoEventBus.emit('desktop-prefs:changed'); // kept with the account, on every browser
+}
 
-  if (filename) {
-    setWallpaper(`/api/wallpapers/download/${encodeURIComponent(filename)}`, filename);
-    try {
-      await api.post('/api/wallpapers/select', { filename });
-      showToast(t('toast.active_wallpaper', 'Active wallpaper: {filename}', { filename: filename }), 'success');
-    } catch (err) {
-      showToast(t('toast.failed_to_save_wallpaper_setting', 'Failed to save wallpaper setting'), 'error');
-    }
+/**
+ * The person's own wallpaper: '' the household default, 'none' the theme gradient, 'shared:NAME' or
+ * 'mine:NAME' a picture. Shown at once and kept with their account.
+ */
+export function chooseWallpaper(choice) {
+  storeChoice(choice || '');
+  applyWallpaperChoice(_view);
+  const selectDropdown = /** @type {HTMLSelectElement} */ (document.getElementById('wallpaper-select'));
+  if (selectDropdown) selectDropdown.value = (choice || '').startsWith('shared:') ? choice.slice(7) : '';
+  if (!choice) {
+    showToast(t('wpown.toast_default', 'Your desktop follows the household default again'), 'info');
+  } else if (choice === 'none') {
+    showToast(t('toast.theme_gradient_restored', 'Theme gradient restored'), 'info');
   } else {
-    setWallpaper(null);
-    try {
-      await api.post('/api/wallpapers/select', { filename: null });
-      showToast(t('toast.theme_gradient_restored', 'Theme gradient restored'), 'info');
-    } catch (err) {
-      showToast(t('toast.failed_to_save_wallpaper_setting', 'Failed to save wallpaper setting'), 'error');
-    }
+    const filename = choice.slice(choice.indexOf(':') + 1);
+    showToast(t('toast.active_wallpaper', 'Active wallpaper: {filename}', { filename }), 'success');
   }
 }
 
-export async function renameWallpaper(oldName) {
+/** A picture of everyone's set as the person's own wallpaper; nothing is the theme gradient. */
+export function selectWallpaper(filename) {
+  chooseWallpaper(filename ? `shared:${filename}` : 'none');
+}
+
+/** The household default: what everyone sees who has not picked their own (admins only). */
+export async function setHouseholdDefault(filename) {
+  try {
+    await api.post('/api/wallpapers/select', { filename: filename || null });
+    showToast(
+      filename
+        ? t('wpown.toast_household', 'Household default: {name}', { name: filename })
+        : t('wpown.toast_household_gradient', 'The household default is now the theme gradient'),
+      'success'
+    );
+    await loadWallpapers();
+  } catch (err) {
+    showToast(t('toast.failed_to_save_wallpaper_setting', 'Failed to save wallpaper setting'), 'error');
+  }
+}
+
+/** A renamed or deleted picture the person had chosen: their choice follows it (or goes back to the default). */
+function followChoice(was, now) {
+  if (readChoice() === was) storeChoice(now);
+}
+
+export async function renameWallpaper(oldName, own = false) {
   if (!oldName) return;
   showPromptToast(
     t('wp.rename_title', 'Rename wallpaper'),
@@ -52,22 +92,19 @@ export async function renameWallpaper(oldName) {
     async (newName) => {
       newName = (newName || '').trim();
       if (!newName || newName === oldName) return;
-
       try {
         const data = await api.post('/api/wallpapers/rename', {
           old_name: oldName,
           new_name: newName,
+          ...(own ? { own: true } : {}),
         });
         if (data.success) {
           showToast(
             t('toast.wallpaper_renamed_to', 'Wallpaper renamed to {new_name}', { new_name: data.new_name }),
             'success'
           );
-          if (localStorage.getItem('kiboto_active_wallpaper') === oldName) {
-            try {
-              localStorage.setItem('kiboto_active_wallpaper', data.new_name);
-            } catch (e) {}
-          }
+          const kind = own ? 'mine' : 'shared';
+          followChoice(`${kind}:${oldName}`, `${kind}:${data.new_name}`);
           await loadWallpapers();
         } else {
           showToast(
@@ -86,7 +123,7 @@ export async function renameWallpaper(oldName) {
   );
 }
 
-export async function deleteWallpaper(filename) {
+export async function deleteWallpaper(filename, own = false) {
   if (!filename) return;
   showConfirmToast(
     t('wp.delete_title', 'Delete wallpaper'),
@@ -95,12 +132,8 @@ export async function deleteWallpaper(filename) {
     }),
     async () => {
       try {
-        await api.delete(`/api/wallpapers/${encodeURIComponent(filename)}`);
-        if (localStorage.getItem('kiboto_active_wallpaper') === filename) {
-          try {
-            localStorage.removeItem('kiboto_active_wallpaper');
-          } catch (e) {}
-        }
+        await api.delete(`/api/wallpapers/${encodeURIComponent(filename)}${own ? '?own=true' : ''}`);
+        followChoice(`${own ? 'mine' : 'shared'}:${filename}`, '');
         showToast(t('toast.wallpaper_deleted', 'Wallpaper deleted'), 'success');
         await loadWallpapers();
       } catch (err) {
@@ -112,117 +145,166 @@ export async function deleteWallpaper(filename) {
   );
 }
 
-export function renderWallpaperGallery(files, active, version) {
-  const galleryEl = document.getElementById('wallpaper-gallery-grid');
-  const countBadge = document.getElementById('wallpaper-count-badge');
+const ICON_CHECK = raw('<path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/>');
+const ICON_RENAME = raw('<path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/>');
+const ICON_DELETE = raw('<path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/>');
+const ICON_HOME = raw('<path d="M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10"/>');
 
-  if (countBadge) {
-    countBadge.textContent = t('wp.count', '{n, plural, one {# background} other {# backgrounds}}', {
-      n: files.length,
-    });
-  }
+function actionButton(cls, label, icon) {
+  return html`<button type="button" class="wallpaper-action-btn ${cls}" title="${label}" aria-label="${label}">
+    <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2">${icon}</svg>
+  </button>`;
+}
 
-  if (!galleryEl) return;
-  galleryEl.innerHTML = '';
-
-  const v = version ? `?v=${version}` : '';
-
-  // 1. Default Theme Gradient Card
-  const isDefaultActive = !active;
-  const defaultCard = document.createElement('div');
-  defaultCard.className = `wallpaper-card ${isDefaultActive ? 'active' : ''}`;
-  defaultCard.setAttribute('data-filename', '');
-  defaultCard.setAttribute('role', 'button');
-  defaultCard.setAttribute('tabindex', '0');
-  defaultCard.setAttribute('title', t('wp.default_title', 'Use the theme gradient'));
-  defaultCard.setAttribute('data-i18n-title', 'wp.default_title');
-  defaultCard.innerHTML = `
-    <div class="wallpaper-card-thumb-wrap default-gradient-thumb">
-      <div class="wallpaper-gradient-preview"></div>
-      <div class="wallpaper-card-active-indicator" style="${isDefaultActive ? 'display:flex;' : 'display:none;'}">
-        <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-        <span>${escapeHtml(t('wp.in_use', 'In use'))}</span>
+/**
+ * One card of the gallery.
+ * @param {{choice: string, file?: string, title: string, label: string, thumb?: string, full?: string,
+ *   badge?: string, actions?: Array<[string, Function]>, current: string}} c
+ */
+function makeCard(c) {
+  const on = c.choice === c.current;
+  const card = document.createElement('div');
+  card.className = `wallpaper-card ${on ? 'active' : ''}`;
+  card.setAttribute('data-choice', c.choice);
+  card.setAttribute('data-filename', c.file || '');
+  card.setAttribute('role', 'button');
+  card.setAttribute('tabindex', '0');
+  card.setAttribute('title', c.title);
+  const labels = {
+    'rename-btn': t('ui.rename_image', 'Rename image'),
+    'delete-btn': t('ui.delete_image', 'Delete image'),
+    'household-btn': t('wpown.make_household', 'Make this the household default'),
+  };
+  const icons = { 'rename-btn': ICON_RENAME, 'delete-btn': ICON_DELETE, 'household-btn': ICON_HOME };
+  const actions = c.actions || [];
+  const preview = c.thumb
+    ? html`<img class="wallpaper-card-thumb" src="${c.thumb}" alt="${c.label}" loading="lazy" data-img-fallback="${c.full || c.thumb}">`
+    : html`<div class="wallpaper-gradient-preview"></div>`;
+  card.innerHTML = html`
+    <div class="wallpaper-card-thumb-wrap ${c.thumb ? '' : 'default-gradient-thumb'}">
+      ${preview}
+      <div class="wallpaper-card-active-indicator" style="display:${on ? 'flex' : 'none'};">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">${ICON_CHECK}</svg>
+        <span>${t('wp.in_use', 'In use')}</span>
       </div>
+      ${c.badge ? html`<span class="wallpaper-card-household-badge">${c.badge}</span>` : ''}
+      ${actions.length ? html`<div class="wallpaper-card-actions">${actions.map(([cls]) => actionButton(cls, labels[cls], icons[cls]))}</div>` : ''}
     </div>
     <div class="wallpaper-card-footer">
-      <span class="wallpaper-card-title">${t('wp.theme_gradient', 'Theme gradient')}</span>
-    </div>
-  `;
-  defaultCard.addEventListener('click', () => selectWallpaper(''));
-  defaultCard.addEventListener('keydown', (e) => {
+      <span class="wallpaper-card-title" title="${c.label}">${c.label}</span>
+    </div>`;
+  const pick = () => chooseWallpaper(c.choice);
+  card.addEventListener('click', (e) => {
+    if (/** @type {HTMLElement} */ (e.target).closest('.wallpaper-action-btn')) return;
+    pick();
+  });
+  card.addEventListener('keydown', (e) => {
+    if (/** @type {HTMLElement} */ (e.target).closest('.wallpaper-action-btn')) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
-      selectWallpaper('');
+      pick();
     }
   });
-  galleryEl.appendChild(defaultCard);
-
-  // 2. Wallpaper Cards for Each File
-  files.forEach((f) => {
-    const isActive = active === f;
-    const card = document.createElement('div');
-    card.className = `wallpaper-card ${isActive ? 'active' : ''}`;
-    card.setAttribute('data-filename', f);
-    card.setAttribute('role', 'button');
-    card.setAttribute('tabindex', '0');
-    card.setAttribute('title', t('wp.set_title', 'Use {name} as the wallpaper', { name: f }));
-
-    const thumbUrl = `/api/wallpapers/thumb/${encodeURIComponent(f)}${v}`;
-    const fullUrl = `/api/wallpapers/download/${encodeURIComponent(f)}${v}`;
-
-    card.innerHTML = `
-      <div class="wallpaper-card-thumb-wrap">
-        <img class="wallpaper-card-thumb" src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(f)}" loading="lazy" data-img-fallback="${escapeHtml(fullUrl)}">
-        <div class="wallpaper-card-active-indicator" style="${isActive ? 'display:flex;' : 'display:none;'}">
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z"/></svg>
-          <span>${escapeHtml(t('wp.active', 'Active'))}</span>
-        </div>
-        <div class="wallpaper-card-actions">
-          <button class="wallpaper-action-btn rename-btn" title="${t('ui.rename_image', 'Rename image')}" data-i18n-title="ui.rename_image" aria-label="${t('ui.rename_image', 'Rename image')}" data-i18n-aria-label="ui.rename_image">
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-          </button>
-          <button class="wallpaper-action-btn delete-btn" title="${t('ui.delete_image', 'Delete image')}" data-i18n-title="ui.delete_image" aria-label="${t('ui.delete_image', 'Delete image')}" data-i18n-aria-label="ui.delete_image">
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
-          </button>
-        </div>
-      </div>
-      <div class="wallpaper-card-footer">
-        <span class="wallpaper-card-title" title="${escapeHtml(f)}">${escapeHtml(f)}</span>
-      </div>
-    `;
-
-    card.addEventListener('click', (e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('.wallpaper-action-btn')) return;
-      selectWallpaper(f);
+  for (const [cls, run] of actions) {
+    card.querySelector(`.${cls}`)?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      run();
     });
+  }
+  return card;
+}
 
-    card.addEventListener('keydown', (e) => {
-      if (/** @type {HTMLElement} */ (e.target).closest('.wallpaper-action-btn')) return;
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        selectWallpaper(f);
-      }
+function heading(text) {
+  const el = document.createElement('div');
+  el.className = 'wallpaper-gallery-heading';
+  el.setAttribute('role', 'heading');
+  el.setAttribute('aria-level', '3');
+  el.textContent = text;
+  return el;
+}
+
+/** The cards: the household default, the theme gradient, everyone's pictures, then the person's own. */
+function galleryCards(files, v, current) {
+  const manage = Boolean(v.can_manage);
+  const household = v.household !== undefined ? v.household : v.active;
+  const homeBadge = t('wpown.household', 'Household default');
+  const ver = v.version ? `?v=${v.version}` : '';
+  const mineVer = v.mine_version ? `?v=${v.mine_version}` : '';
+  const out = [
+    makeCard({
+      choice: '',
+      title: manage
+        ? t('wpown.household_hint', 'Everyone who has not picked their own picture sees the household default.')
+        : t('wpown.use_household', 'Use the household default'),
+      label: homeBadge,
+      thumb: household ? `/api/wallpapers/thumb/${encodeURIComponent(household)}${ver}` : '',
+      current,
+    }),
+    makeCard({
+      choice: 'none',
+      title: t('wp.default_title', 'Use the theme gradient'),
+      label: t('wp.theme_gradient', 'Theme gradient'),
+      badge: manage && !household ? homeBadge : '',
+      actions: manage && household ? [['household-btn', () => setHouseholdDefault(null)]] : [],
+      current,
+    }),
+  ];
+  for (const f of files) {
+    const actions = manage
+      ? [
+          ...(f === household ? [] : [['household-btn', () => setHouseholdDefault(f)]]),
+          ['rename-btn', () => renameWallpaper(f)],
+          ['delete-btn', () => deleteWallpaper(f)],
+        ]
+      : [];
+    out.push(
+      makeCard({
+        choice: `shared:${f}`,
+        file: f,
+        title: t('wp.set_title', 'Use {name} as the wallpaper', { name: f }),
+        label: f,
+        thumb: `/api/wallpapers/thumb/${encodeURIComponent(f)}${ver}`,
+        full: `/api/wallpapers/download/${encodeURIComponent(f)}${ver}`,
+        badge: manage && f === household ? homeBadge : '',
+        actions: /** @type {Array<[string, Function]>} */ (actions),
+        current,
+      })
+    );
+  }
+  const mine = v.mine || [];
+  if (mine.length) out.push(heading(t('wpown.mine_heading', 'Your own pictures')));
+  for (const f of mine) {
+    out.push(
+      makeCard({
+        choice: `mine:${f}`,
+        file: f,
+        title: t('wp.set_title', 'Use {name} as the wallpaper', { name: f }),
+        label: f,
+        thumb: `/api/wallpapers/mine/thumb/${encodeURIComponent(f)}${mineVer}`,
+        full: `/api/wallpapers/mine/${encodeURIComponent(f)}${mineVer}`,
+        actions: [
+          ['rename-btn', () => renameWallpaper(f, true)],
+          ['delete-btn', () => deleteWallpaper(f, true)],
+        ],
+        current,
+      })
+    );
+  }
+  return out;
+}
+
+export function renderWallpaperGallery(files, active, version, view = {}) {
+  _view = { files, active, version, ...view };
+  const galleryEl = document.getElementById('wallpaper-gallery-grid');
+  const countBadge = document.getElementById('wallpaper-count-badge');
+  const cards = galleryCards(files, _view, readChoice());
+  if (countBadge) {
+    countBadge.textContent = t('wp.count', '{n, plural, one {# background} other {# backgrounds}}', {
+      n: cards.filter((c) => c.classList.contains('wallpaper-card')).length,
     });
-
-    const renameBtn = card.querySelector('.rename-btn');
-    if (renameBtn) {
-      renameBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        renameWallpaper(f);
-      });
-    }
-
-    const delBtn = card.querySelector('.delete-btn');
-    if (delBtn) {
-      delBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        deleteWallpaper(f);
-      });
-    }
-
-    galleryEl.appendChild(card);
-  });
-
+  }
+  if (!galleryEl) return;
+  galleryEl.replaceChildren(...cards);
   filterGalleryByCategory(_activeCategory);
 }
 
@@ -279,7 +361,29 @@ export function filterGalleryByCategory(cat = 'all') {
   }
 }
 
-export function showWallpaperList(files, active, version) {
+/** Upload and "Add to everyone's pictures": shown to those who may use them. */
+function syncUploadControls(v) {
+  const uploadBtn = document.getElementById('wallpaper-upload-btn');
+  if (uploadBtn) uploadBtn.hidden = v.can_upload === false;
+  const actions = document.querySelector('.wallpaper-toolbar-actions');
+  let box = document.getElementById('wallpaper-upload-shared-wrap');
+  if (!box && actions && v.can_manage) {
+    box = document.createElement('label');
+    box.id = 'wallpaper-upload-shared-wrap';
+    box.className = 'wallpaper-upload-shared';
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.id = 'wallpaper-upload-shared';
+    const text = document.createElement('span');
+    text.textContent = t('wpown.upload_shared', 'Add to everyone’s pictures');
+    box.append(input, text);
+    actions.insertBefore(box, actions.firstChild);
+  }
+  if (box) box.hidden = !v.can_manage;
+}
+
+export function showWallpaperList(files, active, version, view = {}) {
+  const choice = readChoice();
   const selectDropdown = /** @type {HTMLSelectElement} */ (document.getElementById('wallpaper-select'));
   if (selectDropdown) {
     selectDropdown.replaceChildren(new Option(t('wp.theme_gradient', 'Theme gradient'), ''));
@@ -289,16 +393,24 @@ export function showWallpaperList(files, active, version) {
       opt.textContent = f;
       selectDropdown.appendChild(opt);
     });
-    selectDropdown.value = active || '';
+    const pic = resolveWallpaper(choice, { files, active, version, ...view });
+    selectDropdown.value = pic && !pic.own ? pic.name : '';
   }
-  renderWallpaperGallery(files, active, version);
+  syncUploadControls(view);
+  renderWallpaperGallery(files, active, version, view);
 }
 
 if (typeof window !== 'undefined') {
   window.selectWallpaper = selectWallpaper;
 }
 
-export async function uploadAndApplyWallpaper(file) {
+/** Whether the admin ticked "Add to everyone's pictures" (an upload is the person's own otherwise). */
+function uploadToShared() {
+  const box = /** @type {HTMLInputElement | null} */ (document.getElementById('wallpaper-upload-shared'));
+  return Boolean(box && box.checked && _view.can_manage);
+}
+
+export async function uploadAndApplyWallpaper(file, { shared = uploadToShared() } = {}) {
   if (!file) return false;
   const MAX_BYTES = 15 * 1024 * 1024; // 15MB limit
   if (file.size && file.size > MAX_BYTES) {
@@ -322,40 +434,29 @@ export async function uploadAndApplyWallpaper(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = async (ev) => {
-      const base64data = ev.target.result;
       try {
         const data = await api.post('/api/wallpapers/upload', {
-          image: base64data,
+          image: ev.target.result,
           filename: file.name,
+          own: !shared,
         });
-        if (data && data.success) {
-          if (data.filename) {
-            try {
-              localStorage.setItem('kiboto_active_wallpaper', data.filename);
-            } catch (e) {}
-          }
-          await loadWallpapers();
-          if (data.filename) {
-            await selectWallpaper(data.filename);
-          }
-          showToast(
-            t('toast.wallpaper_uploaded_applied', 'Wallpaper uploaded & applied: {filename}', {
-              filename: data.filename || file.name,
-            }),
-            'success'
-          );
-          resolve(data);
-        } else {
-          showToast(
-            t('toast.upload_failed', 'Upload failed: {errDetail}', {
-              errDetail: (data && data.error) || t('toast.unknown_error', 'Unknown error'),
-            }),
-            'error'
-          );
-          reject(new Error((data && data.error) || 'Upload error'));
-        }
+        if (!data || !data.success) throw new Error((data && data.error) || 'Upload error');
+        await loadWallpapers();
+        if (data.filename) chooseWallpaper(`${shared ? 'shared' : 'mine'}:${data.filename}`);
+        showToast(
+          t('toast.wallpaper_uploaded_applied', 'Wallpaper uploaded & applied: {filename}', {
+            filename: data.filename || file.name,
+          }),
+          'success'
+        );
+        resolve(data);
       } catch (err) {
-        showToast(t('toast.upload_failed', 'Upload failed: {errDetail}', { errDetail: err.message }), 'error');
+        showToast(
+          t('toast.upload_failed', 'Upload failed: {errDetail}', {
+            errDetail: err.message || t('toast.unknown_error', 'Unknown error'),
+          }),
+          'error'
+        );
         reject(err);
       }
     };

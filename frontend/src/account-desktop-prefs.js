@@ -25,6 +25,7 @@ export const DESKTOP_KEYS = [
   'kiboto_dock_pinned_apps_v1',
   'kiboto_wallpaper_blur',
   'kiboto_wallpaper_dim',
+  'kiboto_wallpaper_choice',
   'kiboto_glass_blur',
   'kiboto_glass_opacity',
   'kiboto_window_radius',

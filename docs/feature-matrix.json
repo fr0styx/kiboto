@@ -693,7 +693,15 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "The dock, the widgets and the weather place, the glass and wallpaper dimming, the screen saver, the language, desktop icons and shortcuts are kept with the person's account, so another browser or another address of the same NAS shows them after sign-in. Window sizes and places stay with each browser. A change made in one browser shows in another at its next sign-in or page load."
+          "note": "The wallpaper, the dock, the widgets and the weather place, the glass and wallpaper dimming, the screen saver, the language, desktop icons and shortcuts are kept with the person's account, so another browser or another address of the same NAS shows them after sign-in. Window sizes and places stay with each browser. A change made in one browser shows in another at its next sign-in or page load."
+        },
+        {
+          "id": "wallpaper_per_person",
+          "name": "Each person picks their own wallpaper",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "Everyone picks a picture from everyone's set or adds their own (up to 50, seen only by them); guests pick but do not add. An admin's choice is the household default for anyone who has not picked one, and Household default goes back to it. Admins add pictures to everyone's set and choose the household default."
         },
         {
           "name": "Tokens for scripts and apps that end when unused",

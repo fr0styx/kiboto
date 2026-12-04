@@ -105,8 +105,11 @@
     // Pre-initialize desktop wallpaper from localStorage to eliminate any delay, jump, or flash on reload
     try {
       var savedWp = localStorage.getItem('kiboto_active_wallpaper');
-      if (savedWp) {
-        var wpUrl = '/api/wallpapers/download/' + encodeURIComponent(savedWp);
+      var savedWpUrl = localStorage.getItem('kiboto_active_wallpaper_url') || '';
+      // the person's own picture or a shared one, as the last page showed it (a plain address only)
+      if (!/^\/api\/wallpapers\/[A-Za-z0-9_.%\/?=-]+$/.test(savedWpUrl)) savedWpUrl = '';
+      if (savedWp || savedWpUrl) {
+        var wpUrl = savedWpUrl || '/api/wallpapers/download/' + encodeURIComponent(savedWp);
         var sWp = document.createElement('style');
         sWp.id = 'kiboto-wallpaper-early-style';
         sWp.textContent = '#desktop-wallpaper, body { background-image: url("' + wpUrl + '") !important; background-size: cover !important; background-position: center center !important; background-repeat: no-repeat !important; background-attachment: fixed !important; }\n';

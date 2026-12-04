@@ -252,6 +252,8 @@ The exposure summary and the Funnel port check know the watch together path.
 
 The English text file loaded after the page opens is built in a tenth of a second instead of half a minute; the result is the same.
 
+Everyone's wallpaper set and the household default are now changed only by admins, and adding a picture no longer changes the household default.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -365,6 +367,10 @@ Casting: the video player can send a film or song to a Chromecast, Google TV, DL
 Virtual machines on the home network can be opened with Remote desktop (RDP) from their console, in a browser window with keyboard, mouse, clipboard both ways, sound and a screen that follows the window, through Kiboto's own guacd tunnel; the machine's account is asked each time unless you tick Remember for this machine.
 
 Apache Guacamole's guacamole-common-js 1.6.0 (Apache-2.0) is included as the browser side of Remote desktop, loaded only when its window opens, and listed in the image's third-party licences.
+
+Each person picks their own wallpaper, and it follows their account to every browser and device; "Household default" goes back to the admin's choice, which everyone sees until they pick one.
+
+People can add pictures of their own for the wallpaper (up to 50, seen only by them; guests pick but do not add); admins choose whether an upload goes to everyone's pictures.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

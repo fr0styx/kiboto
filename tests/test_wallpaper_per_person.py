@@ -1,0 +1,302 @@
+"""Each person picks their own wallpaper (3 Dec): the choice follows their account, their own pictures
+are theirs alone, and the admin's household choice is the default for anyone who has not picked."""
+
+import base64
+import io
+import os
+
+import pytest
+from PIL import Image
+
+import backend.config as config
+from backend.services import desktop_prefs, wallpaper_choice
+from backend.users_db import create_user, get_user_by_username
+
+PASSWORD = "GoodPass123!"
+
+
+def _png(colour=(10, 200, 120)) -> str:
+    buf = io.BytesIO()
+    Image.new("RGB", (4, 4), colour).save(buf, format="PNG")
+    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def _sign_in(client, name: str, role: str = "share_user") -> dict[str, str]:
+    if not get_user_by_username(name):
+        create_user(name, name.title(), PASSWORD, role_id=role)
+    r = client.post("/api/auth/login", json={"username": name, "password": PASSWORD})
+    assert r.status_code == 200, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def _choose(client, headers, choice):
+    r = client.put("/api/auth/me/preferences", json={"desktop": {wallpaper_choice.CHOICE_KEY: choice}}, headers=headers)
+    assert r.status_code == 200, r.text
+
+
+def _upload(client, headers, name="pic.png", **extra):
+    return client.post("/api/wallpapers/upload", headers=headers, json={"image": _png(), "filename": name, **extra})
+
+
+@pytest.fixture
+def household(client, auth_headers):
+    """A shared picture the admin made the household default."""
+    r = _upload(client, auth_headers, "home.png")
+    assert r.status_code == 200, r.text
+    name = r.json()["filename"]
+    assert r.json()["own"] is False  # an admin's upload goes to the shared set by default
+    assert client.post("/api/wallpapers/select", json={"filename": name}, headers=auth_headers).status_code == 200
+    yield name
+    client.post("/api/wallpapers/select", json={"filename": None}, headers=auth_headers)
+    client.delete(f"/api/wallpapers/{name}", headers=auth_headers)
+
+
+# ---- the stored choice -------------------------------------------------------------------------
+
+
+def test_parse_reads_each_kind_and_anything_else_is_the_default():
+    assert wallpaper_choice.parse(None) == ("default", None)
+    assert wallpaper_choice.parse("") == ("default", None)
+    assert wallpaper_choice.parse("none") == ("none", None)
+    assert wallpaper_choice.parse("shared:a.png") == ("shared", "a.png")
+    assert wallpaper_choice.parse("mine:b.jpg") == ("mine", "b.jpg")
+    assert wallpaper_choice.parse("mine:") == ("default", None)
+    assert wallpaper_choice.parse("theirs:x.png") == ("default", None)
+    assert wallpaper_choice.parse(42) == ("default", None)
+
+
+def test_choice_of_reads_the_desktop_settings():
+    assert wallpaper_choice.choice_of(None) is None
+    assert wallpaper_choice.choice_of({"preferences": {"desktop": {"kiboto_wallpaper_choice": "none"}}}) == "none"
+    assert wallpaper_choice.choice_of({"preferences": {"desktop": {"kiboto_wallpaper_choice": ""}}}) is None
+    assert wallpaper_choice.choice_of({"preferences": {"desktop": "x"}}) is None
+
+
+def test_the_choice_is_a_desktop_setting():
+    assert wallpaper_choice.CHOICE_KEY in desktop_prefs.DESKTOP_KEYS
+
+
+def test_person_dir_refuses_odd_ids_and_links(tmp_path):
+    assert wallpaper_choice.person_dir("../etc", str(tmp_path)) is None
+    assert wallpaper_choice.person_dir("", str(tmp_path)) is None
+    assert wallpaper_choice.person_dir("a/b", str(tmp_path)) is None
+    ok = wallpaper_choice.person_dir("user-1", str(tmp_path))
+    assert ok == os.path.join(str(tmp_path), ".people", "user-1")
+    (tmp_path / ".people").mkdir()
+    (tmp_path / "elsewhere").mkdir()
+    os.symlink(tmp_path / "elsewhere", tmp_path / ".people" / "user-2")
+    assert wallpaper_choice.person_dir("user-2", str(tmp_path)) is None
+
+
+def test_forget_person_removes_the_folder(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "WALLPAPERS_DIR", str(tmp_path))
+    assert wallpaper_choice.forget_person("user-9") is False
+    folder = tmp_path / ".people" / "user-9"
+    folder.mkdir(parents=True)
+    (folder / "a.png").write_bytes(b"x")
+    assert wallpaper_choice.forget_person("user-9") is True
+    assert not folder.exists()
+
+
+def test_forget_person_says_when_it_could_not(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "WALLPAPERS_DIR", str(tmp_path))
+    (tmp_path / ".people" / "user-8").mkdir(parents=True)
+
+    def refuse(*a, **k):
+        raise OSError("busy")
+
+    monkeypatch.setattr(wallpaper_choice.shutil, "rmtree", refuse)
+    assert wallpaper_choice.forget_person("user-8") is False
+
+
+# ---- nobody's look changes on update -----------------------------------------------------------
+
+
+def test_everyone_starts_on_the_household_default(client, household):
+    headers = _sign_in(client, "wp_ann")
+    # someone who already kept desktop settings before the update
+    r = client.put("/api/auth/me/preferences", json={"desktop": {"kiboto_dock_size": "large"}}, headers=headers)
+    assert r.status_code == 200
+    body = client.get("/api/wallpapers", headers=headers).json()
+    assert body["choice"] is None
+    assert body["household"] == body["active"] == household
+    assert household in body["files"]
+    url = client.get("/api/wallpaper_url", headers=headers).json()["url"]
+    assert url.startswith(f"/api/wallpapers/download/{household}?v=")
+
+
+# ---- a person's own choice ---------------------------------------------------------------------
+
+
+def test_a_person_picks_their_own_and_goes_back_to_the_default(client, auth_headers, household):
+    other = _upload(client, auth_headers, "lake.png").json()["filename"]
+    headers = _sign_in(client, "wp_ben")
+    _choose(client, headers, f"shared:{other}")
+    assert (
+        client.get("/api/wallpaper_url", headers=headers)
+        .json()["url"]
+        .startswith(f"/api/wallpapers/download/{other}?v=")
+    )
+    # the admin's own desktop still shows the household default
+    assert f"/download/{household}?" in client.get("/api/wallpaper_url", headers=auth_headers).json()["url"]
+    _choose(client, headers, "none")
+    assert client.get("/api/wallpaper_url", headers=headers).json()["url"] is None
+    _choose(client, headers, None)  # "Use the household default"
+    assert f"/download/{household}?" in client.get("/api/wallpaper_url", headers=headers).json()["url"]
+    client.delete(f"/api/wallpapers/{other}", headers=auth_headers)
+
+
+def test_a_choice_whose_picture_is_gone_shows_the_default(client, household):
+    headers = _sign_in(client, "wp_cat")
+    _choose(client, headers, "shared:gone.png")
+    assert f"/download/{household}?" in client.get("/api/wallpaper_url", headers=headers).json()["url"]
+    _choose(client, headers, "mine:gone.png")
+    assert f"/download/{household}?" in client.get("/api/wallpaper_url", headers=headers).json()["url"]
+
+
+def test_with_no_household_default_and_no_choice_there_is_no_picture(client):
+    headers = _sign_in(client, "wp_dan")
+    assert client.get("/api/wallpaper_url", headers=headers).json()["url"] is None
+
+
+# ---- a person's own pictures -------------------------------------------------------------------
+
+
+def test_own_uploads_are_private_to_their_owner(client, auth_headers):
+    eve = _sign_in(client, "wp_eve")
+    fay = _sign_in(client, "wp_fay")
+    r = _upload(client, eve, "My Cat!.png")
+    assert r.status_code == 200, r.text
+    name = r.json()["filename"]
+    assert r.json()["own"] is True and r.json()["url"] == f"/api/wallpapers/mine/{name}"
+    eve_id = get_user_by_username("wp_eve")["id"]
+    assert os.path.isfile(os.path.join(config.WALLPAPERS_DIR, ".people", eve_id, name))
+
+    listed = client.get("/api/wallpapers", headers=eve).json()
+    assert listed["mine"] == [name] and name not in listed["files"]
+    assert listed["mine_version"]
+    assert listed["can_upload"] is True and listed["can_manage"] is False
+    got = client.get(f"/api/wallpapers/mine/{name}", headers=eve)
+    assert got.status_code == 200 and got.headers["cache-control"].startswith("private")
+    assert client.get(f"/api/wallpapers/mine/thumb/{name}", headers=eve).status_code == 200
+
+    # nobody else lists or opens it: not another person, not the admin, not the public route
+    assert client.get("/api/wallpapers", headers=fay).json()["mine"] == []
+    assert client.get(f"/api/wallpapers/mine/{name}", headers=fay).status_code == 404
+    assert client.get(f"/api/wallpapers/mine/thumb/{name}", headers=fay).status_code == 404
+    assert client.get(f"/api/wallpapers/mine/{name}", headers=auth_headers).status_code == 404
+    assert client.get(f"/api/wallpapers/download/{name}").status_code == 404
+    assert client.get("/api/wallpapers/download/..%2F.people").status_code == 404
+
+    _choose(client, eve, f"mine:{name}")
+    assert client.get("/api/wallpaper_url", headers=eve).json()["url"].startswith(f"/api/wallpapers/mine/{name}?v=")
+    # the same choice stored for someone else points at nothing of theirs
+    _choose(client, fay, f"mine:{name}")
+    assert client.get("/api/wallpaper_url", headers=fay).json()["url"] is None
+
+
+def test_a_person_renames_and_deletes_only_their_own(client, auth_headers):
+    gus = _sign_in(client, "wp_gus")
+    shared = _upload(client, auth_headers, "sky.png").json()["filename"]
+    mine = _upload(client, gus, "dog.png").json()["filename"]
+
+    r = client.post("/api/wallpapers/rename", json={"old_name": mine, "new_name": "rex", "own": True}, headers=gus)
+    assert r.status_code == 200 and r.json()["new_name"] == "rex.png"
+    assert client.get("/api/wallpapers", headers=gus).json()["mine"] == ["rex.png"]
+
+    # the shared set is the admins': no rename, no delete, no upload to it, no household default
+    r = client.post("/api/wallpapers/rename", json={"old_name": shared, "new_name": "x"}, headers=gus)
+    assert r.status_code == 403
+    assert client.delete(f"/api/wallpapers/{shared}", headers=gus).status_code == 403
+    assert _upload(client, gus, "x.png", own=False).status_code == 403
+    assert client.post("/api/wallpapers/select", json={"filename": shared}, headers=gus).status_code == 403
+    assert shared in client.get("/api/wallpapers", headers=gus).json()["files"]
+
+    assert client.delete("/api/wallpapers/rex.png?own=true", headers=gus).status_code == 200
+    assert client.get("/api/wallpapers", headers=gus).json()["mine"] == []
+    client.delete(f"/api/wallpapers/{shared}", headers=auth_headers)
+
+
+def test_an_admin_keeps_own_pictures_too(client, auth_headers, household):
+    r = _upload(client, auth_headers, "mine.png", own=True)
+    assert r.status_code == 200 and r.json()["own"] is True
+    name = r.json()["filename"]
+    body = client.get("/api/wallpapers", headers=auth_headers).json()
+    assert name in body["mine"] and name not in body["files"]
+    assert body["can_manage"] is True and body["household"] == household
+    # adding a picture never changes the household default
+    assert client.get("/api/wallpapers", headers=auth_headers).json()["active"] == household
+    assert client.delete(f"/api/wallpapers/{name}?own=true", headers=auth_headers).status_code == 200
+
+
+def test_a_guest_picks_but_does_not_upload(client, household):
+    guest = _sign_in(client, "wp_hal", role="guest")
+    body = client.get("/api/wallpapers", headers=guest).json()
+    assert body["can_upload"] is False and household in body["files"]
+    assert _upload(client, guest).status_code == 403
+    _choose(client, guest, "none")  # a desktop setting like the others
+    assert client.get("/api/wallpaper_url", headers=guest).json()["url"] is None
+
+
+def test_a_kid_keeps_own_pictures(client):
+    kid = _sign_in(client, "wp_ida", role="kid")
+    r = _upload(client, kid, "rocket.png")
+    assert r.status_code == 200 and r.json()["own"] is True
+    assert client.get("/api/wallpapers", headers=kid).json()["mine"] == [r.json()["filename"]]
+
+
+def test_own_pictures_have_a_limit(client, monkeypatch):
+    monkeypatch.setattr(wallpaper_choice, "MAX_OWN", 2)
+    jo = _sign_in(client, "wp_jo")
+    assert _upload(client, jo, "a.png").status_code == 200
+    assert _upload(client, jo, "a.png").json()["filename"] == "a_1.png"  # a free name, made at once
+    r = _upload(client, jo, "c.png")
+    assert r.status_code == 409 and "2 pictures" in r.json()["detail"]
+
+
+def test_own_uploads_keep_the_existing_checks(client, monkeypatch):
+    import backend.api.wallpapers as wp
+
+    kim = _sign_in(client, "wp_kim")
+    html = "data:image/png;base64," + base64.b64encode(b"<html></html>").decode()
+    assert _upload(client, kim, "x.png").status_code == 200
+    r = client.post("/api/wallpapers/upload", headers=kim, json={"image": html, "filename": "x.png"})
+    assert r.status_code == 415
+    assert client.post("/api/wallpapers/upload", headers=kim, json={"filename": "x.png"}).status_code == 400
+    assert client.post("/api/wallpapers/upload", headers=kim, json={"image": "abc", "own": True}).status_code == 400
+    monkeypatch.setattr(wp, "MAX_WALLPAPER_BYTES", 10)
+    assert _upload(client, kim).status_code == 413
+
+
+def test_an_api_token_has_no_own_pictures(client, auth_headers):
+    r = client.post("/api/tokens", json={"name": "wp-tok", "scopes": ["*"]}, headers=auth_headers)
+    if r.status_code not in (200, 201):
+        pytest.skip(f"token route answered {r.status_code}")
+    body = r.json()
+    tok = body.get("token") or body.get("raw_token") or (body.get("data") or {}).get("token")
+    assert tok, body
+    headers = {"Authorization": f"Bearer {tok}"}
+    listed = client.get("/api/wallpapers", headers=headers).json()
+    assert listed["mine"] == [] and listed["choice"] is None and listed["can_upload"] is False
+    assert _upload(client, headers, own=True).status_code == 400
+
+
+def test_deleting_the_account_removes_their_pictures(client, auth_headers):
+    lou = _sign_in(client, "wp_lou")
+    assert _upload(client, lou).status_code == 200
+    uid = get_user_by_username("wp_lou")["id"]
+    folder = os.path.join(config.WALLPAPERS_DIR, ".people", uid)
+    assert os.path.isdir(folder)
+    from backend.auth import AuthenticatedPrincipal
+    from backend.confirmations import issue
+
+    admin = AuthenticatedPrincipal(user_id="admin-00000000-0000-0000-0000-000000000001", scopes=["*"])
+    headers = dict(auth_headers)
+    try:
+        headers["X-Confirm-Token"] = issue(admin, "user.delete", uid)
+    except ValueError:
+        pass
+    r = client.delete(f"/api/users/{uid}", headers=headers)
+    if r.status_code != 200:
+        pytest.skip(f"account delete needs another confirmation here: {r.status_code} {r.text[:120]}")
+    assert not os.path.exists(folder)

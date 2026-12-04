@@ -27793,6 +27793,39 @@
       ],
       "title": "Active"
      },
+     "can_manage": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Can Manage"
+     },
+     "can_upload": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Can Upload"
+     },
+     "choice": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Choice"
+     },
      "files": {
       "anyOf": [
        {
@@ -27806,6 +27839,53 @@
        }
       ],
       "title": "Files"
+     },
+     "household": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Household"
+     },
+     "max_own": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Own"
+     },
+     "mine": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mine"
+     },
+     "mine_version": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mine Version"
      },
      "version": {
       "anyOf": [
@@ -44024,6 +44104,17 @@
       "title": "Filename",
       "type": "string"
      },
+     "own": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Own"
+     },
      "success": {
       "title": "Success",
       "type": "boolean"
@@ -46158,6 +46249,11 @@
       "maxLength": 255,
       "title": "Old Name",
       "type": "string"
+     },
+     "own": {
+      "default": false,
+      "title": "Own",
+      "type": "boolean"
      }
     },
     "required": [
@@ -97245,6 +97341,7 @@
   },
   "/api/v1/wallpaper_url": {
    "get": {
+    "description": "The picture the asking person's desktop shows: their own choice, else the household default.",
     "operationId": "get_wallpaper_url_api_v1_wallpaper_url_get",
     "responses": {
      "200": {
@@ -97272,6 +97369,7 @@
   },
   "/api/v1/wallpapers": {
    "get": {
+    "description": "The shared set and the household default, and the asking person's own pictures and choice.\n`active` stays the household default (an admin's choice for everyone).",
     "operationId": "list_wallpapers_api_v1_wallpapers_get",
     "responses": {
      "200": {
@@ -97299,6 +97397,7 @@
   },
   "/api/v1/wallpapers/download/{filename}": {
    "get": {
+    "description": "A picture of the shared set (public: the sign-in page shows the household default).",
     "operationId": "download_wallpaper_api_v1_wallpapers_download__filename__get",
     "parameters": [
      {
@@ -97334,8 +97433,94 @@
     ]
    }
   },
+  "/api/v1/wallpapers/mine/thumb/{filename}": {
+   "get": {
+    "operationId": "get_own_wallpaper_thumbnail_api_v1_wallpapers_mine_thumb__filename__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "filename",
+      "required": true,
+      "schema": {
+       "title": "Filename",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Own Wallpaper Thumbnail",
+    "tags": [
+     "Wallpapers"
+    ]
+   }
+  },
+  "/api/v1/wallpapers/mine/{filename}": {
+   "get": {
+    "description": "One of the asking person's own pictures: only ever from their own folder.",
+    "operationId": "download_own_wallpaper_api_v1_wallpapers_mine__filename__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "filename",
+      "required": true,
+      "schema": {
+       "title": "Filename",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Download Own Wallpaper",
+    "tags": [
+     "Wallpapers"
+    ]
+   }
+  },
   "/api/v1/wallpapers/rename": {
    "post": {
+    "description": "Renames a picture of the shared set (admins) or one of the person's own (own=true).",
     "operationId": "rename_wallpaper_api_v1_wallpapers_rename_post",
     "requestBody": {
      "content": {
@@ -97380,6 +97565,7 @@
   },
   "/api/v1/wallpapers/select": {
    "post": {
+    "description": "The household default: what everyone sees who has not picked their own (admins only).",
     "operationId": "select_wallpaper_api_v1_wallpapers_select_post",
     "requestBody": {
      "content": {
@@ -97417,8 +97603,7 @@
      "Wallpapers"
     ],
     "x-required-scopes": [
-     "system:config",
-     "shares:user_write"
+     "system:config"
     ]
    }
   },
@@ -97466,6 +97651,7 @@
   },
   "/api/v1/wallpapers/upload": {
    "post": {
+    "description": "Adds a picture: to the person's own pictures, or (an admin, with own=false) to the shared set.\nAdding a picture does not change anyone's choice; the household default stays as it is.",
     "operationId": "upload_wallpaper_api_v1_wallpapers_upload_post",
     "responses": {
      "200": {
@@ -97497,6 +97683,7 @@
   },
   "/api/v1/wallpapers/{filename}": {
    "delete": {
+    "description": "Deletes a picture of the shared set (admins) or one of the person's own (?own=true).",
     "operationId": "delete_wallpaper_api_v1_wallpapers__filename__delete",
     "parameters": [
      {
@@ -97506,6 +97693,16 @@
       "schema": {
        "title": "Filename",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "own",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Own",
+       "type": "boolean"
       }
      }
     ],

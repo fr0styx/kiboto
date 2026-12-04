@@ -12882,4 +12882,13 @@ export default {
   "vmrdp.ended": "La sesión de escritorio remoto terminó.",
   "vmrdp.clip_empty": "Tu portapapeles no tiene texto, o este navegador no dejó que Kiboto lo leyera.",
   "vmrdp.clip_sent": "Enviado. Pégalo dentro de la máquina.",
+  "wpown.toast_default": "Tu escritorio vuelve a usar el fondo de la casa",
+  "wpown.toast_household": "Fondo de la casa: {name}",
+  "wpown.toast_household_gradient": "El fondo de la casa es ahora el degradado del tema",
+  "wpown.make_household": "Usar como fondo de la casa",
+  "wpown.household": "Fondo de la casa",
+  "wpown.household_hint": "Quien no haya elegido su propia imagen ve el fondo de la casa.",
+  "wpown.use_household": "Usar el fondo de la casa",
+  "wpown.mine_heading": "Tus propias imágenes",
+  "wpown.upload_shared": "Añadir a las imágenes de todos",
 };

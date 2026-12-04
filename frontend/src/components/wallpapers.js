@@ -10,6 +10,54 @@ import { KibotoEventBus } from '../event-bus.js';
 
 let _loadPromise = null;
 let _currentFiles = [];
+let _view = null; // the last answer of GET /api/wallpapers
+
+/** The person's own wallpaper, one of their desktop settings (account-desktop-prefs.js): absent is
+ *  the household default, 'none' the theme gradient, 'shared:NAME' or 'mine:NAME' a picture. */
+export const CHOICE_KEY = 'kiboto_wallpaper_choice'; // gitleaks:allow (a storage key name)
+
+export function readChoice() {
+  try {
+    return localStorage.getItem(CHOICE_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * The picture a choice shows: { url, name, own }, or null for the theme gradient. A picture that is
+ * gone, or no choice at all, is the household default (the admin's choice for everyone).
+ * @param {string} choice
+ * @param {{files?: string[], mine?: string[], household?: string|null, active?: string|null, version?: number|null, mine_version?: number|null}} view
+ */
+export function resolveWallpaper(choice, view) {
+  const v = view || {};
+  const shared = (name) => ({
+    url: `/api/wallpapers/download/${encodeURIComponent(name)}${v.version ? `?v=${v.version}` : ''}`,
+    name,
+    own: false,
+  });
+  if (choice === 'none') return null;
+  const at = (choice || '').indexOf(':');
+  const kind = at > 0 ? choice.slice(0, at) : '';
+  const name = at > 0 ? choice.slice(at + 1) : '';
+  if (kind === 'shared' && (v.files || []).includes(name)) return shared(name);
+  if (kind === 'mine' && (v.mine || []).includes(name))
+    return {
+      url: `/api/wallpapers/mine/${encodeURIComponent(name)}${v.mine_version ? `?v=${v.mine_version}` : ''}`,
+      name,
+      own: true,
+    };
+  const household = v.household !== undefined ? v.household : v.active;
+  return household ? shared(household) : null;
+}
+
+/** Shows the picture the person's choice says (with the list last read from the server). */
+export function applyWallpaperChoice(view = _view) {
+  const pic = resolveWallpaper(readChoice(), view || {});
+  if (pic) setWallpaper(pic.url, pic.own ? null : pic.name);
+  else setWallpaper(null);
+}
 
 export function setWallpaper(url, filename = null) {
   if (
@@ -22,11 +70,12 @@ export function setWallpaper(url, filename = null) {
   const wpLayer = typeof document !== 'undefined' ? document.getElementById('desktop-wallpaper') : null;
 
   if (url) {
-    if (filename) {
-      try {
-        localStorage.setItem('kiboto_active_wallpaper', filename);
-      } catch (e) {}
-    }
+    try {
+      // the page's first script shows this before anything loads (index.html)
+      localStorage.setItem('kiboto_active_wallpaper_url', url);
+      if (filename) localStorage.setItem('kiboto_active_wallpaper', filename);
+      else localStorage.removeItem('kiboto_active_wallpaper');
+    } catch (e) {}
     if (wpLayer) {
       wpLayer.style.setProperty('background-image', `url('${url}')`);
       wpLayer.style.display = 'block';
@@ -45,6 +94,7 @@ export function setWallpaper(url, filename = null) {
   } else {
     try {
       localStorage.removeItem('kiboto_active_wallpaper');
+      localStorage.removeItem('kiboto_active_wallpaper_url');
     } catch (e) {}
     if (wpLayer) {
       wpLayer.style.removeProperty('background-image');
@@ -62,7 +112,7 @@ export function setWallpaper(url, filename = null) {
   }
 
   // Update active state in visual gallery grid if rendered
-  _updateGalleryActiveState(filename);
+  _updateGalleryActiveState(readChoice());
 
   const earlyWp = document.getElementById('kiboto-wallpaper-early-style');
   if (earlyWp && earlyWp.parentNode) {
@@ -70,11 +120,10 @@ export function setWallpaper(url, filename = null) {
   }
 }
 
-function _updateGalleryActiveState(activeName) {
+function _updateGalleryActiveState(choice) {
   const cards = document.querySelectorAll('.wallpaper-card');
   cards.forEach((card) => {
-    const cardFile = card.getAttribute('data-filename');
-    const isThisActive = (activeName && cardFile === activeName) || (!activeName && !cardFile);
+    const isThisActive = (card.getAttribute('data-choice') || '') === (choice || '');
     if (isThisActive) {
       card.classList.add('active');
       const badge = card.querySelector('.wallpaper-card-active-indicator');
@@ -91,20 +140,15 @@ export function loadWallpapers() {
   if (_loadPromise) return _loadPromise;
   _loadPromise = (async () => {
     try {
-      const data = await api.get('/api/wallpapers');
+      const data = (await api.get('/api/wallpapers')) || {};
+      _view = data;
       _currentFiles = data.files || [];
       // the gallery and the list are Mission Control's: drawn only once that pane is there (NUX-15)
       if (document.getElementById('wallpaper-gallery-grid') || document.getElementById('wallpaper-select')) {
         const pane = await import('./wallpaper-pane.js');
-        pane.showWallpaperList(_currentFiles, data.active, data.version);
+        pane.showWallpaperList(_currentFiles, data.active, data.version, data);
       }
-
-      if (data.active) {
-        const v = data.version ? `?v=${data.version}` : '';
-        setWallpaper(`/api/wallpapers/download/${encodeURIComponent(data.active)}${v}`, data.active);
-      } else {
-        setWallpaper(null);
-      }
+      applyWallpaperChoice(data);
     } catch (err) {
       console.warn('Could not load wallpapers', err);
     }
@@ -281,5 +325,7 @@ export function applySavedLook() {
 
 const LOOK_KEYS = /^kiboto_(wallpaper_|glass_|window_radius|window_glow|eco_mode)/;
 KibotoEventBus.on?.('desktop-prefs:applied', (d) => {
-  if ((d?.keys || []).some((k) => LOOK_KEYS.test(k))) applySavedLook();
+  const keys = d?.keys || [];
+  if (keys.some((k) => LOOK_KEYS.test(k))) applySavedLook();
+  if (keys.includes(CHOICE_KEY)) loadWallpapers(); // the person's own picture, from their account
 });

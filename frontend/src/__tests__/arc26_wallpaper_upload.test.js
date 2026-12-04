@@ -28,19 +28,29 @@ describe('wallpapers', () => {
     vi.spyOn(api, 'get').mockResolvedValue({ wallpapers: [], active: null });
   });
 
-  it('chooses a wallpaper and the theme gradient, and says when saving fails', async () => {
+  it('chooses a wallpaper and the theme gradient for the person only', async () => {
+    localStorage.removeItem(W.CHOICE_KEY);
     const post = vi.spyOn(api, 'post').mockResolvedValue({});
-    await P.selectWallpaper('sky.png');
-    expect(post).toHaveBeenCalledWith('/api/wallpapers/select', { filename: 'sky.png' });
+    P.selectWallpaper('sky.png');
+    expect(post).not.toHaveBeenCalled(); // the household default stays as it is
+    expect(localStorage.getItem(W.CHOICE_KEY)).toBe('shared:sky.png');
     expect(document.getElementById('wallpaper-select').value).toBe('sky.png');
     expect(lastToast()).toEqual(['Active wallpaper: sky.png', 'success']);
-    await P.selectWallpaper('');
-    expect(post).toHaveBeenLastCalledWith('/api/wallpapers/select', { filename: null });
+    P.selectWallpaper('');
+    expect(localStorage.getItem(W.CHOICE_KEY)).toBe('none');
     expect(lastToast()[1]).toBe('info');
+  });
+
+  it('an admin sets the household default, and says when saving fails', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({});
+    await P.setHouseholdDefault('sky.png');
+    expect(post).toHaveBeenCalledWith('/api/wallpapers/select', { filename: 'sky.png' });
+    expect(lastToast()).toEqual(['Household default: sky.png', 'success']);
+    await P.setHouseholdDefault(null);
+    expect(post).toHaveBeenLastCalledWith('/api/wallpapers/select', { filename: null });
+    expect(lastToast()[0]).toBe('The household default is now the theme gradient');
     post.mockRejectedValue(new Error('x'));
-    await P.selectWallpaper('sky.png');
-    expect(lastToast()[1]).toBe('error');
-    await P.selectWallpaper(null);
+    await P.setHouseholdDefault('sky.png');
     expect(lastToast()[1]).toBe('error');
   });
 
@@ -61,7 +71,8 @@ describe('wallpapers', () => {
     const data = await P.uploadAndApplyWallpaper(image());
     expect(data.filename).toBe('sky.png');
     expect(post.mock.calls[0][1].image).toMatch(/^data:image\/png;base64,/);
-    expect(localStorage.getItem('kiboto_active_wallpaper')).toBe('sky.png');
+    expect(post.mock.calls[0][1].own).toBe(true); // the person's own picture
+    expect(localStorage.getItem(W.CHOICE_KEY)).toBe('mine:sky.png');
     expect(lastToast()).toEqual(['Wallpaper uploaded & applied: sky.png', 'success']);
   });
 
@@ -81,7 +92,7 @@ describe('wallpapers', () => {
     W.initWallpapers(); // binds the pane once its module is loaded
     await vi.waitFor(() => {
       document.getElementById('wallpaper-default-btn').click();
-      expect(post).toHaveBeenCalledWith('/api/wallpapers/select', { filename: null });
+      expect(localStorage.getItem(W.CHOICE_KEY)).toBe('none'); // the theme gradient, for this person
     });
 
     const sel = document.getElementById('wallpaper-select');

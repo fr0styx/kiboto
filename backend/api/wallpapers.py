@@ -3,18 +3,20 @@ import binascii
 import io
 import os
 import re
+import threading
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image
 
-from backend.auth import require_scope
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import MAX_WALLPAPER_BYTES, WALLPAPER_CONFIG_FILE, WALLPAPERS_DIR, logger
 from backend.errors import error_response
 from backend.fsutil import atomic_write_json, read_json
 from backend.ignored_errors import ignored
 from backend.models.schemas import WallpaperRenameRequest, WallpaperSelectRequest
+from backend.services import wallpaper_choice as wpc
 
 router = APIRouter(tags=["Wallpapers"])
 
@@ -43,9 +45,83 @@ def _safe_name(name):
     return name
 
 
-def _path_for(name) -> tuple[str | None, str]:
+def _path_for(name, base: str | None = None) -> tuple[str | None, str]:
     safe = _safe_name(name)
-    return (safe, os.path.join(WALLPAPERS_DIR, safe)) if safe else (None, "")
+    return (safe, os.path.join(base or WALLPAPERS_DIR, safe)) if safe else (None, "")
+
+
+_NOT_A_PERSON = ("is_api_token", "is_stream_ticket", "is_console_ticket", "is_system")
+_own_lock = threading.Lock()  # the count of a person's own pictures is checked where one is added
+
+
+def _is_person(principal: AuthenticatedPrincipal) -> bool:
+    """A person's own sign-in, not an API token, a ticket or the internal token."""
+    return bool(principal.user_id) and not any(principal.raw_data.get(f) for f in _NOT_A_PERSON)
+
+
+def _can_manage(principal: AuthenticatedPrincipal) -> bool:
+    """Who looks after the shared set and the household default: the admins."""
+    return principal.has_scope("system:config")
+
+
+def _can_upload(principal: AuthenticatedPrincipal) -> bool:
+    """Who may add pictures of their own: the people who may write files (not guests)."""
+    return _is_person(principal) and principal.has_any_scope("system:config", "shares:user_write")
+
+
+def _own_dir(principal: AuthenticatedPrincipal) -> str | None:
+    """The asking person's own pictures folder (only ever theirs), or None."""
+    return wpc.person_dir(principal.user_id, WALLPAPERS_DIR) if _is_person(principal) else None
+
+
+def _base_for(principal: AuthenticatedPrincipal, own: bool) -> tuple[str | None, JSONResponse | None]:
+    """The folder a change goes to, or the refusal: the shared set is the admins', own pictures need a person."""
+    if not own:
+        if not _can_manage(principal):
+            return None, _fail(403, "Only an admin changes everyone's pictures.")
+        return WALLPAPERS_DIR, None
+    base = _own_dir(principal)
+    if not base:
+        return None, _fail(400, "Sign in as a person to keep pictures of your own.")
+    return base, None
+
+
+def _listed(base: str | None) -> list[str]:
+    if not base or not os.path.isdir(base):
+        return []
+    return sorted(f for f in os.listdir(base) if _safe_name(f) and os.path.isfile(os.path.join(base, f)))
+
+
+def _version_of(base: str | None, name) -> int | None:
+    safe, path = _path_for(name, base) if base else (None, "")
+    return int(os.path.getmtime(path)) if safe and os.path.isfile(path) else None
+
+
+def _file_url(route: str, base: str | None, name) -> str | None:
+    """The address of a picture that is there, with its time so a changed picture is fetched again."""
+    v = _version_of(base, name)
+    return f"/api/wallpapers/{route}/{_safe_name(name)}?v={v}" if v is not None else None
+
+
+def _choice_for(principal: AuthenticatedPrincipal) -> str | None:
+    if not _is_person(principal):
+        return None
+    from backend.users_db import get_user_by_id
+
+    return wpc.choice_of(get_user_by_id(principal.user_id))
+
+
+def _url_for(principal: AuthenticatedPrincipal) -> str | None:
+    """The picture this person's desktop shows: their own choice, else the household default."""
+    kind, name = wpc.parse(_choice_for(principal))
+    if kind == "none":
+        return None
+    url = None
+    if kind == "shared":
+        url = _file_url("download", WALLPAPERS_DIR, name)
+    elif kind == "mine":
+        url = _file_url("mine", _own_dir(principal), name)
+    return url or _file_url("download", WALLPAPERS_DIR, _get_active())
 
 
 def _fail(status, detail):
@@ -72,10 +148,10 @@ def _detect_image_format(data: bytes):
     return FORMAT_EXT.get(fmt or "")
 
 
-def _clean_cache_for(safe: str):
+def _clean_cache_for(safe: str, base: str | None = None):
     if not safe:
         return
-    cache_dir = os.path.join(WALLPAPERS_DIR, ".cache")
+    cache_dir = os.path.join(base or WALLPAPERS_DIR, ".cache")
     for fname in [f"{safe}.webp", f"thumb_{safe}.webp"]:
         try:
             cache_path = os.path.join(cache_dir, fname)
@@ -107,7 +183,7 @@ def _get_thumbnail_wallpaper_path(safe: str, wp_path: str) -> tuple[str, str]:
             im.save(thumb_path, "WEBP", quality=80, method=4)
         return thumb_path, "image/webp"
     except Exception as e:
-        logger.warning(f"[WALLPAPER] Thumbnail fallback to original for {safe}: {e}")
+        logger.warning("[WALLPAPER] Thumbnail fallback to original for %s: %s", safe, e)
         return wp_path, ALLOWED_TYPES.get(ext, "image/jpeg")
 
 
@@ -135,40 +211,43 @@ def _get_optimized_wallpaper_path(safe: str, wp_path: str) -> tuple[str, str]:
             im.save(opt_path, "WEBP", quality=82, method=6)
         return opt_path, "image/webp"
     except Exception as e:
-        logger.warning(f"[WALLPAPER] Optimization fallback to original for {safe}: {e}")
+        logger.warning("[WALLPAPER] Optimization fallback to original for %s: %s", safe, e)
         return wp_path, ALLOWED_TYPES.get(ext, "image/jpeg")
 
 
 @router.get("/wallpaper_url")
-def get_wallpaper_url():
-    active = _safe_name(_get_active())
-    if active:
-        safe, wp_path = _path_for(active)
-        v = int(os.path.getmtime(wp_path)) if safe and os.path.isfile(wp_path) else None
-        v_param = f"?v={v}" if v else ""
-        return {"url": f"/api/wallpapers/download/{active}{v_param}"}
-    return {"url": None}
+def get_wallpaper_url(principal: AuthenticatedPrincipal = Depends(get_current_principal)):  # noqa: B008
+    """The picture the asking person's desktop shows: their own choice, else the household default."""
+    return {"url": _url_for(principal)}
 
 
 @router.get("/wallpapers")
-def list_wallpapers():
+def list_wallpapers(principal: AuthenticatedPrincipal = Depends(get_current_principal)):  # noqa: B008
+    """The shared set and the household default, and the asking person's own pictures and choice.
+    `active` stays the household default (an admin's choice for everyone)."""
     os.makedirs(WALLPAPERS_DIR, exist_ok=True)
-    files = [f for f in os.listdir(WALLPAPERS_DIR) if _safe_name(f)]
     active = _get_active()
-    version = None
-    if active:
-        safe, wp_path = _path_for(active)
-        if safe and os.path.isfile(wp_path):
-            version = int(os.path.getmtime(wp_path))
-    return {"files": sorted(files), "active": active, "version": version}
+    own = _own_dir(principal)
+    mine = _listed(own)
+    return {
+        "files": _listed(WALLPAPERS_DIR),
+        "active": active,
+        "version": _version_of(WALLPAPERS_DIR, active) if active else None,
+        "household": active,
+        "mine": mine,
+        "mine_version": max((_version_of(own, f) or 0 for f in mine), default=None),
+        "choice": _choice_for(principal),
+        "can_manage": _can_manage(principal),
+        "can_upload": _can_upload(principal),
+        "max_own": wpc.MAX_OWN,
+    }
 
 
-@router.get("/wallpapers/download/{filename}")
-async def download_wallpaper(filename: str, request: Request):
-    safe, wp_path = _path_for(filename)
-    if not safe or not os.path.isfile(wp_path):
-        return error_response(404, "Wallpaper not found.")
+_SHARED_CACHE = "public, max-age=604800, stale-while-revalidate=86400"
+_OWN_CACHE = "private, max-age=604800"
 
+
+async def _serve(safe: str, wp_path: str, request: Request, cache: str):
     accept = request.headers.get("accept", "")
     wants_webp = "image/webp" in accept
     file_sz = os.path.getsize(wp_path)
@@ -179,15 +258,25 @@ async def download_wallpaper(filename: str, request: Request):
     else:
         serve_path = wp_path
         media_type = ALLOWED_TYPES.get(os.path.splitext(safe)[1].lower(), "application/octet-stream")
-
     return FileResponse(
-        serve_path,
-        media_type=media_type,
-        headers={
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
-        },
+        serve_path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache}
     )
+
+
+async def _serve_thumb(safe: str, wp_path: str, cache: str):
+    serve_path, media_type = await run_in_threadpool(_get_thumbnail_wallpaper_path, safe, wp_path)
+    return FileResponse(
+        serve_path, media_type=media_type, headers={"X-Content-Type-Options": "nosniff", "Cache-Control": cache}
+    )
+
+
+@router.get("/wallpapers/download/{filename}")
+async def download_wallpaper(filename: str, request: Request):
+    """A picture of the shared set (public: the sign-in page shows the household default)."""
+    safe, wp_path = _path_for(filename)
+    if not safe or not os.path.isfile(wp_path):
+        return error_response(404, "Wallpaper not found.")
+    return await _serve(safe, wp_path, request, _SHARED_CACHE)
 
 
 @router.get("/wallpapers/thumb/{filename}")
@@ -195,83 +284,132 @@ async def get_wallpaper_thumbnail(filename: str):
     safe, wp_path = _path_for(filename)
     if not safe or not os.path.isfile(wp_path):
         return error_response(404, "Wallpaper not found.")
+    return await _serve_thumb(safe, wp_path, _SHARED_CACHE)
 
-    serve_path, media_type = await run_in_threadpool(_get_thumbnail_wallpaper_path, safe, wp_path)
-    return FileResponse(
-        serve_path,
-        media_type=media_type,
-        headers={
-            "X-Content-Type-Options": "nosniff",
-            "Cache-Control": "public, max-age=604800, stale-while-revalidate=86400",
-        },
-    )
+
+def _own_file(principal: AuthenticatedPrincipal, filename: str) -> tuple[str | None, str]:
+    own = _own_dir(principal)
+    safe, path = _path_for(filename, own) if own else (None, "")
+    return (safe, path) if safe and os.path.isfile(path) else (None, "")
+
+
+@router.get("/wallpapers/mine/{filename}")
+async def download_own_wallpaper(
+    filename: str,
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    """One of the asking person's own pictures: only ever from their own folder."""
+    safe, path = _own_file(principal, filename)
+    if not safe:
+        return error_response(404, "Wallpaper not found.")
+    return await _serve(safe, path, request, _OWN_CACHE)
+
+
+@router.get("/wallpapers/mine/thumb/{filename}")
+async def get_own_wallpaper_thumbnail(
+    filename: str,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    safe, path = _own_file(principal, filename)
+    if not safe:
+        return error_response(404, "Wallpaper not found.")
+    return await _serve_thumb(safe, path, _OWN_CACHE)
+
+
+def _decode_upload(body) -> tuple[bytes | None, str, JSONResponse | None]:
+    """The picture's bytes and the name it was sent with, or the refusal."""
+    image_data = body.get("image") if isinstance(body, dict) else None
+    filename = body.get("filename", "upload.jpg") if isinstance(body, dict) else "upload.jpg"
+    if not image_data or not isinstance(image_data, str):
+        return None, "", _fail(400, "No image provided.")
+
+    if "," in image_data:
+        image_data = image_data.split(",", 1)[1]
+
+    # Reject oversized payloads before decoding (base64 inflates by ~4/3).
+    too_big = _fail(413, f"Image exceeds {MAX_WALLPAPER_BYTES // (1024 * 1024)} MB limit.")
+    if len(image_data) > (MAX_WALLPAPER_BYTES * 4) // 3 + 4:
+        return None, "", too_big
+    try:
+        binary_data = base64.b64decode(image_data, validate=False)
+    except (binascii.Error, ValueError):
+        return None, "", _fail(400, "Image data is not valid base64.")
+    if len(binary_data) > MAX_WALLPAPER_BYTES:
+        return None, "", too_big
+    return binary_data, str(filename), None
+
+
+def _save_new(base: str, stem: str, ext: str, data: bytes, limit: int | None) -> str | None:
+    """Writes the picture under a free name (made at once, so two uploads never share one).
+    None when the folder already holds `limit` pictures."""
+    with _own_lock:
+        os.makedirs(base, exist_ok=True)
+        if limit is not None and len(_listed(base)) >= limit:
+            return None
+        counter = 0
+        while True:
+            final_name = f"{stem}{ext}" if counter == 0 else f"{stem}_{counter}{ext}"
+            try:
+                with open(os.path.join(base, final_name), "xb") as f:
+                    f.write(data)
+                break
+            except FileExistsError:
+                counter += 1
+    _clean_cache_for(final_name, base)
+    return final_name
 
 
 @router.post(
     "/wallpapers/upload",
     dependencies=[Depends(require_scope("system:config", "shares:user_write"))],
 )
-async def upload_wallpaper(request: Request):
+async def upload_wallpaper(
+    request: Request,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    """Adds a picture: to the person's own pictures, or (an admin, with own=false) to the shared set.
+    Adding a picture does not change anyone's choice; the household default stays as it is."""
     try:
         body = await request.json()
     except Exception:
         return _fail(400, "Invalid JSON body.")
 
-    image_data = body.get("image") if isinstance(body, dict) else None
-    filename = body.get("filename", "upload.jpg") if isinstance(body, dict) else "upload.jpg"
-    if not image_data or not isinstance(image_data, str):
-        return _fail(400, "No image provided.")
-
-    if "," in image_data:
-        image_data = image_data.split(",", 1)[1]
-
-    # Reject oversized payloads before decoding (base64 inflates by ~4/3).
-    if len(image_data) > (MAX_WALLPAPER_BYTES * 4) // 3 + 4:
-        return _fail(413, f"Image exceeds {MAX_WALLPAPER_BYTES // (1024 * 1024)} MB limit.")
-
-    try:
-        binary_data = base64.b64decode(image_data, validate=False)
-    except (binascii.Error, ValueError):
-        return _fail(400, "Image data is not valid base64.")
-    if len(binary_data) > MAX_WALLPAPER_BYTES:
-        return _fail(413, f"Image exceeds {MAX_WALLPAPER_BYTES // (1024 * 1024)} MB limit.")
+    own_sent = body.get("own") if isinstance(body, dict) else None
+    own = bool(own_sent) if isinstance(own_sent, bool) else not _can_manage(principal)
+    base, refused = _base_for(principal, own)
+    if refused is not None or not base:
+        return refused
+    binary_data, filename, refused = _decode_upload(body)
+    if refused is not None or binary_data is None:
+        return refused
 
     ext = await run_in_threadpool(_detect_image_format, binary_data)
     if not ext:
         return _fail(415, "Unsupported file. Allowed: PNG, JPEG, GIF, WEBP.")
 
     # Name comes from the user, extension comes from the detected content.
-    base = os.path.splitext(os.path.basename(str(filename).replace("\\", "/")))[0]
-    base = re.sub(r"[^a-zA-Z0-9_-]", "_", base).strip("_")[:MAX_NAME_LEN] or "wallpaper"
-
-    def _save_wallpaper_sync():
-        os.makedirs(WALLPAPERS_DIR, exist_ok=True)
-        final_name = f"{base}{ext}"
-        counter = 1
-        while os.path.exists(os.path.join(WALLPAPERS_DIR, final_name)):
-            final_name = f"{base}_{counter}{ext}"
-            counter += 1
-
-        with open(os.path.join(WALLPAPERS_DIR, final_name), "wb") as f:
-            f.write(binary_data)
-        _clean_cache_for(final_name)
-        _set_active(final_name)
-        return final_name
+    stem = os.path.splitext(os.path.basename(filename.replace("\\", "/")))[0]
+    stem = re.sub(r"[^a-zA-Z0-9_-]", "_", stem).strip("_")[:MAX_NAME_LEN] or "wallpaper"
 
     try:
-        final_name = await run_in_threadpool(_save_wallpaper_sync)
+        final_name = await run_in_threadpool(_save_new, base, stem, ext, binary_data, wpc.MAX_OWN if own else None)
     except OSError as e:
-        logger.error(f"[WALLPAPER] Upload failed: {e}")
+        logger.error("[WALLPAPER] Upload failed: %s", e)
         return _fail(500, "Failed to save wallpaper.")
+    if final_name is None:
+        return _fail(409, f"You can keep up to {wpc.MAX_OWN} pictures of your own. Delete one first.")
 
-    return {"success": True, "url": f"/api/wallpapers/download/{final_name}", "filename": final_name}
+    route = "mine" if own else "download"
+    return {"success": True, "url": f"/api/wallpapers/{route}/{final_name}", "filename": final_name, "own": own}
 
 
 @router.post(
     "/wallpapers/select",
-    dependencies=[Depends(require_scope("system:config", "shares:user_write"))],
+    dependencies=[Depends(require_scope("system:config"))],
 )
 def select_wallpaper(req: WallpaperSelectRequest):
+    """The household default: what everyone sees who has not picked their own (admins only)."""
     try:
         name = req.name if req.name is not None else req.filename
         if not name:
@@ -285,7 +423,7 @@ def select_wallpaper(req: WallpaperSelectRequest):
         _set_active(safe)
         return {"success": True, "url": f"/api/wallpapers/download/{safe}"}
     except OSError as e:
-        logger.error(f"[WALLPAPER] Select failed: {e}")
+        logger.error("[WALLPAPER] Select failed: %s", e)
         return _fail(500, "Failed to select wallpaper.")
 
 
@@ -293,8 +431,15 @@ def select_wallpaper(req: WallpaperSelectRequest):
     "/wallpapers/rename",
     dependencies=[Depends(require_scope("system:config", "shares:user_write"))],
 )
-def rename_wallpaper(req: WallpaperRenameRequest):
-    old_safe, old_path = _path_for(req.old_name)
+def rename_wallpaper(
+    req: WallpaperRenameRequest,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    """Renames a picture of the shared set (admins) or one of the person's own (own=true)."""
+    base, refused = _base_for(principal, req.own)
+    if refused is not None or not base:
+        return refused
+    old_safe, old_path = _path_for(req.old_name, base)
     if not old_safe or not req.new_name:
         return _fail(400, "Missing or invalid parameters.")
 
@@ -307,7 +452,7 @@ def rename_wallpaper(req: WallpaperRenameRequest):
         return _fail(400, "Invalid new name.")
     # Keep the original (content-verified) extension.
     new_name = f"{new_base}{old_ext}"
-    new_path = os.path.join(WALLPAPERS_DIR, new_name)
+    new_path = os.path.join(base, new_name)
 
     try:
         if not os.path.isfile(old_path):
@@ -316,12 +461,12 @@ def rename_wallpaper(req: WallpaperRenameRequest):
             return _fail(409, "A wallpaper with that name already exists.")
 
         os.rename(old_path, new_path)
-        _clean_cache_for(old_safe)
-        _clean_cache_for(new_name)
-        if _get_active() == old_safe:
+        _clean_cache_for(old_safe, base)
+        _clean_cache_for(new_name, base)
+        if not req.own and _get_active() == old_safe:
             _set_active(new_name)
     except OSError as e:
-        logger.error(f"[WALLPAPER] Rename failed: {e}")
+        logger.error("[WALLPAPER] Rename failed: %s", e)
         return _fail(500, "Failed to rename wallpaper.")
 
     return {"success": True, "new_name": new_name}
@@ -331,17 +476,25 @@ def rename_wallpaper(req: WallpaperRenameRequest):
     "/wallpapers/{filename}",
     dependencies=[Depends(require_scope("system:config", "shares:user_write"))],
 )
-def delete_wallpaper(filename: str):
-    safe, wp_path = _path_for(filename)
+def delete_wallpaper(
+    filename: str,
+    own: bool = False,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),  # noqa: B008
+):
+    """Deletes a picture of the shared set (admins) or one of the person's own (?own=true)."""
+    base, refused = _base_for(principal, own)
+    if refused is not None or not base:
+        return refused
+    safe, wp_path = _path_for(filename, base)
     if not safe:
         return _fail(400, "Invalid filename.")
     try:
         if os.path.isfile(wp_path):
             os.remove(wp_path)
-        _clean_cache_for(safe)
-        if _get_active() == safe:
+        _clean_cache_for(safe, base)
+        if not own and _get_active() == safe:
             _set_active(None)
     except OSError as e:
-        logger.error(f"[WALLPAPER] Delete failed: {e}")
+        logger.error("[WALLPAPER] Delete failed: %s", e)
         return _fail(500, "Failed to delete wallpaper.")
     return {"success": True}

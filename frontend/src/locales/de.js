@@ -12882,4 +12882,13 @@ export default {
   "vmrdp.ended": "Die Remotedesktop-Sitzung wurde beendet.",
   "vmrdp.clip_empty": "Ihre Zwischenablage enthält keinen Text, oder dieser Browser hat Kiboto das Lesen nicht erlaubt.",
   "vmrdp.clip_sent": "Gesendet. Fügen Sie es in der Maschine ein.",
+  "wpown.toast_default": "Ihr Schreibtisch folgt wieder der Vorgabe für alle",
+  "wpown.toast_household": "Vorgabe für alle: {name}",
+  "wpown.toast_household_gradient": "Die Vorgabe für alle ist jetzt der Farbverlauf des Designs",
+  "wpown.make_household": "Als Vorgabe für alle festlegen",
+  "wpown.household": "Vorgabe für alle",
+  "wpown.household_hint": "Alle, die kein eigenes Bild gewählt haben, sehen die Vorgabe für alle.",
+  "wpown.use_household": "Vorgabe für alle verwenden",
+  "wpown.mine_heading": "Ihre eigenen Bilder",
+  "wpown.upload_shared": "Zu den Bildern für alle hinzufügen",
 };
