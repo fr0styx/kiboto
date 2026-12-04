@@ -1,5 +1,5 @@
 /* Kiboto service worker (M1): makes the app installable, shows an offline notice,
- * and receives files from the phone's share sheet into the user's Inbox folder.
+ * and receives files from the phone's share sheet into the person's "Phone uploads" folder.
  * It never caches API responses or files. */
 // The page shown when Kiboto doesn't answer, in the browser's language (COMP-02): it tries again
 // every few seconds and when the device comes back online, and opens Kiboto as soon as it answers.
@@ -115,13 +115,81 @@ self.addEventListener('fetch', (event) => {
   }
 });
 
-async function upload(name, body, type) {
-  return fetch(`/api/fs/inbox?filename=${encodeURIComponent(name)}`, {
-    method: 'POST',
-    body,
-    credentials: 'same-origin',
-    headers: { 'Content-Type': type || 'application/octet-stream' },
+// Shared files go where the web uploader puts a phone's photos (ADR 0023, F19): the person's
+// "Phone uploads" folder, in 4 MB pieces through the resumable upload sessions, each piece with its
+// SHA-256 and sent again after a network blip. When the folder can't be had (an older NAS), or for
+// an empty file, the file goes whole to POST /api/fs/inbox, which lands in Phone uploads too.
+const PIECE = 4 * 1024 * 1024;
+const PIECE_TRIES = 3;
+
+function post(url, body, type, more = {}) {
+  const headers = { 'Content-Type': type, ...more };
+  return fetch(url, { method: 'POST', body, credentials: 'same-origin', headers });
+}
+
+function postJson(url, data, more = {}) {
+  return post(url, JSON.stringify(data), 'application/json', more);
+}
+
+/** The person's Phone uploads folder ('' when the NAS has none), or the 401 answer to pass on. */
+async function phoneFolder() {
+  const res = await fetch('/api/fs/phone-uploads', { credentials: 'same-origin' }).catch(() => null);
+  if (res && res.status === 401) return res;
+  if (!res || !res.ok) return '';
+  const body = await res.json().catch(() => ({}));
+  return typeof body.path === 'string' ? body.path : '';
+}
+
+async function pieceSha(blob) {
+  const subtle = self.crypto && self.crypto.subtle;
+  if (!subtle) return '';
+  const sum = await subtle.digest('SHA-256', await blob.arrayBuffer());
+  return Array.from(new Uint8Array(sum), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function sendPiece(id, index, blob) {
+  const headers = { 'Content-Type': 'application/octet-stream' };
+  const sha = await pieceSha(blob);
+  if (sha) headers['X-Chunk-SHA256'] = sha;
+  const url = `/api/fs/upload/chunk?upload_id=${encodeURIComponent(id)}&chunk_index=${index}`;
+  let res = null;
+  for (let tries = 0; tries < PIECE_TRIES; tries++) {
+    res = await fetch(url, { method: 'POST', body: blob, credentials: 'same-origin', headers }).catch(() => null);
+    if (res && (res.ok || (res.status < 500 && res.status !== 422))) return res; // 422: arrived damaged
+  }
+  return res;
+}
+
+/** One file through an upload session into `folder`; the last answer (ok, or what refused it). */
+async function sendInPieces(folder, name, body) {
+  const total = Math.max(1, Math.ceil(body.size / PIECE));
+  const started = await postJson('/api/fs/upload/init', {
+    path: folder,
+    filename: name,
+    total_size: body.size,
+    chunk_size: PIECE,
+    total_chunks: total,
+    on_conflict: 'keep_both',
+    last_modified: body.lastModified || undefined,
   });
+  if (!started.ok) return started;
+  const init = await started.clone().json().catch(() => ({}));
+  if (init.status === 'already_there' || !init.upload_id) return started;
+  for (let i = 0; i < total; i++) {
+    const res = await sendPiece(init.upload_id, i, body.slice(i * PIECE, Math.min(body.size, (i + 1) * PIECE)));
+    if (!res || !res.ok) {
+      const gone = `/api/fs/upload/${encodeURIComponent(init.upload_id)}`;
+      fetch(gone, { method: 'DELETE', credentials: 'same-origin' }).catch(() => {}); // its pieces and quota go
+      return res;
+    }
+  }
+  // scanned as "files shared from a phone", as the whole-file route is (MALWARE_SCAN.md)
+  return postJson('/api/fs/upload/complete', { upload_id: init.upload_id }, { 'X-Kiboto-Source': 'share' });
+}
+
+async function upload(folder, name, body, type) {
+  if (folder && body.size > 0) return sendInPieces(folder, name, body);
+  return post(`/api/fs/inbox?filename=${encodeURIComponent(name)}`, body, type || 'application/octet-stream');
 }
 
 async function receiveShare(request) {
@@ -140,8 +208,10 @@ async function receiveShare(request) {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
     items.push([`Shared note ${stamp}.txt`, new Blob([text], { type: 'text/plain' }), 'text/plain']);
   }
+  const folder = items.length ? await phoneFolder() : '';
+  if (folder && typeof folder !== 'string') return Response.redirect('/?shared=login', 303);
   for (const [name, body, type] of items) {
-    const res = await upload(name, body, type).catch(() => null);
+    const res = await upload(folder, name, body, type).catch(() => null);
     if (res && res.status === 401) return Response.redirect('/?shared=login', 303);
     if (res && res.ok) saved += 1;
     else failed += 1;

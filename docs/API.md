@@ -404,7 +404,7 @@ request and response schemas.
 | `GET` | `/api/v1/fs/image/tiles` | any of `shares:read`, `storage:read`, `system:view` | Deep zoom for a picture over 50 megapixels: the DZI descriptor (JSON) and where its tiles are (/fs/image/tiles/{level}/{col}_{row}.jpg?pa… |
 | `GET` | `/api/v1/fs/image/tiles/{level}/{name}` | any of `shares:read`, `storage:read`, `system:view` | One deep-zoom tile (JPEG) |
 | `GET` | `/api/v1/fs/inbox` | any of `shares:user_write`, `storage:write`, `storage:admin` | Fs Inbox |
-| `POST` | `/api/v1/fs/inbox` | any of `shares:user_write`, `storage:write`, `storage:admin` | Saves one shared file into the Inbox under a name that doesn't overwrite anything (M1) |
+| `POST` | `/api/v1/fs/inbox` | any of `shares:user_write`, `storage:write`, `storage:admin` | Saves one shared file, sent whole, into the person's Phone uploads under a name that doesn't overwrite anything (M1) |
 | `GET` | `/api/v1/fs/labels` | any of `shares:read`, `storage:read`, `system:view` | The signed-in person's labels: the colours, the names they gave them, and path -> colour |
 | `PUT` | `/api/v1/fs/labels` | any of `shares:read`, `storage:read`, `system:view` | Puts a colour on a file or folder; no colour takes the label off |
 | `PUT` | `/api/v1/fs/labels/names` | any of `shares:read`, `storage:read`, `system:view` | Gives a colour a name of the person's own; an empty name goes back to the colour's own word |

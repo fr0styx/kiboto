@@ -31,3 +31,5 @@
 .adm-trust-rights li, .adm-pre-problems li { color: var(--kb-text-warn); }
 .adm-trust-ok, .adm-pre-ok { margin: 0; color: var(--kb-text-ok); }
 .adm-wire-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
+/* A8: "Share it with people or groups?" after an install (app-share-after.js) */
+.adm-use-note { margin: 0 0 4px; }

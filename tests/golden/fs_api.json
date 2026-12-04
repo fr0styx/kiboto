@@ -546,7 +546,8 @@
    ],
    "params": [
     "principal",
-    "req"
+    "req",
+    "request"
    ],
    "path": "/fs/upload/complete",
    "response_model": null,
@@ -3199,7 +3200,7 @@
    "async": "(request: starlette.requests.Request, upload_id: str, chunk_index: int, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_upload_complete": {
-   "async": "(req: UploadCompleteRequest, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "async": "(req: UploadCompleteRequest, request: starlette.requests.Request, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_upload_init": {
    "async": "(req: UploadInitRequest, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"

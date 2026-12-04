@@ -247,6 +247,7 @@ export async function openAppDeployModal(appId, opts = null) {
           </div>
 
           <div class="kb-box adm-extra adm-wires-after" id="adm-wires-after" hidden></div>
+          <div class="kb-box adm-extra adm-use-after" id="adm-use-after" hidden></div>
 
           <!-- Footer for Config View -->
           <div class="dkd-box-2" id="adm-footer-config" style="display: flex;">
@@ -843,6 +844,15 @@ export async function openAppDeployModal(appId, opts = null) {
           )
         )
         .catch(() => {});
+      // a new app is for administrators only until shared: offer "Share with people or groups" (A8)
+      import('../app-share-after.js')
+        .then((m) =>
+          m.offerSharing(
+            document.getElementById('adm-use-after'),
+            data.container_name || (nameInput && nameInput.value.trim()) || appId
+          )
+        )
+        .catch(() => {});
       if (data.setup_unfinished && data.setup_unfinished.length) {
         showToast(
           t(
@@ -1014,6 +1024,7 @@ export async function openAppDeployModal(appId, opts = null) {
     if (deployLogs) deployLogs.innerHTML = '';
     if (successBox) successBox.style.display = 'none';
     document.getElementById('adm-wires-after')?.setAttribute('hidden', '');
+    document.getElementById('adm-use-after')?.setAttribute('hidden', '');
     if (closeProgressBtn) closeProgressBtn.style.display = 'none';
     if (backConfigBtn) backConfigBtn.style.display = 'none';
 

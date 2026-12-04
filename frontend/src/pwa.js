@@ -2,7 +2,7 @@
  * Installable app and phone share sheet (M1).
  *
  * Registers the service worker, and after files arrive from the share sheet
- * (the worker saves them to the Inbox and comes back to /?shared=N) says how many.
+ * (the worker saves them to the person's Phone uploads and comes back to /?shared=N) says how many.
  */
 import { t } from './i18n.js';
 import { showToast } from './toast.js';
@@ -21,11 +21,11 @@ export function sharedResultMessage(params) {
   const failed = parseInt(params.get('failed') || '0', 10) || 0;
   if (failed) {
     return {
-      text: t('pwa.share_partial', '{saved} saved to your Inbox, {failed} failed.', { saved, failed }),
+      text: t('pwa.share_partial', '{saved} saved to Phone uploads, {failed} failed.', { saved, failed }),
       type: 'warn',
     };
   }
-  return { text: t('pwa.share_saved', '{saved} saved to your Inbox folder.', { saved }), type: 'success' };
+  return { text: t('pwa.share_saved', '{saved} saved to your Phone uploads folder.', { saved }), type: 'success' };
 }
 
 /**

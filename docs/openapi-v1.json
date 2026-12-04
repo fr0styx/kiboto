@@ -64582,7 +64582,7 @@
     ]
    },
    "post": {
-    "description": "Saves one shared file into the Inbox under a name that doesn't overwrite anything (M1).",
+    "description": "Saves one shared file, sent whole, into the person's Phone uploads under a name that doesn't\noverwrite anything (M1). The share sheet now sends files in pieces through the upload sessions;\nthis stays for an older installed app.",
     "operationId": "fs_inbox_upload_api_v1_fs_inbox_post",
     "parameters": [
      {

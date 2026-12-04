@@ -261,5 +261,10 @@ bug fix is **S** and goes first.
   app, and an iPhone Shortcut with an API token limited to the Phone uploads folder. The Shortcut
   posts to `POST /api/fs/upload?path=<Phone uploads>&filename=<name>` rather than `/api/fs/inbox`:
   a token limited to the Phone uploads folder can't write to the Inbox.
-- Not built as written: the Android share sheet still posts each file whole to `/api/fs/inbox` (the
-  service worker was left as it is).
+- **The Android share sheet (F19, 4 Dec 2026):** the service worker sends shared files into the
+  person's Phone uploads through the upload sessions, as the web uploader does: `GET
+  /api/fs/phone-uploads`, then `init` (`keep_both`), 4 MB pieces with their SHA-256 (a piece is sent
+  again after a network blip, up to three times; a refusal cancels the session) and `complete`. An
+  empty file, or a NAS without the folder route, takes `POST /api/fs/inbox`, which an older
+  installed app also still uses: it now saves into Phone uploads as well (files already in the old
+  `Inbox` stay there).

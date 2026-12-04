@@ -674,6 +674,8 @@ A VM restore short of space is refused before it starts, saying how many GB are 
 
 English pages load a little less text at start-up; nothing on screen changes.
 
+Files sent from Android's share sheet to the installed Kiboto go to your Phone uploads folder in pieces that survive a weak connection, the same way Add photos sends them. An older installed app's uploads land in Phone uploads too; files already in the Inbox folder stay there.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -843,6 +845,8 @@ The player's speed, volume, languages and subtitle look follow you to every devi
 On phones, only the list scrolls and the bar and tabs stay put.
 
 Right-click a desktop icon to pin its app to the dock, or unpin it.
+
+After an app is installed, Kiboto offers "Share it with people or groups?", which opens the app's own sharing dialog. It can be skipped, and nothing is shared by itself: a new app stays for administrators only until shared.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

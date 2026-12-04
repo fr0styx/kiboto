@@ -168,8 +168,14 @@ exists, Pocket ID groups M, the port switch M, UI M).
   group; the group follows each change of the app's sharing and every "Update people now". The
   app is found by its preset key (its container or Compose project). The family sign-in status
   says per app which way it lets people in (`lets_in`).
-- **Not built yet:** Users → a person → Apps, a "Share with…" step right after an install, and the
-  Security advisor line about shared apps that still publish a LAN port.
+- **"Share with…" after an install (A8, 4 Dec 2026)** (`frontend/src/components/app-share-after.js`):
+  when an install finishes, the install window offers "Share it with people or groups?" for a new
+  app that only administrators can open, to someone who may change who reaches an app
+  (`system:config`). "Share with people or groups…" opens the app's own "Who can reach it" dialog
+  (the same `GET/PUT /api/docker/apps/{name}/access`); "Not now" leaves it admins-only. Nothing is
+  shared by itself, and an app already shared, or a server without per-person apps, is not offered.
+- **Not built yet:** Users → a person → Apps, and the Security advisor line about shared apps that
+  still publish a LAN port.
 
 ## Open questions for the owner (answered 3 Dec 2026)
 

@@ -1,4 +1,4 @@
-"""Single-file downloads, the phone inbox and uploads (whole and chunked).
+"""Single-file downloads, the phone's share sheet and uploads (whole and chunked).
 
 Part of backend/api/fs.py, split out by ARC-5."""
 
@@ -42,13 +42,17 @@ def fs_download(path: str, principal: AuthenticatedPrincipal = Depends(get_curre
     )
 
 
+PHONE_UPLOADS = "Phone uploads"
+
+
 def _inbox_dir(principal: AuthenticatedPrincipal) -> str:
-    """The user's Inbox for files shared from a phone (M1): <home>/Inbox."""
+    """Where files shared from a phone land (M1, F19): <home>/Phone uploads, the folder the web
+    uploader sends a phone's photos to (ADR 0023). It was <home>/Inbox; files already there stay."""
     from backend.users_db import get_user_by_username
 
     rec = get_user_by_username(principal.username) or {}
     home = rec.get("home_directory") or os.path.join(places.homes_root(), principal.username)
-    inbox = os.path.join(home, "Inbox")
+    inbox = os.path.join(home, PHONE_UPLOADS)
     canonical = resolve_within(inbox, ALLOWED_BROWSE_ROOTS)
     if canonical is None:
         raise HTTPException(status_code=400, detail="Your home folder is outside the allowed folders")
@@ -64,7 +68,9 @@ def fs_inbox(principal: AuthenticatedPrincipal = Depends(get_current_principal))
 async def fs_inbox_upload(
     request: Request, filename: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
-    """Saves one shared file into the Inbox under a name that doesn't overwrite anything (M1)."""
+    """Saves one shared file, sent whole, into the person's Phone uploads under a name that doesn't
+    overwrite anything (M1). The share sheet now sends files in pieces through the upload sessions;
+    this stays for an older installed app."""
     inbox = _inbox_dir(principal)
     await asyncio.to_thread(check_user_path_access, inbox, principal, write=True)
     name = os.path.basename(str(filename or "").replace("\\", "/")).strip() or "shared-file"
@@ -80,14 +86,14 @@ async def fs_inbox_upload(
                     await f_out.write(chunk)
         landed = await asyncio.to_thread(move_to_free_name, staging, inbox, name)
         if landed is None:
-            raise HTTPException(status_code=409, detail="Too many files with that name in the Inbox.")
+            raise HTTPException(status_code=409, detail="Too many files with that name in Phone uploads.")
         target = landed
         owned.like_folder(target)
     finally:
         if os.path.exists(staging):
             os.remove(staging)
     await asyncio.to_thread(_observe, "write", target, principal)
-    await asyncio.to_thread(record_activity, "upload", target, principal, detail="to the Inbox")
+    await asyncio.to_thread(record_activity, "upload", target, principal, detail="to Phone uploads")
     malware_scan.queue_scan(target, "inbox", getattr(principal, "username", "") or "")  # NFEAT-11
     name = os.path.basename(target)
     return {"status": "ok", "path": target, "name": os.path.basename(target)}
@@ -654,9 +660,19 @@ def _remove_quietly(path: str, where: str) -> None:
             ignored(where)
 
 
+# The phone's share sheet says so on its last request (X-Kiboto-Source: share): its files are
+# scanned under "files shared from a phone" as they were when it posted them to /fs/inbox.
+SHARE_SOURCE = "share"
+
+
+def _scan_kind(request: Request) -> str:
+    return "inbox" if request.headers.get("x-kiboto-source", "").strip().lower() == SHARE_SOURCE else "upload"
+
+
 @router.post("/fs/upload/complete", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
 async def fs_upload_complete(
     req: UploadCompleteRequest,
+    request: Request,
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     upload_info = await asyncio.to_thread(_own_session, req.upload_id, principal, True, True)
@@ -698,7 +714,7 @@ async def fs_upload_complete(
 
         final_size = os.path.getsize(final_target)
         await asyncio.to_thread(record_activity, "upload", final_target, principal)
-        malware_scan.queue_scan(final_target, "upload", getattr(principal, "username", "") or "")  # NFEAT-11
+        malware_scan.queue_scan(final_target, _scan_kind(request), getattr(principal, "username", "") or "")  # NFEAT-11
         name = os.path.basename(final_target)
         return {
             "status": "ok",
@@ -717,14 +733,11 @@ async def fs_upload_complete(
         raise HTTPException(status_code=500, detail=f"Failed to assemble uploaded chunks: {e}") from e
 
 
-PHONE_UPLOADS = "Phone uploads"
-
-
 @router.get("/fs/phone-uploads", dependencies=[Depends(require_scope(*WRITE_SCOPES))])
 def fs_phone_uploads(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """The person's own "Phone uploads" folder in their home, made on first use: where photos
     chosen on a phone go unless the person picks another folder (ADR 0023)."""
-    folder = os.path.join(os.path.dirname(_inbox_dir(principal)), PHONE_UPLOADS)
+    folder = _inbox_dir(principal)
     check_user_path_access(folder, principal, write=True)
     owned.make_dirs(folder)
     return {"path": folder, "name": PHONE_UPLOADS}
