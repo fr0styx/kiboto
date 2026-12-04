@@ -1018,6 +1018,7 @@ def test_the_door_keeps_the_docker_proxy_running(monkeypatch, tmp_path):
     watched = []
     monkeypatch.setattr(host_door, "fan_watchdog", lambda: watched.append(1))  # it would watch for ever
     monkeypatch.setattr(host_door, "settle_at_start", lambda: [])  # never this machine's update or exports
+    monkeypatch.setattr(host_door, "watch_unfinished_updates", lambda: watched.append(2))  # for ever too
     monkeypatch.setenv(door.IN_DOOR, "")  # main() sets it: taken away again after the test
     monkeypatch.delenv(door.IN_DOOR, raising=False)
 
@@ -1034,7 +1035,7 @@ def test_the_door_keeps_the_docker_proxy_running(monkeypatch, tmp_path):
     scoped = []
     monkeypatch.setattr(web_user, "ensure_ptrace_scope", lambda **kw: scoped.append(kw) or True)  # not this machine's
     assert host_door.main() == 0
-    assert started == [1] and served == [1] and watched == [1] and len(scoped) == 1
+    assert started == [1] and served == [1] and watched == [1, 2] and len(scoped) == 1
 
 
 def test_the_proxy_socket_goes_to_the_web_users_group(monkeypatch, tmp_path):

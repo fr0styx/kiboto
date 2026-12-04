@@ -20,6 +20,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -43,6 +44,9 @@ UNIT_DIR = "/etc/systemd/system"
 HEALTH_TIMEOUT_SECS = 240
 OK_DWELL_SECS = 20
 KEEP_RELEASES = 3
+# in a release folder made ready for an update until it is switched to: one whose helper was killed
+# before the switch is never counted as a version kept (prune) and goes
+UNFINISHED = ".not-switched-to"
 
 
 class UpdateFailed(RuntimeError):
@@ -479,6 +483,8 @@ def prepare(image: str, version: str, prefix: str = PREFIX, run: Any = None) -> 
     rel = os.path.join(prefix, "releases", f"{version or 'new'}-{time.strftime('%Y%m%d%H%M%S')}")
     try:
         extract(image, rel)
+        with open(os.path.join(rel, UNFINISHED), "w", encoding="utf-8"):
+            pass  # until point_at switches to it
         _whole(rel)
         _not_too_old(rel)  # before its Python packages are installed or any of its code runs
         venv_for(rel, prefix, run)
@@ -732,6 +738,8 @@ def point_at(rel: str, prefix: str = PREFIX) -> str:
         os.remove(swap)
     os.symlink(rel, swap)
     os.replace(swap, current)  # one step: there is always a version to start
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(os.path.join(rel, UNFINISHED))  # a version that ran: kept as one (prune)
     if before and before != rel:
         with open(os.path.join(prefix, "previous"), "w", encoding="utf-8") as f:
             f.write(before + "\n")
@@ -817,16 +825,26 @@ def _set_previous(prefix: str, rel: str) -> None:
 
 
 def prune(prefix: str = PREFIX, keep: int = KEEP_RELEASES) -> None:
-    """Removes versions older than the newest `keep`, never the current or the previous one."""
+    """Removes versions older than the newest `keep`, never the current or the previous one. A
+    folder never switched to (UNFINISHED: its helper was killed before the switch) is not one of
+    them: it goes, and takes no place of a real earlier version. Called by the helper, which holds
+    the update lock, so no version is being made ready meanwhile."""
     root = os.path.join(prefix, "releases")
     current = os.path.realpath(os.path.join(prefix, "current"))
     previous = _previous(prefix)
+    kept = (current, os.path.realpath(previous) if previous else "")
     try:
         rels = sorted((os.path.join(root, n) for n in os.listdir(root)), key=os.path.getmtime, reverse=True)
     except OSError:
         return
-    for old in rels[keep:]:
-        if os.path.realpath(old) not in (current, os.path.realpath(previous) if previous else ""):
+    finished = []
+    for rel in rels:
+        if os.path.exists(os.path.join(rel, UNFINISHED)) and os.path.realpath(rel) not in kept:
+            shutil.rmtree(rel, ignore_errors=True)
+        else:
+            finished.append(rel)
+    for old in finished[keep:]:
+        if os.path.realpath(old) not in kept:
             shutil.rmtree(old, ignore_errors=True)
     prune_venvs(prefix)
 
@@ -902,9 +920,9 @@ def _stopped_for(m: dict[str, Any], prefix: str, run: Any, work: Any) -> str:
     before is put back and started, and the result is recorded. The record of where the switch
     is (SWITCHING) lets the door do the same at its next start after a power cut."""
     _mark(prefix, m)
-    run(["systemctl", "stop", SERVICE], timeout=180)
     finished = False
     try:
+        run(["systemctl", "stop", SERVICE], timeout=180)
         result = work(m, prefix, run)
         finished = True
         return result
@@ -916,6 +934,10 @@ def _stopped_for(m: dict[str, Any], prefix: str, run: Any, work: Any) -> str:
 def _never_left_stopped(m: dict[str, Any], prefix: str, run: Any) -> None:
     err = sys.exc_info()[1]
     why = f"it stopped part way ({err.__class__.__name__}: {err})" if err else "it stopped part way"
+    if _marked(prefix) is None:  # its result was recorded already (stopped while tidying up): Kiboto runs
+        logger.error("[Update] %s after its result was recorded", why)
+        run(["systemctl", "start", SERVICE], timeout=120)
+        return
     logger.error("[Update] %s: putting the version before back", why)
     try:
         _undo(m, why, prefix, run)
@@ -936,6 +958,7 @@ def _switch(m: dict[str, Any], prefix: str, run: Any) -> str:
         _hand_back(data_dir)
         run(["systemctl", "start", SERVICE], timeout=120)
         _record(data_dir, "not_applied", f"could not snapshot the data folder: {e}", to_image=image)
+        _drop_never_used(m, prefix)
         _unmark(prefix)
         return "not_applied"
     _keep_a_copy(rel, data_dir)
@@ -992,11 +1015,27 @@ def _undo(m: dict[str, Any], why: str, prefix: str, run: Any) -> str:
     if update:
         result = "rolled_back" if switched else "not_applied"
         _record(data_dir, result, why, to_image=m["image"])
+        if not switched:
+            _drop_never_used(m, prefix)
     else:
         result = "not_reverted"
         _record(data_dir, result, f"{why}; the version before going back runs again" if switched else why)
     _unmark(prefix)
     return result
+
+
+def _drop_never_used(m: dict[str, Any], prefix: str) -> None:
+    """An update's new folder that was never switched to goes (about 1 GB), else it stayed and took
+    a kept version's place. Only a folder in releases/ that is neither current nor previous."""
+    rel = os.path.realpath(m["to"])
+    previous = _previous(prefix)
+    if (
+        m["kind"] == "update"
+        and os.path.dirname(rel) == os.path.realpath(os.path.join(prefix, "releases"))
+        and rel != os.path.realpath(os.path.join(prefix, "current"))
+        and rel != (os.path.realpath(previous) if previous else "")
+    ):
+        shutil.rmtree(rel, ignore_errors=True)
 
 
 def after_cut_off(prefix: str = PREFIX, run: Any = None) -> bool:
@@ -1181,6 +1220,8 @@ def _door(op: str, here: Any, **args: Any) -> Any:
     except door.DoorLost as e:  # it may still be running there: never "not applied"
         raise StillGettingReady(str(e)) from None
     except (RuntimeError, ValueError) as e:  # the door's refusal or failure, said as it was
+        if str(e) == BUSY:  # the class does not cross the door: said as busy (409), not as failed (502)
+            raise UpdateBusy(BUSY) from None
         raise UpdateFailed(str(e)) from None
 
 
@@ -1295,7 +1336,26 @@ def _ready_and_handed(image: str, version: str, data_dir: str, port: int, prefix
     return rel
 
 
+def _stop_as_an_error(signum: int, _frame: Any) -> None:
+    """The helper told to stop (`systemctl stop` of its unit, its terminal gone): an exception, so
+    _stopped_for puts the version before back and starts Kiboto. A second signal is ignored, so the
+    way back itself is not cut short."""
+    for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(sig, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
+
+
+def _stops_bring_kiboto_back() -> None:
+    """The helper only: without this a SIGTERM ended it where it stood, with Kiboto stopped until
+    the door's next look (watch_unfinished_updates). SIGKILL cannot be caught; the door's look
+    handles that."""
+    for sig in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, _stop_as_an_error)
+
+
 def main(argv: list[str]) -> int:
+    if argv[1:2] in (["apply"], ["back"], ["finish"]):
+        _stops_bring_kiboto_back()
     if len(argv) >= 5 and argv[1] == "apply":
         time.sleep(2.5)  # the answer to the person's click goes out first
         result = apply(argv[2], argv[3], int(argv[4]), argv[5] if len(argv) > 5 else "")

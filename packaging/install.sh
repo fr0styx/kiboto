@@ -207,6 +207,10 @@ must_be_fresh() {
 # Written once the machine passed must_be_fresh, removed when Kiboto runs: a second run after a
 # failure is then not taken for a machine someone else set up.
 mark_started() { mkdir -p "$ETC"; : > "$ETC/install-started"; }
+# A --force run over a Kiboto that runs here marks the machine only right before Kiboto's own files
+# are replaced: a run refused before that (the signature, no network) leaves the mark off, or the
+# next run without --force would skip the updater and reinstall with no copy of Kiboto's data first.
+mark_started_if_new() { already_managed || mark_started; }
 
 # the packages of a list that are not installed
 missing() {
@@ -815,16 +819,16 @@ done
 case "${1:-}" in
   --from)
     [ -n "${2:-}" ] || die "say where Kiboto's code is: --from <folder>"
-    must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_started; stay_on_debian13
-    packages; docker_setup; code "$2"; service "$PREFIX/current"; wait_up; network_to_networkd; say_where
+    must_be_this_machine; hand_off_if_managed --from "$2"; must_be_fresh; mark_started_if_new; stay_on_debian13
+    packages; docker_setup; mark_started; code "$2"; service "$PREFIX/current"; wait_up; network_to_networkd; say_where
     rm -f "$ETC/install-started" ;;
   --image | "")
     image=${2:-$KIBOTO_IMAGE}
     [ -n "$image" ] || { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
     must_be_a_digest "$image"; must_be_this_machine; hand_off_if_managed --image "$image" "${3:-}"
-    must_be_fresh; mark_started; stay_on_debian13
+    must_be_fresh; mark_started_if_new; stay_on_debian13
     packages; docker_setup; must_be_signed_before_unpacking "$image" "${3:-}"
-    code_from_image "$image"; must_be_signed "$image" "${3:-}"
+    mark_started; code_from_image "$image"; must_be_signed "$image" "${3:-}"
     service "$PREFIX/current"; wait_up; network_to_networkd; say_where
     # Kiboto runs from the files copied out of the image: the image itself (about 1.9 GB) can go
     docker rmi "$image" >/dev/null 2>&1 || true

@@ -1831,6 +1831,23 @@ def settle_at_start() -> list[str]:
     return done
 
 
+def watch_unfinished_updates(every: float = 60.0, rounds: int = 0) -> None:
+    """A switch whose helper was killed (SIGKILL, the OOM killer) left Kiboto stopped until the
+    door's next start: the lock free and switching.json still there. after_cut_off refuses while a
+    helper holds the lock or is on its way, so asking it every minute is safe; it reads one file on
+    the system disk when there is nothing to do. `rounds` ends it (tests); 0 watches for ever."""
+    from backend.services import native_update
+
+    done = 0
+    while not rounds or done < rounds:
+        time.sleep(every)
+        done += 1
+        try:
+            native_update.after_cut_off()
+        except (OSError, RuntimeError, ValueError) as e:
+            logger.warning("[Door] An unfinished update could not be handed to a helper: %s", e)
+
+
 def main() -> int:
     os.environ[door.IN_DOOR] = "1"  # an operation run here does not ask the door again
     try:
@@ -1848,6 +1865,7 @@ def main() -> int:
     if os.path.exists(RAW_DOCKER_SOCK):
         threading.Thread(target=keep_docker_proxy, name="DockerProxy", daemon=True).start()
     threading.Thread(target=fan_watchdog, name="FanWatchdog", daemon=True).start()
+    threading.Thread(target=watch_unfinished_updates, name="UpdateWatch", daemon=True).start()
     serve()
     return 0
 

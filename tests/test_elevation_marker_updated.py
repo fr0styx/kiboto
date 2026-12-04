@@ -63,6 +63,7 @@ def test_the_root_service_writes_it_at_every_start(monkeypatch):
     monkeypatch.setattr(host_door, "fan_watchdog", lambda: None)
     monkeypatch.setattr(host_door, "keep_docker_proxy", lambda: None)
     monkeypatch.setattr(host_door, "settle_at_start", lambda: [])  # never this machine's update or exports
+    monkeypatch.setattr(host_door, "watch_unfinished_updates", lambda: None)  # it would watch for ever
     assert host_door.main() == 0
     assert seen == ["ptrace", "marker"]
 

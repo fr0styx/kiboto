@@ -374,6 +374,14 @@ Apps that need the host's network, NET_ADMIN or other full control and were appr
 
 NFS shares that let a computer act as root, switched to safe settings by 2.1.2, are now also served safe by the machine at once, and the switch happens when Kiboto starts rather than when the shares are first opened.
 
+Updates: if the helper that installs an update is stopped after Kiboto was stopped, the version before now comes back at once. If the helper is killed outright, Kiboto's root service notices within a minute and brings Kiboto back, without waiting for a restart.
+
+Updates: starting a second update or revert while one is running now answers "already running" (409) instead of a failed update (502).
+
+Updates: a new version that was never switched to no longer stays on the system disk, and it no longer pushes a real earlier version out of the three that are kept.
+
+install.sh: a `--force` reinstall that stops before it changes anything (for example at the signature check) no longer turns off the safe update path for the next run.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

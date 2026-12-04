@@ -286,6 +286,8 @@ def _never_the_real_machine(monkeypatch):
     from backend.services import native_update
 
     monkeypatch.setattr(native_update, "UNIT_DIR", os.path.join(ROOT, "no-such-units"))  # not the machine's systemd
+    # nor the test process's own signal handlers (the update helper's entry sets them)
+    monkeypatch.setattr(native_update, "_stops_bring_kiboto_back", lambda: None)
     monkeypatch.setattr(
         native_update, "APT_PIN", os.path.join(ROOT, "no-such-apt", "kiboto-debian13.pref")
     )  # nor its apt
