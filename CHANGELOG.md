@@ -84,6 +84,8 @@ Subtitles stay in time after a seek or a resume while a video is converted, and 
 
 The built-in app catalog, the main shared folder's description seen from other computers and the SFTP sign-in greeting no longer show the product's old name on servers set up before the rename.
 
+An upload into a home folder with a quota no longer stays counted against that quota after it has finished, so people are no longer refused uploads they have room for.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -201,6 +203,8 @@ Videos play as they are whenever the browser can (MKV in Chrome and Firefox, Dol
 Safari plays converted videos through HLS, so seeking no longer restarts the conversion.
 
 A photo appears at once in the viewer while its details load, and reading those details no longer slows down the rest of the NAS.
+
+Settings describes the Beta channel as it works now: new releases before their install checks finish, with no test week.
 
 #### Kiboto OS
 

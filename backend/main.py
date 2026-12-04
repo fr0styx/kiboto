@@ -768,7 +768,7 @@ def _shutdown_fans(reason: str):
 
 def configure_thread_limits() -> int:
     """ARC-21: requests to blocking routes run in AnyIO's thread pool; its size is set here
-    (SYNC_ROUTE_THREADS), apart from the asyncio pool the services use (ZettAsyncWorker)."""
+    (SYNC_ROUTE_THREADS), apart from the asyncio pool the services use (KibotoAsyncWorker)."""
     import anyio.to_thread
 
     from backend import config as _config
@@ -823,7 +823,7 @@ async def lifespan(app: FastAPI):
         cpu_cores = 4
     worker_count = min(64, max(16, cpu_cores * 4))
     loop.set_default_executor(
-        concurrent.futures.ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="ZettAsyncWorker")
+        concurrent.futures.ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="KibotoAsyncWorker")
     )
     configure_thread_limits()
     broadcaster.set_loop(loop)

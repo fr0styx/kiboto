@@ -1084,7 +1084,7 @@ CHANNEL_IMAGE_TAG = {"stable": "latest", "beta": "beta", "edge": "edge"}
 
 
 def _channel(name: str | None) -> str:
-    """stable (promoted releases, :latest), beta (new releases during their 3-day soak, :beta)
+    """stable (promoted releases, :latest), beta (a new release as soon as its tests pass, :beta)
     or edge (every commit on main, :edge). Anything else is stable."""
     n = str(name or "").lower()
     return n if n in CHANNEL_IMAGE_TAG else "stable"
@@ -1661,7 +1661,7 @@ async def _check_edge_channel_update(headers: dict[str, str], current_commit: st
 
 async def _check_system_updates_by_version(force: bool = False, channel: str = "stable"):
     """Check GitHub Releases (stable: the latest promoted release; beta: the newest release,
-    soaking or not) or the commits on main (edge), with in-memory caching."""
+    promoted or not) or the commits on main (edge), with in-memory caching."""
     import httpx
 
     channel_key = _channel(channel)
@@ -1682,7 +1682,7 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
         return await _check_edge_channel_update(headers, current_commit, now)
 
     # Stable: GitHub's "latest release" skips pre-releases, so a release only shows up here
-    # once it has been promoted after its 3-day soak (OPS-07). Beta: the newest release.
+    # once it has been promoted, which follows its install checks (OPS-07). Beta: the newest release.
     if channel_key == "beta":
         url = "https://api.github.com/repos/fr0styx/kiboto/releases?per_page=10"
     else:
@@ -1722,7 +1722,7 @@ async def _check_system_updates_by_version(force: bool = False, channel: str = "
                 return result
             elif channel_key == "beta":
                 # No release published at all: the newest version tag. Never for stable,
-                # where it would skip the soak.
+                # where it would skip the install checks.
                 tags_resp = await client.get("https://api.github.com/repos/fr0styx/kiboto/tags", headers=headers)
                 if tags_resp.status_code == 200 and tags_resp.json():
                     latest_tag = tags_resp.json()[0].get("name", "")

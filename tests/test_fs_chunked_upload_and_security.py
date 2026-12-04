@@ -154,3 +154,34 @@ def test_share_link_rate_limiting(client, auth_headers, fs_sandbox):
     from backend.api.fs import _SHARE_PWD_ATTEMPTS
 
     _SHARE_PWD_ATTEMPTS.clear()
+
+
+def test_an_upload_holds_quota_under_its_own_id_and_lets_go_when_done(client, auth_headers, fs_sandbox, monkeypatch):
+    """The quota hold was taken under one id and released under another, so every chunked
+    upload kept its size held against the person's quota until a restart."""
+    import hashlib
+
+    from backend.services import user_spaces
+
+    held, released = [], []
+    monkeypatch.setattr(user_spaces, "check_upload", lambda who, path, n, key="": held.append(key))
+    real_release = user_spaces.release_upload
+    monkeypatch.setattr(user_spaces, "release_upload", lambda who, key: (released.append(key), real_release(who, key)))
+    data = b"Q" * 4096
+    res = client.post(
+        "/api/fs/upload/init",
+        json={"path": fs_sandbox["test_dir"], "filename": "held.bin", "total_size": len(data), "total_chunks": 1},
+        headers=auth_headers,
+    )
+    assert res.status_code == 200, res.text
+    upload_id = res.json()["upload_id"]
+    assert held == [upload_id]
+    chunk = client.post(f"/api/fs/upload/chunk?upload_id={upload_id}&chunk_index=0", content=data, headers=auth_headers)
+    assert chunk.status_code == 200, chunk.text
+    done = client.post(
+        "/api/fs/upload/complete",
+        json={"upload_id": upload_id, "expected_sha256": hashlib.sha256(data).hexdigest()},
+        headers=auth_headers,
+    )
+    assert done.status_code == 200, done.text
+    assert upload_id in released
