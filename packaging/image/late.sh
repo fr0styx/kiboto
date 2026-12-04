@@ -49,7 +49,7 @@ if [ -d /cdrom/kiboto/offline ]; then
   cp -a /cdrom/kiboto/offline/. /target/var/cache/kiboto/offline/
 fi
 
-# Kiboto's start-up look inside the new system: start menu theme and the "Kiboto OS" entry, the
+# Kiboto's start-up look inside the new system: boot menu theme and the "Kiboto OS" entry, the
 # splash (Plymouth, installed by pkgsel/include), the console font (packaging/brand/apply.sh)
 if [ -f /cdrom/kiboto/brand/apply.sh ]; then
   rm -rf /target/tmp/kiboto-brand && cp -r /cdrom/kiboto/brand /target/tmp/kiboto-brand

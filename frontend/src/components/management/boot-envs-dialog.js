@@ -51,13 +51,13 @@ export function renderBootEnvironmentsBox(env) {
   let note = '';
   if (env.supports_boot_envs && raw === 'zfs') {
     note = html`<p class="cpool-xs-bold-muted">
-      ${t('hbe.no_menu_zfs', 'ZFS system disk: the copies are kept as snapshots; the start menu does not list them.')}
+      ${t('hbe.no_menu_zfs', 'ZFS system disk: the copies are kept as snapshots; the boot menu does not list them.')}
     </p>`;
   } else if (env.supports_boot_envs && env.menu_entries === false) {
     note = html`<p class="cpool-xs-bold-muted">
       ${t(
         'hbe.no_menu_boot',
-        'The kernels are on a separate /boot partition, so the start menu cannot list these copies.'
+        'The kernels are on a separate /boot partition, so the boot menu cannot list these copies.'
       )}
     </p>`;
   }
@@ -76,7 +76,7 @@ export function renderBootEnvironmentsBox(env) {
       ${t('hbe.snaps_none', 'No copy yet: the first is kept before the next update.')}
     </p>`;
   } else {
-    // "Start from this copy once" (A4) and permanent rollback promote: only where the start menu lists the copies
+    // "Start from this copy once" (A4) and permanent rollback promote: only where the boot menu lists the copies
     // made permanent from the current system only: the copy swaps itself in at the next start
     const canChoose = raw === 'btrfs' && env.menu_entries !== false && !env.started_from;
     const pending = env.promote_pending || '';
@@ -167,7 +167,7 @@ export async function openBootEnvironmentsDialog() {
     <p class="dr-intro" id="hbe-intro">
       ${t(
         'hbe.intro',
-        'Before each Kiboto update and before Debian’s packages change, this machine keeps a copy of its system; the newest {n} are kept. If an update leaves it unable to start, choose “Kiboto: start from before an update” in the start menu, then a copy. It runs the system, Kiboto and its settings as they were then; apps keep their current data. The next ordinary start is the current system again.',
+        'Before each Kiboto update and before Debian’s packages change, this machine keeps a copy of its system; the newest {n} are kept. If an update leaves it unable to start, choose “Kiboto: start from before an update” in the boot menu, then a copy. It runs the system, Kiboto and its settings as they were then; apps keep their current data. The next ordinary start is the current system again.',
         { n: 5 }
       )}
     </p>

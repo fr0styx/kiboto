@@ -1,4 +1,4 @@
-# Kiboto's start menu on an installed machine (packaging/brand/apply.sh puts it in /boot/grub/themes/kiboto).
+# Kiboto's boot menu on an installed machine (packaging/brand/apply.sh puts it in /boot/grub/themes/kiboto).
 # Text uses the font GRUB has built in: with Secure Boot on, GRUB loads no other font file.
 desktop-color: "#0d2e2b"
 title-text: ""

@@ -1,4 +1,4 @@
-"""Kiboto's start-up look on a machine installed from Kiboto's install image: the start menu's theme
+"""Kiboto's start-up look on a machine installed from Kiboto's install image: the boot menu's theme
 and the "Kiboto OS" entry, the splash and the console font (packaging/brand/apply.sh). The install
 image puts it in place; at every start of the host door this runs the release's apply.sh again when
 the release's brand files differ from the ones applied last, so a Kiboto update brings its new look.

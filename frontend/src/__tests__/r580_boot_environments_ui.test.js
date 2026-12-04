@@ -65,7 +65,7 @@ describe('Copies of the system kept before updates (boot environments dialog)', 
       String(
         renderBootEnvironmentsBox({ root_fs: 'zfs', supports_boot_envs: true, snapshots: [{ name: 'kiboto-pre-a' }] })
       )
-    ).toContain('the start menu does not list them');
+    ).toContain('the boot menu does not list them');
     expect(
       String(
         renderBootEnvironmentsBox({ root_fs: 'btrfs', supports_boot_envs: true, menu_entries: false, snapshots: [] })

@@ -1,6 +1,6 @@
 #!/bin/sh
 # apply.sh <brand folder>: puts Kiboto's start-up look in place on a machine installed from Kiboto's
-# install image: the start menu's theme and the name "Kiboto OS" on its entry, the splash (where
+# install image: the boot menu's theme and the name "Kiboto OS" on its entry, the splash (where
 # Plymouth is installed), and the console's font. Run as root by the install image (late.sh, inside
 # the new system) and by Kiboto at its starts (boot_look.py) with the running release's folder; only
 # what differs is written, and update-grub / update-initramfs run only when something changed.
@@ -13,7 +13,7 @@ put() {  # put <source> <destination> <mode>: true when the destination was writ
   cp "$1" "$2.part" && chmod "$3" "$2.part" && mv -f "$2.part" "$2"
 }
 
-# The start menu: theme, five seconds, splash and console colours on the kernel line
+# The boot menu: theme, five seconds, splash and console colours on the kernel line
 for f in theme.txt kiboto-lockup.png kbhl_w.png kbhl_c.png kbhl_e.png; do
   put "$B/grub/$f" "/boot/grub/themes/kiboto/$f" 644 && grub=1
 done

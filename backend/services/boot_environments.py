@@ -594,7 +594,7 @@ root_on "$TOP/$BACKUP/etc/fstab" "$BACKUP"
 mkdir -p "$TOP/$BACKUP/etc/kiboto"
 printf '%s\\n' '{mark}' > "$TOP/$BACKUP/{MARK}"
 rm -f "$PENDING" "$R/{FINISH_WANTS}"
-update-grub || say "update-grub failed: the start menu is the one this copy had"
+update-grub || say "update-grub failed: the boot menu is the one this copy had"
 say "this copy is the main system now; the previous one is $BACKUP"
 exit 0
 """
@@ -662,7 +662,7 @@ def promote_copy(
     info = detect_root_layout() if layout is None else layout
     runner = run_fn or _default_run
     if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
-        raise SaidError("This system disk keeps no copies the start menu can start.", "boot_once_no_menu")
+        raise SaidError("This system disk keeps no copies the boot menu can start.", "boot_once_no_menu")
     if info.get("started_from_copy") or str(info.get("root_subvol") or "") != "@rootfs":
         raise SaidError(
             "This start is from a copy. Restart into the current system, then make the copy permanent.",
@@ -864,7 +864,7 @@ def start_once(
     info = detect_root_layout() if layout is None else layout
     runner = run_fn or _default_run
     if info.get("root_fs") != "btrfs" or not info.get("menu_entries"):
-        raise SaidError("This system disk keeps no copies the start menu can start.", "boot_once_no_menu")
+        raise SaidError("This system disk keeps no copies the boot menu can start.", "boot_once_no_menu")
     if info.get("started_from_copy"):
         raise SaidError(
             "This start is from a copy already. Restart to return to the current system first.", "boot_once_in_copy"

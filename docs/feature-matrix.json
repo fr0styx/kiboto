@@ -946,7 +946,7 @@
           "beside": "no",
           "linux": "view",
           "os": "yes",
-          "note": "The install image formats the system disk as btrfs (including encrypted Btrfs-on-LUKS installs). Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the start menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. From Settings, This machine, a copy can be started once, or made the main system: from the current system, the copy is chosen for the next start and swaps itself in then (one atomic exchange), and the previous system is kept as a copy to start from. Both need /boot inside the btrfs system subvolume (not on separate-/boot LUKS installs)."
+          "note": "The install image formats the system disk as btrfs (including encrypted Btrfs-on-LUKS installs). Before each Kiboto update and before Debian's packages change (at most once in 12 hours), a copy of the system is kept (the newest five); the boot menu lists them under \"Kiboto: start from before an update\". Docker's data is shared by every copy. ext4 system disks keep no copies. Tried on a virtual machine, not yet on real hardware. From Settings, This machine, a copy can be started once, or made the main system: from the current system, the copy is chosen for the next start and swaps itself in then (one atomic exchange), and the previous system is kept as a copy to start from. Both need /boot inside the btrfs system subvolume (not on separate-/boot LUKS installs)."
         },
         {
           "id": "host_failed_units",
@@ -1252,7 +1252,7 @@
           "beside": "no",
           "linux": "no",
           "os": "yes",
-          "note": "The USB stick's menu is Kiboto's (Debian's own entries under More options); Debian's installer shows Kiboto's banner, colours and type; the installed machine's start menu says Kiboto OS; a splash with Kib's face shows the first setup's steps; the console shows Kiboto's mark in block characters, the address, pools, updates and SSH, and the first sign-in code while it waits. Tried on a virtual machine, not yet on real hardware."
+          "note": "The USB stick's menu is Kiboto's (Debian's own entries under More options); Debian's installer shows Kiboto's banner, colours and type; the installed machine's boot menu says Kiboto OS; a splash with Kib's face shows the first setup's steps; the console shows Kiboto's mark in block characters, the address, pools, updates and SSH, and the first sign-in code while it waits. Tried on a virtual machine, not yet on real hardware."
         },
         {
           "id": "offline_mirror_iso",

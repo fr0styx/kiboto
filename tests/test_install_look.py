@@ -1,4 +1,4 @@
-"""Kiboto's look from the install image's boot menu to the installed machine's start menu and splash
+"""Kiboto's look from the install image's boot menu to the installed machine's own boot menu and splash
 (packaging/brand, packaging/image), and the step that keeps it current (services/boot_look.py)."""
 
 import os

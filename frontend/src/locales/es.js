@@ -12035,7 +12035,7 @@ export default {
   "vmpci.pw_keep": "Desde el próximo arranque, la tarjeta queda reservada para máquinas: el NAS ya no la usa.",
   "vmpci.pw_unkeep": "Desde el próximo arranque, el NAS vuelve a usar la tarjeta hasta que una máquina arranque con ella.",
   "vmpci.keep_done": "Guardado. Reinicia el NAS para terminar.",
-  "vmpci.keep_done_older": "Guardado. Reinicia el NAS para terminar. Las versiones anteriores del sistema en el menú de inicio no reservan la tarjeta.",
+  "vmpci.keep_done_older": "Guardado. Reinicia el NAS para terminar. Las versiones anteriores del sistema en el menú de arranque no reservan la tarjeta.",
   "vmpci.open": "Tarjetas PCI y gráficas…",
   "vmpci.devices_btn": "Dispositivos",
   "vmusb.by_serial": "Se encuentra por su número de serie, en cualquier puerto",

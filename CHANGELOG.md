@@ -694,6 +694,8 @@ The security log and the File activity list are now part of Activity. History's 
 
 Sign-ins and changes are kept a year, file activity and system events 90 days. If the record gets close to its size limit, an alert comes before old entries are removed early.
 
+The menu shown while the machine starts, where you can choose to start from before an update, is now called the boot menu in Settings and in messages.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

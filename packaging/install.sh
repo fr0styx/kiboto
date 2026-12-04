@@ -786,7 +786,7 @@ uninstall() {
   # shellcheck disable=SC2086
   apt-mark unhold $HELD $KERNEL $FOLLOWS >/dev/null 2>&1 || true
   # what Kiboto wrote into the system itself: the Debian 13 pin (apt never moved on after it), its apt
-  # hooks, its start-menu entries, the SSH admin's sudo rule, its SSH settings and its USB rule
+  # hooks, its boot-menu entries, the SSH admin's sudo rule, its SSH settings and its USB rule
   rm -f /etc/apt/preferences.d/kiboto-debian13.pref /etc/apt/apt.conf.d/51kiboto-boot-env /etc/apt/apt.conf.d/52kiboto-security
   rm -f /etc/kernel/postinst.d/zzz-kiboto-zfs /etc/kernel/header_postinst.d/zzz-kiboto-zfs
   rm -f /etc/default/grub.d/90-kiboto.cfg /etc/grub.d/42_kiboto_boot_envs

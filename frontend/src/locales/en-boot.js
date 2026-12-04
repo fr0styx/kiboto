@@ -607,7 +607,7 @@ export default {
   "srv.backup_wrong_passphrase": "Wrong passphrase, or the backup file is damaged.",
   "srv.boot_once_in_copy": "This start is from a copy already. Restart to return to the current system first.",
   "srv.boot_once_no_esp": "This machine has no EFI partition to keep the choice on.",
-  "srv.boot_once_no_menu": "This system disk keeps no copies the start menu can start.",
+  "srv.boot_once_no_menu": "This system disk keeps no copies the boot menu can start.",
   "srv.boot_once_not_saved": "The choice could not be saved: {why}",
   "srv.boot_once_promoting": "A copy is chosen to become the main system at the next start. Cancel that first.",
   "srv.boot_once_unknown": "There is no such copy.",

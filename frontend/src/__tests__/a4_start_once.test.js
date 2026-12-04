@@ -18,7 +18,7 @@ describe('start from a copy once', () => {
     document.body.innerHTML = '';
   });
 
-  it('offers it on each copy where the start menu lists them', () => {
+  it('offers it on each copy where the boot menu lists them', () => {
     const host = document.createElement('div');
     host.innerHTML = renderBootEnvironmentsBox(ENV);
     expect(host.querySelector('[data-hbe-once]').getAttribute('data-hbe-once')).toBe(COPY.name);

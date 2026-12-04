@@ -180,7 +180,7 @@ describe('PCI and graphics cards (ADR 0013)', () => {
     box.dispatchEvent(new Event('change', { bubbles: true }));
     await flush();
     expect(showToast).toHaveBeenLastCalledWith(
-      'Saved. Restart the NAS to finish. Older system versions in the start menu do not keep the card.',
+      'Saved. Restart the NAS to finish. Older system versions in the boot menu do not keep the card.',
       'warning'
     );
   });

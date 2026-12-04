@@ -293,7 +293,7 @@ export async function openVmDevicesPage() {
         showToast(
           t(
             'vmpci.keep_done_older',
-            'Saved. Restart the NAS to finish. Older system versions in the start menu do not keep the card.'
+            'Saved. Restart the NAS to finish. Older system versions in the boot menu do not keep the card.'
           ),
           'warning'
         );

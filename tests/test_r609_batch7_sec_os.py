@@ -164,7 +164,7 @@ def test_uid_isolation_private_pids_and_vm_runtime_user(tmp_path, monkeypatch):
 
 def test_promote_copy_refuses_a_separate_boot(tmp_path, monkeypatch):
     # Separate /boot (menu_entries=False) must refuse promotion; the rest: tests/test_boot_promote.py
-    with pytest.raises(ValueError, match="start menu"):
+    with pytest.raises(ValueError, match="boot menu"):
         be.promote_copy(
             "@kiboto-pre-20261201-010203",
             layout={"root_fs": "btrfs", "root_source": "/dev/sda2", "menu_entries": False},
