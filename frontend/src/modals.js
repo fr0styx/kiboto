@@ -71,7 +71,7 @@ window.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         e.stopPropagation();
       }
-      if (DockManager) DockManager.minimize('smart');
+      if (DockManager) DockManager.minimize('diagnostics');
     };
     minBtn.addEventListener('click', handleMin);
     minBtn.addEventListener('touchend', handleMin);
@@ -195,8 +195,9 @@ function openMetricModal(type) {
   smartOverlay.classList.remove('window-minimized');
   smartOverlay.classList.add('open');
   if (DockManager) {
-    DockManager.register('smart', smartOverlay, '#i-disk', 'Diagnostics');
-    DockManager.restore('smart');
+    // its own dock id: Drive Health is 'drive-health' (a pin stored as 'smart' is Drive Health)
+    DockManager.register('diagnostics', smartOverlay, '#i-disk', 'Diagnostics');
+    DockManager.restore('diagnostics');
   }
   const modalWin = smartOverlay.querySelector('.smart-modal-window');
   if (modalWin && bringToFront) bringToFront(modalWin);
@@ -284,7 +285,7 @@ export function closeSmartModal() {
     smartOverlay.classList.remove('open');
     smartOverlay.style.display = 'none';
   }
-  if (DockManager) DockManager.unregister('smart');
+  if (DockManager) DockManager.unregister('diagnostics');
 }
 
 // --- EVENT BUS BINDINGS ---

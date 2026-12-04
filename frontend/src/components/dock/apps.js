@@ -7,7 +7,7 @@ import { KibotoEventBus } from '../../event-bus.js';
 import { openConsoleWindow } from './console-window.js';
 import { DockManager } from './dock-manager.js';
 import { bringToFront } from './window-drag.js';
-import { appById } from '../../app-registry.js';
+import { appById, canonicalAppId } from '../../app-registry.js';
 import { ROUTES } from '../../router.js';
 
 /** A dock entry for an app of the registry: its name and icon come from app-registry.js, its
@@ -50,13 +50,15 @@ export const KNOWN_APPS = {
       openConsoleWindow();
     },
   }),
-  smart: registered('smart', {
+  // Drive Health: its window registers as 'drive-health'; a pin stored as 'smart' reads as this one
+  'drive-health': registered('drive-health', {
     launch: (devName = null) => KibotoEventBus.emit('modal:smart:open', devName),
   }),
   'container-inspector': {
     id: 'container-inspector',
     icon: '#i-chip',
     getTitle: () => t('dock.container_inspector', 'Container Inspector'),
+    fromClosed: false, // it shows one container: nothing to open once closed, so it is not pinned
     // The inspector's module loads on first use (it is not part of the first load), so the window
     // global it sets may not exist yet: import it here. Returns the promise so a restore can wait.
     launch: (data = null) => {
@@ -108,6 +110,7 @@ export const KNOWN_APPS = {
     id: 'app-deploy',
     icon: '#i-chip',
     getTitle: () => t('dock.app_deploy', 'App Deployment'),
+    fromClosed: false, // one install in progress: nothing to open once closed
     launch: () => {
       const overlay = document.getElementById('app-deploy-modal-overlay');
       const win = document.getElementById('app-deploy-modal-window');
@@ -132,23 +135,17 @@ export const KNOWN_APPS = {
     launch: () => {
       if (typeof window.openNewCloudRemoteModal === 'function') {
         window.openNewCloudRemoteModal();
-      } else {
-        const crOverlay = document.getElementById('modal-new-cloud-remote');
-        const crWin = document.getElementById('cloud-remote-window');
-        if (crOverlay && window.DockManager) {
-          window.DockManager.restore('cloud-remote');
-          if (crWin) bringToFront(crWin);
-        }
+        return;
       }
-    },
-  },
-  personalization: {
-    id: 'personalization',
-    icon: '#i-screen',
-    getTitle: () => t('dock.personalization', 'Desktop & Personalization'),
-    launch: (tab = null) => {
-      if (typeof window.openPersonalizationWindow === 'function') {
-        window.openPersonalizationWindow(tab);
+      const crOverlay = document.getElementById('modal-new-cloud-remote');
+      const crWin = document.getElementById('cloud-remote-window');
+      if (crOverlay && window.DockManager) {
+        window.DockManager.restore('cloud-remote');
+        if (crWin) bringToFront(crWin);
+      } else {
+        // a pin opened before Storage's code has loaded: the page that lists the cloud drives and
+        // connects one (it did nothing before)
+        window.openManagementSection?.('mgmt-pane-storage-remotes');
       }
     },
   },
@@ -179,6 +176,10 @@ export const KNOWN_APPS = {
         .then((m) => m.openActivityApp(opts || {}))
         .catch((err) => console.error('Could not open Activity:', err)),
   }),
+  // the Jobs window (top bar); first load, so its global is there
+  jobs: registered('jobs', {
+    launch: () => /** @type {any} */ (window).openJobsCentre?.(),
+  }),
   kib: registered('kib', {
     launch: () => {
       const openKib = /** @type {any} */ (window).openKibWindow;
@@ -196,7 +197,7 @@ export const KNOWN_APPS = {
 // A desktop icon (data-action="open-app", dom-actions.js), Spotlight and later Start open an app as
 // the dock does; a tool or Settings place of the registry without a dock launcher opens by its route
 KibotoEventBus.on?.('app:open', (/** @type {{id?: string}} */ d) => {
-  const id = d?.id || '';
+  const id = canonicalAppId(d?.id || ''); // a desktop shortcut saved with an older id
   const app = /** @type {Record<string, {launch?: () => any}>} */ (KNOWN_APPS)[id];
   if (app?.launch) return app.launch();
   const route = appById(id)?.route;
@@ -240,6 +241,14 @@ KibotoEventBus.on?.('session:user', (user) => {
   }
   DockManager.pinApp('videos');
 });
+
+/** Whether the dock can keep this window as a pin: only what opens again from closed. A window that
+ *  shows one thing (a container, a virtual machine's screen, a dialog) disappeared from the dock once
+ *  closed and left a pin that did nothing. */
+export function canPin(id) {
+  const app = /** @type {Record<string, {fromClosed?: boolean}>} */ (KNOWN_APPS)[canonicalAppId(id)];
+  return Boolean(app) && app.fromClosed !== false;
+}
 
 export function toggleFmWindowSwitcher(anchorEl, fmWindows = []) {
   let popover = document.getElementById('dock-fm-switcher');
@@ -342,12 +351,18 @@ export function showDockItemContextMenu(x, y, id, title, isPinned, isRunning, op
   const closeLabel = t('dock.close_window', 'Close Window');
   const isFmApp = id === 'fm' || (id && id.startsWith('fm-')) || (id && id.startsWith('file-manager-window'));
 
-  let html = `
+  // a pin is offered only for what opens again from closed; one already there can always go. Every
+  // File Explorer window pins File Explorer.
+  const pinId = isFmApp ? 'fm' : id;
+  let html =
+    isPinned || canPin(pinId)
+      ? `
     <div class="ctx-item" id="dock-ctx-pin">
       <span class="cxm-ico">${pinIcon}</span>
       <span>${escapeHtml(pinLabel)}</span>
     </div>
-  `;
+  `
+      : '';
 
   if (isFmApp) {
     html += `
@@ -436,7 +451,7 @@ export function showDockItemContextMenu(x, y, id, title, isPinned, isRunning, op
 
   document.getElementById('dock-ctx-pin')?.addEventListener('click', (e) => {
     e.stopPropagation();
-    DockManager.togglePin(id);
+    DockManager.togglePin(pinId);
     hideMenu();
   });
 

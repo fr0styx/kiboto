@@ -94,13 +94,14 @@
    "id": "console",
    "icon": "#i-screen"
   },
-  "smart": {
-   "id": "smart",
+  "drive-health": {
+   "id": "drive-health",
    "icon": "#i-disk"
   },
   "container-inspector": {
    "id": "container-inspector",
-   "icon": "#i-chip"
+   "icon": "#i-chip",
+   "fromClosed": false
   },
   "containers": {
    "id": "containers",
@@ -112,7 +113,8 @@
   },
   "app-deploy": {
    "id": "app-deploy",
-   "icon": "#i-chip"
+   "icon": "#i-chip",
+   "fromClosed": false
   },
   "notif": {
    "id": "notif",
@@ -121,10 +123,6 @@
   "cloud-remote": {
    "id": "cloud-remote",
    "icon": "#i-cloud"
-  },
-  "personalization": {
-   "id": "personalization",
-   "icon": "#i-screen"
   },
   "myapps": {
    "id": "myapps",
@@ -141,6 +139,10 @@
   "activity": {
    "id": "activity",
    "icon": "#i-activity"
+  },
+  "jobs": {
+   "id": "jobs",
+   "icon": "#i-chip"
   },
   "kib": {
    "id": "kib",

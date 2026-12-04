@@ -103,7 +103,7 @@ describe('the registry itself', () => {
   });
 
   it('lists the tools that open from cold and the Settings places a household looks for', () => {
-    for (const id of ['versions', 'links', 'transfers', 'duplicates', 'netmap', 'jobs', 'recycle'])
+    for (const id of ['versions', 'links', 'transfers', 'duplicates', 'netmap', 'recycle'])
       expect(appById(id)?.kind, id).toBe('tool');
     for (const id of ['storage', 'backup', 'users', 'calendar']) expect(appById(id)?.kind, id).toBe('page');
   });
@@ -131,6 +131,7 @@ describe('the registry itself', () => {
     walk(SRC);
     expect(importers.filter((f) => f !== 'app-registry.js').sort()).toEqual([
       'components/dock/apps.js',
+      'components/dock/dock-manager.js',
       'components/spotlight.js',
     ]);
     // data only: the registry imports nothing but the translations
@@ -207,7 +208,7 @@ describe('every launcher maps to one registry entry', () => {
     const fm = spotlight.spotlightAppItem('fm');
     expect(fm).toMatchObject({ id: 'app-fm', category: 'app', route: 'files', keywords: appById('fm')?.keywords });
     expect(spotlight.spotlightAppItem('management').id).toBe('app-mc');
-    expect(spotlight.spotlightAppItem('smart').route).toBe('drives'); // gated as before (storage/hardware readers)
+    expect(spotlight.spotlightAppItem('drive-health')).toMatchObject({ id: 'app-smart', route: 'drives' }); // gated as before
     const w = /** @type {any} */ (window);
     w.openManagementWindow = vi.fn();
     spotlight.spotlightAppItem('kib').run(); // Kib's search page, as before (one target per app: stage 1d)

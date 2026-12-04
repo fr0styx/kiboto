@@ -2225,7 +2225,6 @@ export default {
   "dock.desc_mgmt": "Settings for the whole server",
   "dock.desc_console": "Kiboto Appliance LCD Display",
   "dock.desc_smart": "S.M.A.R.T. Health & Diagnostics",
-  "dock.desc_personalization": "Appearance, Themes & Wallpapers",
   "dock.desc_remotes": "Cloud Storage & Remote Mounts",
   "dock.desc_kib": "AI Knowledge & Visual Search",
   "dock.click_to_open": "Click to open application",

@@ -8,7 +8,8 @@ import { state } from '../../state.js';
 import { t } from '../../i18n.js';
 import { openSpotlight } from '../spotlight.js';
 import { formatTime } from '../../format.js';
-import { KNOWN_APPS, showDockItemContextMenu, toggleFmWindowSwitcher } from './apps.js';
+import { KNOWN_APPS, canPin, showDockItemContextMenu, toggleFmWindowSwitcher } from './apps.js';
+import { canonicalAppId } from '../../app-registry.js';
 import { ADVANCED_DOCK_APPS, advancedOn } from '../../advanced.js';
 import { _dockPosition } from './dock-settings.js';
 import {
@@ -27,7 +28,8 @@ export const DockManager = {
   windows: {},
   activeId: null,
 
-  getPinnedApps() {
+  /** The pins as stored (an older id stays as it was saved: an older Kiboto reads them too). */
+  storedPins() {
     try {
       const raw = localStorage.getItem(DOCK_PINNED_KEY);
       if (raw) {
@@ -40,15 +42,21 @@ export const DockManager = {
     return [];
   },
 
-  isPinned(id) {
-    if (!id || id === 'home' || id === 'notif') return false;
-    return this.getPinnedApps().includes(id);
+  /** The pinned apps by their app ids (a pin saved as 'smart' is Drive Health), each once. */
+  getPinnedApps() {
+    return [...new Set(this.storedPins().map((id) => canonicalAppId(id)))];
   },
 
-  pinApp(id) {
-    if (!id || id === 'home' || id === 'notif') return;
-    const list = this.getPinnedApps();
-    if (!list.includes(id)) {
+  isPinned(id) {
+    if (!id || id === 'home' || id === 'notif') return false;
+    return this.getPinnedApps().includes(canonicalAppId(id));
+  },
+
+  pinApp(rawId) {
+    if (!rawId || rawId === 'home' || rawId === 'notif') return;
+    const id = canonicalAppId(rawId);
+    if (!this.getPinnedApps().includes(id)) {
+      const list = this.storedPins();
       list.push(id);
       localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(list));
       KibotoEventBus.emit('desktop-prefs:changed');
@@ -61,11 +69,12 @@ export const DockManager = {
     }
   },
 
-  unpinApp(id) {
-    if (!id) return;
-    let list = this.getPinnedApps();
-    if (list.includes(id)) {
-      list = list.filter((item) => item !== id);
+  unpinApp(rawId) {
+    if (!rawId) return;
+    const id = canonicalAppId(rawId);
+    if (this.getPinnedApps().includes(id)) {
+      // every stored form of it goes ('smart' and 'drive-health')
+      const list = this.storedPins().filter((item) => canonicalAppId(item) !== id);
       localStorage.setItem(DOCK_PINNED_KEY, JSON.stringify(list));
       KibotoEventBus.emit('desktop-prefs:changed');
       if (this.windows[id] && this.windows[id].closed) {
@@ -127,7 +136,7 @@ export const DockManager = {
       }
       this.unregister('console');
       return;
-    } else if (id === 'smart') {
+    } else if (id === 'diagnostics') {
       const smartClose = document.getElementById('smart-modal-close');
       if (smartClose) {
         smartClose.click();
@@ -453,8 +462,7 @@ export const DockManager = {
       vm: () => t('dock.desc_vm', 'KVM Virtual Machine Management'),
       management: () => t('dock.desc_mgmt', 'Settings for the whole server'),
       console: () => t('dock.desc_console', 'Kiboto Appliance LCD Display'),
-      smart: () => t('dock.desc_smart', 'S.M.A.R.T. Health & Diagnostics'),
-      personalization: () => t('dock.desc_personalization', 'Appearance, Themes & Wallpapers'),
+      'drive-health': () => t('dock.desc_smart', 'S.M.A.R.T. Health & Diagnostics'),
       'cloud-remote': () => t('dock.desc_remotes', 'Cloud Storage & Remote Mounts'),
       kib: () => t('dock.desc_kib', 'AI Knowledge & Visual Search'),
       'app-deploy': () => 'App Deployment & Compose Stacks',
@@ -487,11 +495,8 @@ export const DockManager = {
       if (id === 'console') {
         return document.getElementById('screen-window') || document.getElementById('screen');
       }
-      if (id === 'smart') {
+      if (id === 'diagnostics') {
         return document.getElementById('smart-modal-window') || document.querySelector('.smart-modal-window');
-      }
-      if (id === 'personalization') {
-        return document.getElementById('personalization-window') || document.querySelector('.personalization-window');
       }
       if (id === 'cloud-remote') {
         return document.getElementById('cloud-remote-window');
@@ -1137,9 +1142,10 @@ export const DockManager = {
 
       const isRunning = !!(this.windows[id] && !this.windows[id].closed);
       const isPinned = this.isPinned(id);
+      // a closed pin is drawn only when it opens again from closed (a container's details, a dialog: not)
       const win =
         this.windows[id] ||
-        (KNOWN_APPS[id]
+        (KNOWN_APPS[id] && canPin(id)
           ? {
               icon: KNOWN_APPS[id].icon,
               title: KNOWN_APPS[id].getTitle(),

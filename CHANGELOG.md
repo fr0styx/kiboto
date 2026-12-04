@@ -390,6 +390,12 @@ Failed SMB sign-ins on Kiboto OS are counted towards blocking an address again: 
 
 Opening the list of your own apps no longer waits several seconds when some apps are shared from anywhere: the server looks up its Tailscale name once a minute instead of once per app.
 
+A pinned Drive Health shows once in the dock and opens Drive Health again after a restart, and its diagnostics pop-up no longer comes back as Drive Health.
+
+Virtual machines open the same window from the phone, search and alert links as from the desktop icon.
+
+Dock pins that opened nothing are gone: Personalization and single-item windows can no longer be pinned, and Jobs reopens from its pin.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

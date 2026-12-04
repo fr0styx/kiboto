@@ -2225,7 +2225,6 @@ export default {
   "dock.desc_mgmt": "Ajustes de todo el servidor",
   "dock.desc_console": "Pantalla LCD del dispositivo Kiboto",
   "dock.desc_smart": "Salud S.M.A.R.T. y diagnósticos",
-  "dock.desc_personalization": "Apariencia, temas y fondos de pantalla",
   "dock.desc_remotes": "Almacenamiento en la nube y montajes remotos",
   "dock.desc_kib": "Base de conocimientos IA y búsqueda visual",
   "dock.click_to_open": "Haz clic para abrir la aplicación",

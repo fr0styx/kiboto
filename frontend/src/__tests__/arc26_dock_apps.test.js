@@ -73,11 +73,11 @@ describe('known apps', () => {
       'App Deployment',
       'Notification Center',
       'Cloud Remotes',
-      'Desktop & Personalization',
       'My apps',
       'Photos',
       'Videos',
       'Activity',
+      'Jobs',
       'Ask Kib',
     ]);
     await setLanguage('de');
@@ -97,7 +97,7 @@ describe('known apps', () => {
     expect(window.openManagementWindow).toHaveBeenLastCalledWith('mgmt-sec-ai-rag', 'mgmt-pane-ai-rag');
     KNOWN_APPS.console.launch();
     expect(openConsoleWindow).toHaveBeenCalled();
-    KNOWN_APPS.smart.launch('sda');
+    KNOWN_APPS['drive-health'].launch('sda');
     expect(emit).toHaveBeenCalledWith('modal:smart:open', 'sda');
     // the inspector's module is loaded on first use: the dock imports it, never waits for the global
     delete window.openContainerInspector;
@@ -114,8 +114,11 @@ describe('known apps', () => {
     expect(window.openVmManager).toHaveBeenCalled();
     KNOWN_APPS['cloud-remote'].launch();
     expect(window.openNewCloudRemoteModal).toHaveBeenCalled();
-    KNOWN_APPS.personalization.launch('wallpaper');
-    expect(window.openPersonalizationWindow).toHaveBeenCalledWith('wallpaper');
+    window.openJobsCentre = vi.fn();
+    KNOWN_APPS.jobs.launch();
+    expect(window.openJobsCentre).toHaveBeenCalled();
+    delete window.openJobsCentre;
+    expect(KNOWN_APPS.personalization).toBeUndefined(); // it never opened anything: Settings → Appearance
   });
 
   it("without an opener, restores the app's window and registers it once", () => {
@@ -163,12 +166,14 @@ describe('known apps', () => {
       'containers-desktop-icon',
       'vm-desktop-icon',
     ]);
-    KNOWN_APPS.personalization.launch();
   });
 
   it('app deployment, cloud remotes and the notification center come forward', () => {
+    window.openManagementSection = vi.fn();
     KNOWN_APPS['app-deploy'].launch();
-    KNOWN_APPS['cloud-remote'].launch();
+    KNOWN_APPS['cloud-remote'].launch(); // from closed: the Storage page that lists the cloud drives
+    expect(window.openManagementSection).toHaveBeenCalledWith('mgmt-pane-storage-remotes');
+    delete window.openManagementSection;
     KNOWN_APPS.notif.launch();
     expect(DockManager.restore).not.toHaveBeenCalled();
     document.body.innerHTML = `<div id="app-deploy-modal-overlay"></div><div id="app-deploy-modal-window"></div>

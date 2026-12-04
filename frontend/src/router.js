@@ -23,7 +23,8 @@ export const ROUTES = {
   power: () => window.openManagementSection?.('mgmt-sec-ups'),
   ai: () => window.openManagementSection?.('mgmt-sec-ai'),
   ask: () => /** @type {any} */ (window).openKibWindow?.('mgmt-pane-ai-chat'), // Kib's own window (AI decision 1)
-  vms: () => window.openManagementSection?.('mgmt-sec-vms'),
+  // the virtual machines window: the one place the desktop icon, the dock and the phone tile open
+  vms: () => KibotoEventBus.emit('app:open', { id: 'vm' }),
   settings: () => window.openManagementSection?.('mgmt-sec-system-group'),
   machine: () => window.openManagementSection?.('mgmt-pane-machine'),
   time: () => import('./components/widgets.js').then((m) => m.openTimezoneModal()),

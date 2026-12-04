@@ -2225,7 +2225,6 @@ export default {
   "dock.desc_mgmt": "Einstellungen für den ganzen Server",
   "dock.desc_console": "Kiboto-Geräte-LCD-Anzeige",
   "dock.desc_smart": "S.M.A.R.T.-Zustand & Diagnose",
-  "dock.desc_personalization": "Erscheinungsbild, Designs & Hintergründe",
   "dock.desc_remotes": "Cloud-Speicher & Remote-Mounts",
   "dock.desc_kib": "KI-Wissensdatenbank & visuelle Suche",
   "dock.click_to_open": "Klicken zum Öffnen der Anwendung",

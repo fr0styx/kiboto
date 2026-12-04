@@ -2225,7 +2225,6 @@ export default {
   "dock.desc_mgmt": "整台服务器的设置",
   "dock.desc_console": "Kiboto 硬件 LCD 屏显",
   "dock.desc_smart": "S.M.A.R.T. 健康状态与诊断",
-  "dock.desc_personalization": "外观个性化、主题与壁纸",
   "dock.desc_remotes": "云存储与远程挂载",
   "dock.desc_kib": "AI 知识库与视觉搜索",
   "dock.click_to_open": "点击打开应用",

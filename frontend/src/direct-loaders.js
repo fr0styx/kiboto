@@ -45,7 +45,7 @@ export function initManagementExtrasLazy() {
  * 37 kB Drive Health module onto the sign-in screen.
  */
 export function initDriveHealthLazy() {
-  registerPrefetch('smart', () => import('./components/drive-health.js'));
+  registerPrefetch('drive-health', () => import('./components/drive-health.js')); // its dock id (hover a pin)
   KibotoEventBus.addEventListener('modal:smart:open', (e) => {
     const d = /** @type {CustomEvent} */ (e).detail;
     const dev = d && typeof d === 'object' ? d.dev : d;

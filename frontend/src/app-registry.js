@@ -200,7 +200,7 @@ export const APPS = [
   },
   // Storage & backup
   {
-    id: 'smart',
+    id: 'drive-health',
     kind: 'app',
     title: () => t('dh.title', 'Drive Health'),
     subtitle: () => t('sp.health_sub', 'Every drive: is it healthy, why, and what to do; self-tests'),
@@ -241,7 +241,6 @@ export const APPS = [
     group: 'system',
     keywords: ['dashboard', 'services', 'overview', 'hardware', 'unraid'],
     windowId: 'management',
-    childWindows: ['personalization'],
     desktopIconId: 'management-desktop-icon',
   },
   {
@@ -267,7 +266,7 @@ export const APPS = [
   },
   {
     id: 'jobs',
-    kind: 'tool',
+    kind: 'app',
     title: () => t('jobs.title', 'Jobs'),
     icon: '#i-chip',
     group: 'system',
@@ -299,7 +298,19 @@ export const APPS = [
   },
 ];
 
-/** The entry with this id, or null. */
+/** Ids that were stored under another name and are read as their app's id: pins, open windows and
+ *  desktop shortcuts saved before keep working, and the stored values stay as they are, so an older
+ *  Kiboto (a boot environment from before) still reads them. Drive Health's dock id was 'smart',
+ *  while its window registered as 'drive-health'. */
+export const APP_ALIASES = { smart: 'drive-health' };
+
+/** The app id a stored id stands for. */
+export function canonicalAppId(id) {
+  return APP_ALIASES[id] || id;
+}
+
+/** The entry with this id (or a stored alias of it), or null. */
 export function appById(id) {
-  return APPS.find((a) => a.id === id) || null;
+  const key = canonicalAppId(id);
+  return APPS.find((a) => a.id === key) || null;
 }

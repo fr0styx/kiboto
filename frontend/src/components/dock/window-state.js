@@ -235,12 +235,6 @@ export function saveOpenWindowsState() {
                 cname: titleName ? titleName.textContent.trim() : '',
               };
             }
-          } else if (id === 'smart') {
-            const title = document.getElementById('smart-modal-title');
-            const match = title ? title.textContent.match(/\b(sd[a-z]|nvme\d+n\d+)\b/) : null;
-            if (match) {
-              stateObj.windows[id].devName = match[1];
-            }
           }
         }
       });
@@ -341,15 +335,9 @@ export function restoreOpenWindowsState() {
             }
           }, 60);
         }
-      } else if (id === 'smart') {
-        KNOWN_APPS['smart']?.launch?.(entry.devName);
-        if (entry.minimized) {
-          setTimeout(() => {
-            if (DockManager.windows['smart']) {
-              DockManager.minimize('smart');
-            }
-          }, 60);
-        }
+      } else if (id === 'smart' || id === 'diagnostics') {
+        // the diagnostics pop-up of a reading (it was saved as 'smart'): it needs its reading, so it
+        // does not come back, and it never opens Drive Health in its place
       } else if (id === 'container-inspector') {
         // launch loads the inspector's module first; minimise only once its window is there
         Promise.resolve(KNOWN_APPS['container-inspector']?.launch?.(entry.containerData)).then(() => {

@@ -106,7 +106,7 @@ describe('detail windows (modals.js)', () => {
     tick(STATS); // the windows open only once numbers have arrived
     KibotoEventBus.emit('modal:metric:open', 'cpu');
     byId('smart-modal-min').click();
-    expect(DockManager.minimize).toHaveBeenCalledWith('smart');
+    expect(DockManager.minimize).toHaveBeenCalledWith('diagnostics'); // its own id: 'smart' was Drive Health's pin
     byId('smart-modal-min').dispatchEvent(new Event('touchend', { cancelable: true }));
     byId('smart-modal-title').click();
     expect(byId('smart-modal-overlay').classList.contains('open')).toBe(true);
@@ -117,7 +117,7 @@ describe('detail windows (modals.js)', () => {
     expect(byId('smart-modal-overlay').style.display).toBe('none');
     KibotoEventBus.emit('modal:metric:open', 'mem');
     KibotoEventBus.emit('modal:smart:close');
-    expect(DockManager.unregister).toHaveBeenCalledWith('smart');
+    expect(DockManager.unregister).toHaveBeenCalledWith('diagnostics');
   });
 
   // SET-13: the page comes from the entry's link. It was guessed from English words in the title,
@@ -130,7 +130,6 @@ describe('detail windows (modals.js)', () => {
     ['storage', 'Storage', 'openManagementSection', 'mgmt-sec-storage'],
     ['users', 'Users', 'openManagementSection', 'mgmt-pane-users'],
     ['network', 'Network', 'openManagementSection', 'mgmt-sec-network'],
-    ['vms', 'Virtual machines', 'openManagementSection', 'mgmt-sec-vms'],
     ['settings', 'Settings', 'openManagementSection', 'mgmt-sec-system-group'],
     ['alerts', 'Notifications', 'openManagementSection', 'mgmt-pane-notifications'],
     [undefined, 'Event Log', 'openManagementSection', 'mgmt-pane-events'],
@@ -172,6 +171,14 @@ describe('detail windows (modals.js)', () => {
     expect(byId('event-detail-subsystem').textContent).toBe('Drive Health');
     byId('event-detail-context-btn').click();
     expect(smart).toHaveBeenCalledTimes(1);
+
+    // virtual machines: the VM window, as the desktop icon and the dock open it (one place per app)
+    const open = vi.fn();
+    KibotoEventBus.on('app:open', open);
+    modals.openEventDetailModal({ title: 'VM stopped', link: 'vms' });
+    expect(byId('event-detail-subsystem').textContent).toBe('Virtual machines');
+    byId('event-detail-context-btn').click();
+    expect(open.mock.calls[0][0]).toEqual({ id: 'vm' });
   });
 
   it('shows the level, the time and the raw event', () => {

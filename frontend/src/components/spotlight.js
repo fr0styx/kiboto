@@ -149,13 +149,13 @@ export async function loadSpotlightPages() {
 
 // Spotlight's apps, in this order. Their data comes from the app registry; the ids they had stay, so
 // the rights and Advanced tables keyed by them (route-access.js, advanced.js) keep working.
-const SPOTLIGHT_APPS = ['management', 'fm', 'console', 'smart', 'catalog', 'recycle', 'kib', 'activity'];
-const SPOTLIGHT_ID = { management: 'app-mc', console: 'app-screen' };
+const SPOTLIGHT_APPS = ['management', 'fm', 'console', 'drive-health', 'catalog', 'recycle', 'kib', 'activity'];
+const SPOTLIGHT_ID = { management: 'app-mc', console: 'app-screen', 'drive-health': 'app-smart' };
 const GLYPH = {
   management: '🖥️',
   fm: '📁',
   console: '📟',
-  smart: '💽',
+  'drive-health': '💽',
   catalog: '📦',
   recycle: '🗑️',
   kib: '🧠',

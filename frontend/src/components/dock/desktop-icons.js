@@ -265,7 +265,7 @@ export function initDraggableDesktopIcons() {
       else if (iconEl.id === 'vm-desktop-icon') iconAppId = 'vm';
       else if (iconEl.id === 'chassis-desktop-icon') iconAppId = 'console';
       else if (iconEl.id === 'fm-desktop-icon' || iconEl.id === 'rb-desktop-icon') iconAppId = 'fm';
-      else if (iconEl.id === 'dh-desktop-icon') iconAppId = 'smart';
+      else if (iconEl.id === 'dh-desktop-icon') iconAppId = 'drive-health';
       else if (iconEl.dataset.app) iconAppId = iconEl.dataset.app; // Photos, Videos
 
       const openLabel = t('dock.open_app', 'Open');
