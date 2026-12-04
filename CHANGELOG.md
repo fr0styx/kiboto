@@ -234,6 +234,24 @@ Drive Health: a SAS drive watched before the upgrade keeps its earlier errors in
 
 The new-drive check runs its full safety check now and then instead of on every step, which makes it much quicker on large drives.
 
+When an app update is taken back and its folders cannot all be put back, the snapshot or app backup made before the update is kept and the alert says where it is.
+
+A ready-made disk for a virtual machine is checked for files it points at (QED backing files, VMDK descriptors and extents) and copied with its format named, as an imported disk is.
+
+On Unraid, Remote desktop and the malware scan keep working after a Kiboto update: Kiboto joins its helpers' network again at its start.
+
+A controller whose drives carry a ZFS, RAID or LVM signature the NAS does not use can be handed to a virtual machine again, and machines that already had one start again.
+
+An apply of an app's Compose file that fails unexpectedly no longer blocks every later apply until a restart; an update and an apply of the same app never run at the same time.
+
+A Git commit whose automatic apply failed because Docker was restarting is tried again on the next look.
+
+Keeping a card for machines finishes within the time the system gives it; if only an older kernel's start-up image fails, the card is still kept and the page says so.
+
+A virtual machine whose extra disk reads another file is not started without that disk; the start error names it.
+
+Remote desktop on phones: the keyboard no longer zooms the page on iPhone, and words typed with Android keyboards arrive once.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -321,6 +339,10 @@ App restore works through the folder it checked and refuses a folder swapped for
 The system service no longer opens the user database for personal cloud folders.
 
 A person's own cloud account can't point at the apps' container networks or the machine's own addresses.
+
+Kib no longer lists every app's name and image to family members; it follows the Apps page's rights.
+
+The release steps check that every helper image Kiboto pulls has a pinned digest (`pin_catalog_images.py --check`).
 
 #### Changed
 

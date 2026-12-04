@@ -4,6 +4,7 @@ that shipped (and soaked) with that Kiboto version; updates still follow the tag
 
     python scripts/pin_catalog_images.py            # refresh every entry
     python scripts/pin_catalog_images.py --missing  # only images without an entry
+    python scripts/pin_catalog_images.py --check    # no lookups: fails when an image has no entry
 
 Helper images Kiboto runs on its own are pinned here too. The app image scanner (Trivy) is pinned only
 after its signature checks out with cosign (installed on the releasing machine): its project signs
@@ -112,6 +113,20 @@ def resolve(image: str) -> str:
     raise RuntimeError("unreachable")
 
 
+def unpinned(lock: dict[str, str], images: list[str]) -> list[str]:
+    """The images pulled through pinned() that the lock has no digest for (they would follow the tag)."""
+    return [img for img in images if img not in lock]
+
+
+def check(lock: dict[str, str], images: list[str]) -> int:
+    """The release step after pinning: 1 (and the images named) when one is still unpinned."""
+    missing = unpinned(lock, images)
+    for img in missing:
+        print(f"UNPINNED {img}")
+    print(f"{len(images) - len(missing)} of {len(images)} images pinned")
+    return 1 if missing else 0
+
+
 def main() -> int:
     only_missing = "--missing" in sys.argv
     try:
@@ -120,6 +135,8 @@ def main() -> int:
     except (OSError, ValueError):
         lock = {}
     images = catalog_images()
+    if "--check" in sys.argv:
+        return check(lock, images)
     failed = []
     for img in images:
         if only_missing and img in lock:

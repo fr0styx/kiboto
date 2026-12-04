@@ -124,9 +124,9 @@ def touched(name: str, before: tuple[str, str]) -> bool:
 
 
 # the app's folders: kept first, put back on a roll-back (app_data_guard)
-from backend.services.app_data_guard import drop_guard, guard_data, restore_data, snapshot_folders  # noqa: E402
+from backend.services.app_data_guard import drop_guard, guard_data, restore_data, settle, snapshot_folders  # noqa: E402
 
-__all__ = ["drop_guard", "guard_data", "restore_data", "snapshot_folders"]
+__all__ = ["drop_guard", "guard_data", "restore_data", "settle", "snapshot_folders"]
 
 
 def tell_rolled_back(app: str, reason: str, log: str) -> None:
@@ -195,7 +195,7 @@ def failed_after(name: str, before: tuple[str, str], guard: dict[str, Any]) -> b
         drop_guard(guard)
         return False
     back = restore_data(guard, [name])
-    drop_guard(guard)  # the folders are back: the copy made before is no longer needed
+    settle(name, guard, back)  # the copy made before goes once the folders are back, else it stays
     tell_rolled_back(name, "it did not start", "")
     logger.warning("[Apps] %s: the update failed after it started; folders put back: %s", name, back)
     return back
@@ -209,7 +209,7 @@ def _take_back(app: str, done: list[dict[str, Any]], guard: dict[str, Any], why:
     stuck = put_back(done)
     names = [str(r.get("target_name") or "") for r in done if r.get("target_name")]
     data_back = restore_data(guard, names)
-    drop_guard(guard)
+    kept = settle(app, guard, data_back)
     tell_rolled_back(app, why, log)
     return {
         "app": app,
@@ -218,4 +218,5 @@ def _take_back(app: str, done: list[dict[str, Any]], guard: dict[str, Any], why:
         "log_tail": log,
         "stuck": stuck,
         "data_back": data_back,
+        "data_kept_in": kept,
     }

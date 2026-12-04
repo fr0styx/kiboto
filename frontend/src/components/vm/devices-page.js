@@ -288,7 +288,16 @@ export async function openVmDevicesPage() {
           : t('vmpci.pw_unkeep', 'From the next start, the NAS uses the card again until a machine starts with it.')
       );
       const done = await withPassword(`/api/vms/devices/pci/${encodeURIComponent(slot)}/reserve`, { on }, words);
-      if (done) showToast(t('vmpci.keep_done', 'Saved. Restart the NAS to finish.'), 'success');
+      if (done && done.every_kernel === false) {
+        // the running kernel's start-up image was made, an older kernel's was not
+        showToast(
+          t(
+            'vmpci.keep_done_older',
+            'Saved. Restart the NAS to finish. Older system versions in the start menu do not keep the card.'
+          ),
+          'warning'
+        );
+      } else if (done) showToast(t('vmpci.keep_done', 'Saved. Restart the NAS to finish.'), 'success');
     } catch (err) {
       failed(err);
     }

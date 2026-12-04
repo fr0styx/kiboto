@@ -1,6 +1,10 @@
 {
  "alert.app_crashed.msg": "The app {name} stopped by itself. Its log is on the Apps page.",
  "alert.app_crashed.title": "{name} stopped by itself",
+ "alert.app_data_kept_backup.msg": "{app}'s folders could not all be put back as they were before the update. The copy made before the update is kept as the app backup {where} under Settings, Backup: restore the app from it there.",
+ "alert.app_data_kept_backup.title": "{app}: its folders were not put back",
+ "alert.app_data_kept_snapshot.msg": "{app}'s folders could not all be put back as they were before the update. The copy made before the update is kept as the snapshot {where}, so nothing from before the update is lost: put the app's folders back from it, then delete the snapshot.",
+ "alert.app_data_kept_snapshot.title": "{app}: its folders were not put back",
  "alert.app_dead.msg": "The app {name} could not be stopped or started. Restarting Docker or the machine usually frees it.",
  "alert.app_dead.title": "{name} is stuck",
  "alert.app_memory.msg": "Kiboto uses {mb} MB, over the {warn} MB warning level (APP_MEMORY_WARN_MB; virtual machines are not counted). If it keeps growing, restart the container and report it.",

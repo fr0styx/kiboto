@@ -615,7 +615,9 @@ TOOL_REQUIRED_SCOPES: dict[str, tuple[str, ...] | None] = {
     "get_disks_and_standby_status": ("storage:read", "system:view"),
     "get_storage_status": ("storage:read", "system:view"),
     "get_network_status": ("system:view", "system:config"),
-    "list_docker_containers": ("containers:read", "containers:manage", "system:view"),
+    # names, images and states of every app: what GET /api/docker/containers keeps from family
+    # members (ADR 0010); they still see how many run through /api/docker/summary
+    "list_docker_containers": ("containers:read", "containers:manage"),
     "control_docker_container": ("containers:manage",),
     "set_fan_profile": ("hardware:fans",),
     "trigger_ai_sync": ("ai:manage",),

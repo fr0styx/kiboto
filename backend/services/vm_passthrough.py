@@ -128,7 +128,6 @@ def _pool_member_names(sys_root: str = SYS, run: Run | None = None) -> list[str]
 
 
 PROC = "/proc"
-_MEMBER_TYPES = {"linux_raid_member", "LVM2_member", "zfs_member", "bcache", "ceph"}
 
 
 def busy_disk_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
@@ -138,9 +137,11 @@ def busy_disk_slots(sys_root: str = SYS, run: Run | None = None) -> set[str]:
 
 
 def _busy_names(sys_root: str = SYS, run: Run | None = None) -> list[str]:
-    """The block devices in use anywhere: mounted (Docker's data, /boot/efi, a backup drive), live
-    swap, held by md, LVM or encryption, a member of an array or pool by its signature (a spare
-    too), part of a mounted filesystem made of several drives, or the spare a copy writes to."""
+    """The block devices the NAS really uses: mounted (Docker's data, /boot/efi, a backup drive),
+    live swap, held by an assembled md array, active LVM or encryption (holders), part of a mounted
+    filesystem made of several drives, or the spare a copy writes to; imported ZFS pools are
+    pool_disk_slots'. A drive that only carries a pool's or array's signature, one the NAS has not
+    imported or assembled (a guest NAS's own pool behind its card), is not in use here."""
     run = run or _run
     names: set[str] = set()
     uuids: set[str] = set()
@@ -161,7 +162,7 @@ def _busy_names(sys_root: str = SYS, run: Run | None = None) -> list[str]:
     sigs = run(["lsblk", "-rno", "NAME,FSTYPE,UUID"], timeout=10)
     for line in (sigs.stdout or "").splitlines() if sigs.returncode == 0 else []:
         parts = line.split()
-        if len(parts) >= 2 and (parts[1] in _MEMBER_TYPES or (len(parts) >= 3 and parts[2] in uuids)):
+        if len(parts) >= 3 and parts[2] in uuids:  # another drive of a mounted filesystem (btrfs raid)
             names.add(parts[0])
     return sorted(n for n in names | _spare_targets() if n and "/" not in n)
 

@@ -1,6 +1,10 @@
 {
  "alert.app_crashed.msg": "L'app {name} s'est arrêtée toute seule. Son journal est sur la page Apps.",
  "alert.app_crashed.title": "{name} s'est arrêtée toute seule",
+ "alert.app_data_kept_backup.msg": "Les dossiers de {app} n’ont pas tous pu être remis comme avant la mise à jour. La copie d’avant la mise à jour est gardée comme sauvegarde d’app {where} dans Réglages, Sauvegarde : restaure l’app à partir de là.",
+ "alert.app_data_kept_backup.title": "{app} : ses dossiers n’ont pas été remis en place",
+ "alert.app_data_kept_snapshot.msg": "Les dossiers de {app} n’ont pas tous pu être remis comme avant la mise à jour. La copie d’avant la mise à jour est gardée comme instantané {where}, donc rien n’est perdu : remets les dossiers de l’app à partir de celui-ci, puis supprime l’instantané.",
+ "alert.app_data_kept_snapshot.title": "{app} : ses dossiers n’ont pas été remis en place",
  "alert.app_dead.msg": "L'app {name} n'a pu être ni arrêtée ni démarrée. Redémarrer Docker ou la machine règle généralement le problème.",
  "alert.app_dead.title": "{name} est bloquée",
  "alert.app_memory.msg": "Kiboto utilise {mb} Mo, au-dessus du seuil d’alerte de {warn} Mo (APP_MEMORY_WARN_MB ; les machines virtuelles ne comptent pas). Si cela continue d’augmenter, redémarrez le conteneur et signalez-le.",

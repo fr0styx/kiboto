@@ -66,6 +66,20 @@ def ensure_joined(me: dict[str, Any], docker: Docker) -> None:
             raise RuntimeError(f"Kiboto could not join the network {NETWORK}: {resp}")
 
 
+def rejoin(me: dict[str, Any] | None, docker: Docker, what: str) -> bool:
+    """At Kiboto's start, for a helper that is on: a new Kiboto container (an update on the Unraid
+    template recreates it) is on Docker's default bridge only, while the helper stays on NETWORK,
+    so Kiboto joins it again. False (and logged) when it could not."""
+    if not me or not on_default_bridge(me):
+        return True
+    try:
+        ensure_joined(me, docker)
+        return True
+    except RuntimeError as e:
+        logger.warning("[Helpers] %s can't be reached from Kiboto after its start: %s", what, e)
+        return False
+
+
 def address(me: dict[str, Any] | None, container: str, port: int, docker: Docker) -> tuple[str, int]:
     """Where Kiboto dials the helper `container` on `port`."""
     net = network_for(me)

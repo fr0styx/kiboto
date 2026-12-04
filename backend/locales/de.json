@@ -1,6 +1,10 @@
 {
  "alert.app_crashed.msg": "Die App {name} hat sich selbst beendet. Ihr Protokoll finden Sie auf der Seite Apps.",
  "alert.app_crashed.title": "{name} hat sich selbst beendet",
+ "alert.app_data_kept_backup.msg": "Die Ordner von {app} konnten nicht alle auf den Stand vor dem Update zurückgesetzt werden. Die Kopie von vor dem Update bleibt als App-Sicherung {where} unter Einstellungen, Sicherung erhalten: Stellen Sie die App dort daraus wieder her.",
+ "alert.app_data_kept_backup.title": "{app}: Die Ordner wurden nicht zurückgesetzt",
+ "alert.app_data_kept_snapshot.msg": "Die Ordner von {app} konnten nicht alle auf den Stand vor dem Update zurückgesetzt werden. Die Kopie von vor dem Update bleibt als Snapshot {where} erhalten, es geht also nichts verloren: Setzen Sie die Ordner der App daraus zurück und löschen Sie danach den Snapshot.",
+ "alert.app_data_kept_snapshot.title": "{app}: Die Ordner wurden nicht zurückgesetzt",
  "alert.app_dead.msg": "Die App {name} ließ sich weder stoppen noch starten. Ein Neustart von Docker oder des Geräts löst das meist.",
  "alert.app_dead.title": "{name} hängt fest",
  "alert.app_memory.msg": "Kiboto nutzt {mb} MB, mehr als die Warnschwelle von {warn} MB (APP_MEMORY_WARN_MB; virtuelle Maschinen zählen nicht). Wenn es weiter wächst, starten Sie den Container neu und melden Sie es.",

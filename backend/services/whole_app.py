@@ -96,12 +96,16 @@ def _tell_not_updated(
             error += " The parts already updated went back to their old versions."
             key = "app_update_back"
     guard = data.get("guard") or {}
+    back = True  # nothing of the new version ran: the copy made before is not needed
     if done or data.get("touched"):
         names = [str(r.get("target_name") or "") for r in done if r.get("target_name")] or [name]
-        if safe_update.restore_data(guard, names):
+        back = safe_update.restore_data(guard, names)
+        if back:
             error += " Its folders were put back as they were before the update."
         safe_update.tell_rolled_back(stack, reason, str(data.get("log") or ""))
-    safe_update.drop_guard(guard)
+    kept = safe_update.settle(stack, guard, back)
+    if kept:
+        error += f" Its folders could not all be put back; the copy made before the update is kept: {kept}."
     add_event("warning", "App not updated", f"{stack}: {error}", event_text(key, **params))
     return error, key, params
 
@@ -189,7 +193,9 @@ def start_app_update(stack: str, owner: str | None = None, database_ok: bool = F
     runs half updated. Its folders are kept first (E3: no copy, no update), and after the update the
     old containers stay for app_way_back.WAY_BACK_DAYS so the app can go back to the version before.
     A part whose database would move to another major version makes it wait for the person
-    ("database_upgrade_waiting") unless database_ok: they confirmed, the copy made first is the backup."""
+    ("database_upgrade_waiting") unless database_ok: they confirmed, the copy made first is the backup.
+    An apply of the app's Compose file and its update never run together (docker_stacks.ApplyRunning)."""
+    from backend.services import docker_stacks
     from backend.services.docker_updates import claim_update, release_update
     from backend.services.jobs import job_manager
     from backend.services.safe_update import RUN_LOCK
@@ -202,6 +208,11 @@ def start_app_update(stack: str, owner: str | None = None, database_ok: bool = F
         return {"status": "database_upgrade_waiting", "parts": parts, "databases": waiting}
     if not claim_update(f"app:{stack}"):
         return {"status": "already_updating", "parts": parts}
+    try:
+        docker_stacks.claim_apply(stack)
+    except docker_stacks.ApplyRunning:
+        release_update(f"app:{stack}")
+        raise
     job = job_manager.register(
         "app_update",
         f"Update {stack}",
@@ -221,6 +232,7 @@ def start_app_update(stack: str, owner: str | None = None, database_ok: bool = F
                     job.id, "error", out["error"], error_id=out["error_id"], error_params=out["error_params"]
                 )
         finally:
+            docker_stacks.release_apply(stack)
             release_update(f"app:{stack}")
 
     threading.Thread(target=run, daemon=True, name=f"app-update-{stack}").start()

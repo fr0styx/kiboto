@@ -29,7 +29,7 @@ from backend.services import pool_places, vm_places, vm_store, vm_tools
 
 NAME_RE = re.compile(r"[a-zA-Z0-9_-]{2,64}")
 IMPORT_EXTS = (".ova", ".ovf", ".vmdk", ".vdi", ".vhdx", ".vhd", ".qcow2", ".img", ".raw")
-QEMU_FORMATS = {"vmdk", "vdi", "vhdx", "vpc", "qcow2", "raw"}
+QEMU_FORMATS = vm_tools.QEMU_FORMATS
 BASES = "_bases"
 _RASD = "{http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData}"
 _OVF = "{http://schemas.dmtf.org/ovf/envelope/1}"

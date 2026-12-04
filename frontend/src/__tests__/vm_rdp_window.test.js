@@ -579,4 +579,59 @@ describe('the phone keyboard (UI-23)', () => {
     await connected();
     expect(act('keys').hidden).toBe(true);
   });
+
+  /** @returns {Promise<[any, HTMLInputElement]>} */
+  async function phoneField() {
+    /** @type {any} */ (window).matchMedia = (q) => ({ matches: q === '(pointer: coarse)' });
+    const client = await connected();
+    client.sendKeyEvent.mockClear();
+    return [client, /** @type {HTMLInputElement} */ (win().querySelector('[data-rdp-keys]'))];
+  }
+
+  const typing = (type, data = null, extra = {}) =>
+    new InputEvent('beforeinput', { inputType: type, data, cancelable: true, ...extra });
+
+  it('sends each typed character, deletion and line as it comes, never through the field', async () => {
+    const [client, field] = await phoneField();
+    const ev = typing('insertText', 'a');
+    field.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
+    field.dispatchEvent(typing('deleteContentBackward')); // Android: Backspace as "Unidentified"
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Unidentified', cancelable: true }));
+    field.dispatchEvent(typing('insertLineBreak'));
+    const other = typing('insertReplacementText');
+    field.dispatchEvent(other);
+    expect(other.defaultPrevented).toBe(false); // lands in the field; input sends it
+    expect(client.sendKeyEvent.mock.calls).toEqual([
+      [1, 0x61],
+      [0, 0x61],
+      [1, 0xff08],
+      [0, 0xff08],
+      [1, 0xff0d],
+      [0, 0xff0d],
+    ]);
+  });
+
+  it('sends a word the keyboard composes once, when it is finished', async () => {
+    const [client, field] = await phoneField();
+    field.dispatchEvent(new CompositionEvent('compositionstart', { data: '' }));
+    for (const part of ['h', 'he', 'hey']) {
+      field.dispatchEvent(typing('insertCompositionText', part, { isComposing: true }));
+      field.value = part;
+      field.dispatchEvent(new InputEvent('input', { data: part, isComposing: true }));
+    }
+    field.dispatchEvent(typing('deleteContentBackward', null, { isComposing: true }));
+    expect(client.sendKeyEvent).not.toHaveBeenCalled(); // nothing twice, nothing half
+    field.dispatchEvent(new CompositionEvent('compositionend', { data: 'hey' }));
+    field.dispatchEvent(new InputEvent('input', { data: 'hey' })); // Safari's input after the end
+    expect(field.value).toBe('');
+    expect(client.sendKeyEvent.mock.calls.map((c) => c[1])).toEqual([0x68, 0x68, 0x65, 0x65, 0x79, 0x79]);
+  });
+
+  it('keeps the field at 16px so iOS does not zoom the page', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const css = fs.readFileSync(path.resolve(__dirname, '../styles/vm-lazy.css'), 'utf8');
+    expect(css).toMatch(/\.vm-rdp-keys \{[^}]*font-size: 16px/);
+  });
 });

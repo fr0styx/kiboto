@@ -470,19 +470,53 @@ export function typeKeys(s, text) {
   }
 }
 
-/** The hidden field a phone's keyboard types into: what it gets goes to the machine, then it empties. */
+function press(s, sym) {
+  s.client.sendKeyEvent(1, sym);
+  s.client.sendKeyEvent(0, sym);
+}
+
+// what a phone keyboard's beforeinput asks for, as one key (Android sends Backspace this way)
+const INPUT_KEYS = {
+  deleteContentBackward: KEY_BACKSPACE,
+  insertLineBreak: KEY_ENTER,
+  insertParagraph: KEY_ENTER,
+};
+
+/**
+ * The hidden field a phone's keyboard types into: each typed character, deletion and line goes to
+ * the machine as it comes (beforeinput) and never lands in the field. A word the keyboard is still
+ * composing (Gboard's suggestions, Chinese or Japanese input) goes once it is finished; the field
+ * empties after each.
+ */
 function wirePhoneKeys(win) {
   const field = /** @type {HTMLInputElement} */ (win.querySelector('[data-rdp-keys]'));
-  field.addEventListener('input', () => {
+  let composing = false;
+  field.addEventListener('compositionstart', () => {
+    composing = true;
+  });
+  field.addEventListener('compositionend', (e) => {
+    composing = false;
+    if (session && e.data) typeKeys(session, e.data);
+    field.value = '';
+  });
+  field.addEventListener('beforeinput', (e) => {
+    if (!session || composing || e.isComposing) return;
+    const sym = INPUT_KEYS[e.inputType];
+    if (e.inputType === 'insertText' && e.data) typeKeys(session, e.data);
+    else if (sym) press(session, sym);
+    else return; // anything else lands in the field; input sends it
+    e.preventDefault();
+  });
+  field.addEventListener('input', (e) => {
+    if (composing || /** @type {InputEvent} */ (e).isComposing) return;
     if (session && field.value) typeKeys(session, field.value);
     field.value = '';
   });
   field.addEventListener('keydown', (e) => {
     const sym = e.key === 'Backspace' ? KEY_BACKSPACE : e.key === 'Enter' ? KEY_ENTER : 0;
-    if (!sym || !session) return;
-    e.preventDefault();
-    session.client.sendKeyEvent(1, sym);
-    session.client.sendKeyEvent(0, sym);
+    if (!sym || !session || e.isComposing) return;
+    e.preventDefault(); // no beforeinput follows: the key goes once
+    press(session, sym);
   });
 }
 

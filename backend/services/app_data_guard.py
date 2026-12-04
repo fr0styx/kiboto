@@ -238,3 +238,52 @@ def drop_guard(guard: dict[str, Any] | None, pal: Any = None) -> None:
             pal.delete_snapshot(snap.get("pool_id") or "default", snap["name"])
         except _FAILS as e:
             logger.warning("[Apps] The snapshot %s was left behind: %s", snap.get("name"), e)
+
+
+def kept_where(guard: dict[str, Any] | None) -> str:
+    """Where the copy made before an update is: its snapshots' names, or its app backup's id."""
+    names = [str(s.get("name") or "") for s in (guard or {}).get("snapshots") or [] if isinstance(s, dict)]
+    return ", ".join(n for n in names if n) or str((guard or {}).get("backup_id") or "")
+
+
+def settle(app: str, guard: dict[str, Any] | None, back: bool) -> str:
+    """After the folders were to go back: the copy made before the update goes once they are back.
+    When putting them back failed (a copy stopped part-way, the pool was full), that copy is the
+    only whole one of the data from before: it stays, and the household is told where it is.
+    Returns where it is ("" when it was dropped, or there was none)."""
+    if back or not guard:
+        drop_guard(guard)
+        return ""
+    where = kept_where(guard)
+    if where:
+        _tell_kept(app, guard, where)
+    return where
+
+
+def _tell_kept(app: str, guard: dict[str, Any], where: str) -> None:
+    from backend.services.notifications import alert_text, send_notification
+
+    if guard.get("snapshots"):
+        alert = "app_data_kept_snapshot"
+        how = (
+            f"The copy made before the update is kept as the snapshot {where}, so nothing from before the "
+            "update is lost: put the app's folders back from it, then delete the snapshot."
+        )
+    else:
+        alert = "app_data_kept_backup"
+        how = (
+            f"The copy made before the update is kept as the app backup {where} under Settings, Backup: "
+            "restore the app from it there."
+        )
+    logger.error("[Apps] %s: the folders did not all go back; the copy from before the update stays: %s", app, where)
+    try:
+        send_notification(
+            title=f"{app}: its folders were not put back",
+            message=f"{app}'s folders could not all be put back as they were before the update. {how}",
+            level="error",
+            event_type="container",
+            dedup_key=f"app-data-kept:{app}",
+            text=alert_text(alert, app=app, where=where),
+        )
+    except _FAILS as e:
+        logger.warning("[Apps] Could not tell where the copy of %s is: %s", app, e)

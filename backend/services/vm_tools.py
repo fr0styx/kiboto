@@ -92,8 +92,14 @@ class NotStandalone(ValueError):
     VMDK extent or parent outside its own folder."""
 
 
+# the disk formats Kiboto reads from elsewhere, named to qemu-img with -f: it never guesses
+QEMU_FORMATS = {"vmdk", "vdi", "vhdx", "vpc", "qcow2", "raw"}
+
 _EXTENT = re.compile(r'^\s*(?:RW|RDONLY|NOACCESS)\s+\d+\s+\w+(?:\s+"([^"]*)")?', re.M)
-_PARENT_HINT = re.compile(r'^\s*parentFileNameHint\s*=\s*"([^"]*)"', re.M)
+# QEMU looks for the parent's name anywhere in the descriptor, not only at a line's start
+_PARENT_HINT = re.compile(r'parentFileNameHint\s*=\s*"([^"]*)"')
+DESCRIPTOR_MAX = (1 << 20) - 1  # what QEMU reads of a VMDK descriptor (vmdk_read_desc)
+_PROBE = 4096  # QEMU decides a text file is a VMDK descriptor from its first 2 KB (vmdk_probe)
 
 
 def _vmdk_refs(text: str) -> list[tuple[str, str]]:
@@ -101,30 +107,62 @@ def _vmdk_refs(text: str) -> list[tuple[str, str]]:
     return out + [("parent", name) for name in _PARENT_HINT.findall(text) if name]
 
 
+def is_descriptor(head: bytes) -> bool:
+    """A VMDK text descriptor, as QEMU itself decides (vmdk_probe: comment and blank lines, then
+    "version=N"), or one that says what it is. Looser than QEMU, never stricter."""
+    if b"\0" not in head[:512] and (head.lstrip().startswith(b"# Disk DescriptorFile") or b"createType" in head[:512]):
+        return True
+    for line in head.split(b"\n"):
+        if line.startswith(b"#") or not line.strip():
+            continue
+        return line.lstrip().startswith(b"version=")
+    return False
+
+
+def _qcow_refs(f: Any, head: bytes) -> list[tuple[str, str]]:
+    out = []
+    off, size = int.from_bytes(head[8:16], "big"), int.from_bytes(head[16:20], "big")
+    if off and size:
+        f.seek(off)
+        out.append(("backing", f.read(min(size, 4096)).decode("utf-8", "replace")))
+    if int.from_bytes(head[4:8], "big") >= 3 and len(head) >= 80 and int.from_bytes(head[72:80], "big") & 4:
+        out.append(("data-file", ""))  # incompatible feature bit 2: the data lives in another file
+    return out
+
+
+def _qed_refs(f: Any, head: bytes) -> list[tuple[str, str]]:
+    """A QED image's backing file: feature bit 0, its name at the offset and size the header gives."""
+    features = int.from_bytes(head[16:24], "little")
+    off, size = int.from_bytes(head[56:60], "little"), int.from_bytes(head[60:64], "little")
+    if not (features & 1 or (off and size)):
+        return []
+    name = ""
+    if off and size:
+        f.seek(off)
+        name = f.read(min(size, 4096)).decode("utf-8", "replace")
+    return [("backing", name)]
+
+
 def header_refs(path: str) -> list[tuple[str, str]]:
     """The other files an image's own header names, read from the file itself so that nothing else
-    is opened: a qcow2's backing file and external data file, a VMDK descriptor's extents and parent.
+    is opened: a qcow2's or QED's backing file, a qcow2's external data file, a VMDK descriptor's
+    extents and parent (as much of the descriptor as QEMU reads).
     [(kind, name)], kind one of backing, data-file, extent, parent."""
     with open(path, "rb") as f:
-        head = f.read(512)
+        head = f.read(_PROBE)
         if head[:4] == b"QFI\xfb" and len(head) >= 20:
-            out = []
-            off, size = int.from_bytes(head[8:16], "big"), int.from_bytes(head[16:20], "big")
-            if off and size:
-                f.seek(off)
-                out.append(("backing", f.read(min(size, 4096)).decode("utf-8", "replace")))
-            if int.from_bytes(head[4:8], "big") >= 3 and len(head) >= 80 and int.from_bytes(head[72:80], "big") & 4:
-                out.append(("data-file", ""))  # incompatible feature bit 2: the data lives in another file
-            return out
+            return _qcow_refs(f, head)
+        if head[:4] == b"QED\0" and len(head) >= 64:
+            return _qed_refs(f, head)
         if head[:4] == b"KDMV" and len(head) >= 44:  # a sparse VMDK with its descriptor inside
             off, size = int.from_bytes(head[28:36], "little"), int.from_bytes(head[36:44], "little")
             if not off or not size:
                 return []
             f.seek(off * 512)
-            return _vmdk_refs(f.read(min(size * 512, 65536)).decode("utf-8", "replace"))
-        if b"\0" not in head and (head.lstrip().startswith(b"# Disk DescriptorFile") or b"createType" in head):
+            return _vmdk_refs(f.read(DESCRIPTOR_MAX).decode("utf-8", "replace"))
+        if is_descriptor(head):
             f.seek(0)
-            return _vmdk_refs(f.read(65536).decode("utf-8", "replace"))
+            return _vmdk_refs(f.read(DESCRIPTOR_MAX).decode("utf-8", "replace"))
     return []
 
 

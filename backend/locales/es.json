@@ -1,6 +1,10 @@
 {
  "alert.app_crashed.msg": "La app {name} se detuvo sola. Su registro está en la página Apps.",
  "alert.app_crashed.title": "{name} se detuvo sola",
+ "alert.app_data_kept_backup.msg": "No se pudieron dejar todas las carpetas de {app} como estaban antes de la actualización. La copia de antes de la actualización se guarda como la copia de la app {where} en Ajustes, Copia de seguridad: restaura la app desde ahí.",
+ "alert.app_data_kept_backup.title": "{app}: sus carpetas no se restauraron",
+ "alert.app_data_kept_snapshot.msg": "No se pudieron dejar todas las carpetas de {app} como estaban antes de la actualización. La copia de antes de la actualización se guarda como la instantánea {where}, así que no se pierde nada: restaura desde ella las carpetas de la app y luego borra la instantánea.",
+ "alert.app_data_kept_snapshot.title": "{app}: sus carpetas no se restauraron",
  "alert.app_dead.msg": "La app {name} no se pudo detener ni iniciar. Reiniciar Docker o el equipo suele resolverlo.",
  "alert.app_dead.title": "{name} se ha quedado bloqueada",
  "alert.app_memory.msg": "Kiboto usa {mb} MB, por encima del umbral de aviso de {warn} MB (APP_MEMORY_WARN_MB; las máquinas virtuales no cuentan). Si sigue creciendo, reinicia el contenedor e infórmalo.",

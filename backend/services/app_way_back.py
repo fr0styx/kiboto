@@ -135,10 +135,12 @@ def go_back(app: str, now: float | None = None, with_data: bool = False) -> dict
         {"kind": "backup", "backup_id": record["backup_id"]} if record.get("backup_id") else None
     )
     if with_data and guard:
-        from backend.services.app_data_guard import restore_data
+        from backend.services.app_data_guard import restore_data, settle
 
         data_back = restore_data(guard, [p["target_name"] for p in parts if p["target_name"] not in stuck])
-    _drop_guard(record.get("data_guard"))
+        settle(app, record.get("data_guard"), data_back)  # kept, and said where, when they did not go back
+    else:
+        _drop_guard(record.get("data_guard"))
     records.pop(app, None)
     atomic_write_json(WAY_BACK_FILE, records)
     out: dict[str, Any] = {"app": app, "stuck": stuck, "backup_id": record.get("backup_id", "")}

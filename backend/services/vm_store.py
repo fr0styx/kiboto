@@ -309,6 +309,22 @@ def _virtual_size(run: Any, qemu_img: str, disk_path: str) -> int:
         return 0
 
 
+def _ready_made_format(source: str, qemu_img: str, run: Any) -> str:
+    """The format of a ready-made disk, which must read nothing but itself (vm_tools.standalone_info:
+    its header first, then qemu-img's own description), as an import's disk must (AV-4): a backing
+    file or a VMDK extent elsewhere would copy a host file into the machine's disk."""
+    from backend.services import vm_tools
+
+    def describe(argv: list[str], timeout: float = 60) -> str:
+        done = run([qemu_img, *argv[1:]], check=True, capture_output=True, text=True, timeout=timeout)
+        return str(getattr(done, "stdout", "") or "")
+
+    fmt = str(vm_tools.standalone_info(source, runner=describe).get("format") or "")
+    if fmt not in vm_tools.QEMU_FORMATS:
+        raise ValueError(f"Kiboto does not read {fmt or 'this kind of'} disks as a ready-made disk.")
+    return fmt
+
+
 def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, run: Any = None) -> None:
     """Makes a machine's own disk at its first start: a copy of its ready-made disk (Home Assistant OS,
     VMs decision 5) grown to the size chosen, or an empty disk of that size. Raises on failure."""
@@ -321,12 +337,15 @@ def make_primary_disk(target_vm: dict[str, Any], disk_path: str, qemu_img: str, 
     if image and not (source and os.path.exists(source)):
         raise ValueError("The ready-made disk is missing or outside the installer folders.")
     if source:
-        from backend.services import vm_tools
-
-        vm_tools.check_header(source)  # a backing file or extent elsewhere would copy a host file in
-    if source:
-        # qemu-img reads the source's own format (qcow2, VMware, Hyper-V, VirtualBox); the original stays
-        run([qemu_img, "convert", "-O", "qcow2", source, disk_path], check=True, capture_output=True, timeout=1800)
+        fmt = _ready_made_format(source, qemu_img, run)
+        # the source's own format (qcow2, VMware, Hyper-V, VirtualBox), named: qemu-img never guesses
+        # it, and never follows a file the source names; the original stays
+        run(
+            [qemu_img, "convert", "-f", fmt, "-O", "qcow2", source, disk_path],
+            check=True,
+            capture_output=True,
+            timeout=1800,
+        )
         # grow to the size chosen, never shrink: a disk brought from another system keeps its size
         wanted = int(size[:-1]) * 1024**3
         if wanted > _virtual_size(run, qemu_img, disk_path):

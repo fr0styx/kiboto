@@ -466,17 +466,37 @@ def reserve_here(slot: str, on: bool, sys_root: str = SYS, run: Run | None = Non
         keep |= members
     else:
         keep -= members
-    _write_early(sorted(keep), sys_root, run)
+    every_kernel = _write_early(sorted(keep), sys_root, run)
     logger.warning("[VM] PCI %s %s for machines from the next start", slot, "kept" if on else "no longer kept")
-    return {"reserved": sorted(keep), "restart": True}
+    return {"reserved": sorted(keep), "restart": True, "every_kernel": every_kernel}
 
 
 # every installed kernel's start-up image, so starting an older kernel keeps the cards too (AV-22);
 # a boot copy made before this change (a snapshot of the system disk) keeps its own older image
 INITRAMFS = ["update-initramfs", "-u", "-k", "all"]
+INITRAMFS_NOW = ["update-initramfs", "-u"]  # the running kernel's only: one older kernel's failed
+# every run of one change ends inside the time the root service gives it (door.LONG["vm.reserve_pci"],
+# 900 s): the web side never gives up while root still writes the start-up images
+BUDGET = 840
+FIRST_RUN = 480
+_clock = time.monotonic
 
 
-def _write_early(keep: list[str], sys_root: str, run: Run) -> None:
+def _made(run: Run, cmd: list[str], timeout: float) -> tuple[str, bool]:
+    """('' when the start-up image was made, else why not; whether it took too long)."""
+    try:
+        done = run(cmd, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return "it took too long", True
+    except (OSError, subprocess.SubprocessError) as e:
+        return str(e)[:200] or "it failed", False
+    return ("" if done.returncode == 0 else (done.stderr or done.stdout or "").strip()[:200] or "it failed"), False
+
+
+def _write_early(keep: list[str], sys_root: str, run: Run) -> bool:
+    """Writes the files that keep the cards and the start-up images from them. True when every
+    installed kernel's image was made, False when only the running kernel's was; RuntimeError (the
+    files put back) when not even that."""
     from backend.fsutil import atomic_write_text
 
     before = {p: _raw(p) for p in (VFIO_EARLY, VFIO_HOOK, RESERVED)}
@@ -489,14 +509,19 @@ def _write_early(keep: list[str], sys_root: str, run: Run) -> None:
         _gone(VFIO_HOOK)
     os.makedirs(os.path.dirname(RESERVED), exist_ok=True)
     atomic_write_text(RESERVED, json.dumps({"slots": keep, "at": int(time.time())}), 0o644)
-    try:
-        done = run(INITRAMFS, timeout=840)
-        said = "" if done.returncode == 0 else (done.stderr or done.stdout or "").strip()[:200] or "it failed"
-    except (OSError, subprocess.SubprocessError) as e:
-        said = str(e)[:200] or "it failed"
-    if said:  # the page must not show a card as kept that the next start does not keep
-        _put_back(before, run)
-        raise RuntimeError(f"update-initramfs failed: {said}")
+    start = _clock()
+    said, slow = _made(run, INITRAMFS, FIRST_RUN)
+    if not said:
+        return True
+    left = BUDGET - (_clock() - start)
+    if not slow and left > 120:  # one older kernel's image failed (an old DKMS module): the running one's
+        again, slow = _made(run, INITRAMFS_NOW, left / 2)
+        if not again:
+            logger.warning("[VM] the start-up image of an older kernel could not be made: %s", said)
+            return False
+    # the page must not show a card as kept that the next start does not keep
+    _put_back(before, run, max(30.0, BUDGET - (_clock() - start)))
+    raise RuntimeError(f"update-initramfs failed: {said}")
 
 
 def _raw(path: str) -> tuple[str, int] | None:
@@ -507,7 +532,7 @@ def _raw(path: str) -> tuple[str, int] | None:
         return None
 
 
-def _put_back(before: dict[str, tuple[str, int] | None], run: Run) -> None:
+def _put_back(before: dict[str, tuple[str, int] | None], run: Run, timeout: float = FIRST_RUN) -> None:
     """The files as they were before a change whose start-up image could not be made, and the image
     made again from them (best effort: it failed once already)."""
     from backend.fsutil import atomic_write_text
@@ -517,10 +542,9 @@ def _put_back(before: dict[str, tuple[str, int] | None], run: Run) -> None:
             _gone(path)
         else:
             atomic_write_text(path, was[0], was[1])
-    try:
-        run(INITRAMFS, timeout=840)
-    except (OSError, subprocess.SubprocessError):
-        logger.warning("[VM] the start-up image could not be made again after putting the files back")
+    said, _slow = _made(run, INITRAMFS, timeout)
+    if said:
+        logger.warning("[VM] the start-up image could not be made again after putting the files back: %s", said)
 
 
 def _checked(user_id: str, password: str, code: str) -> None:

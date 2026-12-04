@@ -129,29 +129,3 @@ def conflict(
                 "text": f"{params['device']} is in use by {params['vm']}, which is running. Shut it down first.",
             }
     return None
-
-    def clash(key: str) -> str:
-        """The key of mine this one takes: the same device, or a model entry and one of that model."""
-        if key in mine:
-            return key
-        model = key.split("@")[0]
-        if key.startswith("usb:"):
-            return next((k for k in mine if k.split("@")[0] == model and ("@" not in k or "@" not in key)), "")
-        return ""
-
-    for other in vms:
-        oid = str(other.get("id") or "")
-        if not oid or oid == vm.get("id") or other.get("state") not in ("running", "paused", "shutting_down"):
-            continue
-        if not alive(oid):
-            continue
-        for theirs, _label in held_devices(other):
-            key = clash(theirs)
-            if key:
-                params = {"device": mine[key], "vm": str(other.get("name") or oid)}
-                return {
-                    "text_key": SRV + "vmx_device_held",
-                    "params": params,
-                    "text": f"{params['device']} is in use by {params['vm']}, which is running. Shut it down first.",
-                }
-    return None

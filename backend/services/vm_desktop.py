@@ -250,6 +250,14 @@ def _ensure_container() -> None:
     _docker("POST", f"/containers/{CONTAINER}/start")
 
 
+def rejoin() -> None:
+    """At Kiboto's start: when Remote desktop is on, Kiboto joins guacd's network again (tool_network)."""
+    from backend.services import tool_network
+
+    if enabled():
+        tool_network.rejoin(_self(), _docker, "The remote desktop service")
+
+
 def _remove_container() -> None:
     _docker("POST", f"/containers/{CONTAINER}/stop?t=5")
     _docker("DELETE", f"/containers/{CONTAINER}?force=true")

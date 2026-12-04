@@ -594,6 +594,32 @@ def share_is_read_only(share: dict[str, Any]) -> bool:
     return str(share.get("mode") or "rw") == "ro" or share.get("readonly") is True
 
 
+def extra_disk_problem(target_vm: dict[str, Any]) -> str:
+    """Why the machine is not started: an extra disk whose file reads another file under it (a
+    backing file QEMU would read from the host, AV-4), named in plain words; "" when none does."""
+    for idx, sdisk in enumerate(target_vm.get("secondary_disks") or []):
+        path = str((sdisk or {}).get("path") or "") if isinstance(sdisk, dict) else ""
+        if not path:
+            continue
+        fmt = str(sdisk.get("format") or ("raw" if path.endswith((".raw", ".img")) else "qcow2"))
+        safe = vm_store._confined(path, vm_store._vm_disk_roots(), "file")
+        if safe and vm_store.reads_other_file(safe, fmt):
+            name = str(sdisk.get("name") or os.path.basename(path))
+            return (
+                f"Extra disk {idx + 1} ({name}) reads another file under it, so the machine was not started: "
+                "without it, what it keeps there would be missing. Replace it with a copy that stands alone, "
+                "or remove it from the machine."
+            )
+    return ""
+
+
+def _extra_disk_error(vm_id: str, target_vm: dict[str, Any], err_log_path: str) -> str | None:
+    """extra_disk_problem, recorded as the start's error: started without that disk, the guest's
+    services would start on an empty mount point."""
+    said = extra_disk_problem(target_vm)
+    return _record_qemu_start_error(vm_id, target_vm, err_log_path, said)[1] if said else None
+
+
 def extra_disk_path(vm_dir: str, sdisk: dict[str, Any], idx: int) -> str:
     """The file of an extra disk that has none yet. One left without a name was called "disk", which
     is the system disk's own file: the machine then had its system disk attached twice."""
@@ -1034,6 +1060,7 @@ def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | N
         return _record_qemu_start_error(vm_id, target_vm, err_log_path, err_msg)
 
     disk_path, disk_err = _prepare_qemu_primary_disk(vm_id, vm_dir, target_vm, err_log_path)
+    disk_err = disk_err or _extra_disk_error(vm_id, target_vm, err_log_path)
     if disk_err:
         return False, disk_err
 

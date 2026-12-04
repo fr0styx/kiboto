@@ -887,11 +887,14 @@ async def post_docker_app_update(
     database would move to another major version asks first (409 database_upgrade_waiting); the
     copy of the app made before every whole-app update is its backup."""
     _app_name_ok(stack_name)
+    from backend.services.docker_stacks import ApplyRunning
     from backend.services.whole_app import start_app_update
 
     confirmed = {"database_ok": True} if req and req.confirm_database_upgrade else {}
     try:
         res = await asyncio.to_thread(start_app_update, stack_name, getattr(principal, "username", None), **confirmed)
+    except ApplyRunning as e:  # an apply of its Compose file runs (one change of an app at a time)
+        raise ApiError(409, str(e), "apply_running", text=e.text) from None
     except ValueError as e:
         raise ApiError(400, str(e), "app_refused", text=getattr(e, "text", None)) from e
     if res.get("status") == "database_upgrade_waiting":

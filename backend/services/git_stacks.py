@@ -561,9 +561,10 @@ def apply_by_itself(app: str, commit: str, wait: Callable[[float], bool] | None 
         if previous:
             _back_to(app, previous, wait)
     names = [str(c.get("name") or "") for c in _app_ok(app).get("containers") or []]
+    back = True  # nothing of it ran: the copy made before is not needed
     if "Nothing was changed" not in str(res.get("error") or ""):
-        app_data_guard.restore_data(guard, [n for n in names if n])
-    app_data_guard.drop_guard(guard)
+        back = app_data_guard.restore_data(guard, [n for n in names if n])
+    app_data_guard.settle(app, guard, back)
     safe_update.tell_rolled_back(app, str(res.get("error") or "it did not start"), "")
     _patch(app, told=commit, last_error=str(res.get("error") or ""))
     return {"ok": False, "outcome": "rolled_back", "reason": res.get("error")}
@@ -666,7 +667,14 @@ def _look_and_act(app: str) -> str:
         why = safe_to_apply(found.get("plan") or _plan(app, new), old, new)
         if not why:
             _patch(app, told=commit)  # a later look sees this commit as taken care of
-            outcome = str(apply_by_itself(app, commit).get("outcome") or "failed")
+            try:
+                outcome = str(apply_by_itself(app, commit).get("outcome") or "failed")
+            except (SaidError, OSError, RuntimeError, ValueError, KeyError, TypeError) as e:
+                # Docker restarting, the app gone for a moment: nothing was applied, so the next
+                # look tries this commit again instead of taking it as done
+                logger.warning("[Git apps] %s: commit %s was not applied: %s", app, commit[:12], e)
+                _patch(app, told=rec.get("told"))
+                return "failed"
             if outcome == "busy":  # a person's apply came first: look again next time
                 _patch(app, told=rec.get("told"))
             return outcome

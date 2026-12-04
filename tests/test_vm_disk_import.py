@@ -27,18 +27,19 @@ def test_a_disk_bigger_than_the_size_asked_for_is_not_shrunk(tmp_path, monkeypat
     def run(cmd, **kw):
         calls.append(cmd[1])
         if cmd[1] == "info":
-            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"virtual-size": 100 * 1024**3}), stderr="")
+            info = {"format": "vmdk", "virtual-size": 100 * 1024**3}
+            return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps(info), stderr="")
         return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
 
     vm_store.make_primary_disk(
         {"disk_image_path": str(image), "disk_size_gb": 32}, str(tmp_path / "d.qcow2"), "qemu-img", run
     )
-    assert calls == ["convert", "info"]  # 100 GB stays 100 GB: shrinking would cut the system off
+    assert calls == ["info", "convert", "info"]  # 100 GB stays 100 GB: shrinking would cut the system off
     calls.clear()
     vm_store.make_primary_disk(
         {"disk_image_path": str(image), "disk_size_gb": 200}, str(tmp_path / "d.qcow2"), "qemu-img", run
     )
-    assert calls == ["convert", "info", "resize"]
+    assert calls == ["info", "convert", "info", "resize"]
 
 
 def test_an_unreadable_size_grows_as_before(tmp_path, monkeypatch):
@@ -49,12 +50,14 @@ def test_an_unreadable_size_grows_as_before(tmp_path, monkeypatch):
 
     def run(cmd, **kw):
         calls.append(cmd[1])
+        if cmd[1] == "info" and cmd[-1] == str(image):  # the ready-made disk is described first
+            return subprocess.CompletedProcess(cmd, 0, stdout='{"format": "qcow2"}', stderr="")
         if cmd[1] == "info":
             return subprocess.CompletedProcess(cmd, 0, stdout="not json", stderr="")
         return None
 
     vm_store.make_primary_disk({"disk_image_path": str(image)}, str(tmp_path / "d.qcow2"), "qemu-img", run)
-    assert calls == ["convert", "info", "resize"]
+    assert calls == ["info", "convert", "info", "resize"]
 
 
 @pytest.mark.skipif(shutil.which("qemu-img") is None, reason="qemu-img is not installed here")

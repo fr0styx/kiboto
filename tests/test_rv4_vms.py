@@ -310,7 +310,8 @@ def test_every_drive_in_use_is_found(tmp_path, monkeypatch):
         return subprocess.CompletedProcess(cmd, 0, out, "")
 
     names = vp._busy_names(sys_root, run)
-    assert set(names) == {"nvme1n1p1", "sda2", "sdc1", "sde2", "sdf", "sdb", "sdd", "sdj", "sdg"}
+    # sdb and sdj only carry an array's or a pool's signature the NAS has not assembled (R5-APPSVM-5)
+    assert set(names) == {"nvme1n1p1", "sda2", "sdc1", "sde2", "sdf", "sdd", "sdg"}
 
 
 def test_the_controller_of_docker_s_drive_is_refused(tmp_path, monkeypatch):
@@ -585,6 +586,9 @@ def test_a_running_entry_by_model_holds_every_device_of_it():
 
 
 def test_hot_attach_sees_a_machine_that_takes_the_whole_model(monkeypatch):
+    # its own tables: a machine another file built a command for (r585's vm1) stays in the module's
+    monkeypatch.setattr(vm_usb, "_ATTACHED", {})
+    monkeypatch.setattr(vm_usb, "_MODELS", {})
     monkeypatch.setattr(vm_usb, "_grant", lambda item: None)
     monkeypatch.setattr(vm_usb, "_qmp", lambda *a, **k: {"return": {}})
     vm_usb.qemu_args("vm-model", {"usb_passthrough": [{"vendor_id": "10c4", "product_id": "ea60"}]}, [])
@@ -595,8 +599,6 @@ def test_hot_attach_sees_a_machine_that_takes_the_whole_model(monkeypatch):
     with pytest.raises(Exception) as e:
         vm_usb.attach(vm, vm["usb_passthrough"][0]["key"], [_dev("3-1")])
     assert e.value.text["msg_key"] == "srv.vmusb_in_use"
-    vm_usb._ATTACHED.pop("vm-model", None)
-    vm_usb._MODELS.pop("vm-model", None)
 
 
 # ---- AV-22: keeping a card ----
@@ -621,7 +623,11 @@ def test_a_failed_start_up_image_puts_the_files_back(tmp_path, monkeypatch):
     assert vm_pci.reserved_slots() == ["0000:03:00.0"]  # the page does not show the new card as kept
     assert (tmp_path / "vfio_early").read_text() == "options vfio-pci ids=1:2\n"
     assert not (tmp_path / "vfio_hook").exists()
-    assert calls == [vm_pci.INITRAMFS, vm_pci.INITRAMFS] and vm_pci.INITRAMFS[-2:] == ["-k", "all"]
+    # every kernel's image, the running kernel's alone, then every kernel's again from the old files
+    assert calls == [vm_pci.INITRAMFS, vm_pci.INITRAMFS_NOW, vm_pci.INITRAMFS] and vm_pci.INITRAMFS[-2:] == [
+        "-k",
+        "all",
+    ]
 
     def timed_out(cmd, timeout=30):
         raise subprocess.TimeoutExpired(cmd, timeout)

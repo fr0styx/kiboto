@@ -33,7 +33,9 @@ decides.
 ## Cutting a release
 
 1. Refresh the app catalog's image pins (`python scripts/pin_catalog_images.py`, which writes
-   `backend/services/catalog_digests.json`), then update `CHANGELOG.md` and the version, commit, and push a tag such as `v2.1.3`. Only
+   `backend/services/catalog_digests.json`; it pins Kiboto's own helpers too: the remote desktop
+   relay guacd, ClamAV, the image scanner and the AI model servers). `python
+   scripts/pin_catalog_images.py --check` must then name no image as UNPINNED. Then update `CHANGELOG.md` and the version, commit, and push a tag such as `v2.1.3`. Only
    repository admins can create `v*` tags, and tags can't be moved or deleted (GitHub
    rulesets).
 2. CI builds, scans and tests the images, and installs Kiboto OS from the build in a fresh

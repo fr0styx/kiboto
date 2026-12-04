@@ -433,6 +433,15 @@ def autostart_vms():
         logger.warning(f"[VM Autostart] Error starting autostart VMs: {e}")
 
 
+def rejoin_helpers() -> None:
+    """Kiboto's helpers that are on (Remote desktop's guacd, ClamAV) are reached again after a new
+    Kiboto container was made (tool_network.rejoin)."""
+    from backend.services import malware_scan, vm_desktop
+
+    vm_desktop.rejoin()
+    malware_scan.rejoin()
+
+
 def startup_system():
     """System initialization and background services launch."""
     import gc
@@ -585,7 +594,9 @@ def startup_system():
 
 def _start_the_order() -> None:
     """One start order for apps and machines (ADR 0012), and the look for changes of apps that
-    follow a Git repository (ADR 0011): with nothing set (the default) both only sleep."""
+    follow a Git repository (ADR 0011): with nothing set (the default) both only sleep. Kiboto's
+    helpers that are on are reached again first (rejoin_helpers)."""
+    threading.Thread(target=rejoin_helpers, daemon=True, name="HelperNetwork").start()
     from backend.services import start_order
     from backend.services.supervisor import supervise
 

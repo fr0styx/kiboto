@@ -4,6 +4,7 @@ import hashlib
 import io
 import lzma
 import os
+import subprocess
 
 import pytest
 
@@ -35,12 +36,18 @@ def test_the_first_disk_is_a_grown_copy_of_the_ready_made_disk(tmp_path, monkeyp
     image.write_bytes(b"QFI")
     monkeypatch.setattr(vm_store, "_confined", lambda p, roots, kind: p)
     calls = []
-    run = lambda cmd, **kw: calls.append(cmd)  # noqa: E731
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        described = '{"format": "qcow2"}' if cmd[1] == "info" and cmd[-1] == str(image) else ""
+        return subprocess.CompletedProcess(cmd, 0, stdout=described, stderr="")
+
     vm_store.make_primary_disk(
         {"disk_image_path": str(image), "disk_size_gb": 40}, str(tmp_path / "disk.qcow2"), "qemu-img", run
     )
     assert calls == [
-        ["qemu-img", "convert", "-O", "qcow2", str(image), str(tmp_path / "disk.qcow2")],
+        ["qemu-img", "info", "-U", "--output=json", str(image)],  # nothing it names is read (AV-4)
+        ["qemu-img", "convert", "-f", "qcow2", "-O", "qcow2", str(image), str(tmp_path / "disk.qcow2")],
         ["qemu-img", "info", "--output=json", str(tmp_path / "disk.qcow2")],  # never shrink (re-audit R8)
         ["qemu-img", "resize", str(tmp_path / "disk.qcow2"), "40G"],
     ]

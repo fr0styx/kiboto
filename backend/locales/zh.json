@@ -1,6 +1,10 @@
 {
  "alert.app_crashed.msg": "应用 {name} 自行停止了。可在“应用”页面查看它的日志。",
  "alert.app_crashed.title": "{name} 自行停止了",
+ "alert.app_data_kept_backup.msg": "{app} 的文件夹没能全部恢复到更新前的样子。更新前的副本保留为应用备份 {where}，在“设置 → 备份”中：你可以在那里用它恢复这个应用。",
+ "alert.app_data_kept_backup.title": "{app}：它的文件夹没有恢复",
+ "alert.app_data_kept_snapshot.msg": "{app} 的文件夹没能全部恢复到更新前的样子。更新前的副本保留为快照 {where}，所以更新前的数据没有丢失：请用它恢复应用的文件夹，然后删除这个快照。",
+ "alert.app_data_kept_snapshot.title": "{app}：它的文件夹没有恢复",
  "alert.app_dead.msg": "应用 {name} 无法停止或启动。重启 Docker 或这台设备通常可以解决。",
  "alert.app_dead.title": "{name} 卡住了",
  "alert.app_memory.msg": "Kiboto 使用了 {mb} MB，超过 {warn} MB 的警告值（APP_MEMORY_WARN_MB；不计虚拟机）。如果持续增长，请重启容器并报告。",

@@ -170,6 +170,21 @@ describe('PCI and graphics cards (ADR 0013)', () => {
     expect(showToast).toHaveBeenLastCalledWith('Saved. Restart the NAS to finish.', 'success');
   });
 
+  it('says when only the running system version keeps the card', async () => {
+    api.get.mockResolvedValue(PAGE);
+    api.post.mockResolvedValueOnce({ reserved: ['0000:01:00.0'], restart: true, every_kernel: false });
+    const modal = await openVmDevicesPage();
+    await flush();
+    const box = /** @type {HTMLInputElement} */ (modal.querySelector('input[data-keep]'));
+    box.checked = true;
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+    expect(showToast).toHaveBeenLastCalledWith(
+      'Saved. Restart the NAS to finish. Older system versions in the start menu do not keep the card.',
+      'warning'
+    );
+  });
+
   it('turns on the IOMMU and says when a change was refused or the page could not load', async () => {
     api.get.mockResolvedValue(PAGE);
     api.post.mockResolvedValueOnce({ on: true, restart: true });

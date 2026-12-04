@@ -867,7 +867,8 @@ def applying(stack_name: str) -> bool:
         return stack_name in _APPLYING
 
 
-def _claim_apply(stack_name: str) -> None:
+def claim_apply(stack_name: str) -> None:
+    """Marks an apply (or a whole-app update) of this app as running; ApplyRunning when one is."""
     with _APPLYING_LOCK:
         if stack_name in _APPLYING:
             raise ApplyRunning(
@@ -876,7 +877,7 @@ def _claim_apply(stack_name: str) -> None:
         _APPLYING.add(stack_name)
 
 
-def _release_apply(stack_name: str) -> None:
+def release_apply(stack_name: str) -> None:
     with _APPLYING_LOCK:
         _APPLYING.discard(stack_name)
 
@@ -896,7 +897,7 @@ def start_stack_apply(
     needs an admin's password (`reauth`): the root service allows exactly the containers this file
     makes, before anything is saved (elevation_password.PasswordNeeded / PasswordRefused). One
     apply of an app at a time: a second one while the first runs raises ApplyRunning."""
-    _claim_apply(stack_name)
+    claim_apply(stack_name)
     started = False
     try:
         out = _start_stack_apply(stack_name, compose_yaml, env_content, elevated_ok, owner, reauth, on_done)
@@ -904,7 +905,7 @@ def start_stack_apply(
         return out
     finally:
         if not started:
-            _release_apply(stack_name)
+            release_apply(stack_name)
 
 
 def _start_stack_apply(
@@ -943,8 +944,22 @@ def _start_stack_apply(
     )
 
     def run() -> None:
+        # an error none of the ones below (a pull cut off when Docker restarts, a bug) still ends
+        # the job, puts the old file back and frees the app for the next apply
+        res: dict[str, Any] = {"ok": False, "error": "The apply stopped on an unexpected error."}
         try:
-            res = compose_apply.apply_built(
+            res = _apply_now()
+        finally:
+            try:
+                _finish_apply(res)
+            finally:
+                release_apply(stack_name)  # also when finishing failed; before on_done, which may apply again
+                if on_done:
+                    on_done(res)
+
+    def _apply_now() -> dict[str, Any]:
+        try:
+            return compose_apply.apply_built(
                 inputs["built"],
                 inputs["current"],
                 compose_apply.Docker(docker_request, pull_image_blocking),
@@ -962,13 +977,7 @@ def _start_stack_apply(
             TypeError,
             RuntimeError,
         ) as e:  # the job must end and the file go back
-            res = {"ok": False, "error": f"{e}"}
-        try:
-            _finish_apply(res)
-        finally:
-            _release_apply(stack_name)  # also when finishing failed; before on_done, which may apply again
-            if on_done:
-                on_done(res)
+            return {"ok": False, "error": f"{e}"}
 
     def _finish_apply(res: dict[str, Any]) -> None:
         if res["ok"]:
@@ -978,7 +987,7 @@ def _start_stack_apply(
                 f"{stack_name}: the file is applied.",
                 event_text("stack_applied", app=stack_name),
             )
-            _release_apply(stack_name)  # before the job ends: the next apply may start once it says so
+            release_apply(stack_name)  # before the job ends: the next apply may start once it says so
             job_manager.finish(job.id, "done")
             return
         if inputs["had_file"]:
@@ -990,7 +999,7 @@ def _start_stack_apply(
             event_text("stack_not_applied", app=stack_name, error=res["error"]),
         )
         said_how = res.get("text") or {}
-        _release_apply(stack_name)
+        release_apply(stack_name)
         job_manager.finish(
             job.id,
             "error",

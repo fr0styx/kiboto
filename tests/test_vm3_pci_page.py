@@ -196,7 +196,7 @@ def test_keeping_a_card_takes_its_group_and_waits_for_its_drivers(box, monkeypat
         return _run(cmd, timeout)
 
     out = vm_pci.reserve_here("01:00.0", True, sys_root, run)
-    assert out == {"reserved": ["0000:01:00.0", "0000:01:00.1"], "restart": True}
+    assert out == {"reserved": ["0000:01:00.0", "0000:01:00.1"], "restart": True, "every_kernel": True}
     conf = pathlib.Path(vm_pci.VFIO_EARLY).read_text()
     assert "options vfio-pci ids=10de:228b,10de:2484" in conf
     assert "softdep nouveau pre: vfio-pci" in conf and "softdep snd_hda_intel pre: vfio-pci" in conf

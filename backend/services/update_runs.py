@@ -124,14 +124,21 @@ def _held(parts: list[dict[str, Any]]) -> str:
 
 
 def _run_stack(job_id: str, stack: str) -> dict[str, Any]:
+    from backend.services import docker_stacks
     from backend.services.docker_updates import claim_update, release_update
     from backend.services.whole_app import parts_with_updates, run_app_update
 
     if not claim_update(f"app:{stack}"):
         return _line(stack, "skipped", "it is being updated already", key="skipped_busy")
     try:
+        docker_stacks.claim_apply(stack)  # an apply of its Compose file runs: the update waits
+    except docker_stacks.ApplyRunning:
+        release_update(f"app:{stack}")
+        return _line(stack, "skipped", "it is being updated already", key="skipped_busy")
+    try:
         out = run_app_update(job_id, stack, parts_with_updates(stack))
     finally:
+        docker_stacks.release_apply(stack)
         release_update(f"app:{stack}")
     if out["outcome"] == "updated":
         return _line(stack, "updated")

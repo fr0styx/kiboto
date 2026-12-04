@@ -225,7 +225,7 @@ def test_an_update_that_failed_after_it_ran_drops_its_copy(monkeypatch):
     calls = []
     monkeypatch.setattr(safe_update, "touched", lambda name, before: True)
     monkeypatch.setattr(safe_update, "restore_data", lambda guard, names: calls.append("restore") or True)
-    monkeypatch.setattr(safe_update, "drop_guard", lambda guard: calls.append("drop"))
+    monkeypatch.setattr(app_data_guard, "drop_guard", lambda guard, pal=None: calls.append("drop"))
     monkeypatch.setattr(safe_update, "tell_rolled_back", lambda *a: None)
     assert safe_update.failed_after("kuma", ("old", "t0"), {"kind": "snapshot"}) is True
     assert calls == ["restore", "drop"]
@@ -241,11 +241,11 @@ def test_a_look_while_another_acts_on_the_app_waits(repo):  # noqa: F811
         assert git_stacks.look_and_act("shop") == "busy"
     finally:
         git_stacks._IN_FLIGHT.discard("shop")
-    docker_stacks._claim_apply("shop")  # a person's apply runs
+    docker_stacks.claim_apply("shop")  # a person's apply runs
     try:
         assert git_stacks.look_and_act("shop") == "busy"
     finally:
-        docker_stacks._release_apply("shop")
+        docker_stacks.release_apply("shop")
 
 
 def test_a_webhook_during_an_apply_by_itself_starts_no_second_one(repo, monkeypatch):  # noqa: F811
@@ -309,8 +309,8 @@ def test_a_second_apply_of_the_same_app_is_refused_until_the_first_ends(monkeypa
         docker_stacks.start_stack_apply("shop", "x", None, False)
     assert e.value.text["msg_key"] == "srv.apply_running"
     assert docker_stacks.start_stack_apply("other", "x", None, False) == {"status": "started"}
-    docker_stacks._release_apply("shop")
-    docker_stacks._release_apply("other")
+    docker_stacks.release_apply("shop")
+    docker_stacks.release_apply("other")
 
     def refused(*a):
         raise ValueError("The file asks for host-level access; confirm it first.")
