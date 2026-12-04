@@ -37,9 +37,10 @@ def repo(monkeypatch, tmp_path):
     }
     os.makedirs(state["details"]["working_dir"])
 
-    def fetch(url, ref, auth, path, also, work):
+    def fetch(url, ref, auth, path, also, work, private_ok=False):
         state["fetches"] += 1
         state["auth"] = auth
+        state["private_ok"] = private_ok
         return dict(state["got"])
 
     def details(app):
@@ -53,7 +54,7 @@ def repo(monkeypatch, tmp_path):
             on_done(res)
         return {"status": "started", "job": "job:1", "steps": []}
 
-    monkeypatch.setattr(git_source, "remote_ref", lambda url, ref, auth: state["remote"])
+    monkeypatch.setattr(git_source, "remote_ref", lambda url, ref, auth, private_ok=False: state["remote"])
     monkeypatch.setattr(git_source, "fetch", fetch)
     monkeypatch.setattr(git_source, "_ips", lambda host: [ipaddress.ip_address("140.82.112.3")])
     monkeypatch.setattr(docker_stacks, "get_stack_details", details)
@@ -128,16 +129,24 @@ def test_the_server_names_a_branch_or_a_peeled_tag(monkeypatch):
         b"refs/tags/v1": b"tagobj",
         b"refs/tags/v1^{}": b"bbb",
     }
-    fake = types.SimpleNamespace(ls_remote=lambda url, **kw: types.SimpleNamespace(refs=refs))
+    answer = {"refs": types.SimpleNamespace(refs=refs)}
+    seen = {}
+
+    def transport(url, **kw):
+        seen.clear()
+        seen.update(kw)
+        return types.SimpleNamespace(get_refs=lambda path: answer["refs"]), "/r"
+
+    fake = types.SimpleNamespace(get_transport_and_path=transport)
     monkeypatch.setattr(git_source, "_dulwich", lambda name: fake)
     assert git_source.remote_ref("https://x/r", "main", None) == "aaa"
     assert git_source.remote_ref("https://x/r", "v1", None) == "bbb"
     assert git_source.remote_ref("https://x/r", "", None) == "aaa"
     assert git_source.remote_ref("https://x/r", "nope", None) == ""
-    seen = {}
-    fake.ls_remote = lambda url, **kw: seen.update(kw) or refs  # an older dulwich answers with a dict
+    answer["refs"] = refs  # an older dulwich answers with a dict
     git_source.remote_ref("https://x/r", "main", {"username": "", "token": "Dummy-Other-77"})
-    assert seen == {"username": "git", "password": "Dummy-Other-77"}
+    assert seen["username"] == "git" and seen["password"] == "Dummy-Other-77"
+    assert seen["pool_manager"].pool_classes_by_scheme["https"].ConnectionCls.__name__ == "Checked"
 
 
 def test_without_dulwich_it_says_so(monkeypatch):
@@ -412,7 +421,7 @@ def test_a_private_address_is_asked_about(client, auth_headers, repo, monkeypatc
     r = client.post("/api/docker/apps/shop/git", json=body, headers=auth_headers)
     assert r.status_code == 409 and r.json()["error"] == "git_url_private"
     r = client.post("/api/docker/apps/shop/git", json={**body, "private_ok": True}, headers=auth_headers)
-    assert r.status_code == 200
+    assert r.status_code == 200 and repo["private_ok"] is True  # and each connection may stay on it
 
 
 def test_the_editor_keeps_a_followed_file(repo):

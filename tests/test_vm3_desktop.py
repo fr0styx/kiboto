@@ -351,7 +351,7 @@ def test_the_desktop_app_file_only_on_the_home_network(client, auth_headers, vm,
     assert r.status_code == 403  # the test client's address is not on a home network
     from backend.api import vm_desktop as api
 
-    monkeypatch.setattr(api.console_shares, "from_home", lambda ip, headers: True)
+    monkeypatch.setattr(api.console_shares, "from_home", lambda ip, headers, peer="": True)
     monkeypatch.setattr(
         vm_qemu,
         "_qmp_command",
@@ -365,3 +365,52 @@ def test_the_desktop_app_file_only_on_the_home_network(client, auth_headers, vm,
 @pytest.mark.real_confirmations
 def test_turning_remote_desktop_on_is_confirmed(client, auth_headers):
     assert client.put("/api/vm-desktop", json={"on": True}, headers=auth_headers).status_code == 428
+
+
+def _asker(*scopes):
+    from backend.auth import AuthenticatedPrincipal
+
+    return AuthenticatedPrincipal(user_id="u-" + scopes[0], username="pat", role_id="custom", scopes=list(scopes))
+
+
+def test_remember_signs_in_with_nla_so_a_refused_password_is_never_kept(data, vm, monkeypatch):
+    """SE-7: a guest without NLA draws its own login screen (frames, a sync) before refusing a
+    password, so a ticked "Remember" asks guacd for NLA, where the password is checked first."""
+    from backend.api import vm_desktop as api
+    from backend.services import vm_view
+
+    monkeypatch.setattr(vm_desktop, "enabled", lambda: True)
+    monkeypatch.setattr(vm_view, "light", lambda v, running: {"ip": "192.168.1.50"})
+    boss = _asker("vms:manage")
+    ticked = api.VmDesktopTicket(username="anna", password=GUEST, remember=True)
+    res = api.create_desktop_ticket(ticked, "vm1", boss)
+    assert res["security"] == "nla"
+    params = vm_desktop.take_ticket(res["ticket"], "vm1")["params"]
+    assert params["security"] == "nla"
+    assert gp.rdp_values(["VERSION_1_5_0", "security", "ignore-cert"], params) == ["VERSION_1_5_0", "nla", "true"]
+    plain = api.create_desktop_ticket(api.VmDesktopTicket(username="anna", password=GUEST), "vm1", boss)
+    assert plain["security"] == "any" and "security" not in vm_desktop.take_ticket(plain["ticket"], "vm1")["params"]
+
+
+def test_only_those_who_look_after_the_machine_use_its_remembered_account(data, vm, monkeypatch):
+    """SE-8: the remembered guest account is per machine, so someone who may only open its
+    desktop (vms:console, vms:write) types the password; vms:manage and system:config use it."""
+    from backend.api import vm_desktop as api
+    from backend.errors import ApiError
+    from backend.services import vm_view
+
+    monkeypatch.setattr(vm_desktop, "enabled", lambda: True)
+    monkeypatch.setattr(vm_view, "light", lambda v, running: {"ip": "192.168.1.50"})
+    vm_desktop.remember("vm1", "anna", GUEST)
+    assert vm_desktop.remembered("vm1") == ("anna", GUEST)
+    for scopes in (["vms:console"], ["vms:write", "vms:read"]):
+        with pytest.raises(ApiError) as e:
+            api.create_desktop_ticket(api.VmDesktopTicket(), "vm1", _asker(*scopes))
+        assert e.value.status_code == 400
+        assert api.get_machine_desktop("vm1", _asker(*scopes))["remembered_usable"] is False
+        typed = api.create_desktop_ticket(api.VmDesktopTicket(username="bo", password="x"), "vm1", _asker(*scopes))
+        assert vm_desktop.take_ticket(typed["ticket"], "vm1")["params"]["username"] == "bo"
+    for scopes in (["vms:manage"], ["system:config"]):
+        res = api.create_desktop_ticket(api.VmDesktopTicket(), "vm1", _asker(*scopes))
+        assert vm_desktop.take_ticket(res["ticket"], "vm1")["params"]["password"] == GUEST
+        assert api.get_machine_desktop("vm1", _asker(*scopes))["remembered_usable"] is True

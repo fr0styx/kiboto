@@ -211,10 +211,26 @@ def revoke_all(actor: str = "") -> int:
     return len(ids)
 
 
-def from_home(ip: str, headers: Any) -> bool:
-    """Home network, a VPN or the tailnet; never the internet, never through Tailscale Funnel."""
-    if headers.get("tailscale-funnel-request"):
+# a request that came through a proxy or a tunnel carries one of these (as casting's check, cast.py)
+PROXIED = ("x-forwarded-for", "forwarded", "x-real-ip", "true-client-ip", "x-forwarded-host")
+# ...and one of these came from the internet, whoever passed it on (Funnel, Cloudflare)
+FROM_INTERNET = ("tailscale-funnel-request", "cf-ray", "cf-connecting-ip")
+
+
+def from_home(ip: str, headers: Any, peer: str = "") -> bool:
+    """Home network, a VPN or the tailnet; never the internet: never through Tailscale Funnel or
+    Cloudflare, and never through a proxy that is not a trusted one (`peer`, the address that
+    connected, must be in TRUSTED_PROXIES, as Tailscale Serve on loopback is). A tunnel in a
+    container connects from a private address for every internet visitor, so a forwarded request
+    from any other peer is taken as outside. `ip` is the visitor (client_ip)."""
+    names = {str(k).lower() for k in headers.keys()}
+    if any(h in names for h in FROM_INTERNET):
         return False
+    if any(h in names for h in PROXIED):
+        from backend.auth import is_ip_in_trusted_proxies
+
+        if not is_ip_in_trusted_proxies(str(peer or "")):
+            return False
     try:
         return not ipaddress.ip_address(str(ip or "").split("%")[0]).is_global
     except ValueError:
@@ -392,3 +408,12 @@ def _tell_maker(row: Any, ip: str, agent: str) -> None:
         )
     except (OSError, RuntimeError, ValueError):
         logger.warning("[ConsoleShare] could not tell the maker of link %s", row["id"], exc_info=True)
+
+
+def request_from_home(request: Any, ip: str = "") -> bool:
+    """from_home for a request: its visitor (client_ip, or `ip` when the caller knows better) and
+    the address that connected."""
+    from backend.auth import client_ip
+
+    peer = request.client.host if getattr(request, "client", None) else ""
+    return from_home(ip or client_ip(request), request.headers, peer)

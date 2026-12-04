@@ -77,12 +77,22 @@ def conf_sections(conf: str) -> dict[str, dict[str, str]]:
     return {s: dict(cfg.items(s)) for s in cfg.sections()}
 
 
-def settings_of(owner: str, name: str) -> dict[str, str]:
-    """A remote's rclone settings (type and options; read from the file, no rclone run)."""
+def conf_of(owner: str) -> str:
+    """The settings file of the shared remotes or of a person's own ('' when no account has the name)."""
     import backend.config as config
 
-    conf = remote_meta.person_conf(owner) if owner else config.RCLONE_CONFIG_FILE
-    return conf_sections(conf).get(name, {})
+    if not owner:
+        return config.RCLONE_CONFIG_FILE
+    try:
+        return remote_meta.person_conf(owner)
+    except ValueError:
+        return ""
+
+
+def settings_of(owner: str, name: str) -> dict[str, str]:
+    """A remote's rclone settings (type and options; read from the file, no rclone run)."""
+    conf = conf_of(owner)
+    return conf_sections(conf).get(name, {}) if conf else {}
 
 
 def _bin(owner: str, settings: dict[str, str], depth: int = 0) -> tuple[str, str]:
@@ -132,9 +142,7 @@ def describe(path: str) -> dict[str, Any] | None:
 
 def rclone_spec(path: str) -> tuple[str, str] | None:
     """("name:path", settings file) for rclone to reach a path in a cloud remote without the mount;
-    None for an NFS server or a path outside remotes."""
-    import backend.config as config
-
+    None for an NFS server, a path outside remotes or an owner no account has."""
     where = split(path)
     if where is None:
         return None
@@ -143,8 +151,8 @@ def rclone_spec(path: str) -> tuple[str, str] | None:
         return None
     root = str(remote_meta.record(name).get("remote_path") or "") if not owner else ""
     sub = "/".join(p for p in (root.strip("/"), inside) if p)
-    conf = remote_meta.person_conf(owner) if owner else config.RCLONE_CONFIG_FILE
-    return f"{name}:{sub}", conf
+    conf = conf_of(owner)
+    return (f"{name}:{sub}", conf) if conf else None
 
 
 def touch(path: str) -> None:

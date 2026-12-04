@@ -59,14 +59,18 @@ Chosen: **B**.
 - **Where.** `<DATA_DIR>/models/faces/`: the four files, and `site/` with both wheels unpacked
   (refusing absolute paths, `..`, links and more than 700 MB unpacked). Settings backups leave the
   folder out (`backup_engine.HEAVY_BACKUP_PATHS`); pre-update snapshots never held it.
-- **Loading.** `site/` joins `sys.path` (at the end) only when the model is loaded, by the worker
-  that reads faces (`photo_faces._worker` calls `face_fetch.load()` when no model is registered),
-  never when the web app starts; importing `face_fetch` or `face_yunet` imports neither OpenCV nor
-  NumPy. Each load checks the four files against their pins again (a changed one is deleted), and
+- **Loading.** The model runs in a process of its own: when the worker that reads faces loads it
+  (`photo_faces._worker` calls `face_fetch.load()` when no model is registered), `face_yunet`
+  starts `python -I services/face_reader.py <site> <detector> <recogniser>`, which puts `site/`
+  first on its own path and imports OpenCV and NumPy there. The web process never imports them and
+  `site/` never joins its `sys.path`, so no other `import numpy` in it picks the downloaded copy
+  (4 Dec re-audit, SE-9). Each picture goes over the pipe as one JSON line and its faces come back
+  as one; a reader that does not answer within a minute is stopped. When the worker has read
+  everything it closes the model and the process ends; the next run loads (and checks) again. Each load checks the four files against their pins again (a changed one is deleted), and
   every unpacked file against the RECORD hashes inside its verified wheel; Python's `__pycache__`
   folders are dropped, and any other changed or added file makes Kiboto unpack the verified wheels
   again before loading.
-- **The model.** `services/face_yunet.py`: YuNet on the index's small picture (at most 224 pixels,
+- **The model.** `services/face_reader.py` (in its own process, for `services/face_yunet.py`): YuNet on the index's small picture (at most 224 pixels,
   so no drive wakes), faces from a score of 0.8, at most 20 per picture; SFace aligns each face by
   its landmarks and gives 128 numbers; same person from a cosine of 0.363. It registers itself
   through `face_model.register()` once loaded; its name `yunet-2023mar-sface-2021dec` keeps its
@@ -110,3 +114,5 @@ Chosen: **B**.
   files are present (`KIBOTO_TEST_FACE_MODELS`); it did not run where this was built.
 - Still to try on a real machine: the real download on x86-64 and on ARM64, the real model on real
   photos, and the time and memory the first read takes.
+- 4 Dec re-audit (SE-9): the model moved out of the web process into the reader process above;
+  the tests run the reader process with the stand-in OpenCV.

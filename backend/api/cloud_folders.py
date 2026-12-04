@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError, said
+from backend.rate_limit import rate_limit
 from backend.services import cloud_folders, path_access, remote_meta, remote_mounts
 
 router = APIRouter(tags=["Cloud folders"])
@@ -209,6 +210,8 @@ async def connect_mine(req: CloudMineRequest, principal: AuthenticatedPrincipal 
     user = _may_own(principal)
     params = _own_token(req.parameters, user)
     try:
+        if not _who(principal)[2]:  # an admin's own account may reach this machine; nobody else's
+            await asyncio.to_thread(rclone_engine.check_away_from_here, params)
         res = await asyncio.to_thread(rclone_engine.person_engine(user).create_remote, req.name, req.type, params)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
@@ -235,20 +238,18 @@ def _own_session(session_id: str, user: str) -> None:
         raise HTTPException(status_code=404, detail="No sign-in of yours has that number.")
 
 
-@router.post("/cloud/mine/oauth/start", dependencies=[OWN])
+@router.post("/cloud/mine/oauth/start", dependencies=[OWN, Depends(rate_limit("cloud.oauth", 6, 600))])
 async def oauth_start(req: CloudOAuthStart, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """A sign-in of this person's own: it ends only their own earlier one, and waits (409) while
+    someone else's is running (rclone's sign-in has one fixed port)."""
     import backend.api.remotes as remotes_api
 
     user = _may_own(principal)
     if req.provider_type not in OAUTH_PROVIDERS:
         raise HTTPException(status_code=400, detail="This kind of account signs in with its own fields.")
-    res = await remotes_api.start_oauth_session(
-        remotes_api.OAuthStartRequest(provider_type=req.provider_type, client_id=None, client_secret=None)
+    return await remotes_api.start_session_for(
+        remotes_api.OAuthStartRequest(provider_type=req.provider_type, client_id=None, client_secret=None), user
     )
-    sid = str((res or {}).get("session_id") or "")
-    if sid in remotes_api._ACTIVE_OAUTH_SESSIONS:
-        remotes_api._ACTIVE_OAUTH_SESSIONS[sid]["owner"] = user
-    return res
 
 
 @router.post("/cloud/mine/oauth/exchange", dependencies=[OWN])

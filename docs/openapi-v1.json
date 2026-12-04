@@ -54267,6 +54267,7 @@
   },
   "/api/v1/cloud/mine/oauth/start": {
    "post": {
+    "description": "A sign-in of this person's own: it ends only their own earlier one, and waits (409) while\nsomeone else's is running (rclone's sign-in has one fixed port).",
     "operationId": "oauth_start_api_v1_cloud_mine_oauth_start_post",
     "requestBody": {
      "content": {
@@ -54295,12 +54296,19 @@
      },
      "422": {
       "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
      }
     },
     "summary": "Oauth Start",
     "tags": [
      "Cloud folders"
     ],
+    "x-rate-limit": {
+     "requests": 6,
+     "seconds": 600
+    },
     "x-required-scopes": [
      "shares:user_write",
      "storage:admin",
@@ -96243,7 +96251,7 @@
   },
   "/api/v1/vms/{vm_id}/desktop": {
    "get": {
-    "description": "The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered.",
+    "description": "The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is\nremembered, and whether this person may use it (`remembered_usable`).",
     "operationId": "get_machine_desktop_api_v1_vms__vm_id__desktop_get",
     "parameters": [
      {

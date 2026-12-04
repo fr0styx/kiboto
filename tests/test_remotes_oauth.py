@@ -163,7 +163,7 @@ def test_old_sessions_are_cleaned_up(sessions):
     _session("zos_new")
     remotes_api._cleanup_old_oauth_sessions()
     assert list(remotes_api._ACTIVE_OAUTH_SESSIONS) == ["zos_new"] and old.killed
-    remotes_api._cleanup_old_oauth_sessions(force_all=True)
+    remotes_api._cleanup_old_oauth_sessions(owner="")  # the admins' page ends its own earlier ones
     assert remotes_api._ACTIVE_OAUTH_SESSIONS == {}
 
 

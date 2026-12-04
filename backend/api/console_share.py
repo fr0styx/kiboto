@@ -152,7 +152,7 @@ def _gate(request: Request) -> JSONResponse | None:
         return _refuse(403, "cross_site", "Cross-site request blocked.")
     if not console_shares.allowed():
         return _refuse(404, "off", "Not found.")
-    if not console_shares.from_home(_ip(request), request.headers):
+    if not console_shares.request_from_home(request, _ip(request)):
         console_shares.audit("console_share.open", "failure", ip=_ip(request), why="outside")
         return _refuse(403, "outside", "Console links open only on the home network or the tailnet.")
     wait = rate_limit.waiting(f"cshare-fail:{_ip(request)}", FAIL_LIMIT, FAIL_WINDOW)

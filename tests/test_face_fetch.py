@@ -245,9 +245,10 @@ def test_download_check_unpack_and_load_in_the_worker(served):
     assert photo_faces.status(False)["model"] == face_yunet.NAME
 
     model = face_fetch.load()
-    assert face_model.current() is model and site in sys.path
-    # (no pytest.approx while the fake NumPy is loaded: approx looks NumPy up)
-    assert model.name == face_yunet.NAME and abs(model.threshold - 0.363) < 1e-9
+    assert face_model.current() is model and model.alive()
+    # the model runs in a process of its own: OpenCV and its folder never come into this one
+    assert site not in sys.path and "cv2" not in sys.modules and "numpy" not in sys.modules
+    assert model.name == face_yunet.NAME and model.threshold == pytest.approx(0.363)
     (face,) = model.faces(b"photo")
     assert [round(v, 6) for v in face.box] == [0.1, 0.1, 0.5, 0.3] and round(face.score, 6) == 0.93
     assert len(face.vector) == 128
@@ -256,6 +257,11 @@ def test_download_check_unpack_and_load_in_the_worker(served):
         model.faces(b"bad")
     with pytest.raises(RuntimeError):
         model.faces(b"boom")
+    assert model.alive()  # a picture it cannot read leaves the reader running
+    face_fetch.unload()
+    assert face_model.current() is None and not model.alive()
+    with pytest.raises(RuntimeError):
+        model.faces(b"photo")
     # a second download finds every file in place and fetches nothing
     requests.clear()
     assert face_fetch.start()
@@ -587,10 +593,14 @@ def test_the_real_model_reads_a_picture():  # pragma: no cover - only where Open
     buf = io.BytesIO()
     Image.new("RGB", (224, 168), (120, 160, 200)).save(buf, "WEBP")
     assert model.faces(buf.getvalue()) == []  # a plain picture has no face, and WebP is read
+    model.close()
     import numpy
 
+    from backend.services import face_reader
+
+    reader = face_reader.Reader(*(os.path.join(REAL, p.name) for p in face_fetch.MODELS))
     crop = numpy.full((112, 112, 3), 128, dtype=numpy.uint8)
-    vec = model._recogniser.feature(crop).flatten()
+    vec = reader.recogniser.feature(crop).flatten()
     assert len(vec) == 128
 
 

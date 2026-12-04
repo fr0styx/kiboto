@@ -162,6 +162,38 @@ def check_remote(remote_type: str, parameters: dict[str, Any]) -> None:
         raise ValueError("An encrypted drive wraps one of your other drives (name:folder).")
 
 
+HOST_SETTINGS = frozenset({"url", "endpoint", "host", "server"})  # and every *_url and *_endpoint
+
+
+def _hosts_in(parameters: dict[str, Any]) -> list[str]:
+    """The servers a drive's settings name (webdav's url, s3's endpoint, smb's and sftp's host, an
+    OAuth drive's token_url or auth_url)."""
+    from urllib.parse import urlsplit
+
+    out = []
+    for key, value in (parameters or {}).items():
+        k = str(key).lower()
+        text = str(value or "").strip()
+        if text and (k in HOST_SETTINGS or k.endswith(("_url", "_endpoint"))):
+            try:
+                out.append(urlsplit(text if "://" in text else "//" + text).hostname or text)
+            except ValueError:
+                out.append(text)
+    return out
+
+
+def check_away_from_here(parameters: dict[str, Any]) -> None:
+    """A person's own account (not an admin's) never points rclone at this machine itself, a
+    link-local address or a cloud's metadata service: rclone runs on the machine, behind the
+    firewall and app sign-in that keep such a person out of those services."""
+    from backend.services import ssrf_guard
+
+    for host in _hosts_in(parameters):
+        why = ssrf_guard.this_machine(host)
+        if why:
+            raise ValueError(why)
+
+
 CURATED_PROVIDERS = [
     {
         "type": "s3",
@@ -485,17 +517,16 @@ class RcloneEngine:
 
     owner = ""  # the machine's shared remotes; a person's name for their own accounts (ADR 0021)
 
-    def __init__(self, owner: str = ""):
-        """`owner`: a person's own cloud accounts (ADR 0021), in their own settings file, mounted
-        under <remotes>/people/<owner> for them alone; "" for the machine's shared remotes."""
+    def __init__(self, owner: str = "", user_id: str = ""):
+        """`owner`: a person's own cloud accounts (ADR 0021), in their own settings file (named by
+        their account's id, `user_id` or looked up), mounted under <remotes>/people/<owner> for
+        them alone; "" for the machine's shared remotes."""
         from backend.services import remote_meta
 
         self._lock = threading.Lock()
         self.owner = remote_meta.check_user(owner) if owner else ""
-        self.config_file = remote_meta.person_conf(owner) if owner else config.RCLONE_CONFIG_FILE
-        self.cache_dir = (
-            os.path.join(config.RCLONE_CACHE_DIR, "people", self.owner) if owner else config.RCLONE_CACHE_DIR
-        )
+        self.config_file = remote_meta.person_conf(owner, user_id) if owner else config.RCLONE_CONFIG_FILE
+        self.cache_dir = remote_meta.person_cache(owner, user_id) if owner else config.RCLONE_CACHE_DIR
         self.remotes_dir = remote_meta.personal_path(owner) if owner else config.REMOTES_PATH
         self._active_mounts: dict[str, dict[str, Any]] = {}
         self._sync_jobs: dict[str, dict[str, Any]] = {}
@@ -1379,15 +1410,25 @@ _PERSON_ENGINES: dict[str, RcloneEngine] = {}
 _engine_lock = threading.Lock()
 
 
-def person_engine(owner: str) -> RcloneEngine:
-    """The engine of one person's own cloud accounts (ADR 0021): their settings file, their mounts."""
+def person_engine(owner: str, user_id: str = "") -> RcloneEngine:
+    """The engine of one person's own cloud accounts (ADR 0021): their settings file, their mounts.
+    Kept by name and account id, so a new account with a deleted one's name gets an engine of its own."""
     from backend.services import remote_meta
 
-    key = remote_meta.check_user(owner)
+    name = remote_meta.check_user(owner)
+    key = f"{name}/{remote_meta.person_key(name, user_id)}"
     with _engine_lock:
         if key not in _PERSON_ENGINES:
-            _PERSON_ENGINES[key] = RcloneEngine(key)
+            _PERSON_ENGINES[key] = RcloneEngine(name, key.split("/", 1)[1])
         return _PERSON_ENGINES[key]
+
+
+def drop_person_engine(owner: str) -> None:
+    """Forgets the engines of a deleted account (by its name)."""
+    name = str(owner or "").lower()
+    with _engine_lock:
+        for key in [k for k in _PERSON_ENGINES if k.split("/", 1)[0] == name]:
+            _PERSON_ENGINES.pop(key, None)
 
 
 def get_rclone_engine() -> RcloneEngine:

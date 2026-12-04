@@ -10,11 +10,12 @@ one-time download, this module fetches four fixed files and nothing else:
 
 Every file has a fixed address and a fixed SHA-256. Nothing a person types can change either. A
 file that does not match is deleted and the download says so. The files are kept in
-`<DATA_DIR>/models/faces/`; the two wheels are unpacked into `site/` beside them. That folder joins
-`sys.path` only when the model is loaded, in the worker that reads faces, never when the web app
-starts. Each load checks every file again: the four downloads against their pins and every unpacked
-file against the RECORD inside its verified wheel (a changed or added file is refused, and the
-folder is unpacked again from the verified wheels).
+`<DATA_DIR>/models/faces/`; the two wheels are unpacked into `site/` beside them. That folder is
+used only by the face reader, a `python -I` process of its own that the worker starts when it loads
+the model (face_yunet.py, face_reader.py): it never joins the web process's `sys.path`, and OpenCV
+and NumPy never load there. Each load checks every file again: the four downloads against their
+pins and every unpacked file against the RECORD inside its verified wheel (a changed or added file
+is refused, and the folder is unpacked again from the verified wheels).
 
 Downloads go through safe_fetch.safe_open (every address checked, HTTPS only here, timeouts). A
 download can be cancelled; a restart in the middle carries on from the part already fetched when the
@@ -547,8 +548,8 @@ _LOAD_LOCK = threading.Lock()
 
 
 def load() -> Any:
-    """Checks every file and, when all match, loads the YuNet+SFace model and registers it.
-    Runs in the worker that reads faces; answers the model or None (and notes why)."""
+    """Checks every file and, when all match, starts the YuNet+SFace reader process and registers
+    the model. Runs in the worker that reads faces; answers the model or None (and notes why)."""
     try:
         want = pins()
     except FetchError:
@@ -581,13 +582,10 @@ def _load_checked(want: tuple[Pin, ...]) -> Any:
             raise FetchError("face_model_disk", f"Kiboto could not write the face model: {e}") from e
         if site_problems(want):
             raise FetchError("face_model_package", "The face model's unpacked files could not be checked.")
-    site = os.path.join(folder(), SITE)
-    if site not in sys.path:
-        sys.path.append(site)
     from backend.services import face_yunet
 
-    try:
-        model = face_yunet.YuNetSFace(_path(MODELS[0]), _path(MODELS[1]))
+    try:  # in a process of its own: site/ never joins this process's path
+        model = face_yunet.YuNetSFace(_path(MODELS[0]), _path(MODELS[1]), os.path.join(folder(), SITE))
     except (ImportError, OSError, RuntimeError, AttributeError) as e:
         raise FetchError("face_model_load", f"The face model could not start on this NAS: {e}", reason=str(e)) from e
     face_model.register(model)
@@ -602,16 +600,22 @@ def delete_files() -> bool:
         t = _STATE["thread"]
     if t is not None and t.is_alive():
         t.join(TIMEOUT + 5)
-    current = face_model.current()
-    if current is not None and getattr(current, "name", "") == _model_name():
-        face_model.register(None)
-    site = os.path.join(folder(), SITE)
-    if site in sys.path:
-        sys.path.remove(site)
+    unload()
     existed = os.path.isdir(folder())
     shutil.rmtree(folder(), ignore_errors=True)
     _set(error=None, done=0, total=0, broken=False)
     return existed
+
+
+def unload() -> None:
+    """Takes the downloaded model away and ends its reader process (the next read loads and checks
+    it again)."""
+    current = face_model.current()
+    if current is not None and getattr(current, "name", "") == _model_name():
+        face_model.register(None)
+        close = getattr(current, "close", None)
+        if callable(close):
+            close()
 
 
 def _model_name() -> str:

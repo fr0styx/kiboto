@@ -11,9 +11,15 @@ small record in data/remotes_meta.json, written whole and readable only by Kibot
 
 A shared remote is opened by the people and groups on its list (read or write) and by admins; a
 remote with no record is for admins only, as before. A person's own accounts live in their own
-rclone settings file (data/rclone/people/<user>.conf, 0600) and are granted to that person alone:
+rclone settings file (data/rclone/people/<user id>.conf, 0600) and are granted to that person alone:
 admins' File Explorer does not list them (path_access refuses others' folders). Kids may connect an
 account only when an admin allowed it for that kid; guests never.
+
+The settings file (and rclone's cache for it) is named by the account's id, never its name: a name
+is free again once its account is deleted, and a new account with that name must not find the old
+one's cloud accounts. Files of an earlier version, named by the username, are moved to the id once
+(`_by_id_once`); one whose name no account has any more is deleted. Deleting an account removes its
+file, its cache and its name from the records (`forget_person`).
 
 Touches no disk but Kiboto's data folder: grants_for() asks this module on every access check."""
 
@@ -48,8 +54,121 @@ def people_dir() -> str:
     return os.path.join(os.path.dirname(config.RCLONE_CONFIG_FILE), PEOPLE)
 
 
-def person_conf(owner: str) -> str:
-    return os.path.join(people_dir(), f"{check_user(owner)}.conf")
+def person_conf(owner: str, user_id: str = "") -> str:
+    """The person's own rclone settings file, named by their account's id (ValueError when no
+    account has this name: nobody's file is ever handed to a name alone)."""
+    _by_id_once()
+    return os.path.join(people_dir(), f"{person_key(owner, user_id)}.conf")
+
+
+def person_cache(owner: str, user_id: str = "") -> str:
+    """rclone's cache of the person's own accounts, named by their account's id too."""
+    return os.path.join(config.RCLONE_CACHE_DIR, PEOPLE, person_key(owner, user_id))
+
+
+def account_id(owner: str) -> str:
+    """The id of the account with this name ('' when there is none)."""
+    from backend.users_db import get_user_by_username
+
+    user = get_user_by_username(check_user(owner))
+    return str((user or {}).get("id") or "")
+
+
+def person_key(owner: str, user_id: str = "") -> str:
+    """The file name part of a person's own settings: their account's id."""
+    key = str(user_id or account_id(owner)).lower()
+    if not USER_NAME.fullmatch(key) or key in (".", ".."):
+        raise ValueError("no account of that name")
+    return key
+
+
+def _accounts() -> dict[str, str]:
+    """{username: id} of every account, lower case."""
+    from backend.users_db import list_users
+
+    return {str(u["username"]).lower(): str(u["id"]).lower() for u in list_users() if u.get("id")}
+
+
+_MOVED: set[str] = set()
+
+
+def _by_id_once() -> None:
+    """Moves the settings files and caches an earlier version named by username to the account's
+    id, once per process; a file no account's name matches was left by a deleted account and goes.
+    Nothing is deleted while no account can be read."""
+    folder = people_dir()
+    if folder in _MOVED:
+        return
+    _MOVED.add(folder)
+    try:
+        stems = [n[: -len(".conf")] for n in os.listdir(folder) if n.endswith(".conf")]
+    except OSError:
+        return
+    if not stems:
+        return
+    import sqlite3
+
+    try:
+        names = _accounts()
+    except (sqlite3.Error, OSError):
+        _MOVED.discard(folder)  # tried again at the next look
+        return
+    if not names:
+        _MOVED.discard(folder)
+        return
+    ids = set(names.values())
+    for stem in stems:
+        if stem not in ids:
+            _move_or_drop(folder, stem, names.get(stem.lower(), ""))
+
+
+def _move_or_drop(folder: str, stem: str, uid: str) -> None:
+    import contextlib
+    import shutil
+
+    from backend.config import logger
+
+    src = os.path.join(folder, f"{stem}.conf")
+    cache = os.path.join(config.RCLONE_CACHE_DIR, PEOPLE, stem)
+    if uid and not os.path.exists(os.path.join(folder, f"{uid}.conf")):
+        with contextlib.suppress(FileNotFoundError):
+            os.replace(src, os.path.join(folder, f"{uid}.conf"))
+        with contextlib.suppress(OSError):
+            if os.path.isdir(cache) and not os.path.exists(os.path.join(os.path.dirname(cache), uid)):
+                os.replace(cache, os.path.join(os.path.dirname(cache), uid))
+        logger.info("[Cloud] %s's own cloud accounts are now kept by account id", stem)
+        return
+    with contextlib.suppress(FileNotFoundError):
+        os.remove(src)
+    shutil.rmtree(cache, ignore_errors=True)
+    logger.info("[Cloud] removed own cloud accounts left by a deleted account (%s)", stem)
+
+
+def forget_person(owner: str, user_id: str) -> None:
+    """A deleted account: its own settings file and cache go, and its name leaves the kids' list
+    and every shared remote's and server's list (unmounting is the caller's, before the delete)."""
+    import contextlib
+    import shutil
+
+    name = check_user(owner)
+    key = person_key(owner, user_id)
+    for path in (os.path.join(people_dir(), f"{key}.conf"), os.path.join(people_dir(), f"{name}.conf")):
+        with contextlib.suppress(FileNotFoundError):
+            os.remove(path)
+        _CACHE.pop(path, None)
+    for stem in {key, name}:
+        shutil.rmtree(os.path.join(config.RCLONE_CACHE_DIR, PEOPLE, stem), ignore_errors=True)
+
+    def apply(data: dict[str, Any]) -> None:
+        data["kids_allowed"] = [k for k in data["kids_allowed"] if k != name]
+        for group in ("remotes", "servers"):
+            for entry in data[group].values():
+                users = (entry.get("access") or {}).get("users") if isinstance(entry, dict) else None
+                if isinstance(users, dict):
+                    for k in [k for k in users if str(k).lower() == name]:
+                        users.pop(k)
+
+    change(apply)
 
 
 def check_user(owner: str) -> str:
@@ -167,9 +286,11 @@ def level_in(entry: dict[str, Any], username: str, groups: dict[str, list[str]] 
 
 def person_remotes(owner: str) -> dict[str, str]:
     """{name: type} of a person's own accounts, read from their settings file (no rclone run)."""
+    import sqlite3
+
     try:
         path = person_conf(owner)
-    except ValueError:
+    except (ValueError, sqlite3.Error):  # no such account, or the accounts cannot be read now
         return {}
     stamp = _mtime(path)
     if stamp < 0:

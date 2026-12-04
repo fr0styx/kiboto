@@ -12875,6 +12875,7 @@ export default {
   "vmrdp.forget": "Forget it",
   "vmrdp.remember": "Remember for this machine",
   "vmrdp.remember_hint": "Kept sealed on this NAS and used only to open this remote desktop. Otherwise the password is asked each time.",
+  "vmrdp.remember_nla": "To remember a password, Kiboto signs in with Network Level Authentication (NLA), so the machine checks it before anything is kept. A machine without NLA (most xrdp setups) needs its password each time.",
   "vmrdp.connect": "Connect",
   "vmrdp.detail": "Details: {text}",
   "vmrdp.again": "Connect again",

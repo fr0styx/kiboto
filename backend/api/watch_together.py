@@ -273,9 +273,9 @@ def _ip(request: Request) -> str:
 
 
 def _home(request: Request) -> bool:
-    from backend.services.console_shares import from_home
+    from backend.services.console_shares import request_from_home
 
-    return from_home(_ip(request), request.headers)
+    return request_from_home(request, _ip(request))
 
 
 def _refuse(e: wt.Refused) -> JSONResponse:

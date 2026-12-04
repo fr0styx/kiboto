@@ -130,7 +130,11 @@ Same on Kiboto OS and Companion; on Companion only apps Kiboto manages can follo
   `.git`), and the copy removed. No working tree, so no hooks, filters or LFS ever run.
 - Addresses: https; http only for a home-network address. Userinfo, `?` and `#` are refused (the
   token has its own field). Loopback, link-local and cloud metadata addresses are refused; a
-  private address needs a yes (409 `git_url_private`, then `private_ok`). **SSH addresses are
+  private address needs a yes (409 `git_url_private`, then `private_ok`). The same rule holds on
+  every connection dulwich makes: Kiboto hands dulwich its own urllib3 pool whose connections are
+  refused when the address they reached is not allowed (a name that answers differently after the
+  check), and which follows no redirect (a 30x is an error). dulwich's client is used directly, with
+  no Git settings file and no proxy variables (4 Dec re-audit, SE-10). **SSH addresses are
   refused**: neither the image nor Kiboto OS's tool list has an `ssh` program, which dulwich needs;
   a read-only token over https covers GitHub, GitLab and Gitea.
 - `services/git_stacks.py`: records in `<data>/git_stacks.json`, the fetched and the applied files

@@ -13,13 +13,18 @@ Addresses are https (http only for an address on the home network, after a perso
 private address (a Gitea on the NAS) needs that yes; loopback, link-local and cloud metadata
 addresses are refused. Credentials are a read-only token, given to dulwich as the password; they
 never go into the address. SSH addresses are refused: the image has no ssh program.
+
+The address is checked when it is given and before each look (check_url), and again on every
+connection dulwich makes (`_pool`): the address a connection really reached must pass the same
+rule, so a name that answers differently later cannot send a fetch to this machine or a cloud's
+metadata service. Redirects are not followed (a 30x is an error, never a new address). Git's own
+settings files and proxy variables are not read.
 """
 
 from __future__ import annotations
 
 import importlib
 import importlib.util
-import io
 import ipaddress
 import os
 import shutil
@@ -96,6 +101,69 @@ def _ips(host: str) -> list[ipaddress.IPv4Address | ipaddress.IPv6Address]:
     return out
 
 
+def address_allowed(ip_text: str, private_ok: bool) -> bool:
+    """Whether a connection may stay on this address: never loopback, link-local or metadata;
+    a private one only after the person's yes."""
+    from backend.services.ssrf_guard import is_loopback_or_metadata
+
+    try:
+        ip = ipaddress.ip_address(str(ip_text or "").split("%")[0])
+    except ValueError:
+        return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return not is_loopback_or_metadata(ip) and (private_ok or not ip.is_private)
+
+
+def _checked(base: Any, private_ok: bool) -> Any:
+    """An urllib3 connection class that refuses an address the rule does not allow, once the
+    connection is made (after the name was looked up for it)."""
+    from urllib3.exceptions import NewConnectionError
+
+    class Checked(base):  # type: ignore[misc,valid-type]
+        def _new_conn(self) -> socket.socket:
+            sock = super()._new_conn()
+            try:
+                peer = str(sock.getpeername()[0])
+            except OSError:
+                peer = ""
+            if not address_allowed(peer, private_ok):
+                sock.close()
+                raise NewConnectionError(
+                    self, f"{self.host} answered from {peer or 'nowhere'}, which Kiboto does not read from"
+                )
+            return sock
+
+    return Checked
+
+
+def _pool(private_ok: bool) -> Any:
+    """The urllib3 pool manager dulwich talks through: each connection checked (_checked), no
+    redirect followed."""
+    import urllib3
+    from urllib3.connection import HTTPConnection, HTTPSConnection
+    from urllib3.connectionpool import HTTPConnectionPool, HTTPSConnectionPool
+
+    class Plain(HTTPConnectionPool):
+        ConnectionCls = _checked(HTTPConnection, private_ok)
+
+    class Secure(HTTPSConnectionPool):
+        ConnectionCls = _checked(HTTPSConnection, private_ok)
+
+    class NoRedirects(urllib3.PoolManager):
+        def urlopen(self, method: str, url: str, redirect: bool = True, **kw: Any) -> Any:
+            return super().urlopen(method, url, redirect=False, **kw)
+
+    manager = NoRedirects(headers={"User-agent": "git/dulwich (Kiboto)"}, cert_reqs="CERT_REQUIRED")
+    manager.pool_classes_by_scheme = {"http": Plain, "https": Secure}
+    return manager
+
+
+def _client(url: str, auth: dict[str, str] | None, private_ok: bool) -> tuple[Any, str]:
+    """dulwich's client for the address (no git settings file read) and the path on the server."""
+    client_mod = _dulwich("dulwich.client")
+    return client_mod.get_transport_and_path(url, pool_manager=_pool(private_ok), **_auth(auth))
+
+
 def check_url(url: str, private_ok: bool) -> str:
     """The address as it is kept; SaidError when it cannot be used, PrivateAddress when it is on
     the home network and nobody said yes yet."""
@@ -161,12 +229,12 @@ def _refs(result: Any) -> dict[bytes, bytes]:
     return dict(refs or {})
 
 
-def remote_ref(url: str, ref: str, auth: dict[str, str] | None) -> str:
+def remote_ref(url: str, ref: str, auth: dict[str, str] | None, private_ok: bool = False) -> str:
     """The id the server names for the branch or tag right now (a light look: nothing is
     downloaded but the list of names). '' when the server has no such branch or tag."""
-    porcelain = _dulwich("dulwich.porcelain")
+    client, path = _client(url, auth, private_ok)
     try:
-        refs = _refs(porcelain.ls_remote(url, **_auth(auth)))
+        refs = _refs(client.get_refs(path.encode() if isinstance(path, str) else path))
     except _failures() as e:
         raise SaidError(f"The repository could not be read: {e}", "git_no_answer", error=f"{e}") from e
     if not ref:
@@ -189,14 +257,14 @@ def _tree_size(folder: str) -> int:
     return total
 
 
-def _clone(url: str, ref: str, auth: dict[str, str] | None, into: str) -> None:
+def _clone(url: str, ref: str, auth: dict[str, str] | None, into: str, private_ok: bool = False) -> None:
     """A bare copy of the branch or tag `ref` (the remote's HEAD when empty), one commit deep.
 
     The copy is made empty first and given a name of its own, then fetched into: dulwich signs each
     ref change with a name, and a container started as a bare numeric user (no passwd entry) has none,
     so its own clone would fail there."""
-    porcelain = _dulwich("dulwich.porcelain")
     repo_mod = _dulwich("dulwich.repo")
+    client, path = _client(url, auth, private_ok)
     os.makedirs(into, exist_ok=True)
     repo = repo_mod.Repo.init_bare(into)
     try:
@@ -204,7 +272,7 @@ def _clone(url: str, ref: str, auth: dict[str, str] | None, into: str) -> None:
         cfg.set((b"user",), b"name", b"Kiboto")
         cfg.set((b"user",), b"email", b"kiboto@localhost")
         cfg.write_to_path()
-        got = porcelain.fetch(repo, url, depth=1, outstream=io.StringIO(), errstream=io.BytesIO(), **_auth(auth)).refs
+        got = _refs(client.fetch(path.encode() if isinstance(path, str) else path, repo, depth=1))
         want = [f"refs/heads/{ref}".encode(), f"refs/tags/{ref}".encode()] if ref else [b"HEAD"]
         sha = next((got[name] for name in want if got.get(name)), None)
         if sha is None:
@@ -312,13 +380,21 @@ def read(repo_dir: str, path: str, also: list[str]) -> dict[str, Any]:
         repo.close()
 
 
-def fetch(url: str, ref: str, auth: dict[str, str] | None, path: str, also: list[str], work: str) -> dict[str, Any]:
+def fetch(
+    url: str,
+    ref: str,
+    auth: dict[str, str] | None,
+    path: str,
+    also: list[str],
+    work: str,
+    private_ok: bool = False,
+) -> dict[str, Any]:
     """Reads the branch or tag's newest commit into a fresh bare copy under `work`, takes the
     files and removes the copy."""
     os.makedirs(work, mode=0o700, exist_ok=True)
     tmp = tempfile.mkdtemp(prefix="clone-", dir=work)
     try:
-        _clone(url, ref, auth, os.path.join(tmp, "repo"))
+        _clone(url, ref, auth, os.path.join(tmp, "repo"), private_ok)
         return read(os.path.join(tmp, "repo"), path, also)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

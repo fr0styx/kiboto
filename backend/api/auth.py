@@ -1612,6 +1612,23 @@ def _retire_files(target: dict[str, Any], files: str, give_to: str, home: str) -
         return {"files": "error", "error": "The folder could not be moved or deleted. The server log says why."}
 
 
+def _let_go_of_clouds(username: str) -> None:
+    """Before an account goes: its own cloud accounts unmounted (ADR 0021) and its sign-ins dropped."""
+    from backend.api.remotes import drop_sign_ins_of
+    from backend.services.remote_mounts import let_go_of_person
+
+    drop_sign_ins_of(username)
+    let_go_of_person(username)
+
+
+def _forget_clouds(username: str, user_id: str) -> None:
+    """After: their settings, cache and place on every list removed, so a new account with the same
+    name finds none of them (SE-1)."""
+    from backend.services.remote_mounts import forget_person
+
+    forget_person(username, user_id)
+
+
 @router.delete(
     "/users/{user_id}",
     dependencies=[Depends(require_scope("users:delete")), Depends(_confirm_person_delete)],
@@ -1643,6 +1660,8 @@ def delete_user_endpoint(
     refused = admin_copy.removed(target)  # Kiboto OS: out of the root service's copy first
     if refused is not None:
         return refused
+    if target:
+        _let_go_of_clouds(target["username"])
     try:
         ok = delete_user(user_id)
         if not ok:
@@ -1660,6 +1679,7 @@ def delete_user_endpoint(
             from backend.services.wallpaper_choice import forget_person
 
             forget_person(str(user_id))  # and their own wallpapers
+            _forget_clouds(target["username"], str(user_id))
             files_done = _retire_files(target, files, recipient["username"] if recipient else "", home)
         log_security_event(
             "user.deleted",

@@ -374,32 +374,76 @@ class OAuthExchangeRequest(BaseModel):
 _ACTIVE_OAUTH_SESSIONS: dict[str, dict[str, Any]] = {}
 
 
-def _cleanup_old_oauth_sessions(force_all: bool = False):
+OAUTH_SESSION_SECS = 600
+
+
+def _end_session(sid: str) -> None:
+    s = _ACTIVE_OAUTH_SESSIONS.pop(sid, None) or {}
+    proc = s.get("proc")
+    if proc and proc.poll() is None:
+        try:
+            proc.kill()
+        except OSError:
+            ignored("backend.api.remotes._end_session")
+
+
+def _cleanup_old_oauth_sessions(owner: str | None = None):
+    """Drops the sign-ins older than OAUTH_SESSION_SECS, and with `owner` ("" for the admins'
+    Cloud drives page, a person's name for their own accounts) every other sign-in of that owner:
+    a new start never ends anyone else's sign-in, nor a finished one waiting for its Save."""
     now = time.time()
     for sid, s in list(_ACTIVE_OAUTH_SESSIONS.items()):
-        if force_all or (now - s.get("started_at", 0) > 600):
-            proc = s.get("proc")
-            if proc and proc.poll() is None:
-                try:
-                    proc.kill()
-                except Exception:
-                    ignored("backend.api.remotes._cleanup_old_oauth_sessions")
-            _ACTIVE_OAUTH_SESSIONS.pop(sid, None)
+        mine = owner is not None and str(s.get("owner") or "") == owner
+        if mine or now - s.get("started_at", 0) > OAUTH_SESSION_SECS:
+            _end_session(sid)
+
+
+def drop_sign_ins_of(owner: str) -> None:
+    """A deleted account's cloud sign-ins in progress end with it."""
+    _cleanup_old_oauth_sessions(owner=str(owner or "").lower() or None)
+
+
+def _sign_in_running() -> bool:
+    return any(s.get("proc") and s["proc"].poll() is None for s in _ACTIVE_OAUTH_SESSIONS.values())
+
+
+async def _free_auth_port(owner: str) -> None:
+    """rclone's sign-in listens on one fixed port (the address the providers send people back to),
+    so one sign-in runs at a time: another person's running one is refused, never ended. With none
+    running, an rclone authorize left behind (none Kiboto knows of) is stopped."""
+    _cleanup_old_oauth_sessions(owner=owner)
+    if _sign_in_running():
+        raise HTTPException(status_code=409, detail="Another cloud sign-in is running. Try again in a few minutes.")
+    try:
+        await asyncio.to_thread(
+            lambda: subprocess.run(["pkill", "-9", "-f", "rclone authorize"], capture_output=True, timeout=2)
+        )
+    except (OSError, subprocess.SubprocessError):
+        ignored("backend.api.remotes._free_auth_port")
+    await asyncio.sleep(0.15)
 
 
 @router.post("/remotes/oauth/start", dependencies=[Depends(require_scope("storage:admin", "storage:write"))])
 async def start_oauth_session(req: OAuthStartRequest):
     """Initiates an OAuth authorization session via rclone authorize, capturing the cloud login URL."""
-    _cleanup_old_oauth_sessions(force_all=True)
+    return await start_session_for(req, "")
 
-    # Force release of loopback port 53682 if any orphan rclone authorize processes exist
+
+_STARTING = threading.Lock()  # one start at a time: its rclone is not in the list until it answered
+
+
+async def start_session_for(req: OAuthStartRequest, owner: str) -> dict[str, Any]:
+    """A sign-in for the admins' Cloud drives page (owner "") or for one person's own accounts."""
+    if not _STARTING.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="Another cloud sign-in is starting. Try again in a moment.")
     try:
-        await asyncio.to_thread(
-            lambda: subprocess.run(["pkill", "-9", "-f", "rclone authorize"], capture_output=True, timeout=2)
-        )
-    except Exception:
-        ignored("backend.api.remotes.start_oauth_session")
-    await asyncio.sleep(0.15)
+        return await _start_session(req, owner)
+    finally:
+        _STARTING.release()
+
+
+async def _start_session(req: OAuthStartRequest, owner: str) -> dict[str, Any]:
+    await _free_auth_port(owner)
 
     rclone_bin = shutil.which("rclone") or "/usr/bin/rclone"
     if not os.path.exists(rclone_bin):
@@ -488,6 +532,7 @@ async def start_oauth_session(req: OAuthStartRequest):
         "token": None,
         "error": None,
         "completed": False,
+        **({"owner": owner} if owner else {}),
     }
     _ACTIVE_OAUTH_SESSIONS[session_id] = session_data
 

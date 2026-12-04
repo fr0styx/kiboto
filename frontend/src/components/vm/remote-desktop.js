@@ -144,6 +144,11 @@ function natHtml() {
     </p>`;
 }
 
+/** Whether this person may open the session with the machine's remembered account. */
+export function usesRemembered(info) {
+  return Boolean(info?.remembered) && info.remembered_usable !== false;
+}
+
 function loginHtml(info) {
   return html`<form class="vm-rdp-login" data-rdp-form autocomplete="off">
     <p class="vmx-hint">
@@ -160,7 +165,7 @@ function loginHtml(info) {
       ><span>${t('vmrdp.password', 'Password')}</span> <input type="password" name="password" autocomplete="off"
     /></label>
     ${
-      info.remembered
+      usesRemembered(info)
         ? html`<p class="vmx-hint vm-rdp-remembered">
           ${t('vmrdp.remembered', 'A password is remembered for {user}. Leave the password empty to use it.', {
             user: info.user || '—',
@@ -178,6 +183,10 @@ function loginHtml(info) {
       ${t(
         'vmrdp.remember_hint',
         'Kept sealed on this NAS and used only to open this remote desktop. Otherwise the password is asked each time.'
+      )}
+      ${t(
+        'vmrdp.remember_nla',
+        'To remember a password, Kiboto signs in with Network Level Authentication (NLA), so the machine checks it before anything is kept. A machine without NLA (most xrdp setups) needs its password each time.'
       )}
     </p>
     <p class="vm-rdp-problem" data-rdp-form-problem role="alert" hidden></p>
@@ -299,7 +308,7 @@ function screenSize(screen) {
 async function connect(win, form) {
   const { vm, info } = view;
   const fields = readForm(form);
-  if (!fields.password && !info.remembered) {
+  if (!fields.password && !usesRemembered(info)) {
     formProblem(form, t('vmrdp.need_password', "Type the password of the machine's account."));
     return;
   }

@@ -12875,6 +12875,7 @@ export default {
   "vmrdp.forget": "忘记它",
   "vmrdp.remember": "为这台机器记住",
   "vmrdp.remember_hint": "密封保存在此 NAS 上，只用于打开这个远程桌面。否则每次都会询问你密码。",
+  "vmrdp.remember_nla": "要记住密码，Kiboto 会用网络级别身份验证（NLA）登录，这样机器会先检查密码，再保存任何东西。没有 NLA 的机器（大多数 xrdp 设置）每次都需要你输入密码。",
   "vmrdp.connect": "连接",
   "vmrdp.detail": "详情：{text}",
   "vmrdp.again": "重新连接",

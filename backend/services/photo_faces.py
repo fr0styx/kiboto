@@ -2,10 +2,10 @@
 
 An administrator turns it on (data/photo_faces.json). Nothing is grouped until a face model is
 on the NAS: none ships in the image; the administrator's one-time download (face_fetch.py) brings
-YuNet and SFace, checked against fixed fingerprints and loaded only in the worker. With one, the
-index's stored thumbnails are read (never a drive, never sent anywhere), each face's vector is
-kept in the index (encrypted with it when the install has a data key) and faces close enough
-are put together as one person.
+YuNet and SFace, checked against fixed fingerprints and run in a process of its own that the
+worker starts (OpenCV never loads into the web process). With one, the index's stored thumbnails
+are read (never a drive, never sent anywhere), each face's vector is kept in the index (encrypted
+with it when the install has a data key) and faces close enough are put together as one person.
 
 - Kids' photos (those a kid account owns, and those in a kid's home folder) are never read
   unless an administrator allows it for that kid; taking the allowance back forgets their faces.
@@ -205,6 +205,7 @@ def _worker(key: str) -> None:
     except (OSError, RuntimeError, ValueError):
         logger.warning("[Photos] reading faces stopped", exc_info=True)
     finally:
+        face_fetch.unload()  # the reader process ends; the next run checks the files again
         with _RUN_LOCK:
             _RUN.pop(key, None)
 

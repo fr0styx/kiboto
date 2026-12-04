@@ -20,6 +20,9 @@ from backend.services import console_shares, vm_desktop, vm_spice
 router = APIRouter(tags=["Virtual Machines"])
 VmId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
 USE_SCOPES = ("vms:write", "vms:manage", "vms:console", "system:config")
+# the machine's remembered account is used only by those who look after the machine: anyone else
+# who may open its desktop types the account's password
+REMEMBERED_SCOPES = ("vms:manage", "system:config")
 _MIME = re.compile(r"^[a-z]+/[A-Za-z0-9.+-]+(;[A-Za-z0-9=.,-]+)*$")
 
 
@@ -98,10 +101,17 @@ def _display(vm_id: str) -> int:
     return max(1, vm_qemu._get_qemu_vnc_port(vm_qemu._load_vms(), vm_id) - 5900)
 
 
+def _may_use_remembered(principal: AuthenticatedPrincipal) -> bool:
+    return principal.has_any_scope(*REMEMBERED_SCOPES)
+
+
 @router.get("/vms/{vm_id}/desktop", dependencies=[Depends(require_scope("vms:read", "system:config"))])
-def get_machine_desktop(vm_id: VmId) -> dict[str, Any]:
-    """The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered."""
-    return _machine_view(vm_id, _machine(vm_id))
+def get_machine_desktop(
+    vm_id: VmId, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is
+    remembered, and whether this person may use it (`remembered_usable`)."""
+    return {**_machine_view(vm_id, _machine(vm_id)), "remembered_usable": _may_use_remembered(principal)}
 
 
 @router.put("/vms/{vm_id}/desktop", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
@@ -118,12 +128,13 @@ def put_machine_desktop(
     return _machine_view(vm_id, vm)
 
 
-def _credentials(vm_id: str, req: VmDesktopTicket) -> tuple[str, str]:
-    """The guest account for this session: typed now, else remembered. A typed one is kept sealed
-    (when asked) only after the session has opened: see desktop_tunnel."""
+def _credentials(vm_id: str, req: VmDesktopTicket, principal: AuthenticatedPrincipal) -> tuple[str, str]:
+    """The guest account for this session: typed now, else remembered (for those who look after the
+    machine only). A typed one is kept sealed (when asked) only after the session has opened: see
+    desktop_tunnel."""
     if req.password:
         return req.username, req.password
-    user, password = vm_desktop.remembered(vm_id)
+    user, password = vm_desktop.remembered(vm_id) if _may_use_remembered(principal) else ("", "")
     if not password:
         raise ApiError(400, "Type the machine's account name and password.", "bad_request", text=said("vmdesk_creds"))
     return user, password
@@ -148,8 +159,9 @@ def create_desktop_ticket(
     ip = vm_view.light(vm, True)["ip"]
     if not ip:
         raise ApiError(409, "The machine's address isn't known yet.", "conflict", text=said("vmdesk_noip"))
-    user, password = _credentials(vm_id, req)
+    user, password = _credentials(vm_id, req, principal)
     m = vm_desktop.machine(vm_id)
+    remember = bool(req.password and req.remember)
     params = {
         "hostname": ip,
         "port": str(m["rdp_port"]),
@@ -157,6 +169,8 @@ def create_desktop_ticket(
         "password": password,
         "disable-audio": "false" if m["audio"] else "true",
     }
+    if remember:  # the machine checks the password before it draws anything, so a wrong one is never kept
+        params["security"] = "nla"
     screen = {
         "width": req.width,
         "height": req.height,
@@ -165,14 +179,13 @@ def create_desktop_ticket(
         "audio": [a for a in req.audio if _MIME.match(a)],
         "image": [i for i in req.image if _MIME.match(i)] or ["image/png", "image/jpeg", "image/webp"],
     }
-    ticket = vm_desktop.issue_ticket(
-        vm_id, principal.user_id, params, screen, remember=bool(req.password and req.remember)
-    )
+    ticket = vm_desktop.issue_ticket(vm_id, principal.user_id, params, screen, remember=remember)
     return {
         "ticket": ticket,
         "ws_path": f"/api/vms/{vm_id}/desktop/ws?ticket={ticket}",
         "expires_in": vm_desktop.TICKET_SECS,
         "remembered": vm_desktop.machine(vm_id)["remembered"],
+        "security": params.get("security", "any"),
     }
 
 
@@ -207,7 +220,7 @@ def spice_file(vm_id: VmId, request: Request, principal: AuthenticatedPrincipal 
     from backend.services import vm_qemu
 
     vm = _machine(vm_id)
-    if not console_shares.from_home(client_ip(request), request.headers):
+    if not console_shares.request_from_home(request):
         raise ApiError(
             403,
             "The desktop app works on the home network or the tailnet only.",

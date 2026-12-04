@@ -187,3 +187,34 @@ def state_of(owner: str, name: str, mounted: bool) -> str:
     if last_error(owner, name):
         return "unreachable"
     return "connected" if mounted else "on_open"
+
+
+def let_go_of_person(owner: str) -> list[str]:
+    """An account about to be deleted: every one of its own cloud accounts unmounted (while its
+    settings file can still be found). Returns what stays mounted (busy); the delete goes on."""
+    name = str(owner or "").lower()
+    stuck = []
+    for remote in sorted(remote_meta.person_remotes(name)):
+        try:
+            engine_for(name).unmount_remote(remote)
+        except (RuntimeError, ValueError, OSError) as e:
+            logger.warning("[CloudFolders] %s stays mounted after its account was deleted: %s", _key(name, remote), e)
+            stuck.append(remote)
+        with _lock:
+            _opened.pop((name, remote), None)
+        remote_guard.forget(name, remote)
+        remote_guard.clear_error(name, remote)
+    return stuck
+
+
+def forget_person(owner: str, user_id: str) -> None:
+    """A deleted account: its own cloud accounts' settings and cache removed, its name off every
+    list, and nothing kept for it in this process (a new account with the name starts empty)."""
+    from backend.services import rclone_engine, share_access
+
+    try:
+        remote_meta.forget_person(owner, user_id)
+    except (ValueError, OSError):
+        logger.warning("[CloudFolders] the cloud accounts of %s could not all be removed", owner, exc_info=True)
+    rclone_engine.drop_person_engine(owner)
+    share_access.invalidate()

@@ -220,7 +220,7 @@ request and response schemas.
 | `PUT` | `/api/v1/cloud/kids` | any of `storage:admin`, `shares:manage` | Put Kids |
 | `POST` | `/api/v1/cloud/mine` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Connect Mine |
 | `POST` | `/api/v1/cloud/mine/oauth/exchange` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Oauth Exchange |
-| `POST` | `/api/v1/cloud/mine/oauth/start` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Oauth Start |
+| `POST` | `/api/v1/cloud/mine/oauth/start` | any of `shares:user_write`, `storage:admin`, `shares:manage` ⏱ | A sign-in of this person's own: it ends only their own earlier one, and waits (409) while someone else's is running (rclone's sign-in has… |
 | `GET` | `/api/v1/cloud/mine/oauth/status/{session_id}` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Oauth Status |
 | `DELETE` | `/api/v1/cloud/mine/{name}` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Remove Mine |
 | `POST` | `/api/v1/cloud/servers` | any of `storage:admin`, `shares:manage` | Add Server |
@@ -1449,7 +1449,7 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/console-shares` | any of `vms:manage`, `vms:console`, `system:config` ⏱ | A new link to this machine's screen; the token is in the answer once and never again |
 | `DELETE` | `/api/v1/vms/{vm_id}/console-shares/{share_id}` | any of `vms:manage`, `vms:console`, `system:config` | Stop sharing: the link stops at once and its open screen closes within a second |
 | `POST` | `/api/v1/vms/{vm_id}/console/token` | any of `vms:write`, `vms:manage`, `system:config` | Issues single-use ephemeral ticket for noVNC / serial console WebSocket streaming |
-| `GET` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:read`, `system:config` | The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered |
+| `GET` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:read`, `system:config` | The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered, and whether this person may use it (`re… |
 | `PUT` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:manage`, `system:config` | Changes them; SPICE is used from the machine's next start |
 | `POST` | `/api/v1/vms/{vm_id}/desktop/ticket` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` | A single-use ticket (60 seconds) for one remote desktop session with this machine |
 | `POST` | `/api/v1/vms/{vm_id}/disk/resize` | any of `vms:manage`, `system:config` | Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize |

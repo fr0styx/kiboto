@@ -229,7 +229,8 @@ operation S, discovery S, sidebar and dialogs M).
   shared remote or server whose list names the person, one of their groups, or `default`, and
   `(/mnt/remotes/people/<user>, write)` for the person's own accounts.
 - Personal accounts: a settings file per person beside the shared one
-  (`<rclone config dir>/people/<user>.conf`, 0600), their own cache folder, mounted at
+  (`<rclone config dir>/people/<account id>.conf`, 0600), their own cache folder
+  (`<cache>/people/<account id>`), both named by the account's id and never its name, mounted at
   `/mnt/remotes/people/<user>/<name>` by `rclone_engine.person_engine(owner)` as the unit
   `kiboto-cloud-p-<user>-<name>.service` (door operations `cloud.mount_person` /
   `cloud.unmount_person` on Kiboto OS), **without** `--allow-other`, so only Kiboto's own process
@@ -238,10 +239,22 @@ operation S, discovery S, sidebar and dialogs M).
   `/mnt/remotes` hides `people`, and the sidebar lists only the person's own). Root on the machine
   can still read the file; the connect dialog says so.
 - The name `people` is refused for a shared remote and for an NFS server.
+- Deleting an account (4 Dec re-audit, SE-1): its own accounts are unmounted first, its sign-ins in
+  progress end, then its settings file, its cache and its name on the kids' list and on every
+  shared remote's and server's list go. A new account with the same name finds none of them (the
+  file is named by the new id). Files of earlier versions, named by username, are moved to the id
+  once; one whose name no account has any more (left by an account deleted before) is deleted.
+- A person's own account (not an admin's) may not point rclone at this machine (loopback or one of
+  its own addresses), a link-local address or a cloud's metadata service (SE-5): every `url`,
+  `endpoint`, `host`, `server`, `*_url` and `*_endpoint` is looked up when the account is
+  connected. Home-network servers stay allowed.
 - Guests never connect an account; kids only when an admin ticked them (`kids_allowed`).
 - OAuth for a personal account starts its own session tagged with the owner; the token is taken
   from that session only (`/cloud/mine` with the masked token), and the shared `/remotes` OAuth
-  lookup skips owned sessions. The phone sign-in (`mobile-exchange`) is not offered for personal
+  lookup skips owned sessions. rclone's sign-in has one fixed port, so one sign-in runs at a time:
+  a start ends only its owner's earlier sign-in and answers 409 while someone else's is running,
+  never ending it or a finished one waiting for Save (SE-3); `/cloud/mine/oauth/start` takes at
+  most 6 starts in 10 minutes per person. The phone sign-in (`mobile-exchange`) is not offered for personal
   accounts yet: the sign-in tab and the "paste the address" field work on a phone too.
 
 ### Mounted when opened, idle unmount, restart

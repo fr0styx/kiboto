@@ -146,7 +146,12 @@ lazy client M, credentials S). The native SPICE file alone would be **S** to **M
   with the machine. A ticked "Remember" is sealed only once the session has opened: the tunnel
   waits for guacd's first `sync` (the first frame, when guacamole-common-js calls the session
   connected) with no `error` before it, so a password the machine refused never replaces a kept
-  one.
+  one. A guest without NLA (xrdp, Windows with NLA off) draws its own login screen before it
+  refuses, so a ticket with "Remember" ticked asks guacd for `security: nla`: the machine checks
+  the password before anything is drawn, and a machine without NLA cannot remember one (the form
+  says so). The remembered account is per machine, so only `vms:manage` or `system:config` may
+  open a session with it; anyone else who may use the desktop types the password
+  (`remembered_usable` in `GET /api/vms/{id}/desktop`). (4 Dec re-audit, SE-7 and SE-8.)
 - **Browser side:** Apache Guacamole's `guacamole-common-js` 1.6.0 (Apache-2.0; the owner agreed to
   add it on 3 Dec) is kept as published in `frontend/vendor/guacamole-common-js/` with its `LICENSE`
   and `NOTICE`: the npm package's `dist/esm/guacamole-common.js`, which is the project's 1.6.0

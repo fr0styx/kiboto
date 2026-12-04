@@ -180,6 +180,20 @@ Disc images: an image whose files claim far more than the image holds is refused
 
 An app restore no longer accepts other places to put an app's folders, and puts a folder back only inside the apps' folders: never into Kiboto's own data, a person's folder or a share. App and backup operators could use it to replace Kiboto's data.
 
+A person's own cloud accounts are kept by account id and removed (unmounted, settings and cache deleted, name taken off every list) when the account is deleted, so a new account with the same name never inherits them.
+
+Starting a cloud sign-in no longer ends other people's sign-ins: only one's own earlier one ends, and a start while someone else's runs is told to wait.
+
+"Home network only" checks for console links, the desktop app file and watch together guests no longer accept requests through a Cloudflare tunnel or an untrusted proxy.
+
+A person's own cloud account can no longer point at this machine, a link-local address or a cloud's metadata service.
+
+Remote desktop's "Remember for this machine" signs in with NLA, so a refused password is never kept; only people who look after the machine use a remembered account.
+
+The face model for People in photos runs in a process of its own; OpenCV and NumPy never load into the web process.
+
+Git app sources check every connection's address and follow no redirect.
+
 #### Changed
 
 On a phone, tapping a tab while a dialog is open closes the dialog and opens the tab; VM Create and Edit ask first when they have unsaved changes.
@@ -303,6 +317,10 @@ Settings backups leave out the downloaded face model folder (models/faces), whic
 Each person's own wallpapers go into settings backups and come back with a restore; each person may keep up to 50 MB of them together.
 
 Storage, Pools lists the kept copies that restores and rollbacks set aside, with their size, and deletes one after a confirmation. Administrators are reminded after a week, then monthly; Kiboto never deletes them by itself.
+
+`/api/cloud/mine/oauth/start` takes at most 6 starts in 10 minutes per person and answers 409 while another sign-in runs.
+
+`GET /api/vms/{id}/desktop` also answers `remembered_usable`.
 
 #### Kiboto OS
 

@@ -1,73 +1,139 @@
-"""The YuNet + SFace face model for People in photos (face_model.FaceModel).
+"""The YuNet + SFace face model for People in photos (face_model.FaceModel), web side.
 
-Loaded only by face_fetch.load(), in the worker that reads faces, after every downloaded file was
-checked; OpenCV and NumPy come from the verified wheels in `<DATA_DIR>/models/faces/site`, so
-importing this module needs neither (they are imported when the model is made).
+Made only by face_fetch.load(), in the worker that reads faces, after every downloaded file was
+checked. The model itself runs in a process of its own (face_reader.py, `python -I`), which takes
+OpenCV and NumPy from the verified wheels in `<DATA_DIR>/models/faces/site`: neither ever loads
+into Kiboto's web process, and that folder never joins the web process's `sys.path`, so no other
+`import numpy` in it can pick the downloaded copy.
 
-- YuNet finds the faces in the index's small picture (at most 224 pixels on the long side) and
-  gives each a box, five landmarks and a score;
-- SFace aligns each face by its landmarks and gives a 128-number vector; two faces are the same
-  person from a cosine similarity of about 0.363 (OpenCV's documented threshold for SFace).
+The worker sends each small picture to that process and gets the faces back as JSON; when the
+worker has read everything, it closes the model and the process ends. A process that does not
+answer in time is stopped, and the picture counts as unreadable.
 """
 
 from __future__ import annotations
 
-import importlib
+import base64
+import json
+import os
+import queue
+import subprocess
+import sys
 import threading
 from typing import Any
 
+from backend.ignored_errors import ignored
 from backend.services.face_model import Face
 
 NAME = "yunet-2023mar-sface-2021dec"
 THRESHOLD = 0.363
-MIN_SCORE = 0.8  # YuNet's own confidence below which a face is not kept
-NMS = 0.3
-TOP_K = 50
-MAX_FACES = 20  # faces kept from one picture
-
-
-def _clip(v: float) -> float:
-    return min(1.0, max(0.0, v))
+READER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "face_reader.py")
+START_SECS = 120.0  # loading OpenCV and SFace (37 MB) on a slow machine
+READ_SECS = 60.0  # one small picture
+_END = object()
 
 
 class YuNetSFace:
     name = NAME
     threshold = THRESHOLD
 
-    def __init__(self, detector: str, recogniser: str) -> None:
-        self._cv2: Any = importlib.import_module("cv2")
-        self._np: Any = importlib.import_module("numpy")
-        cv2 = self._cv2
-        if not hasattr(cv2, "FaceDetectorYN") or not hasattr(cv2, "FaceRecognizerSF"):
-            raise RuntimeError("this OpenCV has no YuNet or SFace")
-        self._detector = cv2.FaceDetectorYN.create(detector, "", (320, 320), MIN_SCORE, NMS, TOP_K)
-        self._recogniser = cv2.FaceRecognizerSF.create(recogniser, "")
-        self._lock = threading.Lock()  # one OpenCV network is not safe to use from two threads at once
+    def __init__(self, detector: str, recogniser: str, site: str = "") -> None:
+        self._lock = threading.Lock()  # one picture at a time through the pipe
+        self._lines: queue.Queue[Any] = queue.Queue()
+        self._err: list[str] = []
+        self._proc = subprocess.Popen(
+            [sys.executable, "-I", READER, site, detector, recogniser],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            cwd=os.path.dirname(detector) or None,
+        )
+        threading.Thread(target=self._pump, name="face-reader-out", daemon=True).start()
+        threading.Thread(target=self._drain, name="face-reader-err", daemon=True).start()
+        first = self._next(START_SECS)
+        if not first.get("ready"):
+            self.close()
+            raise RuntimeError(str(first.get("detail") or self._why()))
+
+    def _pump(self) -> None:
+        out = self._proc.stdout
+        try:
+            for line in out if out is not None else []:
+                self._lines.put(line)
+        except (OSError, ValueError):
+            ignored("backend.services.face_yunet.pump")  # the pipe closed with the process
+        self._lines.put(_END)
+
+    def _drain(self) -> None:
+        err = self._proc.stderr
+        try:
+            for line in err if err is not None else []:
+                self._err = [*self._err[-20:], line.rstrip()]
+        except (OSError, ValueError):
+            ignored("backend.services.face_yunet.drain")  # the pipe closed with the process
+
+    def _why(self) -> str:
+        return "; ".join(x for x in self._err[-3:] if x) or "the face reader stopped"
+
+    def _next(self, timeout: float) -> dict[str, Any]:
+        try:
+            line = self._lines.get(timeout=timeout)
+        except queue.Empty:
+            self._proc.kill()  # stuck: stopped at once, the next run starts a new one
+            self.close()
+            raise RuntimeError("the face reader did not answer in time") from None
+        if line is _END:
+            raise RuntimeError(self._why())
+        try:
+            data = json.loads(line)
+        except ValueError:
+            raise RuntimeError("the face reader answered something else") from None
+        return data if isinstance(data, dict) else {}
 
     def faces(self, image: bytes) -> list[Face]:
-        cv2, np = self._cv2, self._np
-        img = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_COLOR)
-        if img is None:
-            raise ValueError("not a picture OpenCV can read")
-        h, w = int(img.shape[0]), int(img.shape[1])
-        if h < 8 or w < 8:
-            return []
-        try:
-            with self._lock:
-                return self._read(img, w, h)
-        except cv2.error as e:
-            raise RuntimeError(str(e)) from e
+        request = json.dumps({"image": base64.b64encode(bytes(image)).decode("ascii")}) + "\n"
+        with self._lock:
+            stdin = self._proc.stdin
+            if stdin is None or self._proc.poll() is not None:
+                raise RuntimeError(self._why())
+            try:
+                stdin.write(request)
+                stdin.flush()
+            except (OSError, ValueError) as e:
+                raise RuntimeError(f"the face reader stopped: {e}") from e
+            reply = self._next(READ_SECS)
+        if reply.get("error") == "value":
+            raise ValueError(str(reply.get("detail") or "not a picture"))
+        if "faces" not in reply:
+            raise RuntimeError(str(reply.get("detail") or "the face reader could not read it"))
+        return [_face(f) for f in reply["faces"] if isinstance(f, dict)]
 
-    def _read(self, img: Any, w: int, h: int) -> list[Face]:
-        self._detector.setInputSize((w, h))
-        _n, found = self._detector.detect(img)
-        if found is None:
-            return []
-        out: list[Face] = []
-        for row in list(found)[:MAX_FACES]:
-            vec = self._recogniser.feature(self._recogniser.alignCrop(img, row)).flatten()
-            x, y, fw, fh = (float(v) for v in row[:4])
-            left, top = _clip(x / w), _clip(y / h)
-            box = (left, top, _clip((x + fw) / w) - left, _clip((y + fh) / h) - top)
-            out.append(Face(box=box, score=float(row[-1]), vector=[float(v) for v in vec]))
-        return out
+    def close(self) -> None:
+        """Ends the reader process (its input closes; stopped if it does not end at once)."""
+        proc = self._proc
+        try:
+            if proc.stdin is not None:
+                proc.stdin.close()
+        except (OSError, ValueError):
+            ignored("backend.services.face_yunet.close")  # already closed
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+
+    def alive(self) -> bool:
+        return self._proc.poll() is None
+
+
+def _face(raw: dict[str, Any]) -> Face:
+    box = [float(v) for v in raw.get("box") or []][:4]
+    if len(box) != 4:
+        raise RuntimeError("the face reader gave a face without its box")
+    return Face(
+        box=(box[0], box[1], box[2], box[3]),
+        score=float(raw.get("score") or 0.0),
+        vector=[float(v) for v in raw.get("vector") or []],
+    )

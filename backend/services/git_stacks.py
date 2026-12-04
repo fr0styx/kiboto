@@ -224,10 +224,10 @@ def connect(app: str, body: dict[str, Any]) -> dict[str, Any]:
         "pending": None,
         "told": "",
     }
-    remote = git_source.remote_ref(url, ref, _auth(rec))
+    remote = git_source.remote_ref(url, ref, _auth(rec), private_ok=rec["private_ok"])
     if not remote:
         raise SaidError(f"The repository has no branch or tag named {ref or 'HEAD'}.", "git_no_ref", ref=ref)
-    got = git_source.fetch(url, ref, _auth(rec), path, also, clone_dir())
+    got = git_source.fetch(url, ref, _auth(rec), path, also, clone_dir(), private_ok=rec["private_ok"])
     plan = _plan(app, got["compose"])
     rec.update(last_remote=remote, last_check=time.time(), pending=_pending(got))
     _put(app, rec)
@@ -264,7 +264,9 @@ def check(app: str, light: bool = False) -> dict[str, Any]:
             raise SaidError(f"{app} does not follow a repository.", "git_not_following", app=app)
         try:
             git_source.check_url(rec["url"], bool(rec.get("private_ok")))  # the name may point elsewhere now
-            remote = git_source.remote_ref(rec["url"], rec.get("ref", ""), _auth(rec))
+            remote = git_source.remote_ref(
+                rec["url"], rec.get("ref", ""), _auth(rec), private_ok=bool(rec.get("private_ok"))
+            )
         except SaidError as e:
             _put(app, {**rec, "last_check": time.time(), "last_error": str(e)})
             raise
@@ -274,7 +276,13 @@ def check(app: str, light: bool = False) -> dict[str, Any]:
             return _unchanged(app, rec, light)
         try:
             got = git_source.fetch(
-                rec["url"], rec.get("ref", ""), _auth(rec), rec["path"], rec.get("also") or [], clone_dir()
+                rec["url"],
+                rec.get("ref", ""),
+                _auth(rec),
+                rec["path"],
+                rec.get("also") or [],
+                clone_dir(),
+                private_ok=bool(rec.get("private_ok")),
             )
         except SaidError as e:
             _put(app, {**rec, "last_error": str(e)})

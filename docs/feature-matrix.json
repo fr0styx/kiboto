@@ -352,7 +352,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "A window that shows a folder hears when a file is added, removed, renamed or saved there from anywhere (another computer over the network, an app, a backup) and reloads in place, keeping the scroll, the selection and a search. The NAS follows only the folders windows show, only after reading them on an awake disk, through the kernel's change notices (no polling, nothing read from the disk), with a cap per machine and per person. When the folder's disk has gone to sleep the window says \u201cThis folder changed\u201d with a Refresh button instead of waking it. On by default; each person turns it off or on under View \u2192 Live folders. On Unraid the files the mover moves between the cache and the array still need Refresh, and the View menu says so. Tried in tests, not yet on a real machine."
+          "note": "A window that shows a folder hears when a file is added, removed, renamed or saved there from anywhere (another computer over the network, an app, a backup) and reloads in place, keeping the scroll, the selection and a search. The NAS follows only the folders windows show, only after reading them on an awake disk, through the kernel's change notices (no polling, nothing read from the disk), with a cap per machine and per person. When the folder's disk has gone to sleep the window says “This folder changed” with a Refresh button instead of waking it. On by default; each person turns it off or on under View → Live folders. On Unraid the files the mover moves between the cache and the array still need Refresh, and the View menu says so. Tried in tests, not yet on a real machine."
         },
         {
           "id": "fm_text_search",
@@ -360,7 +360,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "The search box offers \u201cNames\u201d or \u201cNames and text inside\u201d. The second finds files by the words in them from Kib's index of the folders it reads, with the words highlighted, and only files the person may open; nothing is read from the disks. Everyone but guests may use it, kids included. Encrypted folders are never indexed, and the results say when one was left out. An administrator adds a folder to the index from File Explorer and may turn on indexing everyone's home folder (off until then; each person still finds only their own files). Tried in tests, not yet on a real machine."
+          "note": "The search box offers “Names” or “Names and text inside”. The second finds files by the words in them from Kib's index of the folders it reads, with the words highlighted, and only files the person may open; nothing is read from the disks. Everyone but guests may use it, kids included. Encrypted folders are never indexed, and the results say when one was left out. An administrator adds a folder to the index from File Explorer and may turn on indexing everyone's home folder (off until then; each person still finds only their own files). Tried in tests, not yet on a real machine."
         },
         {
           "id": "cloud_folders",
@@ -368,7 +368,7 @@
           "beside": "partly",
           "linux": "partly",
           "os": "yes",
-          "note": "Admins share a connected cloud folder (Google Drive, OneDrive, Dropbox, Box, WebDAV, SFTP, SMB) with people and groups to view or change. Each person may connect accounts of their own that nobody else sees in the File Explorer; kids only when an admin allows it, guests never. A cloud folder connects when opened and lets go after 15 idle minutes; shared ones come back after a restart. Previews give up after 10 seconds without an answer, thumbnails, folder sizes and \"search everywhere\" never walk a cloud, search inside one asks the cloud, and copies with a cloud end are done by rclone. Deletes go to the provider's own bin, and the question says so; copies out of an encrypted folder ask first. On Kiboto OS also other computers' NFS folders, and \"Look for computers on the network\" on the home network when an admin presses it; Companion has no NFS. Tried in tests, not yet on a virtual machine."
+          "note": "Admins share a connected cloud folder (Google Drive, OneDrive, Dropbox, Box, WebDAV, SFTP, SMB) with people and groups to view or change. Each person may connect accounts of their own that nobody else sees in the File Explorer (never pointing at this machine itself; deleted with the person's account); kids only when an admin allows it, guests never. A cloud folder connects when opened and lets go after 15 idle minutes; shared ones come back after a restart. Previews give up after 10 seconds without an answer, thumbnails, folder sizes and \"search everywhere\" never walk a cloud, search inside one asks the cloud, and copies with a cloud end are done by rclone. Deletes go to the provider's own bin, and the question says so; copies out of an encrypted folder ask first. On Kiboto OS also other computers' NFS folders, and \"Look for computers on the network\" on the home network when an admin presses it; Companion has no NFS. Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "video_player",
@@ -431,7 +431,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Off until an administrator turns it on. Turning it on explains and starts a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB; the image does not grow): fixed addresses, every file checked against a fixed SHA-256, with progress and Cancel in the Jobs centre; a file that does not match is deleted and said. Linux on x86-64 or ARM64 only. Faces are read on the NAS from the small pictures in Kib's index and stored in that index; kids' photos are left out unless an administrator allows them per kid; names are the household's (kids and guests don't name or hide people, and a name joins only people the namer can see); Forget everything deletes every face and name, and the downloaded model when ticked; turning it off keeps the model. Tried in tests with a stand-in model, not yet on a real machine."
+          "note": "Off until an administrator turns it on. Turning it on explains and starts a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB; the image does not grow): fixed addresses, every file checked against a fixed SHA-256, with progress and Cancel in the Jobs centre; a file that does not match is deleted and said. Linux on x86-64 or ARM64 only. Faces are read on the NAS, in a process of its own (OpenCV never loads into Kiboto's web process), from the small pictures in Kib's index and stored in that index; kids' photos are left out unless an administrator allows them per kid; names are the household's; Forget everything deletes every face and name, and the downloaded model when ticked; turning it off keeps the model. Tried in tests with a stand-in model, not yet on a real machine."
         },
         {
           "id": "photos_shared_albums",
@@ -651,7 +651,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Not in the smaller -core image. Off until an admin turns it on: Kiboto then runs Apache Guacamole's guacd in a container only Kiboto reaches. Remote desktop (RDP) in a machine's console opens a window that signs in to the machine's own Remote Desktop (Windows Pro and later, or Linux with xrdp) through Kiboto's tunnel, for machines on the home network: the account asked each time or remembered sealed for that machine, keyboard, mouse and touch, text copied both ways, sound, and the machine's screen following the window's size. The browser's part (Apache Guacamole's guacamole-common-js) loads only when the window opens. Not yet tried on a real machine."
+          "note": "Not in the smaller -core image. Off until an admin turns it on: Kiboto then runs Apache Guacamole's guacd in a container only Kiboto reaches. Remote desktop (RDP) in a machine's console opens a window that signs in to the machine's own Remote Desktop (Windows Pro and later, or Linux with xrdp) through Kiboto's tunnel, for machines on the home network: the account asked each time or remembered sealed for that machine (remembering signs in with NLA, so the machine checks the password first; only those who look after the machine use a remembered account), keyboard, mouse and touch, text copied both ways, sound, and the machine's screen following the window's size. The browser's part (Apache Guacamole's guacamole-common-js) loads only when the window opens. Not yet tried on a real machine."
         },
         {
           "name": "Backups and restore",

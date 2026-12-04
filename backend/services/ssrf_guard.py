@@ -118,3 +118,50 @@ def validate_notification_url(url: str) -> tuple[bool, str]:
             return False, f"Prohibited notification destination (loopback/metadata): {ip}"
 
     return True, ""
+
+
+def own_addresses(run=None) -> set[str]:
+    """Every address this machine's own interfaces have (`ip -j addr`), any family; empty when it
+    cannot be read."""
+    import json
+    import subprocess
+
+    run = run or subprocess.run
+    try:
+        res = run(["ip", "-j", "addr", "show"], capture_output=True, text=True, timeout=10)
+        links = json.loads(res.stdout or "[]") if res.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return set()
+    found = set()
+    for link in links if isinstance(links, list) else []:
+        for a in (link.get("addr_info") or []) if isinstance(link, dict) else []:
+            if isinstance(a, dict) and a.get("local"):
+                found.add(str(a["local"]).split("%")[0])
+    return found
+
+
+def this_machine(host: str) -> str:
+    """Why a server named in a person's own cloud account may not be used ('' when it may): it is
+    this machine (loopback or one of its own addresses), link-local, a cloud's metadata service,
+    or a name that cannot be found now."""
+    name = str(host or "").strip().strip("[]").lower().rstrip(".")
+    if not name:
+        return ""
+    if name == "localhost" or name.endswith(".localhost"):
+        return f"{host} is this machine itself. Use the address of the server on the internet or the home network."
+    try:
+        ips = [ipaddress.ip_address(name.split("%")[0])]
+    except ValueError:
+        ips = _resolve_host_ips(name)
+    if not ips:
+        return f"{host} could not be found. Check the address."
+    own = None
+    for ip in ips:
+        mapped = getattr(ip, "ipv4_mapped", None)
+        ip = mapped or ip
+        if is_loopback_or_metadata(ip):
+            return f"{host} is this machine itself or a reserved address, which your own cloud accounts cannot use."
+        own = own_addresses() if own is None else own
+        if str(ip) in own:
+            return f"{host} is this machine itself. Use the address of the server on the internet or the home network."
+    return ""

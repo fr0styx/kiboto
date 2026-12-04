@@ -106,6 +106,7 @@ import {
   problemWords,
   sendClipboard,
   sizeChanged,
+  usesRemembered,
 } from '../components/vm/remote-desktop.js';
 
 const VM = { id: 'vm1', name: 'Win11' };
@@ -295,6 +296,24 @@ describe('the Remote desktop window', () => {
     form.requestSubmit();
     await vi.waitFor(() => expect(fake.made.clients.length).toBe(1));
     expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ username: 'bob', password: '', audio: [] });
+  });
+
+  it('asks for the password when this person may not use the remembered one, and says NLA', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...READY, remembered: true, remembered_usable: false, user: 'bob' });
+    await openRemoteDesktop(VM);
+    const form = panel().querySelector('form');
+    expect(form.textContent).not.toContain('A password is remembered');
+    expect(form.querySelector('[data-rdp="forget"]')).toBeNull();
+    expect(form.textContent).toContain('Network Level Authentication (NLA)');
+    form.requestSubmit();
+    await vi.waitFor(() =>
+      expect(form.querySelector('[data-rdp-form-problem]').textContent).toContain('Type the password')
+    );
+    expect(api.post).not.toHaveBeenCalled();
+    expect(usesRemembered({ remembered: true })).toBe(true);
+    expect(usesRemembered({ remembered: true, remembered_usable: true })).toBe(true);
+    expect(usesRemembered({ remembered: false, remembered_usable: true })).toBe(false);
+    expect(usesRemembered(null)).toBe(false);
   });
 
   it('forgets a remembered password on request', async () => {
