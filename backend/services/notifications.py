@@ -899,8 +899,15 @@ def get_route(username: str) -> dict[str, Any]:
 
 @json_locked(lambda *a, **k: ROUTES_FILE)
 def set_route(
-    username: str, ntfy_topic: str = "", email: str = "", events: list[str] | None = None, min_level: str = "warning"
+    username: str,
+    ntfy_topic: str = "",
+    email: str = "",
+    events: list[str] | None = None,
+    min_level: str = "warning",
+    allowed: list[str] | None = None,
 ) -> dict[str, Any]:
+    """Saves a person's own route. `allowed` (kinds_for the person's rights) drops every kind they
+    may not have sent to them; None allows every kind (callers that checked already)."""
     import re as _re
 
     topic = (ntfy_topic or "").strip()
@@ -912,7 +919,7 @@ def set_route(
     route = {
         "ntfy_topic": topic,
         "email": addr,
-        "events": [e for e in (events or []) if e in ROUTABLE_EVENTS],
+        "events": [e for e in (events or []) if e in ROUTABLE_EVENTS and (allowed is None or e in allowed)],
         "min_level": min_level if min_level in ("info", "warning", "critical") else "warning",
     }
     data = read_json(ROUTES_FILE, {}) or {}
@@ -935,22 +942,47 @@ def forget_route(username: str) -> bool:
 
 
 ADMIN_ONLY_EVENTS = ("security",)
+# Kinds about the person themself, which anyone may have sent to their own e-mail or ntfy. None of
+# the kinds routed today is: each is about the machine (its disks, pools, backups, cameras, apps).
+# What is done to a person's own account reaches them through notify_person, whatever their role.
+PERSONAL_EVENTS: tuple[str, ...] = ()
+SYSTEM_VIEW = "system:view"  # who may see the machine: administrators and the roles given it
+
+
+def _account(username: str) -> tuple[bool, list[str]]:
+    """(active, scopes) of an account; (False, []) when it can't be read."""
+    from backend.users_db import get_role, get_user_by_username
+
+    user = get_user_by_username(username) or {}
+    role = get_role(str(user.get("role_id") or "")) or {}
+    return user.get("status") == "active", list(json.loads(role.get("scopes_json") or "[]"))
+
+
+def kinds_for(scopes: list[str]) -> list[str]:
+    """The kinds a person with these rights may have sent to them: every kind for administrators and
+    roles that can see the system, only the kinds about themselves for the others (kids, guests)."""
+    from backend.auth import has_scope
+
+    if has_scope(list(scopes or []), SYSTEM_VIEW):
+        return list(ROUTABLE_EVENTS)
+    return [e for e in ROUTABLE_EVENTS if e in PERSONAL_EVENTS]
 
 
 def may_receive(username: str, event_type: str) -> bool:
-    """Security alerts (sign-in attacks, the ransomware guard) go to admins only (SEC-8)."""
-    if event_type not in ADMIN_ONLY_EVENTS:
-        return True
+    """Security alerts (sign-in attacks, the ransomware guard) go to admins only (SEC-8); alerts about
+    the machine (cameras, storage, backups and the rest) to people who can see the system. Read at
+    every send, so a route saved by someone whose role changed since stops getting them."""
     try:
         from backend.auth import has_scope
-        from backend.users_db import get_role, get_user_by_username
 
-        user = get_user_by_username(username) or {}
-        role = get_role(str(user.get("role_id") or "")) or {}
-        scopes = json.loads(role.get("scopes_json") or "[]")
-        return user.get("status") == "active" and (has_scope(scopes, "*") or has_scope(scopes, "audit:read"))
+        active, scopes = _account(username)
+        if not active:
+            return False
+        if event_type in ADMIN_ONLY_EVENTS:
+            return has_scope(scopes, "*") or has_scope(scopes, "audit:read")
+        return event_type in PERSONAL_EVENTS or has_scope(scopes, SYSTEM_VIEW)
     except Exception:
-        logger.debug("notifications: could not check who may get security alerts", exc_info=True)
+        logger.debug("notifications: could not check who may get this alert", exc_info=True)
         return False
 
 

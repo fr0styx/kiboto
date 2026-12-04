@@ -971,7 +971,8 @@ async def restore_virtual_machine_backup(backup_id: str, req: VmRestoreRequest |
         raise HTTPException(status_code=409, detail=str(e)) from e
     except vm_backup.NotEnoughRoom as e:
         need, free = vm_backup.size_text(e.need), vm_backup.size_text(e.free)
-        raise ApiError(507, str(e), "no_room", text=said("vm_restore_no_room", need=need, free=free)) from e
+        text = said("vm_restore_no_room", need=need, free=free, missing=e.missing_gb, pool=e.pool)
+        raise ApiError(507, str(e), "no_room", text=text) from e
     except vm_backup.RestoreRefused as e:
         raise HTTPException(status_code=400 if as_new else 404, detail=str(e)) from e
     except VmIsRunning as e:

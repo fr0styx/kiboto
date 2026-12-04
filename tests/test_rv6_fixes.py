@@ -399,7 +399,8 @@ def test_the_route_says_the_room_needed_in_the_readers_language(monkeypatch):
     with pytest.raises(ApiError) as e:
         asyncio.run(vms_api.restore_virtual_machine_backup("vmb_1"))
     assert e.value.status_code == 507 and e.value.error == "no_room"
-    assert e.value.text == {"msg_key": "srv.vm_restore_no_room", "params": {"need": "3.0 GB", "free": "1.0 GB"}}
+    params = {"need": "3.0 GB", "free": "1.0 GB", "missing": 2, "pool": "its storage"}
+    assert e.value.text == {"msg_key": "srv.vm_restore_no_room", "params": params}
 
 
 def test_a_replace_that_fails_part_way_puts_every_file_back(tmp_path, monkeypatch):

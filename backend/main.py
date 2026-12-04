@@ -213,6 +213,14 @@ def _startup_databases(_data_key_problem: Any) -> Any:
         security_upgrade.end_forever_tokens_at_start()  # every token ends, at most a year from now
     except Exception as e:
         logger.error(f"[Main] Security upgrade step failed: {e}")
+    import sqlite3
+
+    try:
+        from backend.services.share_link_owners import forget_orphans_once
+
+        forget_orphans_once()  # share links of people deleted before their links went with them
+    except (OSError, ValueError, sqlite3.Error) as e:
+        logger.error("[Main] Could not remove the share links of deleted people: %s", e)
     try:
         from backend import legacy_names
         from backend.fsutil import atomic_write_json

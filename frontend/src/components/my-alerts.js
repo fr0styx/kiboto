@@ -1,5 +1,6 @@
 /**
- * Each person's own alerts, and the daily summary setting (Batch 6).
+ * Each person's own alerts, and the daily summary setting (Batch 6). The server offers only the
+ * kinds the person's rights allow (alerts about the NAS need a role that can see the system).
  */
 import { api } from '../api.js';
 import { escapeHtml } from '../utils.js';
@@ -21,6 +22,23 @@ const EVENT_NAMES = () => ({
   general: t('alerts.ev_general', 'Everything else'),
 });
 
+/** The kinds to tick; none offered (kids, guests: alerts about the NAS aren't theirs) says why. */
+function kindsHtml(route, events, names) {
+  if (!events.length)
+    return `<p class="my-alerts-note">${escapeHtml(
+      t(
+        'alerts.kinds_none',
+        'Alerts about the NAS, like cameras, storage and backups, go to administrators and people who can see the system. Messages about your own account still reach you here.'
+      )
+    )}</p>`;
+  return `<fieldset><legend>${escapeHtml(t('alerts.kinds', 'About'))}</legend>${events
+    .map(
+      (e) =>
+        `<label class="my-alerts-check"><input type="checkbox" name="events" value="${escapeHtml(e)}"${(route.events || []).includes(e) ? ' checked' : ''}> ${escapeHtml(names[e] || e)}</label>`
+    )
+    .join('')}</fieldset>`;
+}
+
 export function myAlertsHtml(route, events) {
   const names = EVENT_NAMES();
   return `<form class="my-alerts" data-my-alerts>
@@ -33,12 +51,7 @@ export function myAlertsHtml(route, events) {
     ]
       .map(([v, n]) => `<option value="${v}"${route.min_level === v ? ' selected' : ''}>${escapeHtml(n)}</option>`)
       .join('')}</select></label>
-    <fieldset><legend>${escapeHtml(t('alerts.kinds', 'About'))}</legend>${events
-      .map(
-        (e) =>
-          `<label class="my-alerts-check"><input type="checkbox" name="events" value="${escapeHtml(e)}"${(route.events || []).includes(e) ? ' checked' : ''}> ${escapeHtml(names[e] || e)}</label>`
-      )
-      .join('')}</fieldset>
+    ${kindsHtml(route, events, names)}
     <button type="submit" class="btn-pill-toggle is-primary">${escapeHtml(t('alerts.save', 'Save my alerts'))}</button>
   </form>`;
 }

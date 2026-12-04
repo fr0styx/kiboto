@@ -71,14 +71,22 @@ class RestoreBusy(RestoreRefused):
 
 class NotEnoughRoom(RestoreRefused):
     """The machine's folder has too little free space for the backup's files written beside its
-    own; `need` and `free` in bytes."""
+    own; `need` and `free` in bytes, `pool` the storage it is on. A restore always writes a whole
+    copy first (there is no file-by-file way that could leave a machine half restored), so this is
+    said before anything is written, with how much is missing, in whole GB rounded up."""
 
-    def __init__(self, need: int, free: int) -> None:
-        self.need, self.free = need, free
+    def __init__(self, need: int, free: int, pool: str = "") -> None:
+        self.need, self.free, self.pool = need, free, pool or "its storage"
+        self.missing_gb = missing_gb(need, free)
         super().__init__(
-            f"Not enough free space to restore this machine: it needs {size_text(need)} and "
-            f"{size_text(free)} is free. Make room on its storage, then try again."
+            f"Not enough free space on {self.pool} to restore this machine: {self.missing_gb} GB more is "
+            f"needed (it needs {size_text(need)} and {size_text(free)} is free). Make room there, then try again."
         )
+
+
+def missing_gb(need: int, free: int) -> int:
+    """How many GB (1024^3 bytes, as size_text counts) are missing, rounded up; at least 1."""
+    return max(1, -(-(int(need) - int(free)) // 1024**3))
 
 
 @contextlib.contextmanager
@@ -547,13 +555,40 @@ def _member_bytes(record: dict[str, Any]) -> int:
         return sum(m.size for m in tar.getmembers() if m.isfile() and m.name.startswith("vm_data/"))
 
 
+def _existing(path: str) -> str:
+    """The folder itself, or the nearest folder above it that is there (a new machine's isn't yet)."""
+    path = os.path.abspath(path)
+    while not os.path.isdir(path) and os.path.dirname(path) != path:
+        path = os.path.dirname(path)
+    return path
+
+
+def pool_name(path: str) -> str:
+    """The storage a folder is on, as the person knows it: the recorded pool's name (Kiboto OS), else
+    the folder its file system is mounted on."""
+    from backend.hardware.pal import pool_registry
+
+    real = os.path.realpath(_existing(path))
+    best, name = "", ""
+    for row in pool_registry.load():
+        mp = os.path.realpath(str(row.get("mountpoint") or ""))
+        if mp not in ("", "/") and (real == mp or real.startswith(mp + os.sep)) and len(mp) > len(best):
+            best, name = mp, str(row["name"])
+    if name:
+        return name
+    mount = real
+    while not os.path.ismount(mount) and os.path.dirname(mount) != mount:
+        mount = os.path.dirname(mount)
+    return mount
+
+
 def _check_room(record: dict[str, Any], vm_dir: str) -> None:
     """NotEnoughRoom before anything is written: every file of the backup is written beside the
     machine's own first, so its folder needs room for all of them at once."""
     need = _member_bytes(record) + ROOM_SPARE
-    free = shutil.disk_usage(vm_dir).free
+    free = shutil.disk_usage(_existing(vm_dir)).free
     if free < need:
-        raise NotEnoughRoom(need, free)
+        raise NotEnoughRoom(need, free, pool_name(vm_dir))
 
 
 def _clear_leftovers(vm_dir: str) -> None:
@@ -690,6 +725,8 @@ def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> di
         vm_dir = os.path.dirname(vm_store.vm_file(cfg["id"], "x"))
         _point_disks_home(cfg, vm_dir, manifest)
         _check(cfg)
+        _clear_leftovers(vm_dir)
+        _check_room(record, vm_dir)  # before a new machine's own folder is made
         if as_new:
             vm_places.make_own(cfg["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
         os.makedirs(vm_dir, exist_ok=True)

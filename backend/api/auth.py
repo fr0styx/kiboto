@@ -1691,6 +1691,7 @@ def delete_user_endpoint(
 
     home = home_of(target["username"]) if target else ""
     files_done: dict[str, Any] = {"files": "none"}
+    links_gone = 0
     refused = admin_copy.removed(target)  # Kiboto OS: out of the root service's copy first
     if refused is not None:
         return refused
@@ -1713,6 +1714,12 @@ def delete_user_endpoint(
             from backend.services.wallpaper_choice import forget_person
 
             forget_person(str(user_id))  # and their own wallpapers
+            from backend.services.share_link_owners import delete_links_of
+
+            try:
+                links_gone = delete_links_of(target["username"])  # their share links go with them
+            except OSError:
+                logger.warning("[Users] the share links of %s could not be deleted", target["username"], exc_info=True)
             _forget_clouds(target["username"], str(user_id))
             _forget_name_grants(target["username"])
             files_done = _retire_files(target, files, recipient["username"] if recipient else "", home)
@@ -1722,9 +1729,9 @@ def delete_user_endpoint(
             actor_id=principal.user_id,
             actor_username=principal.username,
             actor_ip=_client_ip(request),
-            details={"deleted_user_id": user_id, **files_done},
+            details={"deleted_user_id": user_id, **files_done, "share_links": links_gone},
         )
-        return {"status": "ok", "files": files_done}
+        return {"status": "ok", "files": files_done, "share_links": links_gone}
     except ValueError as e:
         return error_response(400, str(e))
 

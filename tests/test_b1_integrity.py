@@ -167,7 +167,7 @@ def test_security_alerts_reach_admins_only():
 
     kid = create_user(_name("k"), "Kid", "GoodPass123!", role_id="kid")
     assert may_receive(kid["username"], "security") is False
-    assert may_receive(kid["username"], "backup") is True
+    assert may_receive(kid["username"], "backup") is False  # about the machine: not a kid's (4 Dec)
     assert may_receive("admin", "security") is True
 
 

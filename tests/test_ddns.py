@@ -14,6 +14,7 @@ def _state(tmp_path, monkeypatch):
     monkeypatch.setattr(ddns, "STATE_FILE", str(tmp_path / "ddns.json"))
     monkeypatch.setattr(ddns, "own_ipv6", lambda: "")  # the machine's own IPv6 address: none, unless a test says
     monkeypatch.setattr("backend.runtime.native", lambda: True)
+    monkeypatch.setattr(ddns, "firewall_on", lambda: True)  # IPv6 is published only with the firewall on
 
 
 class FakeHttp:

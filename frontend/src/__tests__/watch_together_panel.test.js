@@ -182,7 +182,9 @@ describe('the panel', () => {
 
   it('copies the link, shares control and lists who joins and what they say', async () => {
     const copy = vi.fn(async () => {});
-    const p = createTogether(root, h, btn, { api: net, EventSource: FakeES, copy });
+    // the undo time is over at once here (dec4_watch_undo.test.js has the undo itself)
+    const now = { setTimeout: (fn) => (queueMicrotask(fn), 1), clearTimeout: () => {} };
+    const p = createTogether(root, h, btn, { api: net, EventSource: FakeES, copy, ...now });
     p.toggle();
     p.panel.querySelector('[data-act="start"]').click();
     await started();

@@ -76797,7 +76797,7 @@
   },
   "/api/v1/notifications/notifications/me": {
    "get": {
-    "description": "This person's own alerts: where they go and which kinds (Batch 6).",
+    "description": "This person's own alerts: where they go and which kinds (Batch 6). `events` lists only the\nkinds their rights allow: alerts about the machine need a role that can see the system.",
     "operationId": "get_my_alerts_api_v1_notifications_notifications_me_get",
     "responses": {
      "200": {

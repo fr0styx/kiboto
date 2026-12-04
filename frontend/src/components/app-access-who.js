@@ -1,6 +1,7 @@
 /**
  * "Who can open it" (per-app access, ADR 0010): only administrators, everyone with a Kiboto
- * account, or administrators and the people and groups picked here. They see the app in their own
+ * account, or administrators and the people and groups picked here. Through a public link, kids
+ * and guests get in only when picked by name (app_access.may_open): "everyone" is adults there. They see the app in their own
  * Apps and get past Kiboto's sign-in in front of it. "Who can look after it" (kind "team") is the
  * same picker without "everyone": those people may also restart it, read its logs and update it.
  * Administrators can always do both. The people and groups come with the access answer, for
@@ -28,7 +29,10 @@ export function teamOf(view) {
 /** The sentence under a public link. */
 export function whoLine(who) {
   if (who.mode === 'everyone')
-    return t('appaccess.who_line_everyone', 'Who can open it: everyone with a Kiboto account, after signing in.');
+    return t(
+      'appaccess.who_line_everyone',
+      'Who can open it: everyone with a Kiboto account except kids and guests, after signing in.'
+    );
   if (who.mode === 'some')
     return t(
       'appaccess.who_line_some',
@@ -134,7 +138,14 @@ export function whoFieldHtml(view, visible, kind = 'who', use = false) {
     <legend>${legend}</legend>
     ${line ? html`<p class="aa-help aa-who-line">${line}</p>` : ''}
     ${opt('admins', t('appaccess.who_admins', 'Only administrators'))}
-    ${kind === 'team' ? '' : opt('everyone', t('appaccess.who_everyone', 'Everyone with a Kiboto account'))}
+    ${
+      kind === 'team'
+        ? ''
+        : opt(
+            'everyone',
+            t('appaccess.who_everyone', 'Everyone with a Kiboto account (through a public link: adults only)')
+          )
+    }
     ${opt('some', t('appaccess.who_some', 'Administrators and the people or groups I pick'))}
     <div class="aa-pick" data-aa-pick ${who.mode === 'some' ? '' : 'hidden'}>
       <p class="aa-help">
@@ -144,6 +155,16 @@ export function whoFieldHtml(view, visible, kind = 'who', use = false) {
             : t('appaccess.admins_always', 'Administrators can always open it.')
         }
       </p>
+      ${
+        kind === 'team'
+          ? ''
+          : html`<p class="aa-help" data-aa-outside>
+            ${t(
+              'appaccess.pick_outside',
+              'Through a public link, kids and guests get in only when you pick them by name, not through a group.'
+            )}
+          </p>`
+      }
       <div data-aa-picked></div>
       ${
         view.people

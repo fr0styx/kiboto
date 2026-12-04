@@ -1,6 +1,7 @@
 // Deleting a person asks first what happens to their files (Users decision 7 b, SET-19): keep them
 // in a renamed folder, give them to someone, or delete them. Then the usual confirmation, with the
-// name typed; deleting the files makes the server ask the sharper question.
+// name typed; deleting the files makes the server ask the sharper question. The question also says
+// how many share links go with the account (the server deletes them).
 import { api } from '../../api.js';
 import { t } from '../../i18n.js';
 import { showBottomSheet, showConfirmToast } from '../../toast.js';
@@ -11,20 +12,46 @@ export function deleteQuery(choice) {
   return `?files=${choice.files === 'delete' ? 'delete' : 'keep'}`;
 }
 
-/** The question the last confirmation asks for this choice. */
-export function deleteQuestion(choice, username) {
+/** The question the last confirmation asks for this choice; `links`: how many share links go with them. */
+export function deleteQuestion(choice, username, links = 0) {
+  const more = links > 0 ? ` ${linksText(links)}` : '';
   if (choice.files === 'delete')
-    return t('users.del_q_delete', "Delete @{username} and all their files? This can't be undone.", { username });
+    return (
+      t('users.del_q_delete', "Delete @{username} and all their files? This can't be undone.", { username }) + more
+    );
   if (choice.files === 'give')
-    return t('users.del_q_give', 'Delete @{username}? Their files go to {to}, in a folder named "From {username}".', {
-      username,
-      to: choice.to,
-    });
-  return t(
-    'users.del_q_keep',
-    'Delete @{username}? Their files are kept in a folder renamed for them, so the name can be used again.',
-    { username }
+    return (
+      t('users.del_q_give', 'Delete @{username}? Their files go to {to}, in a folder named "From {username}".', {
+        username,
+        to: choice.to,
+      }) + more
+    );
+  return (
+    t(
+      'users.del_q_keep',
+      'Delete @{username}? Their files are kept in a folder renamed for them, so the name can be used again.',
+      { username }
+    ) + more
   );
+}
+
+/** "Their N share links are deleted with the account." */
+export function linksText(count) {
+  return t(
+    'users.del_links',
+    '{count, plural, one {Their # share link is deleted with the account.} other {Their # share links are deleted with the account.}}',
+    { count }
+  );
+}
+
+/** How many share links the person made (the server deletes them with the account); 0 when unknown. */
+export async function shareLinksOf(username) {
+  try {
+    const list = await api.get('/api/share-links');
+    return (Array.isArray(list) ? list : []).filter((l) => l && l.created_by === username).length;
+  } catch {
+    return 0; // the question is still asked, without the count
+  }
 }
 
 /** One sentence on what happened to the files, from the server's answer. */
@@ -68,10 +95,11 @@ export async function askDeletePerson(user, run) {
   } catch {
     others = []; // keep and delete still work
   }
+  const links = await shareLinksOf(user.username);
   const confirm = (choice) =>
     showConfirmToast(
       t('users.delete_title', 'Delete this person?'),
-      deleteQuestion(choice, user.username),
+      deleteQuestion(choice, user.username, links),
       () => run(choice),
       null,
       {

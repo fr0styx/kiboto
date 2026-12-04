@@ -1,6 +1,7 @@
 /**
  * Dynamic DNS on Away from home (audit A8, owner decision 16 Nov 2026): DuckDNS or Cloudflare, off
- * by default. The token is sent once and never comes back; the card only says it is saved.
+ * by default. The token is sent once and never comes back; the card only says it is saved. The
+ * machine's own IPv6 address is published only while Kiboto's firewall is on; the card says so.
  */
 import { api } from '../api.js';
 import { t } from '../i18n.js';
@@ -23,6 +24,25 @@ export function ddnsStatus(st) {
   return t('ddns.st_waiting', 'On: {name} is updated within 5 minutes', { name: st.hostname });
 }
 
+/** Why the machine's own IPv6 address is not published (the firewall is off), with the way there. */
+export function ipv6Html(st) {
+  if (!st || !st.ipv6_held) return '';
+  return `<div class="nsv-xs-muted-2" id="ddns-ipv6">${escapeHtml(
+    t(
+      'ddns.ipv6_held',
+      "IPv6 is not published: this NAS's own IPv6 address can be reached from the whole internet, and Kiboto's firewall is off. Turn the firewall on to publish it too."
+    )
+  )} <button type="button" class="btn-pill-toggle" id="ddns-firewall">${escapeHtml(
+    t('ddns.open_firewall', 'Firewall settings')
+  )}</button></div>`;
+}
+
+/** Opens Settings at the firewall (Security). */
+export function openFirewall() {
+  const open = /** @type {any} */ (window).openManagementWindow;
+  if (typeof open === 'function') open('mgmt-sec-system-group', 'mgmt-pane-security');
+}
+
 function html(st) {
   const cf = st.provider === 'cloudflare';
   return `
@@ -37,6 +57,7 @@ function html(st) {
       <button type="button" class="btn-pill-toggle" id="ddns-toggle" aria-pressed="${st.enabled ? 'true' : 'false'}" aria-labelledby="ddns-title ddns-toggle">${escapeHtml(st.enabled ? t('nas_name.btn_on', 'On') : t('nas_name.btn_off', 'Off'))}</button>
     </div>
     <div class="nsv-xs-muted-2">${escapeHtml(t('ddns.help', "Keeps a name such as home.duckdns.org pointing at your home's internet address when it changes. A name alone opens nothing: reaching Kiboto from outside also needs a port forwarded on your router. For private access, Tailscale needs neither."))}</div>
+    ${ipv6Html(st)}
     <form class="ddns-form" id="ddns-form">
       <label class="ddns-field"><span>${escapeHtml(t('ddns.provider', 'Service'))}</span>
         <select id="ddns-provider">
@@ -100,6 +121,7 @@ export async function renderDdnsCard(mount = document.getElementById('ddns-card'
     send(st.enabled);
   });
   $('ddns-toggle').addEventListener('click', () => send(!st.enabled));
+  $('ddns-firewall')?.addEventListener('click', openFirewall);
   $('ddns-now').addEventListener('click', async () => {
     say('');
     try {

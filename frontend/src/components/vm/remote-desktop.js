@@ -5,9 +5,11 @@
  * guacd; the browser's side is Apache Guacamole's guacamole-common-js (frontend/vendor/, Apache-2.0),
  * loaded only once this window opens. The machine's account is asked each time; "Remember for this
  * machine" (off until ticked) has the NAS keep it sealed. Keyboard, mouse and touch go to the
- * machine, text it copies comes to this computer's clipboard, "Send my clipboard" types nothing but
- * hands text over, sound plays when the machine sends it, and the machine's screen follows the
- * window's size.
+ * machine while its screen has the focus; "Release keyboard" in the toolbar, or Ctrl+Alt+Shift
+ * pressed together, gives the keyboard back to the page (a hint says both while the keys go to the
+ * machine; phones keep their Keyboard button instead). Text the machine copies comes to this
+ * computer's clipboard, "Send my clipboard" types nothing but hands text over, sound plays when the
+ * machine sends it, and the machine's screen follows the window's size.
  */
 import { api } from '../../api.js';
 import { isTouch } from '../../device.js';
@@ -24,6 +26,8 @@ const RESIZE_MS = 300;
 const STATE_CONNECTED = 3; // Guacamole.Client.State
 const STATE_DISCONNECTED = 5;
 const KEY_ENTER = 0xff0d;
+// Shift_L/R, Control_L/R, Alt_L/R: all three held together give the keyboard back to the page
+const RELEASE_KEYS = { shift: [0xffe1, 0xffe2], ctrl: [0xffe3, 0xffe4], alt: [0xffe9, 0xffea] };
 const KEY_BACKSPACE = 0xff08;
 
 let lib = null;
@@ -110,6 +114,12 @@ function windowHtml() {
       </div>
     </div>
     <div class="vm-console-toolbar vm-rdp-toolbar" hidden>
+      <span class="vm-rdp-hint" data-rdp-hint role="status" hidden>
+        ${t('vmrdp.captured_hint', 'Keys go to the machine. To give the keyboard back, press Ctrl+Alt+Shift together or choose Release keyboard.')}
+      </span>
+      <button type="button" class="btn-console-act" data-rdp="release" ${isTouch() ? 'hidden' : ''}>
+        ${t('vmrdp.release', 'Release keyboard')}
+      </button>
       <button type="button" class="btn-console-act" data-rdp="cad"><span translate="no">Ctrl+Alt+Del</span></button>
       <button type="button" class="btn-console-act" data-rdp="keys" ${isTouch() ? '' : 'hidden'}>
         ${t('vm.soft_kbd', 'Keyboard')}
@@ -448,17 +458,54 @@ function wireInput(G, win, s) {
 function windowKeyboard(G, win, screen) {
   if (keyboards.has(win)) return keyboards.get(win);
   const keyboard = new G.Keyboard(screen);
+  const held = new Set();
   keyboard.onkeydown = (sym) => {
     session?.client.sendKeyEvent(1, sym);
+    held.add(sym);
+    if (releaseCombo(held)) {
+      held.clear();
+      releaseKeyboard(win);
+    }
     return false;
   };
-  keyboard.onkeyup = (sym) => session?.client.sendKeyEvent(0, sym);
+  keyboard.onkeyup = (sym) => {
+    held.delete(sym);
+    session?.client.sendKeyEvent(0, sym);
+  };
   screen.addEventListener('mousedown', () => {
     screen.focus();
     resumeAudio(G);
   });
+  screen.addEventListener('focus', () => showCaptured(win, true));
+  screen.addEventListener('blur', () => {
+    held.clear();
+    showCaptured(win, false);
+  });
   keyboards.set(win, keyboard);
   return keyboard;
+}
+
+/** Whether Ctrl, Alt and Shift (either side) are all held: the way to give the keyboard back. */
+export function releaseCombo(held) {
+  return Object.values(RELEASE_KEYS).every((syms) => syms.some((k) => held.has(k)));
+}
+
+/** The hint while the keys go to the machine. */
+function showCaptured(win, on) {
+  const hint = win.querySelector('[data-rdp-hint]');
+  if (hint) hint.hidden = !on;
+}
+
+/**
+ * Gives the keyboard back to the page: every key the machine was told is down comes up again, and
+ * the focus moves to "Release keyboard" (Tab goes on from there), or off the screen on a phone.
+ */
+export function releaseKeyboard(win) {
+  keyboards.get(win)?.reset();
+  const btn = /** @type {HTMLButtonElement | null} */ (win.querySelector('[data-rdp="release"]'));
+  if (btn && !btn.hidden) btn.focus();
+  else /** @type {HTMLElement | null} */ (win.querySelector('.vm-rdp-screen'))?.blur();
+  showCaptured(win, false);
 }
 
 /** The X11 keysym Guacamole sends for one typed character. */
@@ -649,6 +696,7 @@ async function onAction(win, e) {
   if (what === 'again') return reload(win);
   if (!session) return;
   if (what === 'keys') return /** @type {HTMLInputElement} */ (win.querySelector('[data-rdp-keys]')).focus();
+  if (what === 'release') return releaseKeyboard(win);
   if (what === 'cad') sendCtrlAltDel(session);
   else if (what === 'clip') await sendClipboard(await loadGuacamole(), session);
   // the whole window goes full screen, so its toolbar and the phone keyboard's field come along

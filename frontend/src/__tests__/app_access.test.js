@@ -78,7 +78,9 @@ describe('per-app access', () => {
       { mode: 'public', who: { mode: 'everyone', people: [], groups: [] } },
     ]);
     expect(/** @type {HTMLInputElement} */ (dlg.querySelector('#aa-url')).value).toBe('https://nas.ts.net:10000/');
-    expect(dlg.textContent).toContain('Who can open it: everyone with a Kiboto account, after signing in.');
+    expect(dlg.textContent).toContain(
+      'Who can open it: everyone with a Kiboto account except kids and guests, after signing in.'
+    );
   });
 
   it('a choice the server refuses is disabled with the reason and the owner steps', async () => {

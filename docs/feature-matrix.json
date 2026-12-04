@@ -400,7 +400,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "From the video player, Watch together (not for kids or guests) makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. The host and the guests whose browser can't play the film share one conversion per session (the host's comes first), so the household keeps the other one. The host sees who watches, removes someone, makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
+          "note": "From the video player, Watch together (not for kids or guests) makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. The host and the guests whose browser can't play the film share one conversion per session (the host's comes first), so the household keeps the other one. The host sees who watches, removes someone (with Undo for about five seconds, after which the removal is final), makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
         },
         {
           "name": "Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay)",
@@ -548,7 +548,7 @@
           "beside": "partly",
           "linux": "partly",
           "os": "yes",
-          "note": "Every app starts home only. Private network gives it an address in Tailscale (and lets Tailscale or NetBird devices reach it); a public link is off until chosen and confirmed, and Tailscale Funnel then publishes Kiboto's own sign-in for the app, never the app itself. Who may open it: administrators (always), everyone with an account, or chosen people and groups; taking someone out of a chosen group closes their session within 30 seconds. The Apps from anywhere card publishes the same way, and apps it put on the internet before go behind the sign-in once after the update. Refused for Kiboto, apps without a web page and ports that don't answer HTTP. Public links need Kiboto on the host's network; the firewall rule that keeps private-network devices off home-only apps applies where Kiboto manages the firewall (Kiboto OS)."
+          "note": "Every app starts home only. Private network gives it an address in Tailscale (and lets Tailscale or NetBird devices reach it); a public link is off until chosen and confirmed, and Tailscale Funnel then publishes Kiboto's own sign-in for the app, never the app itself. Who may open it: administrators (always), everyone with an account, or chosen people and groups; through a public link, everyone means adult accounts, and kids and guests get in only when picked by name; taking someone out of a chosen group closes their session within 30 seconds. The Apps from anywhere card publishes the same way, and apps it put on the internet before go behind the sign-in once after the update. Refused for Kiboto, apps without a web page and ports that don't answer HTTP. Public links need Kiboto on the host's network; the firewall rule that keeps private-network devices off home-only apps applies where Kiboto manages the firewall (Kiboto OS)."
         },
         {
           "id": "app_use_per_person",
@@ -603,7 +603,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Not in the smaller -core image. A running machine's disks are copied from a snapshot as a job with progress, the guest's files frozen for that moment when its agent answers; backups of deleted machines stay listed and restore as they were or as a new machine. Clone (full or linked), export as OVA or qcow2, and import of OVA, OVF, vmdk, vdi, vhdx, qcow2 or raw disks; a disk that names files outside the import is refused. Tried in tests, not yet on a virtual machine."
+          "note": "Not in the smaller -core image. A running machine's disks are copied from a snapshot as a job with progress, the guest's files frozen for that moment when its agent answers; backups of deleted machines stay listed and restore as they were or as a new machine. A restore needs room for a whole copy first and, short of it, says before it starts how many GB are missing on which pool. Clone (full or linked), export as OVA or qcow2, and import of OVA, OVF, vmdk, vdi, vhdx, qcow2 or raw disks; a disk that names files outside the import is refused. Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "vm_backup_plans",
@@ -651,7 +651,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Not in the smaller -core image. Off until an admin turns it on: Kiboto then runs Apache Guacamole's guacd in a container only Kiboto reaches. Remote desktop (RDP) in a machine's console opens a window that signs in to the machine's own Remote Desktop (Windows Pro and later, or Linux with xrdp) through Kiboto's tunnel, for machines on the home network: the account asked each time or remembered sealed for that machine (remembering signs in with NLA, so the machine checks the password first; only those who look after the machine use a remembered account), keyboard, mouse and touch, text copied both ways, sound, and the machine's screen following the window's size. The browser's part (Apache Guacamole's guacamole-common-js) loads only when the window opens. Not yet tried on a real machine."
+          "note": "Not in the smaller -core image. Off until an admin turns it on: Kiboto then runs Apache Guacamole's guacd in a container only Kiboto reaches. Remote desktop (RDP) in a machine's console opens a window that signs in to the machine's own Remote Desktop (Windows Pro and later, or Linux with xrdp) through Kiboto's tunnel, for machines on the home network: the account asked each time or remembered sealed for that machine (remembering signs in with NLA, so the machine checks the password first; only those who look after the machine use a remembered account), keyboard, mouse and touch (a Release keyboard button and Ctrl+Alt+Shift give the keyboard back to the page), text copied both ways, sound, and the machine's screen following the window's size. The browser's part (Apache Guacamole's guacamole-common-js) loads only when the window opens. Not yet tried on a real machine."
         },
         {
           "name": "Backups and restore",
@@ -1123,7 +1123,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "check",
-          "note": "Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name."
+          "note": "Dynamic DNS publishes the machine's own IPv6 address only while Kiboto's firewall is on, and IPv4 alone otherwise. Getting a certificate over DNS and the HTTPS listener were tried on a virtual machine against a test certificate authority, not yet with Let’s Encrypt and a real Dynamic DNS name."
         },
         {
           "id": "builtin_https",

@@ -216,6 +216,7 @@ def person(user: dict[str, Any]) -> dict[str, Any]:
         "id": str(user.get("id") or user.get("user_id") or ""),
         "username": username,
         "scopes": list(user.get("scopes") or []),
+        "role": str(user.get("role_id") or user.get("role") or ""),
         "groups": people_groups.groups_of(username),
     }
 
@@ -254,11 +255,29 @@ def picked(user: dict[str, Any], team: dict[str, Any]) -> bool:
     return str(user.get("id") or "") in people or bool(set(user.get("groups") or []) & set(groups))
 
 
+# accounts a public link lets in from outside only when they are picked by name (not through
+# "everyone with an account", nor through a group)
+NAMED_ONLY_OUTSIDE = ("kid", "guest")
+
+
+def _named(user: dict[str, Any], who: Any, w: dict[str, Any]) -> bool:
+    """Whether the person is picked by name: among the people who may open it or look after it."""
+    me = str(user.get("id") or "")
+    team = store.clean_team(who.get("look_after")) if isinstance(who, dict) else {}
+    return bool(me) and (me in (w["people"] if w["mode"] == "some" else []) or me in (team.get("people") or []))
+
+
 def may_open(user: dict[str, Any], who: Any) -> bool:
     """Administrators always; then everyone with an account, or only the people and groups picked
-    to open it or to look after it (who["look_after"], ADR 0010)."""
+    to open it or to look after it (who["look_after"], ADR 0010). Through a public link
+    (who["outside"], set by the Funnel gate), "everyone with an account" means adult accounts:
+    kids and guests get in from outside only when they are picked by name."""
     w = store.clean_who(who)
-    if runs_apps(user.get("scopes") or []) or w["mode"] == "everyone":
+    if runs_apps(user.get("scopes") or []):
+        return True
+    if isinstance(who, dict) and who.get("outside") and str(user.get("role") or "") in NAMED_ONLY_OUTSIDE:
+        return _named(user, who, w)
+    if w["mode"] == "everyone":
         return True
     if isinstance(who, dict) and picked(user, store.clean_team(who.get("look_after"))):
         return True
@@ -335,7 +354,7 @@ def gate_for(name: str, funnel_port: int, home: bool = False) -> app_gate.GateAp
         app=name,
         funnel_port=funnel_port,
         target=lambda: target(name),
-        who=lambda: who(name),
+        who=lambda: {**who(name), "outside": not home},  # a Funnel gate: kids and guests by name only
         hooks=hooks(),
         home=home,
     )

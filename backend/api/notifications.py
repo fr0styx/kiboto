@@ -172,19 +172,26 @@ class MyAlertsIn(BaseModel):
 
 @router.get("/notifications/me")
 def get_my_alerts(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """This person's own alerts: where they go and which kinds (Batch 6)."""
-    from backend.services.notifications import ROUTABLE_EVENTS, get_route
+    """This person's own alerts: where they go and which kinds (Batch 6). `events` lists only the
+    kinds their rights allow: alerts about the machine need a role that can see the system."""
+    from backend.services.notifications import get_route, kinds_for
 
-    return {"route": get_route(principal.username), "events": list(ROUTABLE_EVENTS)}
+    kinds = kinds_for(list(principal.scopes or []))
+    route = get_route(principal.username)
+    route = {**route, "events": [e for e in route.get("events") or [] if e in kinds]}
+    return {"route": route, "events": kinds}
 
 
 @router.put("/notifications/me")
 def put_my_alerts(req: MyAlertsIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    from backend.services.notifications import set_route
+    from backend.services.notifications import kinds_for, set_route
 
     refuse_unless_person(principal)  # where a person's alerts go is theirs to choose, not an API token's
+    kinds = kinds_for(list(principal.scopes or []))
     try:
-        return {"route": set_route(principal.username, req.ntfy_topic, req.email, req.events, req.min_level)}
+        return {
+            "route": set_route(principal.username, req.ntfy_topic, req.email, req.events, req.min_level, allowed=kinds)
+        }
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from None
 

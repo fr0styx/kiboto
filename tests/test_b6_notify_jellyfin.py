@@ -43,7 +43,8 @@ def test_digest_holds_non_urgent_alerts_until_the_hour(cfg):
     assert nt.send_digest_if_due()["sent"] is False  # once a day
 
 
-def test_people_get_the_kinds_they_asked_for(cfg):
+def test_people_get_the_kinds_they_asked_for(cfg, monkeypatch):
+    monkeypatch.setattr(nt, "_account", lambda username: (True, ["system:view"]))  # people who see the system
     nt.set_route("dad", ntfy_topic="dad-phone", events=["ups", "backup"], min_level="warning")
     nt.set_route("mum", email="mum@example.com", events=["security"], min_level="critical")
     nt.send_notification("Power cut", "on battery", level="warning", event_type="ups")

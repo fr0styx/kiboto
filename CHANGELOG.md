@@ -590,6 +590,16 @@ Casting: TVs that play video over AirPlay 2 only are now listed (to be paired on
 
 Network: settings read from the machine for a bridge, bond, VLAN or packet size are checked like values typed on the page.
 
+Public app links: "everyone with an account" means adult accounts; kids and guests get in from outside only when picked by name.
+
+Deleting an account deletes its share links; links of people deleted earlier are removed once at start.
+
+Alerts about the machine on a person's own e-mail or ntfy need a role that can see the system; kids and guests are offered none.
+
+Dynamic DNS publishes the machine's own IPv6 address only while Kiboto's firewall is on, and says why when it doesn't.
+
+A VM restore short of space is refused before it starts, saying how many GB are missing and on which pool.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -713,6 +723,10 @@ Casting: newer Apple TVs that ask to be paired can be paired once by an administ
 People in photos: turning it on offers a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB on Linux x86-64 or ARM64), with progress and Cancel in Photos and the Jobs centre; every file is checked against a fixed SHA-256 when downloaded and again each time the model loads, and the image does not grow.
 
 People in photos: Forget everything can also delete the downloaded face model, and the settings offer "Delete the face model files"; turning People off keeps the model.
+
+Remote desktop: a "Release keyboard" button and Ctrl+Alt+Shift give the keyboard back to the page, with a hint while the keys go to the machine.
+
+Watch together: removing someone shows Undo for five seconds before the removal is final.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

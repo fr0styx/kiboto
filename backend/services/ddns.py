@@ -2,7 +2,9 @@
 nas.example.com pointing at this home's public IP, so Kiboto has a stable outside name without
 Tailscale or NetBird. Off by default; DuckDNS or Cloudflare; the token is sealed at rest and never
 sent back to the page. Where this machine has a global IPv6 address of its own, the name points at
-it too (an AAAA record). Every 5 minutes while on: DuckDNS is asked to update (it sees the IP itself);
+it too (an AAAA record), but only while Kiboto's firewall is on: that address reaches this machine
+itself from the whole internet, past the router, so without the firewall only IPv4 is published and
+the page says why. Turning the firewall off takes the AAAA record away at the next update. Every 5 minutes while on: DuckDNS is asked to update (it sees the IP itself);
 for Cloudflare the IP comes from Cloudflare's own address check and the record changes only when the
 IP did. Nothing leaves the NAS while it is off."""
 
@@ -58,12 +60,31 @@ def _raw() -> dict[str, Any]:
     return {**_defaults(), **(data if isinstance(data, dict) else {})}
 
 
+def firewall_on() -> bool:
+    """Whether Kiboto's firewall is on and in force on this machine (firewall.py): only then is the
+    machine's own IPv6 address published."""
+    from backend.services import firewall
+
+    try:
+        return bool(firewall.state()["enabled"]) and firewall.capability()[0]
+    except (OSError, ValueError):
+        return False
+
+
+def _own_ipv6_found() -> str:
+    from backend import runtime
+
+    return own_ipv6() if runtime.native() else ""  # a container's own addresses are not the home's
+
+
 def public_state() -> dict[str, Any]:
-    """What the page may see: everything but the token, which is only said to be set."""
+    """What the page may see: everything but the token, which is only said to be set. ipv6_held:
+    this machine has an IPv6 address of its own that is not published because the firewall is off."""
     st = _raw()
     out = {k: v for k, v in st.items() if k != "token"}
     out["token_set"] = bool(st.get("token"))
     out["providers"] = list(PROVIDERS)
+    out["ipv6_held"] = bool(_own_ipv6_found()) and not firewall_on()
     return out
 
 
@@ -149,8 +170,19 @@ def own_ipv6(path: str = IF_INET6) -> str:
     return ""
 
 
-def _duckdns(hostname: str, token: str, http: Http, ip6: str = "") -> str:
+def _duckdns_clear(sub: str, token: str, http: Http) -> None:
+    """DuckDNS clears both addresses at once (it has no way to clear IPv6 alone); the update right
+    after sets IPv4 again."""
+    q = urllib.parse.urlencode({"domains": sub, "token": token, "clear": "true"})
+    status, text = http("GET", f"https://www.duckdns.org/update?{q}", {}, None)
+    if status != 200 or not text.strip().startswith("OK"):
+        raise RuntimeError("DuckDNS refused the update. Check the name and the token.")
+
+
+def _duckdns(hostname: str, token: str, http: Http, ip6: str = "", last_ip6: str = "") -> str:
     sub = hostname[: -len(".duckdns.org")]
+    if not ip6 and last_ip6:  # the IPv6 address is no longer published: its record goes too
+        _duckdns_clear(sub, token, http)
     params = {"domains": sub, "token": token, "verbose": "true"}
     if ip6:
         params["ipv6"] = ip6  # DuckDNS learns the IPv4 address itself; IPv6 it must be told
@@ -226,11 +258,11 @@ def run_once(now: float | None = None, http: Http = _http) -> dict[str, Any]:
         if not (st["hostname"] and st.get("token")):
             raise RuntimeError("Fill in the name and the token first.")
         token = _token(st)
-        from backend import runtime
-
-        ip6 = own_ipv6() if runtime.native() else ""  # a container's own addresses are not the home's
+        ip6 = _own_ipv6_found()
+        if ip6 and not firewall_on():
+            ip6 = ""  # reachable from the whole internet without the firewall: IPv4 only
         if st["provider"] == "duckdns":
-            ip = _duckdns(st["hostname"], token, http, ip6)
+            ip = _duckdns(st["hostname"], token, http, ip6, st.get("last_ip6", ""))
         else:
             ip = _cf(st["hostname"], token, st.get("last_ip", ""), http, ip6, st.get("last_ip6", ""))
         st.update({"last_ip": ip or st.get("last_ip", ""), "last_ip6": ip6, "last_ok": now, "last_error": ""})

@@ -1,0 +1,166 @@
+/** Remote desktop (4 Dec): "Release keyboard" in the toolbar and Ctrl+Alt+Shift together give the
+ *  keyboard back to the page; a hint says both while the keys go to the machine; phones keep their
+ *  Keyboard button. Apache Guacamole's client is mocked. */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  const made = { clients: [], keyboards: [] };
+  class Display {
+    constructor() {
+      this.el = document.createElement('div');
+      this.scale = vi.fn();
+      this.showCursor = vi.fn();
+    }
+    getElement() {
+      return this.el;
+    }
+    getWidth() {
+      return 800;
+    }
+    getHeight() {
+      return 600;
+    }
+  }
+  class Client {
+    constructor() {
+      this.display = new Display();
+      this.connect = vi.fn();
+      this.disconnect = vi.fn();
+      this.sendKeyEvent = vi.fn();
+      this.sendMouseState = vi.fn();
+      this.sendSize = vi.fn();
+      made.clients.push(this);
+    }
+    getDisplay() {
+      return this.display;
+    }
+  }
+  class Mouse {
+    constructor() {
+      this.setCursor = vi.fn(() => true);
+    }
+    onEach() {}
+  }
+  Mouse.Touchscreen = class extends Mouse {};
+  class Keyboard {
+    constructor(el) {
+      this.el = el;
+      this.reset = vi.fn();
+      made.keyboards.push(this);
+    }
+  }
+  const G = {
+    WebSocketTunnel: class {},
+    Client,
+    Mouse,
+    Keyboard,
+    AudioContextFactory: { getAudioContext: () => ({ resume: () => Promise.resolve() }) },
+  };
+  return { G, made, touch: { on: false } };
+});
+
+vi.mock('../../vendor/guacamole-common-js/guacamole-common.js', () => ({ default: fake.G }));
+vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
+vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../components/dock.js', () => ({ bringToFront: vi.fn(), makeDraggable: vi.fn() }));
+vi.mock('../device.js', async (importOriginal) => ({
+  ...(await importOriginal()),
+  isTouch: () => fake.touch.on,
+}));
+
+import { api } from '../api.js';
+import {
+  closeRemoteDesktop,
+  openRemoteDesktop,
+  releaseCombo,
+  releaseKeyboard,
+} from '../components/vm/remote-desktop.js';
+
+const READY = { service: true, bridged: true, audio: false, remembered: false, user: '' };
+const win = () => /** @type {HTMLElement} */ (document.getElementById('vm-rdp-window'));
+const q = (sel) => /** @type {HTMLElement} */ (win().querySelector(sel));
+
+async function connected() {
+  vi.mocked(api.get).mockResolvedValue(READY);
+  vi.mocked(api.post).mockResolvedValue({ ticket: 'zdt_x', ws_path: '/api/vms/vm1/desktop/ws?ticket=zdt_x' });
+  await openRemoteDesktop({ id: 'vm1', name: 'Win11' });
+  const form = /** @type {HTMLFormElement} */ (q('[data-rdp-panel] form'));
+  /** @type {HTMLInputElement} */ (form.querySelector('[name="username"]')).value = 'alice';
+  /** @type {HTMLInputElement} */ (form.querySelector('[name="password"]')).value = 'Dummy-Other-77';
+  form.requestSubmit();
+  await vi.waitFor(() => expect(fake.made.clients.length).toBe(1));
+  const client = fake.made.clients[0];
+  client.onstatechange(3);
+  return client;
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  fake.made.clients.length = 0;
+  fake.made.keyboards.length = 0;
+  fake.touch.on = false;
+  /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:read'] };
+});
+afterEach(() => {
+  closeRemoteDesktop();
+  delete (/** @type {any} */ (globalThis).kibotoUser);
+});
+
+describe('giving the keyboard back from the remote desktop', () => {
+  it('Ctrl, Alt and Shift of either side, all held, are the release keys', () => {
+    expect(releaseCombo(new Set([0xffe3, 0xffe9, 0xffe1]))).toBe(true);
+    expect(releaseCombo(new Set([0xffe4, 0xffea, 0xffe2]))).toBe(true);
+    expect(releaseCombo(new Set([0xffe3, 0xffe9]))).toBe(false);
+    expect(releaseCombo(new Set([0xffe3, 0xffe9, 0xffff]))).toBe(false);
+  });
+
+  it('a hint says both ways while the screen has the keys; the button gives them back', async () => {
+    await connected();
+    const screen = q('.vm-rdp-screen');
+    const hint = q('[data-rdp-hint]');
+    const release = q('[data-rdp="release"]');
+    expect(release.hidden).toBe(false);
+    expect(release.textContent).toContain('Release keyboard');
+    expect(document.activeElement).toBe(screen);
+    expect(hint.hidden).toBe(false);
+    expect(hint.textContent).toContain('Ctrl+Alt+Shift');
+    expect(hint.textContent).toContain('Release keyboard');
+    release.click();
+    expect(fake.made.keyboards[0].reset).toHaveBeenCalled();
+    expect(document.activeElement).toBe(release);
+    expect(hint.hidden).toBe(true);
+    screen.focus();
+    expect(hint.hidden).toBe(false);
+    screen.blur();
+    expect(hint.hidden).toBe(true);
+  });
+
+  it('Ctrl+Alt+Shift pressed together gives the keyboard back, and the keys come up in the machine', async () => {
+    const client = await connected();
+    const kb = fake.made.keyboards[0];
+    const screen = q('.vm-rdp-screen');
+    expect(kb.onkeydown(0xffe3)).toBe(false);
+    kb.onkeydown(0xffe9);
+    expect(document.activeElement).toBe(screen); // two of the three: still the machine's
+    kb.onkeyup(0xffe9);
+    kb.onkeydown(0xffe1);
+    expect(document.activeElement).toBe(screen); // Alt was let go
+    kb.onkeydown(0xffea);
+    expect(kb.reset).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(q('[data-rdp="release"]'));
+    expect(client.sendKeyEvent).toHaveBeenCalledWith(1, 0xffea);
+    expect(client.sendKeyEvent).toHaveBeenCalledWith(0, 0xffe9);
+  });
+
+  it('on a phone the Keyboard button stays and there is no Release button', async () => {
+    fake.touch.on = true;
+    await connected();
+    expect(q('[data-rdp="keys"]').hidden).toBe(false);
+    expect(q('[data-rdp="release"]').hidden).toBe(true);
+    const screen = q('.vm-rdp-screen');
+    screen.focus();
+    releaseKeyboard(win());
+    expect(document.activeElement).not.toBe(screen);
+    expect(q('[data-rdp-hint]').hidden).toBe(true);
+  });
+});

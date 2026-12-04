@@ -1,7 +1,9 @@
 /**
  * Watch together, the host's side: a panel over the player to start a session for this film, copy
  * its link, share control, let people outside join, see who watches, remove someone, chat, and end
- * it. While a session runs the player stays in step with it (./watch-sync.js): the host leads, and
+ * it. Removing someone asks nothing: their row says "Removed" with Undo for UNDO_MS, and only then
+ * is the removal sent (final: their browser can't join again with the link); until then nothing has
+ * changed for them, so Undo simply keeps them in. While a session runs the player stays in step with it (./watch-sync.js): the host leads, and
  * follows anyone's pause or seek while control is shared. The session ends when the player closes.
  */
 import '../../styles/watch-together-lazy.css';
@@ -12,6 +14,8 @@ import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { createSync } from './watch-sync.js';
+
+export const UNDO_MS = 5000;
 
 /** The sentence for an answer of the NAS that refused something. */
 export function errorWords(err) {
@@ -60,10 +64,14 @@ export function timeLeft(expiresAt, now = Date.now() / 1000) {
     : t('wtg.left_minutes', '{n, plural, one {# minute} other {# minutes}} left', { n: mins });
 }
 
-function peopleList(people, host = true) {
-  return html`${people.map(
-    (p) =>
-      html`<li class="kbt-person${p.online ? '' : ' is-away'}" data-id="${p.id}">
+function peopleList(people, host = true, pending = new Set()) {
+  return html`${people.map((p) =>
+    pending.has(p.id)
+      ? html`<li class="kbt-person is-removed" data-id="${p.id}">
+          <span class="kbt-person-name" role="status">${t('wtg.removed', '{name} removed.', { name: p.name })}</span>
+          <button type="button" class="kbt-link-btn" data-undo="${p.id}" aria-label="${t('wtg.undo_label', 'Undo removing {name}', { name: p.name })}">${t('wtg.undo', 'Undo')}</button>
+        </li>`
+      : html`<li class="kbt-person${p.online ? '' : ' is-away'}" data-id="${p.id}">
         <span class="kbt-person-name">${p.name}</span>
         ${p.host ? html`<span class="kbt-tag">${t('wtg.host', 'host')}</span>` : ''}
         ${p.outside ? html`<span class="kbt-tag">${t('wtg.from_outside', 'From outside')}</span>` : ''}
@@ -96,7 +104,7 @@ function outsideNote(s) {
     : t('wtg.outside_off', 'Off: the link works only at home and in your tailnet.');
 }
 
-function sessionView(s) {
+function sessionView(s, pending = new Set()) {
   return html`<label class="kbt-label" for="kbt-link">${t('wtg.link', 'Link to send')}</label>
     <div class="kbt-row"><input id="kbt-link" class="kbt-input" readonly value="${s.outside ? s.outside_url : new URL(s.link, window.location.origin).href}">
       <button type="button" class="btn-pill-toggle" data-act="copy">${t('wtg.copy', 'Copy')}</button></div>
@@ -105,7 +113,7 @@ function sessionView(s) {
     <label class="kbt-switch"><input type="checkbox" data-act="outside" ${s.outside ? 'checked' : ''}> ${t('wtg.outside', 'Let people outside join')}</label>
     <p class="kbt-note" data-outside-note>${outsideNote(s)}</p>
     <h3 class="kbt-h">${t('wtg.people', 'Watching')}</h3>
-    <ul class="kbt-people">${peopleList(s.people)}</ul>
+    <ul class="kbt-people">${peopleList(s.people, true, pending)}</ul>
     <h3 class="kbt-h">${t('wtg.chat', 'Chat')}</h3>
     <ul class="kbt-chat" aria-live="polite"></ul>
     <form class="kbt-row" data-act="say"><input class="kbt-input" name="text" maxlength="500" autocomplete="off" aria-label="${t('wtg.message', 'Message')}" data-i18n-aria-label="wtg.message" placeholder="${t('wtg.message', 'Message')}">
@@ -126,12 +134,13 @@ function makePanel(root) {
   return panel;
 }
 
-/** People, chat and settings from the channel, shown in an open panel. */
-function applyUpdate(panel, session, type, data) {
+/** People, chat and settings from the channel, shown in an open panel; `pending`: the ids whose
+ *  removal can still be undone. */
+function applyUpdate(panel, session, type, data, pending = new Set()) {
   if (type === 'people') {
     session.people = data.people;
     const ul = panel.querySelector('.kbt-people');
-    if (ul) ul.innerHTML = peopleList(data.people);
+    if (ul) ul.innerHTML = peopleList(data.people, true, pending);
   }
   if (type === 'chat') {
     session.chat.push(data.message);
@@ -140,13 +149,15 @@ function applyUpdate(panel, session, type, data) {
   if (type === 'settings') Object.assign(session, data);
 }
 
-/** The panel's clicks, switches and chat box. on: {act(name, el), remove(id), say(text) -> sent?} */
+/** The panel's clicks, switches and chat box. on: {act(name, el), remove(id), undo(id), say(text) -> sent?} */
 function wirePanel(panel, on) {
   panel.addEventListener('click', (e) => {
     e.stopPropagation();
     const el = /** @type {HTMLElement} */ (e.target);
     const who = el.closest('[data-remove]');
     if (who) return on.remove(who.getAttribute('data-remove'));
+    const back = el.closest('[data-undo]');
+    if (back) return on.undo(back.getAttribute('data-undo'));
     const a = el.closest('[data-act]');
     if (a && a.tagName !== 'FORM' && a.tagName !== 'INPUT') return on.act(a.getAttribute('data-act'), a);
     return undefined;
@@ -199,10 +210,14 @@ export function createTogether(root, host, button, deps = {}) {
   let source = null;
   let sync = null;
   let gone = false;
+  /** @type {Map<string, any>} removals that can still be undone: id -> their timer */
+  const pending = new Map();
   const base = () => `/api/watch/sessions/${session.id}`;
+  const later = deps.setTimeout || globalThis.setTimeout;
+  const cancel = deps.clearTimeout || globalThis.clearTimeout;
 
   function draw() {
-    const body = session ? sessionView(session) : startView();
+    const body = session ? sessionView(session, new Set(pending.keys())) : startView();
     panel.innerHTML = html`<header class="kbt-head"><h2>${t('wtg.button', 'Watch together')}</h2>
       <button type="button" class="kbt-close" data-act="close" aria-label="${t('wtg.close', 'Close')}" data-i18n-aria-label="wtg.close">×</button></header>${body}`;
     if (session) panel.querySelector('.kbt-chat').replaceChildren(...session.chat.map(chatLine));
@@ -216,7 +231,7 @@ export function createTogether(root, host, button, deps = {}) {
     if (!session || gone) return;
     if (data.now) sync?.setOffset(data.now - Date.now() / 1000);
     if (type === 'state') sync?.receive(data.state); // the host leads: only others' changes are applied
-    applyUpdate(panel, session, type, data);
+    applyUpdate(panel, session, type, data, new Set(pending.keys()));
     if (type === 'ended') stopped(t('wtg.ended', 'The session has ended.'));
   }
 
@@ -239,6 +254,8 @@ export function createTogether(root, host, button, deps = {}) {
   }
 
   function stopped(message) {
+    for (const timer of pending.values()) cancel(timer); // the session is over: nobody to remove
+    pending.clear();
     sync?.stop();
     source?.close();
     sync = null;
@@ -284,12 +301,41 @@ export function createTogether(root, host, button, deps = {}) {
     if (problem) showToast(problem);
   }
 
-  async function remove(id) {
+  function redrawPeople() {
+    const ul = panel.querySelector('.kbt-people');
+    if (ul && session) ul.innerHTML = peopleList(session.people || [], true, new Set(pending.keys()));
+  }
+
+  /** "Removed. Undo" at once; the removal itself is sent when the undo time is over. */
+  function remove(id) {
+    if (!session || pending.has(id)) return;
+    pending.set(
+      id,
+      later(() => finish(id), UNDO_MS)
+    );
+    redrawPeople();
+    /** @type {HTMLElement | null} */ (panel.querySelector(`[data-undo="${id}"]`))?.focus();
+  }
+
+  function undo(id) {
+    if (!pending.has(id)) return;
+    cancel(pending.get(id));
+    pending.delete(id);
+    redrawPeople();
+    /** @type {HTMLElement | null} */ (panel.querySelector(`[data-remove="${id}"]`))?.focus();
+  }
+
+  async function finish(id) {
+    if (!pending.delete(id) || !session) return;
+    let out = true;
     try {
       await net.delete(`${base()}/people/${encodeURIComponent(id)}`);
     } catch (err) {
-      fail(err);
+      out = err?.error === 'not_found'; // gone by themselves meanwhile: nothing to say
+      if (!out) fail(err);
     }
+    if (out && session) session.people = (session.people || []).filter((p) => p.id !== id);
+    redrawPeople();
   }
 
   async function say(text) {
@@ -303,7 +349,7 @@ export function createTogether(root, host, button, deps = {}) {
     }
   }
 
-  wirePanel(panel, { act, remove, say });
+  wirePanel(panel, { act, remove, undo, say });
 
   const toggle = (force) => togglePanel(panel, button, draw, force);
 
