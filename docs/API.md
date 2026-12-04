@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1124 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1139 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -188,6 +188,26 @@ request and response schemas.
 | `POST` | `/api/v1/chassis/bay_map` | any of `storage:admin`, `system:config` | Saves user-customized chassis profile, total bays, and drag-and-drop bay slot assignments |
 | `GET` | `/api/v1/chassis/bridges` | any of `hardware:read`, `storage:read`, `system:view` | Returns detected hardware platform bridges (Zettlab, Aoostar, Ugreen, CWWK) |
 | `GET` | `/api/v1/chassis/config` | any of `hardware:read`, `storage:read`, `system:view` | Returns dynamic chassis layout configuration, detected bays, populated disks, and motherboard M.2 NVMe slots; each drive carries Drive He… |
+
+### Cloud folders
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/v1/cloud/discover` | any of `storage:admin`, `shares:manage` | Discover |
+| `GET` | `/api/v1/cloud/folders` | any of `shares:read`, `storage:read`, `storage:admin` | List Folders |
+| `POST` | `/api/v1/cloud/folders/open` | any of `shares:read`, `storage:read`, `storage:admin` | Open Folder |
+| `GET` | `/api/v1/cloud/folders/{name}/access` | any of `storage:admin`, `shares:manage` | Get Access |
+| `PUT` | `/api/v1/cloud/folders/{name}/access` | any of `storage:admin`, `shares:manage` | Put Access |
+| `GET` | `/api/v1/cloud/kids` | any of `storage:admin`, `shares:manage` | Get Kids |
+| `PUT` | `/api/v1/cloud/kids` | any of `storage:admin`, `shares:manage` | Put Kids |
+| `POST` | `/api/v1/cloud/mine` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Connect Mine |
+| `POST` | `/api/v1/cloud/mine/oauth/exchange` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Oauth Exchange |
+| `POST` | `/api/v1/cloud/mine/oauth/start` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Oauth Start |
+| `GET` | `/api/v1/cloud/mine/oauth/status/{session_id}` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Oauth Status |
+| `DELETE` | `/api/v1/cloud/mine/{name}` | any of `shares:user_write`, `storage:admin`, `shares:manage` | Remove Mine |
+| `POST` | `/api/v1/cloud/servers` | any of `storage:admin`, `shares:manage` | Add Server |
+| `GET` | `/api/v1/cloud/servers/exports` | any of `storage:admin`, `shares:manage` | Server Exports |
+| `DELETE` | `/api/v1/cloud/servers/{name}` | any of `storage:admin`, `shares:manage` | Remove Server |
 
 ### Docker App Catalog
 

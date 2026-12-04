@@ -427,6 +427,41 @@ def _cloud_unmount(name: str) -> dict[str, Any]:
     return rclone_engine.get_rclone_engine().unmount_remote(name)
 
 
+def _cloud_mount_person(owner: str, name: str, remote_path: str, vfs_cache: str, read_only: bool) -> dict[str, Any]:
+    """A person's own cloud account (ADR 0021) as a folder under /mnt/remotes/people/<owner>, from
+    their own settings file, readable by Kiboto alone."""
+    from backend.services import rclone_engine
+
+    rclone_engine.check_remote_name(name)
+    if vfs_cache not in rclone_engine.VFS_CACHE_MODES or remote_path.startswith("-") or "\n" in remote_path:
+        raise ValueError("a cache mode rclone knows, and a path in the drive")
+    return rclone_engine.person_engine(owner).mount_remote(name, remote_path, vfs_cache, read_only)
+
+
+def _cloud_unmount_person(owner: str, name: str) -> dict[str, Any]:
+    from backend.services import rclone_engine
+
+    rclone_engine.check_remote_name(name)
+    return rclone_engine.person_engine(owner).unmount_remote(name)
+
+
+def _nfs_mount(name: str, server: str, export: str, read_only: bool) -> dict[str, Any]:
+    """Another machine's NFS share on the home network as /mnt/remotes/<name> (ADR 0021, F12): soft,
+    nosuid, nodev, noexec; nfs_client checks the server, the path and the name."""
+    from backend.config import RCLONE_CONFIG_FILE
+    from backend.services import nfs_client, remote_guard
+
+    if name in remote_guard.conf_sections(RCLONE_CONFIG_FILE):
+        raise ValueError("a cloud drive has this name")
+    return nfs_client.mount_here(name, server, export, read_only)
+
+
+def _nfs_unmount(name: str) -> dict[str, Any]:
+    from backend.services import nfs_client
+
+    return nfs_client.unmount_here(name)
+
+
 def _power(action: str) -> dict[str, Any]:
     from backend.services import host_power
 
@@ -1383,6 +1418,17 @@ OPERATIONS: dict[str, Operation] = {
         _cloud_mount, {"name": TEXT, "remote_path": TEXT, "vfs_cache": TEXT, "read_only": ON}, max_len=1024
     ),
     "cloud.unmount": Operation(_cloud_unmount, {"name": TEXT}, max_len=128),
+    # ADR 0021: a person's own cloud account, and other machines' NFS shares (Kiboto OS)
+    "cloud.mount_person": Operation(
+        _cloud_mount_person,
+        {"owner": TEXT, "name": TEXT, "remote_path": TEXT, "vfs_cache": TEXT, "read_only": ON},
+        max_len=1024,
+    ),
+    "cloud.unmount_person": Operation(_cloud_unmount_person, {"owner": TEXT, "name": TEXT}, max_len=128),
+    "remote.nfs_mount": Operation(
+        _nfs_mount, {"name": TEXT, "server": TEXT, "export": TEXT, "read_only": ON}, max_len=1024
+    ),
+    "remote.nfs_unmount": Operation(_nfs_unmount, {"name": TEXT}, max_len=128),
     "copy.mount": Operation(_card, {"device": TEXT, "offset": (int,)}, max_len=128),
     "copy.unmount": Operation(_uncard, {}),
     "pools.look": Operation(_pools_look, {}),

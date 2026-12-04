@@ -51,6 +51,7 @@ import {
 } from './fm-actions.js';
 import { askConflicts } from './fm-conflict-dialog.js';
 import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
+import { cloudDeleteText } from './fm-cloud.js';
 import { closeCrumbMenu, renderCrumbs } from './fm-breadcrumbs.js';
 import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
 
@@ -1526,6 +1527,9 @@ export class FileManagerWindow {
             'info'
           );
         }
+        if (res.cloud_skipped) {
+          showToast(t('cloudf.search_skipped', 'Cloud folders are not searched. Open one and search there.'), 'info');
+        }
       }
     } catch (err) {
       if (err.name !== 'AbortError') {
@@ -1971,6 +1975,7 @@ export class FileManagerWindow {
       else if (!retain) this.pane.resetSelection();
       // the server says whether this person may change things here; an older server says nothing
       this.canWrite = typeof res.can_write === 'boolean' ? res.can_write : null;
+      this.remote = res.remote || null; // a cloud folder or server: where deletes go (ADR 0021)
 
       if (this.pathInput) this.pathInput.value = this.currentPath;
       this._inBin = Boolean(res.recycle_bin);
@@ -3569,7 +3574,18 @@ export class FileManagerWindow {
       this.clearSelection();
       await this.deleteWithProgress(targets, { permanent: forGood });
     };
-    if (forGood) {
+    if (this.remote && !forGood) {
+      const ask = this.remote.bin === 'provider' ? showConfirmToast : showDangerConfirm;
+      ask(
+        t('fm.delete_title', '{count, plural, one {Delete # item?} other {Delete # items?}}', { count }),
+        cloudDeleteText(this.remote, count),
+        run,
+        null,
+        {
+          okText: t('cloudf.delete_btn', 'Delete'),
+        }
+      );
+    } else if (forGood) {
       showDangerConfirm(
         t(
           'fm.delete_for_good_title',

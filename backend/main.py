@@ -348,6 +348,10 @@ def _startup_schedulers() -> Any:
 
     supervise("BackupWatch", watch_daemon, beat_every=60)  # backup alerts in their own thread
 
+    from backend.services import remote_mounts
+
+    supervise("CloudFolders", remote_mounts.daemon, beat_every=180)  # ADR 0021: back after a restart, idle let go
+
     def _start_rag() -> None:
         try:
             from backend.services.rag_engine import get_rag_engine

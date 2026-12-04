@@ -151,6 +151,10 @@ async def fs_folder_size(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     await asyncio.to_thread(check_user_path_access, req.path, principal)
+    from backend.services.remote_guard import is_remote
+
+    if is_remote(req.path):  # never walked (ADR 0021): a cloud would be listed whole, file by file
+        raise HTTPException(status_code=400, detail="Folder sizes are not counted in cloud folders.")
     target = _contained(req.path, must_exist=True)
     if not os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Path is not a directory")
@@ -280,6 +284,10 @@ def _known_size(target: str) -> dict | None:
 
 
 def _one_size(raw: str, principal: AuthenticatedPrincipal) -> dict:
+    from backend.services.remote_guard import is_remote
+
+    if is_remote(raw):  # a cloud folder or server is never walked to count it (ADR 0021)
+        return _size_answer("too_big")
     try:
         target = _contained(raw, must_exist=False)
     except HTTPException:

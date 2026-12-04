@@ -76,6 +76,21 @@ def within_token_folders(path: str, folders: list[str], allow_list: bool = False
     return False
 
 
+def refuse_others_cloud(req_path: str, principal: AuthenticatedPrincipal) -> None:
+    """A person's own cloud accounts (ADR 0021, F10) are theirs alone: not even an admin opens them."""
+    from backend.services.remote_meta import others_personal
+
+    raw = str(req_path or "").strip()
+    if not raw or not os.path.isabs(raw):
+        return
+    from backend.services.remote_guard import is_remote
+
+    # a local link may lead into one; a path in a remote is never resolved (a hung mount would hang)
+    seen = [raw] if is_remote(raw) else [raw, os.path.realpath(raw)]
+    if any(others_personal(p, principal.username or "") for p in seen):
+        raise HTTPException(status_code=403, detail="This is another person's own cloud account.")
+
+
 def check_user_path_access(
     req_path: str, principal: AuthenticatedPrincipal | None, write: bool = False, allow_list: bool = False
 ) -> None:
@@ -94,6 +109,7 @@ def check_user_path_access(
         paths = [raw] + ([os.path.realpath(raw)] if os.path.isabs(raw) else [])
         if not all(within_token_folders(p, folders, allow_list) for p in paths):
             raise HTTPException(status_code=403, detail="This API token is limited to other folders.")
+    refuse_others_cloud(req_path, principal)
     if _is_files_admin(principal):
         return
     raw_path = str(req_path or "").strip()

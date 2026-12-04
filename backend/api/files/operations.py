@@ -20,7 +20,7 @@ from backend.config import logger
 from backend.errors import ApiError, said
 from backend.fsutil import resolve_within, root_for
 from backend.rate_limit import rate_limit
-from backend.services import photo_sidecars, recycle_bin
+from backend.services import photo_sidecars, recycle_bin, remote_guard
 from backend.services.path_access import (
     ALLOWED_BROWSE_ROOTS,
     check_user_path_access,
@@ -59,6 +59,8 @@ class FsTransferRequest(BaseModel):
     action: str = Field("copy", pattern="^(copy|move)$")
     collision_policy: str = Field("merge", pattern="^(merge|overwrite|skip|keep_both)$")
     policies: ItemPolicies | None = None
+    # the person was told the files leave an encrypted folder for a cloud that doesn't encrypt them
+    leave_encryption_ok: bool = False
 
 
 @router.post(
@@ -157,6 +159,8 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
     )
     if not is_admin and os.path.basename(parent_canonical.rstrip("/")) == "homes":
         raise HTTPException(status_code=403, detail="Cannot delete user home directory root.")
+    if remote_guard.is_remote(target_unresolved):  # the provider's own bin, or for good (F14)
+        return await _delete_in_remote(target_unresolved, principal)
 
     try:
         if "/.RecycleBin/" in target_unresolved.replace("\\", "/") or target_unresolved.endswith(".RecycleBin"):
@@ -224,6 +228,42 @@ async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, lis
         raise HTTPException(status_code=500, detail="Failed to process delete request") from e
 
 
+async def _delete_in_remote(target: str, principal: AuthenticatedPrincipal) -> dict:
+    """An item in a cloud folder or server: never copied down to Kiboto's Recycle Bin. Deleted
+    there, where Google Drive, OneDrive, Dropbox and Box keep it in their own bin (ADR 0021)."""
+    info = remote_guard.describe(target) or {}
+    if os.path.normpath(target) == os.path.normpath(info.get("path") or ""):
+        raise HTTPException(status_code=400, detail="Disconnect a cloud folder in Storage, not by deleting it.")
+    try:
+        await asyncio.to_thread(remote_guard.delete, target)
+    except RuntimeError as e:
+        raise HTTPException(status_code=502, detail=str(e)) from None
+    in_bin = info.get("bin") == "provider"
+    detail = f"to {info.get('provider')}'s bin" if in_bin else "for good (no bin there)"
+    await asyncio.to_thread(record_activity, "delete_permanent", target, principal, detail=detail)
+    return {
+        "status": "ok",
+        "message": f"Moved to {info.get('provider')}'s bin" if in_bin else "Deleted for good",
+        "bin": "provider" if in_bin else "none",
+        "provider": info.get("provider") or "",
+    }
+
+
+def ask_before_leaving_encryption(sources: list[str], destination_dir: str, confirmed: bool) -> None:
+    """Files from an open encrypted folder into a cloud folder that doesn't encrypt them: the page
+    asks first (409 leaves_encryption), then sends the request again with leave_encryption_ok."""
+    if confirmed or not remote_guard.leaves_encryption(sources, destination_dir):
+        return
+    info = remote_guard.describe(destination_dir) or {}
+    name = info.get("provider") or info.get("name") or "the cloud"
+    raise ApiError(
+        409,
+        f"These files will be stored in {name} without Kiboto's encryption.",
+        "leaves_encryption",
+        said("cloudf_leaves_encryption", name=name),
+    )
+
+
 @router.post(
     "/fs/conflict-check",
     dependencies=[Depends(require_scope("shares:manage", "shares:user_write", "storage:write", "storage:admin"))],
@@ -277,6 +317,7 @@ async def fs_transfer(req: FsTransferRequest, principal: AuthenticatedPrincipal 
 
         if req.action == "move" and not is_admin and os.path.basename(src.rstrip("/")) == "homes":
             raise HTTPException(status_code=403, detail="Cannot move root homes directory.")
+    ask_before_leaving_encryption(req.sources, dest_canonical, req.leave_encryption_ok)
 
     carried: list[tuple[str, str]] = []
     res = await asyncio.to_thread(
@@ -309,6 +350,7 @@ class FsAsyncTransferRequest(BaseModel):
     target_names: list[str] | None = None
     kind: str = Field("", pattern="^(|copy|move|duplicate)$")
     policies: ItemPolicies | None = None
+    leave_encryption_ok: bool = False
 
 
 class ArchiveCreateRequest(BaseModel):
@@ -356,6 +398,7 @@ async def fs_transfer_async(
         if req.action == "move" and not is_admin and os.path.basename(src.rstrip("/")) == "homes":
             raise HTTPException(status_code=403, detail="Cannot move root homes directory.")
         clean_sources.append(src_canonical)
+    ask_before_leaving_encryption(clean_sources, dest_canonical, req.leave_encryption_ok)
 
     names = req.target_names
     if names is not None:

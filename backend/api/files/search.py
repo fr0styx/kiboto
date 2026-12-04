@@ -14,8 +14,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from backend import places
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.fsutil import is_protected, resolve_within
-from backend.services import content_search
+from backend.services import content_search, remote_search
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access, user_can_access_path
+from backend.services.remote_guard import is_remote, under_remotes
 
 router = APIRouter()
 
@@ -98,6 +99,8 @@ def _walk(root: str, query: str, recursive: bool, principal, budget: list[int]) 
                         break
                     if entry.name.startswith(".") or is_protected(entry.path):
                         continue
+                    if under_remotes(entry.path):  # a cloud is searched only from inside it (ADR 0021)
+                        continue
                     if not user_can_access_path(entry.path, principal, allow_list=True):
                         continue
                     is_dir = entry.is_dir(follow_symlinks=False)
@@ -126,7 +129,10 @@ def _search(roots: list[str], query: str, recursive: bool, principal) -> tuple[l
     partial: str | None = None
     budget = [MAX_SCANNED]
     for root in roots:
-        if _asleep(root):
+        if is_remote(root):  # inside one cloud folder: rclone lists it, with a time limit
+            found, part = remote_search.search(root, query, recursive)
+            partial = partial or part
+        elif _asleep(root):
             partial = "asleep"  # only the index answers for a sleeping disk
             found = _index_hits(root, query, recursive, principal)
         else:
@@ -179,11 +185,14 @@ def _roots(path: str | None, scope: str, principal) -> list[str]:
     """Where to look: the folder given (scope=here), or every storage folder (scope=everywhere)."""
     if scope == "here" and path and path.strip():
         check_user_path_access(path, principal, allow_list=True)
+        if is_remote(path):  # never resolved nor looked at here: rclone answers for it
+            return [os.path.normpath(path)]
         search_root = resolve_within(path, ALLOWED_BROWSE_ROOTS)
         if search_root is None or not os.path.isdir(search_root):
             raise HTTPException(status_code=400, detail="Invalid search path")
         return [search_root]
-    return [r for r in ALLOWED_BROWSE_ROOTS if os.path.isdir(r)]
+    # "everywhere" leaves cloud folders and other servers out (ADR 0021): the page says so
+    return [r for r in ALLOWED_BROWSE_ROOTS if not under_remotes(r) and os.path.isdir(r)]
 
 
 @router.get("/fs/search", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
@@ -225,6 +234,9 @@ async def fs_search(
     limit = max(1, min(limit, 200))
     offset = max(0, offset)
     search_roots = await asyncio.to_thread(_roots, path, scope, principal)
+    cloud_skipped = (scope == "everywhere" and any(under_remotes(r) for r in ALLOWED_BROWSE_ROOTS)) or any(
+        under_remotes(r) and not is_remote(r) for r in search_roots
+    )
 
     def _execute_search():
         key = (principal.username if principal else "", tuple(search_roots), query, recursive, match)
@@ -253,6 +265,8 @@ async def fs_search(
             "partial": partial,
             "match": match,
             **extra,
+            # cloud folders were not searched (open one and search there): ADR 0021
+            "cloud_skipped": cloud_skipped,
         }
 
     return await asyncio.to_thread(_execute_search)

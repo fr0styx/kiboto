@@ -23,7 +23,7 @@ from backend.config import logger
 from backend.errors import ApiError
 from backend.fsutil import move_to_free_name, resolve_within
 from backend.ignored_errors import ignored
-from backend.services import malware_scan, recycle_bin, upload_sessions
+from backend.services import malware_scan, recycle_bin, remote_guard, upload_sessions
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
 from backend.state import add_event, event_text
 
@@ -33,6 +33,7 @@ router = APIRouter()
 @router.get("/fs/download", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 def fs_download(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     check_user_path_access(path, principal)
+    remote_guard.require_reachable(path)  # a cloud that stopped answering never hangs the page (ADR 0021)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Cannot download a directory")

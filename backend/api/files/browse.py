@@ -23,6 +23,7 @@ from backend.config import logger
 from backend.fsutil import is_protected, resolve_within, root_for
 from backend.ignored_errors import ignored
 from backend.models.schemas import MkdirRequest
+from backend.services import remote_meta
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, _is_files_admin, check_user_path_access
 
 FLASH_CONFIG = "/boot/config"  # Unraid's flash drive keeps its settings here
@@ -123,6 +124,12 @@ def _handle_browse_logic(path: str, dirs_only: bool, principal: AuthenticatedPri
     if os.path.basename(real.rstrip("/")) == ".RecycleBin" and not dirs_only:
         return _bin_view(real, principal)
     result = _handle_browse_logic_unfiltered(path, dirs_only, principal)
+    if principal is not None and isinstance(result, dict):  # others' own cloud accounts: never listed (ADR 0021)
+        from backend.services.remote_meta import others_personal
+
+        result["dirs"] = [
+            e for e in result.get("dirs", []) if not others_personal(e.get("path", ""), principal.username or "")
+        ]
     if principal is None or _is_files_admin(principal) or not isinstance(result, dict):
         return result
     from backend.services.share_access import level_for
@@ -241,7 +248,7 @@ def _handle_browse_logic_unfiltered(path: str, dirs_only: bool, principal: Authe
     # FUSE Isolation for remote mounts under /mnt/remotes/*
     if real.startswith("/mnt/remotes/") and real != "/mnt/remotes":
         out.extend(_browse_remote_entries(real, dirs_only, is_homes_dir, is_admin, principal))
-        return {"current": real, "roots": list(ALLOWED_BROWSE_ROOTS), "dirs": out}
+        return _remote_listing(real, out)
 
     use_scandir, scanned_entries = _scan_local_dir_entries(real, is_homes_dir, is_admin, principal)
     if use_scandir:
@@ -341,6 +348,7 @@ def _handle_browse_logic_unfiltered(path: str, dirs_only: bool, principal: Authe
         except Exception:
             ignored("backend.api.fs._handle_browse_logic_unfiltered")
 
+    out = _without_people(real, out)
     return _listing(principal, real, out, {e.name if use_scandir else str(e) for e in scanned_entries})
 
 
@@ -669,6 +677,8 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
                         }
                     )
 
+        res["remotes"] = _cloud_sidebar(principal, res["remotes"])  # per person, with state (ADR 0021)
+
         # 4. System (/boot) - Unraid's flash drive (it keeps /boot/config); elsewhere /boot is the
         # system's own kernel and boot loader, which the file manager does not offer
         is_admin = principal and (
@@ -701,6 +711,38 @@ async def fs_roots(principal: AuthenticatedPrincipal = Depends(get_current_princ
         return res
 
     return await asyncio.to_thread(_gather_roots)
+
+
+def _remote_listing(real: str, out: list[dict[str, Any]]) -> dict[str, Any]:
+    """A listing inside a cloud folder or server: its use noted (it stays mounted), and what it is,
+    so the page can say where deletes go (ADR 0021)."""
+    from backend.services import remote_guard
+
+    remote_guard.touch(real)
+    listing = {"current": real, "roots": list(ALLOWED_BROWSE_ROOTS), "dirs": out}
+    remote = remote_guard.describe(real)
+    return {**listing, "remote": remote} if remote else listing
+
+
+def _without_people(real: str, out: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """People's own cloud accounts are reached from the sidebar only, never from /mnt/remotes."""
+    if real in ("/mnt/remotes", remote_meta.remotes_root()):
+        return [e for e in out if e.get("name") != "people"]
+    return out
+
+
+def _cloud_sidebar(principal: AuthenticatedPrincipal | None, listed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The cloud folders and servers this person may open, as the sidebar shows them; the remotes
+    listed before when that can't be read (a broken records file)."""
+    if principal is None:
+        return listed
+    from backend.services import cloud_folders
+
+    try:
+        return cloud_folders.sidebar(principal, listed, _is_files_admin(principal))
+    except (OSError, ValueError) as e:
+        logger.warning("[FS_ROOTS] cloud folders not listed: %s", e)
+        return listed if _is_files_admin(principal) else []
 
 
 def _do_mkdir(path: str):

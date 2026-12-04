@@ -23,6 +23,7 @@ import { favorites, loadFavorites, removeFavorite, isFavorite, toggleFavorite } 
 import { loadLabels, labelsInUse, labelName, openLabelPicker, openLabelList } from './fm-labels.js';
 import { continueGroupHtml, loadContinue, openContinueItem } from './fm-continue.js';
 import { offerTextIndex } from './fm-content-search.js';
+import { cloudItemsHtml, isFilesAdmin, openCloudAccess, openCloudConnect, openCloudItem } from './fm-cloud.js';
 /** Where this server keeps its files: the main pool it reported (/api/fs/roots), else the first
  *  folder Files may show, else Unraid's /mnt/user. Files used /mnt/user everywhere, which does not
  *  exist on Kiboto's own OS images (Files finding 28). */
@@ -408,23 +409,6 @@ export class FmSidebarTree {
 
     const isCloudActive = here === '/mnt/remotes';
 
-    const getRemoteIcon = (type) => {
-      const t = (type || '').toLowerCase();
-      if (t === 'onedrive') return '☁️';
-      if (t === 'drive' || t === 'google cloud storage') return '📁';
-      if (t === 'dropbox') return '📦';
-      if (t === 's3' || t === 'b2' || t === 'r2' || t === 'wasabi' || t === 'minio') return '🪣';
-      if (t === 'webdav' || t === 'nextcloud' || t === 'owncloud') return '🌐';
-      if (t === 'sftp' || t === 'ftp') return '🔒';
-      if (t === 'smb' || t === 'cifs') return '🖥️';
-      if (t === 'box') return '📦';
-      if (t === 'pcloud') return '☁️';
-      if (t === 'mega') return '🔴';
-      return '☁️';
-    };
-
-    const mountedRemotes = (this.remotes || []).filter((r) => r.is_mounted !== false && r.available !== false);
-
     // UX-29: places are buttons with names in the person's language, built from where this
     // server keeps its files (Unraid's /mnt/user, or /mnt/storage, or the first browse root)
     const base = (this.array && this.array.path) || fmHome();
@@ -496,18 +480,7 @@ export class FmSidebarTree {
       <div class="fm-tree-group fmh-x">
         <div class="fm-tree-group-title">${t('fm.storage_remotes', 'Storage and remotes')}</div>
         ${place('/mnt/remotes', '☁️', t('fm.cloud_mounts', 'Cloud folders'), isCloudActive)}
-        ${mountedRemotes
-          .map((r) => {
-            const isRemoteActive = here === r.path || here.startsWith(r.path + '/');
-            const icon = getRemoteIcon(r.type);
-            return `
-            <div class="fm-tree-item fm-tree-sub-item ${isRemoteActive ? 'active' : ''} fmh-x-2" data-path="${escapeHtml(r.path)}" role="button" tabindex="0"${isRemoteActive ? ' aria-current="true"' : ''} title="${escapeHtml(r.name)} (${escapeHtml(r.type || 'cloud')})">
-              <span class="fm-tree-icon" aria-hidden="true">${icon}</span>
-              <span class="fm-tree-label">${escapeHtml(r.name)}</span>
-            </div>
-          `;
-          })
-          .join('')}
+        ${cloudItemsHtml(this.remotes, here, isFilesAdmin())}
         ${(this.pools || [])
           .map((p) => {
             const isPoolActive = here === p.path || here.startsWith(p.path + '/');
@@ -534,11 +507,20 @@ export class FmSidebarTree {
       });
     });
 
+    treeScroll.querySelectorAll('[data-cloud-share]').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openCloudAccess(btn.getAttribute('data-cloud-share'));
+      });
+    });
+
     treeScroll.querySelectorAll('.fm-tree-item').forEach((item) => {
       item.addEventListener('click', (e) => {
         e.stopPropagation();
         const p = item.dataset.path;
-        if (p) this.fm.loadPath(p);
+        if (item.dataset.cloudName) openCloudItem(this.fm, item); // ADR 0021: connected first if needed
+        else if ('cloudConnect' in item.dataset) openCloudConnect();
+        else if (p) this.fm.loadPath(p);
         else if ('sharedLinks' in item.dataset) import('./shared-links.js').then((m) => m.openSharedLinks());
         else if ('photosApp' in item.dataset) import('./photos-app/photos-app.js').then((m) => m.openPhotos());
         else if (item.dataset.mediaPath) openContinueItem(item, openFilePreviewModal);

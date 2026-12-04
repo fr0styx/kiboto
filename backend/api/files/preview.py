@@ -25,7 +25,7 @@ from backend.config import logger
 from backend.errors import ApiError, said
 from backend.fsutil import prune_download, resolve_within
 from backend.logging_config import one_line, sanitize_string
-from backend.services import media_info, photo_formats, thumb_prefetch, thumbs, video_compat
+from backend.services import media_info, photo_formats, remote_guard, thumb_prefetch, thumbs, video_compat
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
 
 router = APIRouter()
@@ -90,6 +90,7 @@ async def fs_preview(path: str, principal: AuthenticatedPrincipal = Depends(get_
     Redacts sensitive credentials from config/text files. Generates 1KB hex dumps for binaries.
     """
     await asyncio.to_thread(check_user_path_access, path, principal)
+    await asyncio.to_thread(remote_guard.require_reachable, path)  # a cloud that stopped answering (ADR 0021)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Cannot preview a directory")
@@ -227,6 +228,7 @@ async def fs_preview_image(
     a year: an edited file gets a new address (NPERF-8).
     """
     await asyncio.to_thread(check_user_path_access, path, principal)
+    await asyncio.to_thread(remote_guard.require_reachable, path)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Cannot preview a directory")
@@ -248,7 +250,7 @@ async def fs_preview_image(
     if etag in (request.headers.get("if-none-match") or ""):
         # the browser already has this picture: no thumbnail read, no bytes sent (PERF-26)
         return Response(status_code=304, headers={"ETag": etag, "Cache-Control": _cache_control(v)})
-    data = await asyncio.to_thread(thumbs.get, target, limit)
+    data = await asyncio.to_thread(_thumb, target, limit)
     if data is None:
         if kind == "image" and not is_heif:
             return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
@@ -258,6 +260,15 @@ async def fs_preview_image(
         media_type="image/webp",
         headers={"Cache-Control": _cache_control(v), "ETag": etag},
     )
+
+
+def _thumb(target: str, limit: int) -> bytes | None:
+    """A thumbnail; from a cloud folder at most two at a time (ADR 0021)."""
+    try:
+        with remote_guard.slot(target):
+            return thumbs.get(target, limit)
+    except remote_guard.RemoteBusy:
+        raise HTTPException(status_code=503, detail="Busy making other pictures from this cloud folder.") from None
 
 
 def _cache_control(version: str | None) -> str:
@@ -287,6 +298,8 @@ async def fs_thumbs_prefetch(
 
 
 def _queue_folder(target: str) -> int | None:
+    if remote_guard.is_remote(target):
+        return 0  # made for the rows on screen only, never ahead (ADR 0021)
     return thumb_prefetch.queue_folder(target) if os.path.isdir(target) else None
 
 
@@ -469,6 +482,7 @@ def fs_stream(
     """HTTP 206 Partial Content Range streaming for video and audio playback: suffix ranges,
     ETag and If-Range (a range of a file that changed since gets the whole new file)."""
     check_user_path_access(path, principal)
+    remote_guard.require_reachable(path)
     target = _contained(path, must_exist=True)
     if os.path.isdir(target):
         raise HTTPException(status_code=400, detail="Cannot stream a directory")

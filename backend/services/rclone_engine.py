@@ -108,10 +108,10 @@ def _flag(cmd: list[str], flag: str) -> str:
     return cmd[cmd.index(flag) + 1] if flag in cmd else ""
 
 
-def mount_unit(name: str) -> str:
+def mount_unit(name: str, owner: str = "") -> str:
     """The mount's unit, always a service: a remote may be named like "photos.mount", which systemd
-    would otherwise take for a mount unit."""
-    return f"kiboto-cloud-{name}.service"
+    would otherwise take for a mount unit. A person's own account (ADR 0021) has a unit of its own."""
+    return f"kiboto-cloud-p-{owner}-{name}.service" if owner else f"kiboto-cloud-{name}.service"
 
 
 def check_remote_name(name: str) -> str:
@@ -483,11 +483,20 @@ def _tell_sync_done(job: dict[str, Any], action: str, src: str, dst: str, job_id
 class RcloneEngine:
     """Manages cloud remotes, FUSE mounting, and synchronization jobs."""
 
-    def __init__(self):
+    owner = ""  # the machine's shared remotes; a person's name for their own accounts (ADR 0021)
+
+    def __init__(self, owner: str = ""):
+        """`owner`: a person's own cloud accounts (ADR 0021), in their own settings file, mounted
+        under <remotes>/people/<owner> for them alone; "" for the machine's shared remotes."""
+        from backend.services import remote_meta
+
         self._lock = threading.Lock()
-        self.config_file = config.RCLONE_CONFIG_FILE
-        self.cache_dir = config.RCLONE_CACHE_DIR
-        self.remotes_dir = config.REMOTES_PATH
+        self.owner = remote_meta.check_user(owner) if owner else ""
+        self.config_file = remote_meta.person_conf(owner) if owner else config.RCLONE_CONFIG_FILE
+        self.cache_dir = (
+            os.path.join(config.RCLONE_CACHE_DIR, "people", self.owner) if owner else config.RCLONE_CACHE_DIR
+        )
+        self.remotes_dir = remote_meta.personal_path(owner) if owner else config.REMOTES_PATH
         self._active_mounts: dict[str, dict[str, Any]] = {}
         self._sync_jobs: dict[str, dict[str, Any]] = {}
 
@@ -691,6 +700,8 @@ class RcloneEngine:
     def create_remote(self, name: str, remote_type: str, parameters: dict[str, Any]) -> dict[str, Any]:
         """Creates or updates a remote in rclone.conf via RawConfigParser."""
         check_remote(remote_type, parameters)
+        if not self.owner and name.lower() == "people":
+            raise ValueError("The name 'people' is kept for the people's own cloud accounts. Choose another name.")
         if not VALID_REMOTE_NAME.fullmatch(name):
             raise ValueError(
                 f"Invalid remote name: '{name}'. 1-64 letters, digits, dots, dashes or underscores, not starting with a dot."
@@ -934,14 +945,16 @@ class RcloneEngine:
         if _through_door():
             from backend import door
 
+            mine = {"owner": self.owner} if self.owner else {}
             return dict(
                 door.call(
-                    "cloud.mount",
+                    "cloud.mount_person" if self.owner else "cloud.mount",
                     name=name,
                     remote_path=str(remote_path or ""),
                     vfs_cache=vfs_cache,
                     read_only=bool(read_only),
                     timeout=120,
+                    **mine,
                 )
             )
         with self._lock:
@@ -978,7 +991,7 @@ class RcloneEngine:
                 vfs_cache,
                 "--cache-dir",
                 self.cache_dir,
-                "--allow-other",
+                *([] if self.owner else ["--allow-other"]),  # a person's own account: Kiboto alone reads it
                 "--dir-cache-time",
                 "30s",
                 "--poll-interval",
@@ -1035,6 +1048,8 @@ class RcloneEngine:
         if _through_door():
             from backend import door
 
+            if self.owner:
+                return dict(door.call("cloud.unmount_person", owner=self.owner, name=name))
             return dict(door.call("cloud.unmount", name=name))
         with self._lock:
             mount_path = os.path.join(self.remotes_dir, name)
@@ -1056,7 +1071,7 @@ class RcloneEngine:
 
             # 3. Stop its unit, or terminate the background process if tracked
             if _as_unit():
-                run_bounded(["systemctl", "stop", mount_unit(name)], timeout=30, capture_output=True)
+                run_bounded(["systemctl", "stop", mount_unit(name, self.owner)], timeout=30, capture_output=True)
             tracked = self._active_mounts.pop(name, None)
             if tracked and tracked.get("proc"):
                 proc = tracked["proc"]
@@ -1079,12 +1094,13 @@ class RcloneEngine:
     def _mount_as_unit(self, name: str, cmd: list[str], mount_path: str, log_file: str) -> dict[str, Any]:
         """rclone as a unit of its own, which outlives the process that started it. rclone tells
         systemd when the folder is mounted, so a failure is known before this returns."""
-        unit = mount_unit(name)
+        unit = mount_unit(name, self.owner)
         run_bounded(["systemctl", "stop", unit], timeout=30, capture_output=True)  # a hung earlier one
         user: list[str] = []
         ids = web_user_ids()
         if ids is not None:  # never root's rights for a settings file the web user writes
-            allow_other_users()
+            if not self.owner:
+                allow_other_users()
             cmd = as_web_user(cmd, mount_path, self.cache_dir, ids)
             log_file = _flag(cmd, "--log-file") or log_file
             user = ["-p", f"User={ids[0]}", "-p", f"Group={ids[1]}"]
@@ -1357,6 +1373,21 @@ def _note_line(job: dict[str, Any], data: dict[str, Any]) -> None:
 
 # Singleton instance
 _rclone_engine: RcloneEngine | None = None
+
+
+_PERSON_ENGINES: dict[str, RcloneEngine] = {}
+_engine_lock = threading.Lock()
+
+
+def person_engine(owner: str) -> RcloneEngine:
+    """The engine of one person's own cloud accounts (ADR 0021): their settings file, their mounts."""
+    from backend.services import remote_meta
+
+    key = remote_meta.check_user(owner)
+    with _engine_lock:
+        if key not in _PERSON_ENGINES:
+            _PERSON_ENGINES[key] = RcloneEngine(key)
+        return _PERSON_ENGINES[key]
 
 
 def get_rclone_engine() -> RcloneEngine:

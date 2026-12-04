@@ -96,6 +96,8 @@ File Explorer: where you may only read, buttons that would fail are greyed out o
 
 Photos: a photo's .xmp sidecar now follows it when many items are deleted at once.
 
+A cloud folder that stops answering no longer hangs previews, thumbnails, folder sizes or "search everywhere".
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -240,6 +242,10 @@ Upload pieces are checked one by one and sent again when they arrive damaged or 
 
 An unfinished upload now waits 72 hours since its last piece (was 24 hours), and a file already there is not sent again.
 
+Copies and moves to or from a cloud folder are done by rclone, with its retries and server-side copies.
+
+Deletes in a cloud folder say whether they go to the provider's own bin or are gone for good; a copy out of an encrypted folder into a cloud that doesn't encrypt asks first.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -319,6 +325,12 @@ Large uploads carry on after the phone sleeps, the page is closed or Kiboto rest
 Live folders: a File Explorer window now shows files added, removed or changed in its folder from anywhere (another computer, an app, a backup) by itself; when the folder's disk is asleep it says "This folder changed." with a Refresh button instead of waking it. On by default, each person turns it off under View → Live folders; on Unraid the mover's moves still need Refresh.
 
 File Explorer search can look inside files: choose "Names and text inside" to find files by the words in them, highlighted, from Kib's index of the folders it reads, without waking a disk. Everyone but guests may use it and finds only files they may open; encrypted folders are never searched and the results say so. Administrators add folders to the index from File Explorer and may turn on indexing everyone's home folder (off by default).
+
+Cloud folders for everyone: admins share a connected cloud folder or another computer's folder with people and groups to view or change, and each person may connect cloud accounts of their own that nobody else sees (kids only when an admin allows it).
+
+Cloud folders connect when opened and let go after 15 idle minutes; shared ones come back after a restart.
+
+Kiboto OS: other computers' NFS folders in the File Explorer, and "Look for computers on the network" on the home network when an admin presses it.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

@@ -336,6 +336,10 @@ def grants_for(username: str) -> list[tuple[str, str]]:
         who = people.get(plain)
         on_list = who is None or username.lower() in {p.lower() for p in who}
         grants.append((plain, by_share.get(share_name, "none") if on_list else "none"))
+    # cloud folders and other servers an admin shared, and the person's own accounts (ADR 0021)
+    from backend.services import remote_meta
+
+    grants.extend(remote_meta.grants(username, str(user.get("role_id") or ""), groups))
     grants.sort(key=lambda g: len(g[0]), reverse=True)
     return grants
 

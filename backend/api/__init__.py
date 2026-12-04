@@ -17,6 +17,7 @@ from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
 from backend.api.catalog import router as catalog_router
 from backend.api.chassis import router as chassis_router
+from backend.api.cloud_folders import router as cloud_folders_router
 from backend.api.console_share import router as console_share_router
 from backend.api.ddns import router as ddns_router
 from backend.api.diagnostics import router as diagnostics_router
@@ -127,6 +128,7 @@ api_router.include_router(chassis_router)
 api_router.include_router(storage_router)
 api_router.include_router(webdav_router)
 api_router.include_router(remotes_router)
+api_router.include_router(cloud_folders_router)  # ADR 0021: cloud folders and other servers in Files
 api_router.include_router(samba_router)
 api_router.include_router(security_router)
 api_router.include_router(ups_router)
@@ -184,6 +186,7 @@ __all__ = [
     "storage_router",
     "webdav_router",
     "remotes_router",
+    "cloud_folders_router",
     "samba_router",
     "ups_router",
     "network_router",

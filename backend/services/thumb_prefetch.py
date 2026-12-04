@@ -56,8 +56,11 @@ def _encrypted(path: str) -> bool:
 
 def folder_media(folder: str) -> list[str]:
     """The photos and videos directly in `folder`, by name; none in an open encrypted folder,
-    whose previews are never cached (NSEC-3)."""
-    if _encrypted(folder):
+    whose previews are never cached (NSEC-3), and none in a cloud folder or server (ADR 0021: made
+    for the rows on screen only)."""
+    from backend.services.remote_guard import is_remote
+
+    if _encrypted(folder) or is_remote(folder):
         return []
     try:
         with os.scandir(folder) as entries:

@@ -607,6 +607,16 @@ async def forget_rag_folder(
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+def _not_a_cloud(path: str, list_key: str) -> None:
+    """A cloud folder or server is never watched by Kib: it would be downloaded whole (ADR 0021)."""
+    from backend.services.remote_guard import is_remote
+
+    if list_key == "watched_paths" and is_remote(path):
+        raise HTTPException(
+            status_code=400, detail="Cloud folders can't be read by Kib: they would be downloaded whole."
+        )
+
+
 @router.get(
     "/media/folders",
     dependencies=[Depends(require_scope(KIB_MANAGE))],
@@ -654,6 +664,7 @@ def update_watched_folders(
         if not req.path or not str(req.path).strip():
             raise HTTPException(status_code=400, detail="Folder path is required for 'add'.")
         vp = _validate_media_path(req.path, principal, must_exist=False)
+        _not_a_cloud(vp, list_key)
         if vp not in current:
             current.append(vp)
         added_vp = vp
@@ -672,6 +683,7 @@ def update_watched_folders(
             if not str(p).strip():
                 continue
             vp = _validate_media_path(str(p).strip(), principal, must_exist=False)
+            _not_a_cloud(vp, list_key)
             if vp not in validated_list:
                 validated_list.append(vp)
         current = validated_list  # an empty list is allowed: Kib then reads nothing

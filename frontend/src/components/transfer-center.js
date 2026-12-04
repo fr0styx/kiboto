@@ -411,9 +411,11 @@ class TransferCenter {
     kind = '',
     label = '',
     onDone = null,
+    leaveEncryptionOk = false,
   }) {
     this.connect();
     const body = { sources, destination_dir: destinationDir, action, collision_policy: policy };
+    if (leaveEncryptionOk) body.leave_encryption_ok = true;
     if (policies && Object.keys(policies).length) body.policies = policies; // a choice per item, by name
     if (targetNames) body.target_names = targetNames;
     if (kind) body.kind = kind;
@@ -425,6 +427,27 @@ class TransferCenter {
       );
       return res.task_id;
     } catch (err) {
+      // files leaving an encrypted folder for a cloud that doesn't encrypt: asked, then sent again
+      const retry = () =>
+        this.startTransfer({
+          sources,
+          destinationDir,
+          action,
+          policy,
+          policies,
+          targetNames,
+          kind,
+          label,
+          onDone,
+          leaveEncryptionOk: true,
+        });
+      if (err?.error === 'leaves_encryption') {
+        showConfirmToast(t('cloudf.leave_title', 'Leave the encrypted folder?'), err.message, retry, null, {
+          okText: t('cloudf.leave_btn', 'Copy anyway'),
+          destructive: true,
+        });
+        return null;
+      }
       showToast(t('transfers.start_failed', 'Could not start: {error}', { error: err.message }), 'error');
       return null;
     }

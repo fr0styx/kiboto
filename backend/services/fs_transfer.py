@@ -701,6 +701,18 @@ def execute_transfer(
     `policies` gives one item (by its name in the destination) its own policy (FM-1).
     """
     collision_policy = CollisionPolicy(policy.lower())
+    from backend.services import remote_transfer
+
+    if remote_transfer.applies(sources, destination_dir):  # a cloud end: rclone copies it (ADR 0021)
+        return remote_transfer.transfer(
+            sources,
+            destination_dir,
+            action,
+            collision_policy.value,
+            progress or _NO_PROGRESS,
+            target_names,
+            {k: item_policy(k, collision_policy, policies).value for k in policies or {}},
+        )
     with contextlib.suppress(OSError):
         owned.make_dirs(destination_dir)
 
@@ -1370,9 +1382,11 @@ class TransferTaskManager:
 
         try:
             # 1. Count what will be copied, so the bar and the time left mean something
+            from backend.services.remote_guard import is_remote
+
             for src in task.sources:
                 progress.checkpoint()
-                if os.path.lexists(src):
+                if not is_remote(src) and os.path.lexists(src):  # a remote is never walked to count
                     files, size = tree_totals(src)
                     task.total_files += files
                     task.total_bytes += size

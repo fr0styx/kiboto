@@ -3035,6 +3035,151 @@
     "title": "ClosePort",
     "type": "object"
    },
+   "CloudAccessRequest": {
+    "properties": {
+     "access": {
+      "additionalProperties": true,
+      "title": "Access",
+      "type": "object"
+     },
+     "auto_mount": {
+      "default": true,
+      "title": "Auto Mount",
+      "type": "boolean"
+     },
+     "read_only": {
+      "default": false,
+      "title": "Read Only",
+      "type": "boolean"
+     }
+    },
+    "title": "CloudAccessRequest",
+    "type": "object"
+   },
+   "CloudKidsRequest": {
+    "properties": {
+     "allowed": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Allowed",
+      "type": "array"
+     }
+    },
+    "title": "CloudKidsRequest",
+    "type": "object"
+   },
+   "CloudMineRequest": {
+    "properties": {
+     "name": {
+      "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_\\-\\.]{0,63}$",
+      "title": "Name",
+      "type": "string"
+     },
+     "parameters": {
+      "additionalProperties": true,
+      "title": "Parameters",
+      "type": "object"
+     },
+     "type": {
+      "pattern": "^[a-z0-9]{1,16}$",
+      "title": "Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "type"
+    ],
+    "title": "CloudMineRequest",
+    "type": "object"
+   },
+   "CloudOAuthExchange": {
+    "properties": {
+     "redirect_url": {
+      "maxLength": 8192,
+      "title": "Redirect Url",
+      "type": "string"
+     },
+     "session_id": {
+      "maxLength": 128,
+      "title": "Session Id",
+      "type": "string"
+     }
+    },
+    "required": [
+     "session_id",
+     "redirect_url"
+    ],
+    "title": "CloudOAuthExchange",
+    "type": "object"
+   },
+   "CloudOAuthStart": {
+    "properties": {
+     "provider_type": {
+      "pattern": "^[a-z0-9]{1,16}$",
+      "title": "Provider Type",
+      "type": "string"
+     }
+    },
+    "required": [
+     "provider_type"
+    ],
+    "title": "CloudOAuthStart",
+    "type": "object"
+   },
+   "CloudOpenRequest": {
+    "properties": {
+     "name": {
+      "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_\\-\\.]{0,63}$",
+      "title": "Name",
+      "type": "string"
+     },
+     "owner": {
+      "default": "",
+      "maxLength": 64,
+      "title": "Owner",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "CloudOpenRequest",
+    "type": "object"
+   },
+   "CloudServerRequest": {
+    "properties": {
+     "export": {
+      "maxLength": 1024,
+      "title": "Export",
+      "type": "string"
+     },
+     "name": {
+      "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_\\-\\.]{0,63}$",
+      "title": "Name",
+      "type": "string"
+     },
+     "read_only": {
+      "default": false,
+      "title": "Read Only",
+      "type": "boolean"
+     },
+     "server": {
+      "maxLength": 253,
+      "title": "Server",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "server",
+     "export"
+    ],
+    "title": "CloudServerRequest",
+    "type": "object"
+   },
    "ComesBackAnswer": {
     "properties": {
      "by_itself": {
@@ -9467,6 +9612,11 @@
       "title": "Kind",
       "type": "string"
      },
+     "leave_encryption_ok": {
+      "default": false,
+      "title": "Leave Encryption Ok",
+      "type": "boolean"
+     },
      "policies": {
       "anyOf": [
        {
@@ -12084,6 +12234,11 @@
      "destination_dir": {
       "title": "Destination Dir",
       "type": "string"
+     },
+     "leave_encryption_ok": {
+      "default": false,
+      "title": "Leave Encryption Ok",
+      "type": "boolean"
      },
      "policies": {
       "anyOf": [
@@ -52818,6 +52973,667 @@
      "hardware:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/cloud/discover": {
+   "post": {
+    "operationId": "discover_api_v1_cloud_discover_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Discover Api V1 Cloud Discover Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Discover",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/folders": {
+   "get": {
+    "operationId": "list_folders_api_v1_cloud_folders_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Folders Api V1 Cloud Folders Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Folders",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/cloud/folders/open": {
+   "post": {
+    "operationId": "open_folder_api_v1_cloud_folders_open_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloudOpenRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Open Folder",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/cloud/folders/{name}/access": {
+   "get": {
+    "operationId": "get_access_api_v1_cloud_folders__name__access_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Access Api V1 Cloud Folders  Name  Access Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Access",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "shares:manage"
+    ]
+   },
+   "put": {
+    "operationId": "put_access_api_v1_cloud_folders__name__access_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloudAccessRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Access Api V1 Cloud Folders  Name  Access Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Access",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/kids": {
+   "get": {
+    "operationId": "get_kids_api_v1_cloud_kids_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Kids Api V1 Cloud Kids Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Kids",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "shares:manage"
+    ]
+   },
+   "put": {
+    "operationId": "put_kids_api_v1_cloud_kids_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloudKidsRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Kids Api V1 Cloud Kids Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Kids",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/mine": {
+   "post": {
+    "operationId": "connect_mine_api_v1_cloud_mine_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloudMineRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Connect Mine",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/mine/oauth/exchange": {
+   "post": {
+    "operationId": "oauth_exchange_api_v1_cloud_mine_oauth_exchange_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloudOAuthExchange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Oauth Exchange",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/mine/oauth/start": {
+   "post": {
+    "operationId": "oauth_start_api_v1_cloud_mine_oauth_start_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloudOAuthStart"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Oauth Start",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/mine/oauth/status/{session_id}": {
+   "get": {
+    "operationId": "oauth_status_api_v1_cloud_mine_oauth_status__session_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "session_id",
+      "required": true,
+      "schema": {
+       "title": "Session Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Oauth Status",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/mine/{name}": {
+   "delete": {
+    "operationId": "remove_mine_api_v1_cloud_mine__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Mine",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/servers": {
+   "post": {
+    "operationId": "add_server_api_v1_cloud_servers_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CloudServerRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Add Server Api V1 Cloud Servers Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Add Server",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/servers/exports": {
+   "get": {
+    "operationId": "server_exports_api_v1_cloud_servers_exports_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "server",
+      "required": true,
+      "schema": {
+       "title": "Server",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Server Exports Api V1 Cloud Servers Exports Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Server Exports",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "shares:manage"
+    ]
+   }
+  },
+  "/api/v1/cloud/servers/{name}": {
+   "delete": {
+    "operationId": "remove_server_api_v1_cloud_servers__name__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Remove Server Api V1 Cloud Servers  Name  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Remove Server",
+    "tags": [
+     "Cloud folders"
+    ],
+    "x-required-scopes": [
+     "storage:admin",
+     "shares:manage"
     ]
    }
   },

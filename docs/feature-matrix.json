@@ -347,6 +347,14 @@
           "note": "The search box offers \u201cNames\u201d or \u201cNames and text inside\u201d. The second finds files by the words in them from Kib's index of the folders it reads, with the words highlighted, and only files the person may open; nothing is read from the disks. Everyone but guests may use it, kids included. Encrypted folders are never indexed, and the results say when one was left out. An administrator adds a folder to the index from File Explorer and may turn on indexing everyone's home folder (off until then; each person still finds only their own files). Tried in tests, not yet on a real machine."
         },
         {
+          "id": "cloud_folders",
+          "name": "Cloud accounts and other computers as folders in the File Explorer",
+          "beside": "partly",
+          "linux": "partly",
+          "os": "yes",
+          "note": "Admins share a connected cloud folder (Google Drive, OneDrive, Dropbox, Box, WebDAV, SFTP, SMB) with people and groups to view or change. Each person may connect accounts of their own that nobody else sees in the File Explorer; kids only when an admin allows it, guests never. A cloud folder connects when opened and lets go after 15 idle minutes; shared ones come back after a restart. Previews give up after 10 seconds without an answer, thumbnails, folder sizes and \"search everywhere\" never walk a cloud, search inside one asks the cloud, and copies with a cloud end are done by rclone. Deletes go to the provider's own bin, and the question says so; copies out of an encrypted folder ask first. On Kiboto OS also other computers' NFS folders, and \"Look for computers on the network\" on the home network when an admin presses it; Companion has no NFS. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "video_player",
           "name": "Video and music player in Files",
           "beside": "yes",

@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.ignored_errors import ignored
 from backend.logging_config import in_this_request
+from backend.services import remote_mounts
 from backend.services.rclone_engine import get_rclone_engine
 
 logger = logging.getLogger("Kiboto.RemotesApi")
@@ -83,14 +84,15 @@ def _resolve_masked_oauth_parameters(type_name: str, params: dict[str, Any]) -> 
         session_id = None
         if "oauth_ref:" in tok:
             session_id = tok.split("oauth_ref:", 1)[1].strip()
-        if session_id and session_id in _ACTIVE_OAUTH_SESSIONS:
+        # a person's own sign-in (ADR 0021) is theirs alone: never saved into the shared settings
+        if session_id and session_id in _ACTIVE_OAUTH_SESSIONS and not _ACTIVE_OAUTH_SESSIONS[session_id].get("owner"):
             real_tok = _ACTIVE_OAUTH_SESSIONS[session_id].get("token")
             if real_tok:
                 params["token"] = real_tok
                 return params
         # Fallback to the most recent completed session matching provider type
         for _s_id, s_data in reversed(list(_ACTIVE_OAUTH_SESSIONS.items())):
-            if s_data.get("provider_type") == type_name and s_data.get("token"):
+            if s_data.get("provider_type") == type_name and s_data.get("token") and not s_data.get("owner"):
                 params["token"] = s_data["token"]
                 break
     return params
@@ -177,6 +179,7 @@ async def mount_cloud_remote(name: str, req: RemoteMountRequest | None = None):
     ro = req.read_only if req else False
     try:
         res = await asyncio.to_thread(engine.mount_remote, name, r_path, vfs, ro)
+        await asyncio.to_thread(remote_mounts.remember_kept, name, True, r_path)  # back after a restart (ADR 0021)
         _broadcast_remotes_change(name, "mount")
         return res
     except ValueError as e:
@@ -191,6 +194,7 @@ async def unmount_cloud_remote(name: str):
     engine = get_rclone_engine()
     try:
         res = await asyncio.to_thread(engine.unmount_remote, name)
+        await asyncio.to_thread(remote_mounts.remember_kept, name, False)
         _broadcast_remotes_change(name, "unmount")
         return res
     except ValueError as e:

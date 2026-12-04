@@ -2267,6 +2267,7 @@
   },
   {
    "body": {
+    "cloud_skipped": false,
     "items": [
      {
       "dir": "<work>/sub",
@@ -2316,6 +2317,7 @@
   },
   {
    "body": {
+    "cloud_skipped": false,
     "items": [],
     "limit": 50,
     "match": "names",
@@ -2895,6 +2897,7 @@
     "collision_policy",
     "destination_dir",
     "kind",
+    "leave_encryption_ok",
     "policies",
     "sources",
     "target_names"
@@ -2911,6 +2914,7 @@
     "action",
     "collision_policy",
     "destination_dir",
+    "leave_encryption_ok",
     "policies",
     "sources"
    ]
