@@ -35,6 +35,9 @@ const CLOSING = /\b(window-closing|closing|window-minimized|is-closing|minimized
 
 export const TILES = () => [
   ['files', t('mgmt.sidebar_files', 'Files'), '#i-storage', 'mgmt.sidebar_files'],
+  // the Photos and Videos apps, as their desktop icons (for the roles that may open them: route-access.js)
+  ['photos', t('photos.title', 'Photos'), '#i-camera', 'photos.title'],
+  ['videos', t('vapp.title', 'Videos'), '#i-video', 'vapp.title'],
   ['apps', t('dock.containers', 'Apps'), '#i-chip', 'dock.containers'],
   ['ask', t('ai.tab_chat', 'Ask Kib'), '#i-kib', 'ai.tab_chat'], // the Kib window, for every role that may use Kib (AI 5)
   ['storage', t('mgmt.sidebar_storage', 'Storage'), '#i-disk', 'mgmt.sidebar_storage'],

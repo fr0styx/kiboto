@@ -50,7 +50,11 @@ export function initDraggableDesktopIcons() {
     { id: 'videos-desktop-icon', defaultLeft: 164, defaultTop: 189 },
   ];
 
-  const getAllIconElements = () => {
+  // An icon the person can't open (their role, or Advanced off) is hidden (hide-marks.js): it takes no
+  // place, so the icons they can open close up instead of leaving gaps. includeHidden: every icon,
+  // for what must also hold once a hidden one shows again (dragging).
+  const isShown = (el) => el.style.display !== 'none' && !el.classList.contains('hidden') && !el.hidden;
+  const getAllIconElements = (includeHidden = false) => {
     const defaultIds = [
       'management-desktop-icon',
       'containers-desktop-icon',
@@ -66,7 +70,7 @@ export function initDraggableDesktopIcons() {
     const seen = new Set();
     defaultIds.forEach((id) => {
       const el = document.getElementById(id);
-      if (el && el.style.display !== 'none' && !el.classList.contains('hidden')) {
+      if (el && (includeHidden || isShown(el))) {
         elements.push({ id, el });
         seen.add(id);
       }
@@ -74,7 +78,7 @@ export function initDraggableDesktopIcons() {
     document
       .querySelectorAll('#desktop-icons-container .chassis-hero-box, .chassis-workbench-stage .chassis-hero-box')
       .forEach((el) => {
-        if (el.id && !seen.has(el.id) && el.style.display !== 'none' && !el.classList.contains('hidden')) {
+        if (el.id && !seen.has(el.id) && (includeHidden || isShown(el))) {
           elements.push({ id: el.id, el });
           seen.add(el.id);
         }
@@ -441,6 +445,22 @@ export function initDraggableDesktopIcons() {
     ctxMenu.style.top = `${e.pageY}px`;
   });
 
+  /** Each icon's default spot among the icons this person sees: in its default column, the icons
+   *  shown take the rows in order, so an icon hidden above leaves no gap (one this page does not
+   *  have at all keeps its row, as before). */
+  const shownDefaultSpots = (shown) => {
+    const ids = new Set(shown.map((item) => item.id));
+    const rows = {};
+    const spots = {};
+    defaultIconConfigs.forEach((cfg) => {
+      if (!ids.has(cfg.id) && document.getElementById(cfg.id)) return;
+      const row = rows[cfg.defaultLeft] || 0;
+      rows[cfg.defaultLeft] = row + 1;
+      spots[cfg.id] = { shownLeft: cfg.defaultLeft, shownTop: 77 + row * 112 };
+    });
+    return spots;
+  };
+
   const refreshIconPositions = () => {
     const isMobile = isCompact();
     const allIcons = getAllIconElements();
@@ -497,11 +517,17 @@ export function initDraggableDesktopIcons() {
     // Process all icons: default configs in order, then custom icons
     const processedIds = new Set();
     const iconsToProcess = [];
+    const shownSpot = shownDefaultSpots(allIcons);
 
     defaultIconConfigs.forEach((cfg) => {
       const icon = allIcons.find((item) => item.id === cfg.id);
       if (icon) {
-        iconsToProcess.push({ ...icon, defaultLeft: cfg.defaultLeft, defaultTop: cfg.defaultTop });
+        iconsToProcess.push({
+          ...icon,
+          defaultLeft: cfg.defaultLeft,
+          defaultTop: cfg.defaultTop,
+          ...shownSpot[cfg.id],
+        });
         processedIds.add(cfg.id);
       }
     });
@@ -514,10 +540,17 @@ export function initDraggableDesktopIcons() {
     // Icons someone has placed keep their spot; a new icon (Drive Health, say) takes a free one
     iconsToProcess.sort((a, b) => (savedPositions[a.id] ? 0 : 1) - (savedPositions[b.id] ? 0 : 1));
 
-    iconsToProcess.forEach(({ id, el, defaultLeft = 24, defaultTop = 77 }) => {
+    iconsToProcess.forEach(({ id, el, defaultLeft = 24, defaultTop = 77, shownLeft, shownTop }) => {
       const saved = savedPositions[id];
-      const curLeft = saved && typeof saved.left === 'number' ? saved.left : defaultLeft;
-      const curTop = saved && typeof saved.top === 'number' ? saved.top : defaultTop;
+      // a saved spot that is the icon's own default was never chosen (every icon's spot is kept
+      // once it is drawn): such an icon closes up with the others the person sees
+      const chosen =
+        saved &&
+        typeof saved.left === 'number' &&
+        typeof saved.top === 'number' &&
+        !(saved.left === defaultLeft && saved.top === defaultTop);
+      const curLeft = chosen ? saved.left : (shownLeft ?? defaultLeft);
+      const curTop = chosen ? saved.top : (shownTop ?? defaultTop);
 
       const maxLeft = Math.max(24, window.innerWidth - (el.offsetWidth || 136) - 10);
       const maxTop = Math.max(77, window.innerHeight - (el.offsetHeight || 136) - 70);
@@ -548,8 +581,16 @@ export function initDraggableDesktopIcons() {
 
       // a spot the person chose is kept as chosen: a smaller screen only draws the icon inside it
       // (the spots follow the account, so a small window must not move them on the big screen); two
-      // icons saved on the same spot are parted for good
-      if (!saved || (!squeezed && (saved.left !== clampedLeft || saved.top !== clampedTop))) {
+      // icons saved on the same spot are parted for good. An icon nobody placed keeps its default as
+      // its saved spot, wherever it is drawn (closed up, or in a free spot): it is placed again at
+      // each layout among what the person sees, so the first layout, drawn before the account's
+      // rights were known, does not hold it far from where it belongs.
+      if (!chosen) {
+        if (!saved) {
+          savedPositions[id] = { left: defaultLeft, top: defaultTop };
+          hasChanges = true;
+        }
+      } else if (!squeezed && (saved.left !== clampedLeft || saved.top !== clampedTop)) {
         savedPositions[id] = { left: clampedLeft, top: clampedTop };
         hasChanges = true;
       }
@@ -677,8 +718,22 @@ export function initDraggableDesktopIcons() {
   };
   window.makeDesktopIconDraggable = makeIconDraggable;
 
-  // Bind draggable to all existing desktop icons
-  getAllIconElements().forEach(({ el, id }) => makeIconDraggable(el, id));
+  // Bind draggable to all existing desktop icons (a hidden one too: it may show later)
+  getAllIconElements(true).forEach(({ el, id }) => makeIconDraggable(el, id));
+
+  // an icon hidden or shown again (the account's rights arrive after the first layout, Advanced is
+  // switched): the others close up or make room once, at the next frame
+  let relayout = 0;
+  const iconsBox = document.getElementById('desktop-icons-container');
+  if (iconsBox && typeof MutationObserver === 'function') {
+    new MutationObserver(() => {
+      if (relayout) return;
+      relayout = requestAnimationFrame(() => {
+        relayout = 0;
+        refreshIconPositions();
+      });
+    }).observe(iconsBox, { attributes: true, attributeFilter: ['hidden'], subtree: true });
+  }
 
   window.addEventListener('resize', () => {
     refreshIconPositions();
@@ -695,7 +750,7 @@ export function initDraggableDesktopIcons() {
       if (!keep.has(el.id)) el.remove();
     });
     initDesktopShortcuts();
-    getAllIconElements().forEach(({ el, id }) => makeIconDraggable(el, id));
+    getAllIconElements(true).forEach(({ el, id }) => makeIconDraggable(el, id));
     refreshIconPositions();
   });
 

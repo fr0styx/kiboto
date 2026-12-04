@@ -1,6 +1,6 @@
 /**
- * Deep links (UX-4): #/apps, #/apps/catalog, #/files, #/storage, #/shares, #/backup, #/users,
- * #/network, #/power, #/ai, #/vms, #/settings open the one place that does that job; the sidebar's
+ * Deep links (UX-4): #/apps, #/apps/catalog, #/files, #/photos, #/videos, #/storage, #/shares, #/backup,
+ * #/users, #/network, #/power, #/ai, #/vms, #/settings open the one place that does that job; the sidebar's
  * names since SET-18 too: #/people, #/folders, #/kib, #/away, #/notifications, #/security, #/general.
  */
 import { KibotoEventBus } from './event-bus.js';
@@ -9,6 +9,9 @@ export const ROUTES = {
   apps: () => window.openContainersManager?.(),
   'apps/catalog': () => window.openContainersManager?.({ view: 'catalog' }),
   files: () => window.openFileManager?.(),
+  // the Photos and Videos apps (dock/apps.js), as their desktop icons open them
+  photos: () => KibotoEventBus.emit('app:open', { id: 'photos' }),
+  videos: () => KibotoEventBus.emit('app:open', { id: 'videos' }),
   storage: () => window.openManagementSection?.('mgmt-sec-storage'),
   drives: () => KibotoEventBus.emit('modal:smart:open', null),
   shares: () => window.openManagementSection?.('mgmt-pane-storage-shares'),

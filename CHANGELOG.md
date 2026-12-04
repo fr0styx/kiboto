@@ -366,6 +366,10 @@ Lock screen: unlocking with a passkey as the second step now ends the old locked
 
 API documentation: the /auth/me schema comes from the generator again, with role_id required and session_locked optional.
 
+Desktop icons now close up around the ones your role can't open, instead of leaving gaps. Icons you moved yourself stay where you put them.
+
+The phone home screen now has Photos and Videos tiles for people who may open them.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
