@@ -13481,4 +13481,10 @@ export default {
   "sact.why_no_log_folder": "Falta la carpeta en la que el servidor de archivos de Kiboto escribe los cambios, así que ahora no se registran los cambios por SMB. El servicio de root de Kiboto la crea al arrancar: reinicia el equipo; si sigue igual, el archivo de diagnóstico dice por qué.",
   "sact.saved_on": "Desde ahora se registran los cambios en {name} por la red; los de equipos ya conectados, desde su próxima conexión.",
   "sact.saved_off": "Ya no se registran los cambios en {name} por la red.",
+  "actapp.title": "Actividad",
+  "actapp.everyone": "Todo el hogar",
+  "actapp.views": "De quién",
+  "actapp.open": "Abrir Actividad",
+  "actapp.settings_intro": "Inicios de sesión, cada cambio hecho con Kiboto, actividad de archivos y eventos del sistema, en una sola línea de tiempo. Se abre en la app Actividad, que también encuentras en Spotlight.",
+  "actapp.sp_sub": "Tus inicios de sesión y cambios; los administradores y observadores ven también los de todo el hogar",
 };

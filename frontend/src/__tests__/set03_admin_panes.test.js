@@ -14,7 +14,7 @@ import { fetchAndRenderNotificationConfig } from '../components/management/notif
 import { renderApiTokens } from '../components/settings.js';
 import { renderGuardPanel } from '../components/guard-panel.js';
 import { renderActivitySettings } from '../components/activity-settings.js';
-import { renderActivityLog } from '../components/activity-log.js';
+import { renderActivityLink } from '../components/activity-log.js';
 import { renderMyActivity } from '../components/my-activity.js';
 import { renderSsoPanel, renderLdapPanel } from '../components/sso.js';
 import { installMyData } from '../components/management/user-data.js';
@@ -26,7 +26,7 @@ vi.mock('../components/settings.js', () => ({ renderApiTokens: vi.fn() }));
 vi.mock('../components/guard-panel.js', () => ({ renderGuardPanel: vi.fn() }));
 vi.mock('../components/activity-settings.js', () => ({ renderActivitySettings: vi.fn() }));
 vi.mock('../components/activity-log.js', () => ({
-  renderActivityLog: vi.fn(),
+  renderActivityLink: vi.fn(),
   maySeeActivity: () => {
     const scopes = /** @type {any} */ (globalThis).kibotoUser?.scopes || [];
     return scopes.includes('*') || scopes.includes('audit:read');
@@ -60,7 +60,7 @@ describe('the Security and Notifications tabs (SET-03)', () => {
     await flush();
     for (const loader of [...ADMIN_LOADERS, fetchAndRenderNotificationConfig]) expect(loader).not.toHaveBeenCalled();
     expect(installMyData).not.toHaveBeenCalled(); // your data moved to My account (SET-19)
-    expect(renderActivityLog).not.toHaveBeenCalled(); // the Activity timeline is for administrators and Auditors
+    expect(renderActivityLink).not.toHaveBeenCalled(); // the Activity timeline is for administrators and Auditors
     expect(renderPushCard).toHaveBeenCalledTimes(1);
     expect(document.getElementById('advisor').hidden).toBe(true);
     expect(document.getElementById('channels').hidden).toBe(true);
@@ -74,16 +74,16 @@ describe('the Security and Notifications tabs (SET-03)', () => {
     await flush();
     for (const loader of [...ADMIN_LOADERS, fetchAndRenderNotificationConfig]) expect(loader).toHaveBeenCalledTimes(1);
     expect(renderApiTokens).not.toHaveBeenCalled(); // API keys moved to My account (SET-19)
-    expect(renderActivityLog).toHaveBeenCalledTimes(1);
+    expect(renderActivityLink).toHaveBeenCalledTimes(1); // the card that opens the Activity app
     expect(renderPushCard).toHaveBeenCalledTimes(1);
     expect(document.getElementById('advisor').hidden).toBe(false);
   });
 
-  it('an Auditor gets the Activity timeline but not the set-up', async () => {
+  it('an Auditor gets the way to the Activity timeline but not the set-up', async () => {
     KibotoEventBus.emit('session:user', { scopes: ['system:view', 'logs:read', 'audit:read'] });
     expect(loadSecurityPane()).toBe(false);
     await flush();
-    expect(renderActivityLog).toHaveBeenCalledTimes(1);
+    expect(renderActivityLink).toHaveBeenCalledTimes(1);
     expect(renderActivitySettings).not.toHaveBeenCalled();
   });
 });

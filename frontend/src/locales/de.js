@@ -13481,4 +13481,10 @@ export default {
   "sact.why_no_log_folder": "Der Ordner, in den der Dateiserver von Kiboto Änderungen schreibt, fehlt, deshalb werden Änderungen über SMB gerade nicht aufgezeichnet. Der Root-Dienst von Kiboto legt ihn beim Start an: Starten Sie das Gerät neu; bleibt es so, steht der Grund in der Diagnosedatei.",
   "sact.saved_on": "Änderungen an {name} über das Netzwerk werden ab jetzt aufgezeichnet, die von bereits verbundenen Computern ab deren nächster Verbindung.",
   "sact.saved_off": "Änderungen an {name} über das Netzwerk werden nicht mehr aufgezeichnet.",
+  "actapp.title": "Aktivität",
+  "actapp.everyone": "Alle im Haushalt",
+  "actapp.views": "Wessen Aktivität",
+  "actapp.open": "Aktivität öffnen",
+  "actapp.settings_intro": "Anmeldungen, jede Änderung über Kiboto, Dateiaktivität und Systemereignisse in einer Zeitleiste. Sie öffnet sich in der App Aktivität, die Sie auch über Spotlight finden.",
+  "actapp.sp_sub": "Ihre Anmeldungen und Änderungen; Administratoren und Betrachter sehen auch die des ganzen Haushalts",
 };

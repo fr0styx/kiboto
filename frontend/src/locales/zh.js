@@ -13481,4 +13481,10 @@ export default {
   "sact.why_no_log_folder": "Kiboto 的文件服务器写入更改的文件夹不见了，所以目前没有记录通过 SMB 的更改。Kiboto 的 root 服务会在启动时创建它：请重启机器；如果问题仍在，诊断文件会说明原因。",
   "sact.saved_on": "从现在起记录通过网络对 {name} 的更改；已经连接的电脑从下次连接起记录。",
   "sact.saved_off": "不再记录通过网络对 {name} 的更改。",
+  "actapp.title": "活动",
+  "actapp.everyone": "全家",
+  "actapp.views": "谁的活动",
+  "actapp.open": "打开活动",
+  "actapp.settings_intro": "登录、通过 Kiboto 做的每项更改、文件活动和系统事件，都在一条时间线上。它在“活动”应用中打开，你也可以在 Spotlight 中找到它。",
+  "actapp.sp_sub": "你的登录和更改；管理员和只读用户还能看到全家的记录",
 };

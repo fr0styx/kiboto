@@ -72,6 +72,23 @@ export const SYSTEM_SHORTCUTS = [
     badge: 'Telemetry',
   },
   {
+    // the Activity app (activity-app.js): on nobody's desktop until they add it here
+    id: 'activity-app-desktop-icon',
+    app: 'activity',
+    get name() {
+      return t('actapp.title', 'Activity');
+    },
+    get title() {
+      return t('actapp.title', 'Activity');
+    },
+    get desc() {
+      return t('actapp.sp_sub', 'Your sign-ins and changes; administrators and Viewers also see the whole household’s');
+    },
+    icon: '#i-activity',
+    svg: true,
+    color: 'var(--kb-text-accent)',
+  },
+  {
     id: 'hardware-desktop-icon',
     name: 'Hardware & Fans',
     get title() {
@@ -296,6 +313,10 @@ export function launchShortcut(shortcut) {
     if (shortcut.url) {
       window.open(shortcut.url, '_blank', 'noopener,noreferrer');
     }
+    return;
+  }
+  if (shortcut.app) {
+    KibotoEventBus.emit('app:open', { id: shortcut.app }); // an app of its own (dock/apps.js KNOWN_APPS)
     return;
   }
 
@@ -656,6 +677,7 @@ function renderSystemShortcutsList(overlay) {
           color: scDef.color,
           targetSection: scDef.targetSection,
           targetPane: scDef.targetPane,
+          app: scDef.app,
         });
         btn.classList.add('active');
         btn.textContent = t('ui.on_desktop', '✓ On Desktop');

@@ -192,6 +192,17 @@ export const KNOWN_APPS = {
         .then((m) => m.openVideosApp())
         .catch((err) => console.error('Could not open Videos:', err)),
   },
+  activity: {
+    id: 'activity',
+    icon: '#i-activity',
+    getTitle: () => t('actapp.title', 'Activity'),
+    // sign-ins and changes: everyone's own, the household's for administrators and Auditors. In
+    // Spotlight and Settings → Security; on nobody's desktop or dock until they put it there
+    launch: (opts = {}) =>
+      import('../activity-app.js')
+        .then((m) => m.openActivityApp(opts || {}))
+        .catch((err) => console.error('Could not open Activity:', err)),
+  },
   kib: {
     id: 'kib',
     icon: '#i-kib',

@@ -35,8 +35,8 @@ export const ROUTES = {
   hardware: () => section('mgmt-sec-hardware'),
   appearance: () => section('mgmt-sec-wallpaper'),
   overview: () => section('management-hub-view'),
-  // the Activity timeline in Security, My activity in My account (they replaced File activity)
-  'security/activity': () => inView('mgmt-pane-security', 'activity-log-mount'),
+  // the Activity timeline (the Activity app, also under Security), My activity in My account
+  'security/activity': () => KibotoEventBus.emit('app:open', { id: 'activity' }),
   'account/activity': () => inView('mgmt-pane-account', 'my-activity-mount'),
 };
 

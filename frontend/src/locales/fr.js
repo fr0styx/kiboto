@@ -13481,4 +13481,10 @@ export default {
   "sact.why_no_log_folder": "Le dossier dans lequel le serveur de fichiers de Kiboto écrit les modifications est absent, donc les modifications par SMB ne sont pas enregistrées pour l'instant. Le service root de Kiboto le crée à son démarrage : redémarrez la machine ; si cela persiste, le fichier de diagnostic en donne la raison.",
   "sact.saved_on": "Les modifications de {name} par le réseau sont enregistrées à partir de maintenant, celles des ordinateurs déjà connectés dès leur prochaine connexion.",
   "sact.saved_off": "Les modifications de {name} par le réseau ne sont plus enregistrées.",
+  "actapp.title": "Activité",
+  "actapp.everyone": "Tout le foyer",
+  "actapp.views": "De qui",
+  "actapp.open": "Ouvrir Activité",
+  "actapp.settings_intro": "Connexions, chaque modification faite via Kiboto, activité des fichiers et événements système, sur une seule chronologie. Elle s’ouvre dans l’app Activité, que vous trouvez aussi dans Spotlight.",
+  "actapp.sp_sub": "Vos connexions et modifications ; les administrateurs et les lecteurs voient aussi celles de tout le foyer",
 };

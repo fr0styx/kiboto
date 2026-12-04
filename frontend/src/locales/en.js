@@ -13481,4 +13481,10 @@ export default {
   "sact.why_no_log_folder": "The folder Kiboto's file server writes changes to is missing, so changes over SMB are not being recorded. Kiboto's root service makes it at its start: restart the machine; if it stays, the diagnostics file says why.",
   "sact.saved_on": "Changes to {name} over the network are recorded from now on; those from computers already connected from their next connection.",
   "sact.saved_off": "Changes to {name} over the network are not recorded any more.",
+  "actapp.title": "Activity",
+  "actapp.everyone": "Everyone at home",
+  "actapp.views": "Whose activity",
+  "actapp.open": "Open Activity",
+  "actapp.settings_intro": "Sign-ins, every change made through Kiboto, file activity and system events, in one timeline. It opens in the Activity app, which Spotlight finds too.",
+  "actapp.sp_sub": "Your sign-ins and changes; administrators and Viewers also see the whole household’s",
 };

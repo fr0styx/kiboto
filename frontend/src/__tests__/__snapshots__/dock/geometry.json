@@ -138,6 +138,10 @@
    "id": "videos",
    "icon": "#i-video"
   },
+  "activity": {
+   "id": "activity",
+   "icon": "#i-activity"
+  },
   "kib": {
    "id": "kib",
    "icon": "#i-kib"

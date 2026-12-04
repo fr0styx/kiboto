@@ -16,8 +16,9 @@ export function loadSecurityPane() {
     import('../recovery-key-card.js').then((m) => m.renderRecoveryKeyCard()).catch(() => {}); // a machine of its own
     fetchAndRenderSecurityPosture();
   }
-  // Activity: one timeline for administrators and Auditors (it replaced File activity, FEAT-12)
-  import('../activity-log.js').then((m) => m.maySeeActivity() && m.renderActivityLog()).catch(() => {});
+  // Activity: one timeline for administrators and Auditors (it replaced File activity, FEAT-12); it
+  // opens in the Activity app, and this card leads there
+  import('../activity-log.js').then((m) => m.maySeeActivity() && m.renderActivityLink()).catch(() => {});
   return adminToo;
 }
 

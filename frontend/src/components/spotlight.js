@@ -231,6 +231,19 @@ function _buildDefaultSpotlightItems() {
         }
       },
     },
+    {
+      // the Activity app: everyone's own sign-ins and changes, the household's for administrators and Auditors
+      id: 'app-activity',
+      title: t('actapp.title', 'Activity'),
+      subtitle: t(
+        'actapp.sp_sub',
+        'Your sign-ins and changes; administrators and Viewers also see the whole household’s'
+      ),
+      icon: '🕘',
+      category: 'app',
+      keywords: ['activity', 'audit', 'log', 'sign-ins', 'signins', 'changes', 'who', 'history', 'security'],
+      run: () => KibotoEventBus.emit('app:open', { id: 'activity' }),
+    },
 
     {
       id: 'app-machine',

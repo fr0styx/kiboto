@@ -39,8 +39,22 @@ export function goToDevices(doc = document) {
   return Boolean(devices);
 }
 
-/** @param {HTMLElement | null} host */
-export async function renderMyActivity(host = document.getElementById('my-activity-mount')) {
+const GO = { password: goToPassword, signout: signOutOthers, devices: goToDevices };
+
+/** Runs one of the "go" buttons, after `before` (opening My account) when there is one. */
+export async function goTo(go, before = null) {
+  const run = GO[go];
+  if (!run) return false;
+  if (before) await before().catch(() => {});
+  return run();
+}
+
+/**
+ * @param {HTMLElement | null} host
+ * @param {{ before?: () => Promise<unknown> }} [opts] `before` runs ahead of "This wasn't me" and
+ *   "My signed-in devices": the Activity app opens Settings → My account with it, where they live.
+ */
+export async function renderMyActivity(host = document.getElementById('my-activity-mount'), opts = {}) {
   if (!host) return null;
   let category = '';
   let cursor = null;
@@ -118,9 +132,7 @@ export async function renderMyActivity(host = document.getElementById('my-activi
       return;
     }
     const go = /** @type {HTMLElement | null} */ (target.closest('[data-go]'))?.dataset.go;
-    if (go === 'password') goToPassword();
-    else if (go === 'signout') signOutOthers();
-    else if (go === 'devices') goToDevices();
+    if (go) goTo(go, opts.before);
   });
   older.addEventListener('click', () => load(true));
   await load(false);

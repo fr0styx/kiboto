@@ -12,6 +12,7 @@ import { html } from '../html.js';
 import { showToast, showDangerConfirm } from '../toast.js';
 import { dayLabel } from './events.js';
 import { CATEGORIES, TRIGGERS, categoryLabel, triggerLabel, entryRow } from './activity-rows.js';
+import { KibotoEventBus } from '../event-bus.js';
 
 const DAY = 86400;
 export const SPANS = { day: DAY, week: 7 * DAY, month: 30 * DAY, quarter: 90 * DAY, year: 365 * DAY, all: 0 };
@@ -26,6 +27,23 @@ export function maySeeActivity(user = /** @type {any} */ (globalThis).kibotoUser
 export function isAdmin(user = /** @type {any} */ (globalThis).kibotoUser) {
   const scopes = (user && (user.scopes || user.user?.scopes)) || [];
   return scopes.includes('*') || scopes.includes('system:config');
+}
+
+/**
+ * Settings → Security → Activity: the timeline opens in the Activity app, a window of its own (as
+ * Apps and Kib's chat do), so the card says what it holds and opens it.
+ * @param {HTMLElement | null} host
+ */
+export function renderActivityLink(host = document.getElementById('activity-log-mount')) {
+  if (!host) return null;
+  host.hidden = false;
+  host.innerHTML = html`<div class="kb-title">${t('actapp.title', 'Activity')}</div>
+    <div class="kb-sub is-spaced">${t('actapp.settings_intro', 'Sign-ins, every change made through Kiboto, file activity and system events, in one timeline. It opens in the Activity app, which Spotlight finds too.')}</div>
+    <button type="button" class="btn-pill-toggle is-primary" data-actapp-open>${t('actapp.open', 'Open Activity')}</button>`;
+  host
+    .querySelector('[data-actapp-open]')
+    ?.addEventListener('click', () => KibotoEventBus.emit('app:open', { id: 'activity' }));
+  return host;
 }
 
 /** The window the date filter shows: [since, until) in seconds; null for "all". */

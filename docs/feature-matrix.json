@@ -990,11 +990,11 @@
         },
         {
           "id": "activity_log",
-          "name": "Activity: one record of sign-ins, changes, file activity and events, with My activity for everyone",
+          "name": "Activity: an app of its own with one record of sign-ins, changes, file activity and events, and My activity for everyone",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Under Security, administrators and Auditors see one newest-first timeline: every sign-in, every change made through Kiboto (who, which device and address, what, and whether it worked; never what was typed), file activity and system events, filtered by person, device or address, kind, what set it off and date, grouped by person or address, and saved as CSV or JSON. An administrator can block an address from an entry. Each person sees their own sign-ins and changes under My account, with a way to choose a new password and sign out other devices. Sign-ins and changes are kept a year, files and events 90 days, on the app-data disk; an alert comes before the size cap drops anything early. A copy can go to a syslog server (RFC 5424 over UDP, TCP or TLS, off by default), and chosen kinds of activity can send alerts. Private home folders never show. Tried in tests, not yet on a real machine."
+          "note": "Activity is an app of its own, found in Spotlight and under Settings → Security; it is on nobody's desktop or dock until they add it there. In it, administrators and Auditors see one newest-first timeline: every sign-in, every change made through Kiboto (who, which device and address, what, and whether it worked; never what was typed), file activity and system events, filtered by person, device or address, kind, what set it off and date, grouped by person or address, and saved as CSV or JSON. An administrator can block an address from an entry. Each person sees their own sign-ins and changes in the app and under My account, with a way to choose a new password and sign out other devices. Sign-ins and changes are kept a year, files and events 90 days, on the app-data disk; an alert comes before the size cap drops anything early. A copy can go to a syslog server (RFC 5424 over UDP, TCP or TLS, off by default), and chosen kinds of activity can send alerts. Private home folders never show. Tried in tests, not yet on a real machine."
         },
         {
           "id": "kernel_diagnostics",

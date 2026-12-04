@@ -9,6 +9,7 @@ import { html } from '../html.js';
 import { signinSentence } from './history-signins.js';
 import { actionLabel } from './file-activity.js';
 import { eventView } from '../event-view.js';
+import '../styles/activity-lazy.css'; // the timeline's own sheet loads with the first activity screen
 
 export const CATEGORIES = ['signins', 'settings', 'files', 'apps', 'storage', 'system'];
 export const TRIGGERS = ['person', 'app', 'schedule', 'kiboto'];
