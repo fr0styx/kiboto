@@ -66089,7 +66089,7 @@
   },
   "/api/v1/fs/stream/compat": {
    "get": {
-    "description": "The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC\n(mode=full), or the video as it is with AAC audio (mode=copy, NVID-1). audio=N picks the audio\ntrack, channels=6 keeps 5.1, burn=N burns in a picture subtitle (full), q is original, 1080, 720\nor phone. The same viewer (sid, else the same person and file) seeking replaces their own stream.\nX-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before).",
+    "description": "The video converted in fragmented MP4 while it plays, from `start` seconds: H.264/AAC\n(mode=full), or the video as it is with AAC audio (mode=copy, NVID-1). audio=N picks the audio\ntrack, channels=6 keeps 5.1, burn=N burns in a picture subtitle (full), q is original, 1080, 720\nor phone. The same viewer (sid, else the same person and file) seeking replaces their own stream.\nX-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before).\nA host watching this film together shares the session's one conversion with its guests, first.",
     "operationId": "fs_stream_compat_api_v1_fs_stream_compat_get",
     "parameters": [
      {

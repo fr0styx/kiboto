@@ -201,6 +201,8 @@ async function deleteBatch(paths, largeOk) {
 /**
  * Deletes `paths` in requests of up to DELETE_BATCH items where the server takes a list, else one
  * by one. A selection of more than a thousand was refused whole and then sent one item at a time.
+ * A request that fails (a timeout on a slow pool, a server error) marks its items and the ones not
+ * sent yet as failed and stops: what earlier requests did is kept, so their Undo is still offered.
  * @returns {Promise<Array<{path: string, ok: boolean, trashId: string | null, error: string | null, message: string}>>}
  */
 export async function deletePaths(paths, { largeOk = false, onEach = null } = {}) {
@@ -208,7 +210,16 @@ export async function deletePaths(paths, { largeOk = false, onEach = null } = {}
   if (paths.length === 1) return deleteOneByOne(paths, largeOk, onEach);
   const out = [];
   for (let i = 0; i < paths.length; i += DELETE_BATCH) {
-    const got = await deleteBatch(paths.slice(i, i + DELETE_BATCH), largeOk);
+    let got;
+    try {
+      got = await deleteBatch(paths.slice(i, i + DELETE_BATCH), largeOk);
+    } catch (err) {
+      const error = err?.error || 'error';
+      const message = err?.message || '';
+      for (const path of paths.slice(i)) out.push({ path, ok: false, trashId: null, error, message });
+      onEach?.(out.length);
+      return out;
+    }
     if (!got) {
       const done = out.length;
       return out.concat(await deleteOneByOne(paths.slice(i), largeOk, onEach && ((n) => onEach(done + n))));

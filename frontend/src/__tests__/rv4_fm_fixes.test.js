@@ -328,6 +328,21 @@ describe('UI-24: selections over a thousand, older undo toasts, and words', () =
     expect(seen).toEqual([1000, 2000, 2001]);
   });
 
+  it('a later request that fails keeps what the earlier ones did (R5-3)', async () => {
+    const paths = Array.from({ length: 2500 }, (_, i) => `/mnt/user/x/${i}`);
+    let n = 0;
+    vi.mocked(api.post).mockImplementation(async (url, body) => {
+      if (++n === 3) throw Object.assign(new Error('Request timed out'), { status: 504 });
+      return { results: body.paths.map((p) => ({ path: p, ok: true, trash_id: `t-${p}` })) };
+    });
+    const seen = [];
+    const out = await deletePaths(paths, { onEach: (k) => seen.push(k) });
+    expect(out).toHaveLength(2500);
+    expect(out.slice(0, 2000).every((r) => r.ok && r.trashId)).toBe(true);
+    expect(out.slice(2000).every((r) => !r.ok && r.message === 'Request timed out')).toBe(true);
+    expect(seen).toEqual([1000, 2000, 2500]);
+  });
+
   it('an older server that takes one path at a time still gets them one by one', async () => {
     vi.mocked(api.post).mockImplementation(async (url, body) => {
       if (body.paths) throw Object.assign(new Error('x'), { status: 422 });

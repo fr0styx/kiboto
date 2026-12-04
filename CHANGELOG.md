@@ -206,6 +206,22 @@ A double-click on a machine's Start sends one start; the start order dialog no l
 
 After a console share link is made, a click beside the dialog or Escape keeps it open, so the link shown only once is not lost.
 
+Watch together: a play the browser refuses no longer counts as playing, so a stopped guest's player is not moved by the host's ticks and a converted film is not restarted on the NAS every few seconds.
+
+Watch together: a guest with shared control pauses everyone only with their own Pause button; a locked phone or a call pauses only that phone.
+
+Watch together: the guests' page waits longer each time the NAS is busy or out of reach (a 429 no longer ends the session) and offers Try again after a few minutes.
+
+Watch together: the note that someone else has the session's conversion goes away once the film plays, and has a Try again button.
+
+File Explorer: the merge question no longer reads cloud folders, other servers or sleeping disks, and stops after 5000 entries or a second for the whole check.
+
+File Explorer: deleting more than a thousand items keeps the result and the Undo of the batches done before a later batch fails.
+
+Photos: a view picked while Photos opens is drawn again with what the person may do.
+
+Settings backups: people's own wallpapers fill only the room left under the restore's 1000-file limit.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -285,6 +301,8 @@ VM import refuses a disk that names files outside the import (a qcow2 backing or
 Passing a PCI device to a virtual machine now needs the right to change system settings, and a device under any drive the NAS uses (mounted, swap, an array member or spare) is refused.
 
 A scheduled VM backup sends machines to another NAS only when a replication job already reaches it.
+
+Names of files inside encrypted folders that older versions kept in watch progress and in the seek-preview, subtitle and converted-copy caches are removed once after the upgrade.
 
 #### Changed
 
@@ -425,6 +443,10 @@ Drive Health at Home: a SAS drive's errors it could not correct count as unreada
 Remote desktop on phones and narrow windows fills the screen, and touch screens get a Keyboard button that types into the machine.
 
 Controls the server would refuse are hidden: "Forget it" for a remembered RDP password (vms:manage), "Allow console share links" (system:config, others are told to ask an admin), and an app's "Who can open it" (system:config).
+
+Watch together: the host's own converted stream shares the session's one conversion slot with its guests (the host's comes first), so the household keeps the other slot.
+
+Photos: making an album link says how many of the album's photos it shows, and a link that would show none is refused.
 
 #### Kiboto OS
 

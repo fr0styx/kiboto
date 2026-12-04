@@ -51,12 +51,16 @@ export function correction(local, expected, playing) {
 
 /**
  * What the person did to their own player since the last look ({playing, position, at} each, at in
- * local seconds): {action: 'play'|'pause'|'seek', position} or null.
+ * local seconds): {action: 'play'|'pause'|'seek', position} or null. `chosen`, when a look has it,
+ * is what the person asked for with their own buttons: a play or pause is read from it, so a pause
+ * the system made (a locked phone, a call) is not sent; how far the film moved is read from `playing`.
  */
 export function localChange(last, cur) {
   if (!last || !cur) return null;
-  if (Boolean(cur.playing) !== Boolean(last.playing)) {
-    return { action: cur.playing ? 'play' : 'pause', position: cur.position };
+  const was = last.chosen ?? last.playing;
+  const is = cur.chosen ?? cur.playing;
+  if (Boolean(is) !== Boolean(was)) {
+    return { action: is ? 'play' : 'pause', position: cur.position };
   }
   const moved = last.playing ? Math.max(0, cur.at - last.at) : 0;
   if (Math.abs(cur.position - (last.position + moved)) > SEEK_JUMP_S) {
@@ -67,8 +71,10 @@ export function localChange(last, cur) {
 
 /**
  * The engine for one player.
- * player: {now(), playing(), play(), pause(), seek(s), setRate?(r), settled?()}; playing() says whether
- *   the film really plays (a system pause counts), not only whether play was asked for
+ * player: {now(), playing(), play(), pause(), seek(s), setRate?(r), settled?(), chosen?()}; playing()
+ *   says whether the film really plays (a system pause or a refused play counts), not only whether
+ *   play was asked for; chosen() (a guest's page) says what was last asked with play() or pause(),
+ *   so only a guest's own Pause is sent to the others, never a pause their phone made
  * send(action, position): tells the NAS (a promise; its answer may carry the new state)
  * host: true for the host's own player (it leads, never corrected)
  * canControl(): whether this person may play, pause and seek now
@@ -91,7 +97,18 @@ export function createSync(o) {
   const serverNow = () => clock() + offset;
 
   function look() {
-    return { playing: Boolean(player.playing()), position: Number(player.now()) || 0, at: clock() };
+    const playing = Boolean(player.playing());
+    const chosen = typeof player.chosen === 'function' ? Boolean(player.chosen()) : playing;
+    return { playing, chosen, position: Number(player.now()) || 0, at: clock() };
+  }
+
+  /** Asks a stopped player to play, not more than once per settle time; it is not judged until
+   *  the browser had time to answer (a refusal comes a moment after play() says "playing"). */
+  function askPlay() {
+    if (clock() - playTried < SETTLE_S) return;
+    playTried = clock();
+    quietUntil = Math.max(quietUntil, clock() + SETTLE_S);
+    player.play();
   }
 
   function setRate(r) {
@@ -107,15 +124,15 @@ export function createSync(o) {
 
   function follow(cur) {
     if (!remote || (typeof player.settled === 'function' && !player.settled())) return;
-    if (remote.playing !== cur.playing) {
-      // A player the system paused (a locked phone, a call, iOS full screen) is asked again, but not
-      // more than once per settle time: a refusal shows "Start watching" instead (watch-page.js).
-      if (!remote.playing) player.pause();
-      else if (clock() - playTried >= SETTLE_S) {
-        playTried = clock();
-        player.play();
-      }
+    if (remote.playing && !cur.playing) {
+      // A player the system paused (a locked phone, a call, iOS full screen) or whose play the
+      // browser refused is asked again, not more than once per settle time (a refusal shows "Start
+      // watching", watch-page.js). It is not moved while it stands: a converted film would restart
+      // its conversion on the NAS at each jump. Once it plays, one jump puts it in place.
+      askPlay();
+      return;
     }
+    if (!remote.playing && cur.playing) player.pause();
     if (clock() < quietUntil) return;
     const c = correction(cur.position, expectedAt(remote, serverNow()), remote.playing);
     if (c.seek !== null) jump(c.seek);
@@ -128,7 +145,7 @@ export function createSync(o) {
     const found = localChange(last, cur);
     const change = found && (found.action !== 'seek' || clock() >= quietUntil) ? found : null;
     if (change) {
-      remote = { playing: cur.playing, position: cur.position, rate: 1, at: serverNow() };
+      remote = { playing: cur.chosen, position: cur.position, rate: 1, at: serverNow() };
       send(change.action, change.position);
       lastTick = cur.at;
     } else if (host && cur.playing && cur.at - lastTick >= TICK_S) {
@@ -157,11 +174,20 @@ export function createSync(o) {
     /** A play state from the NAS (the first one, or anyone's play, pause or seek). */
     receive(state) {
       if (!state) return;
+      const before = remote;
       remote = state;
       if (host && state.action === 'tick') return; // the host's own report of where it is
       if (o.me && state.who === o.me && state.action) return; // this player's own change, back from the NAS
       const cur = look();
       const want = expectedAt(state, serverNow());
+      // asked to play before and still not playing (refused, or paused by the system): asked again
+      // now and then, but never moved by a host's tick (follow() puts it in place once it plays)
+      const stalled = Boolean(state.playing && before?.playing && !cur.playing);
+      if (stalled) {
+        askPlay();
+        last = look();
+        return;
+      }
       if (Boolean(state.playing) !== cur.playing) {
         if (state.playing) {
           playTried = clock();

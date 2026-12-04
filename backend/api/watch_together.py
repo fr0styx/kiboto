@@ -430,8 +430,8 @@ def watch_stream(request: Request) -> Response:
 @public_router.get("/api/compat")
 def watch_compat(request: Request, start: float = 0.0) -> Response:
     """The film converted while it plays (H.264 and AAC), from `start`, for a browser that can't play it.
-    The guests of a session share one conversion slot: while one guest has it, another is told (409
-    convert_taken), so guests never hold both of the machine's slots."""
+    The host and guests of a session share one conversion slot: while one of them has it, a guest is
+    told (409 convert_taken), so a session never holds both of the machine's slots."""
     from backend.api.files.preview import compat_response, video_target
     from backend.services import video_compat
 
@@ -443,9 +443,7 @@ def watch_compat(request: Request, start: float = 0.0) -> Response:
             opts = video_compat.options(video_compat.FULL)
             return compat_response(target, start, opts, viewer, f"watch-{session.id}")
         except video_compat.Taken:
-            raise wt.Refused(
-                "convert_taken", "Another guest's browser is using this session's conversion.", 409
-            ) from None
+            raise wt.Refused("convert_taken", "Someone else in this session is using its conversion.", 409) from None
     except wt.Refused as e:
         return _refuse(e)
 

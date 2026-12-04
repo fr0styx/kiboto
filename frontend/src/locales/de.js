@@ -12945,7 +12945,6 @@ export default {
   "jobs.t.face_model": "Gesichtsmodell für Personen auf Fotos herunterladen",
   "srv.wallpaper_own_bytes": "Ihre eigenen Bilder dürfen zusammen höchstens {mb} MB groß sein. Löschen Sie zuerst eines.",
   "wtg.err_role": "Kinder und Gäste können „Gemeinsam ansehen“ nicht starten.",
-  "wtg.g_no_room": "Ihr Browser kann diesen Film nicht direkt abspielen, und das NAS wandelt ihn pro Sitzung nur für einen Gast um. Ein anderer Gast nutzt das gerade.",
   "fmiso.busy": "Gerade werden andere Disc-Images geöffnet. Versuchen Sie es in einer Minute erneut.",
   "fmiso.overclaimed": "Die Dateien in diesem Disc-Image beanspruchen mehr Platz, als das Image hat. Es kann daher nicht geöffnet werden.",
   "apv.skip_shared": "ein freigegebener Ordner; er wird mit den Freigaben gesichert",
@@ -12997,4 +12996,8 @@ export default {
   "confirm.ha_app_add.title": "App hinzufügen",
   "confirm.ha_app_add.msg": "{target} auf diesem NAS einrichten und starten? Die App nutzt die Kopie ihrer Ordner auf diesem NAS, wie sie beim letzten Abholen waren. Wenn ein Teil davon nicht startet, wird alles zurückgenommen.",
   "wtg.g_cant_convert": "Das NAS konnte diesen Film nicht für Ihren Browser umwandeln.",
+  "wtg.g_no_room_one": "Ihr Browser kann diesen Film nicht direkt abspielen, und das NAS wandelt ihn pro Sitzung nur einmal um. Jemand anderes in der Sitzung nutzt das gerade.",
+  "wtg.g_channel_lost": "Das NAS antwortet dieser Seite gerade nicht.",
+  "photos.link_reach": "Der Link zeigt {n} von {total, plural, one {# Foto} other {# Fotos}}: Es werden nur Fotos gezeigt, die Sie selbst hinzugefügt haben und ändern dürfen.",
+  "photos.err_album_link_empty": "Ein Link zeigt nur Fotos, die Sie selbst hinzugefügt haben und ändern dürfen, und in diesem Album gibt es keine davon.",
 };

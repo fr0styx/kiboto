@@ -200,3 +200,33 @@ def forget_user(user: str) -> int:
     finally:
         conn.close()
     return n
+
+
+def forget_encrypted_names() -> int:
+    """Places written before NSEC-3 reached watch progress name a file inside an encrypted folder:
+    each keeps its place, with only the encrypted folder as its path (as put() writes it now).
+    The database is compacted after a change, so the old names leave its free pages too.
+    Returns how many places changed; a second run changes none."""
+    from backend.fsutil import ENCRYPTED_ROOT
+
+    if not os.path.exists(db_path()):
+        return 0
+    root = ENCRYPTED_ROOT + "/"
+    conn = _conn()
+    try:
+        rows = conn.execute(
+            "SELECT user, file_id, path FROM progress WHERE substr(path, 1, ?) = ?", (len(root), root)
+        ).fetchall()
+        changed = 0
+        for r in rows:
+            folder = root + r["path"][len(root) :].split("/")[0]
+            if folder != r["path"]:
+                conn.execute("UPDATE progress SET path=? WHERE user=? AND file_id=?", (folder, r["user"], r["file_id"]))
+                changed += 1
+        conn.commit()
+        if changed:
+            conn.execute("VACUUM")
+            conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    finally:
+        conn.close()
+    return changed

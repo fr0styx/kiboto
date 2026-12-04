@@ -400,7 +400,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "From the video player, Watch together (not for kids or guests) makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. Guests whose browser can't play the film share one conversion per session. The host sees who watches, removes someone, makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
+          "note": "From the video player, Watch together (not for kids or guests) makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. The host and the guests whose browser can't play the film share one conversion per session (the host's comes first), so the household keeps the other one. The host sees who watches, removes someone, makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
         },
         {
           "name": "Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay)",
@@ -439,7 +439,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account: it shows the photos the maker added and may change, as screen-size copies without the photos' details, and is listed under Links I shared. Tried in tests, not yet on a real machine."
+          "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account: it shows the photos the maker added and may change, as screen-size copies without the photos' details, and is listed under Links I shared. Making one says how many of the album's photos it shows, and a link that would show none is not made. Tried in tests, not yet on a real machine."
         },
         {
           "name": "Disc images (.iso) opened as read-only folders, and column view",

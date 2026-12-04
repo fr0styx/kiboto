@@ -360,6 +360,7 @@ async def photos_shared_album_link(
     """A share link for outsiders (today's share links, listed and stopped with the others): it
     shows the album's photos its maker may open, as screen-size copies without their metadata."""
     album = await _albums(photo_albums.album_for_link, album_id, principal)
+    reach = await _albums(photo_albums.link_reach, album, principal)
     now = time.time()
     hours = req.expires_hours
     expires_at = now + hours * 3600 if hours else None
@@ -388,7 +389,7 @@ async def photos_shared_album_link(
         links[token] = link
         share_links._save_share_links(links)
     out = {k: v for k, v in link.items() if k != "password_hash"}
-    return {**out, "url": f"/api/fs/shared/{token}", "public_url": public_links.public_url(token)}
+    return {**out, **reach, "url": f"/api/fs/shared/{token}", "public_url": public_links.public_url(token)}
 
 
 def _album_link_photo(token: str, n: int, key: str, thumb: bool) -> tuple[bytes, str]:

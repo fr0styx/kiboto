@@ -11,6 +11,8 @@ import { initI18n, t } from './i18n.js';
 const $ = (id) => /** @type {any} */ (document.getElementById(id));
 const NAME_KEY = 'kiboto_watch_name'; // gitleaks:allow (a storage key name)
 const API = '/watch/api';
+const RECONNECT_TRIES = 8; // then a note with Try again (about five minutes of asking)
+const RECONNECT_MAX_S = 60;
 const secs = (v) => String(Math.round(Math.max(0, Number(v) || 0) * 1000) / 1000); // for an address, not for reading
 
 /** The link's token from the address, removed from it at once. */
@@ -80,7 +82,8 @@ export async function call(path, body, fetchImpl = globalThis.fetch) {
 export function createGuestPlayer(video, o = {}) {
   const make = o.createLiveSource || createLiveSource;
   let live = null;
-  let wantPlay = false;
+  let wantPlay = false; // what the element does: playing, or asked to and not refused or paused since
+  let chosen = false; // what play() and pause() last asked: the guest's buttons and the sync, not the system
   let ready = false;
   const onMode = o.onMode || (() => {});
 
@@ -133,15 +136,28 @@ export function createGuestPlayer(video, o = {}) {
     offset,
     now: () => (live && !ready ? live.target : (video.currentTime || 0) + offset()),
     playing: () => wantPlay,
+    chosen: () => chosen,
     settled: () => ready || video.readyState >= 2,
     play() {
       wantPlay = true;
+      chosen = true;
       if (live) live.want(true);
       const p = video.play();
-      if (p && typeof p.catch === 'function') p.catch(() => o.onBlocked && o.onBlocked());
+      if (p && typeof p.catch === 'function') {
+        p.catch((err) => {
+          // a new source cut the play short (it plays by itself), or a later play went through
+          if (err?.name === 'AbortError' || !video.paused) return;
+          // refused (autoplay rules, iOS after a system pause): the film stands, and the sync must
+          // see that, or it would keep moving a frozen player and restart the NAS's conversion
+          wantPlay = false;
+          live?.want(false);
+          o.onBlocked?.();
+        });
+      }
     },
     pause() {
       wantPlay = false;
+      chosen = false;
       if (live) live.want(false);
       video.pause();
     },
@@ -236,9 +252,10 @@ export function startSession(view, deps = {}) {
   let refreshSubs = () => {};
   let noRoom = false;
   let over = false;
-  let passing = ''; // a note that playing takes away again: 'tap' or 'trouble'
+  let passing = ''; // a note with one button: 'tap' or 'trouble' (playing takes them away), 'channel'
   let pinger = null;
   let recheck = null;
+  let tries = 0; // reconnects since the channel last worked
   const player = (deps.createGuestPlayer || createGuestPlayer)(video, {
     onBlocked: () => showTapToPlay(),
     onRestart: () => refreshSubs(),
@@ -266,10 +283,11 @@ export function startSession(view, deps = {}) {
     const can = Boolean(session.can_control);
     $('wt-play').hidden = !can;
     $('wt-seek').hidden = !can;
+    $('wt-retry').hidden = !noRoom;
     $('wt-who').textContent = noRoom
       ? t(
-          'wtg.g_no_room',
-          "Your browser can't play this film as it is, and the NAS converts it for one guest per session. Another guest has that now."
+          'wtg.g_no_room_one',
+          "Your browser can't play this film as it is, and the NAS converts it once per session. Someone else in the session has that now."
         )
       : can
         ? ''
@@ -312,7 +330,12 @@ export function startSession(view, deps = {}) {
     passingNote('trouble', lines, t('player.try_again', 'Try again'), () => player.retry?.());
   }
   video.addEventListener('playing', () => {
-    if (over || !passing) return;
+    if (over) return;
+    if (noRoom) {
+      noRoom = false; // the conversion came free (the guest's player asks again by itself)
+      drawControls();
+    }
+    if (!passing || passing === 'channel') return; // a channel note stays until the channel is back
     passing = '';
     $('wt-note').hidden = true;
   });
@@ -327,16 +350,42 @@ export function startSession(view, deps = {}) {
     player.destroy();
     note([refusalWords(why)]);
   }
+  /** The channel works again: the next loss starts waiting from the shortest time. */
+  function channelBack() {
+    tries = 0;
+    if (passing === 'channel') {
+      passing = '';
+      $('wt-note').hidden = true;
+    }
+  }
+  /** Asks again after 3, 6, 12 … 60 s; after RECONNECT_TRIES tries a note says so, with Try again. */
+  function again(fn) {
+    if (tries >= RECONNECT_TRIES) {
+      passingNote(
+        'channel',
+        [t('wtg.g_channel_lost', "The NAS doesn't answer this page now.")],
+        t('player.try_again', 'Try again'),
+        () => {
+          tries = 0;
+          lost();
+        }
+      );
+      return;
+    }
+    recheck = globalThis.setTimeout(fn, Math.min(RECONNECT_MAX_S, 3 * 2 ** tries) * 1000);
+    tries += 1;
+  }
   /**
    * The channel closed for good (the session ended or this guest was removed while the phone slept):
-   * ask the NAS why and say it; while the NAS can't be reached, ask again later.
+   * ask the NAS why and say it; while the NAS can't be reached or is busy (5xx, or 429: too many
+   * requests from one home), ask again later, waiting longer each time.
    */
   async function lost() {
     if (over) return;
     const r = await call('/state', undefined, fetchImpl);
     if (over) return;
-    if (r.ok) recheck = globalThis.setTimeout(connect, 3000);
-    else if (r.status === 0 || r.status >= 500) recheck = globalThis.setTimeout(lost, 10000);
+    if (r.ok) again(connect);
+    else if (r.status === 0 || r.status === 429 || r.status >= 500) again(lost);
     else stop(r.data?.why || 'ended');
   }
 
@@ -376,8 +425,12 @@ export function startSession(view, deps = {}) {
     const es = new ES(`${API}/events`);
     source = es;
     for (const [type, fn] of Object.entries(handlers)) {
-      es.addEventListener(type, (e) => fn(JSON.parse(e.data)));
+      es.addEventListener(type, (e) => {
+        if (es === source) channelBack();
+        fn(JSON.parse(e.data));
+      });
     }
+    es.addEventListener('open', () => es === source && channelBack());
     // a dropped connection reconnects by itself (CONNECTING); CLOSED means the NAS refused it
     es.addEventListener('error', () => {
       if (es === source && es.readyState === 2) lost();
@@ -388,6 +441,8 @@ export function startSession(view, deps = {}) {
   $('wt-sub').textContent = t('wtg.button', 'Watch together');
   $('wt-left').textContent = t('wtg.g_until', 'Until {time}', { time: formatTime(Number(view.expires_at) * 1000) });
   $('wt-chat').replaceChildren(...(view.chat || []).map(chatLine));
+  $('wt-retry').textContent = t('player.try_again', 'Try again');
+  $('wt-retry').addEventListener('click', () => player.retry?.());
   refreshSubs = wireControls(
     video,
     player,

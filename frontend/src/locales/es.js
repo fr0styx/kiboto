@@ -12945,7 +12945,6 @@ export default {
   "jobs.t.face_model": "Descargando el modelo de caras para Personas en fotos",
   "srv.wallpaper_own_bytes": "Tus propias imágenes pueden ocupar hasta {mb} MB en total. Borra una primero.",
   "wtg.err_role": "Los niños y los invitados no pueden iniciar Ver juntos.",
-  "wtg.g_no_room": "Tu navegador no puede reproducir esta película tal cual, y el NAS la convierte para un solo invitado por sesión. Otro invitado la está usando ahora.",
   "fmiso.busy": "Ahora mismo se están abriendo otras imágenes de disco. Inténtalo de nuevo en un minuto.",
   "fmiso.overclaimed": "Los archivos de esta imagen de disco dicen ocupar más espacio del que tiene la imagen, así que no se puede abrir.",
   "apv.skip_shared": "una carpeta compartida; se copia con las carpetas compartidas",
@@ -12997,4 +12996,8 @@ export default {
   "confirm.ha_app_add.title": "Añadir la app",
   "confirm.ha_app_add.msg": "¿Configurar {target} en este NAS e iniciarla? Usa la copia de sus carpetas de este NAS, tal como estaban en la última obtención. Si una parte no arranca, todo se deshace.",
   "wtg.g_cant_convert": "El NAS no pudo convertir esta película para tu navegador.",
+  "wtg.g_no_room_one": "Tu navegador no puede reproducir esta película tal cual, y el NAS la convierte una sola vez por sesión. Otra persona de la sesión la está usando ahora.",
+  "wtg.g_channel_lost": "El NAS no responde a esta página ahora.",
+  "photos.link_reach": "El enlace muestra {n} de {total, plural, one {# foto} other {# fotos}}: solo se muestran las fotos que añadiste tú y puedes cambiar.",
+  "photos.err_album_link_empty": "Un enlace solo muestra las fotos que añadiste tú y puedes cambiar, y este álbum no tiene ninguna.",
 };

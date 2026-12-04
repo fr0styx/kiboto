@@ -350,6 +350,20 @@ def link_paths(link: dict[str, Any]) -> list[str]:
     ]
 
 
+def link_reach(album: dict[str, Any], principal: Any) -> dict[str, int]:
+    """How many of the album's photos a link `principal` makes would show (`count`), of how many
+    (`album_count`), so the maker is told before sending it; a link that would show none is refused,
+    since it opens an empty page."""
+    count = len(link_paths({"created_by": getattr(principal, "username", ""), "album_id": album.get("id")}))
+    if not count:
+        raise Refused(
+            400,
+            "album_link_empty",
+            "A link shows only the photos you added yourself and may change, and this album has none of them.",
+        )
+    return {"count": count, "album_count": len(album.get("items") or [])}
+
+
 def link_photo(link: dict[str, Any], n: int) -> str | None:
     """The real file of photo `n` of an album link, or None when it is not there or may not be
     shown: the path is followed to its file (a link in a share leads nowhere else), which must be

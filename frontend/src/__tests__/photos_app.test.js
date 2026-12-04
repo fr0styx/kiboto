@@ -464,6 +464,29 @@ describe('shared albums', () => {
     expect(main.textContent).toMatch(/No shared albums yet/);
   });
 
+  it('a link that leaves photos out says how many it shows; an empty one is refused in words (R5-8)', async () => {
+    expect(String(shared.reachNote({ count: 3, album_count: 10 }))).toContain(
+      'The link shows 3 of 10 photos: only photos you added and may change are shown.'
+    );
+    expect(String(shared.reachNote({ count: 4, album_count: 4 }))).toBe('');
+    expect(String(shared.reachNote({ url: '/s/old' }))).toBe(''); // an older server says nothing
+    answers['/api/photos/shared-albums/a1'] = album;
+    answers['POST /api/photos/shared-albums/a1/link'] = { url: '/s/abc', count: 1, album_count: 2 };
+    const main = document.createElement('div');
+    document.body.appendChild(main);
+    await shared.renderAlbum(ctxOf(main), 'a1');
+    main.querySelector('[data-sa-act="link"]').click();
+    await flush();
+    expect(main.querySelector('.pa-link').textContent).toContain('The link shows 1 of 2 photos');
+    answers['POST /api/photos/shared-albums/a1/link'] = Object.assign(new Error('x'), {
+      body: { error: 'album_link_empty' },
+    });
+    main.querySelector('[data-sa-act="link"]').click();
+    await flush();
+    expect(toasts.some(([m]) => m.startsWith('A link shows only the photos you added yourself'))).toBe(true);
+    main.remove();
+  });
+
   it('shows only what a member may do and reports failures', async () => {
     const theirs = { ...album, can_manage: false, count: 0, hidden: 0, days: [] };
     answers['/api/photos/shared-albums/a1'] = theirs;

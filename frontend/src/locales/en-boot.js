@@ -423,6 +423,7 @@ export default {
   "photos.album_hidden": "{n, plural, one {# photo is} other {# photos are}} in folders you can’t open.",
   "photos.chosen": "{n, plural, =0 {None chosen} one {# chosen} other {# chosen}}",
   "photos.count": "{n, plural, one {# photo} other {# photos}}",
+  "photos.link_reach": "The link shows {n} of {total, plural, one {# photo} other {# photos}}: only photos you added and may change are shown.",
   "photos.years_ago": "{n, plural, one {# year ago} other {# years ago}}",
   "player.channels": "{n, plural, one {# channel} other {# channels}}",
   "player.downloads": "{n, plural, one {# download} other {# downloads}}",

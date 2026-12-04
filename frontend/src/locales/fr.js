@@ -12945,7 +12945,6 @@ export default {
   "jobs.t.face_model": "Téléchargement du modèle de visages pour les personnes sur les photos",
   "srv.wallpaper_own_bytes": "Vos propres images peuvent occuper jusqu’à {mb} Mo au total. Supprimez-en une d’abord.",
   "wtg.err_role": "Les enfants et les invités ne peuvent pas lancer Regarder ensemble.",
-  "wtg.g_no_room": "Votre navigateur ne peut pas lire ce film tel quel, et le NAS ne le convertit que pour un invité par session. Un autre invité l’utilise en ce moment.",
   "fmiso.busy": "D'autres images disque sont en cours d'ouverture. Réessayez dans une minute.",
   "fmiso.overclaimed": "Les fichiers de cette image disque prétendent occuper plus de place que l'image n'en contient : elle ne peut pas être ouverte.",
   "apv.skip_shared": "un dossier partagé ; il est sauvegardé avec les partages",
@@ -12997,4 +12996,8 @@ export default {
   "confirm.ha_app_add.title": "Ajouter l’app",
   "confirm.ha_app_add.msg": "Installer {target} sur ce NAS et la démarrer ? Elle utilise la copie de ses dossiers sur ce NAS, telle qu’à la dernière récupération. Si une partie ne démarre pas, tout est annulé.",
   "wtg.g_cant_convert": "Le NAS n’a pas pu convertir ce film pour votre navigateur.",
+  "wtg.g_no_room_one": "Votre navigateur ne peut pas lire ce film tel quel, et le NAS ne le convertit qu’une fois par session. Quelqu’un d’autre dans la session l’utilise en ce moment.",
+  "wtg.g_channel_lost": "Le NAS ne répond pas à cette page pour le moment.",
+  "photos.link_reach": "Le lien montre {n} {total, plural, one {photo sur #} other {photos sur #}} : seules les photos que vous avez ajoutées et pouvez modifier sont montrées.",
+  "photos.err_album_link_empty": "Un lien ne montre que les photos que vous avez ajoutées vous-même et pouvez modifier, et cet album n’en contient aucune.",
 };

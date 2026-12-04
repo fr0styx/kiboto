@@ -336,12 +336,14 @@ def _run_upload_sweep(now: float) -> None:
 def _run_media_sweep(now: float) -> None:
     """Turned photos' undo copies past their ten minutes (photo_rotate.sweep keeps its own pace), and
     HLS segment folders no live session owns (left by a restart mid-film). The first look after a
-    start does both."""
+    start does both, and once after the upgrade forgets names inside encrypted folders that older
+    versions kept (encrypted_traces)."""
     try:
-        from backend.services import hls, photo_rotate
+        from backend.services import encrypted_traces, hls, photo_rotate
 
         photo_rotate.sweep(now)
         hls.clear_leftovers()
+        encrypted_traces.forget_once()
     except OSError as e:
         logger.warning("[Scheduler] Media clean-up failed: %s", e)
 

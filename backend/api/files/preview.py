@@ -355,19 +355,30 @@ def fs_stream_compat(
     (mode=full), or the video as it is with AAC audio (mode=copy, NVID-1). audio=N picks the audio
     track, channels=6 keeps 5.1, burn=N burns in a picture subtitle (full), q is original, 1080, 720
     or phone. The same viewer (sid, else the same person and file) seeking replaces their own stream.
-    X-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before)."""
+    X-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before).
+    A host watching this film together shares the session's one conversion with its guests, first."""
+    from backend.services import watch_together
+
     target = _video_target(path, principal)
     opts = _options(mode, audio, channels, burn, q)
-    return compat_response(target, start, opts, f"{(principal.username or '').lower()}|{(sid or target)[:200]}")
+    viewer = f"{(principal.username or '').lower()}|{(sid or target)[:200]}"
+    group = watch_together.host_group(principal.user_id, target)
+    return compat_response(target, start, opts, viewer, group, lead=group is not None)
 
 
 def compat_response(
-    target: str, start: float, opts: video_compat.Options, viewer: str, group: str | None = None
+    target: str,
+    start: float,
+    opts: video_compat.Options,
+    viewer: str,
+    group: str | None = None,
+    lead: bool = False,
 ) -> StreamingResponse:
     """The live conversion of an already checked file as the answer; a `group` (one Watch together
-    session) has one conversion at most, and video_compat.Taken says another viewer has it."""
+    session) has one conversion at most, and video_compat.Taken says another viewer has it (the
+    session's host, `lead`, takes it over)."""
     try:
-        live = video_compat.open_stream(target, max(0.0, min(start, 7 * 24 * 3600)), opts, viewer, group)
+        live = video_compat.open_stream(target, max(0.0, min(start, 7 * 24 * 3600)), opts, viewer, group, lead)
     except video_compat.Busy as e:
         raise _busy(e) from e
     begins = live.wait_start()

@@ -19,9 +19,10 @@ always streams live, so no readable copy is left on the system disk (NSEC-3).
 At most two live conversions run at once, and kept copies made in the background have a
 slot of their own. A viewer that seeks replaces its own stream: the old one is stopped
 and its slot handed over, so a seek never finds the server busy with the stream it leaves.
-A group of viewers (the guests of one Watch together session) has one live conversion at most:
-the one viewer holding it keeps it while it runs, and the others are told it is taken (Taken),
-so guests never take both slots from the household.
+A group of viewers (the host and guests of one Watch together session) has one live conversion
+at most: the one viewer holding it keeps it while it runs, and the others are told it is taken
+(Taken), so a session never takes both slots from the household. The host's own stream leads:
+it takes the group's conversion over from a guest.
 """
 
 import logging
@@ -360,15 +361,21 @@ def _hand_over(viewer: str | None) -> None:
             logger.info("A replaced video stream is slow to stop")
 
 
-def _claim(group: str | None, live: "LiveStream") -> None:
-    """Gives the group's one live conversion to this stream, unless another viewer's is running."""
+def _claim(group: str | None, live: "LiveStream", lead: bool = False) -> None:
+    """Gives the group's one live conversion to this stream, unless another viewer's is running; a
+    leading stream (the host's) takes it over: the other one stops and frees its slot first."""
     if not group:
         return
     with _viewers_lock:
         held = _groups.get(group)
-        if held is not None and held.viewer != live.viewer and not held.done.is_set():
+        taken = held is not None and held.viewer != live.viewer and not held.done.is_set()
+        if taken and not lead:
             raise Taken("This group's conversion is in use")
         _groups[group] = live
+    if taken and held is not None:
+        held.halt()
+        if not held.done.wait(HANDOVER_WAIT_S):
+            logger.info("A guest's video stream is slow to make way for the host's")
 
 
 def _unclaim(group: str | None, live: "LiveStream") -> None:
@@ -385,12 +392,13 @@ def open_stream(
     opts: Options | None = None,
     viewer: str | None = None,
     group: str | None = None,
+    lead: bool = False,
 ) -> LiveStream:
     """Starts a live conversion; raises Busy when both slots are taken by other viewers, and Taken
-    when another viewer of `group` already has that group's one conversion."""
+    when another viewer of `group` already has that group's one conversion (unless `lead`)."""
     opts = opts or options()
     live = LiveStream(viewer)
-    _claim(group, live)
+    _claim(group, live, lead)
     _hand_over(viewer)
     if not _slots.acquire(timeout=SLOT_WAIT_S):
         _unclaim(group, live)

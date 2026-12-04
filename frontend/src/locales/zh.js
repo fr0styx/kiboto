@@ -12945,7 +12945,6 @@ export default {
   "jobs.t.face_model": "正在为“照片中的人物”下载人脸模型",
   "srv.wallpaper_own_bytes": "你自己的图片合计最多 {mb} MB。请先删除一张。",
   "wtg.err_role": "孩子和访客不能发起“一起看”。",
-  "wtg.g_no_room": "你的浏览器无法直接播放这部影片，而 NAS 每个会话只为一位访客转换。另一位访客正在使用。",
   "fmiso.busy": "正在打开其他光盘映像。请一分钟后再试。",
   "fmiso.overclaimed": "此光盘映像中的文件声称占用的空间超过映像本身，因此无法打开。",
   "apv.skip_shared": "共享文件夹；它随共享文件夹一起备份",
@@ -12997,4 +12996,8 @@ export default {
   "confirm.ha_app_add.title": "添加应用",
   "confirm.ha_app_add.msg": "要在此 NAS 上设置并启动 {target} 吗？它使用此 NAS 保存的其文件夹副本（上次获取时的状态）。如果有一部分没有启动，一切都会撤销。",
   "wtg.g_cant_convert": "NAS 无法为你的浏览器转换这部影片。",
+  "wtg.g_no_room_one": "你的浏览器无法直接播放这部影片，而 NAS 每个会话只转换一次。会话中的另一个人正在使用。",
+  "wtg.g_channel_lost": "NAS 现在没有响应此页面。",
+  "photos.link_reach": "此链接显示 {total} 张照片中的 {n} 张：只显示你自己添加且可以修改的照片。",
+  "photos.err_album_link_empty": "链接只显示你自己添加且可以修改的照片，而此相册中没有这样的照片。",
 };

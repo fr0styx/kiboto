@@ -212,10 +212,18 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     S.wantPlay = true;
     try {
       const p = media.play();
-      if (p && typeof p.catch === 'function') p.catch(() => {});
+      if (p && typeof p.catch === 'function') p.catch(playRefused);
     } catch {
       // jsdom
     }
+  }
+  /** The browser refused to play (autoplay rules, iOS after a system pause): the film stands, so
+   *  Watch together must not report it as playing (a cut-short play, or one that went through later, is not). */
+  function playRefused(err) {
+    if (S.destroyed || err?.name === 'AbortError' || !media.paused) return;
+    S.wantPlay = false;
+    S.live?.want?.(false);
+    updatePlayState(false);
   }
   function pauseMedia() {
     S.wantPlay = false;

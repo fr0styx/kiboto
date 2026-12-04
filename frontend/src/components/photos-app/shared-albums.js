@@ -141,12 +141,21 @@ export async function renderShared(/** @type {any} */ ctx) {
   return albums;
 }
 
+/** "The link shows 3 of 10 photos …" when a link leaves some of the album's photos out. */
+export function reachNote(/** @type {any} */ link) {
+  const n = Number(link?.count);
+  const total = Number(link?.album_count);
+  if (!Number.isFinite(n) || !Number.isFinite(total) || n >= total) return '';
+  return html`<p class="pa-note">${t('photos.link_reach', 'The link shows {n} of {total, plural, one {# photo} other {# photos}}: only photos you added and may change are shown.', { n, total })}</p>`;
+}
+
 async function makeLink(/** @type {any} */ a, /** @type {HTMLElement} */ slot) {
   try {
     const link = await photosApi.linkShared(a.id, { expires_hours: 168 });
     const url = link.public_url || `${location.origin}${link.url}`;
     slot.innerHTML = html`<div class="pa-link" role="status">
       <p class="pa-note">${t('photos.link_made', 'Anyone with this link sees the photos of this album you may open, for 7 days. Stop it under Links I shared.')}</p>
+      ${reachNote(link)}
       <input type="text" class="pa-input" readonly value="${url}" data-i18n-aria-label="photos.link_label" aria-label="${t('photos.link_label', 'Album link')}" />
       <button type="button" class="btn-pill-toggle is-small" data-sa-copy>${t('photos.copy', 'Copy')}</button>
     </div>`;

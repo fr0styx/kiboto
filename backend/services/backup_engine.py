@@ -79,7 +79,9 @@ HEAVY_BACKUP_DIRS = {
 # purpose, whatever their kind: a restore brings back a person's choice, so it brings back the
 # picture too. Each person keeps at most wallpaper_choice.MAX_OWN_BYTES (checked at upload); one
 # backup takes at most OWN_WALLPAPERS_MAX_BYTES / _FILES of them, so many people with full folders
-# never push it past what a restore accepts (MAX_RESTORE_BYTES, MAX_MEMBER_COUNT).
+# never push it past what a restore accepts (MAX_RESTORE_BYTES). They are written after everything
+# else, into the room the settings leave under MAX_MEMBER_COUNT: one wallpaper too many must never
+# make a backup that its restore refuses.
 OWN_WALLPAPERS = os.path.join("wallpapers", ".people") + os.sep
 OWN_WALLPAPER_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
 OWN_WALLPAPERS_MAX_BYTES = 128 * 1024 * 1024
@@ -225,6 +227,7 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
     spool = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)  # noqa: SIM115
     files: list[str] = []
     own_wallpapers = _OwnWallpaperBudget()
+    wallpapers: list[tuple[str, str]] = []  # written last, into the room left (see OWN_WALLPAPERS)
     with zipfile.ZipFile(spool, "w", zipfile.ZIP_DEFLATED) as z:
         for root, dirs, names in os.walk(DATA_DIR):
             dirs[:] = [d for d in dirs if d not in HEAVY_BACKUP_DIRS and not os.path.islink(os.path.join(root, d))]
@@ -245,6 +248,9 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
                     continue
                 if rel_path in KEY_FILES and not passphrase:
                     continue
+                if rel_path.startswith(OWN_WALLPAPERS):
+                    wallpapers.append((file_path, rel_path))
+                    continue
                 if name.endswith(".db"):
                     try:
                         clear = ("sessions", "api_tokens") if rel_path == "users.db" else ()
@@ -255,6 +261,11 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
                         logger.debug(f"[BACKUP] Snapshot of {rel_path} fell back to a copy: {e}")
                 z.write(file_path, rel_path)
                 files.append(rel_path)
+        room = max(0, MAX_MEMBER_COUNT - len(files) - 1)  # the manifest is one more member
+        for file_path, rel_path in wallpapers[:room]:
+            z.write(file_path, rel_path)
+            files.append(rel_path)
+        own_wallpapers.left_out += max(0, len(wallpapers) - room)
         manifest = {
             "format": FORMAT_VERSION,
             "app_version": __version__,

@@ -491,3 +491,57 @@ def test_one_live_conversion_per_session_and_the_household_keeps_a_slot(monkeypa
         for live in lives:
             live.done.wait(5)
     assert video_compat._groups == {}
+
+
+def test_the_hosts_own_converted_stream_is_in_the_sessions_group(client, auth_headers, film, monkeypatch):
+    """R5-FILESMEDIA-9: the host's /fs/stream/compat shares the session's one conversion and leads it;
+    the same film outside a session, or another person's, is in no group."""
+    from fastapi.responses import Response
+
+    from backend.api.files import preview
+
+    asked = []
+
+    def fake(target, start, opts, viewer, group=None, lead=False):
+        asked.append((group, lead))
+        return Response(b"mp4", media_type="video/mp4")
+
+    monkeypatch.setattr(preview, "compat_response", fake)
+    client.get("/api/fs/stream/compat", params={"path": film, "sid": "p1"}, headers=auth_headers)
+    s = _start(client, auth_headers, film)
+    client.get("/api/fs/stream/compat", params={"path": film, "sid": "p1"}, headers=auth_headers)
+    assert asked == [(None, False), (f"watch-{s['id']}", True)]
+    session = wt.get(s["id"])
+    assert wt.host_group(session.host_id, film) == f"watch-{s['id']}"
+    assert wt.host_group("someone-else", film) is None
+    assert wt.host_group(session.host_id, film + ".other") is None
+    assert wt.host_group("", film) is None
+
+
+def test_the_host_takes_the_sessions_conversion_over_from_a_guest(monkeypatch, tmp_path):
+    """R5-FILESMEDIA-9: host and guests hold one slot together, so the household keeps the other;
+    the host's stream stops the guest's, and the guest is told it is taken."""
+    from backend.services import video_compat
+
+    monkeypatch.setattr(video_compat, "_convert", _held_convert)
+    monkeypatch.setattr(video_compat, "SLOT_WAIT_S", 0.5)
+    clip = str(tmp_path / "a.mkv")
+    lives = []
+    try:
+        guest = video_compat.open_stream(clip, 0, viewer="h|watch-s1-ga", group="watch-s1")
+        lives.append(guest)
+        host = video_compat.open_stream(clip, 0, viewer="h|p1", group="watch-s1", lead=True)
+        lives.append(host)
+        assert guest.done.wait(5) and host.wait_start(5) == 0
+        assert video_compat._groups["watch-s1"] is host
+        with pytest.raises(video_compat.Taken):
+            video_compat.open_stream(clip, 0, viewer="h|watch-s1-ga", group="watch-s1")
+        household = video_compat.open_stream(clip, 0, viewer="mum|film")  # the second slot is still free
+        lives.append(household)
+        assert household.wait_start(5) == 0
+    finally:
+        for live in lives:
+            live.halt()
+        for live in lives:
+            live.done.wait(5)
+    assert video_compat._groups == {}

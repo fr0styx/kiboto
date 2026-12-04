@@ -259,9 +259,9 @@ describe('a session on the page', () => {
     const who = document.getElementById('wt-who');
     expect(who.textContent).toBe('The host pauses and seeks');
     opts.onNoRoom();
-    expect(who.textContent).toContain('one guest per session');
+    expect(who.textContent).toContain('once per session');
     FakeES.last.emit('settings', { shared: true });
-    expect(who.textContent).toContain('one guest per session');
+    expect(who.textContent).toContain('once per session');
   });
 
   it('chats, picks subtitles, plays when allowed and leaves', async () => {

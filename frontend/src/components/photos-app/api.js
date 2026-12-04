@@ -72,6 +72,11 @@ export function errorText(/** @type {any} */ err) {
     album_needs_title: () => t('photos.err_album_needs_title', 'Give the album a name.'),
     album_too_many: () => t('photos.err_album_too_many', 'This NAS has as many albums as it keeps. Delete one first.'),
     album_link_role: () => t('photos.err_album_link_role', "Kids and guests can't make links for outsiders."),
+    album_link_empty: () =>
+      t(
+        'photos.err_album_link_empty',
+        'A link shows only the photos you added yourself and may change, and this album has none of them.'
+      ),
     person_not_found: () => t('photos.err_person_not_found', 'This person is not in photos you can open.'),
     faces_guest: () => t('photos.err_faces_guest', "Guests can't name people."),
   };

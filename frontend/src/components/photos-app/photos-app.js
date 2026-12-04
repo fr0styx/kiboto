@@ -26,6 +26,9 @@ export const S = {
   /** @type {{title: string, chosen: Set<string>, done: (paths: string[]) => void, items?: any[]}|null} */ pick: null,
   folder: '',
   seq: 0, // the view drawn last: a slower, older one that answers after it is dropped
+  opens: 0, // openPhotos calls: a later one takes over from an earlier one still loading the overview
+  /** @type {{view: string, then?: () => void, blind: boolean}|null} the view drawn last, and whether without the overview */
+  drawn: null,
 };
 
 /** A new view starts drawing: anything still loading for an older one is dropped when it answers. */
@@ -444,6 +447,7 @@ export function setView(/** @type {string} */ view, /** @type {(() => void)|unde
   S.view = view;
   markNav(view);
   turn(); // whatever an older view still loads is dropped, also when `then` draws without a turn
+  S.drawn = { view, then, blind: !S.overview };
   if (then) return then();
   if (view !== 'timeline' && S.pick && !S.pick.items) {
     S.pick = null;
@@ -488,6 +492,7 @@ export async function openPhotos(/** @type {{view?: string, folder?: string}} */
   KibotoEventBus.emit('window:open', { id: WIN_ID });
   S.albums = null;
   const my = turn();
+  const open = ++S.opens;
   try {
     S.overview = await photosApi.overview();
   } catch (err) {
@@ -495,7 +500,14 @@ export async function openPhotos(/** @type {{view?: string, folder?: string}} */
     if (isCurrent(my)) viewEl().innerHTML = note(errorText(err), 'alert');
     return win;
   }
-  if (!isCurrent(my)) return win; // a view was picked while the overview loaded
+  if (open !== S.opens) return win; // Photos was opened again meanwhile: that call draws
+  if (!isCurrent(my)) {
+    // a view was picked while the overview loaded: it stays, drawn again now with what the person
+    // may do (it drew without it: kids saw rename buttons, guests "New album", no empty-library note)
+    const d = S.drawn;
+    if (d?.blind) await setView(d.view, d.then);
+    return win;
+  }
   if (opts.folder) S.folder = opts.folder;
   const first = opts.view && VIEWS.includes(opts.view) ? opts.view : opts.folder ? 'folder' : S.view;
   await setView(VIEWS.includes(first) ? first : 'timeline');

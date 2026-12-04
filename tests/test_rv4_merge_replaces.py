@@ -3,8 +3,16 @@ overwrites, so the question can list them before anything moves."""
 
 import os
 
+import pytest
+
 from backend.services import fs_transfer
 from backend.services.fs_transfer import CollisionPolicy, check_transfer_conflicts, merge_directory_tree
+
+
+@pytest.fixture(autouse=True)
+def _awake(monkeypatch):
+    """The disks are awake (on a Mac every temporary folder would count as asleep)."""
+    monkeypatch.setattr(fs_transfer, "_disk_asleep", lambda path: False)
 
 
 def _tree(root, files):

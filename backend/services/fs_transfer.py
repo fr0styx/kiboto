@@ -144,46 +144,87 @@ def item_policy(name: str, default: "CollisionPolicy", policies: dict[str, str] 
 
 
 MERGE_LIST_MAX = 20  # same-named files a merge replaces, named in the question
-MERGE_LOOK_MAX = 5000  # entries looked at to find them: a huge folder is not walked to the end
+MERGE_LOOK_MAX = 5000  # entries looked at in one conflict check, over all its folders
+MERGE_LOOK_S = 1.0  # and the time it may take: a huge or slow folder is not walked to the end
 
 
-def merge_replaces(src_dir: str, dst_dir: str) -> dict[str, Any]:
+class MergeLook:
+    """What one conflict check may still spend on finding the files merges replace: entries and
+    time, shared by every clashing folder of the check, and each disk's sleep asked once."""
+
+    def __init__(self, entries: int | None = None, seconds: float | None = None) -> None:
+        self.left = MERGE_LOOK_MAX if entries is None else entries
+        self.until = time.monotonic() + (MERGE_LOOK_S if seconds is None else seconds)
+        self._asleep: dict[str, bool] = {}
+
+    def spend(self) -> bool:
+        """One more entry looked at; False once the entries or the time are used up."""
+        self.left -= 1
+        return self.left >= 0 and time.monotonic() < self.until
+
+    def asleep(self, path: str) -> bool:
+        """Whether the disk holding `path` sleeps (asked without waking it; can't tell: asleep)."""
+        if path not in self._asleep:
+            self._asleep[path] = _disk_asleep(path)
+        return self._asleep[path]
+
+
+def _disk_asleep(path: str) -> bool:
+    from backend.services.rag_standby import is_backing_disk_in_standby
+
+    try:
+        return bool(is_backing_disk_in_standby(path))
+    except (OSError, ValueError, KeyError):
+        return True
+
+
+def merge_replaces(src_dir: str, dst_dir: str, look: MergeLook | None = None) -> dict[str, Any]:
     """The files a merge of `src_dir` into `dst_dir` replaces: those with the same name and place in
     both (merge_directory_tree overwrites them). Paths are relative to the folder; at most
-    MERGE_LIST_MAX are named, and `more` says some were left out or the look stopped early."""
+    MERGE_LIST_MAX are named, and `more` says some were left out or the look stopped early.
+
+    Nothing is read in a cloud folder or another server (ADR 0021) or on a sleeping disk: the
+    answer is then "may replace" (no names, `more`). Folders are read as they come, never listed
+    whole, within the check's MergeLook."""
+    from backend.services.remote_guard import under_remotes
+
+    look = look or MergeLook()
+    maybe = {"files": [], "more": True}
+    if under_remotes(src_dir) or under_remotes(dst_dir) or look.left <= 0:
+        return maybe
+    # asked of the folders the clashes are in, so one check asks each disk once
+    if look.asleep(os.path.dirname(os.path.normpath(src_dir))) or look.asleep(
+        os.path.dirname(os.path.normpath(dst_dir))
+    ):
+        return maybe
     found: list[str] = []
-    more = False
-    looked = 0
     todo = [(src_dir, dst_dir)]
     while todo:
         here, there = todo.pop()
         if os.path.islink(there) or not os.path.isdir(there):
             continue  # a link is kept beside, not merged into; nothing is replaced inside it
         try:
-            entries = sorted(os.scandir(here), key=lambda e: e.name)
+            with os.scandir(here) as entries:
+                for entry in entries:
+                    if not look.spend():
+                        return {"files": sorted(found)[:MERGE_LIST_MAX], "more": True}
+                    if is_protected(entry.path):
+                        continue
+                    target = os.path.join(there, entry.name)
+                    if entry.is_dir(follow_symlinks=False):
+                        todo.append((entry.path, target))
+                    elif os.path.lexists(target):
+                        found.append(os.path.relpath(entry.path, src_dir))
         except OSError:
             continue
-        for entry in entries:
-            looked += 1
-            if looked > MERGE_LOOK_MAX:
-                return {"files": found, "more": True}
-            if is_protected(entry.path):
-                continue
-            target = os.path.join(there, entry.name)
-            if entry.is_dir(follow_symlinks=False):
-                todo.append((entry.path, target))
-            elif os.path.lexists(target):
-                if len(found) < MERGE_LIST_MAX:
-                    found.append(os.path.relpath(entry.path, src_dir))
-                else:
-                    more = True
-    return {"files": found, "more": more}
+    return {"files": sorted(found)[:MERGE_LIST_MAX], "more": len(found) > MERGE_LIST_MAX}
 
 
 def check_transfer_conflicts(sources: list[str], destination_dir: str) -> dict[str, Any]:
     """Pre-flight check: inspect whether any source items conflict with existing items in destination_dir.
     An item copied into its own folder clashes with nothing: it becomes "name (copy)" (FM-1)."""
     conflicts = []
+    look = MergeLook()  # one budget for every clashing folder of this check
 
     for src in sources:
         if not os.path.lexists(src):
@@ -211,7 +252,7 @@ def check_transfer_conflicts(sources: list[str], destination_dir: str) -> dict[s
                     "source_info": _side(src, src_stat),
                     "dest_info": _side(dst_target, dst_stat),
                     # a merge replaces the files of the same name inside (FM-6)
-                    **({"replaced": merge_replaces(src, dst_target)} if is_dir else {}),
+                    **({"replaced": merge_replaces(src, dst_target, look)} if is_dir else {}),
                 }
             )
 

@@ -1,6 +1,6 @@
 // The "Up next" countdown at a film's end: a rewind or a play cancels it, a second end does not leave
 // the first timer running, and during Watch together it is skipped (the next film would end the
-// session). Also: the player tells Watch together when the system paused the film.
+// session). Also: the player tells Watch together when the system paused the film or refused to play it.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../toast.js', () => ({ showToast: vi.fn(), showConfirmToast: vi.fn(), showPromptToast: vi.fn() }));
@@ -147,5 +147,25 @@ describe('the player tells Watch together what really plays', () => {
     expect(q('#quicklook-video-container').classList.contains('is-playing')).toBe(false);
     video.dispatchEvent(new Event('play'));
     expect(slotPlayer.playing()).toBe(true);
+  });
+
+  it('a play the browser refuses reads as not playing; a play cut short by a new source still plays', async () => {
+    await open();
+    closeFilePreviewModal();
+    const undo = registerPlayerSlot('together', (_slot, player) => {
+      slotPlayer = player;
+    });
+    const video = await open();
+    undo();
+    video.dispatchEvent(new Event('pause'));
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play');
+    play.mockImplementation(() => Promise.reject(Object.assign(new Error('cut'), { name: 'AbortError' })));
+    slotPlayer.play();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(slotPlayer.playing()).toBe(true);
+    play.mockImplementation(() => Promise.reject(Object.assign(new Error('no'), { name: 'NotAllowedError' })));
+    slotPlayer.play();
+    await vi.waitFor(() => expect(slotPlayer.playing()).toBe(false));
+    expect(q('#quicklook-video-container').classList.contains('is-playing')).toBe(false);
   });
 });

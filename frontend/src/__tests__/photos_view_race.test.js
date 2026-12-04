@@ -148,4 +148,31 @@ describe('Photos views that answer late', () => {
     expect(view().querySelector('[data-pa-map]')).not.toBeNull();
     expect(document.querySelector('[data-view="map"]').getAttribute('aria-current')).toBe('page');
   });
+
+  it('a view picked before the first overview came is drawn again with it (R5-11)', async () => {
+    app.S.overview = null; // the first opening: nothing known yet
+    const ov = later();
+    answers['/api/photos/overview'] = () => ov.promise;
+    const opening = app.openPhotos({ view: 'timeline' });
+    nav('places'); // drawn without the overview: no empty-library note
+    await flush();
+    ov.open({ index: true, photos: 0 });
+    await opening;
+    await flush();
+    expect(view().querySelector('[data-view-folder]')).not.toBeNull(); // the empty library says so now
+    expect(document.querySelector('[data-view="places"]').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('a second opening while the first loads draws once, from the second', async () => {
+    const first = later();
+    answers['/api/photos/overview'] = () => first.promise;
+    const one = app.openPhotos({ view: 'timeline' });
+    answers['/api/photos/overview'] = { index: true, photos: 3 };
+    await app.openPhotos({ view: 'map' });
+    await flush();
+    first.open({ index: true, photos: 3 });
+    await one;
+    await flush();
+    expect(view().querySelector('[data-pa-map]')).not.toBeNull();
+  });
 });

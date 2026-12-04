@@ -219,6 +219,21 @@ def hosted_by(user_id: str) -> list[Session]:
         return [s for s in _SESSIONS.values() if s.host_id == user_id]
 
 
+def host_group(user_id: str, path: str) -> str | None:
+    """The conversion group of the session this person hosts for the film at `path` (their own
+    converted stream shares the session's one slot with its guests), or None."""
+    if not user_id:
+        return None
+    real = os.path.realpath(path)
+    now = time.time()
+    with _lock:
+        hosted = [s for s in _SESSIONS.values() if s.host_id == user_id and now < s.expires]
+    for s in hosted:
+        if os.path.realpath(s.path) == real:
+            return f"watch-{s.id}"
+    return None
+
+
 def outside_on() -> bool:
     with _lock:
         return any(s.outside for s in _SESSIONS.values())

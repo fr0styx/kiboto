@@ -12945,7 +12945,6 @@ export default {
   "jobs.t.face_model": "Downloading the face model for People in photos",
   "srv.wallpaper_own_bytes": "Your own pictures can take up to {mb} MB together. Delete one first.",
   "wtg.err_role": "Kids and guests can't start Watch together.",
-  "wtg.g_no_room": "Your browser can't play this film as it is, and the NAS converts it for one guest per session. Another guest has that now.",
   "fmiso.busy": "Other disc images are being opened right now. Try again in a minute.",
   "fmiso.overclaimed": "This disc image's files claim more space than the image holds, so it can't be opened.",
   "apv.skip_shared": "a shared folder; it is backed up with the shares",
@@ -12997,4 +12996,8 @@ export default {
   "confirm.ha_app_add.title": "Add the app",
   "confirm.ha_app_add.msg": "Set {target} up on this NAS and start it? It uses this NAS's copy of its folders, as they were at the last fetch. If a part of it does not come up, everything is taken back.",
   "wtg.g_cant_convert": "The NAS couldn't convert this film for your browser.",
+  "wtg.g_no_room_one": "Your browser can't play this film as it is, and the NAS converts it once per session. Someone else in the session has that now.",
+  "wtg.g_channel_lost": "The NAS doesn't answer this page now.",
+  "photos.link_reach": "The link shows {n} of {total, plural, one {# photo} other {# photos}}: only photos you added and may change are shown.",
+  "photos.err_album_link_empty": "A link shows only the photos you added yourself and may change, and this album has none of them.",
 };

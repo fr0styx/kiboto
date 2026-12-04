@@ -484,6 +484,7 @@ def test_album_routes_and_the_share_link_page(client, auth_headers, lib, monkeyp
     assert never.status_code == 400
     link = client.post(f"/api/photos/shared-albums/{aid}/link", json={}, headers=auth_headers).json()
     assert link["kind"] == "album" and "password_hash" not in link and link["label"] == "Rome"
+    assert link["count"] == 1 and link["album_count"] == 1  # R5-8: the maker is told what it shows
     token = link["token"]
     listed = client.get("/api/fs/share-links", headers=auth_headers).json()
     assert any(x["token"] == token and x["kind"] == "album" for x in listed)
@@ -519,6 +520,10 @@ def test_album_routes_and_the_share_link_page(client, auth_headers, lib, monkeyp
     assert removed.json()["removed"] == [rome]
     assert client.delete(f"/api/photos/shared-albums/{aid}", headers=auth_headers).json() == {"deleted": aid}
     assert outsider.get(f"/api/fs/shared/{token}/photo/0", params={"k": key}).status_code == 404  # its links went
+    assert not [x for x in client.get("/api/fs/share-links", headers=auth_headers).json() if x.get("kind") == "album"]
+    empty = client.post("/api/photos/shared-albums", json={"title": "Empty"}, headers=auth_headers).json()
+    refused = client.post(f"/api/photos/shared-albums/{empty['id']}/link", json={}, headers=auth_headers)
+    assert refused.status_code == 400 and refused.json()["error"] == "album_link_empty"  # R5-8: no empty page
     assert not [x for x in client.get("/api/fs/share-links", headers=auth_headers).json() if x.get("kind") == "album"]
     kid = _login(client, "phkid2", "kid")
     mine = client.post("/api/photos/shared-albums", json={"title": "Kid"}, headers=kid).json()
