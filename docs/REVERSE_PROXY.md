@@ -6,10 +6,10 @@ This guide provides tested production configurations for exposing Kiboto through
 
 ## 1. Critical Proxy Requirements
 
-When proxying Kiboto, two items are strictly required:
+When proxying Kiboto, these are required:
 
 1. **Disable Proxy Buffering on Server-Sent Events (SSE)**:
-   The live telemetry stream (`/api/stats/stream`) pushes data every 2 seconds over a persistent HTTP connection. If your reverse proxy buffers responses, the dashboard will stall or appear disconnected.
+   The live telemetry stream (`/api/stats/stream`), the file transfer list and app logs push updates over a persistent HTTP connection. If your reverse proxy buffers responses, the dashboard will stall or appear disconnected. Kiboto sends `X-Accel-Buffering: no` on these streams, which Nginx honours; the blocks below make sure of it.
 2. **Forward Client Headers**:
    `X-Forwarded-For` and `X-Forwarded-Proto` are required for IP-based rate limiting on login attempts and secure cookie handling.
 3. **Tell Kiboto which proxy to believe**:
@@ -83,40 +83,15 @@ kiboto.yourdomain.com {
 }
 ```
 
-### 3b. HTTPS on your LAN with a Caddy sidecar (no domain needed)
+### 3b. HTTPS at home without a proxy
 
-Without a proxy, Kiboto is plain HTTP and passwords cross your network unencrypted. This Compose sidecar gives you `https://<nas-ip>:8443` with a certificate from Caddy's own local CA (`tls internal`); browsers show a warning until you trust that CA once (copy `caddy-data/caddy/pki/authorities/local/root.crt` to your devices).
-
-```yaml
-services:
-  kiboto-https:
-    image: caddy:2
-    restart: unless-stopped
-    network_mode: host
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - ./caddy-data:/data
-```
-
-`Caddyfile`:
-
-```caddy
-{
-    auto_https disable_redirects
-}
-
-:8443 {
-    tls internal
-    request_body {
-        max_size 10GB
-    }
-    reverse_proxy 127.0.0.1:8082 {
-        flush_interval -1
-    }
-}
-```
-
-With `network_mode: host` Caddy connects from `127.0.0.1`, which is already in the default `TRUSTED_PROXIES`. Then stop publishing port 8082 to your LAN (or firewall it) so all access goes through HTTPS.
+You may not need a proxy for HTTPS at all. Kiboto serves HTTPS on its own web port (`https://<nas-ip>:8082`)
+with a certificate from a small certificate authority of its own, made at the first start. A browser
+that opens `http://` from another device is sent on to `https://` on the same port; scripts, apps with
+a token, requests through a proxy and the machine's own front panel stay on `http://`. Browsers warn
+once until a device trusts that authority: **Settings → Away from home → Trust this NAS on your
+devices** has the certificate and the steps for each kind of device. The redirect can be switched off
+there. With a TLS proxy in front, `KIBOTO_BUILTIN_HTTPS=0` turns the built-in HTTPS off.
 
 ---
 
@@ -134,10 +109,9 @@ services:
       - "traefik.http.routers.kiboto.entrypoints=websecure"
       - "traefik.http.routers.kiboto.tls.certresolver=letsencrypt"
       - "traefik.http.services.kiboto.loadbalancer.server.port=8082"
-      # Buffering middleware disabled to support SSE
-      - "traefik.http.middlewares.kiboto-buffering.buffering.maxResponseBodyBytes=0"
-      - "traefik.http.routers.kiboto.middlewares=kiboto-buffering"
 ```
+
+Traefik passes Server-Sent Events through as they come. Don't add a `buffering` middleware to this router: it holds whole responses back and stalls the live streams.
 
 ---
 

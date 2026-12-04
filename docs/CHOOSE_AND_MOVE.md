@@ -26,16 +26,17 @@ You can start with Companion and move later. Kiboto OS is in beta: read
 
 ## Move from Companion to Kiboto OS
 
-1. **In Companion, download a settings backup.** Settings → *Kiboto's settings file* → **Download
-   Backup**, with a passphrase of at least 8 characters. It holds the people and their passwords,
+1. **In Companion, download a settings backup.** Settings → **Backups & recovery** → *Kiboto's settings file* →
+   **Download a settings backup**, with a passphrase of at least 8 characters. It holds the people and their passwords,
    the shares, the apps' settings, the cloud accounts and the off-site backups' keys. Keep the file
    and the passphrase somewhere other than this machine.
 2. **Install Kiboto OS** on its system disk from the install image ([KIBOTO_OS.md](KIBOTO_OS.md#install-from-the-usb-image)),
    with the pool drives connected, and sign in for the first time.
-3. **Import each pool:** Storage → **Import Pool**. Do this before the next step so shares can
+3. **Import each pool:** Storage → **Import pool**. Do this before the next step so shares can
    follow their pools right after the restore (any stale local share account holding a restored
    person's account number is cleared automatically).
-4. **Restore the settings backup:** Settings → *Kiboto's settings file* → **Restore Backup**, the file
+4. **Restore the settings backup:** Settings → **Backups & recovery** → *Kiboto's settings file* →
+   **Restore from a settings backup**, the file
    and its passphrase, then **Restart now**. Kiboto restarts and asks you to sign in with the
    password from the backup.
 5. **Shares follow their pool.** Companion often saw one pool as its whole storage folder (on
@@ -46,7 +47,7 @@ You can start with Companion and move later. Kiboto OS is in beta: read
    Storage.
 6. **Each person signs in once.** The backup keeps passwords only in a form the file server cannot
    use, so a person's Windows and Mac shares open again after their first sign-in to Kiboto OS. A
-   person with two-step sign-in makes a share password in their profile, as before.
+   person with two-step sign-in makes a password for shared folders, as before.
 7. **Apps.** Kiboto OS keeps apps in the `appdata` folder of its first pool. An app whose folder
    Companion kept there starts again by itself after the restart; one that asks for host-level
    access (its own network, a device, privileged mode) waits for your OK, named in the activity log.

@@ -1,6 +1,6 @@
 # Power
 
-**Settings → Power** (under Advanced) answers one question first: what happens to the NAS
+**Settings → Power** (for every administrator) answers one question first: what happens to the NAS
 when the power goes out. Everything else on the page follows from that answer.
 
 ## When the power goes out
@@ -41,6 +41,12 @@ not otherwise:
 - **Kiboto in a container** (for example on Unraid): the host's own command has to be
   available at `/host/reboot` and `/host/powerdown`, or Unraid's `/usr/local/sbin` commands.
   Until then, use the host's own menu; the page says so.
+
+## Wake-on-LAN
+
+The **Wake-on-LAN** card lists each wired port, whether it wakes the NAS, and its address with
+a **Copy** button for a wake app on your phone or computer. Waking from off also needs Wake on
+LAN turned on in the BIOS.
 
 ## Switch off at night
 

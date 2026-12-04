@@ -4,7 +4,8 @@ Open Kiboto, and back up your phone's photos to Immich, away from home without o
 port on your router. Kiboto joins a private network of your devices (a *tailnet*) and gives
 itself an address there that only your devices can reach.
 
-Find it under **Network → Tailscale & WireGuard → Use from anywhere**.
+Find it under **Settings → Away from home → Use from anywhere**. Tailscale, your own Headscale
+server and NetBird (a free account, or your own NetBird server) are offered.
 
 ## Tailscale (a free account)
 
@@ -16,6 +17,11 @@ Find it under **Network → Tailscale & WireGuard → Use from anywhere**.
 4. Press **Turn on HTTPS**. Kiboto then has an address like `https://kiboto.tail1234.ts.net/`
    and Immich `https://kiboto.tail1234.ts.net:8443/`. Scan the code on the card to open
    Kiboto on the phone, and type the Immich address in the Immich app.
+
+Other apps are reached only at home until you choose otherwise: in Apps, an app's menu → **Who can
+open it** → **Your private network** gives it an address on the tailnet (its port plus 10000, for
+example `:18096` for an app on port 8096). An install that was already connected before per-app
+access came kept its apps on the tailnet.
 
 HTTPS needs **MagicDNS** and **HTTPS certificates** turned on, on the DNS page of the
 Tailscale admin console. If Tailscale asks to allow it for this machine, the page opens
@@ -41,16 +47,18 @@ WireGuard.
 
 ## Share links and chosen apps from anywhere
 
-Two cards in Network → File Sharing Services put things on the public internet through Tailscale
+Two cards under Settings → Away from home put things on the public internet through Tailscale
 Funnel, each confirmed first. Nothing changes on your router, and it works behind a provider's
 shared address (CGNAT).
 
 - **Share links from anywhere** publishes only the share links, on port 8443.
 - **Apps from anywhere** puts one app you choose on a port of its own: 10000, or 443 when remote
-  access doesn't serve Kiboto there. Anyone with the address reaches the app's own sign-in page, so
-  pick apps that have one. Kiboto's own page is never offered. Apps that control the server (Docker
-  managers, log viewers, web terminals) are marked and come with a warning. Publishing and taking an
-  app off are written to the security log.
+  access doesn't serve Kiboto there. Anyone with the address sees Kiboto's sign-in first, never the
+  app's own port: only administrators get past it until you choose who may (everyone with an account,
+  or the people and groups you pick) under the app's **Who can open it**. This is the same as giving
+  the app a **Public link** there. Kiboto's own page is never offered. Apps that control the server
+  (Docker managers, log viewers, web terminals) are marked and come with a warning. Publishing and
+  taking an app off are written to the security log.
 
 Funnel traffic goes through Tailscale's relays, so big transfers are slower than at home.
 
@@ -63,7 +71,7 @@ Headscale server there is no Funnel.
 
 ## Family from anywhere: each person their own way in
 
-Network → File Sharing Services → **Family from anywhere** lets each Kiboto user reach this NAS from
+Settings → Away from home → **Family from anywhere** lets each Kiboto user reach this NAS from
 outside with their own free Tailscale account. They see only the NAS, nothing else on your tailnet, and
 they still sign in to Kiboto with their own name and password.
 
@@ -88,8 +96,8 @@ Sharing. With your own Headscale server there are no share invites; give each pe
 ## What it does and doesn't do
 
 - Nothing is opened on your router, and nobody outside your tailnet can reach the addresses.
-  Funnel (making Kiboto public on the internet) stays off unless you turn it on in the
-  Tailscale details below the card.
+  Kiboto's own page never goes on the internet; only share links and apps you give a public link
+  do, through Funnel.
 - **Disconnect** stops serving and leaves the tailnet; the node stays signed in, so
   **Connect** brings it back without a new sign-in.
 - The settings live in `remote_access.json` in the data folder.
@@ -97,14 +105,15 @@ Sharing. With your own Headscale server there are no share invites; give each pe
 Behind the scenes: `tailscale up` (with `--login-server` for Headscale), then
 `tailscale serve --bg --https=443 http://127.0.0.1:<Kiboto port>` and
 `--https=8443` for Immich.
+
 ## Zero-VPN family access wizard
 
 If relatives should reach a photo library or media app in a browser without installing a VPN
-app on every phone or TV, open **Network → Remote Access → Family access without a VPN**.
+app on every phone or TV, press **Family access (no VPN)** on the Use from anywhere card.
 The wizard checks what is already set up on the NAS and walks through either:
 
 - **Tailscale Funnel** (no domain required; uses your tailnet's HTTPS address on a dedicated
-  port for chosen apps that have their own sign-in page).
+  port for chosen apps, behind Kiboto's sign-in).
 - **Cloudflare Tunnel** (uses your own domain with HTTPS managed at Cloudflare's edge and no
   open ports on your home router).
 

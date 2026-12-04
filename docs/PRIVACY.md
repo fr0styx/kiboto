@@ -27,8 +27,9 @@ If something here is wrong, please open an issue.
 - The event log: alerts, finished and failed backups, power, app and hardware events, kept 90
   days. Everyone who may view the system reads it, so it holds no file names, no camera alerts
   and no sign-ins; when the malware scan moves a file to quarantine it names the threat, not
-  the file. Which entries you have seen is saved with your account. **Export my data** includes
-  the entries that name you, and erasing an account replaces its name in them with a pseudonym.
+  the file. Which entries you have seen is saved with your account. **Download data** (My account
+  → My data) includes the entries that name you, and erasing an account replaces its name in them
+  with a pseudonym.
 
 Kiboto has no personal analytics or tracking. The one project signal is the anonymous weekly
 health report below: its basic level is on by default and turned off in one click (turning it off
@@ -38,7 +39,7 @@ forgets the random install id); its usage details are off until you turn them on
 
 | Feature | Goes to | What is sent | When |
 |---|---|---|---|
-| Ask Kib web search | DuckDuckGo (duckduckgo.com, html.duckduckgo.com, api.duckduckgo.com), Wikipedia (en.wikipedia.org), and a page whose link you typed (found pages are not opened) | at most the first 200 characters of your question (or search words from it) | while **Web** is on. The switch is remembered in your browser, so it stays on for later chats until you turn it off. The Kid and Guest roles never use the web. The answer lists the services used |
+| Ask Kib web search | DuckDuckGo (duckduckgo.com, html.duckduckgo.com, api.duckduckgo.com), Wikipedia (en.wikipedia.org), and a page whose link you typed (found pages are not opened) | at most the first 200 characters of your question (or search words from it) | while **Web** is ticked in that chat; the tick is never remembered. A search that would carry words from an earlier answer from your files shows its exact text first and waits for you. The Kid and Guest roles never use the web. The answer lists the services used |
 | Ask Kib weather | wttr.in | a place name you typed | same as above |
 | Immich connection | the Immich server you connect | your search text and your Immich key | when you search with Immich connected |
 | Second check of search results (reranker) | the address you set | your search text and excerpts of the matching files | on each search, if you set one |
@@ -47,7 +48,7 @@ forgets the random install id); its usage details are off until you turn them on
 | Model that reads your files, on another machine | the address you set for it | text from your files, and your searches | when files are read and searched, if you set one |
 | Desktop weather widget | api.open-meteo.com and geocoding-api.open-meteo.com (from your browser) | city name, then its coordinates | while the widget is on the desktop |
 | Calendar holidays | date.nager.at (from your browser) | year and country code | when the calendar shows public holidays |
-| Update check | api.github.com, ghcr.io | your IP address and the version request | once a day, unless you turn off "Check for updates every day" in Settings → General; and when you open **Software update** |
+| Update check | api.github.com, ghcr.io | your IP address and the version request | once a day, unless you turn off "Check for updates every day" in Settings → General; and when you open **Updates** under Settings → General → About & updates |
 | Leaked-password check | api.pwnedpasswords.com (Have I Been Pwned) | the first 5 of the 40 characters of a fingerprint (SHA-1) of the new password; never the password, and the answer is compared on the NAS | each time someone sets a password, only after an administrator turns on "Refuse passwords found in known data leaks" in Settings → Security (off by default) |
 | Internet speed test | speed.cloudflare.com | test bytes; Cloudflare sees your home's internet address | each time you press "Test the internet line" in Settings → Network, only after an administrator turns it on in Settings → Security → Checks that use the internet (off by default) |
 | Known-weakness list for apps | www.cisa.gov | nothing about your NAS; the site sees your home's internet address. The comparison with your apps happens on the NAS | once a day, only after an administrator turns on "Warn about apps with a weakness that is being attacked" in Settings → Security (off by default) |
@@ -68,7 +69,7 @@ forgets the random install id); its usage details are off until you turn them on
 | Remote access | the Headscale server you name instead of Tailscale | the same, sent to your own server | if you choose Headscale |
 | Remote access | NetBird (api.netbird.io, or the NetBird server you name), and Docker Hub for the netbirdio/netbird image | the setup key you paste and what NetBird needs to connect your devices | if you choose NetBird |
 | Anonymous health report | kiboto.net (the Kiboto project's receiver, which keeps no IP addresses) | basic: app version and build channel, platform, edition, processor type, image variant, install age and drive-count ranges, a random id; usage details (off unless turned on): features, ranges for memory, cores, storage, apps and people, GPU maker, sharing protocols, catalog app ids, AI server kind, language ([details](HEALTH_SIGNAL.md)) | weekly, the first after a day of running; basic on by default; both switched under **Help improve Kiboto** |
-| Diagnostics file's connection check | ghcr.io, github.com, api.github.com, registry-1.docker.io, kiboto.net | a name lookup and an opened connection to each, nothing else | only when you make a diagnostics file (Settings → About & Updates) |
+| Diagnostics file's connection check | ghcr.io, github.com, api.github.com, registry-1.docker.io, kiboto.net | a name lookup and an opened connection to each, nothing else | only when you make a diagnostics file (Settings → General → About & updates) |
 | Video player art and plots (TMDb) | api.themoviedb.org, image.tmdb.org | the title and year read from the video's file name (for an episode the show's name and the season and episode numbers) and your own TMDb key; never the path or the file. The site sees your home's internet address | when you open a video, only after you turn on TMDb in My account with your own key (off by default; not for kids and guests). Answers and pictures are kept on the NAS, so a film is asked about once |
 | Video player subtitle search (OpenSubtitles) | api.opensubtitles.com and its download host (dl.opensubtitles.com) | the video's OpenSubtitles hash (made from its size and its first and last 64 KB), the words of its file name, the language you chose and your own OpenSubtitles key; your OpenSubtitles account name and password if you gave them; the chosen subtitle's id | when you search for or download subtitles, only after you turn on OpenSubtitles in My account with your own key (off by default; not for kids and guests) |
 
@@ -96,11 +97,11 @@ turning one on or off is written to the security log.
 
 ## Your controls
 
-- The **Web** switch in the chat, off until you turn it on; your browser remembers it.
+- The **Web** tick in the chat, off until you tick it, for that chat only.
 - **Help improve Kiboto** (Settings, under General), on by default; it shows the exact report
   that is sent, and turning it off immediately stops reports and forgets the random id.
-- The folders you tick decide what Kib reads. **Forget** deletes what Kib learned from a folder
-  and takes it off the list; Kib's regular passes skip it until you tick it again.
-- **Delete chats not used for…** sets conversation retention.
-- Security Advisor warns if an AI runtime on this NAS is reachable from your network
-  without authentication.
+- The folders you tick decide what Kib reads. **Stop reading and forget this folder** deletes what
+  Kib learned from a folder and takes it off the list; Kib's regular passes skip it until you tick it again.
+- **Delete chats not used for** sets conversation retention.
+- The security check (Settings → Security) warns if Kib's model servers can be reached from
+  your network without a password.

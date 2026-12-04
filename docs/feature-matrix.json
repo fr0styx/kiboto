@@ -374,11 +374,11 @@
         },
         {
           "id": "app_oidc_sso",
-          "name": "Automatic single sign-in (OIDC) for catalog apps via Pocket ID",
+          "name": "One sign-in for the family's apps (OIDC, with Pocket ID run by Kiboto)",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Automatically registers OIDC clients and injects sign-in configuration for supported catalog apps (Immich, Jellyfin, Nextcloud, OpenCloud) when Pocket ID is installed."
+          "note": "Turned on under Apps, For the family, Kiboto runs Pocket ID with an account for each of its people. Connect makes Immich, Nextcloud, Paperless, Audiobookshelf or Jellyfin a client of it, limited to the family, and shows the issuer, client ID and secret to paste into the app's sign-in settings. Passkeys need HTTPS."
         },
         {
           "id": "app_access",

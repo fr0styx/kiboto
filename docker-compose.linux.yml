@@ -1,9 +1,8 @@
 version: "3.8"
 
 # ==============================================================================
-# Kiboto - Turnkey Generic Linux Deployment
-# Supports Ubuntu, Debian, Alpine, Fedora, Arch, and Raspberry Pi OS (ARM64 & x86_64).
-# Features Active Provisioner Mode (Btrfs RAID1/10) and line-rate Samba sidecar.
+# Kiboto Companion on a plain Linux machine with Docker (amd64 or arm64).
+# Kiboto makes the pools and shares itself; the Samba container below serves the shares.
 # ==============================================================================
 
 services:
@@ -18,8 +17,8 @@ services:
         max-size: "10m"
         max-file: "3"
     ports:
-      - "8082:8082"   # Kiboto Workbench WebUI & REST API
-      - "8084:8084"   # Universal WebDAV Engine (Direct Line-Rate Access)
+      - "8082:8082"   # Kiboto's web page and API (https:// and http://)
+      - "8084:8084"   # Built-in WebDAV server
     volumes:
       # Host telemetry and sysfs mounts
       - /proc:/host/proc:ro
@@ -38,7 +37,7 @@ services:
       # Persistent application state and credentials
       - ./data:/app/data
       
-      # Docker engine socket for container mutator and sidecar supervision
+      # Docker socket: Kiboto runs the apps and the Samba container through it
       - /var/run/docker.sock:/var/run/docker.sock:ro
     environment:
       - PORT=8082
@@ -98,7 +97,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    network_mode: host                    # Line-rate 10GbE throughput + Windows (WSD) discovery
+    network_mode: host                    # full network speed, and Windows (WSD) discovery
     volumes:
       - ${STORAGE_POOL_PATH:-/mnt/storage}:/mnt/storage:rw,rslave   # the same folder Kiboto has, merged folders included
       - ./data/samba:/etc/samba/kiboto:ro

@@ -206,6 +206,8 @@ A photo appears at once in the viewer while its details load, and reading those 
 
 Settings describes the Beta channel as it works now: new releases before their install checks finish, with no test week.
 
+The README and every guide describe Kiboto as it is now: current menu paths and button names, the release channels, built-in HTTPS, per-app access and the new Drive Health, picture viewer and video player.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

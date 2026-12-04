@@ -7,8 +7,15 @@ the shared folders you have been given. Opening it doesn't wake sleeping drives.
 
 List, Icon or Compact view, and the sort order, are remembered for you. Hidden files are
 hidden by default; **Show hidden files** shows them (with a count of how many there are).
-**Quick Look** previews a file without opening it; its Copy button copies the text, the
+**Quick look** previews a file without opening it; its Copy button copies the text, the
 image or the path, whichever fits the file.
+
+Videos and songs play in Files. What the browser can't play, the NAS converts as it plays; every
+audio and subtitle track can be picked, and where you stopped is kept for you (**Continue
+watching**). Posters from TMDb and subtitles from OpenSubtitles stay off until you turn them on
+with your own key in **My account**. Photos open in the picture viewer, including HEIC, AVIF,
+TIFF and camera RAW files, at full size; turning a photo doesn't lose quality, and its marks go
+into an XMP file beside it.
 
 ## Who owns what you make here
 
@@ -40,17 +47,19 @@ top folder holds appdata and system, which stay the system's). It reads the whol
 
 Deleting moves a file to the **Recycle Bin** of its shared folder, where you can put it
 back; it stays there for 30 days. A file larger than the bin keeps (a tenth of its drive) stays in the bin for one day,
-then goes for good; Files says so before you delete it. **Empty Recycle Bin** deletes for
-good. A bin on a sleeping drive is not shown, so the drive stays asleep; it appears once the
-drive is awake.
+then goes for good; Files says so before you delete it. **Empty all Recycle Bins** deletes for
+good. Your private folder has a Recycle Bin of its own. A bin on a sleeping drive is not
+shown, so the drive stays asleep; it appears once the drive is awake.
 
 When an upload has the same name as a file already there, **Replace** puts the old one in
-the Recycle Bin and **Keep Both** keeps both.
+the Recycle Bin and **Keep both** keeps both.
 
 ## Earlier versions
 
 **Previous versions…** on a file or folder lists the earlier versions the NAS kept.
 **Restore a copy** puts the old version next to the current one; nothing is overwritten.
+Your private folder keeps earlier versions of its own, which you open and get files back from
+yourself.
 
 ## Links
 
@@ -61,7 +70,7 @@ the Recycle Bin and **Keep Both** keeps both.
 
 ## Tidying films and series
 
-**Organize Media** sorts downloaded films and series into the folder layout Plex, Jellyfin
+**Organize media** sorts downloaded films and series into the folder layout Plex, Jellyfin
 and Emby expect. It shows what it will do first.
 
 ## Labels

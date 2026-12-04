@@ -15,7 +15,7 @@ This document describes the high-level architecture, threading model, data flow,
 +-----------------------------------------------------------------------------------+
 |                              FastAPI Web Application                              |
 |                                                                                   |
-|  - Auth Middleware & Scrypt Passwords    - Native StaticFiles & Streaming Uploads |
+|  - Auth Middleware & Argon2id Passwords  - Native StaticFiles & Streaming Uploads |
 |  - Threadpool Worker Offloading          - S.M.A.R.T. Diagnostics API (Parallel)  |
 |  - Fan Curve & Thermal Control API       - WS2812B ARGB Lighting API              |
 |  - LCD Framebuffer & Layout API          - Path-Guarded File Browser & Backup     |
@@ -81,7 +81,7 @@ The application starts four persistent background daemon threads upon startup vi
 ### 2.5 Virtual Machine Hypervisor & Resource Governor
 - **Target**: Linux KVM (`/dev/kvm`) and QEMU/libvirt virtualization layer.
 - **Responsibilities**:
-  1. Computes dynamic elastic host memory reserve (`max(2GB, 0.10 * Total RAM)`) to prevent host OOM freezes.
+  1. Gives machines only the memory that is free now (`MemAvailable` plus the reclaimable part of the ZFS ARC), at most total RAM less a host reserve of `max(2GB, 0.10 * Total RAM)`, to prevent host OOM freezes.
   2. Enforces non-destructive resource limits across guest domains with thread overcommit detection.
   3. Supervises guest VNC ports and provides authenticated WebSocket tunnels for `@novnc/novnc` browser console rendering.
   4. Manages official ISO catalog downloads with SHA-256 integrity checks and background download queuing.
@@ -102,7 +102,7 @@ The application starts four persistent background daemon threads upon startup vi
   6. Filesystem-Accurate Capacity: Calculates pool used space from active filesystem mount statistics (`statvfs`) rather than raw block device allocation tables to prevent capacity inflation on mdraid and LVM.
 
 ### 2.8 In-App Self-Updater & Release Orchestration
-- **Three channels**: `stable` (a weekly train: every Tuesday, the newest release with 3 days on beta, `:latest`), `beta` (new releases at once) and `edge` (every commit on `main` that passes CI). The updater stays on the image variant you run (full or `-core`).
+- **Three channels**: `stable` (`:latest`: every release, once its promotion checks pass, see [RELEASING.md](RELEASING.md)), `beta` (a version tag once its checks pass and it is approved) and `edge` (every commit on `main` that passes CI). The chosen channel is kept on the server (`update_watch.json`, `GET`/`PUT /api/system/update-watch`); until someone chooses, `UPDATE_CHANNEL` decides. The updater stays on the image variant you run (full or `-core`). On Kiboto OS there is no container: `native_update.py` copies the new version out of the same signed image into `/opt/kiboto/releases` and switches `current` and `previous` the same careful way.
 - **Responsibilities**:
   1. Finds the newest image for the channel and pins it by digest.
   2. Verifies that this project's CI signed exactly that digest (Sigstore bundle, `backend/services/image_signature.py`) before installing; `UPDATE_SIGNATURES=warn|off` relaxes this.
@@ -238,10 +238,10 @@ missing only waits for the key (ARC-30).
   - Utilizes `setText()` and `setHtml()` guard functions that check whether values have changed before touching DOM nodes, eliminating layout thrashing and reflows.
 - **Automated Accessibility Layer (`frontend/src/a11y.js`)**:
   - Delegates keyboard listeners for `Enter` and `Space` on custom interactive elements.
-  - Uses a `MutationObserver` to automatically attach `role="button"`, `tabindex="0"`, and `aria-label` attributes across windows, modal triggers, and dock controls.
-- **Window Management & Docking (`frontend/src/components/dock.js`)**:
+  - Watches the page for new elements (`dom-watch.js`) and gives interactive ones `role="button"` and `tabindex="0"`, naming icon-only ones from their translated title.
+- **Window Management & Docking (`frontend/src/components/dock.js`, pieces in `components/dock/`)**:
   - Full desktop windowing subsystem supporting drag, minimize to dock, restore, bring-to-front z-index stacking, and live window hover previews.
-- **Desktop Spatial Collision Avoidance & Grid Engine (`frontend/src/components/dock.js`)**:
+- **Desktop Spatial Collision Avoidance & Grid Engine (`frontend/src/components/dock/desktop-icons.js`)**:
   - Computes spatial clearance ($\Delta X < 80\text{px}$, $\Delta Y < 70\text{px}$) to identify overlapping desktop icons.
   - Dynamic slot reallocation (`findNextFreeSlot`) automatically cascades colliding icons down vertical grid columns without stacking.
   - Snapping guard prevents multiple icons from dropping or snapping into identical grid slots.

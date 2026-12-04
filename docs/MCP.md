@@ -5,7 +5,8 @@ such as Claude Code, Claude Desktop, Cursor or Open WebUI can then read your NAS
 status, search your indexed files and propose changes.
 
 - **Address:** `http://<nas-address>:8082/api/mcp` (Streamable HTTP).
-- **Sign-in:** an API token from **Security → API Tokens**, sent as
+- **Sign-in:** an API token from **Settings → Connections → API tokens** (Connections is under
+  Advanced), sent as
   `Authorization: Bearer <token>`. The client gets the permissions of the token's
   account, so a token for a non-admin account only sees that account's tools and files.
 
@@ -16,8 +17,10 @@ status, search your indexed files and propose changes.
   if the token belongs to an administrator; leave the list empty for every folder the
   account can open. The folders are checked by path, without waking sleeping drives.
 - **What it can do.** A token never has more rights than its account, and you can make one
-  with fewer.
-- **What is connected.** Security → API Tokens shows, for each token, when it was last used,
+  with fewer (**An AI assistant (MCP): search and read files** is made for this).
+- **How long it lasts.** A token ends after 30, 90 (the default) or 180 days or a year unless it
+  is used; a token in use renews itself.
+- **What is connected.** The API tokens list shows, for each token, when it was last used,
   from which address and, for MCP clients, which client (for example "Cursor 1.4", as the
   client names itself). **Revoke** cuts a client off at once.
 - **Settings to paste.** When a token is made, Kiboto shows it once together with ready
@@ -25,7 +28,8 @@ status, search your indexed files and propose changes.
 
 ## What a client can do
 
-The client sees the same tools as Ask Kib, minus web search and weather:
+The client sees the same tools as Ask Kib, minus web search and weather, and searches your
+files only with a token that may read them:
 system status, disks (without waking sleeping ones), fans, storage, network,
 containers, a calculator, and search over your indexed documents and photos.
 

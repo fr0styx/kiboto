@@ -13,24 +13,31 @@ containers, ports and Compose files behind each app, switch on **Show Docker det
 
 **Get apps** lists the catalog that ships with Kiboto. Search first, then **Install**.
 Catalog apps install at the exact version this Kiboto release was tested with (the image is
-pinned to its digest), so two installs of the same Kiboto get the same app.
+pinned to its digest), so two installs of the same Kiboto get the same app. **Community
+apps** (about 800, not reviewed by Kiboto) join the list only when you switch them on.
 
 To run something that is not in the catalog, use **Add your own app** and paste a
 Docker Compose file. Kiboto shows what it will create before anything starts. The name
 must be lower-case letters, digits, `-` or `_`; the app's files live in
-`appdata/<name>`.
+`appdata/<name>`. You can also paste a `docker run` command: Kiboto turns it into a Compose
+file (it never runs the command) and names options that need a closer look.
 
 ## Updates
 
 - **Catalog apps** offer an update when a Kiboto release ships a newer version that was
   tested with it. A new upload by the app's maker alone is not an update.
-- **Apps you added yourself** are checked against their own source when you press
-  **Check for updates**.
+- **Apps you added yourself** follow their own image tag.
 
-An update never leaves an app broken. The old version stays until the new one has kept
-running for 15 seconds (or until its own health check says it is healthy). If the new
-version crashes, stops or reports itself unhealthy, the old one comes back, and Kiboto
-tells you what happened.
+Once a day Kiboto looks for new versions. Each app tells you once (the default), installs
+it by itself, or is left alone, as you choose.
+
+An update never leaves an app broken. Its folders are kept first (a snapshot when they are on
+btrfs or ZFS, else an app backup). The old version stays until the new one has kept running for
+15 seconds, and the new one must then hold up: healthy by its own health check, or running for a
+minute without a restart when it has none. If it crashes, stops or
+reports itself unhealthy, the old version and the folders come back, and Kiboto tells you, with
+the last lines of the new version's log. After a good update the old version stays for 7 days
+so the app can go back.
 
 An app made of several parts (for example a web app and its database) is updated part by
 part, in the order they start. If one part fails, the parts already updated go back to
@@ -51,8 +58,9 @@ healthy); a part that exits or keeps restarting sends the whole app back to how 
   Archives are kept in `appdata/.backups/<app>`.
 - **Remove** takes a backup first and then removes every part, the last started first.
   If the backup fails, nothing is removed.
-- **Restore** brings a removed app back from its backup: files first, then the app is
-  started again with the same apply as above.
+- **Restore** brings an app back from its backup: files first, then the app is started
+  again with the same apply as above. What its folders held before is kept beside them, and a
+  damaged backup changes nothing.
 
 ## What Kiboto will not do
 
@@ -80,16 +88,22 @@ Kiboto gives them the address in your browser at the moment you install them, so
 from the address the household uses (the NAS's name, or the address you use away from home, not a one-off one). If
 that address changes later, install the app again over its data ("Stop & replace"): its files
 and database stay, and it learns the new address.
-## Outcome bundles
 
-At the top of **Get apps**, four starter bundles group the catalog by what you want the NAS to
-do rather than by container names: **Replace Google Photos**, **Home Cinema**, **Private
-Drive**, and **Protect Every Home PC**. Picking a bundle highlights the matching apps and opens the
-normal install sheet for each one.
+## Who can reach an app
 
-## Automatic single sign-in (OIDC)
+**⋯ → Who can open it** sets who reaches each app: **Home only** (every app starts here),
+**Your private network** (also your devices in Tailscale or NetBird), or a **Public link**, which
+puts Kiboto's own sign-in in front of the app and is off until you choose and confirm it.
 
-When **Pocket ID** is installed from the catalog, Kiboto can wire single sign-in automatically
-for supported apps (**Immich**, **Jellyfin**, **Nextcloud**, and **OpenCloud**). During install
-it registers an OIDC client with Pocket ID and fills in the app's issuer URL, client ID, and
-secret so household members sign in with the same passkey or password they already use.
+## Starter packs
+
+At the top of **Get apps**, **Starter packs for your home** (**Replace Google photos**, **Home
+cinema**, **Private drive**, **Protect every home PC**): **Set up all** makes the pack's folder
+and installs its apps one after another into it.
+
+## One sign-in for the family's apps
+
+**Apps → For the family → Turn on family sign-in** runs Pocket ID for you, with an account for
+everyone who has one in Kiboto. **Connect** makes **Immich**, **Nextcloud**, **Paperless**,
+**Audiobookshelf** or **Jellyfin** a client of it and shows the issuer, client ID and secret to
+paste into the app's sign-in settings. Passkeys need HTTPS first.

@@ -6,40 +6,49 @@ This document provides a low-level specification of the hardware interfaces, ser
 
 ## 1. Supported Hardware Platforms
 
-| Chassis / Subsystem | Primary Controller | Fan Channels | LCD Display | ARGB Lightbar |
+| Chassis / Subsystem | Fan control | Fan Channels | LCD Display | Light bar link |
 |---|---|---|---|---|
-| **ZettLab D8** | Custom STM32 / CH340 + I2C hwmon | 2x Disk + 1x CPU | 172×640 (rotated 270°) | 24-LED WS2812B |
-| **ZettLab D6U** | Embedded USB Serial | 2x Disk + 1x CPU | 172×640 (rotated 270°) | 18-LED WS2812B |
-| **ZettLab D4** | USB Serial | 1x Disk + 1x CPU | Optional | 12-LED WS2812B |
-| **Generic Homelab** | Standard Motherboard it87/nct6775 | Detected hwmon | Direct fb or WebUI only | Optional USB CDC |
+| **ZettLab D8U** | `zettlab_d8_fans` hwmon driver, else MMIO (3.3) | 2x Disk + 1x CPU | 172×640 (rotated 270°) | USB serial (`/dev/serial/by-id/*ZettOS_RGB*`) |
+| **ZettLab D6U** | `zettlab_d8_fans` hwmon driver, else MMIO (3.3) | 2x Disk + 1x CPU | 172×640 (rotated 270°) | USB serial (`/dev/serial/by-id/*ZettOS_RGB*`) |
+| **ZettLab D4** | Standard hwmon / Super I/O; never MMIO | 1x Disk + 1x CPU | Optional | The board's UART, `/dev/ttyS7` |
+| **Generic Homelab** | Standard Motherboard it87/nct6775 | Detected hwmon | Direct fb or WebUI only | None (serial ports are not probed) |
+
+`LED_PORT` names the light bar's port when it is somewhere else.
 
 ---
 
-## 2. ARGB Lightbar Protocol (WS2812B Serial)
+## 2. Light Bar Protocol (`backend/hardware/led.py`)
 
-The front panel lighting bar communicates over USB Serial CDC at **115200 baud, 8 data bits, no parity, 1 stop bit (8N1)**.
+The front light bar takes 11-byte frames over a serial line at **115200 baud, 8N1, raw**. The
+D4's bar uses the same frames as the D6/D8 bar.
 
-### 2.1 Packet Structure
-
-Each serial packet sent to the microcontroller is structured as follows:
+### 2.1 Frame
 
 ```
-+------------+------------+------------+--------------------+------------+
-| Header (2) |  Mode (1)  | Speed (1)  | RGB Payload (3..N) | Checksum/EOP|
-| 0xAA  0x55 |    0x??    |  0x01..FF  |    R    G    B     |    0xEE    |
-+------------+------------+------------+--------------------+------------+
++-----------+--------+--------------+--------------+-----------+---------+
+| Header    | Mode   | Colour 1     | Colour 2     | Delay     | CRC-8   |
+| 0xFF 0xFF | 1 byte | R1 G1 B1     | R2 G2 B2     | 1..255    | 1 byte  |
++-----------+--------+--------------+--------------+-----------+---------+
 ```
 
-### 2.2 Lighting Modes
+The CRC is CRC-8 (polynomial 0x07) over the eight bytes from Mode to Delay. A longer delay is a
+slower effect; Kiboto turns the speed slider into it.
 
-| Mode Byte | Name | Description | Payload Data |
-|---|---|---|---|
-| `0x00` | **OFF** | All LEDs disabled (black) | None / 0x00 0x00 0x00 |
-| `0x01` | **SOLID** | Static uniform color across all LEDs | `[R, G, B]` (0–255 each) |
-| `0x02` | **BREATHE** | Smooth sinusoidal pulsing brightness | `[R, G, B]` + Speed byte |
-| `0x03` | **RAINBOW** | Continuous chromatic spectrum wave | Speed byte |
-| `0x04` | **CHASE** | Knight Rider / Cylon bouncing comet | `[R, G, B]` + Speed byte |
-| `0x05` | **REACTIVE** | Real-time thermal gradient (Green → Yellow → Red) | Current highest drive temp (°C) |
+### 2.2 Modes
+
+| Mode Byte | Effect | Colours |
+|---|---|---|
+| `0x00` | Off | none |
+| `0x01` | Breathe | colour 1; fades into colour 2 when a second colour is chosen |
+| `0x02` | Flow | as above |
+| `0x03` | Chase | as above |
+| `0x04` | Gradient | colour 1 to colour 2 |
+| `0x05` | Flashing | as above |
+| `0x06` | Solid | colour 1 (sent in both slots) |
+
+Rainbow is not a mode of the bar: Kiboto sends Solid frames with a moving colour several times a
+second. The D4's bar keeps its last effect in its own memory, even across a restart, so it is
+written only when the effect changes, and Rainbow is not offered there.
 
 ---
 
@@ -49,11 +58,13 @@ Thermal management interfaces directly with the Linux kernel hardware monitoring
 
 ### 3.1 Hwmon Discovery
 
-The daemon traverses `/host/sys/class/hwmon/hwmon*` searching for compatible drivers:
-- `zettlab_d8_fans` (dedicated chassis I2C driver)
-- `nct6775` / `nct6798` (standard consumer boards)
-- `it87` (Nuvoton / ITE SuperIO)
-- `coretemp` / `k10temp` (CPU temperature inputs)
+The daemon traverses `/host/sys/class/hwmon/hwmon*` and drives the first device named:
+- `zettlab_d8_fans` or `zettos_pwm_fan` (the Zettlab chassis drivers)
+- `nct6775` (Nuvoton Super I/O on standard consumer boards)
+- `it87` (ITE Super I/O)
+
+Failing those, it takes the first hwmon device with `pwm*` files. A device the kernel already
+cools by itself is left alone. CPU temperatures come from `coretemp` / `k10temp`.
 
 ### 3.2 Sysfs Fan Controls & Safety Semantics
 

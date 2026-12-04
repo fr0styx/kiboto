@@ -1,14 +1,16 @@
 # Hardware
 
 **Settings → Hardware** (under Advanced) is about the box itself: how the fans cool it, the
-light bar and the front screen. Most homes never need it: the fans follow the drives'
+light bar and the front screen. The **Hardware** button in the top bar opens the same settings
+in a panel (full screen on a phone). Most homes never need them: the fans follow the drives'
 temperature on their own.
 
 ## Cooling
 
 **Automatic** follows the temperature and is the one to keep. The other choices trade noise
 for cooling. Whatever you choose, the fans run at full speed when a hard drive reaches 55 °C,
-an NVMe drive 75 °C or the processor 80 °C.
+an NVMe drive 75 °C or the processor 80 °C (or 15 °C under its own limit, when it reports
+one).
 
 ## Quieter at night
 

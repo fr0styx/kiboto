@@ -17,7 +17,8 @@ you choose).
 
 Alerts come for backups, disk health, storage pools, temperatures, fans, copies and imports,
 apps, and everything else, each from a level you choose: everything, warnings and up, or
-only critical. A weekly health report can arrive on Sunday mornings.
+only critical. A weekly health report can arrive on Sunday mornings, and a drive report on
+the 1st of each month.
 
 **How often**: each alert as it happens, or one message a day at a time you pick. Critical
 alerts still go out at once.
@@ -28,7 +29,8 @@ alert about the same thing; a more serious alert about it still comes at once.
 ## My alerts
 
 **My alerts** are just for you: your own e-mail or ntfy topic, about the things you care
-about, at your own level. Every person can set their own.
+about, at your own level. Every person can set their own. **Notifications on this device**
+shows critical alerts on your phone or computer even when Kiboto is closed.
 
 ## The bell
 

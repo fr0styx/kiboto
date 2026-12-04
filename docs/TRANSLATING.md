@@ -1,7 +1,9 @@
 # Translating Kiboto
 
 Kiboto speaks English, German, Spanish, French and Chinese. Every text people read has a key in
-all five files under `frontend/src/locales/`, and `npm run lint:i18n` checks them.
+all five files under `frontend/src/locales/`, and `npm run lint:i18n` checks them. `en-boot.js` and
+`en-late.js` are made from `en.js` by `node frontend/scripts/build-en-boot.mjs`: run it after
+changing English text, never edit them by hand (a test checks they match).
 
 ## How to write
 

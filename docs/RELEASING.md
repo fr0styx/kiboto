@@ -3,17 +3,19 @@
 **Every release is the latest as soon as its checks pass** (since 1 Dec 2026; before, a release
 spent three days on beta and Stable was a weekly train). The release job starts the **Promote
 release** workflow for its own version: it installs Kiboto OS from the release's install image in
-a fresh virtual machine, verifies the image signature and moves `:latest`, `:stable` and `:2.0` to
+a fresh virtual machine, verifies the image signature and moves `:latest`, `:stable` and `:X.Y` to
 the same signed digest (it never rebuilds), then marks the GitHub release as the latest. Until
 that run finishes, the release is a pre-release on the beta channel.
 
 | Image tag | What it is | Who gets it |
 |---|---|---|
-| `:edge`, `:main` | every commit on `main` that passes CI | `UPDATE_CHANNEL=edge` |
-| `:beta`, `:2.0.7` | the newest version tag, from the moment CI passes | `UPDATE_CHANNEL=beta` |
-| `:latest`, `:stable`, `:2.0` | the newest release whose promotion passed | `UPDATE_CHANNEL=stable` (default) and Compose files that pin `:latest` |
+| `:edge`, `:main` | every commit on `main` that passes CI | the Edge channel |
+| `:beta`, `:X.Y.Z` | the newest version tag, once its checks pass and it is approved | the Beta channel |
+| `:latest`, `:stable`, `:X.Y` | the newest release whose promotion passed | the Stable channel (default) and Compose files that pin `:latest` |
 
-Each tag also exists with `-core` for the core image.
+Each tag also exists with `-core` for the core image. The channel is chosen under Settings →
+General → About & updates and kept on the server; until someone chooses, `UPDATE_CHANNEL`
+decides.
 
 ## Version numbers and changelog entries
 
@@ -31,7 +33,7 @@ Each tag also exists with `-core` for the core image.
 ## Cutting a release
 
 1. Refresh the app catalog's image pins (`python scripts/pin_catalog_images.py`, which writes
-   `backend/services/catalog_digests.json`), then update `CHANGELOG.md` and the version, commit, and push a tag such as `v2.0.7`. Only
+   `backend/services/catalog_digests.json`), then update `CHANGELOG.md` and the version, commit, and push a tag such as `v2.1.3`. Only
    repository admins can create `v*` tags, and tags can't be moved or deleted (GitHub
    rulesets).
 2. CI builds, scans and tests the images, and installs Kiboto OS from the build in a fresh
@@ -40,15 +42,15 @@ Each tag also exists with `-core` for the core image.
    it, and installs it once more with Secure Boot on. Only when all three passed does it wait for
    the owner's approval (the `release` environment: Actions, the run, **Review deployments**; the
    job is **Sign & publish release image tags**). Once approved it signs them for the
-   tag and publishes `:beta` and `:2.0.7`. The GitHub release is created as a pre-release named
+   tag and publishes `:beta` and `:X.Y.Z`. The GitHub release is created as a pre-release named
    "… (beta)". A machine Kiboto runs installs only images signed for a version tag, so a push
    to main alone cannot sign what it installs (`KIBOTO_ACCEPT_MAIN_BUILDS=1` lets a test machine
    take main builds).
-3. Run the beta on a real server (Mission Control → Settings → About & Updates → Beta, or
-   `UPDATE_CHANNEL=beta`).
+3. Until its promotion finishes, the release is on the Beta channel only (Settings → General →
+   About & updates → Beta).
 4. The release job's last step starts **Promote release** for the new version. It installs the
    release's install image for real, verifies the image signature, moves `:latest`, `:stable` and
-   `:2.0` to it, and marks the GitHub release as the latest, so the app's Stable channel offers it.
+   `:X.Y` to it, and marks the GitHub release as the latest, so the app's Stable channel offers it.
    The daily scheduled run promotes the newest release whose own run did not finish (GitHub starts
    it hours after 06:00 UTC). It warns when nothing has reached Stable for 21 days.
 
@@ -65,15 +67,16 @@ the machine, is not limited by it.
 
 Beside the images, the GitHub release has `install.sh` (the install script for a machine of its
 own, naming this release's image by its digest), the install image `kiboto-vX.Y.Z-install.iso`,
-and `SHA256SUMS` with its signature for both. The release job's last step asks the release
-whether the install image is there. If it is not (Debian's servers were down, or the upload
-failed), the release stays, because the container does not need the image, but the job is red:
-run that job again, and it builds and attaches the image.
+and `SHA256SUMS` with its signature for both. Before it starts the promotion, the release job asks
+the release whether the install image is there. If it is not (Debian's servers were down, or the
+upload failed), the release stays, because the container does not need the image, but the job is
+red and the promotion does not start: run that job again, and it builds and attaches the image
+and then starts the promotion.
 
 ## Stopping a release
 
 Set the repository variable `HOLD_RELEASES` (Settings > Secrets and variables > Actions >
-Variables) to the version, for example `v2.0.7`, or to `all`. Promotion skips it and says so
+Variables) to the version, for example `v2.1.3`, or to `all`. Promotion skips it and says so
 in the workflow summary. Remove the variable to let it continue; fix forward with a new tag.
 
 ## Withdrawing a bad release
@@ -109,7 +112,7 @@ Revert, in the app, takes one back to the version it had before the last update.
 
 ## Promoting by hand
 
-Actions > **Promote release** > Run workflow: enter the version (tick **skip_soak**; there is no
-soak any more, the switch stays for older runs). The same checks run: the install from the
+Actions > **Promote release** > Run workflow: enter the version (the **skip_soak** box makes no
+difference now that there is no soak). The same checks run: the install from the
 release's image, the signature and the hold. Use it when a release's own promotion failed and the
 cause is fixed on main (the workflow uses main's tools with the release's own files).

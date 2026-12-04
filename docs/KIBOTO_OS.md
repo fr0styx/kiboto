@@ -92,7 +92,7 @@ beside `install.sh`, while Kiboto OS is in beta on the
    machine to try again. The whole log is in `/var/log/kiboto-install.log`.
 
 Root may sign in over SSH with that password until the first sign-in to Kiboto's page. That turns
-password sign-in over SSH off; keys put on the image still sign in, and Network, This machine has
+password sign-in over SSH off; keys put on the image still sign in, and Settings, This machine has
 the switch to turn passwords back on. **SSH keys** on the same card puts your public keys on an
 administrator account of their own, `kibadmin` (no password, may use `sudo`), never on root's;
 saving them asks for your password and your second sign-in step again. The firewall starts on: devices at home reach everything,
@@ -182,7 +182,8 @@ sessions and API tokens end, and the security log records the reset.
 - Three services: `kiboto`, `kiboto-pools`, which brings your pools back at start before anything
   that uses them, and `kiboto-door`, the only part that runs as root: it changes the machine for
   Kiboto from a fixed list of operations. Kiboto itself runs as the user `kiboto`
-  (`python -m backend.services.web_user off` in `/opt/kiboto/current` runs it as root again).
+  (`python -m backend.services.web_user off` in `/opt/kiboto/current` runs it as root again), and
+  virtual machines and scripts run as users of their own, `kiboto-vm` and `kiboto-script`.
 - Pools are mounted under `/mnt/storage`.
 - ZFS is Debian 13's own (2.3), and Kiboto makes ZFS pools limited to its features
   (`compatibility=openzfs-2.3-linux`), so a pool opens on any Debian 13 and on every later ZFS. A
@@ -236,7 +237,7 @@ the router, or a network you share with people you do not know.
 
 ## Updates
 
-Kiboto updates itself from the Updates page as it does elsewhere. A new version is put beside the
+Kiboto updates itself from Settings → General → About & updates, as it does elsewhere. A new version is put beside the
 running one and switched to; if it does not start, the machine goes back to the version before and
 says so. Running `install.sh` again on a machine Kiboto already runs does the same: it hands the
 version to Kiboto's updater and says how it ended. `--force` reinstalls instead, without the copy
@@ -320,7 +321,7 @@ Secure Boot (PCR 7), carries no box: only its own recovery key opens it, as befo
 
 The settings Kiboto keeps on the system disk itself (a fixed address, VLANs, a bond or the bridge for
 virtual machines, time servers, the ZFS memory limit and the power profile) are written down in the
-settings copy too. They are not put back by themselves: Settings, System then shows them, with what
+settings copy too. They are not put back by themselves: Settings, General then shows them, with what
 each would change on this machine, and **Put them back** sets them. The network settings are tried
 first, with the usual way back, so a fixed address that does not fit this network is undone by
 itself. A port this machine does not have is named and left out.

@@ -14,9 +14,9 @@ back in text people read.
 | **Ask Kib** | Chatbot, Kib Studio, NAS Copilot | The chat that answers questions about your files and your server |
 | **AI search** | RAG, knowledge engine (in everyday text) | Finding files by what is in them |
 | **Settings** | Mission Control | The window where the server is set up |
-| **Drives** | disks, devices (in everyday text) |
-| **Drive bays** | chassis digital twin | The picture of the server with a drive in each bay | The physical drives in or attached to the server |
-| **Administrator**, Storage admin, App manager, Backup manager, Family member, Viewer | SuperAdmin, AppOperator | The roles, by what they may do |
+| **Drives** | disks, devices (in everyday text) | The physical drives in or attached to the server |
+| **Drive bays** | chassis digital twin | The picture of the server with a drive in each bay |
+| **Administrator**, Storage admin, App manager, Backup manager, Family member, Kid, Guest, Viewer | SuperAdmin, AppOperator | The roles, by what they may do |
 | **Shares** | network shares, SMB shares (in everyday text) | Folders other computers and phones can open |
 
 Technical words (SMB, NFS, RAID, Docker, ports) belong in help text and Advanced sections, not in

@@ -1,19 +1,19 @@
 # One sign-in for the family's apps
 
-Users → **One sign-in for the family's apps** gives everyone one way to sign in to the apps on the NAS:
+Apps → **For the family** → **One sign-in for the family's apps** gives everyone one way to sign in to the apps on the NAS:
 a passkey on their phone, through [Pocket ID](https://pocket-id.org), which Kiboto runs and keeps filled.
 
 ## Turning it on
 
-It needs HTTPS in your tailnet first (Network → Use from anywhere → Turn on HTTPS): passkeys only work on
+It needs HTTPS in your tailnet first (Settings → Away from home → Use from anywhere → **Turn on
+HTTPS**): passkeys only work on
 https addresses. Then **Turn on family sign-in** (confirmed):
 
 - Kiboto starts Pocket ID in a container of its own, `kiboto-id` (the distroless image, which runs as a
   normal user with every capability dropped), on port 1411, keeping its data in Kiboto's data folder
   under `pocket-id`.
 - Its encryption key and the API key Kiboto uses to talk to it are made once and kept sealed.
-- Pocket ID's address is `https://<this NAS>.<tailnet>.ts.net:11411`, served by remote access like
-  every other app.
+- Pocket ID's address is `https://<this NAS>.<tailnet>.ts.net:11411`, served by remote access.
 - Each active Kiboto user gets a Pocket ID account in the group `kiboto-family`; administrators stay
   administrators. Sign-ups from outside are off.
 

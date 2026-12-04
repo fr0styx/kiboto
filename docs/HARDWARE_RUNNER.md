@@ -1,7 +1,7 @@
 # Hardware runner
 
 Some checks only mean something on a real server. A self-hosted GitHub Actions runner next to a
-Kiboto install runs three every night (`.github/workflows/hardware.yml`), in this order:
+Kiboto install runs four every night (`.github/workflows/hardware.yml`), in this order:
 
 1. **Budgets** (PERF-10, `scripts/hardware_budgets.py`): idle CPU, wakeups and processes started,
    for the whole app container (every process in its cgroup, sampled each second), the backend's
@@ -15,7 +15,10 @@ Kiboto install runs three every night (`.github/workflows/hardware.yml`), in thi
    backend's `/proc/<pid>/io`); it never sends a command to a drive, so it can't wake one or put
    one to sleep. "No I/O" stands in for "asleep", since the spin state can't be read without
    asking the drive.
-3. **AI eval** (AI-16, `scripts/hardware_ai_eval.py`): the search and answer eval
+3. **Vector index** (AI-18, `scripts/vector_bench.py`): search time (p95) and recall of the vector
+   index at 100,000 and 1,000,000 made-up chunks, in a temporary database in the results folder;
+   no model and no array disk.
+4. **AI eval** (AI-16, `scripts/hardware_ai_eval.py`): the search and answer eval
    (`tests/rag_eval`, all sets and the documents set) against the embedder and chat server this
    install uses, compared with this machine's own last result. It only sends questions; it never
    installs, pulls or changes a model.
@@ -55,8 +58,8 @@ When `requirements.lock` changes, rebuild the image and re-create the container 
 (the state folder keeps the registration, so no new token is needed). Until then the AI eval
 reports SKIP: it runs the app's own code and needs the packages that code was locked with.
 
-Results: one JSON file per budget run in the results folder, `spindown/` and `ai/` for the other
-checks. The AI eval keeps its baselines there too (`ai/baseline_<set>.json`); the first run, or a
+Results: one JSON file per budget run in the results folder, `spindown/` and `ai/` for the
+spin-down and AI checks. The AI eval keeps its baselines there too (`ai/baseline_<set>.json`); the first run, or a
 run with another embedding or chat model, records a new one. Budgets can be tuned with
 `HW_BUDGET_IDLE_CPU`, `HW_BUDGET_WAKEUPS`, `HW_BUDGET_BACKEND_MEMORY`, `HW_BUDGET_AI_MEMORY`. `HW_BUDGET_SPAWNS` sets the spawns budget.
 

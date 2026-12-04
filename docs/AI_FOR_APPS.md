@@ -13,16 +13,16 @@ http://<your server>:8082/api/v1/ai/openai
 | `POST /chat/completions` | a reply from the chat model; `"stream": true` streams it |
 | `POST /embeddings` | vectors from the embedder (up to 64 texts at a time) |
 
-Whatever model name an app sends, the model set in AI settings answers, so an app's settings
+Whatever model name an app sends, Kib's model (Settings → Kib) answers, so an app's settings
 don't change when you switch models. When the chat server can't be reached, the Ollama fallback
 model (if one is set) answers instead.
 
 ## Keys
 
-Each app gets its own key: **Mission Control → AI → Configuration → AI for apps**, pick the
+Each app gets its own key: **Settings → Kib → AI for apps**, pick the
 app and create a key (administrators only). The key is shown once, together with the settings to
-paste into that app. A key can use these three paths and nothing else, and its owner's AI switch
-in AI settings still applies. Revoke a key there to cut an app off.
+paste into that app. A key can use these three paths and nothing else, and **Who can use Kib** still
+applies to its owner. Revoke a key there to cut an app off.
 
 ## Apps
 
@@ -41,14 +41,15 @@ in AI settings still applies. Revoke a key there to cut an app off.
 Requests from apps take their turn like a chat reply: they go before searches being embedded and
 before indexing. Each request is logged in the AI request log with the key owner's name, never
 with its text.
+
 ## Hardware acceleration
 
 Kiboto's local AI Pack detects supported GPUs automatically and selects the matching runtime
 profile, falling back to CPU when no accelerator is present:
 
 - **Intel integrated and Arc GPUs**: OpenVINO Model Server (OVMS) via `/dev/dri`.
-- **NVIDIA GPUs**: CUDA container runtime via `/dev/nvidia0` and NVIDIA Container Toolkit.
-- **AMD GPUs**: ROCm runtime via `/dev/kfd` and `/dev/dri`.
+- **NVIDIA GPUs**: Ollama with CUDA, through the NVIDIA Container Toolkit.
+- **AMD GPUs**: Ollama's ROCm image, via `/dev/kfd` and `/dev/dri`.
 
 ## Vision and PDF OCR
 

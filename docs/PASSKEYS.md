@@ -6,8 +6,9 @@ Kiboto address it was made on.
 
 ## Add one
 
-Users → Two-step sign-in → **Passkeys** → **Add a passkey**, then follow your browser. Give it a name
-you will recognise ("Anna's phone"). Add a second one (another device or a security key) so losing
+Settings → Security → **My account** → *Two-step sign-in and passkeys* → **Add a passkey**, then
+follow your browser. Adding or removing a passkey asks for your password first (and your code when
+two-step sign-in is on). Give it a name you will recognise ("Anna's phone"). Add a second one (another device or a security key) so losing
 one device doesn't lock you out.
 
 ## Sign in
@@ -22,14 +23,16 @@ passkey can't be removed while the role requires two-step sign-in and no code ap
 ## Where passkeys work
 
 Browsers offer passkeys only on a secure page with a name: `https://<name>` (for example Kiboto's
-Tailscale address, or a reverse proxy with a certificate) or `http://localhost`. They don't work at
+Tailscale address, `https://kiboto.local:8082` on a device that trusts Kiboto's own certificate, or a
+reverse proxy with a certificate) or `http://localhost`. They don't work at
 `http://192.168.x.x:8082`. A passkey belongs to the address it was made on; open Kiboto at the same
 address to use it. The card says when the current address can't use passkeys.
 
 ## If you lose every device
 
-An administrator can remove all of your passkeys (`DELETE /api/users/<id>/passkeys`, recorded in the
-security log); then sign in with your password and add new ones. Recovery codes belong to the code
+An administrator can remove all of your passkeys (**Remove passkeys** when editing you under People,
+recorded in the security log); an administrator's reset of your password removes them too. Then sign
+in with your password and add new ones. Recovery codes belong to the code
 app; a passkey-only account has none.
 
 Behind the scenes: WebAuthn with Yubico's `fido2` library. The device's PIN or fingerprint is

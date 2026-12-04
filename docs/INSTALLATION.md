@@ -113,13 +113,13 @@ your compose file or Unraid template and recreate the container.
 
 ## Default Credentials & Initial Access
 
-- **Web Desktop URL**: `http://<server-ip>:8082`
+- **Web Desktop URL**: `http://<server-ip>:8082`. A browser is sent on to `https://` on the same port, with a certificate Kiboto makes itself; the browser warns once until the device trusts it (Settings → Away from home → **Trust this NAS on your devices**).
 - **Username**: `admin`
 - **First-time password**: if you leave `WEB_PASSWORD` empty, Kiboto generates one on first start and saves it as `initial-admin-password` in the app data folder (readable by root only). It is never written to the log; the log only names the file. It works once: you choose your own password at first sign-in, and the file is then deleted.
 - **Locked out of the administrator account**: from the machine that runs the container, `docker exec -it kiboto python -m backend.reset_admin` prints a one-time password for the only administrator (`--user NAME` picks one of several, `--clear-2fa` also turns off two-factor sign-in). Kiboto asks for a new password at the next sign-in; the account's sessions and API tokens end, and the security log records it. On Kiboto OS the command is `sudo kiboto reset-admin`.
 
 > [!WARNING]  
-> Upon your first login, immediately navigate to **Mission Control** → **Settings** → **Security** (or press `Cmd+K` and type `>password`) to set a strong master password or provision a new user account.
+> At your first sign-in Kiboto asks you to choose your own password. You can change it later under **Settings** → **Security** → **My account** (or press `Cmd+K` and type `>password`).
 
 ---
 
@@ -427,8 +427,8 @@ For developers, homelab maintainers, and air-gapped homelabs building custom ima
 
 2. **Build the Container Image**:
    The multi-stage `Dockerfile` handles everything automatically:
-   - **Stage 1 (`frontend-builder`)**: Uses `node:26.12.1-alpine` (the version in `.nvmrc`) to compile and bundle the web desktop via Vite into minified offline assets.
-   - **Stage 2 (`runtime`)**: Prepares Debian 13 (`debian:13-slim`) with Debian's own Python 3.13 in a virtual environment at `/opt/kiboto/venv` (the Python Kiboto OS runs), Linux system utilities (`smartmontools`, `nvme-cli`, `ovmf`, `qemu-system-x86`, `rclone`, `fuse3`), installs pip requirements, and overlays the built desktop assets.
+   - **Stage 1 (`frontend-builder`)**: Uses `node:26.14.0-alpine` (the version in `.nvmrc`) to compile and bundle the web desktop via Vite into minified offline assets.
+   - **Stage 2 (the runtime)**: Prepares Debian 13 (`debian:13-slim`) with Debian's own Python 3.13 in a virtual environment at `/opt/kiboto/venv` (the Python Kiboto OS runs), Linux system utilities (`smartmontools`, `nvme-cli`, `ovmf`, `qemu-system-x86`, `rclone`, `fuse3`), installs pip requirements, and overlays the built desktop assets.
 
    ```bash
    docker build -t kiboto:local .
@@ -505,7 +505,6 @@ Kiboto accesses physical hardware through Linux device nodes and `cgroup` rules:
 **Kiboto is completely hardware- and OS-agnostic.**
 - If physical front-panel hardware (`/dev/fb0` or `/dev/ttyACM0`) is not present on your system, the toolkit automatically detects the absence during boot.
 - The LCD renderer cleanly enters standby without throwing errors or consuming CPU cycles.
-- The top-bar `MCU` and `FB` status indicators, as well as appliance-only menus, are dynamically hidden.
 - The web desktop, apps, storage views and File Explorer work fully over plain HTTP.
 
 ---
@@ -524,20 +523,20 @@ Kiboto accesses physical hardware through Linux device nodes and `cgroup` rules:
 | `HOST_PROC` | `/host/proc` | Path to host procfs for real-time CPU, RAM, and network socket telemetry |
 | `HOST_SYS` | `/host/sys` | Path to host sysfs for hwmon temperatures, fan PWM, and disk telemetry |
 | `HOST_DEV` | `/host/dev` | Path to host devfs for block device discovery and disk serial lookups |
-| `LCD_FPS` | `10` | Highest frame rate for the front LCD (`1`–`30`); the built-in renderer redraws only when the numbers change |
-| `LCD_SLEEP_SEC` | `180` | Inactivity timer (seconds) before turning off physical LCD panel |
-| `ZERO_RPM_ENABLED` | `true` | Enable Zero RPM fan mode for spun-down HDD bays |
-| `ZERO_RPM_TEMP` | `40` | Temperature ceiling (°C) above which Zero RPM is prohibited |
-| `ZERO_RPM_NVME` | `50` | NVMe temperature ceiling (°C) triggering convective airflow spinup |
-| `TRUSTED_PROXIES` | `127.0.0.1` | Comma-separated list of reverse proxy IP addresses/CIDRs |
-| `VM_ISO_DIR` | `/mnt/user/isos` | Directory for uploaded and downloaded guest ISO images |
-| `TAILSCALE_STATE_DIR` | `/app/data/tailscale` | State and configuration directory for embedded Tailscale mesh node |
+| `LCD_FPS` | `5` | Highest frame rate for the front LCD (`1`–`30`); the built-in renderer redraws only when the numbers change |
+| `LCD_SLEEP_SEC` | `300` | Seconds without activity before the front LCD dims |
+| `ZERO_RPM_ENABLED` | `false` | Default for stopping the drive fans while all drives sleep |
+| `ZERO_RPM_TEMP` | `34` | Drive bay temperature (°C) at or below which the fans may stop |
+| `ZERO_RPM_NVME` | `50` | Highest NVMe temperature (°C) at which the fans may stop |
+| `TRUSTED_PROXIES` | `127.0.0.1,::1` | Comma-separated list of reverse proxy IP addresses/CIDRs |
+| `VM_ISO_DIR` | *(empty)* | Folder for uploaded and downloaded ISO images; empty keeps them in the data folder |
+| `TAILSCALE_STATE_DIR` | *(empty)* | Tailscale's state folder; empty keeps it in the data folder |
 | `SFTP_PORT` | `2222` | Port for drop-in chrooted SFTP server |
 | `UPDATE_SIGNATURES` | `enforce` | In-app updates install only images this project's CI signed: `enforce`, `warn` (install with a warning) or `off` |
 | `KIBOTO_DOCKER_PROXY` | `on` | Kiboto reaches Docker through an allow-list proxy that forwards only the calls it uses; `off` gives it the socket directly |
 | `KIBOTO_TRUSTED_IPS` | *(empty)* | Comma-separated addresses or networks (CIDR) that are never blocked, neither after failed sign-ins nor by the ransomware guard, so you can always reach the console |
 | `LCD_RENDERER` | `auto` | What draws the front LCD: `pil` (built in, no browser), `chromium` (the web dashboard) or `auto` (Chromium when the image has it) |
-| `UPDATE_CHANNEL` | `stable` | Update channel: `stable` (releases after a 3-day beta, `:latest`), `beta` (new releases right away, `:beta`) or `edge` (every commit on main); see docs/RELEASING.md |
+| `UPDATE_CHANNEL` | `stable` | Update channel until one is chosen in Settings (the choice there is kept on the server and wins): `stable` (`:latest`), `beta` (`:beta`) or `edge` (every commit on main); see docs/RELEASING.md |
 | `KIBOTO_OBSERVER_ADAPTER` | `auto` | Force storage adapter mode (`auto`, `generic`, `fygoos`, `zettos`, `ugos`, `truenas`, `proxmox`, `unraid`) |
 | `KIBOTO_LCD_CAPTURE` | `screencast` | With the Chromium LCD renderer: `screencast` (a frame only when the screen changes) or `poll` (a screenshot every frame) |
 | `KIBOTO_VIDEO_HWENC` | `auto` | Convert videos browsers can't play with Intel Quick Sync when `/dev/dri` is passed to the container (`--device /dev/dri`); `off` uses the CPU |
@@ -555,16 +554,16 @@ Ensure your container preserves the following host volume:
 
 ## Reverse Proxy & HTTPS Setup
 
-To expose Kiboto behind Nginx, Caddy, Traefik, or Cloudflare Tunnel:
+Kiboto already serves HTTPS on its own port with a certificate of its own, so a proxy is needed only for a public name or a certificate browsers trust without a step. To expose Kiboto behind Nginx, Caddy, Traefik, or Cloudflare Tunnel:
 - Configure your reverse proxy to forward to `http://<server-ip>:8082`.
-- **Disable buffering for Server-Sent Events (SSE)** on `/api/stats/stream` and `/api/events` (e.g. `proxy_buffering off;` in Nginx).
+- **Disable buffering for Server-Sent Events (SSE)** such as `/api/stats/stream` and `/api/fs/transfers/stream` (e.g. `proxy_buffering off;` in Nginx).
 - For complete production reverse proxy configurations and SSL/TLS examples, see [`docs/REVERSE_PROXY.md`](REVERSE_PROXY.md).
 
 ---
 
 ## Local AI runtimes
 
-Kib talks to an Ollama or OpenVINO Model Server (OVMS) runtime. It looks for one only on this NAS: `OLLAMA_HOST` / `LLM_HOST` if you set them, containers named `kiboto-ollama`, `ollama`, `kiboto-ovms` or `ovms` ( and from before still count) on a shared Docker network, then the Docker host itself. It never sends prompts to your router or other machines on the LAN unless you point `OLLAMA_HOST` there.
+Kib talks to an Ollama or OpenVINO Model Server (OVMS) runtime. It looks for one only on this NAS: `OLLAMA_HOST` / `LLM_HOST` if you set them, containers named `kiboto-ollama`, `ollama`, `kiboto-ovms` or `ovms` (or their names from before the rename) on a shared Docker network, then the Docker host itself. It never sends prompts to your router or other machines on the LAN unless you point `OLLAMA_HOST` there.
 
 Neither runtime has a password. Don't publish their ports (11434, 8000) to the LAN; attach them to the Kiboto network instead:
 
@@ -583,7 +582,7 @@ networks:
     name: kiboto_default   # the network your Kiboto container is on
 ```
 
-The Security Advisor warns when an AI container publishes a port on all interfaces. Web search and weather are off in chat unless you turn on **Web**, and answers that used outside services say so.
+The security check warns when an AI container publishes a port on all interfaces. Web search and weather are off in chat unless you turn on **Web**, and answers that used outside services say so.
 
 ---
 
@@ -591,12 +590,12 @@ The Security Advisor warns when an AI container publishes a port on all interfac
 
 ### In-App Self-Updater (Web Desktop)
 Administrators can check for updates and trigger 1-click container self-updates directly from the Web Desktop:
-1. Open **Mission Control** → **Settings** → **About & Updates**.
-2. Select your preferred channel:
-   - **Stable** (default): tagged releases, after 3 days on Beta, once a week.
-   - **Beta**: each tagged release as soon as it passes CI.
+1. Open **Settings** → **General** → **About & updates**.
+2. Select your preferred channel (Kiboto keeps the choice on the server, so every browser shows it):
+   - **Stable** (default): every release, as soon as its install checks have passed. There is no waiting week.
+   - **Beta**: every release as soon as it is built and tested, a little before Stable.
    - **Edge**: every tested commit on the GitHub `main` branch.
-3. If an update is available, click **Install Update Now**. Kiboto downloads the image, checks that this project's CI signed exactly that image (`UPDATE_SIGNATURES`), snapshots its data, and recreates the container. The old version keeps running until the new one has reported healthy for 60 seconds; if it doesn't, Kiboto goes back on its own and tells you why.
+3. If an update is available, click **Install update now**. Kiboto downloads the image, checks that this project's CI signed exactly that image (`UPDATE_SIGNATURES`), snapshots its data, and recreates the container. The old version keeps running until the new one has reported healthy for 60 seconds; if it doesn't, Kiboto goes back on its own and tells you why.
 
 ### Upgrading via Docker Compose
 ```bash
@@ -610,8 +609,8 @@ In the Unraid WebUI, navigate to **Docker**, click **Check for Updates**, and cl
 
 ### Snapshots, pinning a version and going back by hand
 - **Every update is snapshotted.** Before the data is touched, Kiboto copies its settings and databases (not the AI index) to `data/backups/pre-update/<date>-from-<version+commit>/`. The in-app updater does this when it stops the old version; an update from the Unraid Docker tab or `docker compose pull` gets one when the new version first starts. The newest three are kept, plus the newest one taken from a Stable build.
-- **The previous image is kept.** After an in-app update the old image is tagged `kiboto-rollback:<version+commit>`, so `docker image prune` doesn't remove it. **Mission Control → Settings → About & Updates → Revert to previous version** uses it.
-- **Pin a version** by using a version tag instead of `latest`, e.g. `ghcr.io/fr0styx/kiboto:2.0.0` (Compose `image:` line, or the Unraid template's Repository field). It changes only when you change the tag.
+- **The previous image is kept.** After an in-app update the old image is tagged `kiboto-rollback:<version+commit>`, so `docker image prune` doesn't remove it. **Settings → General → About & updates → Revert to previous version** uses it.
+- **Pin a version** by using a version tag instead of `latest`, e.g. `ghcr.io/fr0styx/kiboto:2.1.2` (Compose `image:` line, or the Unraid template's Repository field). It changes only when you change the tag.
 - **Go back by hand:** stop the container, copy the files of the snapshot you want from `data/backups/pre-update/<snapshot>/` back into `data/` (overwrite), set the image to the version that snapshot came from (its folder name and `manifest.json` say which), and start it again. Don't start an older version on data a newer one has migrated without restoring its snapshot first: Kiboto refuses to open newer databases.
 
 ---

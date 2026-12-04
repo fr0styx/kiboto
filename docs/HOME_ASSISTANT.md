@@ -9,7 +9,7 @@ after the NAS.
 
 1. In Home Assistant, make sure the MQTT integration is set up and note the broker's address, port
    (1883, or 8883 with TLS) and a user for Kiboto.
-2. In Kiboto: **Mission Control → Network → File Sharing Services → Home Assistant**. Enter the
+2. In Kiboto: **Settings → Notifications → Home Assistant**. Enter the
    broker, the user and its password, then **Send now** to check. Turn it **On** to keep sending.
 
 Kiboto connects once a minute, sends the values and disconnects. The first send after a start also

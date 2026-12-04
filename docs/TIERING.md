@@ -4,7 +4,7 @@ A NAS with a fast pool (SSDs) and slower drives (hard drives) can keep the files
 fast pool and let the ones nobody touches move to the slower drives, where space costs less. Kiboto
 does this per shared folder, at night, and the folder keeps showing every file in one place.
 
-It is **off for every shared folder** until you turn it on: **Storage → Shared folders → Old files
+It is **off for every shared folder** until you turn it on: **Settings → Shared folders → Old files
 move to the slower drives**. Only someone who manages the storage can.
 
 ## What "old" means
@@ -40,7 +40,8 @@ At 03:00 Kiboto looks at each folder that has tiering on and has been watched lo
 moves its old files, at most 20000 files a night per folder. The rest follow on later nights.
 
 The move is made by a small program in a container of its own (`kiboto-mover`) that sees only the
-folder's two sides, has no network, and exists only while it runs. For each file it:
+folder's two sides, has no network, and exists only while it runs. On Kiboto OS Kiboto's root
+service runs that program instead, only for a folder it merged itself. For each file it:
 
 1. leaves the file alone if someone has it open;
 2. copies it to the slower drives under a temporary name and writes it through to the drive;
@@ -88,7 +89,7 @@ only: there is no slower place for its files, and the page says so.
 
 ## On pools that Kiboto manages: a merged folder
 
-Where Kiboto manages the pools itself (the Linux install), a shared folder lives on one pool. For
+Where Kiboto manages the pools itself (Kiboto OS and the Linux install), a shared folder lives on one pool. For
 its old files to move to a slower pool and still show in the same folder, the folder becomes a
 **merged folder** when you turn this on, and you choose the slower pool:
 
@@ -100,8 +101,8 @@ its old files to move to a slower pool and still show in the same folder, the fo
 The folder is away for a few seconds while this happens. If the merge does not come up, Kiboto
 puts the folder back exactly as it was.
 
-The merge runs in a small container of its own (`kiboto-merge`), so restarting or updating Kiboto
-does not interrupt it. While it is not running, the folder's path is an empty folder nobody can
+The merge runs in a small container of its own (`kiboto-merge`), on Kiboto OS as a service of the
+machine of the same name, so restarting or updating Kiboto does not interrupt it. While it is not running, the folder's path is an empty folder nobody can
 write to and the page says that the two pools are not shown as one. **Nothing is lost then**: the
 files are in the two hidden folders, and they show again as soon as the merge is back, which
 Kiboto sees to when it starts.
@@ -121,7 +122,7 @@ ZFS dataset): the page says which.
 
 ### The install file has to share mounts
 
-What the merge mounts must be seen by Kiboto and by the container that serves SMB. Installs made
+This is for the Linux install only; Kiboto OS needs nothing. What the merge mounts must be seen by Kiboto and by the container that serves SMB. Installs made
 from the install file of 2.0.5 or later have this. On an older install, change two lines in
 `docker-compose.linux.yml` and start the containers again (`docker compose up -d`). The line that
 gives a service the storage, under `volumes:`, becomes this one, both in Kiboto's own service and
@@ -133,15 +134,15 @@ in the service whose container is `kiboto-samba`:
 
 Until then the page says that the install file has to share mounts first, and offers no folder.
 
-This part was tried with throwaway containers only (the merge seen from the host and from a second
-container, a killed merge coming back, files moving between the two sides): there is no machine
-with pools of Kiboto's own to try it on. To undo it by hand at any time: stop the `kiboto-merge`
-container, remove the empty folder at the share's path, and move `.kiboto-tier/<name>` back to that
+On the Linux install this part was tried with throwaway containers only (the merge seen from the
+host and from a second container, a killed merge coming back, files moving between the two sides).
+On Kiboto OS it was tried on a virtual machine, not yet over weeks on a real one. To undo it by hand at any time: stop the `kiboto-merge`
+container (on Kiboto OS: `systemctl stop kiboto-merge`), remove the empty folder at the share's path, and move `.kiboto-tier/<name>` back to that
 path; the old files are in `.kiboto-tier/<name>` on the slower pool.
 
 ## What Kiboto needs
 
-- The app engine (Docker) reachable from Kiboto, to start the mover.
+- The app engine (Docker) reachable from Kiboto, to start the mover (not on Kiboto OS).
 - The right to listen for file opens. Kiboto's own container has it on Unraid. Where it does not,
   the folder's line says that Kiboto cannot see which files are opened, and nothing moves.
 

@@ -48,7 +48,8 @@ not a chat bubble or a robot head.
 ## Type
 
 M PLUS Rounded 1c for display text, Atkinson Hyperlegible Next for the interface, Atkinson Hyperlegible
-Mono for numbers and data.
+Mono for numbers and data (as in the tokens file). The app itself uses the device's own system fonts,
+so it loads no fonts from anywhere.
 
 ## The front screen
 

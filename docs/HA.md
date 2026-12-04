@@ -105,7 +105,7 @@ of them are not applied. Apps do not move: install on the second NAS the ones yo
 
 ### What else can come along
 
-Under the button there is a box to tick: **Also bring the first NAS's backups, switched off.**
+Under the button there is a box to tick: **Also bring the first NAS's backups, switched off**.
 It is a choice because a backup acts by itself once it runs: a copy job that mirrors makes its
 destination look like the folder it copies. So what comes along arrives **switched off**, and you
 turn each one on under Backup after a look.

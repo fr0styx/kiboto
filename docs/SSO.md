@@ -9,7 +9,7 @@ working alongside it.
 Create an application (Authentik: *Applications → Providers → OAuth2/OpenID*; Keycloak:
 *Clients → Create client*, client authentication on) with:
 
-- **Redirect URI:** shown in Kiboto under **Security → Single sign-on**, for example
+- **Redirect URI:** shown in Kiboto under **Settings → Connections → Single sign-on**, for example
   `https://nas.example.com/api/auth/oidc/callback`. If you reach Kiboto through a
   reverse proxy, also fill in **Public URL** so the two match.
 - **Scopes:** `openid profile email`, plus `groups` (Authentik) or a *groups* mapper
@@ -27,7 +27,7 @@ The issuer URL is the provider's base address for this application:
 
 ## Set up Kiboto
 
-Under **Security → Single sign-on**, fill in the issuer, client ID and secret, the
+Under **Settings → Connections → Single sign-on**, fill in the issuer, client ID and secret, the
 button label and the admin groups, and turn on **Show the single sign-on button**.
 The login screen then shows **Sign in with <label>**.
 
@@ -39,7 +39,7 @@ The login screen then shows **Sign in with <label>**.
 - To link existing local accounts instead, turn on `link_by_verified_email` in
   `data/oidc.json`. Then a provider login with a verified email that matches exactly one
   local account signs in as that account.
-- Members of an **admin group** become SuperAdmin. `role_map` in `data/oidc.json` maps
+- Members of an **admin group** become administrators. `role_map` in `data/oidc.json` maps
   other groups to roles (for example `{"family": "share_user"}`); everyone else gets
   `default_role`. Roles are re-applied at every sign-in unless `sync_roles` is off.
 - The provider is responsible for multi-factor authentication for these logins.
@@ -56,7 +56,7 @@ The login screen then shows **Sign in with <label>**.
 
 ## LDAP and Active Directory
 
-Under **Security → LDAP / Active Directory**, enter the server (`ldaps://dc.home.lan`, or
+Under **Settings → Connections → LDAP / Active Directory**, enter the server (`ldaps://dc.home.lan`, or
 `ldap://` with **StartTLS**; since 1.12 plain `ldap://` without StartTLS is refused, so no
 password crosses the network in the clear), the base DN, and a read-only service account that can look
 users up. People then sign in on the normal login screen with their directory name and
@@ -79,7 +79,7 @@ The one-click Immich app installs the whole stack: the server, machine learning,
 and Postgres on a private network, with a generated database password (kept in
 `appdata/immich/.kiboto-secrets.json`).
 
-To sign in to Immich with the same provider, open **Security → Single sign-on** and click
+To sign in to Immich with the same provider, open **Settings → Connections → Single sign-on** and click
 **Use this sign-in for Immich** right after installing it. Kiboto then, through Immich's
 API:
 

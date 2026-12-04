@@ -46,10 +46,15 @@ helps run one part of the NAS without being an administrator.
   their files: keep them, give them to someone else, or delete them too (which can't be
   undone).
 
+## Groups
+
+**Groups** puts people in groups such as family or office. A whole group can then get a level on a
+shared folder at once, or be allowed to open an app's public link.
+
 ## Household rules
 
 **Household rules** sets whether adults must use two-step sign-in (off, everyone but kids and
-guests, or chosen roles) and shows who has not set it up yet. People with two-step sign-in
+guests, or some roles, set under Security) and shows who has not set it up yet. People with two-step sign-in
 use a separate password for network folders, which they choose when they turn it on.
 
 ## A sign-in from a new device

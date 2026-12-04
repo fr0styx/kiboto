@@ -1,16 +1,16 @@
 # Backing up your computers to Kiboto
 
 Kiboto is a good target for backups of your Macs and PCs. Keep at least one more copy
-somewhere else, for example an off-site backup (Backup → Off-site) to a USB disk, another
+somewhere else, for example an off-site backup (Backup → Add a copy) to a USB disk, another
 NAS or a cloud remote: a NAS is one copy, not a backup of itself.
 
 ## Mac: Time Machine
 
 **On generic Linux (Kiboto manages Samba):**
 
-1. In Kiboto, open **Storage → Shares → New share** and turn on **Enable Apple Time
-   Machine Backup**. Set a size limit so backups don't fill the pool (for example
-   twice the Mac's disk).
+1. In Kiboto, open **Shared folders → Backups from a Mac → Make a folder for Mac
+   backups**. Set a size limit so backups don't fill the pool (for example twice the
+   Mac's disk); **Change the size** sets it later.
 2. Give the Mac's user an account in Kiboto and access to that share.
 3. On the Mac, open Finder → **Go → Connect to Server** and enter
    `smb://<nas-address>/<share>`. Sign in and tick **Remember this password**.
@@ -46,7 +46,7 @@ computer. With several PCs, **UrBackup** keeps them all in one place: you see on
 which PC was last backed up, and the schedule, the retention and the restores are managed
 there too.
 
-1. In Kiboto, open **Apps → App Catalog**, find **UrBackup (PC backups)** and install it.
+1. In Kiboto, open **Apps → Get apps**, find **UrBackup (PC backups)** and install it.
    Its backups go to `appdata/urbackup/backups`; move that folder to a share with room if
    your appdata disk is small.
 2. Open its web page (port 55414). **First** go to **Settings → Users** and create the
@@ -62,7 +62,7 @@ there too.
    starts (make the restore USB stick from urbackup.org once).
 
 UrBackup keeps one copy, on the NAS. Back up the `backups` folder off-site as well
-(**Backup → Off-site**), so a dead pool or a fire doesn't take the PCs' backups with it.
+(**Backup → Add a copy**), so a dead pool or a fire doesn't take the PCs' backups with it.
 
 ## Linux: restic over SFTP
 
@@ -76,13 +76,13 @@ Run the backup from a systemd timer or cron, and `restic forget --keep-daily 7
 
 ## Another NAS or a friend: be each other's off-site copy
 
-Install **Backup target (restic REST server)** from the App Catalog on the NAS that keeps the
+Install **Backup target (restic REST server)** from **Get apps** on the NAS that keeps the
 copy. It is append-only: the sending side can add versions but can't delete or overwrite them,
 so ransomware or a mistake there can't wipe the copies. Each account sees only its own folder.
 The deploy dialog shows the first account (user `backup` and a generated password); add one per
 person with `docker exec -it rest-server create_user <name>`.
 
-On the sending Kiboto, add an off-site backup (Backup → Off-site) with the destination
+On the sending Kiboto, add an off-site backup (Backup → Add a copy) with the destination
 `rest:http://<target-address>:8000/backup/` and that user name and password. restic encrypts
 everything before it leaves, so the target's owner can't read your files. Over the internet,
 reach the target through a VPN such as Tailscale or WireGuard rather than opening port 8000:
@@ -144,7 +144,7 @@ both directions, every few hours.
 ## Keep a PC or phone in sync with the NAS
 
 For a folder that should be the same on a laptop, a phone and the NAS (not a backup: changes
-and deletions go everywhere), install one of these from the **App Catalog**:
+and deletions go everywhere), install one of these from **Get apps**:
 
 - **Syncthing**: peer to peer, no account and nothing in a cloud. Install it, open its page,
   and add the NAS as a device in Syncthing on the PC (Windows, macOS, Linux) or Android phone.
@@ -170,7 +170,7 @@ to every device.
   drives. File History and Veeam connect only while they run.
 - Turn on **guard files** in the ransomware guard (Security) so an attack on a share
   freezes writes before it reaches the rest.
-- Send a copy off the box: an **off-site backup** (Backup → Off-site) to another NAS or a
+- Send a copy off the box: an **off-site backup** (Backup → Add a copy) to another NAS or a
   cloud remote, and save its recovery key outside the NAS.
 - Where Kiboto manages the pools itself (Kiboto OS, plain Linux, ZettOS), **replication** (Storage →
   Replication) copies a ZFS dataset or btrfs subvolume as snapshots to another pool or over
@@ -185,11 +185,11 @@ to every device.
 
 Your files live on the pool; Kiboto's own settings (users and their passwords and two-factor, shares and their permissions, NFS/SFTP/rclone settings, app stacks, VM definitions) live in its data folder. Keep a copy of those somewhere else:
 
-1. **Schedule a settings backup.** Settings → System → Backups & Recovery → *Backup jobs* → new task → *What to back up: Kiboto settings*. Pick a folder in the pool (ideally one that is itself copied offsite) or an rclone remote, a frequency, and how many copies to keep. Every copy is encrypted with the passphrase you set.
+1. **Schedule a settings backup.** Settings → Backup → **Back up the settings on a schedule**. Pick a folder in the pool (ideally one that is itself copied offsite) or an rclone remote, a frequency, and how many copies to keep. Every copy is encrypted with the passphrase you set.
 2. **Keep the passphrase off the server**, in a password manager. Without it a settings backup can't be opened.
 3. **If you set an AI data key** (`KIBOTO_DATA_KEY`), keep a copy with the passphrase. A settings backup holds the encrypted AI chat history as it is; it needs the same key to be read.
 
-To recover on a new install: install Kiboto with the same `KIBOTO_DATA_KEY` (if you used one), open Settings → System → Backups & Recovery → *System Configuration Backup & Restore* → *Upload & Restore Archive*, choose the newest `kiboto_backup_*.kibak` and enter the passphrase. Users, shares and settings come back; the AI index is rebuilt from your files in the background.
+To recover on a new install: install Kiboto with the same `KIBOTO_DATA_KEY` (if you used one), open Settings → Backup → *Kiboto's settings file* → **Restore from a settings backup**, choose the newest `kiboto_backup_*.kibak` and enter the passphrase. Users, shares and settings come back; the AI index is rebuilt from your files in the background.
 
 ## Recover on new hardware
 
@@ -202,17 +202,17 @@ encrypted with the backup's recovery key.
 2. **In the setup wizard's first step, choose *Restore from a recovery kit*.** Choose a password for
    now (Kiboto answers nothing else until the first-run password is replaced), then paste the kit or
    pick the saved file. Kiboto connects the backup without writing to it and shows when the settings
-   and the files were saved. On a Kiboto that is already set up, the same is in Backup → Off-site →
+   and the files were saved. On a Kiboto that is already set up, the same is in Backup →
    *Connect from a recovery kit*.
 3. **Bring back the settings.** Kiboto checks them, restarts to apply them (when Docker restarts it by
    itself, as the compose file and the Unraid template set up; otherwise restart the container) and
    asks you to sign in with your **old** password.
-4. **Bring back the files**: Backup → Off-site → *Bring back everything* puts every backed-up folder back
+4. **Bring back the files**: Backup → *Bring back everything* puts every backed-up folder back
    where it was. Files that are already there stay as they are, so it can run again if it stops. It
    shows in Jobs.
 
 A backup made before Kiboto 2.0 has no copy of the settings: use the newest settings backup and its
-passphrase with *Upload & Restore Archive* (above) instead, then step 4.
+passphrase with **Restore from a settings backup** (above) instead, then step 4.
 
 Without a working Kiboto at all, the files still come back on any computer. The kit is a text file
 with the key, where the backup is, the cloud settings it needs and the exact commands. With
@@ -231,16 +231,16 @@ or copied, so nobody finds out on the bad day that the key was only on the NAS.
 ## Back up to another Kiboto box (buddy backups)
 
 Two Kiboto boxes on the same tailnet, at two homes or in two rooms, can keep each other's off-site copy.
-Network → File Sharing Services → **Your Kiboto boxes**:
+Settings → Backup → **Your Kiboto boxes**:
 
 1. On box A, click **Pair this box**. It shows a code (10 minutes, single use) and A's Tailscale address.
 2. On box B, type that address and code and click **Pair with that box** (confirmed). Each box now sees
    the other's name, version, free space, how long it has been running and how its backups went,
    nothing else: no files, users or settings. Five wrong codes end the code.
-3. On the box that gives space (say A): install **Backup target (restic REST server)** from the App
-   Catalog, then tick **Let it back up here** next to B (confirmed).
+3. On the box that gives space (say A): install **Backup target (restic REST server)** from **Get
+   apps**, then tick **Let it back up here** next to B (confirmed).
 4. On B: **Back up to this box**, choose the shares, **Set up the backup**. A makes B an account of its
-   own on the REST server, and B gets an off-site backup called "Buddy: A" in Backup → Off-site,
+   own on the REST server, and B gets an off-site backup called "Buddy: A" under Backup,
    which runs with the others and has its own recovery kit.
 
 B's backups are encrypted with B's key, which A never sees, and A's REST server is append-only: B can

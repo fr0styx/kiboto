@@ -17,7 +17,7 @@ anyway, so a copy never falls far behind.
 ## The bays
 
 The picture of the NAS shows each bay with its drive and Drive Health's verdict. Where
-Kiboto had to guess which drive sits in which bay, the bay says **Position not confirmed**;
+Kiboto had to guess which drive sits in which bay, the bay says **Guessed**;
 set it in **Which drive is in which bay**. **Find this drive** lights the drive's bay.
 
 ## Replacing a drive
@@ -31,9 +31,10 @@ A failing drive, and an empty bay, offer a step-by-step guide:
 4. Shut the server down, swap the drive, start the server again.
 5. Let the pool rebuild, with the steps for your system: Unraid (assign the slot, then a
    rebuild from parity, files readable meanwhile), TrueNAS (Replace, then a resilver), or a
-   btrfs, mdadm or ZFS pool's own tool. Kiboto does not rebuild pools by itself yet. Keep
-   the server on until the rebuild has finished, and don't erase the old drive until the new
-   one holds the data.
+   btrfs, mdadm or ZFS pool's own tool. This guide changes nothing on your pools; where
+   Kiboto runs the pools, their own **Replace a drive** does the work (see Drive Health's
+   **Replace this drive** below). Keep the server on until the rebuild has finished, and
+   don't erase the old drive until the new one holds the data.
 
 On Unraid, a data drive's replacement can't be larger than the parity drive, and a new
 parity drive must be at least as large as the largest data drive.
@@ -42,7 +43,13 @@ parity drive must be at least as large as the largest data drive.
 
 **Drive Health** reads each drive's own health data on a schedule, explains each finding in
 plain words with what to do (reseat a cable, watch it, copy what matters and replace it),
-and keeps a report you can save. It only reads drives that are awake.
+and keeps a report you can print or save. It only reads drives that are awake.
+
+Each drive gets one verdict and a score from 0 to 100, and how often drives with the same
+counters failed in Backblaze's fleet. Its page has charts over 7, 30 or 90 days, its self-tests,
+read and write errors from the system log and the pools, when an SSD will be worn out, and a
+reminder 30 days before its warranty ends. A monthly note about the drives can be turned on in
+the notification settings.
 
 ## Advanced
 

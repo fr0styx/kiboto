@@ -13,11 +13,12 @@ names the test or the page that holds it, so you can check it yourself.
   address set for Kib. Kiboto looks for them only by the names `ollama` and `ovms` and never
   tries other machines by address; a machine on your network with one of those names would be used.
 - **No account, no subscription.** Nothing needs signing up, and no feature is behind a plan.
-- **Web search is off** until you turn on **Web** in the chat. Your browser remembers the
-  switch, so it stays on for later chats until you turn it off; the Kid and Guest roles never
-  use the web. A web search carries at most the first 200 characters of the question, without
-  IP addresses, e-mail addresses, file paths, long numbers or keys, and a search Kib asks for
-  that repeats six or more words from your files is refused. Everything that can leave the NAS,
+- **Web search is off** until you tick **Web** in a chat. The tick is for that chat only and
+  is never remembered; the Kid and Guest roles never use the web. A web search carries at most
+  the first 200 characters of the question, without IP addresses, e-mail addresses, file paths,
+  long numbers or keys, and a search Kib asks for that repeats six or more words from your files
+  is refused. A search that would carry words from an earlier answer from your files shows its
+  exact text and waits for you to send, edit or cancel it. Everything that can leave the NAS,
   including the optional servers you may set, is listed in [PRIVACY.md](PRIVACY.md);
   `tests/test_sec38_privacy.py` fails when the code contacts a host that page doesn't name.
 
@@ -28,8 +29,8 @@ names the test or the page that holds it, so you can check it yourself.
 - **The chat gets only the tools the person's role allows**, the same permissions as the
   matching pages. An AI client over MCP gets the permissions of its API token's account,
   and a token limited to folders reaches nothing outside them, even an administrator's
-  (`tests/test_comp06_token_safety.py`). Security → API Tokens shows which client used each
-  token last, and **Revoke** cuts it off.
+  (`tests/test_comp06_token_safety.py`). Settings → Connections → API tokens shows which client
+  used each token last, and **Revoke** cuts it off.
 - **Text from files and web pages is data, not instructions.** It is passed to the model
   marked as such, and the model is told not to follow instructions inside it.
 
@@ -56,9 +57,9 @@ names the test or the page that holds it, so you can check it yourself.
 
 ## You can make it forget
 
-- **Forget** on a folder deletes everything Kib learned from it and takes it off the list Kib
+- **Stop reading and forget this folder** deletes everything Kib learned from it and takes it off the list Kib
   reads; Kib's regular passes skip it until you tick it again.
-- **Delete chats not used for…** removes old conversations after 7, 30, 90 or 365 days, and
-  **Flush index** deletes the whole index.
+- **Delete chats not used for** removes old conversations after 7, 30, 90 or 365 days (pinned
+  chats are kept), and **Forget everything and start over** deletes the whole index.
 
 Found something that doesn't hold? Please report it as described in [SECURITY.md](../SECURITY.md).

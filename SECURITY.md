@@ -4,10 +4,11 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 2.0.x | ✅ The release on Stable and the newest beta |
-| 1.x | ❌ Upgrade to 2.0: fixes are no longer made for 1.x, and versions before 1.9.2 have known critical issues. |
+| 2.1.x | ✅ The newest release |
+| 2.0.x | ❌ Update to 2.1: fixes come only in new releases |
+| 1.x | ❌ Update to 2.1: versions before 1.9.2 have known critical issues. |
 
-Security fixes go to the release on Stable (`:latest` / `:stable`) and to the newest beta. The `:edge` channel follows `main` and may contain unreleased fixes.
+Security fixes come in the next patch release, which goes to Stable (`:latest` / `:stable`) as soon as its checks pass. The `:edge` channel follows `main` and may contain unreleased fixes.
 
 ## Reporting a vulnerability
 
@@ -122,7 +123,7 @@ IPC or network namespace, dangerous capabilities, raw block devices, bind mounts
 or a volume that binds one of them) is allowed only from flows you confirm: installing
 a built-in app after its security review, and the updater. Recreating a container keeps
 the access it already had; a change that adds host access, or runs a different image
-with it, needs a superadmin and a confirmation. Each one is logged to
+with it, needs an administrator and a confirmation. Each one is logged to
 `data/docker-proxy-audit.log`. Set `KIBOTO_DOCKER_PROXY=off` to bypass the proxy.
 
 **Kiboto's own data folder** (`users.db`, `secret.key`, backup settings) can't be
@@ -137,22 +138,23 @@ host, so give them only to people you'd give the root password:
 
 | Permission | Built-in role | Why |
 | ---------- | ------------- | --- |
-| `*` | SuperAdmin | Everything below |
-| `containers:*`, `containers:manage`, `containers:exec` | AppOperator | Can run a container with host mounts, or a shell in one |
+| `*` | Administrator | Everything below |
+| `containers:*`, `containers:manage`, `containers:exec` | App manager | Can run a container with host mounts, or a shell in one |
 | `vms:manage` | (custom) | Can pass disks and PCI/USB devices to a VM |
-| `storage:admin` | StorageAdmin | Raw disk access: format, mount and wipe |
+| `storage:admin` | Storage admin | Raw disk access: format, mount and wipe |
 | `system:config` | (custom) | Network, services and updates |
 | `users:write` | (custom) | Creates and changes accounts, but only with roles whose permissions its holder has |
 
-StorageAdmin can also destroy data without gaining root. `shares:manage` reads and
-changes every file in the shared folders. BackupOperator, ShareUser and Auditor aren't
-root-equivalent.
+A Storage admin can also destroy data without gaining root. `shares:manage` reads and
+changes every file in the shared folders. Backup manager, Family member, Viewer, Kid and Guest
+aren't root-equivalent.
 
 **API tokens** say what they may do when they're created, and never do more than their
 owner's current role allows: demoting someone shrinks their tokens at once. An admin
-resetting someone's password also revokes that person's tokens.
+resetting someone's password also revokes that person's tokens and passkeys. A token ends after
+at most a year (90 days by default) unless it is used; a token in use renews itself.
 
-**WebDAV** always asks for a Kiboto account. Only a superadmin can change its
+**WebDAV** always asks for a Kiboto account. Only an administrator can change its
 settings, with a confirmation, and its shared folder must be inside the storage pool.
 
 ## Past advisories
@@ -170,20 +172,21 @@ settings, with a confirmation, and its shared folder must be inside the storage 
 On a Debian 13 machine set up from Kiboto's install image or its `install.sh`, Kiboto is the
 machine's own service instead of a container. What changes for security:
 
-- **Supported:** the newest beta only, while this is a preview. Install it on a machine whose
+- **Supported:** the newest release only, while this is a preview. Install it on a machine whose
   disks hold nothing you need.
 - **In scope as well:** `install.sh`, the install image (`packaging/image`), the update and the way
   back on such a machine, and the settings Kiboto writes to the machine (Samba, NFS, the network,
   the firewall, its services). Bugs in Debian's own packages go to Debian.
 - **Who fixes what:** Debian fixes the base (kernel, drivers, system packages, through `apt`);
-  Kiboto fixes Kiboto and how it drives the machine. Kiboto holds the kernel, ZFS and Docker at
-  the versions it was tested with; everything else follows Debian's security updates, which the
-  machine installs when someone runs `apt upgrade` (or turns on Debian's `unattended-upgrades`,
-  which leaves the held packages alone).
+  Kiboto fixes Kiboto and how it drives the machine. Kiboto holds ZFS at the version it was
+  tested with; everything else, the kernel and Docker included, takes Debian's security updates,
+  which the machine installs by itself every day unless the switch on the Updates card turns
+  that off.
 - **What is checked:** the install image is built from Debian's netinst image only after its
   checksum file is verified against Debian's CD signing key. `install.sh` and every update
   install only an image this project's CI signed **for a release** (a version tag, signed only
-  after the owner approves it in CI), named by its digest; anything else is removed again and
+  after the install, update and Secure Boot checks pass and the owner approves it in CI), named
+  by its digest; anything else is removed again and
   nothing changes. A push to the main branch alone cannot sign what such a machine installs.
   `KIBOTO_ACCEPT_MAIN_BUILDS=1` in `/etc/kiboto/kiboto.env` lets a test machine take main builds.
 
@@ -191,12 +194,14 @@ Hardening on such a machine:
 
 - Choose your password at the first sign-in (the one-time code is on the machine's screen and in
   its SSH greeting, readable only by root, until then), and write down the **recovery key**
-  under Settings, Security: it opens the encrypted AI data and the settings copies on the pools
+  under Settings → Security: it opens the encrypted AI data and the settings copies on the pools
   if the machine's security chip or system disk is lost.
-- Turn **SSH** off under Network, This machine, once you no longer need it; the root password
-  typed at install signs in over SSH until then.
-- The firewall is **off** at first so that discovery and Windows sharing work; turn it on under
-  Network when the machine is set up.
+- **SSH**: the first sign-in to the page turns SSH passwords off. Put your keys under
+  Settings → General → This machine → **SSH keys** (they sign in as `kibadmin`, never as root), or
+  turn SSH off there.
+- The **firewall** (Settings → Security) is on from the start on a machine installed from the
+  install image: the home network reaches everything, the outside only what you tick. After
+  `install.sh` on Debian it stays off until you turn it on.
 - Failed sign-ins to shared folders over SMB count toward the blocked addresses like web
   sign-ins (20 in 15 minutes block the address for an hour).
 - Physical access is trusted: someone at the machine can start another system from a USB stick.

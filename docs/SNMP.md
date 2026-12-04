@@ -13,9 +13,10 @@ Turning it on is confirmed once, because it opens a port on your network.
   authentication HMAC-SHA-256 (`usmHMAC192SHA256AuthProtocol`, "SHA-256" in most tools),
   encryption AES-128 (`usmAesCfb128Protocol`, "AES"). SNMP v1 and v2c requests get no answer.
 - **Read-only.** Nothing can be changed over SNMP; write requests are refused.
-- **UDP 161** by default (the port can be changed on the card). When Kiboto runs in its own
-  Docker network, map the port in the container settings, for example `161:161/udp`; with host
-  networking (Kiboto's own OS images, `docker-compose.linux.yml`) nothing needs mapping. If
+- **UDP 161** by default (the port can be changed on the card). When Kiboto runs in a
+  container with its own network (the usual case, `docker-compose.linux.yml` included), map the port
+  in the container settings, for example `161:161/udp`; with host networking, and on Kiboto OS,
+  nothing needs mapping. If
   another SNMP agent already uses the port, the card says it could not be opened.
 - The passwords are stored sealed with the install's data key and are never sent back to the page.
 

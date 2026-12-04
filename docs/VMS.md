@@ -4,20 +4,25 @@
 line per machine and a button to the window) runs whole other systems on the NAS: Linux,
 Windows 11, Home Assistant.
 
-## A new machine in three steps
+## A new machine
 
-1. **What to install**: start from a preset —
-   - **Linux or another system**: 2 cores, 4 GB, a 32 GB disk. Choose the installer as the
-     boot ISO, or pick one from the ISO catalog.
-   - **Windows 11**: 4 cores, 8 GB, a 64 GB disk, UEFI and a TPM (both set for you). Choose
-     the Windows installer as the boot ISO and virtio-win, from the ISO catalog, as the
-     **driver disc**, so Windows can see its disk and network.
-   - **Home Assistant**: 2 cores, 4 GB and its **ready-made disk**. Home Assistant OS comes
-     as a disk, not an installer; download it from the ISO catalog first. It is copied for
-     this machine at its first start.
-2. **How big**: cores, memory and disk, with this NAS's own numbers. **Next** checks the
-   name before going on.
-3. **More**: the rest, for people who want it.
+**Create a virtual machine** asks first what to run, then the details, the size and network,
+and a last check before **Create**:
+
+- **Download for me**: Ubuntu, Debian, Fedora, Alpine, OpenWRT or TrueNAS. Kiboto downloads the
+  installer and checks it against the vendor's checksum.
+- **Windows 11**: 4 cores, 8 GB, an 80 GB disk, with UEFI, Secure Boot, a TPM and the virtio-win
+  driver disc set up for you. You download Windows itself from Microsoft's page.
+- **Ready-made cloud image**: an Ubuntu or Debian that is already installed. Give a user name
+  and your SSH key, and it is ready in about a minute.
+- **Home Assistant**: Home Assistant OS with its ready-made disk, and your Zigbee or Z-Wave
+  stick passed through.
+- **My own ISO or disk**: an installer or disk file you put in the installer folder (the `isos`
+  share).
+- **Import a VM**: see below.
+
+The sizes start from sensible values and stay within what this NAS has. A new machine joins
+the home network bridge when there is one.
 
 ## Fast or slow
 
@@ -28,7 +33,12 @@ container not allowed to open `/dev/kvm`) and what to do; machines still run, sl
 ## Running a machine
 
 - **Connect** shows how to reach the machine: its console in the browser, and its address.
-- **Snapshots**: take one before a big update, so you can go back.
+- **Snapshots**: take one before a big update, so you can go back. A snapshot can be taken
+  while the machine runs.
+- **Backups** copy a machine's disks, also while it runs. A backup restores the machine as it
+  was, or as a new machine.
+- **Make a copy** (full, or linked to the original's disk) and **Export** (OVA or qcow2) are in
+  **More** while the machine is off.
 - **Restart** presses the machine's reset button, after asking: the system inside is not
   shut down first.
 - **Delete** erases the machine's disks and snapshots; its backups are kept.
@@ -36,12 +46,12 @@ container not allowed to open `/dev/kvm`) and what to do; machines still run, sl
 When the NAS restarts or shuts down (the buttons, or a UPS shutdown), running machines are
 asked to shut down first.
 
-## Bring a machine from VMware, Hyper-V or VirtualBox
+## Bring a machine from VMware, Hyper-V, VirtualBox or Proxmox
 
-Copy the machine's disk file into an installer folder (the `isos` share): a `.vmdk` from VMware,
-a `.vhdx` or `.vhd` from Hyper-V, a `.vdi` from VirtualBox, or a `.qcow2`. In **New machine**,
-choose it under **Ready-made disk**. At the first start Kiboto makes the machine's own copy in
-its own format; the file you brought stays as it is, so you can keep it until the machine has
-proved itself. The disk keeps its size, or grows to the size you chose if that is bigger; it is
-never made smaller. Give the machine the same kind of firmware (UEFI or BIOS) it had before, or
-it will not find its system.
+Copy the machine's file into the installer folder (the `isos` share): an `.ova` or `.ovf`, a
+`.vmdk` from VMware, a `.vhdx` or `.vhd` from Hyper-V, a `.vdi` from VirtualBox, or a `.qcow2`.
+Choose **Import a VM** and pick it. Kiboto converts and copies its disks into the machine's own
+format; the file you brought stays as it is, so you can keep it until the machine has proved
+itself. Give the machine the same kind of firmware (UEFI or BIOS) it had before, or it will not
+find its system. An OVA or OVF says which; a bare disk starts with BIOS, so change it in the
+machine's **Settings** if it used UEFI.

@@ -5,7 +5,8 @@ describes what the code does today; the numbers come from `tests/rag_eval`, whic
 
 ## What gets indexed
 
-- Only folders you add under **AI → Watched folders**. Folders in *Excluded* are never read.
+- Only folders ticked under **Settings → Kib → Kib can read these folders**. A folder Kib was
+  told to forget is never read until you tick it again.
 - Text-like files: Markdown, plain text, CSV, JSON, YAML, HTML, code, `.pdf`, Word (`.docx`),
   Excel (`.xlsx`), PowerPoint (`.pptx`, with speaker notes), OpenDocument (`.odt`, `.ods`,
   `.odp`), e-books (`.epub`), e-mail (`.eml`, `.mbox`: headers, text and attachment names)
@@ -18,9 +19,9 @@ describes what the code does today; the numbers come from `tests/rag_eval`, whic
   one photo at a time and only while the NAS is idle: load under half the CPU cores, CPU
   under 75 °C, inside the learning schedule if you set one, and never on a sleeping disk.
   Captions are stored by file content, so re-indexing or moving a photo keeps them.
-  Scanned PDFs (pages that are only images) are read the same way, up to 8 pages
+  Scanned PDFs (pages that are only images) are read the same way, up to 24 pages
   each, so their text becomes searchable.
-  Turn it off under **AI → Describe photos and read their text**; pin a model with
+  Turn it off under **Settings → Kib → Describe photos and read their text**; pin a model with
   `vision_model` in the AI config.
 - Each file is split into sections of about 875 tokens, and those into chunks of at most
   about 240 tokens, with a little overlap (up to 20 tokens, two sentences at most). Tokens
@@ -59,7 +60,7 @@ Chinese/Japanese text). Its vectors can be shortened to 768, 512, 256 or 128 num
 
 Chunks are embedded in batches of 32. If the model fails partway through a file, the
 whole file falls back to lexical vectors and is labelled that way, and the embedder is
-skipped for 60 seconds. Re-embed from **AI settings** once the model is back.
+skipped for 60 seconds. Re-embed from **Settings → Kib** once the model is back.
 
 ## Optional reranker
 
@@ -115,7 +116,7 @@ neural model on your NAS:
 python -m tests.rag_eval.run_eval --model embeddinggemma --set all
 ```
 
-Two more sets measure what lexical vectors can't do: 50 **cross-language** questions
+Two more sets measure what lexical vectors can't do: 206 **cross-language** questions
 (asked in one language about a file in another) and 40 **paraphrases** that share few
 words with the file. Lexical vectors score low on these by nature; the nightly run measures
 them with EmbeddingGemma on GitHub's runners, with 2,000 extra distractor files (scores on
@@ -146,8 +147,8 @@ distractor files:
   the person may read.
 
 **Nightly.** `.github/workflows/ai-eval-nightly.yml` runs all sets with EmbeddingGemma
-served by Ollama and 2,000 distractors, and answers the 97 questions in `qa.json` with a
-small chat model. An answer counts as right when it contains the fact
+served by Ollama and 2,000 distractors, and answers the 108 questions in `qa.json` (10 of them
+the files can't answer) with a small chat model. An answer counts as right when it contains the fact
 (`answer_any`); the report also says how often the right file was cited and how often a
 model answered at all. Results are kept as workflow artifacts and compared with
 `tests/rag_eval/baseline_nightly*.json`.
@@ -212,7 +213,7 @@ oldest history first, instead.
 **Follow-ups** such as "and the warranty?" search with the previous question's words
 added, so the search knows the topic.
 
-**What leaves the NAS.** A web search (only when you allow web access) carries the
+**What leaves the NAS.** A web search (only when **Web** is ticked in that chat) carries the
 question without addresses, e-mail addresses, file paths, long numbers or keys, and a
 search the model asks for is refused when it repeats text from your files. When an
 answer contains a Compose file with risky settings (privileged mode, the Docker socket,
@@ -238,10 +239,10 @@ model is told not to follow instructions inside it.
 
 ## Forgetting and retention
 
-- **Forget** on a watched folder deletes everything learned from it (files, chunks,
-  vectors, photo data, folder summaries) and adds it to the excluded folders.
-- **Delete chats not used for…** removes unpinned conversations after 7, 30, 90 or 365 days.
-- **Flush index** deletes the whole index.
+- **Stop reading and forget this folder** deletes everything learned from it (files, chunks,
+  vectors, photo data, folder summaries) and keeps Kib from reading it again.
+- **Delete chats not used for** removes unpinned conversations after 7, 30, 90 days or a year.
+- **Forget everything and start over** deletes the whole index and reads the folders again.
 - The index and the conversations are encrypted at rest with the install's data key
   (`KIBOTO_DATA_KEY`); keep that key and the data folder private, and back the key up:
   without it the index has to be rebuilt and old conversations can't be read.

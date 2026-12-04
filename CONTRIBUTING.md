@@ -29,6 +29,7 @@ docker compose -f docker-compose.dev.yml --profile test run --rm kiboto-test
 npm run lint          # Ruff lint and format check (Python)
 npm test              # frontend tests (Vitest)
 npm run lint:js       # ESLint
+npm run format:check  # oxfmt formatting of the frontend JavaScript (npm run format fixes it)
 npm run lint:i18n     # every key in all five languages; hard-coded English may only go down, per file
 npm run lint:types    # TypeScript checks the JavaScript; no file may get more type errors
 npm run lint:css      # !important rules, button classes and emoji icons may only go down
@@ -45,15 +46,16 @@ at zero. How to write each language, plurals and numbers: [docs/TRANSLATING.md](
 
 CI also requires:
 
-- **Coverage**: at least 80% of the backend, and at least 80% of the backend lines your change touches (diff-cover).
+- **Coverage**: at least 81% of the backend, at least 80% of the backend lines your change touches and 60% of the frontend lines it touches (diff-cover).
 - **Types and error handling**: no file may get worse under Pyright, and the number of silent `except: pass` blocks may not grow.
 - **Browser tests**: sign-in, the main views and an accessibility (axe) check run in headless Chromium.
 - **Architecture**: no new import upwards between layers (core, hardware, services, api), no
   module importing more private names from others than it does today, and no new function over
   150 lines (nor a listed one growing); `python scripts/arch_ratchets.py` shows what is over, and
   `--update` records the numbers after a clean-up.
-- **Dependencies and secrets**: `pip-audit` and `npm audit --audit-level=high` find no known
-  vulnerability, and gitleaks finds no secret in the tree (`.gitleaks.toml` allows test data; a
+- **Dependencies and secrets**: `pip-audit` and `node frontend/scripts/npm-audit-gate.mjs` (high and
+  critical npm advisories, with a short list of named exceptions that end by themselves) find no
+  known vulnerability, and gitleaks finds no secret in the tree (`.gitleaks.toml` allows test data; a
   checked false positive gets a `gitleaks:allow` comment on its line). CodeQL scans the Python and
   JavaScript on every push to main and weekly; its findings are under Security -> Code scanning.
 

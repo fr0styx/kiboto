@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>kiboto-fan-watchdog</Name>
-  <!-- ghcr.io/fr0styx/kiboto gets :latest when 2.0.0 reaches stable; until then the old name carries it -->
+  <!-- every release moves :latest once its checks pass; installs made before the rename keep the old image name until Kiboto 2.2 -->
   <Repository>ghcr.io/fr0styx/kiboto:latest</Repository>
   <Registry>https://github.com/fr0styx/kiboto/pkgs/container/kiboto</Registry>
   <Network>none</Network>

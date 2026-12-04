@@ -11,7 +11,7 @@ inside the storage folders; Kiboto refuses its own data folder and says why.
 
 ## Who can open it
 
-Each person gets one of three levels per folder:
+Each person, or a whole group of people (made under People), gets one of three levels per folder:
 
 - **Can view and change**
 - **Can view**
@@ -46,7 +46,8 @@ running there goes on.
 
 **NFS** (for Linux computers) has no sign-in: an export says which computers may reach it. A new
 export lets those computers write as the file server's user too, so what they save can be
-changed over SMB and the other way round. The choice of how NFS maps users stays on the
+changed over SMB and the other way round. A client can never act as root or as a system
+account there. The choice of how NFS maps users stays on the
 folder's NFS settings for those who need another (a database in a container, for example).
 
 You sign in with your Kiboto user name and password. Someone with two-step sign-in uses a
