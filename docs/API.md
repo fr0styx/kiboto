@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1044 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1055 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1256,6 +1256,10 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/console-share/settings` | any of `vms:manage`, `vms:console`, `system:config` | Whether console share links are allowed, the longest a link lives and how many are live |
+| `PUT` | `/api/v1/console-share/settings` | `system:config` | Allows console share links (confirmed first: 428 until then) or stops them all |
+| `GET` | `/api/v1/vm-desktop` | any of `vms:read`, `system:config` | Whether Remote desktop (guacd) is on and running |
+| `PUT` | `/api/v1/vm-desktop` | `system:config` | Starts guacd (confirmed first: 428 until then) or removes its container |
 | `GET` | `/api/v1/vms` | any of `vms:read`, `system:config` | Lists configured virtual machines with live states and resource allocations |
 | `POST` | `/api/v1/vms` | any of `vms:manage`, `system:config` | Provisions a new virtual machine with dynamic headroom validation and volume mappings |
 | `GET` | `/api/v1/vms/backup-plans` | any of `vms:read`, `system:config` | Every plan with its machines' last copies and test, where plans can copy to, and whether they can run here |
@@ -1302,7 +1306,13 @@ request and response schemas.
 | `GET` | `/api/v1/vms/{vm_id}/backups` | any of `vms:read`, `system:config` | Lists saved backup archives for target VM |
 | `POST` | `/api/v1/vms/{vm_id}/clone` | any of `vms:manage`, `system:config` | A copy of the machine with its own name and network address ({"vm_id", "job_id"}) |
 | `GET` | `/api/v1/vms/{vm_id}/connection-info` | any of `vms:read`, `system:config` | Returns multi-protocol access credentials (SSH, VNC, Web Console) for a target VM |
+| `GET` | `/api/v1/vms/{vm_id}/console-shares` | any of `vms:manage`, `vms:console`, `system:config` | The machine's links still in force: who made them, until when, opened or not, from where |
+| `POST` | `/api/v1/vms/{vm_id}/console-shares` | any of `vms:manage`, `vms:console`, `system:config` ⏱ | A new link to this machine's screen; the token is in the answer once and never again |
+| `DELETE` | `/api/v1/vms/{vm_id}/console-shares/{share_id}` | any of `vms:manage`, `vms:console`, `system:config` | Stop sharing: the link stops at once and its open screen closes within a second |
 | `POST` | `/api/v1/vms/{vm_id}/console/token` | any of `vms:write`, `vms:manage`, `system:config` | Issues single-use ephemeral ticket for noVNC / serial console WebSocket streaming |
+| `GET` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:read`, `system:config` | The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered |
+| `PUT` | `/api/v1/vms/{vm_id}/desktop` | any of `vms:manage`, `system:config` | Changes them; SPICE is used from the machine's next start |
+| `POST` | `/api/v1/vms/{vm_id}/desktop/ticket` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` | A single-use ticket (60 seconds) for one remote desktop session with this machine |
 | `POST` | `/api/v1/vms/{vm_id}/disk/resize` | any of `vms:manage`, `system:config` | Expands a virtual machine virtual disk (qcow2/raw) using qemu-img resize |
 | `POST` | `/api/v1/vms/{vm_id}/eject` | any of `vms:manage`, `system:config` | Takes the installer disc out and boots from the disk: at once in a running machine (the monitor's eject), and for every start after |
 | `GET` | `/api/v1/vms/{vm_id}/error` | any of `vms:read`, `system:config` | Returns the last recorded QEMU error or startup failure log for a virtual machine |
@@ -1319,6 +1329,7 @@ request and response schemas.
 | `POST` | `/api/v1/vms/{vm_id}/snapshots` | any of `vms:manage`, `system:config` | Creates a live snapshot (savevm via QMP if running, qemu-img if stopped) |
 | `DELETE` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}` | any of `vms:manage`, `system:config` | Deletes a named snapshot |
 | `POST` | `/api/v1/vms/{vm_id}/snapshots/{snapshot_name}/revert` | any of `vms:manage`, `system:config` | Puts the machine back to a snapshot |
+| `POST` | `/api/v1/vms/{vm_id}/spice/file` | any of `vms:write`, `vms:manage`, `vms:console`, `system:config` | A .vv file for Remote Viewer with a password that works for one minute (home network only) |
 | `POST` | `/api/v1/vms/{vm_id}/start` | any of `vms:manage`, `system:config` | Starts the target virtual machine |
 | `GET` | `/api/v1/vms/{vm_id}/status` | any of `vms:read`, `system:config` | Queries live QMP monitor socket for hypervisor execution state and vCPU threads |
 | `POST` | `/api/v1/vms/{vm_id}/stop` | any of `vms:manage`, `system:config` | Stops the target virtual machine |

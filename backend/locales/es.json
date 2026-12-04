@@ -31,6 +31,8 @@
  "alert.cloud_sync_failed.title": "La copia en la nube ha fallado",
  "alert.cloud_sync_ok.msg": "{src} → {dst}: hecho ({mb} MB).",
  "alert.cloud_sync_ok.title": "Copia en la nube terminada",
+ "alert.console_share_opened.msg": "Se abrió la pantalla de {name} desde {device}.",
+ "alert.console_share_opened.title": "Se abrió un enlace de consola",
  "alert.cpu_hot.crit.msg": "Llegó a {temp}°C y se está frenando solo. Revisa los ventiladores y la ventilación.",
  "alert.cpu_hot.crit.title": "El procesador está demasiado caliente",
  "alert.cpu_hot.warn.msg": "Está a {temp}°C.",

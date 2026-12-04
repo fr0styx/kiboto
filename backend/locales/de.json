@@ -31,6 +31,8 @@
  "alert.cloud_sync_failed.title": "Cloud-Kopie fehlgeschlagen",
  "alert.cloud_sync_ok.msg": "{src} → {dst}: fertig ({mb} MB).",
  "alert.cloud_sync_ok.title": "Cloud-Kopie fertig",
+ "alert.console_share_opened.msg": "Der Bildschirm von {name} wurde von {device} aus geöffnet.",
+ "alert.console_share_opened.title": "Ein Konsolen-Link wurde geöffnet",
  "alert.cpu_hot.crit.msg": "Er hat {temp}°C erreicht und bremst sich selbst. Prüfen Sie die Lüfter und die Luftzufuhr.",
  "alert.cpu_hot.crit.title": "Der Prozessor ist zu heiß",
  "alert.cpu_hot.warn.msg": "Er hat {temp}°C.",

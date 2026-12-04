@@ -446,6 +446,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "vm_console_share": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "vm_live_snapshots": {
    "beside": "yes",
    "linux": "yes",
@@ -459,6 +464,16 @@
   "vm_pci_page": {
    "beside": "view",
    "linux": "view",
+   "os": "check"
+  },
+  "vm_remote_desktop": {
+   "beside": "soon",
+   "linux": "soon",
+   "os": "soon"
+  },
+  "vm_spice_app": {
+   "beside": "check",
+   "linux": "check",
    "os": "check"
   },
   "vm_usb_stable_names": {

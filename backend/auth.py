@@ -89,8 +89,10 @@ def get_current_session(token: str) -> dict[str, Any] | None:
         if tok:
             return tok
 
-    if token.startswith("zct_"):
-        # VM console tickets open that VM's console WebSocket only (vms._validate_console_ticket).
+    if token.startswith(("zct_", "zcs_", "zdt_")):
+        # VM console tickets open that VM's console WebSocket only (vms._validate_console_ticket);
+        # console share links one machine's shared screen (ADR 0016); desktop tickets one remote
+        # desktop session (ADR 0017)
         return None
 
     if token.startswith("zpt_"):
@@ -443,7 +445,7 @@ def is_public_path(path: str) -> bool:
         or path.startswith(("/api/fs/shared/", "/api/shared/", "/api/v1/fs/shared/", "/api/v1/shared/"))
         # Invite links: the token is the credential; accepting creates the invited account (Batch 6)
         or path.startswith(("/api/invite/", "/api/v1/invite/"))
-        or (path.startswith("/api/vms/") and (path.endswith("/console/ws") or path.endswith("/serial/ws")))
+        or (path.startswith("/api/vms/") and path.endswith(("/console/ws", "/serial/ws", "/desktop/ws")))
     )
 
 

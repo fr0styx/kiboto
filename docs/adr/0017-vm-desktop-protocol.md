@@ -1,6 +1,8 @@
 # ADR 0017: Sound and smooth video for a machine's desktop in the browser
 
-- **Status:** Proposed (VMs phase 3, design only; nothing here is built)
+- **Status:** Accepted, built in part (3 Dec 2026, with the owner's answers below): the guacd service, the
+  tunnel and the native SPICE file are built; the browser's side of Remote desktop waits for
+  `guacamole-common-js` (see "As built"). Not yet tried on a real machine.
 - **Date:** 2026-12-03
 - **Decides:** which remote desktop protocol Kiboto adds next to its VNC console, what it ships,
   and when each is used
@@ -114,8 +116,46 @@ lazy client M, credentials S). The native SPICE file alone would be **S** to **M
 - Bandwidth: measure a desktop and a playing video with VNC and RDP, at home and over the tailnet.
 - Turning it off removes the container; the console still works.
 
-## Open questions for the owner
+## Owner's answers (3 Dec 2026)
 
-1. RDP through `guacd` as the next step (proposed), or the native SPICE file first (smaller)?
-2. May Kiboto OS add `qemu-system-modules-spice` for the native SPICE option?
-3. Save guest passwords per machine (sealed), or ask each time only?
+1. RDP through `guacd` first.
+2. Kiboto OS adds `qemu-system-modules-spice` (`packaging/install.sh`).
+3. Guest passwords are asked each time; "Remember for this machine" is offered, off, and keeps them
+   sealed.
+
+## As built
+
+- **guacd:** `services/vm_desktop.py` starts `kiboto-guacd` (`guacamole/guacd:1.5.5`, Apache-2.0;
+  pinned by `image_ref.pinned` once the release script lists its digest) only while turned on
+  (`PUT /api/vm-desktop`, confirmed): no published port (the host's loopback when Kiboto shares no
+  Docker network with it), all capabilities dropped, `no-new-privileges`, 1 GB memory cap, a
+  small `/tmp` in memory. The same container on Kiboto OS and the Companion.
+- **Tunnel:** `services/guac_protocol.py` and `services/guac_tunnel.py`: Kiboto selects RDP,
+  answers guacd's `args` with its own values (drive, printing, SFTP, uploads and downloads off;
+  the guest's certificate is not checked: it is the guest's own), sends the tunnel id the way
+  guacamole-common-js's WebSocketTunnel expects, answers its pings, cuts guacd's output at whole
+  instructions, and passes on from the browser only input, size, clipboard and acknowledgements.
+  `POST /api/vms/{id}/desktop/ticket` (`zdt_`, single use, 60 s; refused by `get_current_session`)
+  and `WS /api/vms/{id}/desktop/ws`.
+- **Only for bridged machines:** a machine on the private network (QEMU user networking) has no
+  address guacd can reach, and C3-1/SET-07 removed every port into such machines, so Remote
+  desktop answers "needs the machine on the home network". Forwarding for private-network
+  machines needs its own decision.
+- **Credentials:** `vm_desktop.json` keeps `user` and `secret` (sealed with `secret_box`, resealed by
+  key rotation like every sealed value in the data folder's JSON files); forgotten on request or
+  with the machine.
+- **Browser side not built:** `guacamole-common-js` is not in `node_modules` and no copy is
+  vendored, and nothing is installed from the internet in this build. Needed: Apache Guacamole's
+  `guacamole-common-js` 1.5.5 (Apache-2.0), the plain JavaScript client from the official
+  release (`guacamole-common-js-1.5.5.zip`, or the npm package of the same version if the
+  project accepts it), loaded lazily in the console window. `GET /api/vm-desktop` answers
+  `browser_client: false` until then, and the console shows no Remote desktop switch.
+- **SPICE file:** `services/vm_spice.py`, per machine (`PUT /api/vms/{id}/desktop {spice}`, used
+  from the next start): `-spice port=61000+n` with no password at all (QEMU refuses every client),
+  a sound card (`intel-hda`/`ich9-intel-hda` + `hda-duplex` on a SPICE audiodev) and the SPICE
+  agent channel unless the clipboard channel already uses that port name. **Desktop app** in the
+  console hands out a `.vv` file (`POST /api/vms/{id}/spice/file`, home network and tailnet only)
+  after setting a password that expires in 60 seconds (QMP `set_password`, `expire_password`).
+  The SPICE traffic itself is not encrypted (no TLS): the tailnet encrypts it, the home network
+  does not. As a Companion the port is reachable only when Kiboto's container uses the host's
+  network.

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Kiboto</title>
+<link rel="icon" type="image/svg+xml" href="/img/favicon.svg">
+<!-- A machine's shared screen (ADR 0016): its own small page, not the desktop. The link's token is
+     in the #fragment, which the page reads, sends once and clears. -->
+<style>
+  :root { color-scheme: dark; --bg: #0b1214; --panel: #12201f; --line: #24403c; --text: #e7f2ef; --soft: #9fb8b2; --accent: #4fd8c4; --warn: #f2c14e; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; }
+  #cs-mode { color: var(--accent); font-size: 13px; }
+  #cs-left { color: var(--soft); font-size: 13px; margin-left: auto; }
+  main { flex: 1; position: relative; min-height: 0; display: flex; }
+  #cs-screen { flex: 1; min-height: 0; }
+  #cs-note { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; }
+  #cs-note[hidden] { display: none; }
+  .card { max-width: 420px; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card p { margin: 0 0 12px; }
+  .card .soft { color: var(--soft); font-size: 13px; }
+  label { display: block; margin-bottom: 6px; color: var(--soft); }
+  input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; letter-spacing: 0.2em; }
+  button { margin-top: 12px; padding: 9px 16px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+</style>
+<script type="module" src="/src/console-share-page.js"></script>
+</head>
+<body>
+<header>
+  <h1 id="cs-title">Kiboto</h1>
+  <span id="cs-mode"></span>
+  <span id="cs-left"></span>
+</header>
+<main>
+  <div id="cs-screen" aria-label="Screen"></div>
+  <div id="cs-note" aria-live="polite"><div class="card"><p>…</p></div></div>
+</main>
+</body>
+</html>

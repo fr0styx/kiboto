@@ -123,6 +123,8 @@ ACTIONS: dict[str, str] = {
     "system.ssh_passwords_on": "Let a password sign in to {target} over SSH again, root's too. Anyone on the network who knows or guesses a password can then try it",
     "system.ssh_on": "Let people sign in to the command line of {target} over the network (SSH). Anyone with an account on the machine and its password or key gets in",
     "network.nas_name": "Let the NAS answer to {target} on the home network. A small helper on the host's network does it and only answers name lookups",
+    "vm.console_shares": "Allow console share links. Whoever gets one sees, or uses, one machine's screen for up to 24 hours from the home network or the tailnet",
+    "vm.desktop": "Start {target}, Apache Guacamole's remote desktop service, in a container that only Kiboto can reach. Machines with a remote desktop server (RDP) can then be opened with sound",
     "apps.access_public": "Give {target} a public link. Anyone on the internet who has it sees Kiboto's sign-in first; only the people you allow get in",
 }
 

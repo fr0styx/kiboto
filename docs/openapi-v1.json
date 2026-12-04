@@ -43493,6 +43493,50 @@
     "title": "VmCloneRequest",
     "type": "object"
    },
+   "VmConsoleShareCreate": {
+    "properties": {
+     "current_password": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Current Password",
+      "type": "string"
+     },
+     "minutes": {
+      "default": 60,
+      "maximum": 1440.0,
+      "minimum": 5.0,
+      "title": "Minutes",
+      "type": "integer"
+     },
+     "mode": {
+      "default": "view",
+      "pattern": "^(view|control)$",
+      "title": "Mode",
+      "type": "string"
+     },
+     "pin": {
+      "default": "",
+      "pattern": "^(\\d{6})?$",
+      "title": "Pin",
+      "type": "string"
+     }
+    },
+    "title": "VmConsoleShareCreate",
+    "type": "object"
+   },
+   "VmConsoleShareSettings": {
+    "properties": {
+     "allowed": {
+      "title": "Allowed",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "allowed"
+    ],
+    "title": "VmConsoleShareSettings",
+    "type": "object"
+   },
    "VmCreateRequest": {
     "properties": {
      "autostart": {
@@ -43841,6 +43885,132 @@
      "name"
     ],
     "title": "VmCreateRequest",
+    "type": "object"
+   },
+   "VmDesktopMachine": {
+    "properties": {
+     "audio": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audio"
+     },
+     "forget_password": {
+      "default": false,
+      "title": "Forget Password",
+      "type": "boolean"
+     },
+     "rdp_port": {
+      "anyOf": [
+       {
+        "maximum": 65535.0,
+        "minimum": 1.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rdp Port"
+     },
+     "spice": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Spice"
+     }
+    },
+    "title": "VmDesktopMachine",
+    "type": "object"
+   },
+   "VmDesktopService": {
+    "properties": {
+     "on": {
+      "title": "On",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "on"
+    ],
+    "title": "VmDesktopService",
+    "type": "object"
+   },
+   "VmDesktopTicket": {
+    "properties": {
+     "audio": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Audio",
+      "type": "array"
+     },
+     "dpi": {
+      "default": 96,
+      "maximum": 480.0,
+      "minimum": 48.0,
+      "title": "Dpi",
+      "type": "integer"
+     },
+     "height": {
+      "default": 800,
+      "maximum": 8192.0,
+      "minimum": 200.0,
+      "title": "Height",
+      "type": "integer"
+     },
+     "image": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 8,
+      "title": "Image",
+      "type": "array"
+     },
+     "password": {
+      "default": "",
+      "maxLength": 1024,
+      "title": "Password",
+      "type": "string"
+     },
+     "remember": {
+      "default": false,
+      "title": "Remember",
+      "type": "boolean"
+     },
+     "timezone": {
+      "default": "",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9_+/-]*$",
+      "title": "Timezone",
+      "type": "string"
+     },
+     "username": {
+      "default": "",
+      "maxLength": 256,
+      "title": "Username",
+      "type": "string"
+     },
+     "width": {
+      "default": 1280,
+      "maximum": 8192.0,
+      "minimum": 200.0,
+      "title": "Width",
+      "type": "integer"
+     }
+    },
+    "title": "VmDesktopTicket",
     "type": "object"
    },
    "VmDeviceSwitchRequest": {
@@ -51221,6 +51391,85 @@
     "summary": "Create Confirmation Token",
     "tags": [
      "Authentication & Security"
+    ]
+   }
+  },
+  "/api/v1/console-share/settings": {
+   "get": {
+    "description": "Whether console share links are allowed, the longest a link lives and how many are live.",
+    "operationId": "get_share_settings_api_v1_console_share_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Share Settings Api V1 Console Share Settings Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Share Settings",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "vms:console",
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Allows console share links (confirmed first: 428 until then) or stops them all.",
+    "operationId": "put_share_settings_api_v1_console_share_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmConsoleShareSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Share Settings Api V1 Console Share Settings Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Share Settings",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },
@@ -86622,6 +86871,84 @@
     ]
    }
   },
+  "/api/v1/vm-desktop": {
+   "get": {
+    "description": "Whether Remote desktop (guacd) is on and running. `browser_client` is false while Kiboto\ndoes not ship the browser's side yet.",
+    "operationId": "get_desktop_service_api_v1_vm_desktop_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Desktop Service Api V1 Vm Desktop Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Desktop Service",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Starts guacd (confirmed first: 428 until then) or removes its container.",
+    "operationId": "put_desktop_service_api_v1_vm_desktop_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmDesktopService"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Desktop Service Api V1 Vm Desktop Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Desktop Service",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms": {
    "get": {
     "description": "Lists configured virtual machines with live states and resource allocations. light=1 gives\nonly what a refresh of the list needs (state, address, network, CPU and memory), cheaply.",
@@ -88759,6 +89086,189 @@
     ]
    }
   },
+  "/api/v1/vms/{vm_id}/console-shares": {
+   "get": {
+    "description": "The machine's links still in force: who made them, until when, opened or not, from where.",
+    "operationId": "list_console_shares_api_v1_vms__vm_id__console_shares_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Console Shares Api V1 Vms  Vm Id  Console Shares Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "List Console Shares",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "vms:console",
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "A new link to this machine's screen; the token is in the answer once and never again.",
+    "operationId": "create_console_share_api_v1_vms__vm_id__console_shares_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmConsoleShareCreate"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Console Share Api V1 Vms  Vm Id  Console Shares Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Create Console Share",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-rate-limit": {
+     "description": "Wrong passwords for a control link lock this for the account for a while."
+    },
+    "x-required-scopes": [
+     "vms:manage",
+     "vms:console",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/console-shares/{share_id}": {
+   "delete": {
+    "description": "Stop sharing: the link stops at once and its open screen closes within a second.",
+    "operationId": "delete_console_share_api_v1_vms__vm_id__console_shares__share_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "share_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Share Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Console Share Api V1 Vms  Vm Id  Console Shares  Share Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Console Share",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "vms:console",
+     "system:config"
+    ]
+   }
+  },
   "/api/v1/vms/{vm_id}/console/token": {
    "post": {
     "description": "Issues single-use ephemeral ticket for noVNC / serial console WebSocket streaming.",
@@ -88806,6 +89316,182 @@
     "x-required-scopes": [
      "vms:write",
      "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/desktop": {
+   "get": {
+    "description": "The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered.",
+    "operationId": "get_machine_desktop_api_v1_vms__vm_id__desktop_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Machine Desktop Api V1 Vms  Vm Id  Desktop Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Machine Desktop",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:read",
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Changes them; SPICE is used from the machine's next start. forget_password drops the sealed one.",
+    "operationId": "put_machine_desktop_api_v1_vms__vm_id__desktop_put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmDesktopMachine"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Machine Desktop Api V1 Vms  Vm Id  Desktop Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Machine Desktop",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/desktop/ticket": {
+   "post": {
+    "description": "A single-use ticket (60 seconds) for one remote desktop session with this machine.",
+    "operationId": "create_desktop_ticket_api_v1_vms__vm_id__desktop_ticket_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VmDesktopTicket"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Create Desktop Ticket Api V1 Vms  Vm Id  Desktop Ticket Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Create Desktop Ticket",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:write",
+     "vms:manage",
+     "vms:console",
      "system:config"
     ]
    }
@@ -89677,6 +90363,56 @@
     ],
     "x-required-scopes": [
      "vms:manage",
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/vms/{vm_id}/spice/file": {
+   "post": {
+    "description": "A .vv file for Remote Viewer with a password that works for one minute (home network only).",
+    "operationId": "spice_file_api_v1_vms__vm_id__spice_file_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "vm_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{1,64}$",
+       "title": "Vm Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Spice File",
+    "tags": [
+     "Virtual Machines"
+    ],
+    "x-required-scopes": [
+     "vms:write",
+     "vms:manage",
+     "vms:console",
      "system:config"
     ]
    }

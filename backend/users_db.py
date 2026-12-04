@@ -152,6 +152,40 @@ def _create_known_devices(conn: Any) -> None:
     """)
 
 
+def create_console_shares(conn: Any) -> None:
+    """Console share links (ADR 0016, services/console_shares.py): only the token's hash is kept."""
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS console_shares (
+            id TEXT PRIMARY KEY,
+            vm_id TEXT NOT NULL,
+            vm_name TEXT DEFAULT '',
+            token_hash TEXT NOT NULL UNIQUE,
+            mode TEXT NOT NULL,
+            created_by TEXT DEFAULT '',
+            created_by_name TEXT DEFAULT '',
+            created_at REAL NOT NULL,
+            expires_at REAL NOT NULL,
+            max_devices INTEGER DEFAULT 1,
+            device_hash TEXT DEFAULT '',
+            pin_hash TEXT DEFAULT '',
+            pin_fails INTEGER DEFAULT 0,
+            revoked_at REAL,
+            opened_at REAL,
+            opened_ip TEXT DEFAULT '',
+            opened_agent TEXT DEFAULT '',
+            last_seen_at REAL,
+            opens INTEGER DEFAULT 0
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_console_shares_vm ON console_shares(vm_id);")
+
+
+def _create_device_tables(conn: Any) -> None:
+    """Known sign-in devices and console share links."""
+    _create_known_devices(conn)
+    create_console_shares(conn)
+
+
 def init_users_db(db_path: str | None = None) -> None:
     """Initialize SQLite tables for users, roles, sessions, API tokens, and audit logs."""
     target_path = db_path or USERS_DB_PATH
@@ -211,7 +245,7 @@ def init_users_db(db_path: str | None = None) -> None:
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);")
-        _create_known_devices(conn)
+        _create_device_tables(conn)
 
         # 4. Scoped API tokens table
         conn.execute("""

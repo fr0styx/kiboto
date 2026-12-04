@@ -13,6 +13,7 @@ import os
 import re
 import shutil
 import signal
+import sqlite3
 import subprocess
 import threading
 import time
@@ -1301,7 +1302,10 @@ def _ws_credential(websocket: WebSocket) -> tuple[str | None, bool]:
 @router.websocket("/{vm_id}/console/ws")
 async def websocket_vm_console(websocket: WebSocket, vm_id: VmId):
     """WebSocket proxy bridging browser to QEMU RFB VNC display socket."""
+    from backend.services import console_shares
+
     ticket, is_cookie_auth = _ws_credential(websocket)
+    share = console_shares.peek_ticket(ticket)  # a console share link's screen (ADR 0016)
     if not _validate_console_ticket(ticket, vm_id):
         await websocket.close(code=1008, reason="Unauthorized or expired console ticket")
         return
@@ -1320,7 +1324,8 @@ async def websocket_vm_console(websocket: WebSocket, vm_id: VmId):
     target = next((v for v in vms if v["id"] == vm_id), None)
     vnc_port = vm_qemu._get_qemu_vnc_port(vms, vm_id)
     started_now = False
-    if target and target.get("state") == "running" and not vm_qemu._is_qemu_process_alive(vm_id):
+    # a link's viewer never starts the machine
+    if share is None and target and target.get("state") == "running" and not vm_qemu._is_qemu_process_alive(vm_id):
         ok, err = await asyncio.to_thread(vm_qemu._start_qemu, target, vnc_port)
         if not ok:
             await websocket.close(code=1011, reason=f"VM startup failed: {err}")
@@ -1335,14 +1340,19 @@ async def websocket_vm_console(websocket: WebSocket, vm_id: VmId):
 
     from backend.services.console_proxy import stream_socket_to_websocket
 
-    await stream_socket_to_websocket(websocket, vnc_host, vnc_port, path=sock if use_sock else None)
+    await stream_socket_to_websocket(
+        websocket, vnc_host, vnc_port, path=sock if use_sock else None, **console_shares.proxy_options(share)
+    )
 
 
 @router.websocket("/{vm_id}/serial/ws")
 async def websocket_vm_serial(websocket: WebSocket, vm_id: VmId):
     """WebSocket proxy bridging browser to QEMU serial PTY / UNIX domain socket."""
+    from backend.services import console_shares
+
     ticket, is_cookie_auth = _ws_credential(websocket)
-    if not _validate_console_ticket(ticket, vm_id):
+    # a console share link never opens the serial console: it is often a root shell (ADR 0016)
+    if console_shares.peek_ticket(ticket) is not None or not _validate_console_ticket(ticket, vm_id):
         await websocket.close(code=1008, reason="Unauthorized or expired serial ticket")
         return
 
@@ -1808,6 +1818,7 @@ def delete_vm(
     from backend.services import vm_snapshots
 
     vm_snapshots.delete_schedule(vm_id)  # it was left behind, and ran on for a machine that is gone
+    _forget_desktops(vm_id, str(getattr(principal, "username", "") or ""))
     if purge_disks and target.get("disk_base"):
         from backend.services import vm_clone
 
@@ -1824,6 +1835,17 @@ def delete_vm(
         "info", "VM Removed", f"VM '{target['name']}' was deleted.", event_text("vm_removed", name=target["name"])
     )
     return {"status": "ok"}
+
+
+def _forget_desktops(vm_id: str, actor: str) -> None:
+    """A deleted machine's console share links stop, and its remembered guest password goes."""
+    from backend.services import console_shares, vm_desktop
+
+    try:
+        console_shares.revoke_vm(vm_id, actor)
+    except sqlite3.Error:
+        logger.warning("[VM-%s] could not stop its console share links", vm_id, exc_info=True)
+    vm_desktop.forget_machine(vm_id)
 
 
 # ---- VM Snapshots Lifecycle & Host IOMMU Groups ----

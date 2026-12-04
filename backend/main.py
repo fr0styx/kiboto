@@ -992,6 +992,11 @@ from backend.api.portal import router as portal_router  # noqa: E402
 
 app.include_router(portal_router)
 
+# Console share links: the page and its two routes under /console-share, the link's own cookie (ADR 0016)
+from backend.api.console_share import public_router as console_share_public_router  # noqa: E402
+
+app.include_router(console_share_public_router)
+
 # DMTF Redfish Scalable Platforms Management API
 import logging
 

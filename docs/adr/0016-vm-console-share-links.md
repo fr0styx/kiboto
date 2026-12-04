@@ -1,6 +1,6 @@
 # ADR 0016: Console share links that expire
 
-- **Status:** Proposed (VMs phase 3, design only; nothing here is built)
+- **Status:** Accepted, built (3 Dec 2026, with the owner's answers below; not yet tried on a real machine)
 - **Date:** 2026-12-03
 - **Decides:** how a person can let someone else see (or use) one machine's screen for a while,
   without an account, and what keeps that link from being more than that
@@ -115,8 +115,25 @@ Same on Kiboto OS and Companion.
 - The token never appears in Kiboto's access log or in a request's `Referer`.
 - `zcs_` sent as a bearer token to `/api/vms` is refused.
 
-## Open questions for the owner
+## Owner's answers (3 Dec 2026)
 
-1. Longest life of a link: 24 hours (proposed) or up to 7 days?
-2. Should `control` links need the maker's password again, or only the confirmation?
-3. Is sharing from outside the home network (through Funnel) wanted later?
+1. A link lives 24 hours at most.
+2. A `control` link needs the maker's password again.
+3. Not from outside the home network now.
+
+## As built
+
+- `services/console_shares.py` (the `console_shares` table, created on first use in the accounts
+  database; the setting in `console_shares.json`), `services/rfb_filter.py` (the viewer's half of
+  the RFB stream), `api/console_share.py` (the routes above, plus `GET`/`PUT
+  /api/console-share/settings`; the page's own routes are `POST /console-share/open` and `POST
+  /console-share/ticket`, outside `/api`, so the link's cookie reaches nothing else), the page
+  `frontend/console-share/index.html`, and **Share screen** in the console window.
+- Lengths offered: 15 minutes, 1, 4 and 24 hours. A PIN is 6 digits; ten wrong PINs stop the link.
+- The control password is checked with its own lockout per account. Directory (LDAP) accounts,
+  which have no local password, can make view links only.
+- The proxy also rewrites the viewer's ClientInit to shared, so a viewer can't push the machine's
+  owner off the screen, and never starts a stopped machine for a link. Clipboard in `control`: the
+  viewer may ask for the machine's text (extended clipboard request), never send its own.
+- "Opened from" shows the browser and system named by the viewer's browser, else its address. The
+  Security advisor does not list live links yet; `GET /api/console-share/settings` counts them.

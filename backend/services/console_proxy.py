@@ -6,6 +6,7 @@ Supports RFB binary frames for graphical consoles and ANSI text for serial PTY c
 
 import asyncio
 import os
+from collections.abc import Awaitable, Callable
 from typing import Optional
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -15,12 +16,22 @@ from backend.ignored_errors import ignored
 
 
 async def stream_socket_to_websocket(
-    ws: WebSocket, host: str, port: int, timeout_sec: float = 3.0, path: str | None = None
+    ws: WebSocket,
+    host: str,
+    port: int,
+    timeout_sec: float = 3.0,
+    path: str | None = None,
+    client_filter: Callable[[bytes], bytes] | None = None,
+    watch: Callable[[], Awaitable[bool]] | None = None,
 ):
     """
     Bridges a machine's RFB (VNC) screen to an active WebSocket connection: its unix socket at
     `path` (machines started since C3-1), else TCP host:port (a machine started before).
     Forwards binary frame buffers from QEMU to browser and user pointer/keyboard events back to QEMU.
+
+    A shared screen (ADR 0016) passes what the browser sends through `client_filter` (it raises
+    ValueError for what a shared screen does not carry: the connection closes), and `watch` is asked
+    every second whether its link still holds: the screen closes the moment it doesn't.
     """
     reader, writer = None, None
     for attempt in range(8):
@@ -62,21 +73,32 @@ async def stream_socket_to_websocket(
                 message = await ws.receive()
                 if message.get("type") == "websocket.disconnect":
                     break
-                if "bytes" in message and message["bytes"]:
-                    writer.write(message["bytes"])
-                    await writer.drain()
-                elif "text" in message and message["text"]:
-                    writer.write(message["text"].encode("utf-8"))
+                data = message.get("bytes") or (message.get("text") or "").encode("utf-8")
+                if data and client_filter is not None:
+                    data = client_filter(data)
+                if data:
+                    writer.write(data)
                     await writer.drain()
         except WebSocketDisconnect:
             return
+        except ValueError as e:  # the shared screen's filter refused a message
+            logger.info("[ConsoleProxy] closed a shared screen: %s", e)
+            await _close_quietly(ws, 1008, "Not allowed on a shared screen")
         except Exception:
             ignored("backend.services.console_proxy.stream_socket_to_websocket.forward_ws_to_tcp")
 
-    t1 = asyncio.create_task(forward_tcp_to_ws())
-    t2 = asyncio.create_task(forward_ws_to_tcp())
+    async def watch_link():
+        while True:
+            if watch is None or not await watch():
+                break
+            await asyncio.sleep(1.0)
+        await _close_quietly(ws, 1000, "Sharing ended")
+
+    tasks = [asyncio.create_task(forward_tcp_to_ws()), asyncio.create_task(forward_ws_to_tcp())]
+    if watch is not None:
+        tasks.append(asyncio.create_task(watch_link()))
     try:
-        done, pending = await asyncio.wait([t1, t2], return_when=asyncio.FIRST_COMPLETED)
+        done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for t in pending:
             t.cancel()
     finally:
@@ -85,6 +107,13 @@ async def stream_socket_to_websocket(
             await writer.wait_closed()
         except Exception:
             ignored("backend.services.console_proxy.stream_socket_to_websocket")
+
+
+async def _close_quietly(ws: WebSocket, code: int, reason: str) -> None:
+    try:
+        await ws.close(code=code, reason=reason)
+    except (RuntimeError, OSError):
+        logger.debug("[ConsoleProxy] the screen's WebSocket was already closed")
 
 
 async def stream_unix_socket_to_websocket(ws: WebSocket, socket_path: str, timeout_sec: float = 3.0):

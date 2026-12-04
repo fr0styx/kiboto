@@ -1,0 +1,236 @@
+"""A machine's desktop with sound (ADR 0017): Remote desktop through guacd (the service on or off,
+per machine settings, a session ticket and Kiboto's tunnel), and the SPICE file for a desktop app."""
+
+from __future__ import annotations
+
+import asyncio
+import functools
+import re
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Path, Request, WebSocket
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.confirmations import confirm_or_raise
+from backend.errors import ApiError, said
+from backend.services import console_shares, vm_desktop, vm_spice
+
+router = APIRouter(tags=["Virtual Machines"])
+VmId = Annotated[str, Path(pattern=r"^[A-Za-z0-9_-]{1,64}$")]
+USE_SCOPES = ("vms:write", "vms:manage", "vms:console", "system:config")
+_MIME = re.compile(r"^[a-z]+/[A-Za-z0-9.+-]+(;[A-Za-z0-9=.,-]+)*$")
+
+
+class VmDesktopService(BaseModel):
+    on: bool
+
+
+class VmDesktopMachine(BaseModel):
+    rdp_port: int | None = Field(None, ge=1, le=65535)
+    audio: bool | None = None
+    spice: bool | None = None
+    forget_password: bool = False
+
+
+class VmDesktopTicket(BaseModel):
+    username: str = Field("", max_length=256)
+    password: str = Field("", max_length=1024)
+    remember: bool = False
+    width: int = Field(1280, ge=200, le=8192)
+    height: int = Field(800, ge=200, le=8192)
+    dpi: int = Field(96, ge=48, le=480)
+    timezone: str = Field("", max_length=64, pattern=r"^[A-Za-z0-9_+/-]*$")
+    audio: list[str] = Field(default_factory=list, max_length=8)
+    image: list[str] = Field(default_factory=list, max_length=8)
+
+
+def _machine(vm_id: str) -> dict[str, Any]:
+    from backend.services import vm_qemu
+
+    vm = next((v for v in vm_qemu._load_vms() if v["id"] == vm_id), None)
+    if not vm:
+        raise ApiError(404, "Virtual machine not found.", "not_found")
+    return vm
+
+
+def _running(vm: dict[str, Any]) -> bool:
+    from backend.services import vm_qemu
+
+    return vm.get("state") in vm_qemu.ALIVE_STATES and vm_qemu._is_qemu_process_alive(vm["id"])
+
+
+@router.get("/vm-desktop", dependencies=[Depends(require_scope("vms:read", "system:config"))])
+def get_desktop_service() -> dict[str, Any]:
+    """Whether Remote desktop (guacd) is on and running. `browser_client` is false while Kiboto
+    does not ship the browser's side yet."""
+    return vm_desktop.status()
+
+
+@router.put("/vm-desktop", dependencies=[Depends(require_scope("system:config"))])
+def put_desktop_service(
+    req: VmDesktopService, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Starts guacd (confirmed first: 428 until then) or removes its container."""
+    if req.on:
+        confirm_or_raise(request, principal, "vm.desktop", vm_desktop.CONTAINER)
+    try:
+        return vm_desktop.turn(req.on, principal.username)
+    except vm_desktop.DesktopError as e:
+        raise ApiError(400, str(e), "desktop_failed") from None
+
+
+def _machine_view(vm_id: str, vm: dict[str, Any]) -> dict[str, Any]:
+    m = vm_desktop.machine(vm_id)
+    return {
+        **m,
+        "service": vm_desktop.enabled(),
+        "spice_module": vm_spice.module_present(),
+        "spice_port": vm_spice.port(_display(vm_id)),
+        "bridged": vm.get("network_mode") == "bridge",
+    }
+
+
+def _display(vm_id: str) -> int:
+    from backend.services import vm_qemu
+
+    return max(1, vm_qemu._get_qemu_vnc_port(vm_qemu._load_vms(), vm_id) - 5900)
+
+
+@router.get("/vms/{vm_id}/desktop", dependencies=[Depends(require_scope("vms:read", "system:config"))])
+def get_machine_desktop(vm_id: VmId) -> dict[str, Any]:
+    """The machine's desktop settings: RDP port, sound, the SPICE app, whether an account is remembered."""
+    return _machine_view(vm_id, _machine(vm_id))
+
+
+@router.put("/vms/{vm_id}/desktop", dependencies=[Depends(require_scope("vms:manage", "system:config"))])
+def put_machine_desktop(
+    req: VmDesktopMachine, vm_id: VmId, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Changes them; SPICE is used from the machine's next start. forget_password drops the sealed one."""
+    vm = _machine(vm_id)
+    vm_desktop.set_machine(vm_id, rdp_port=req.rdp_port, audio=req.audio, spice=req.spice)
+    if req.forget_password:
+        vm_desktop.forget(vm_id)
+    if req.spice is not None:
+        console_shares.audit("vm_desktop.spice", actor=principal.username, vm=vm_id, on=req.spice)
+    return _machine_view(vm_id, vm)
+
+
+def _credentials(vm_id: str, req: VmDesktopTicket) -> tuple[str, str]:
+    """The guest account for this session: typed now (and kept sealed when asked), else remembered."""
+    if req.password:
+        if req.remember:
+            vm_desktop.remember(vm_id, req.username, req.password)
+        return req.username, req.password
+    user, password = vm_desktop.remembered(vm_id)
+    if not password:
+        raise ApiError(400, "Type the machine's account name and password.", "bad_request", text=said("vmdesk_creds"))
+    return user, password
+
+
+@router.post("/vms/{vm_id}/desktop/ticket", dependencies=[Depends(require_scope(*USE_SCOPES))])
+def create_desktop_ticket(
+    req: VmDesktopTicket, vm_id: VmId, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """A single-use ticket (60 seconds) for one remote desktop session with this machine."""
+    from backend.services import vm_view
+
+    vm = _machine(vm_id)
+    if not vm_desktop.enabled():
+        raise ApiError(409, "Remote desktop is off. An admin can turn it on.", "conflict", text=said("vmdesk_off"))
+    if not _running(vm):
+        raise ApiError(409, "Start the machine first.", "conflict", text=said("vmdesk_stopped"))
+    if vm.get("network_mode") != "bridge":
+        raise ApiError(
+            409, "Remote desktop needs the machine on the home network.", "conflict", text=said("vmdesk_nat")
+        )
+    ip = vm_view.light(vm, True)["ip"]
+    if not ip:
+        raise ApiError(409, "The machine's address isn't known yet.", "conflict", text=said("vmdesk_noip"))
+    user, password = _credentials(vm_id, req)
+    m = vm_desktop.machine(vm_id)
+    params = {
+        "hostname": ip,
+        "port": str(m["rdp_port"]),
+        "username": user,
+        "password": password,
+        "disable-audio": "false" if m["audio"] else "true",
+    }
+    screen = {
+        "width": req.width,
+        "height": req.height,
+        "dpi": req.dpi,
+        "timezone": req.timezone,
+        "audio": [a for a in req.audio if _MIME.match(a)],
+        "image": [i for i in req.image if _MIME.match(i)] or ["image/png", "image/jpeg", "image/webp"],
+    }
+    ticket = vm_desktop.issue_ticket(vm_id, principal.user_id, params, screen)
+    return {
+        "ticket": ticket,
+        "ws_path": f"/api/vms/{vm_id}/desktop/ws?ticket={ticket}",
+        "expires_in": vm_desktop.TICKET_SECS,
+        "remembered": vm_desktop.machine(vm_id)["remembered"],
+    }
+
+
+@router.websocket("/vms/{vm_id}/desktop/ws")
+async def desktop_tunnel(websocket: WebSocket, vm_id: VmId):
+    """Kiboto's tunnel between guacamole-common-js and guacd for one session (single-use ticket)."""
+    from backend.auth import validate_websocket_origin
+    from backend.services import guac_tunnel
+
+    entry = vm_desktop.take_ticket(websocket.query_params.get("ticket"), vm_id)
+    if entry is None:
+        await websocket.close(code=1008, reason="Unauthorized or expired desktop ticket")
+        return
+    if not validate_websocket_origin(websocket, is_cookie_auth=False):
+        await websocket.close(code=1008, reason="Forbidden origin")
+        return
+    asked = [s.strip() for s in websocket.headers.get("sec-websocket-protocol", "").split(",") if s.strip()]
+    await websocket.accept(subprotocol="guacamole" if "guacamole" in asked else None)
+    address = await asyncio.to_thread(vm_desktop.address)
+    await guac_tunnel.run(websocket, address, entry["params"], entry["screen"])
+
+
+@router.post("/vms/{vm_id}/spice/file", dependencies=[Depends(require_scope(*USE_SCOPES))])
+def spice_file(vm_id: VmId, request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """A .vv file for Remote Viewer with a password that works for one minute (home network only)."""
+    from backend.auth import client_ip
+    from backend.services import vm_qemu
+
+    vm = _machine(vm_id)
+    if not console_shares.from_home(client_ip(request), request.headers):
+        raise ApiError(
+            403,
+            "The desktop app works on the home network or the tailnet only.",
+            "forbidden",
+            text=said("vmdesk_outside"),
+        )
+    if not _running(vm):
+        raise ApiError(409, "Start the machine first.", "conflict", text=said("vmdesk_stopped"))
+    qmp = functools.partial(vm_qemu._qmp_command, vm_id)
+    port = vm_spice.running_port(qmp)
+    if not port:
+        raise ApiError(
+            409, "Turn on the desktop app for this machine and restart it.", "conflict", text=said("vmdesk_nospice")
+        )
+    host = vm_spice.safe_host(request.headers.get("host", ""))
+    if not host:
+        raise ApiError(
+            400, "Open Kiboto by its name or address and try again.", "bad_request", text=said("vmdesk_host")
+        )
+    try:
+        password = vm_spice.one_time_password(qmp)
+    except RuntimeError:
+        raise ApiError(
+            409, "The machine didn't take a password for the desktop app.", "conflict", text=said("vmdesk_qmp")
+        ) from None
+    console_shares.audit("vm_desktop.spice_file", actor=principal.username, ip=client_ip(request), vm=vm_id)
+    body = vm_spice.vv_file(vm.get("name", vm_id), host, port, password)
+    return Response(
+        content=body,
+        media_type="application/x-virt-viewer",
+        headers={"Content-Disposition": f'attachment; filename="{vm_id}.vv"', "Cache-Control": "no-store"},
+    )

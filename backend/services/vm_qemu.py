@@ -37,6 +37,7 @@ from backend.services import (
     vm_host,
     vm_net,
     vm_passthrough,
+    vm_spice,
     vm_stats,
     vm_store,
     vm_unit,
@@ -804,6 +805,7 @@ def _build_qemu_cmd(
     # the screen on a socket of its own, never on loopback: a guest on private networking reaches
     # the host's 127.0.0.1 as 10.0.2.2, and from there every other machine's screen (C3-1)
     c.extend(["-vnc", f"unix:{vnc_socket(vm_id)}", "-display", "none"])
+    c.extend(vm_spice.args(vm_id, target_vm, vnc_display))  # the SPICE desktop app, when turned on (ADR 0017)
     c.extend(["-chardev", f"socket,id=serial0,path={sock_path},server=on,wait=off", "-serial", "chardev:serial0"])
     c.extend(["-chardev", f"socket,id=qmp0,path={qmp_path},server=on,wait=off", "-mon", "chardev=qmp0,mode=control"])
     if vm_unit.in_units():

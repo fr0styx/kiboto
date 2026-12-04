@@ -14,6 +14,7 @@ from backend.api.backup import router as backup_router
 from backend.api.calendar import router as calendar_router
 from backend.api.catalog import router as catalog_router
 from backend.api.chassis import router as chassis_router
+from backend.api.console_share import router as console_share_router
 from backend.api.ddns import router as ddns_router
 from backend.api.diagnostics import router as diagnostics_router
 from backend.api.docker import router as docker_router
@@ -77,6 +78,7 @@ from backend.api.ups import router as ups_router
 from backend.api.user_data import router as user_data_router
 from backend.api.user_scripts import router as user_scripts_router
 from backend.api.vm_backup_plans import router as vm_backup_plans_router
+from backend.api.vm_desktop import router as vm_desktop_router
 from backend.api.vms import router as vms_router
 from backend.api.vms_more import router as vms_more_router
 from backend.api.wallpapers import router as wallpapers_router
@@ -142,6 +144,8 @@ api_router.include_router(sftp_router)
 api_router.include_router(vms_more_router)  # before vms: /vms/networks ahead of /vms/{vm_id}
 api_router.include_router(vm_backup_plans_router)  # before vms: /vms/backup-plans ahead of /vms/{vm_id}
 api_router.include_router(vms_router)
+api_router.include_router(console_share_router)  # console share links (ADR 0016)
+api_router.include_router(vm_desktop_router)  # remote desktop and the SPICE file (ADR 0017)
 api_router.include_router(ai_conversations_router)
 api_router.include_router(ai_apps_router)  # COMP-07
 api_router.include_router(ai_pack_router)  # AI-40
@@ -188,6 +192,8 @@ __all__ = [
     "home_assistant_router",
     "sftp_router",
     "vms_router",
+    "console_share_router",
+    "vm_desktop_router",
     "vms_more_router",
     "vm_backup_plans_router",
     "ai_apps_router",

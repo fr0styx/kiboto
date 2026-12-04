@@ -1,0 +1,252 @@
+"""A machine's remote desktop with sound, through guacd (ADR 0017), and what each machine keeps
+for it and for the SPICE desktop app (services/vm_spice.py).
+
+guacd, Apache Guacamole's RDP gateway, runs in a container of its own, kiboto-guacd, only while an
+admin has turned Remote desktop on (confirmed): no published port, all capabilities dropped,
+reachable only from Kiboto (its Docker network, or the host's loopback address, the way ClamAV is).
+Kiboto speaks to it through its own tunnel (services/guac_tunnel.py); the browser never does.
+
+Guest passwords are typed for each session. A person may tick "Remember for this machine": the
+account name and the password are then kept sealed (secret_box) in vm_desktop.json, used only by
+Kiboto to open the machine's remote desktop, and forgotten on request or with the machine. A
+session ticket ("zdt_…", single use, 60 seconds) holds the password in memory only until guacd has
+it. Nothing here wakes a drive or touches the pools.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import secrets
+import threading
+import time
+from typing import Any
+
+from backend import product, runtime, secret_box
+from backend.config import logger
+from backend.fsutil import atomic_write_json, locked_json, read_json
+from backend.services import vm_spice
+
+CONTAINER = "kiboto-guacd"
+IMAGE = "guacamole/guacd:1.5.5"  # Apache-2.0; pinned to its digest by image_ref.pinned once listed
+PORT = 4822
+RDP_PORT = 3389
+TICKET_PREFIX = "zdt_"
+TICKET_SECS = 60
+_TICKETS: dict[str, dict[str, Any]] = {}
+_tickets_lock = threading.Lock()
+
+
+class DesktopError(RuntimeError):
+    """Remote desktop can't be started or opened (said to the person as it is)."""
+
+
+def _file() -> str:
+    return vm_spice.settings_file()
+
+
+def _data() -> dict[str, Any]:
+    data = read_json(_file(), {})
+    return data if isinstance(data, dict) else {}
+
+
+def enabled() -> bool:
+    return bool(_data().get("guacd"))
+
+
+def machine(vm_id: str) -> dict[str, Any]:
+    """What a machine keeps: its RDP port, sound, the SPICE desktop app, a remembered account."""
+    raw = (_data().get("machines") or {}).get(vm_id)
+    m = raw if isinstance(raw, dict) else {}
+    return {
+        "rdp_port": int(m.get("rdp_port") or RDP_PORT),
+        "audio": m.get("audio") is not False,
+        "spice": bool(m.get("spice")),
+        "remembered": bool(m.get("secret")),
+        "user": str(m.get("user") or "") if m.get("secret") else "",
+    }
+
+
+def _change(vm_id: str, changes: dict[str, Any], drop: tuple[str, ...] = ()) -> dict[str, Any]:
+    with locked_json(_file()):
+        data = _data()
+        machines = data.setdefault("machines", {})
+        m = machines.get(vm_id) if isinstance(machines.get(vm_id), dict) else {}
+        m.update(changes)
+        for k in drop:
+            m.pop(k, None)
+        machines[vm_id] = m
+        atomic_write_json(_file(), data)
+    return machine(vm_id)
+
+
+def set_machine(vm_id: str, rdp_port: int | None = None, audio: bool | None = None, spice: bool | None = None):
+    changes = {k: v for k, v in (("rdp_port", rdp_port), ("audio", audio), ("spice", spice)) if v is not None}
+    return _change(vm_id, changes)
+
+
+def remember(vm_id: str, user: str, password: str) -> None:
+    _change(vm_id, {"user": user, "secret": secret_box.seal(password)})
+
+
+def forget(vm_id: str) -> dict[str, Any]:
+    return _change(vm_id, {}, drop=("user", "secret"))
+
+
+def forget_machine(vm_id: str) -> None:
+    """The machine was deleted: everything kept for it goes."""
+    with locked_json(_file()):
+        data = _data()
+        if vm_id in (data.get("machines") or {}):
+            data["machines"].pop(vm_id, None)
+            atomic_write_json(_file(), data)
+
+
+def remembered(vm_id: str) -> tuple[str, str]:
+    raw = (_data().get("machines") or {}).get(vm_id) or {}
+    if not isinstance(raw, dict) or not raw.get("secret"):
+        return "", ""
+    try:
+        return str(raw.get("user") or ""), secret_box.unseal(str(raw["secret"]))
+    except secret_box.SecretBoxError:
+        logger.warning("[Desktop] the remembered password of machine %s can't be unsealed", vm_id)
+        return "", ""
+
+
+# ---- session tickets ----
+
+
+def issue_ticket(vm_id: str, user_id: str, params: dict[str, str], screen: dict[str, Any]) -> str:
+    ticket = TICKET_PREFIX + secrets.token_urlsafe(32)
+    now = time.time()
+    with _tickets_lock:
+        for k in [k for k, v in _TICKETS.items() if v["expires_at"] <= now]:
+            _TICKETS.pop(k, None)
+        _TICKETS[ticket] = {
+            "vm_id": vm_id,
+            "user_id": user_id,
+            "params": params,
+            "screen": screen,
+            "expires_at": now + TICKET_SECS,
+        }
+    return ticket
+
+
+def take_ticket(ticket: str | None, vm_id: str) -> dict[str, Any] | None:
+    """The session a ticket was made for (used up now), or None."""
+    if not ticket or not ticket.startswith(TICKET_PREFIX):
+        return None
+    with _tickets_lock:
+        entry = _TICKETS.pop(ticket, None)
+    if not entry or entry["vm_id"] != vm_id or entry["expires_at"] <= time.time():
+        return None
+    return entry
+
+
+# ---- the guacd container ----
+
+
+def _docker(method: str, path: str, body: dict | None = None) -> tuple[int, Any]:
+    from backend.services.container_mutator import docker_request
+
+    try:
+        return docker_request(method, path, body=body)
+    except (OSError, RuntimeError):
+        logger.debug("[Desktop] Docker did not answer %s %s", method, path, exc_info=True)
+        return 0, None
+
+
+def _self() -> dict[str, Any]:
+    from backend.services import nas_name
+
+    return nas_name._self()
+
+
+def _network(me: dict[str, Any]) -> str:
+    mode = str((me.get("HostConfig") or {}).get("NetworkMode") or "")
+    return "" if mode in ("", "default", "bridge", "host") or mode.startswith("container:") else mode
+
+
+def address(me: dict[str, Any] | None = None) -> tuple[str, int]:
+    """Where Kiboto reaches guacd: by name on a shared Docker network, else the host's loopback."""
+    me = me if me is not None else _self()
+    return (CONTAINER, PORT) if me and _network(me) else ("127.0.0.1", PORT)
+
+
+def desired(me: dict[str, Any]) -> dict[str, Any]:
+    from backend.services.image_ref import pinned
+
+    want: dict[str, Any] = {
+        "Image": pinned(IMAGE),
+        "Env": ["GUACD_LOG_LEVEL=info"],
+        "HostConfig": {
+            "RestartPolicy": {"Name": "unless-stopped"},
+            "SecurityOpt": ["no-new-privileges:true"],
+            "CapDrop": ["ALL"],
+            "Memory": 1024 * 1024 * 1024,
+            "Tmpfs": {"/tmp": "rw,noexec,nosuid,size=64m"},
+        },
+    }
+    net = _network(me)
+    if net:
+        want["HostConfig"]["NetworkMode"] = net
+    else:  # no shared network: guacd answers on the host's loopback only, never the LAN
+        want["ExposedPorts"] = {f"{PORT}/tcp": {}}
+        want["HostConfig"]["PortBindings"] = {f"{PORT}/tcp": [{"HostIp": "127.0.0.1", "HostPort": str(PORT)}]}
+    fingerprint = hashlib.sha256(json.dumps(want, sort_keys=True).encode()).hexdigest()[:16]
+    want["Labels"] = {"app": CONTAINER, "managed-by": product.CONTAINER, "kiboto.config": fingerprint}
+    return want
+
+
+def _ensure_container() -> None:
+    from backend.services.container_mutator import pull_container_image
+
+    me = _self()
+    if not me and not runtime.native():
+        raise DesktopError("Docker didn't answer, so the remote desktop service can't be started.")
+    want = desired(me)
+    code, info = _docker("GET", f"/containers/{CONTAINER}/json")
+    if code == 200 and isinstance(info, dict):
+        if (info.get("Config") or {}).get("Labels", {}).get("kiboto.config") == want["Labels"]["kiboto.config"]:
+            if not (info.get("State") or {}).get("Running"):
+                _docker("POST", f"/containers/{CONTAINER}/start")
+            return
+        _remove_container()
+    try:
+        pull_container_image(want["Image"])
+    except RuntimeError as e:
+        raise DesktopError(f"The remote desktop service couldn't be downloaded: {e}") from None
+    created, resp = _docker("POST", f"/containers/create?name={CONTAINER}", want)
+    if created not in (200, 201):
+        logger.warning("[Desktop] Could not create %s: %s %s", CONTAINER, created, resp)
+        raise DesktopError("The remote desktop service could not be created.")
+    _docker("POST", f"/containers/{CONTAINER}/start")
+
+
+def _remove_container() -> None:
+    _docker("POST", f"/containers/{CONTAINER}/stop?t=5")
+    _docker("DELETE", f"/containers/{CONTAINER}?force=true")
+
+
+def turn(on: bool, actor: str = "") -> dict[str, Any]:
+    """Starts guacd (on) or removes it (off); the setting is kept either way."""
+    with locked_json(_file()):
+        data = _data()
+        data["guacd"] = bool(on)
+        atomic_write_json(_file(), data)
+    if on:
+        _ensure_container()
+    else:
+        _remove_container()
+    from backend.users_db import log_security_event
+
+    log_security_event("vm_desktop.enable" if on else "vm_desktop.disable", "success", actor_username=actor or None)
+    return status()
+
+
+def status() -> dict[str, Any]:
+    running = False
+    if enabled():
+        code, info = _docker("GET", f"/containers/{CONTAINER}/json")
+        running = code == 200 and isinstance(info, dict) and bool((info.get("State") or {}).get("Running"))
+    return {"enabled": enabled(), "running": running, "image": IMAGE, "browser_client": False}

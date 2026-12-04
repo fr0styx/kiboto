@@ -256,6 +256,10 @@ VMs → Devices lists PCI and graphics cards with their names, groups and why a 
 
 USB devices can be attached to and detached from a running machine, and "Attach when plugged in" brings a device back after it is plugged in again.
 
+A machine's screen can be shared through a link, to watch or to use, for 15 minutes up to 24 hours, with an optional PIN; links are off until an admin allows them, work only at home or on your private network, and a link that lets someone use the machine asks for your password again.
+
+The Desktop app button opens a machine's screen with sound in a SPICE viewer app.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

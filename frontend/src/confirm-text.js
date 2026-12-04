@@ -282,6 +282,16 @@ const ACTIONS = {
     "Let the NAS answer to {target} on the home network? A small helper on the host's network does it and only answers name lookups.",
     false,
   ],
+  'vm.console_shares': [
+    'Allow links',
+    "Allow console share links? Whoever gets one sees, or uses, one machine's screen for up to 24 hours from the home network or the tailnet.",
+    false,
+  ],
+  'vm.desktop': [
+    'Turn on',
+    "Start {target}, Apache Guacamole's remote desktop service, in a container that only Kiboto can reach? Machines with a remote desktop server (RDP) can then be opened with sound.",
+    false,
+  ],
   'apps.access_public': [
     'Give it a public link',
     "Give {target} a public link? Anyone on the internet who has it sees Kiboto's sign-in first; only the people you allow get in.",

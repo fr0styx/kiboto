@@ -1,3 +1,5 @@
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { iconsAtBuildTime } from './frontend/scripts/icons-build.mjs';
 import { mgmtSectionsPlugin } from './frontend/scripts/mgmt-sections-build.mjs';
@@ -25,6 +27,9 @@ export const stripHtmlComments = () => ({
   transformIndexHtml: { order: 'post', handler: (html) => withoutIndent(withoutComments(html)) },
 });
 
+// the repository's folder (tests load this file where import.meta.url is not a file: URL)
+const HERE = import.meta.url.startsWith('file:') ? dirname(fileURLToPath(import.meta.url)) : process.cwd();
+
 export default defineConfig({
   root: 'frontend',
   // emoji in index.html and the window templates become icons at build time (PERF-8)
@@ -34,6 +39,11 @@ export default defineConfig({
     emptyOutDir: false,
     chunkSizeWarningLimit: 800,
     rollupOptions: {
+      // the desktop, and the small page a console share link opens (ADR 0016)
+      input: {
+        main: resolve(HERE, 'frontend/index.html'),
+        'console-share': resolve(HERE, 'frontend/console-share/index.html'),
+      },
       output: {
         manualChunks(id) {
           if (id.includes('node_modules/@novnc/novnc')) {

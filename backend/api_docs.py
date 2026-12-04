@@ -114,6 +114,7 @@ OWN_RATE_LIMITS = {
     "POST /fs/subtitles/download": "OpenSubtitles' own limits (requests a second, downloads a day) are passed on with Retry-After.",
     "POST /ai/openai/chat/completions": "One request at a time per app key.",
     "POST /ai/openai/embeddings": "One request at a time per app key.",
+    "POST /vms/{vm_id}/console-shares": "Wrong passwords for a control link lock this for the account for a while.",
 }
 
 ERROR_SCHEMA = {

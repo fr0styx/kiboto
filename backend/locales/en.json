@@ -31,6 +31,8 @@
  "alert.cloud_sync_failed.title": "Cloud copy failed",
  "alert.cloud_sync_ok.msg": "{src} → {dst}: done ({mb} MB).",
  "alert.cloud_sync_ok.title": "Cloud copy finished",
+ "alert.console_share_opened.msg": "The screen of {name} was opened from {device}.",
+ "alert.console_share_opened.title": "A console link was opened",
  "alert.cpu_hot.crit.msg": "It reached {temp}°C and is slowing itself down. Check the fans and the airflow.",
  "alert.cpu_hot.crit.title": "The processor is too hot",
  "alert.cpu_hot.warn.msg": "It is at {temp}°C.",

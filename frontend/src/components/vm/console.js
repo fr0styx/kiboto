@@ -936,6 +936,12 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
             <button class="btn-console-act" id="btn-vnc-clipboard" title="${t('ui.paste_text_to_guest', 'Paste text to guest')}" data-i18n-title="ui.paste_text_to_guest">
               <span>${ico('📋')} ${t('vcon.paste', 'Paste text')}</span>
             </button>
+            <button class="btn-console-act" id="btn-vnc-share" title="${t('vmshare.button', 'Share screen')}" data-i18n-title="vmshare.button">
+              <span>${t('vmshare.button', 'Share screen')}</span>
+            </button>
+            <button class="btn-console-act" id="btn-vnc-desktop-app" title="${t('vmdesk.button', 'Desktop app')}" data-i18n-title="vmdesk.button">
+              <span>${t('vmdesk.button', 'Desktop app')}</span>
+            </button>
             <button class="btn-console-act" id="btn-vnc-popout" title="${t('vm.popout', 'Separate window')}" data-i18n-title="vm.popout">
               <span>↗ ${t('vm.popout', 'Separate window')}</span>
             </button>
@@ -1369,6 +1375,17 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
         }
       };
     }
+
+    // Share the screen through a link (ADR 0016); open it in a desktop app over SPICE (ADR 0017)
+    const current = () => ({ id: consoleWin._vmId || vmId, name: consoleWin._vmName || vmName });
+    consoleWin.querySelector('#btn-vnc-share')?.addEventListener('click', async () => {
+      const { openShareDialog } = await import('./console-share-dialog.js');
+      openShareDialog(current());
+    });
+    consoleWin.querySelector('#btn-vnc-desktop-app')?.addEventListener('click', async () => {
+      const { openDesktopAppDialog } = await import('./desktop-app.js');
+      openDesktopAppDialog(current());
+    });
 
     // Pop out in separate window
     const btnPopout = consoleWin.querySelector('#btn-vnc-popout');

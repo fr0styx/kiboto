@@ -31,6 +31,8 @@
  "alert.cloud_sync_failed.title": "云端复制失败",
  "alert.cloud_sync_ok.msg": "{src} → {dst}：完成（{mb} MB）。",
  "alert.cloud_sync_ok.title": "云端复制完成",
+ "alert.console_share_opened.msg": "{name} 的屏幕已从 {device} 打开。",
+ "alert.console_share_opened.title": "有人打开了控制台链接",
  "alert.cpu_hot.crit.msg": "已达到 {temp}°C，正在自动降速。请检查风扇和通风。",
  "alert.cpu_hot.crit.title": "处理器过热",
  "alert.cpu_hot.warn.msg": "当前 {temp}°C。",
