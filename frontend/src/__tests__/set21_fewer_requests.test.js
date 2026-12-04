@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { api } from '../api.js';
 
 const bk = await import('../components/management/backup.js');
+// the parts the pane imports when "More" opens: loaded here, so its lazy imports come from the cache
+// and none is still loading when this file's worker closes (an unhandled rejection under load)
+await import('../components/two-way-sync.js');
+await import('../components/management/protection.js');
 const PAGE = `<div id="mgmt-pane-backups">
   <div id="snapshot-schedules-mount"></div><div id="offsite-backup-mount"></div>
   <details class="bk-all-versions"><summary>All</summary><div id="system-snapshots-mount"></div></details>
