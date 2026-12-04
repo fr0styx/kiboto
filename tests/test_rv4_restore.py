@@ -47,6 +47,9 @@ def box(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DATA_DIR", str(data))
     monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [str(tmp / "pool")])
     monkeypatch.setattr(app_backup, "restore_roots", lambda: [str(apps)])
+    # the configured shares and the people's folders (only these are "shared folders", R5-SECSTORE-1)
+    monkeypatch.setattr("backend.services.app_catalog.share_mounts", lambda: {"Media": str(tmp / "pool" / "Media")})
+    monkeypatch.setattr("backend.places.homes_root", lambda: str(tmp / "pool" / "homes"))
     monkeypatch.setattr(app_backup, "get_app_backup_base_dir", lambda: str(backups))
     monkeypatch.setattr(app_backup, "APP_BACKUPS_REGISTRY_FILE", str(tmp / "reg.json"))
     monkeypatch.setattr(app_backup, "_docker_request", lambda *a, **k: (404, {}))
@@ -267,7 +270,7 @@ def test_a_restore_that_fails_or_an_app_that_will_not_stop_changes_nothing(resto
     with pytest.raises(OSError):
         box_restore_swap.replace_folder(str(folder), broken)
     assert os.listdir(folder) == ["app.db"]
-    stuck = [{"Id": "e" * 64, "Names": ["/stuck"], "Labels": {box_restore_swap.COMPOSE_DIR_LABEL: str(folder)}}]
+    stuck = [{"Id": "e" * 64, "Names": ["/stuck"], "Labels": {box_restore_swap.COMPOSE_DIR_LABEL: str(folder / "x")}}]
     monkeypatch.setattr(docker_client, "request", _docker(stuck, [], status=500))
     with pytest.raises(RuntimeError, match="could not be stopped"):
         box_restore_swap.replace_folder(str(folder), lambda stage: open(os.path.join(stage, "x"), "w").close())
@@ -309,7 +312,8 @@ def test_kiboto_own_folder_inside_the_apps_folder_is_never_swapped(restore_flag,
 
         res = box_restore_swap.replace_folder(str(folder), restore_into)
         assert (data / "users.db").read_text() == "live people"
-        assert sorted(os.listdir(folder)) == ["kiboto", "kuma"] and os.listdir(res["kept"]) == ["kuma"]
+        assert sorted(n for n in os.listdir(folder) if n[0] != ".") == ["kiboto", "kuma"]
+        assert os.listdir(res["kept"]) == ["kuma"]
         with pytest.raises(RuntimeError, match="Kiboto's own data"):
             box_restore_swap.replace_folder(str(data), restore_into)
     finally:

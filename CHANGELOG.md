@@ -222,6 +222,18 @@ Photos: a view picked while Photos opens is drawn again with what the person may
 
 Settings backups: people's own wallpapers fill only the room left under the restore's 1000-file limit.
 
+App backups keep real app data again: a stack's own Compose folder and every pool's appdata folder are backed up and put back, while shares and people's folders stay out. The check before an app update follows the same rule.
+
+Photos: when the face reader stops (a timeout, a crash, low memory), the photos it did not read stay to be read and the reader starts again; only a picture that stops it twice counts as unreadable.
+
+Kept copies on a pool that is not there show "Pool not available" instead of disappearing, a delete cut off by a restart no longer stays stuck, and counting never wakes a sleeping drive.
+
+A whole-box restore's "Replace" moves aside and stops only the apps the backup holds; apps installed later stay and keep running.
+
+Drive Health: a SAS drive watched before the upgrade keeps its earlier errors in its first count, and a drive being copied to a spare is judged by all its errors.
+
+The new-drive check runs its full safety check now and then instead of on every step, which makes it much quicker on large drives.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -303,6 +315,12 @@ Passing a PCI device to a virtual machine now needs the right to change system s
 A scheduled VM backup sends machines to another NAS only when a replication job already reaches it.
 
 Names of files inside encrypted folders that older versions kept in watch progress and in the seek-preview, subtitle and converted-copy caches are removed once after the upgrade.
+
+App restore works through the folder it checked and refuses a folder swapped for a link in the meantime.
+
+The system service no longer opens the user database for personal cloud folders.
+
+A person's own cloud account can't point at the apps' container networks or the machine's own addresses.
 
 #### Changed
 
@@ -447,6 +465,10 @@ Controls the server would refuse are hidden: "Forget it" for a remembered RDP pa
 Watch together: the host's own converted stream shares the session's one conversion slot with its guests (the host's comes first), so the household keeps the other slot.
 
 Photos: making an album link says how many of the album's photos it shows, and a link that would show none is refused.
+
+Kiboto OS: kept copies made by the system service can be counted and deleted from the page.
+
+An unfinished cloud sign-in ends after 3 minutes; an admin can start one while a person's sign-in is unfinished, and the message says how long to wait.
 
 #### Kiboto OS
 

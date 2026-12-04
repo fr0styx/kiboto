@@ -374,7 +374,10 @@ class OAuthExchangeRequest(BaseModel):
 _ACTIVE_OAUTH_SESSIONS: dict[str, dict[str, Any]] = {}
 
 
-OAUTH_SESSION_SECS = 600
+OAUTH_SESSION_SECS = 600  # a finished sign-in waits this long for its Save
+# a sign-in nobody finished ends this long after its address was handed out: rclone authorize waits
+# for the browser with no limit of its own, and holds the one sign-in port meanwhile (R5-SECSTORE-8)
+UNFINISHED_SECS = 180
 
 
 def _end_session(sid: str) -> None:
@@ -387,14 +390,20 @@ def _end_session(sid: str) -> None:
             ignored("backend.api.remotes._end_session")
 
 
+def _unfinished(s: dict[str, Any]) -> bool:
+    return not s.get("completed") and bool(s.get("proc")) and s["proc"].poll() is None
+
+
 def _cleanup_old_oauth_sessions(owner: str | None = None):
-    """Drops the sign-ins older than OAUTH_SESSION_SECS, and with `owner` ("" for the admins'
-    Cloud drives page, a person's name for their own accounts) every other sign-in of that owner:
-    a new start never ends anyone else's sign-in, nor a finished one waiting for its Save."""
+    """Drops the sign-ins older than OAUTH_SESSION_SECS, the unfinished ones older than
+    UNFINISHED_SECS, and with `owner` ("" for the admins' Cloud drives page, a person's name for
+    their own accounts) every other sign-in of that owner: a new start never ends anyone else's
+    sign-in that is still young, nor a finished one waiting for its Save."""
     now = time.time()
     for sid, s in list(_ACTIVE_OAUTH_SESSIONS.items()):
         mine = owner is not None and str(s.get("owner") or "") == owner
-        if mine or now - s.get("started_at", 0) > OAUTH_SESSION_SECS:
+        age = now - s.get("started_at", 0)
+        if mine or age > OAUTH_SESSION_SECS or (_unfinished(s) and age > UNFINISHED_SECS):
             _end_session(sid)
 
 
@@ -407,13 +416,39 @@ def _sign_in_running() -> bool:
     return any(s.get("proc") and s["proc"].poll() is None for s in _ACTIVE_OAUTH_SESSIONS.values())
 
 
-async def _free_auth_port(owner: str) -> None:
+def _by_admin(s: dict[str, Any]) -> bool:
+    """A sign-in an administrator started (the admins' Cloud drives page has no owner)."""
+    return bool(s.get("admin", not s.get("owner")))
+
+
+async def _free_auth_port(owner: str, admin: bool = False) -> None:
     """rclone's sign-in listens on one fixed port (the address the providers send people back to),
-    so one sign-in runs at a time: another person's running one is refused, never ended. With none
-    running, an rclone authorize left behind (none Kiboto knows of) is stopped."""
+    so one sign-in runs at a time: another person's running one is refused, never ended, unless an
+    administrator starts one while a non-administrator's is unfinished (R5-SECSTORE-8). The refusal
+    says how long until the port is free. With none running, an rclone authorize left behind (none
+    Kiboto knows of) is stopped."""
     _cleanup_old_oauth_sessions(owner=owner)
+    if admin:
+        for sid, s in list(_ACTIVE_OAUTH_SESSIONS.items()):
+            if _unfinished(s) and not _by_admin(s):
+                logger.info("[OAuth] an administrator's sign-in ends %s's unfinished one", s.get("owner"))
+                _end_session(sid)
     if _sign_in_running():
-        raise HTTPException(status_code=409, detail="Another cloud sign-in is running. Try again in a few minutes.")
+        now = time.time()
+        left = max(
+            [
+                UNFINISHED_SECS - (now - s.get("started_at", now))
+                for s in _ACTIVE_OAUTH_SESSIONS.values()
+                if _unfinished(s)
+            ]
+            or [0]
+        )
+        minutes = max(1, -(-int(left) // 60))
+        raise HTTPException(
+            status_code=409,
+            detail=f"Another cloud sign-in is running. Try again in {minutes} minute{'s' if minutes > 1 else ''}.",
+            headers={"Retry-After": str(max(1, int(left)))},
+        )
     try:
         await asyncio.to_thread(
             lambda: subprocess.run(["pkill", "-9", "-f", "rclone authorize"], capture_output=True, timeout=2)
@@ -432,18 +467,20 @@ async def start_oauth_session(req: OAuthStartRequest):
 _STARTING = threading.Lock()  # one start at a time: its rclone is not in the list until it answered
 
 
-async def start_session_for(req: OAuthStartRequest, owner: str) -> dict[str, Any]:
-    """A sign-in for the admins' Cloud drives page (owner "") or for one person's own accounts."""
+async def start_session_for(req: OAuthStartRequest, owner: str, admin: bool | None = None) -> dict[str, Any]:
+    """A sign-in for the admins' Cloud drives page (owner "") or for one person's own accounts;
+    `admin`: started by an administrator (the admins' page always is)."""
     if not _STARTING.acquire(blocking=False):
         raise HTTPException(status_code=409, detail="Another cloud sign-in is starting. Try again in a moment.")
     try:
-        return await _start_session(req, owner)
+        return await _start_session(req, owner, admin)
     finally:
         _STARTING.release()
 
 
-async def _start_session(req: OAuthStartRequest, owner: str) -> dict[str, Any]:
-    await _free_auth_port(owner)
+async def _start_session(req: OAuthStartRequest, owner: str, admin: bool | None = None) -> dict[str, Any]:
+    by_admin = not owner if admin is None else bool(admin)
+    await _free_auth_port(owner, by_admin)
 
     rclone_bin = shutil.which("rclone") or "/usr/bin/rclone"
     if not os.path.exists(rclone_bin):
@@ -532,6 +569,7 @@ async def _start_session(req: OAuthStartRequest, owner: str) -> dict[str, Any]:
         "token": None,
         "error": None,
         "completed": False,
+        "admin": by_admin,
         **({"owner": owner} if owner else {}),
     }
     _ACTIVE_OAUTH_SESSIONS[session_id] = session_data

@@ -9,6 +9,7 @@ import types
 import pytest
 
 from backend.services import drive_check as dc
+from backend.services import drive_write_pass
 from backend.state import Z_STATE
 
 MIB = 1024 * 1024
@@ -56,8 +57,10 @@ def box(tmp_path, monkeypatch):
         "backend.state.add_event", lambda level, title, msg, details=None: events.append((level, details))
     )
     dc.reset_for_tests()
+    drive_write_pass.reset_for_tests()
     yield types.SimpleNamespace(tmp=tmp_path, events=events, sys=sys_block, dev=dev_dir, readings=readings)
     dc.reset_for_tests()
+    drive_write_pass.reset_for_tests()
 
 
 def _wait(dev, seconds=20.0):

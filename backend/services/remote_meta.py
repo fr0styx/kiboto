@@ -54,10 +54,18 @@ def people_dir() -> str:
     return os.path.join(os.path.dirname(config.RCLONE_CONFIG_FILE), PEOPLE)
 
 
+def _in_door() -> bool:
+    from backend import door
+
+    return door.inside()
+
+
 def person_conf(owner: str, user_id: str = "") -> str:
     """The person's own rclone settings file, named by their account's id (ValueError when no
-    account has this name: nobody's file is ever handed to a name alone)."""
-    _by_id_once()
+    account has this name: nobody's file is ever handed to a name alone). The host door is handed
+    the id by the web process and never reads the accounts or moves files (R5-SECSTORE-5)."""
+    if not _in_door():
+        _by_id_once()
     return os.path.join(people_dir(), f"{person_key(owner, user_id)}.conf")
 
 
@@ -75,7 +83,10 @@ def account_id(owner: str) -> str:
 
 
 def person_key(owner: str, user_id: str = "") -> str:
-    """The file name part of a person's own settings: their account's id."""
+    """The file name part of a person's own settings: their account's id. In the host door only
+    the id the web process sent counts: the door never opens the accounts database (ADR 0006)."""
+    if not user_id and _in_door():
+        raise ValueError("the account's id is needed here")
     key = str(user_id or account_id(owner)).lower()
     if not USER_NAME.fullmatch(key) or key in (".", ".."):
         raise ValueError("no account of that name")

@@ -1174,7 +1174,7 @@ def drive_health_for(dev_name: str, doc: dict | None) -> dict:
         samples = get_smart_history_samples(dev_name)
         if readings is None and samples:  # a sleeping drive is judged on its history
             readings = drive_health.from_history(samples[-1])
-        _note_sas_media(readings, serials)
+        _note_sas_media(readings, serials, samples)
         result = drive_health.assess(readings, samples, get_smart_test_history(dev_name, 5))
         result = drive_acks.apply_acks(result, *serials)
         ids = tuple(s for s in serials if s)
@@ -1187,18 +1187,24 @@ def drive_health_for(dev_name: str, doc: dict | None) -> dict:
     return result
 
 
-def _note_sas_media(readings: dict | None, serials: tuple) -> None:
+def _note_sas_media(readings: dict | None, serials: tuple, samples: list | None = None) -> None:
     """A SAS drive's read and verify errors it could not correct, kept beside the count Kiboto first
-    read (drive_baseline), for the readings Home judges them by (drive_health.sas_media)."""
+    read (drive_baseline, seeded from the stored history of a drive watched before), for the
+    readings Home judges them by (drive_health.sas_media). A drive being copied to a spare is
+    judged by all its errors, as before: its verdict is never lowered in the middle of the copy."""
     from backend import drive_baseline
 
     serial = next((s for s in serials if s), "")
     if readings is None or not serial:
         return
+    if drive_baseline.copying_to_spare(serials):
+        readings["sas_count_all"] = True
+        return
     count = drive_baseline.sas_count(readings.get("scsi"))
     if count is None and not readings.get("from_history_ts"):
         return  # read now and no SAS counts: another kind of drive
-    kept = drive_baseline.sas_media(serial, count)  # asleep (None): only what was kept
+    seed = drive_baseline.history_seed(samples)
+    kept = drive_baseline.sas_media(serial, count, seed=seed)  # asleep (None): only what was kept
     if kept is not None:
         readings["sas_media"] = kept
 

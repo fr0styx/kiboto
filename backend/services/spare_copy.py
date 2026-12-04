@@ -29,11 +29,12 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from backend.config import DATA_DIR, logger
+from backend import drive_baseline
+from backend.config import logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.state import Z_STATE
 
-STATE_FILE = os.path.join(DATA_DIR, "spare_copy.json")
+STATE_FILE = drive_baseline.SPARE_COPY_FILE  # Drive Health reads it too (drive_baseline.copying_to_spare)
 OFFER_EVERY = 7 * 86400  # the offer is told again at most once a week per failing drive and spare
 TOLD_KEPT = 30 * 86400
 TICK_SECS = 300

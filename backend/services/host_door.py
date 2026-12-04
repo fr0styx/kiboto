@@ -427,22 +427,27 @@ def _cloud_unmount(name: str) -> dict[str, Any]:
     return rclone_engine.get_rclone_engine().unmount_remote(name)
 
 
-def _cloud_mount_person(owner: str, name: str, remote_path: str, vfs_cache: str, read_only: bool) -> dict[str, Any]:
+def _cloud_mount_person(
+    owner: str, user_id: str, name: str, remote_path: str, vfs_cache: str, read_only: bool
+) -> dict[str, Any]:
     """A person's own cloud account (ADR 0021) as a folder under /mnt/remotes/people/<owner>, from
-    their own settings file, readable by Kiboto alone."""
+    their own settings file, readable by Kiboto alone. The file is named by the account id the web
+    process sent (remote_meta.person_key checks it): the door never opens the accounts database,
+    which is the web process's (R5-SECSTORE-5, ADR 0006)."""
     from backend.services import rclone_engine
 
     rclone_engine.check_remote_name(name)
     if vfs_cache not in rclone_engine.VFS_CACHE_MODES or remote_path.startswith("-") or "\n" in remote_path:
         raise ValueError("a cache mode rclone knows, and a path in the drive")
-    return rclone_engine.person_engine(owner).mount_remote(name, remote_path, vfs_cache, read_only)
+    engine = rclone_engine.person_engine(owner, user_id)
+    return engine.mount_remote(name, remote_path, vfs_cache, read_only)
 
 
-def _cloud_unmount_person(owner: str, name: str) -> dict[str, Any]:
+def _cloud_unmount_person(owner: str, user_id: str, name: str) -> dict[str, Any]:
     from backend.services import rclone_engine
 
     rclone_engine.check_remote_name(name)
-    return rclone_engine.person_engine(owner).unmount_remote(name)
+    return rclone_engine.person_engine(owner, user_id).unmount_remote(name)
 
 
 def _nfs_mount(name: str, server: str, export: str, read_only: bool) -> dict[str, Any]:
@@ -734,6 +739,15 @@ def _admin_verifiers_at_start() -> None:
         admin_verifiers.seed_once_here()
     except (OSError, ValueError, RuntimeError) as e:  # tried again at the next start
         logger.warning("[Door] The administrators' password copy was not filled: %s", e)
+
+
+def _kept_copies(name: str) -> Callable[..., Any]:
+    def run(**kw: Any) -> Any:
+        from backend.services import kept_copies
+
+        return getattr(kept_copies, name)(**kw)
+
+    return run
 
 
 def _app_folders(name: str) -> Callable[..., Any]:
@@ -1421,10 +1435,15 @@ OPERATIONS: dict[str, Operation] = {
     # ADR 0021: a person's own cloud account, and other machines' NFS shares (Kiboto OS)
     "cloud.mount_person": Operation(
         _cloud_mount_person,
-        {"owner": TEXT, "name": TEXT, "remote_path": TEXT, "vfs_cache": TEXT, "read_only": ON},
+        {"owner": TEXT, "user_id": TEXT, "name": TEXT, "remote_path": TEXT, "vfs_cache": TEXT, "read_only": ON},
         max_len=1024,
     ),
-    "cloud.unmount_person": Operation(_cloud_unmount_person, {"owner": TEXT, "name": TEXT}, max_len=128),
+    "cloud.unmount_person": Operation(
+        _cloud_unmount_person, {"owner": TEXT, "user_id": TEXT, "name": TEXT}, max_len=128
+    ),
+    # a copy a restore or a rollback kept, counted and deleted as root (R5-SECSTORE-10)
+    "kept_copies.count": Operation(_kept_copies("_door_count"), {"path": TEXT}, max_len=4096),
+    "kept_copies.delete": Operation(_kept_copies("_door_delete"), {"path": TEXT}, max_len=4096),
     "remote.nfs_mount": Operation(
         _nfs_mount, {"name": TEXT, "server": TEXT, "export": TEXT, "read_only": ON}, max_len=1024
     ),

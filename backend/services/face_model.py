@@ -34,6 +34,14 @@ class Face:
     vector: list[float] = field(repr=False)
 
 
+class ReaderGone(RuntimeError):
+    """The model's reader stopped (it did not answer in time, crashed or was ended for memory): no
+    picture can be read until the model is loaded again, so the photos not read yet stay to be
+    read. `stored` is how many photos of the batch were kept before it stopped."""
+
+    stored = 0
+
+
 @runtime_checkable
 class FaceModel(Protocol):
     name: str

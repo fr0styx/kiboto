@@ -12963,6 +12963,7 @@ export default {
   "kept.left": "{n, plural, one {# elemento no se pudo} other {# elementos no se pudieron}} eliminar: Kiboto no tiene permiso para quitarlos.",
   "kept.counting": "Contando…",
   "kept.deleting": "Eliminando…",
+  "kept.away": "Pool no disponible",
   "kept.delete": "Eliminar copia",
   "kept.started": "Eliminando la copia. En Tareas ves cuánto falta.",
   "kept.failed": "La copia no se ha eliminado: {error}",

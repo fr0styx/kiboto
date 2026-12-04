@@ -12963,6 +12963,7 @@ export default {
   "kept.left": "{n, plural, one {# Eintrag konnte} other {# Einträge konnten}} nicht gelöscht werden: Kiboto darf sie nicht entfernen.",
   "kept.counting": "Wird gezählt…",
   "kept.deleting": "Wird gelöscht…",
+  "kept.away": "Pool nicht verfügbar",
   "kept.delete": "Kopie löschen",
   "kept.started": "Die Kopie wird gelöscht. Unter „Aufgaben“ sehen Sie den Fortschritt.",
   "kept.failed": "Die Kopie wurde nicht gelöscht: {error}",

@@ -159,11 +159,18 @@ def is_safe_restore_target_path(target_path: str) -> bool:
     return True
 
 
+# Unraid's cache pool, array disks and named pools (/mnt/cache, /mnt/disk1, /mnt/<pool>) and Kiboto
+# OS's pools each keep their apps' data in their own `appdata`
+MNT = "/mnt"
+COMPOSE_FILES = ("compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml")
+COMPOSE_WORKING_DIR = "com.docker.compose.project.working_dir"
+
+
 def restore_roots() -> list[str]:
-    """The folders an app restore may put files back into, resolved: the apps' folders (the same
-    rule the root service applies, app_folders_root), the folder apps are made in here
-    (default_storage_root) and each storage folder's "appdata". Everything else, a share, a
-    person's folder, Kiboto's own data, is never replaced by an app restore (storage re-audit ST-1)."""
+    """The fixed apps' folders, resolved: the apps' folders of this machine (apps_place, the root
+    service's rule too), the folder apps are made in here (default_storage_root) and each storage
+    folder's "appdata". Each pool's or disk's "appdata" under /mnt counts too (_pool_appdata),
+    matched by its path alone so no sleeping disk is looked at (R5-SECSTORE-1)."""
     from backend import config
     from backend.services import apps_place
     from backend.services.app_catalog import default_storage_root
@@ -174,8 +181,7 @@ def restore_roots() -> list[str]:
     except (OSError, RuntimeError, ValueError):
         logger.debug("[App Backup] the apps' folder here is not known", exc_info=True)
     for r in getattr(config, "ALLOWED_BROWSE_ROOTS", None) or []:
-        if os.path.isdir(os.path.join(r, "appdata")):
-            roots.add(os.path.realpath(os.path.join(r, "appdata")))
+        roots.add(os.path.realpath(os.path.join(r, "appdata")))
     return sorted(r for r in roots if r and r != os.sep)
 
 
@@ -183,24 +189,120 @@ def _holds(outer: str, inner: str) -> bool:
     return inner == outer or inner.startswith(outer.rstrip(os.sep) + os.sep)
 
 
-def is_shared_folder(src: str) -> bool:
-    """A folder of the storage (a share) outside every apps' folder: an app reads it, but it is
-    not the app's own (ST-6)."""
-    from backend import config
-    from backend.fsutil import resolve_within
-
-    real = os.path.realpath(src)
-    if any(_holds(r, real) for r in restore_roots()):
-        return False
-    return resolve_within(real, getattr(config, "ALLOWED_BROWSE_ROOTS", None) or []) is not None
+def _pool_appdata(real: str) -> str:
+    """/mnt/<pool or disk>/appdata when `real` is that folder or inside it, else ""."""
+    rel = os.path.relpath(real, MNT) if _holds(MNT, real) else ""
+    parts = rel.split(os.sep) if rel and rel != "." else []
+    return os.path.join(MNT, parts[0], "appdata") if len(parts) >= 2 and parts[1] == "appdata" else ""
 
 
-def restore_target(src: str) -> tuple[str, str]:
+def _share_roots() -> list[str]:
+    """The configured shares' folders, resolved ([] when the storage does not answer)."""
+    from backend.services.app_catalog import share_mounts
+
+    try:
+        return sorted({os.path.realpath(mp) for mp in share_mounts().values() if mp})
+    except (OSError, RuntimeError, ValueError, AttributeError):
+        logger.debug("[App Backup] the shares could not be listed", exc_info=True)
+        return []
+
+
+def _homes() -> str:
+    from backend import places
+
+    try:
+        return os.path.realpath(places.homes_root())
+    except (OSError, ValueError):
+        return ""
+
+
+def working_dirs(inspects: list[dict[str, Any]]) -> list[str]:
+    """Each part's Compose folder, as its labels name it."""
+    found = []
+    for info in inspects if isinstance(inspects, list) else []:
+        labels = ((info.get("Config") or {}).get("Labels") or {}) if isinstance(info, dict) else {}
+        wd = str(labels.get(COMPOSE_WORKING_DIR) or "") if isinstance(labels, dict) else ""
+        if wd.startswith("/") and wd not in found:
+            found.append(wd)
+    return found
+
+
+class AppFolders:
+    """One rule for an app's own folders, the same for a backup, the copy before an update and a
+    restore (R5-SECSTORE-1, R5-APPSVM-1): the fixed apps' folders (restore_roots, /mnt/*/appdata)
+    and each part's Compose folder, unless that folder is a pool, a storage folder, a share, a
+    person's folder or holds one. A shared folder is a configured share or a person's folder (or a
+    folder that holds the apps' folders or a share, such as a whole pool), never "anything else
+    on the storage"."""
+
+    def __init__(self, compose_dirs: list[str] | tuple[str, ...] = ()) -> None:
+        from backend import config
+
+        self.fixed = restore_roots()
+        self.shares = _share_roots()
+        self.homes = _homes()
+        self.browse = [os.path.realpath(r) for r in getattr(config, "ALLOWED_BROWSE_ROOTS", None) or []]
+        self.broad = {os.path.realpath(POOL_PATH), os.sep, *self.browse}
+        self.compose = sorted({c for c in (self._compose_dir(wd) for wd in compose_dirs) if c})
+
+    def _broad(self, real: str) -> bool:
+        """A pool, a disk or a storage folder itself, or a folder that holds the apps' folders or a share."""
+        return (
+            real in self.broad
+            or os.path.dirname(real) == MNT
+            or any(_holds(real, r) for r in (*self.fixed, *self.shares))
+            or bool(self.homes and _holds(real, self.homes))
+        )
+
+    def _compose_dir(self, wd: str) -> str:
+        """The Compose folder, resolved, when it may count as one app's own; "" otherwise. One that
+        is there must hold a Compose file; one that is gone must be on the storage."""
+        real = os.path.realpath(wd) if isinstance(wd, str) and wd.startswith("/") else ""
+        if not real or not is_safe_restore_target_path(real) or self._broad(real):
+            return ""
+        if self.homes and _holds(self.homes, real):
+            return ""  # a person's folder is never an app's
+        if os.path.isdir(real):
+            return real if any(os.path.isfile(os.path.join(real, n)) for n in COMPOSE_FILES) else ""
+        return real if not os.path.lexists(real) and any(_holds(b, real) for b in self.browse) else ""
+
+    def roots(self) -> list[str]:
+        return sorted({*self.fixed, *self.compose})
+
+    def root_of(self, real: str) -> str:
+        """The app's own folder that holds `real` (resolved), or ""."""
+        if self.homes and _holds(self.homes, real):
+            return ""
+        for r in sorted(self.roots(), key=len, reverse=True):
+            if _holds(r, real):
+                return r
+        return _pool_appdata(real)
+
+    def fixed_root(self, real: str) -> bool:
+        """`real` is one of the fixed apps' folders itself (every app's, never replaced whole)."""
+        return real in self.fixed or real == _pool_appdata(real)
+
+    def shared(self, real: str) -> bool:
+        """A configured share, a person's folder or a pool's top, and none of the app's own."""
+        if self.root_of(real):
+            return False
+        if self.homes and _holds(self.homes, real):
+            return True
+        return any(_holds(s, real) for s in self.shares) or self._broad(real)
+
+
+def is_shared_folder(src: str, compose_dirs: list[str] | tuple[str, ...] = ()) -> bool:
+    """A share (or a person's folder, or a pool's top) an app reads but does not own (ST-6)."""
+    return AppFolders(compose_dirs).shared(os.path.realpath(src))
+
+
+def restore_target(src: str, compose_dirs: list[str] | tuple[str, ...] = ()) -> tuple[str, str]:
     """(the resolved folder, "") when an app restore may replace what `src` holds, else ("", why).
-    Only a folder inside an apps' folder, never that folder itself, never Kiboto's own data or a
-    folder that holds it, never the app backups' folder (storage re-audit ST-1)."""
+    Only a folder of the app's own (AppFolders, with the Compose folders the backup recorded):
+    never a fixed apps' folder itself, a share, a person's folder or a pool, never Kiboto's own
+    data or a folder that holds it, never the app backups' folder (storage re-audit ST-1)."""
     from backend import config
-    from backend.fsutil import protected_dirs, resolve_within
+    from backend.fsutil import protected_dirs
 
     if not src or not os.path.isabs(src) or not is_safe_restore_target_path(src):
         return "", "system_folder"
@@ -209,11 +311,10 @@ def restore_target(src: str) -> tuple[str, str]:
     real = os.path.realpath(src)
     if any(_holds(real, g) or _holds(g, real) for g in guarded if g and g != os.sep):
         return "", "kiboto_data"
-    roots = restore_roots()
-    inside = resolve_within(real, roots)
-    if not inside or inside in roots:
-        return "", "shared_folder" if is_shared_folder(real) else "outside_apps_folder"
-    return inside, ""
+    rules = AppFolders(compose_dirs)
+    if not rules.root_of(real) or rules.fixed_root(real):
+        return "", "shared_folder" if rules.shared(real) else "outside_apps_folder"
+    return real, ""
 
 
 def is_safe_tar_member(member: tarfile.TarInfo, target_dir: str) -> bool:
@@ -312,77 +413,66 @@ def volume_folder(name: str) -> str:
 
 # a folder an update's copy leaves as it is: a shared folder (or one inside it) an app only uses
 KEPT_AS_IS = "kept_as_is"
-COMPOSE_WORKING_DIR = "com.docker.compose.project.working_dir"
-
-
-def _inside_any(path: str, roots: list[str]) -> bool:
-    real = os.path.realpath(path)
-    return any(real == r or real.startswith(r.rstrip("/") + "/") for r in roots)
 
 
 def data_roots(inspects: list[dict[str, Any]]) -> list[str]:
-    """Where apps keep their own data, as real paths: the apps' folder of this machine
-    (default_storage_root, apps_place) and each part's Compose folder. A Compose folder that holds
-    the apps' folder or is the main storage folder is a pool or a share, not one app's data."""
-    from backend.services import apps_place
-    from backend.services.app_catalog import default_storage_root
+    """Where apps keep their own data, as real paths (AppFolders): the fixed apps' folders and each
+    part's Compose folder that is not a pool, a share or a person's folder."""
+    return AppFolders(working_dirs(inspects)).roots()
 
-    roots = {
-        os.path.realpath(r)
-        for r in (default_storage_root(), apps_place.recorded(), os.path.join(POOL_PATH, "appdata"))
-        if r and r.startswith("/")
-    }
-    broad = {os.path.realpath(POOL_PATH), "/"}
-    for info in inspects:
-        wd = str(((info.get("Config") or {}).get("Labels") or {}).get(COMPOSE_WORKING_DIR) or "")
-        real = os.path.realpath(wd) if wd.startswith("/") else ""
-        if real and real not in broad and not any(r.startswith(real.rstrip("/") + "/") for r in roots):
-            roots.add(real)
-    return sorted(roots)
+
+def _door_takes(real: str) -> bool:
+    """The root service archives only a folder inside the apps' folders of this machine
+    (app_folders_root.app_folder); asking it for any other would fail the whole backup."""
+    from backend.services import apps_place
+
+    return any(real.startswith(r.rstrip(os.sep) + os.sep) for r in apps_place.roots())
 
 
 def _sort_mounts(
     inspects: list[dict[str, Any]],
     folder_of: Callable[[str], str] | None = None,
-    only_in: list[str] | None = None,
+    before_update: bool = False,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """The folders worth keeping of one or more containers (each once), and those left out with why.
-    A named volume whose files are in a folder of the app's counts as that folder (C2). With
-    `only_in` (an update's copy), a bound folder outside those roots is a shared folder the app
-    uses: it is left as it is (KEPT_AS_IS), never copied whole before an update."""
+    A named volume whose files are in a folder of the app's counts as that folder (C2). A shared
+    folder (AppFolders.shared: a configured share, a person's folder, a pool's top) is left out:
+    backed up with the shares, and before an update (`before_update`) left as it is (KEPT_AS_IS).
+    The same rule decides what a restore may put back, so all three agree (R5-SECSTORE-1)."""
     appdata_mounts: list[dict[str, Any]] = []
     skipped_mounts: list[dict[str, Any]] = []
     seen: set[str] = set()
     folder_of = folder_of or volume_folder
+    rules = AppFolders(working_dirs(inspects))
     for inspect_data in inspects:
         for m in inspect_data.get("Mounts", []) or []:
             src = m.get("Source", "")
             dst = m.get("Destination", "")
-            bound = m.get("Type", "") == "bind"
             if m.get("Type", "") == "volume":
                 src = folder_of(str(m.get("Name") or ""))
                 if not src:
                     continue  # Docker's own volume: not a folder a backup can read
-            elif not bound:
+            elif m.get("Type", "") != "bind":
                 continue
             if not src or src in seen:
                 continue
             seen.add(src)
             if any(src == p or src.startswith(p + "/") for p in SYSTEM_MOUNT_PREFIXES):
                 continue
-            if bound and only_in is not None and not _inside_any(src, only_in):
-                skipped_mounts.append({"source": src, "destination": dst, "reason": KEPT_AS_IS})
-            elif any(src == p or src.startswith(p + "/") for p in BULK_STORAGE_PREFIXES):
+            real = os.path.realpath(src)
+            if any(src == p or src.startswith(p + "/") for p in BULK_STORAGE_PREFIXES):
                 skipped_mounts.append({"source": src, "destination": dst, "reason": "bulk_media_excluded"})
-            elif is_shared_folder(src):
-                # a share (Media, Photos) the app reads: backed up with the shares, never swapped
-                # back by an app restore over what the family added since (storage re-audit ST-6)
-                skipped_mounts.append({"source": src, "destination": dst, "reason": "shared_folder"})
+            elif rules.shared(real):
+                # a share (Media, Photos) the app reads: backed up with the shares, never copied
+                # before an update or swapped back by an app restore over what the family added
+                # since (storage re-audit ST-6, AV-1)
+                why = KEPT_AS_IS if before_update else "shared_folder"
+                skipped_mounts.append({"source": src, "destination": dst, "reason": why})
             elif os.path.exists(src) and not _readable(src):
                 # Kiboto OS: a database's folder (uid 999, 0700) is not the web user's to read. The
                 # root service archives it, owners kept (B3-8); without one it is named as left out,
                 # rather than the whole backup failing with a half-written file
-                if _root_reads():
+                if _root_reads() and _door_takes(real):
                     appdata_mounts.append(
                         {
                             "source": src,
@@ -418,7 +508,7 @@ def guard_folders(inspects: list[dict[str, Any]]) -> tuple[list[str], list[dict[
     """The folders kept before an update (the apps' folder, the Compose folder, named volumes'
     folders) and those left as they are, with why: a shared folder an app only uses is never
     snapshotted, copied or put back by an update."""
-    kept, skipped = _sort_mounts(inspects, only_in=data_roots(inspects))
+    kept, skipped = _sort_mounts(inspects, before_update=True)
     return [str(m["source"]) for m in kept], skipped
 
 
@@ -502,24 +592,92 @@ KEPT_INFIX = ".before-restore-"
 STAGE_PREFIX = ".kiboto-restore-"
 
 
-def _swap_in(stage: str, src: str) -> str:
-    """What `src` holds moves into a kept folder, then what was unpacked into `stage` takes its
-    place (folder_swap.swap_entries): the folder itself stays and nothing that was there is
-    deleted. Returns the kept folder ("" when empty)."""
-    from backend.services import folder_swap
+_DIR_FLAGS = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
 
-    return folder_swap.swap_entries(stage, src, KEPT_INFIX)
+
+def _pin(real: str) -> tuple[int, int]:
+    """(its parent's fd, its fd) for a resolved folder, walked from / with no link followed: a
+    part of the path swapped for a link after restore_target checked it fails here, and every
+    later step works through these fds, so nothing is written elsewhere (R5-SECSTORE-11)."""
+    from backend.services.dir_fds import open_dir_nofollow
+
+    if os.path.realpath(real) != real:
+        raise PermissionError(f"{real} changed while it was restored")
+    parent_fd = open_dir_nofollow(os.sep, os.path.dirname(real).lstrip(os.sep))
+    try:
+        return parent_fd, os.open(os.path.basename(real), _DIR_FLAGS, dir_fd=parent_fd)
+    except OSError:
+        os.close(parent_fd)
+        raise
+
+
+def _kept_dir(parent_fd: int, dir_fd: int, src: str) -> tuple[int, str, str]:
+    """A new 0700 folder for what `src` held: beside it on the same filesystem (<src>.before-
+    restore-<time>), else inside it, hidden. Returns (the fd that holds it, its name, its path)."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    if os.fstat(parent_fd).st_dev == os.fstat(dir_fd).st_dev:
+        holder, base, where = parent_fd, f"{os.path.basename(src)}{KEPT_INFIX}{stamp}", os.path.dirname(src)
+    else:
+        holder, base, where = dir_fd, f".kiboto{KEPT_INFIX}{stamp}", src
+    for n in range(100):
+        name = base if not n else f"{base}-{n}"
+        try:
+            os.mkdir(name, 0o700, dir_fd=holder)
+        except FileExistsError:
+            continue
+        return holder, name, os.path.join(where, name)
+    raise FileExistsError("No free name for the copy of the folder as it was before.")
+
+
+def _swap_pinned(parent_fd: int, dir_fd: int, stage_fd: int, stage_name: str, src: str) -> str:
+    """What the folder holds moves into a kept folder, then what was unpacked takes its place, all
+    by renames through the pinned fds: the folder itself stays and nothing is deleted; on a failure
+    everything goes back. Returns the kept folder ("" when the folder was empty)."""
+    live = [e for e in os.listdir(dir_fd) if e != stage_name]
+    holder, kept_name, kept = _kept_dir(parent_fd, dir_fd, src) if live else (-1, "", "")
+    live = [e for e in live if not (holder == dir_fd and e == kept_name)]
+    kept_fd = os.open(kept_name, _DIR_FLAGS, dir_fd=holder) if kept else -1
+    moved: list[str] = []
+    placed: list[str] = []
+    try:
+        for e in live:
+            os.rename(e, e, src_dir_fd=dir_fd, dst_dir_fd=kept_fd)
+            moved.append(e)
+        for e in os.listdir(stage_fd):
+            os.rename(e, e, src_dir_fd=stage_fd, dst_dir_fd=dir_fd)
+            placed.append(e)
+    except OSError:
+        for e in placed:
+            with contextlib.suppress(OSError):
+                os.rename(e, e, src_dir_fd=dir_fd, dst_dir_fd=stage_fd)
+        for e in moved:
+            with contextlib.suppress(OSError):
+                os.rename(e, e, src_dir_fd=kept_fd, dst_dir_fd=dir_fd)
+        with contextlib.suppress(OSError):
+            if kept:
+                os.rmdir(kept_name, dir_fd=holder)  # only when empty again
+        raise
+    finally:
+        if kept_fd >= 0:
+            os.close(kept_fd)
+    return kept
 
 
 def _restore_mount(tar: tarfile.TarFile, arc_prefix: str, src: str) -> str:
     """One folder of the app put back from the archive: unpacked whole into a folder inside it
-    first, then swapped in (_swap_in). Returns where what it held before is kept."""
+    first, then swapped in (_swap_pinned), all through fds pinned once (_pin). Returns where what
+    it held before is kept."""
     import copy
 
+    from backend.services.dir_fds import drop_stage, fd_path
+
     prefix_with_slash = arc_prefix if arc_prefix.endswith("/") else (arc_prefix + "/")
-    stage = os.path.join(src, STAGE_PREFIX + uuid.uuid4().hex[:12])
-    os.mkdir(stage, 0o700)
+    parent_fd, dir_fd = _pin(src)
+    stage_name, stage_fd = STAGE_PREFIX + uuid.uuid4().hex[:12], -1
     try:
+        os.mkdir(stage_name, 0o700, dir_fd=dir_fd)
+        stage_fd = os.open(stage_name, _DIR_FLAGS, dir_fd=dir_fd)
+        stage = fd_path(stage_fd, os.path.join(src, stage_name))
         members = []
         for member in tar.getmembers():
             if member.name.startswith(prefix_with_slash):
@@ -532,9 +690,12 @@ def _restore_mount(tar: tarfile.TarFile, arc_prefix: str, src: str) -> str:
                     members.append(m_copy)
         # Safe extraction (Python 3.12+; never fall back to unfiltered extraction, SEC-03)
         tar.extractall(stage, members=members, filter="data")
-        return _swap_in(stage, src)
+        return _swap_pinned(parent_fd, dir_fd, stage_fd, stage_name, src)
     finally:
-        shutil.rmtree(stage, ignore_errors=True)
+        if stage_fd >= 0:
+            drop_stage(dir_fd, stage_name, stage_fd)
+        os.close(dir_fd)
+        os.close(parent_fd)
 
 
 def _drop_partial(path: str) -> None:
@@ -588,7 +749,7 @@ def create_stack_backup(stack: str, reason: str = "on-demand", data_only: bool =
     if not inspects:
         raise ValueError(f"No app named '{stack}'.")
     compose_yaml = _stack_compose(details, inspects)
-    appdata_mounts, skipped_mounts = _sort_mounts(inspects, only_in=data_roots(inspects) if data_only else None)
+    appdata_mounts, skipped_mounts = _sort_mounts(inspects, before_update=data_only)
     names = [str(i.get("Name", "")).lstrip("/") for i in inspects]
     backup_dir = get_app_backup_dir(stack)
     ts = time.strftime("%Y%m%d_%H%M%S")
@@ -602,6 +763,7 @@ def create_stack_backup(stack: str, reason: str = "on-demand", data_only: bool =
         "containers": names,
         "container_name": "",
         "working_dir": details.get("working_dir") or "",
+        "compose_dirs": working_dirs(inspects),  # a restore puts these folders' data back too
         "image": ", ".join(str((i.get("Config") or {}).get("Image") or "") for i in inspects),
         "reason": reason,
         "created_at": time.time(),
@@ -692,8 +854,8 @@ def create_app_backup(
         )
 
     # 2. Identify bind mounts to back up
-    roots = data_roots([inspect_data]) if data_only else None  # before an update: no shared folders
-    appdata_mounts, skipped_mounts = _sort_mounts([inspect_data], only_in=roots)
+    # before an update (data_only) a shared folder is left as it is
+    appdata_mounts, skipped_mounts = _sort_mounts([inspect_data], before_update=data_only)
 
     backup_dir = get_app_backup_dir(cname)
     ts = time.strftime("%Y%m%d_%H%M%S")
@@ -710,6 +872,7 @@ def create_app_backup(
         "reason": reason,
         "created_at": time.time(),
         "created_at_iso": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "compose_dirs": working_dirs([inspect_data]),  # a restore puts these folders' data back too
         "mounts": appdata_mounts,
         "skipped_mounts": skipped_mounts,
         "has_compose": bool(compose_yaml),
@@ -932,18 +1095,38 @@ def _app_name(manifest: dict[str, Any]) -> str:
     return name if name and "/" not in name and "\x00" not in name and name not in (".", "..") else "app"
 
 
+def compose_dirs_of(tar: tarfile.TarFile, manifest: dict[str, Any]) -> list[str]:
+    """The app's Compose folders as the backup knew them: recorded in the manifest, or for an
+    archive from before that, its "working_dir" and the containers' labels it carries."""
+    found = [str(d) for d in manifest.get("compose_dirs") or [] if isinstance(d, str)]
+    if isinstance(manifest.get("working_dir"), str):
+        found.append(manifest["working_dir"])
+    with contextlib.suppress(KeyError, ValueError, UnicodeDecodeError, tarfile.TarError):
+        f = tar.extractfile("container_inspect.json")
+        inspects = json.loads(f.read().decode("utf-8")) if f else []
+        found += working_dirs(inspects if isinstance(inspects, list) else [inspects])
+    return sorted({d for d in found if d.startswith("/")})
+
+
 def _put_back(
-    tar: tarfile.TarFile, mounts: Any, filepath: str, restored: list[str], kept_before: list[str], refused: list[dict]
+    tar: tarfile.TarFile,
+    manifest: dict[str, Any],
+    filepath: str,
+    restored: list[str],
+    kept_before: list[str],
+    refused: list[dict],
 ) -> None:
     """Each folder of the archive put back where the app had it, adding to the folders restored,
     where what they held before is kept, and the folders refused with why (as it goes, so a stop
-    half-way still names what is kept). A folder outside the apps' folders is refused, whatever
-    the archive's manifest says (restore_target, ST-1)."""
+    half-way still names what is kept). A folder that is not one of the app's own is refused,
+    whatever the archive's manifest says (restore_target, ST-1)."""
+    mounts = manifest.get("mounts")
+    compose = compose_dirs_of(tar, manifest)
     for m in mounts if isinstance(mounts, list) else []:
         if not isinstance(m, dict) or not m.get("source") or not m.get("archive_prefix"):
             continue
         arc_prefix = str(m["archive_prefix"])
-        src, why = restore_target(str(m["source"]))
+        src, why = restore_target(str(m["source"]), compose)
         if why:
             logger.warning("[App Backup] Not restoring into %s: %s", m["source"], why)
             refused.append({"source": str(m["source"]), "reason": why})
@@ -1010,7 +1193,7 @@ def restore_app_backup(backup_id: str, recreate_container: bool = True) -> dict[
         for n in names:  # always stopped first, also when the containers are not recreated after
             held[n] = _hold_app(n)
 
-        _put_back(tar, manifest.get("mounts"), filepath, extracted_mounts, kept_before, refused)
+        _put_back(tar, manifest, filepath, extracted_mounts, kept_before, refused)
     finally:
         tar.close()
         if held:  # the app runs again whatever happened above

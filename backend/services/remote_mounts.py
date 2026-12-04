@@ -93,11 +93,23 @@ def _unmount(owner: str, name: str) -> dict[str, Any]:
     return engine_for(owner).unmount_remote(name)
 
 
-def open_remote(owner: str, name: str) -> dict[str, Any]:
+def _still_away_from_here(owner: str, name: str) -> None:
+    """A person's own account is checked again before each mount, not only when it was connected:
+    rclone looks a server's name up again each time, and a name the person controls may point at
+    this machine or an app on it by now (R5-SECSTORE-7). ValueError when it does."""
+    from backend.services import rclone_engine
+
+    rclone_engine.check_away_from_here(remote_guard.settings_of(owner, name))
+
+
+def open_remote(owner: str, name: str, may_reach_here: bool = True) -> dict[str, Any]:
     """Mounts a remote for the person who opens it (their access was checked by the caller);
-    already mounted: nothing to do. Its use is noted either way."""
+    already mounted: nothing to do. Its use is noted either way. A person's own account that may
+    not reach this machine (`may_reach_here` False: not an admin) is checked again first."""
     path = remote_guard.mount_root(owner, name)
     try:
+        if owner and not may_reach_here:
+            _still_away_from_here(owner, name)
         res = _mount(owner, name)
     except (RuntimeError, ValueError, OSError) as e:
         note_error(owner, name, str(e))

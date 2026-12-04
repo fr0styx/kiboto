@@ -12,6 +12,9 @@ import { formatBytes, formatDateTime } from '../format.js';
 import { showToast } from '../toast.js';
 
 const POLL_MS = 4000;
+// at most this many looks in a row (about three minutes): an open page never keeps asking, and so
+// never keeps the pools' drives awake (R5-SECSTORE-3); opening Storage again looks again
+const POLL_MAX = 45;
 let timer = 0;
 
 /** Where a kept copy came from, in words. */
@@ -33,6 +36,7 @@ export function originSaid(row) {
 
 /** The size column: counted, still being counted, or partly left after a delete. */
 export function sizeSaid(row) {
+  if (row?.away) return t('kept.away', 'Pool not available');
   if (row?.deleting) return t('kept.deleting', 'Deleting…');
   if (row?.size === null || row?.size === undefined) return t('kept.counting', 'Counting…');
   return formatBytes(row.size);
@@ -54,7 +58,7 @@ function rowHtml(row) {
         : ''
     }</td>
     <td data-label="${t('kept.col_size', 'Size')}">${sizeSaid(row)}</td>
-    <td><button type="button" class="btn-pill-toggle" data-kept-delete="${row.id}"${row.deleting ? ' disabled' : ''}>${t('kept.delete', 'Delete copy')}</button></td>
+    <td><button type="button" class="btn-pill-toggle" data-kept-delete="${row.id}"${row.deleting || row.away ? ' disabled' : ''}>${t('kept.delete', 'Delete copy')}</button></td>
   </tr>`;
 }
 
@@ -100,8 +104,11 @@ async function remove(mount, id) {
   await renderKeptCopies(mount);
 }
 
-/** Draws the section into mount (hidden when nothing is kept); polls while a copy is counted or deleted. */
-export async function renderKeptCopies(mount = document.getElementById('kept-copies-mount')) {
+/**
+ * Draws the section into mount (hidden when nothing is kept); polls while a copy is counted or
+ * deleted, at most POLL_MAX times in a row (`polls` is how many looks came before this one).
+ */
+export async function renderKeptCopies(mount = document.getElementById('kept-copies-mount'), polls = 0) {
   if (!mount) return null;
   clearTimeout(timer);
   let data;
@@ -117,9 +124,10 @@ export async function renderKeptCopies(mount = document.getElementById('kept-cop
   mount.querySelectorAll('[data-kept-delete]').forEach((b) => {
     b.addEventListener('click', () => remove(mount, /** @type {HTMLElement} */ (b).dataset.keptDelete || ''));
   });
-  if (copies.some((r) => r.deleting || r.size === null || r.size === undefined)) {
+  const busy = copies.some((r) => !r.away && (r.deleting || r.size === null || r.size === undefined));
+  if (busy && polls < POLL_MAX) {
     timer = window.setTimeout(() => {
-      if (mount.isConnected && !mount.hidden && mount.offsetParent !== null) renderKeptCopies(mount);
+      if (mount.isConnected && !mount.hidden && mount.offsetParent !== null) renderKeptCopies(mount, polls + 1);
     }, POLL_MS);
   }
   return data;

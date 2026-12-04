@@ -87,12 +87,14 @@ def box(tmp_path, monkeypatch):
     )
     monkeypatch.setattr("backend.services.edition_features.column", lambda: "os")
     dc.reset_for_tests()
+    wp.reset_for_tests()
     bi.reset_for_tests()
     yield types.SimpleNamespace(
         tmp=tmp_path, events=events, sys=sys_block, dev=dev_dir, idents=idents, snaps=snaps, tests=tests
     )
     bi.reset_for_tests()
     dc.reset_for_tests()
+    wp.reset_for_tests()
 
 
 def _wait(seconds=20.0):

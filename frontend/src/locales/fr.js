@@ -12963,6 +12963,7 @@ export default {
   "kept.left": "{n, plural, one {# élément n'a pas pu} other {# éléments n'ont pas pu}} être supprimés : Kiboto n'a pas le droit de les retirer.",
   "kept.counting": "Calcul…",
   "kept.deleting": "Suppression…",
+  "kept.away": "Pool indisponible",
   "kept.delete": "Supprimer la copie",
   "kept.started": "Suppression de la copie. Les tâches montrent où elle en est.",
   "kept.failed": "La copie n'a pas été supprimée : {error}",

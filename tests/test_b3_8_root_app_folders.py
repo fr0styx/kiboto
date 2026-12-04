@@ -115,9 +115,15 @@ def test_an_unreadable_folder_goes_to_the_root_service(monkeypatch, tmp_path):
     folder.mkdir()
     monkeypatch.setattr(app_backup, "_readable", lambda src: False)
     monkeypatch.setattr(app_backup, "_root_reads", lambda: True)
+    monkeypatch.setattr("backend.services.apps_place.roots", lambda: [str(tmp_path.resolve())])
     inspect = {"Mounts": [{"Type": "bind", "Source": str(folder), "Destination": "/var/lib/postgresql/data"}]}
     kept, skipped = app_backup._sort_mounts([inspect], folder_of=lambda n: "")
     assert kept[0]["root"] is True and skipped == []
+    # outside the apps' folders the root service would refuse it: named as left out, the rest backed up
+    monkeypatch.setattr("backend.services.apps_place.roots", lambda: [str(tmp_path.resolve() / "apps")])
+    kept, skipped = app_backup._sort_mounts([inspect], folder_of=lambda n: "")
+    assert kept == [] and skipped[0]["reason"] == "not_readable_here"
+    monkeypatch.setattr("backend.services.apps_place.roots", lambda: [str(tmp_path.resolve())])
     monkeypatch.setattr(app_backup, "_root_reads", lambda: False)
     kept, skipped = app_backup._sort_mounts([inspect], folder_of=lambda n: "")
     assert kept == [] and skipped[0]["reason"] == "not_readable_here"

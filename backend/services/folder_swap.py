@@ -12,12 +12,12 @@ import os
 import time
 
 
-def kept_folder(src: str, infix: str) -> str:
+def kept_folder(src: str, infix: str, inside: bool = False) -> str:
     """Where what `src` holds is kept: beside it on the same filesystem (named <src><infix><time>),
-    else inside it, hidden (.kiboto<infix><time>). Made empty, 0700."""
+    else (or with `inside`) inside it, hidden (.kiboto<infix><time>). Made empty, 0700."""
     stamp = time.strftime("%Y%m%d-%H%M%S")
     parent = os.path.dirname(src.rstrip(os.sep))
-    if os.stat(parent).st_dev == os.stat(src).st_dev:
+    if not inside and os.stat(parent).st_dev == os.stat(src).st_dev:
         base = f"{src.rstrip(os.sep)}{infix}{stamp}"
     else:
         base = os.path.join(src, f".kiboto{infix}{stamp}")
@@ -31,13 +31,21 @@ def kept_folder(src: str, infix: str) -> str:
     raise FileExistsError("No free name for the copy of the folder as it was before.")
 
 
-def swap_entries(stage: str, src: str, infix: str, skip: tuple[str, ...] = ()) -> str:
-    """What `src` holds (but the entries named in `skip`) moves into a kept folder, then what is in
-    `stage` takes its place. On a failure everything goes back. Returns the kept folder ("" when
-    there was nothing to keep)."""
+def swap_entries(
+    stage: str,
+    src: str,
+    infix: str,
+    skip: tuple[str, ...] = (),
+    only: tuple[str, ...] | None = None,
+    inside: bool = False,
+) -> str:
+    """What `src` holds (but the entries named in `skip`; with `only`, just those entries) moves
+    into a kept folder (kept_folder, `inside` it when asked), then what is in `stage` takes its
+    place. On a failure everything goes back. Returns the kept folder ("" when there was nothing
+    to keep)."""
     passed = {os.path.basename(stage.rstrip(os.sep)), *skip}
-    live = [e for e in os.listdir(src) if e not in passed]
-    kept = kept_folder(src, infix) if live else ""
+    live = [e for e in os.listdir(src) if e not in passed and (only is None or e in only)]
+    kept = kept_folder(src, infix, inside) if live else ""
     live = [e for e in live if os.path.join(src, e) != kept]
     moved: list[str] = []
     placed: list[str] = []

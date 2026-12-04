@@ -4,9 +4,11 @@ restic's `--overwrite always` replaces the files a snapshot holds but leaves eve
 it is. An app that started too early (installed again from the catalog, or brought up by its restart
 policy) has written fresh files by then: a database's `-wal` and `-shm` beside the restored
 `app.db`, which SQLite replays onto it at the next open. So such a folder is restored whole into a
-hidden stage inside it first; then every container that works in it is stopped, and the stage's
-entries take the place of what the folder holds (folder_swap), what was there kept beside it and
-listed in Storage's kept copies. Nothing is deleted. A folder already replaced is noted in the
+hidden stage inside it first; then the containers that work in the entries the backup holds (the apps
+of the backup) are stopped, and the stage's entries take the place of those entries (folder_swap),
+what was there kept in a hidden folder inside it and listed in Storage's kept copies. Apps the backup
+does not hold, installed since, keep their folders and keep running (R5-SECSTORE-4). Nothing is
+deleted. A folder already replaced is noted in the
 restore's flag, so a files step that stopped half way and runs again does not replace it twice.
 """
 
@@ -110,9 +112,10 @@ def kiboto_entries(path: str) -> tuple[str, ...]:
 
 def replace_folder(path: str, restore_into: Callable[[str], Any]) -> dict[str, Any]:
     """`restore_into(stage)` puts the backup's copy of `path` into a hidden stage inside it; then
-    the apps working in it stop and the stage takes the folder's place (by renames, what was there
-    kept). Kiboto's own folders in it stay as they are. A failure before the swap leaves the folder
-    as it was. {kept, stopped}."""
+    the apps working in the entries the stage holds stop and those entries take their places (by
+    renames, what was there kept in a hidden folder inside `path`, never beside it, where it would
+    be a new top-level share on Unraid). Every other entry, and Kiboto's own folders, stay as they
+    are. A failure before the swap leaves the folder as it was. {kept, stopped}."""
     from backend.services import folder_swap, kept_copies
 
     os.makedirs(path, exist_ok=True)
@@ -125,8 +128,9 @@ def replace_folder(path: str, restore_into: Callable[[str], Any]) -> dict[str, A
         for name in own:  # the backup's copy of Kiboto's own data: the settings restore's to bring back
             if os.path.lexists(os.path.join(stage, name)):
                 shutil.rmtree(os.path.join(stage, name), ignore_errors=True)
-        stopped = stop_apps_in(path)
-        kept = folder_swap.swap_entries(stage, path, KEPT_INFIX, skip=own)
+        held = tuple(sorted(e for e in os.listdir(stage) if e not in own))
+        stopped = [name for e in held for name in stop_apps_in(os.path.join(path, e))]
+        kept = folder_swap.swap_entries(stage, path, KEPT_INFIX, skip=own, only=held, inside=True)
     finally:
         shutil.rmtree(stage, ignore_errors=True)  # empty once swapped in; an unfinished copy otherwise
     _note_replaced(path)

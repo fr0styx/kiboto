@@ -25,6 +25,7 @@ import os
 import re
 import struct
 import threading
+import time
 from typing import Any
 
 from backend.config import logger
@@ -36,6 +37,10 @@ BLOCK = 4096
 SPAN = 512 * 1024**2  # what one call writes or reads (a door call each); stopping waits at most this long
 SPAN_MAX = 8 * 1024**3
 WAIT_SECS = 120.0  # how long a span waits for the one before it on the same drive to let go
+# the full check (every pool listed, the drive probed) runs on a drive's first span and then at
+# least this often; the spans in between check the drive cheaply (quick_check): an 18 TB drive
+# takes some 67,000 spans (R5-SECSTORE-9)
+FULL_EVERY_SECS = 300.0
 MARK = b"KIBOTO NEW-DRIVE CHECK  "  # 24 bytes, then the block's position (8 bytes)
 FILL = 0xA5  # the rest of each block: alternate bits, as badblocks' first pattern
 PHASES = ("write", "verify")
@@ -145,6 +150,57 @@ def check(dev: str, confirm: str, probe: bool = True) -> str:
     if (confirm or "").strip() != word:
         raise refuse("confirm", "Type the drive's serial number exactly to erase it.")
     return name
+
+
+def quick_check(dev: str, confirm: str) -> str:
+    """The drive's kernel name when the cheap checks still pass: the same drive (its serial or
+    model as typed), Kiboto OS, no partitions, nothing mounted from it or built on it. From the
+    kernel's and udev's records only; the pools and the drive's own contents are left to check()."""
+    from backend.services import drive_check
+
+    name = drive_check.kernel_name(dev)
+    if name is None or drive_check.size_bytes(name) <= 0:
+        raise refuse("no_drive", "That drive is not there.")
+    if not edition_allows():
+        raise refuse("edition", "Erasing a drive during its check is for Kiboto OS only.")
+    names = drive_check.parts(name)
+    if names != [name]:
+        raise refuse("partitions", "This drive has partitions, so it is not erased. Erase it in Storage first.")
+    if drive_check._mounted() & set(names):
+        raise refuse("in_use_mounted", "This drive is in use, so it is not erased.")
+    try:
+        held = os.listdir(os.path.join(drive_check.HOST_SYS, "block", name, "holders"))
+    except OSError:
+        held = []
+    if held:
+        raise refuse("in_use_held", "This drive is in use, so it is not erased.")
+    word = confirm_word(identity(name))
+    if not word or (confirm or "").strip() != word:
+        raise refuse("confirm", "Type the drive's serial number exactly to erase it.")
+    return name
+
+
+_FULL: dict[tuple[str, str], float] = {}  # (drive, confirmation): when the full check last passed
+
+
+def reset_for_tests() -> None:
+    _FULL.clear()
+
+
+def _checked(dev: str, confirm: str, start: int, full: bool = False) -> str:
+    """check() on a drive's first span, when asked, and at least every FULL_EVERY_SECS; else the
+    cheap quick_check(). A refusal forgets the drive, so its next span is checked in full."""
+    key = (dev, (confirm or "").strip())
+    last = _FULL.get(key)
+    try:
+        if full or start == 0 or last is None or time.monotonic() - last >= FULL_EVERY_SECS:
+            name = check(dev, confirm)
+            _FULL[key] = time.monotonic()
+            return name
+        return quick_check(dev, confirm)
+    except (OSError, ValueError):  # SaidError is a ValueError
+        _FULL.pop(key, None)
+        raise
 
 
 # --- the pattern ----------------------------------------------------------------------------------
@@ -267,11 +323,11 @@ def span(dev: str, start: int, length: int, phase: str, confirm: str) -> dict[st
         raise ValueError("phase is write or verify")
     if start < 0 or length <= 0 or length > SPAN_MAX or start % BLOCK:
         raise ValueError("start and length: a span of the drive, in 4 KiB steps")
-    name = check(dev, confirm)
+    name = _checked(dev, confirm, start)
     w, waited = _take(name)
     try:
-        if waited:  # checked again: the drive may have changed while the span before ended
-            name = check(dev, confirm)
+        if waited:  # checked again in full: the drive may have changed while the span before ended
+            name = _checked(dev, confirm, start, full=True)
         size = drive_check.size_bytes(name)
         if start >= size:
             raise ValueError("start is past the end of the drive")

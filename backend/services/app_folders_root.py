@@ -25,6 +25,10 @@ import time
 from typing import Any
 
 from backend.config import logger
+from backend.services.dir_fds import drop_stage as _drop_stage
+from backend.services.dir_fds import fd_path as _fd_path
+from backend.services.dir_fds import open_dir_nofollow as _open_dir_nofollow
+from backend.services.dir_fds import unlink_in_dirfd as _unlink_in_dirfd
 
 PART_SUFFIX = ".root.tar"
 
@@ -120,31 +124,6 @@ def _matching_root(real: str, roots: list[str]) -> tuple[str, str]:
     raise PermissionError("That is not a folder of an app.")
 
 
-def _open_dir_nofollow(root: str, rel: str, *, create: bool = False) -> int:
-    """Opens `root/rel` component-by-component using O_DIRECTORY | O_NOFOLLOW on every segment."""
-    flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0)
-    cur = os.open(root, flags)
-    try:
-        for seg in rel.split(os.sep):
-            if not seg or seg == ".":
-                continue
-            if seg == "..":
-                raise PermissionError("Parent traversal is not allowed.")
-            try:
-                nxt = os.open(seg, flags, dir_fd=cur)
-            except FileNotFoundError:
-                if not create:
-                    raise
-                os.mkdir(seg, mode=0o755, dir_fd=cur)
-                nxt = os.open(seg, flags, dir_fd=cur)
-            os.close(cur)
-            cur = nxt
-        return cur
-    except (OSError, PermissionError):
-        os.close(cur)
-        raise
-
-
 def _fallback_nonroot_ids() -> tuple[int, int]:
     """Non-root owner used whenever an archive carries uid=0 or gid=0."""
     try:
@@ -161,24 +140,6 @@ def _safe_nonroot_ids(uid: int, gid: int) -> tuple[int, int]:
     safe_uid = uid if 0 < uid <= 65534 else fb_uid
     safe_gid = gid if 0 < gid <= 65534 else fb_gid
     return safe_uid, safe_gid
-
-
-def _unlink_in_dirfd(dir_fd: int, name: str) -> None:
-    """Removes an existing entry inside `dir_fd` without following symlinks."""
-    try:
-        st = os.lstat(name, dir_fd=dir_fd)
-    except FileNotFoundError:
-        return
-    if stat.S_ISDIR(st.st_mode):
-        child_fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
-        try:
-            for sub in os.listdir(child_fd):
-                _unlink_in_dirfd(child_fd, sub)
-        finally:
-            os.close(child_fd)
-        os.rmdir(name, dir_fd=dir_fd)
-    else:
-        os.unlink(name, dir_fd=dir_fd)
 
 
 def _copy_into_dirfd(src_path: str, dir_fd: int, name: str) -> None:
@@ -332,28 +293,6 @@ def _stage_in(dir_fd: int) -> tuple[str, int]:
     fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_NOFOLLOW", 0), dir_fd=dir_fd)
     os.fchmod(fd, 0o700)
     return name, fd
-
-
-def _fd_path(fd: int, fallback: str) -> str:
-    """A path that reaches the folder pinned by `fd` whatever is renamed meanwhile (Linux's
-    /proc/self/fd); `fallback` where there is no /proc (tests on other systems)."""
-    proc = f"/proc/self/fd/{fd}"
-    return proc if os.path.isdir(proc) else fallback
-
-
-def _drop_stage(dir_fd: int, name: str, fd: int) -> None:
-    """Empties the staging folder through its fd and removes it, if the name is still that folder."""
-    with contextlib.suppress(OSError):
-        for sub in os.listdir(fd):
-            _unlink_in_dirfd(fd, sub)
-    try:
-        same = os.lstat(name, dir_fd=dir_fd).st_ino == os.fstat(fd).st_ino
-    except OSError:
-        same = False
-    os.close(fd)
-    if same:
-        with contextlib.suppress(OSError):
-            os.rmdir(name, dir_fd=dir_fd)
 
 
 def _add_dirfd_to_tar(tar: tarfile.TarFile, dir_fd: int, arcname: str) -> None:

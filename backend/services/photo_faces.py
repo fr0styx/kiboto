@@ -127,8 +127,35 @@ def cosine(a: list[float], b: list[float]) -> float:
     return sum(x * y for x, y in zip(_norm(a), _norm(b), strict=True))
 
 
+STRIKES = 2  # a picture that stops the reader this many times counts as unreadable
+READER_RETRIES = 3  # reader stops in a row, without a photo kept, before the worker waits for the next start
+_STRIKES: dict[int, int] = {}  # file id: how often its picture stopped the reader (this run of the worker)
+
+
+def _read_rows(model: Any, rows: list[Any], strikes: dict[int, int]) -> tuple[list[tuple[int, list[Any]]], Any]:
+    """The faces of each photo, until the reader stops: (what was read, the ReaderGone or None).
+    A picture the reader turns down (ValueError, or an answer without faces) counts as read with
+    no faces; a stopped reader leaves the rest of the batch unread (R5-SECSTORE-2)."""
+    found: list[tuple[int, list[Any]]] = []
+    for r in rows:
+        fid = int(r["file_id"])
+        try:
+            found.append((fid, list(model.faces(bytes(r["thumb_webp"])))))
+        except face_model.ReaderGone as gone:
+            strikes[fid] = strikes.get(fid, 0) + 1
+            if strikes[fid] >= STRIKES:
+                logger.info("[Photos] photo %s stopped the face reader %d times; it is left out", fid, strikes[fid])
+                found.append((fid, []))
+            return found, gone
+        except (ValueError, OSError, RuntimeError):
+            logger.info("[Photos] the face model could not read photo %s", fid, exc_info=True)
+            found.append((fid, []))
+    return found, None
+
+
 def run_batch(model: Any, limit: int = BATCH) -> int:
-    """Reads faces from up to `limit` photos not read yet; returns how many photos were read."""
+    """Reads faces from up to `limit` photos not read yet; returns how many photos were read. When
+    the model's reader stops, what was read is kept and face_model.ReaderGone is raised."""
     cfg = settings()
     if not cfg["enabled"] or model is None:
         return 0
@@ -137,13 +164,7 @@ def run_batch(model: Any, limit: int = BATCH) -> int:
     rows = _write(lambda c: c.execute(sql, [model.name, *kid_params, int(limit)]).fetchall())
     if not rows:
         return 0
-    found: list[tuple[int, list[Any]]] = []
-    for r in rows:
-        try:
-            found.append((int(r["file_id"]), list(model.faces(bytes(r["thumb_webp"])))))
-        except (ValueError, OSError, RuntimeError):
-            logger.info("[Photos] the face model could not read photo %s", r["file_id"], exc_info=True)
-            found.append((int(r["file_id"]), []))
+    found, gone = _read_rows(model, rows, _STRIKES)
 
     def store(conn: Any) -> None:
         now = time.time()
@@ -159,8 +180,12 @@ def run_batch(model: Any, limit: int = BATCH) -> int:
                 )
         group(conn, model)
 
-    _write(store)
-    return len(rows)
+    if found:
+        _write(store)
+    if gone is not None:
+        gone.stored = len(found)
+        raise gone
+    return len(found)
 
 
 def group(conn: Any, model: Any) -> int:
@@ -196,11 +221,29 @@ def group(conn: Any, model: Any) -> int:
 
 
 def _worker(key: str) -> None:
+    _STRIKES.clear()
+    stops = 0
     try:
         while settings()["enabled"]:
             model = face_model.current() or face_fetch.load()
-            if model is None or run_batch(model) == 0:
+            if model is None:
                 break
+            try:
+                read = run_batch(model)
+            except face_model.ReaderGone as gone:
+                # the reader stopped: it is loaded again (with a pause), the photos not read wait
+                face_fetch.unload()
+                stops = 0 if gone.stored else stops + 1
+                if stops > READER_RETRIES:
+                    logger.warning(
+                        "[Photos] the face reader keeps stopping (%s); reading waits for the next start", gone
+                    )
+                    break
+                time.sleep(PAUSE * 4**stops)
+                continue
+            if read == 0:
+                break
+            stops = 0
             time.sleep(PAUSE)
     except (OSError, RuntimeError, ValueError):
         logger.warning("[Photos] reading faces stopped", exc_info=True)

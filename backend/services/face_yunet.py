@@ -8,7 +8,8 @@ into Kiboto's web process, and that folder never joins the web process's `sys.pa
 
 The worker sends each small picture to that process and gets the faces back as JSON; when the
 worker has read everything, it closes the model and the process ends. A process that does not
-answer in time is stopped, and the picture counts as unreadable.
+answer in time is stopped (ReaderGone): the worker loads it again and the photos not read yet
+stay to be read; only a picture that stops it twice counts as unreadable (photo_faces).
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ import threading
 from typing import Any
 
 from backend.ignored_errors import ignored
-from backend.services.face_model import Face
+from backend.services.face_model import Face, ReaderGone
 
 NAME = "yunet-2023mar-sface-2021dec"
 THRESHOLD = 0.363
@@ -83,9 +84,9 @@ class YuNetSFace:
         except queue.Empty:
             self._proc.kill()  # stuck: stopped at once, the next run starts a new one
             self.close()
-            raise RuntimeError("the face reader did not answer in time") from None
+            raise ReaderGone("the face reader did not answer in time") from None
         if line is _END:
-            raise RuntimeError(self._why())
+            raise ReaderGone(self._why())
         try:
             data = json.loads(line)
         except ValueError:
@@ -97,12 +98,12 @@ class YuNetSFace:
         with self._lock:
             stdin = self._proc.stdin
             if stdin is None or self._proc.poll() is not None:
-                raise RuntimeError(self._why())
+                raise ReaderGone(self._why())
             try:
                 stdin.write(request)
                 stdin.flush()
             except (OSError, ValueError) as e:
-                raise RuntimeError(f"the face reader stopped: {e}") from e
+                raise ReaderGone(f"the face reader stopped: {e}") from e
             reply = self._next(READ_SECS)
         if reply.get("error") == "value":
             raise ValueError(str(reply.get("detail") or "not a picture"))

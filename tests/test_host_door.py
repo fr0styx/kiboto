@@ -1017,6 +1017,7 @@ def test_the_door_keeps_the_docker_proxy_running(monkeypatch, tmp_path):
     monkeypatch.setattr(host_door, "serve", lambda: served.append(1))
     watched = []
     monkeypatch.setattr(host_door, "fan_watchdog", lambda: watched.append(1))  # it would watch for ever
+    monkeypatch.setenv(door.IN_DOOR, "")  # main() sets it: taken away again after the test
     monkeypatch.delenv(door.IN_DOOR, raising=False)
 
     class Now:  # the thread's work, done at once

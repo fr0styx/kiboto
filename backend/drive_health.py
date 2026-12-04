@@ -900,6 +900,8 @@ def sas_media(r: dict[str, Any], now: float, days: int = TREND_DAYS) -> dict[str
     before Kiboto kept its count): the usual rule then. Careful counts them all (findings_for)."""
     from backend import drive_baseline
 
+    if r.get("sas_count_all"):
+        return None  # a drive being copied to a spare: every error counts (disks._note_sas_media)
     scsi = r.get("scsi") or {}
     kept = r.get("sas_media") if isinstance(r.get("sas_media"), dict) else None
     count = drive_baseline.sas_count(scsi)

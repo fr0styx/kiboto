@@ -241,8 +241,8 @@ def sign_ins(monkeypatch):
 
     real = remotes_api._start_session
 
-    async def start(req, owner):
-        await remotes_api._free_auth_port(owner)
+    async def start(req, owner, admin=None):
+        await remotes_api._free_auth_port(owner, not owner if admin is None else admin)
         return await fake_start(req, owner)
 
     monkeypatch.setattr(remotes_api, "_start_session", start)
@@ -262,8 +262,7 @@ def test_a_second_persons_sign_in_waits_and_never_ends_the_first(sign_ins):
         _start(api, "bea")
     assert e.value.status_code == 409 and "Another cloud sign-in" in e.value.detail
     assert not alex["proc"].killed and "zos_0" in api._ACTIVE_OAUTH_SESSIONS
-    with pytest.raises(HTTPException):
-        _start(api, "")  # nor an admin's
+    assert "minute" in e.value.detail and int(e.value.headers["Retry-After"]) > 0  # how long until it is free
     assert sign_ins.started == ["alex"] and len(sign_ins.killed_all) == 1  # only before alex's, when none ran
 
 
@@ -394,6 +393,10 @@ def lookups(monkeypatch):
         ssrf_guard, "_resolve_host_ips", lambda host: [ipaddress.ip_address(a) for a in table.get(host, [])]
     )
     monkeypatch.setattr(ssrf_guard, "own_addresses", lambda run=None: {"192.168.1.10", "fd00::10"})
+    # this machine's bridges, Docker networks and host are stubbed: never the test machine's own
+    monkeypatch.setattr(ssrf_guard, "_ip_links", lambda run=None: [])
+    monkeypatch.setattr(ssrf_guard, "_docker_networks", lambda: [])
+    monkeypatch.setattr(ssrf_guard, "_host_addresses", lambda run=None: set())
     return table
 
 

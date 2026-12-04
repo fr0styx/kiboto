@@ -18,6 +18,7 @@ from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, locked_json, read_json
 
 BASELINE_FILE = os.path.join(DATA_DIR, "drive_baseline.json")
+SPARE_COPY_FILE = os.path.join(DATA_DIR, "spare_copy.json")  # services.spare_copy's record; only read here
 MAX_DRIVES = 500
 SAS_OPS = ("read", "verify")  # the errors that mean data could not be read back (not write ones)
 
@@ -32,6 +33,18 @@ def _entry(value: Any) -> dict[str, Any] | None:
     return dict(value) if ok else None
 
 
+def copying_to_spare(serials: tuple) -> bool:
+    """One of these serials is the failing drive of a copy to a spare that runs now (the copy's
+    record, read only): such a drive is judged by all its errors until the copy ends."""
+    data = read_json(SPARE_COPY_FILE, {})
+    rows = data.get("copies") if isinstance(data, dict) else None
+    keys = {_key(s) for s in serials} - {""}
+    for row in (rows or {}).values() if isinstance(rows, dict) else ():
+        if isinstance(row, dict) and row.get("state") == "running" and _key(row.get("failing")) in keys:
+            return True
+    return False
+
+
 def sas_count(scsi: dict[str, Any] | None) -> int | None:
     """A SAS drive's read and verify errors it could not correct, over its life; None when its
     error counter log has neither."""
@@ -40,10 +53,34 @@ def sas_count(scsi: dict[str, Any] | None) -> int | None:
     return sum(got) if got else None
 
 
-def sas_media(serial: Any, count: int | None, now: float | None = None) -> dict[str, Any] | None:
+def history_seed(samples: list[dict[str, Any]] | None) -> tuple[int, float | None] | None:
+    """(the oldest stored total of errors the drive could not correct, when that total last rose)
+    from its stored SMART history, oldest first; None without one. The history keeps only the
+    total (attribute 198: read, write and verify together)."""
+    rows = [
+        (float(r.get("ts") or 0), int(r["offline_uncorrectable"]))
+        for r in samples or []
+        if isinstance(r, dict) and isinstance(r.get("offline_uncorrectable"), int)
+    ]
+    if not rows:
+        return None
+    oldest, rose, top = rows[0][1], None, rows[0][1]
+    for ts, value in rows[1:]:
+        if value > top:
+            rose, top = ts, value
+    return oldest, rose
+
+
+def sas_media(
+    serial: Any, count: int | None, now: float | None = None, seed: tuple[int, float | None] | None = None
+) -> dict[str, Any] | None:
     """{"base": the count at Kiboto's first reading, "count": the latest, "grew_at": when it last
     rose (None before)} for this drive. `count` is the latest reading, recorded here; None (a
-    sleeping drive) only reads what is kept. None when nothing is kept for it."""
+    sleeping drive) only reads what is kept. None when nothing is kept for it.
+
+    A drive Kiboto watched before it kept this count (history_seed) is not "first read" now: its
+    base is the smaller of the count now and the oldest stored total, and it rose when the history
+    last rose. That can only count more errors as new, never fewer (R5-SECSTORE-6)."""
     path, key = BASELINE_FILE, _key(serial)
     if not key:
         return None
@@ -57,7 +94,9 @@ def sas_media(serial: Any, count: int | None, now: float | None = None) -> dict[
             return kept
         count = max(0, int(count))
         if kept is None:
-            new: dict[str, Any] = {"base": count, "count": count, "grew_at": None}
+            base = min(count, max(0, int(seed[0]))) if seed else count
+            rose_at = seed[1] if seed and base < count else None
+            new: dict[str, Any] = {"base": base, "count": count, "grew_at": int(rose_at) if rose_at else None}
         else:
             rose = count > kept["count"]
             new = {

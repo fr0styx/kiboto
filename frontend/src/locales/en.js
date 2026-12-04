@@ -12963,6 +12963,7 @@ export default {
   "kept.left": "{n, plural, one {# item} other {# items}} could not be deleted: Kiboto may not remove them.",
   "kept.counting": "Counting…",
   "kept.deleting": "Deleting…",
+  "kept.away": "Pool not available",
   "kept.delete": "Delete copy",
   "kept.started": "Deleting the copy. Jobs shows how far it is.",
   "kept.failed": "The copy was not deleted: {error}",

@@ -308,8 +308,8 @@
           "name": "Kept copies after restores and rollbacks",
           "beside": "yes",
           "linux": "yes",
-          "os": "partly",
-          "note": "An app restore, a rollback by copy, making a share snapshot-ready and a whole-box restore keep the folders as they were, on the same pool. Storage, Pools lists them with their size and age; Delete asks first and runs as a job. Administrators are reminded after a week, then monthly; nothing is deleted by itself. On Kiboto OS a copy holding files of other accounts may not be removed whole: the list says how many items are left. Tried in tests, not yet on a virtual machine."
+          "os": "yes",
+          "note": "An app restore, a rollback by copy, making a share snapshot-ready and a whole-box restore keep the folders as they were, on the same pool. Storage, Pools lists them with their size and age; Delete asks first and runs as a job. Administrators are reminded after a week, then monthly; nothing is deleted by itself. A copy whose pool is not there right now stays listed as not available. On Kiboto OS the root service counts and deletes copies that hold files of other accounts. Tried in tests, not yet on a virtual machine."
         }
       ]
     },

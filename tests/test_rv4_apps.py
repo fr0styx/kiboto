@@ -57,6 +57,11 @@ def place(tmp_path, monkeypatch):
     monkeypatch.setattr(apps_place, "recorded", lambda: "")
     monkeypatch.setattr(app_backup, "POOL_PATH", str(pool))
     monkeypatch.setattr(app_backup, "volume_folder", lambda name: str(dirs.volume) if name == "pgdata" else "")
+    # the configured shares: only these (and people's folders) are left as they are (R5-APPSVM-1)
+    shares = {"Media": str(dirs.media), "Photos": str(pool / "Photos")}
+    monkeypatch.setattr("backend.services.app_catalog.share_mounts", lambda: shares)
+    monkeypatch.setattr("backend.places.homes_root", lambda: str(pool / "homes"))
+    (dirs.stack / "compose.yaml").write_text("services: {}\n")
     return dirs
 
 
@@ -132,9 +137,10 @@ def test_without_a_snapshot_the_archive_leaves_the_share_out(place, monkeypatch)
     rec = next(r for r in app_backup.get_app_backups_registry() if r["id"] == guard["backup_id"])
     assert [m["source"] for m in rec["mounts"]] == [str(place.appdata / "jellyfin")]
     assert guard["skipped"] == [{"source": str(place.media), "destination": "/media", "reason": "kept_as_is"}]
-    # a backup a person asks for still holds every folder, as before
+    # a backup a person asks for leaves the share out too, with the shares' own reason (ST-6)
     asked = app_backup.create_app_backup("jellyfin")
-    assert len(asked["mounts"]) == 2
+    assert [m["source"] for m in asked["mounts"]] == [str(place.appdata / "jellyfin")]
+    assert [s["reason"] for s in asked["skipped"]] == ["shared_folder"]
 
 
 # ---------------------------------------------------------------- AV-3: the whole app goes back

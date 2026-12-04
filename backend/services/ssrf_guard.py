@@ -6,6 +6,7 @@ Adheres strictly to AGENTS.md §1.4 Cryptographic Security and Homelab Architect
 
 import contextlib
 import ipaddress
+import re
 import socket
 from typing import Union
 from urllib.parse import urlparse
@@ -120,9 +121,8 @@ def validate_notification_url(url: str) -> tuple[bool, str]:
     return True, ""
 
 
-def own_addresses(run=None) -> set[str]:
-    """Every address this machine's own interfaces have (`ip -j addr`), any family; empty when it
-    cannot be read."""
+def _ip_links(run=None) -> list[dict]:
+    """`ip -j addr show` as a list of links ([] when it cannot be read)."""
     import json
     import subprocess
 
@@ -131,19 +131,105 @@ def own_addresses(run=None) -> set[str]:
         res = run(["ip", "-j", "addr", "show"], capture_output=True, text=True, timeout=10)
         links = json.loads(res.stdout or "[]") if res.returncode == 0 else []
     except (OSError, subprocess.SubprocessError, ValueError):
-        return set()
+        return []
+    return [link for link in links if isinstance(link, dict)] if isinstance(links, list) else []
+
+
+def own_addresses(run=None) -> set[str]:
+    """Every address this machine's own interfaces have (`ip -j addr`), any family; empty when it
+    cannot be read."""
     found = set()
-    for link in links if isinstance(links, list) else []:
-        for a in (link.get("addr_info") or []) if isinstance(link, dict) else []:
+    for link in _ip_links(run):
+        for a in link.get("addr_info") or []:
             if isinstance(a, dict) and a.get("local"):
                 found.add(str(a["local"]).split("%")[0])
     return found
 
 
+# the bridges containers and VMs sit on (Docker's docker0 and br-<id>, libvirt, CNI, Podman); never
+# a home network bridge such as Unraid's br0
+_CONTAINER_BRIDGE = re.compile(r"^(docker\d+|br-[0-9a-f]{12}|virbr\d+|cni\d+|podman\d+)$")
+
+
+def _bridge_networks(links: list[dict]) -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    out = []
+    for link in links:
+        if not _CONTAINER_BRIDGE.match(str(link.get("ifname") or "")):
+            continue
+        for a in link.get("addr_info") or []:
+            with contextlib.suppress(ValueError, TypeError, KeyError):
+                out.append(ipaddress.ip_network(f"{a['local']}/{int(a['prefixlen'])}", strict=False))
+    return out
+
+
+def _docker_networks() -> list[ipaddress.IPv4Network | ipaddress.IPv6Network]:
+    """The subnets of Docker's bridge networks (where apps published only to Docker answer)."""
+    from backend import docker_client
+
+    try:
+        status, nets = docker_client.request("GET", "/networks")
+    except (docker_client.DockerUnavailable, OSError, ValueError):
+        return []
+    out = []
+    for net in nets if status == 200 and isinstance(nets, list) else []:
+        if not isinstance(net, dict) or net.get("Driver") != "bridge":
+            continue
+        for cfg in ((net.get("IPAM") or {}).get("Config") or []) if isinstance(net.get("IPAM"), dict) else []:
+            with contextlib.suppress(ValueError, TypeError, AttributeError):
+                out.append(ipaddress.ip_network(str(cfg.get("Subnet")), strict=False))
+    return out
+
+
+def _host_addresses(run=None) -> set[str]:
+    """In a container: the host's own addresses, where every port it publishes listens: the
+    default gateway (the host on Docker's bridge) and the host's addresses in Unraid's network
+    settings. Empty outside a container (own_addresses has them there)."""
+    import json
+    import subprocess
+
+    from backend import runtime
+
+    if not runtime.in_container():
+        return set()
+    found: set[str] = set()
+    run = run or subprocess.run
+    try:
+        res = run(["ip", "-j", "route", "show", "default"], capture_output=True, text=True, timeout=10)
+        routes = json.loads(res.stdout or "[]") if res.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError, ValueError):
+        routes = []
+    for r in routes if isinstance(routes, list) else []:
+        if isinstance(r, dict) and r.get("gateway"):
+            found.add(str(r["gateway"]))
+    try:
+        from backend.hardware.net import unraid_cfg
+
+        cfg = unraid_cfg._parse_unraid_network_cfg()
+    except (OSError, ImportError, ValueError):
+        cfg = {}
+    found |= {v for k, v in cfg.items() if k.upper().startswith("IPADDR") and v}
+    return found
+
+
+class _Here:
+    """What counts as this machine, read once per check: its own addresses, the host's when Kiboto
+    runs in a container, and the subnets of the bridges its containers and VMs sit on."""
+
+    def __init__(self) -> None:
+        self.addresses = own_addresses() | _host_addresses()
+        self.networks = _bridge_networks(_ip_links()) + _docker_networks()
+
+    def holds(self, ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> str:
+        if str(ip) in self.addresses:
+            return "self"
+        return "apps" if any(ip.version == n.version and ip in n for n in self.networks) else ""
+
+
 def this_machine(host: str) -> str:
     """Why a server named in a person's own cloud account may not be used ('' when it may): it is
-    this machine (loopback or one of its own addresses), link-local, a cloud's metadata service,
-    or a name that cannot be found now."""
+    this machine (loopback, one of its own addresses, or the host's when Kiboto runs in a
+    container), an app or VM on one of its container bridges or Docker networks (R5-SECSTORE-7),
+    link-local, a cloud's metadata service, or a name that cannot be found now."""
     name = str(host or "").strip().strip("[]").lower().rstrip(".")
     if not name:
         return ""
@@ -155,13 +241,16 @@ def this_machine(host: str) -> str:
         ips = _resolve_host_ips(name)
     if not ips:
         return f"{host} could not be found. Check the address."
-    own = None
+    here = None
     for ip in ips:
         mapped = getattr(ip, "ipv4_mapped", None)
         ip = mapped or ip
         if is_loopback_or_metadata(ip):
             return f"{host} is this machine itself or a reserved address, which your own cloud accounts cannot use."
-        own = own_addresses() if own is None else own
-        if str(ip) in own:
+        here = _Here() if here is None else here
+        what = here.holds(ip)
+        if what == "self":
             return f"{host} is this machine itself. Use the address of the server on the internet or the home network."
+        if what == "apps":
+            return f"{host} is an app or a virtual machine on this machine, which your own cloud accounts cannot use."
     return ""

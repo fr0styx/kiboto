@@ -98,16 +98,23 @@ def test_a_rename_that_fails_during_the_swap_puts_everything_back(tmp_path, monk
     (stage / "a").write_text("backup a")
     (stage / "b").write_text("backup b")
     real = os.rename
+    parent_fd, dir_fd = app_backup._pin(str(src.resolve()))
+    stage_fd = os.open(stage, os.O_RDONLY | os.O_DIRECTORY)
 
     def rename(s, d, *a, **kw):
-        if str(s).endswith(os.sep + "b") and ".kiboto-restore-" in str(s):
+        if s == "b" and kw.get("src_dir_fd") == stage_fd:
             raise OSError("busy")
         real(s, d, *a, **kw)
 
     monkeypatch.setattr(app_backup.os, "rename", rename)
-    with pytest.raises(OSError):
-        app_backup._swap_in(str(stage), str(src))
+    try:
+        with pytest.raises(OSError):
+            app_backup._swap_pinned(parent_fd, dir_fd, stage_fd, stage.name, str(src.resolve()))
+    finally:
+        for fd in (stage_fd, dir_fd, parent_fd):
+            os.close(fd)
     assert (src / "a").read_text() == "live a" and (src / "b").read_text() == "live b"
+    assert not [n for n in os.listdir(tmp_path) if ".before-restore-" in n]  # the empty kept folder is gone
 
 
 def test_the_root_service_keeps_what_the_folder_held_too(place):  # noqa: F811

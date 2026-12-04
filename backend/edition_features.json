@@ -294,7 +294,7 @@
   "kept_copies": {
    "beside": "yes",
    "linux": "yes",
-   "os": "partly"
+   "os": "yes"
   },
   "kernel_diagnostics": {
    "beside": "view",

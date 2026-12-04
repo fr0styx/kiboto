@@ -102,7 +102,8 @@ async def open_folder(req: CloudOpenRequest, principal: AuthenticatedPrincipal =
     if await asyncio.to_thread(cloud_folders.openable, user, role, admin, owner, req.name) == "none":
         raise HTTPException(status_code=404, detail="No cloud folder of that name is yours to open.")
     try:
-        return await asyncio.to_thread(remote_mounts.open_remote, owner, req.name)
+        # a person's own account (not an admin's) is checked again before each mount (R5-SECSTORE-7)
+        return await asyncio.to_thread(remote_mounts.open_remote, owner, req.name, admin)
     except (RuntimeError, ValueError, OSError) as e:
         raise ApiError(
             502,
@@ -248,7 +249,9 @@ async def oauth_start(req: CloudOAuthStart, principal: AuthenticatedPrincipal = 
     if req.provider_type not in OAUTH_PROVIDERS:
         raise HTTPException(status_code=400, detail="This kind of account signs in with its own fields.")
     return await remotes_api.start_session_for(
-        remotes_api.OAuthStartRequest(provider_type=req.provider_type, client_id=None, client_secret=None), user
+        remotes_api.OAuthStartRequest(provider_type=req.provider_type, client_id=None, client_secret=None),
+        user,
+        _who(principal)[2],  # an administrator's start ends a non-administrator's unfinished one
     )
 
 

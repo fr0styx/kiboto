@@ -120,7 +120,7 @@ def test_unknown_ids_and_a_second_delete_are_refused(pool):
         kept_copies.delete("b" * 12)
     path = _kept(pool)
     cid = kept_copies.note(path, "rollback", "Photos")
-    kept_copies._update(cid, deleting=True)
+    kept_copies._update(cid, deleting=True, deleting_run=kept_copies._RUN)  # by this run of Kiboto
     with pytest.raises(ValueError, match="already"):
         kept_copies.delete(cid)
 

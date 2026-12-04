@@ -525,6 +525,7 @@ class RcloneEngine:
 
         self._lock = threading.Lock()
         self.owner = remote_meta.check_user(owner) if owner else ""
+        self.user_id = remote_meta.person_key(owner, user_id) if owner else ""  # sent to the door with each mount
         self.config_file = remote_meta.person_conf(owner, user_id) if owner else config.RCLONE_CONFIG_FILE
         self.cache_dir = remote_meta.person_cache(owner, user_id) if owner else config.RCLONE_CACHE_DIR
         self.remotes_dir = remote_meta.personal_path(owner) if owner else config.REMOTES_PATH
@@ -976,7 +977,7 @@ class RcloneEngine:
         if _through_door():
             from backend import door
 
-            mine = {"owner": self.owner} if self.owner else {}
+            mine = {"owner": self.owner, "user_id": self.user_id} if self.owner else {}
             return dict(
                 door.call(
                     "cloud.mount_person" if self.owner else "cloud.mount",
@@ -1080,7 +1081,7 @@ class RcloneEngine:
             from backend import door
 
             if self.owner:
-                return dict(door.call("cloud.unmount_person", owner=self.owner, name=name))
+                return dict(door.call("cloud.unmount_person", owner=self.owner, user_id=self.user_id, name=name))
             return dict(door.call("cloud.unmount", name=name))
         with self._lock:
             mount_path = os.path.join(self.remotes_dir, name)

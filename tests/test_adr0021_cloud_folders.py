@@ -598,9 +598,16 @@ def test_the_door_takes_the_new_operations(place, monkeypatch):
     for op, args in (
         (
             "cloud.mount_person",
-            {"owner": "alex", "name": "box1", "remote_path": "", "vfs_cache": "writes", "read_only": False},
+            {
+                "owner": "alex",
+                "user_id": "alex",
+                "name": "box1",
+                "remote_path": "",
+                "vfs_cache": "writes",
+                "read_only": False,
+            },
         ),
-        ("cloud.unmount_person", {"owner": "alex", "name": "box1"}),
+        ("cloud.unmount_person", {"owner": "alex", "user_id": "alex", "name": "box1"}),
         ("remote.nfs_mount", {"name": "nas2", "server": "10.0.0.2", "export": "/srv", "read_only": False}),
         ("remote.nfs_unmount", {"name": "nas2"}),
     ):
@@ -614,12 +621,12 @@ def test_the_door_takes_the_new_operations(place, monkeypatch):
         lambda self, *a: seen.append((self.owner, a)) or {"status": "mounted"},
     )
     assert host_door.OPERATIONS["cloud.mount_person"].run(
-        owner="alex", name="box1", remote_path="", vfs_cache="writes", read_only=False
+        owner="alex", user_id="alex", name="box1", remote_path="", vfs_cache="writes", read_only=False
     ) == {"status": "mounted"}
     assert seen == [("alex", ("box1", "", "writes", False))]
     with pytest.raises(ValueError):
         host_door.OPERATIONS["cloud.mount_person"].run(
-            owner="../x", name="box1", remote_path="", vfs_cache="writes", read_only=False
+            owner="../x", user_id="alex", name="box1", remote_path="", vfs_cache="writes", read_only=False
         )
     conf(place.conf, {"nas2": {"type": "drive"}})
     with pytest.raises(ValueError, match="cloud drive"):
@@ -641,7 +648,8 @@ def test_a_persons_engine_keeps_to_their_own_settings_and_folder(place, monkeypa
     eng.mount_remote("box1")
     eng.unmount_remote("box1")
     assert calls[0][0] == "cloud.mount_person" and calls[0][1]["owner"] == "alex"
-    assert calls[1] == ("cloud.unmount_person", {"owner": "alex", "name": "box1"})
+    assert calls[0][1]["user_id"] == "alex"  # the door is handed the id; it never reads the accounts
+    assert calls[1] == ("cloud.unmount_person", {"owner": "alex", "user_id": "alex", "name": "box1"})
 
 
 # --- looking for computers on the home network ---------------------------------------------------

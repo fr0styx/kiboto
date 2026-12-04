@@ -12963,6 +12963,7 @@ export default {
   "kept.left": "有 {n} 项无法删除：Kiboto 无权移除它们。",
   "kept.counting": "正在统计…",
   "kept.deleting": "正在删除…",
+  "kept.away": "存储池不可用",
   "kept.delete": "删除副本",
   "kept.started": "正在删除副本。你可以在“任务”中查看进度。",
   "kept.failed": "副本未删除：{error}",

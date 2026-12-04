@@ -31,6 +31,8 @@ _MAX = 200  # rows remembered
 # the names Kiboto gives a kept copy, beside the folder or hidden inside it (folder_swap.kept_folder)
 NAME = re.compile(r"\.before-(restore|rollback|subvolume|dataset)-\d{8}-\d{6}(-\d+)*$")
 ID = re.compile(r"[0-9a-f]{12}")
+# this run of Kiboto: a delete or a count an earlier run left unfinished is stale (R5-SECSTORE-3)
+_RUN = secrets.token_hex(6)
 
 
 def _file() -> str:
@@ -79,6 +81,8 @@ def note(path: str, origin: str, label: str = "") -> str:
         "made_at": time.time(),
         "size": None,
         "files": None,
+        "dev": _dev(os.path.dirname(real)),  # the filesystem it is on (listing tells a pool that is away)
+        "count_run": _RUN,
     }
     try:
         with locked_json(_file()):
@@ -95,7 +99,36 @@ def _in_background(fn: Any, *args: Any) -> None:
     threading.Thread(target=fn, args=args, daemon=True, name="kept-copies").start()
 
 
+def _dev(path: str) -> int | None:
+    try:
+        return os.stat(path).st_dev
+    except OSError:
+        return None
+
+
+def _through_door() -> bool:
+    """Kiboto OS: the web process is not root, and copies kept by the root service (0700, other
+    accounts' files) are counted and deleted by the door (R5-SECSTORE-10)."""
+    from backend import owned
+
+    return owned._through_door()
+
+
 def count(path: str) -> tuple[int, int]:
+    """(bytes, files) under `path`, symbolic links not followed; through the door when this process
+    is not root (it can't read every copy), else here (count_here)."""
+    if _through_door():
+        from backend import door
+
+        try:
+            res = door.call("kept_copies.count", path=path)
+            return int(res["bytes"]), int(res["files"])
+        except (door.DoorError, OSError, KeyError, TypeError, ValueError):
+            logger.warning("[Kept copies] the root service did not count %s", path, exc_info=True)
+    return count_here(path)
+
+
+def count_here(path: str) -> tuple[int, int]:
     """(bytes, files) under `path`, symbolic links not followed; what can't be read is skipped."""
     total = files = 0
     stack = [path]
@@ -121,6 +154,25 @@ def count(path: str) -> tuple[int, int]:
 def _count_now(copy_id: str, path: str) -> None:
     size, files = count(path)
     _update(copy_id, size=size, files=files)
+
+
+def _door_count(path: str) -> dict[str, int]:
+    """The door's side: counted as root, only for a folder that is a kept copy (_deletable)."""
+    why = _deletable(path)
+    if why:
+        raise PermissionError(f"not a kept copy ({why})")
+    size, files = count_here(path)
+    return {"bytes": size, "files": files}
+
+
+def _door_delete(path: str) -> dict[str, int]:
+    """The door's side: deleted as root, only a folder that is a kept copy (_deletable, checked
+    here again). shutil.rmtree walks by folder fds and never follows a link."""
+    why = _deletable(path)
+    if why:
+        raise PermissionError(f"not a kept copy ({why})")
+    left = remove_here(path)
+    return {"left": len(left)}
 
 
 def _deletable(path: str) -> str:
@@ -153,21 +205,71 @@ def _deletable(path: str) -> str:
     return ""
 
 
+def _busy(row: dict[str, Any]) -> bool:
+    """Being deleted by this run of Kiboto (one an earlier run started never finished)."""
+    return bool(row.get("deleting")) and row.get("deleting_run") == _RUN
+
+
+def _where(row: dict[str, Any]) -> str:
+    """ "there", "away" (its pool or disk is not there now: the folder that holds it is missing,
+    empty like a pool's mount point, or on another filesystem than when it was kept) or "gone"
+    (removed by hand)."""
+    path = str(row.get("path") or "")
+    if os.path.isdir(path):
+        return "there"
+    parent = os.path.dirname(path)
+    try:
+        with os.scandir(parent) as it:
+            empty = next(it, None) is None
+        dev = os.stat(parent).st_dev
+    except OSError:
+        return "away"
+    if empty or (isinstance(row.get("dev"), int) and dev != row["dev"]):
+        return "away"
+    return "gone"
+
+
+def _to_recount(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The copies whose size an earlier run of Kiboto never finished counting: counted again, once
+    per run (marked here), unless their drive sleeps (counted at a later look, never by waking it)."""
+    from backend.services import sleep_wait
+
+    out = []
+    for r in rows:
+        if r.get("size") is None and r.get("count_run") != _RUN and not r.get("away"):
+            if not sleep_wait.path_asleep(str(r.get("path") or "")):
+                r["count_run"] = _RUN
+                out.append(r)
+    return out
+
+
 def listing(now: float | None = None) -> dict[str, Any]:
-    """The kept copies still there, newest first, each with its age in days; a copy someone removed
-    by hand leaves the list. {copies, total}."""
+    """The kept copies, newest first, each with its age in days. A copy someone removed by hand
+    leaves the list; one whose pool is away now stays, marked "away" (R5-SECSTORE-3). A delete or a
+    count an earlier run of Kiboto left unfinished is cleared or started again. {copies, total}."""
     now = time.time() if now is None else now
     with locked_json(_file()):
         rows = _rows()
-        there = [r for r in rows if r.get("deleting") or os.path.isdir(str(r.get("path") or ""))]
-        if len(there) != len(rows):
+        kept: list[dict[str, Any]] = []
+        for row in rows:
+            r = dict(row)
+            if r.get("deleting") and not _busy(r):
+                r.pop("deleting", None)  # Kiboto stopped during the delete: it may be deleted again
+            where = "there" if _busy(r) else _where(r)
+            if where != "gone":
+                kept.append({**r, "away": where == "away"})
+        recount = _to_recount(kept)
+        saved = [{k: v for k, v in r.items() if k != "away"} for r in kept]
+        if saved != rows:
             try:
-                _save(there)
+                _save(saved)
             except OSError:
-                logger.debug("[Kept copies] could not drop the gone ones", exc_info=True)
+                logger.debug("[Kept copies] could not save the list", exc_info=True)
+    for r in recount:
+        _in_background(_count_now, r["id"], str(r.get("path") or ""))
     copies = [
         {**r, "age_days": int(max(0.0, now - float(r.get("made_at") or now)) // 86400)}
-        for r in sorted(there, key=lambda r: -float(r.get("made_at") or 0))
+        for r in sorted(kept, key=lambda r: -float(r.get("made_at") or 0))
     ]
     return {"copies": copies, "total": sum(int(r.get("size") or 0) for r in copies)}
 
@@ -180,8 +282,21 @@ def _get(copy_id: str) -> dict[str, Any]:
 
 
 def remove(path: str) -> list[str]:
-    """Deletes the folder; returns what could not be deleted (Kiboto may not remove every file
-    there, e.g. a folder of another account on Kiboto OS)."""
+    """Deletes the folder; returns what could not be deleted. On Kiboto OS the door deletes it
+    (_door_delete): a copy the root service kept holds files of other accounts."""
+    if _through_door():
+        from backend import door
+
+        try:
+            res = door.call("kept_copies.delete", path=path)
+        except (door.DoorError, OSError) as e:
+            return [str(e)]
+        return [path] * int((res or {}).get("left") or 0) if isinstance(res, dict) else []
+    return remove_here(path)
+
+
+def remove_here(path: str) -> list[str]:
+    """Deletes the folder here; returns what could not be deleted."""
     left: list[str] = []
 
     def failed(_fn: Any, p: str, _exc: Any) -> None:
@@ -196,7 +311,7 @@ def delete(copy_id: str, owner: str | None = None, background: bool = True) -> d
     unknown id, ValueError when its folder is not one Kiboto may delete."""
     row = _get(copy_id)
     path = str(row.get("path") or "")
-    if row.get("deleting"):
+    if _busy(row):
         raise ValueError("This copy is being deleted already.")
     why = _deletable(path)
     if why:
@@ -210,7 +325,7 @@ def delete(copy_id: str, owner: str | None = None, background: bool = True) -> d
         title_id="jobs.t.kept_copy",
         title_params={"path": path},
     )
-    _update(copy_id, deleting=True)
+    _update(copy_id, deleting=True, deleting_run=_RUN)
 
     def work() -> None:
         try:
@@ -239,7 +354,7 @@ def due(rows: list[dict[str, Any]], now: float) -> list[dict[str, Any]]:
     out = []
     for r in rows:
         made, said = float(r.get("made_at") or now), r.get("reminded_at")
-        if r.get("deleting") or now - made < REMIND_DAYS * 86400:
+        if _busy(r) or now - made < REMIND_DAYS * 86400:
             continue
         if said is None or now - float(said) >= REPEAT_DAYS * 86400:
             out.append(r)
