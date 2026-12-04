@@ -283,7 +283,9 @@ function leaveStackChanges(go) {
 
 /**
  * What is wrong with a Compose file before it goes to the server, in words with the line, or ''.
- * Line by line on purpose: a tab where YAML wants spaces, a quote left open, no services.
+ * Only what a line alone shows for sure: a tab where YAML wants spaces, and no services. Quotes are
+ * left to the server's preview: a "#" inside a quoted value and a quoted value over several lines
+ * are valid YAML that a line-by-line count refuses.
  */
 export function composeProblem(text) {
   const lines = String(text || '').split(/\r?\n/);
@@ -292,12 +294,6 @@ export function composeProblem(text) {
     if (/^\s*#/.test(line) || !line.trim()) continue;
     if (/^ *\t/.test(line))
       return t('apv.yaml_tab', 'Line {line} starts with a tab. Compose files need spaces there.', { line: i + 1 });
-    const bare = line.replace(/\s#.*$/, '');
-    const doubles = (bare.match(/(?<!\\)"/g) || []).length;
-    // a single quote counts only where a value starts with one: "it's" in a plain value is fine
-    const singles = /(:\s*|^\s*-\s*)'/.test(bare) ? (bare.match(/'/g) || []).length : 0;
-    if (doubles % 2 || singles % 2)
-      return t('apv.yaml_quote', 'Line {line} has a quote that is not closed.', { line: i + 1 });
   }
   if (!/^services\s*:/m.test(String(text || '')))
     return t('apv.yaml_services', 'The file has no “services:” part, so it would start nothing.');

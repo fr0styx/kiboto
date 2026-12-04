@@ -9,7 +9,7 @@ import { t } from '../i18n.js';
 import { html } from '../html.js';
 import { formatDateTime } from '../format.js';
 import { conditionOf, conditionView, condInfo, isDismissed } from './app-condition.js';
-import { asApp, choiceOf, openAppRestore, setDismissed } from './app-more.js';
+import { asApp, choiceOf, mayChangeAccess, openAppRestore, setDismissed } from './app-more.js';
 import { chooseUpdates, askGoBack, updateChoiceWord } from './app-rows.js';
 
 const STOPPED = ['crashed', 'dead', 'stopped', 'finished', 'created'];
@@ -165,7 +165,7 @@ export async function renderInspectorExtras(el, c, opts = { heading: true }) {
   ]);
   const key = c.stack || c.name;
   const app = c.__app ? c : c.stack ? { name: c.stack, stack: c.stack, parts: [c] } : asApp(c);
-  const access = typeof (/** @type {any} */ (window).openAppAccess) === 'function';
+  const access = typeof (/** @type {any} */ (window).openAppAccess) === 'function' && mayChangeAccess();
   el.innerHTML = html`${opts.heading ? html`<div class="ci-xs-bold-strong">${t('apv.ci_more', 'Versions, backups and access')}</div>` : ''}
     <div class="ci-more-row">
       <button type="button" class="btn-pill-toggle is-small" data-more="updates">🔔 ${t('appmenu.updates', 'New versions: {choice}', { choice: updateChoiceWord(choiceOf(c, cache)) })}</button>

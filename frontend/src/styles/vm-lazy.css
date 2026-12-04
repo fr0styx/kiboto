@@ -44,3 +44,11 @@
 .vm-rdp-pill[data-tone="ok"] { color: var(--kb-text-ok); }
 .vm-rdp-pill[data-tone="warn"] { color: var(--kb-text-warn); }
 .vm-rdp-pill[data-tone="crit"] { color: var(--kb-text-crit); }
+/* the field a phone's keyboard types into: focused by "Keyboard", never seen */
+.vm-rdp-keys { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.vm-rdp-toolbar [data-rdp="keys"][hidden] { display: none; }
+/* phones and narrow windows: the window fills the screen (the phone shell places it between its bars) */
+@media (max-width: 768px) {
+  .vm-rdp-window { top: 0; left: 0; width: 100%; height: 100%; max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; resize: none; border-radius: 0; }
+}
+body.phone-shell .vm-rdp-window, body.mobile-mode .vm-rdp-window { min-width: 0; min-height: 0; resize: none; }

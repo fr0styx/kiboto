@@ -177,4 +177,26 @@ describe('the start order', () => {
     const put = calls.find((c) => c[0] === 'PUT');
     expect(put[2].entries).toEqual([{ kind: 'vm', name: 'vm-1', wait: 'healthy', seconds: 0, limit: 180 }]);
   });
+
+  it('keeps Save in place while a field is changed, so its press is not lost (UI-18)', async () => {
+    answers['GET /api/start-order'] = {
+      ...picture,
+      entries: [{ kind: 'app', name: 'db', wait: 'healthy', seconds: 0 }],
+    };
+    const dlg = await order.openStartOrder();
+    const save = dlg.querySelector('#so-save');
+    const wait = dlg.querySelector('[data-act="wait"]');
+    wait.value = 'seconds';
+    wait.dispatchEvent(new Event('change'));
+    const secs = dlg.querySelector('[data-act="seconds"]');
+    expect(secs.hidden).toBe(false);
+    secs.value = '30';
+    secs.dispatchEvent(new Event('input'));
+    secs.dispatchEvent(new Event('change')); // as it loses focus to the press on Save
+    expect(dlg.querySelector('#so-save')).toBe(save);
+    save.click();
+    await new Promise((r) => setTimeout(r, 0));
+    const put = calls.find((c) => c[0] === 'PUT');
+    expect(put[2].entries).toEqual([{ kind: 'app', name: 'db', wait: 'seconds', seconds: 30 }]);
+  });
 });

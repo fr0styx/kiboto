@@ -511,6 +511,30 @@ def test_starting_is_confirmed_and_erasing_is_its_own_question(box, client, auth
     assert bi.running_count() == 0
 
 
+@pytest.mark.real_confirmations
+def test_resuming_asks_the_erasing_question_while_the_write_pass_is_ahead(box, client, auth_headers):
+    """A paused erasing check is confirmed with the erasing words, not "Nothing is written to it"."""
+    erasing = _paused_run(erase=True, steps=list(bi.STEPS_ERASE), step=1, state="paused", why="hot")
+    with open(bi.RUNS_FILE, "w") as f:
+        json.dump({"SER9": erasing}, f)
+    assert bi.erasing_ahead("sdc") is True
+    ask = client.post("/api/drives/sdc/burn-in/resume", json={"confirm": "SER9"}, headers=auth_headers)
+    assert ask.status_code == 428 and ask.json()["action"] == "disk.burn_in_erase" and ask.json()["target"] == "sdc"
+    past = {**erasing, "step": erasing["steps"].index("verify") + 1}
+    with open(bi.RUNS_FILE, "w") as f:
+        json.dump({"SER9": past}, f)
+    assert bi.erasing_ahead("sdc") is False
+    ask = client.post("/api/drives/sdc/burn-in/resume", json={}, headers=auth_headers)
+    assert ask.status_code == 428 and ask.json()["action"] == "disk.burn_in"
+    with open(bi.RUNS_FILE, "w") as f:
+        json.dump({"SER9": _paused_run(state="paused")}, f)
+    assert bi.erasing_ahead("sdc") is False and bi.erasing_ahead("sdzz") is False
+    assert client.post("/api/drives/sdc/burn-in/resume", json={}, headers=auth_headers).json()["action"] == (
+        "disk.burn_in"
+    )
+    assert bi.running_count() == 0
+
+
 def test_the_storage_guide_says_what_the_code_does():
     """docs/STORAGE.md, "The full check of a new drive": its rules and numbers are the code's."""
     text = (Path(__file__).resolve().parents[1] / "docs" / "STORAGE.md").read_text(encoding="utf-8")

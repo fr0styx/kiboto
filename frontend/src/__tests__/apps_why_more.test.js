@@ -226,6 +226,7 @@ describe('versions, backups and access in the overview', () => {
   it('has the choice, the way back after an update, restore and access, and each button acts', async () => {
     answers({ containers: { web: { update_policy: 'off' } } }, { apps: { web: { at: 1 } } });
     window.openAppAccess = vi.fn();
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
     const el = document.createElement('div');
     el.hidden = true;
     await renderInspectorExtras(el, { id: 'w', name: 'web' });
@@ -248,6 +249,10 @@ describe('versions, backups and access in the overview', () => {
     expect(window.openAppAccess).toHaveBeenCalledWith('web');
     el.click(); // not a button: nothing
     expect(window.openAppAccess).toHaveBeenCalledTimes(1);
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['containers:read', 'system:view'] };
+    await renderInspectorExtras(el, { id: 'w', name: 'web' });
+    expect(el.querySelector('[data-more="access"]')).toBeNull(); // its save would be refused (UI-19)
+    delete (/** @type {any} */ (globalThis).kibotoUser);
   });
 
   it('a part of a stack acts for its stack; without the reads it says "Tell me about them" and no way back', async () => {

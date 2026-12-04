@@ -193,6 +193,8 @@ describe('VM manager window (NUX-20)', () => {
     expect(showDangerConfirm.mock.calls.at(-1)[0]).toBe('Restart web1?');
     showDangerConfirm.mock.calls.at(-1)[2]();
     expect(api.post).toHaveBeenCalledWith('/api/vms/v1/action', { action: 'restart' });
+    // the card's buttons wait while the restart is on its way (UI-18)
+    await vi.waitFor(() => expect(web.querySelector('button[data-act="stop"]').disabled).toBe(false));
     web.querySelector('button[data-act="stop"]').click();
     expect(showConfirmToast.mock.calls.at(-1)[0]).toBe('Shut down web1?');
     expect(api.post).toHaveBeenCalledTimes(1);
@@ -203,6 +205,25 @@ describe('VM manager window (NUX-20)', () => {
     expect(labels(more('idle'))).toEqual(expect.arrayContaining(['Shut down', 'Turn off now', 'Settings']));
     expect(labels(more('setup'))).toEqual(expect.arrayContaining(['Make a copy', 'Export', 'Delete', 'Settings']));
     expect(showBottomSheet).not.toHaveBeenCalled();
+  });
+
+  it('sends one Start for a double-click, and takes presses again once it answered (UI-18)', async () => {
+    const grid = await openManager();
+    /** @type {(v: any) => void} */
+    let answer = () => {};
+    api.post.mockImplementation((url) =>
+      url === '/api/vms/v4/action' ? new Promise((r) => (answer = r)) : Promise.resolve({})
+    );
+    const start = card(grid, 'setup').querySelector('button[data-act="start"]');
+    start.click();
+    start.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    const starts = () => api.post.mock.calls.filter((c) => c[0] === '/api/vms/v4/action').length;
+    expect(starts()).toBe(1);
+    expect(start.disabled).toBe(true);
+    answer({ state: 'running' });
+    await vi.waitFor(() => expect(start.disabled).toBe(false));
+    start.click();
+    expect(starts()).toBe(2);
   });
 
   it('opens and closes a menu with the keyboard and gives the focus back', async () => {

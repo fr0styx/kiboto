@@ -243,6 +243,7 @@ export default {
   "apc.wire.need_api_key": "Copy the API key from the settings of {to}.",
   "apc.wire.need_password": "Enter the user name and password of {to}.",
   "apc.wire.need_paste": "Open {app} and add {to} in its settings with these details.",
+  "apv.yaml_quote": "Line {line} has a quote that is not closed.",
   "bi.timeline_ready": "New-drive check: ready to use",
   "bi.timeline_return": "New-drive check: return it",
   "cal.add_feed": "+ Add a feed",

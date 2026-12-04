@@ -622,6 +622,20 @@ def start(dev: str, who: str = "", erase: bool = False, confirm: str = "") -> di
     return _launch(run)
 
 
+def _erasing_still_ahead(run: dict[str, Any]) -> bool:
+    return bool(run.get("erase")) and run["step"] <= run["steps"].index("verify")
+
+
+def erasing_ahead(dev: str) -> bool:
+    """Whether resuming this drive's paused check would still erase it, so the question asked
+    first is the erasing one. From the records only: nothing is read from the drive."""
+    name = drive_check.kernel_name(dev)
+    if name is None:
+        return False
+    run = stored().get(_key(drive_write_pass.identity(name), name))
+    return bool(run) and run.get("state") == "paused" and _erasing_still_ahead(run)
+
+
 def resume(dev: str, who: str = "", confirm: str = "") -> dict[str, Any]:
     """Goes on with this drive's paused check from its step and place. When erasing is still ahead
     or under way, the serial number is typed again and the drive checked again."""
@@ -631,7 +645,7 @@ def resume(dev: str, who: str = "", confirm: str = "") -> dict[str, Any]:
     if not run or run.get("state") != "paused":
         raise drive_write_pass.refuse("nothing_paused", "This drive has no paused check.")
     _claim(name)
-    if run.get("erase") and run["step"] <= run["steps"].index("verify"):
+    if _erasing_still_ahead(run):
         _may_erase(name, confirm)
         run["confirm"] = confirm.strip()
     run.update(dev=name, state="running", why="", why_params={}, resumed_by=who)

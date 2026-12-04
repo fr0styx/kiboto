@@ -5,11 +5,11 @@ either is confirmed: it keeps the drive awake and busy for hours. Also the repla
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Path
+from fastapi import APIRouter, Depends, Path, Request
 from pydantic import BaseModel, Field
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
-from backend.confirmations import require_confirmation
+from backend.confirmations import confirm_or_raise, require_confirmation
 from backend.errors import ApiError, said
 from backend.services import drive_burn_in, drive_check, drive_replace_guide, drive_write_pass
 
@@ -89,15 +89,19 @@ def start_burn_in_erasing(
     return {"status": "started", "run": run}
 
 
-@router.post(
-    "/drives/{dev}/burn-in/resume",
-    dependencies=[Depends(require_scope("storage:admin")), Depends(require_confirmation("disk.burn_in"))],
-)
+@router.post("/drives/{dev}/burn-in/resume", dependencies=[Depends(require_scope("storage:admin"))])
 def resume_burn_in(
-    req: BurnInRequest, dev: str = DEV, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+    req: BurnInRequest,
+    request: Request,
+    dev: str = DEV,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ) -> dict[str, Any]:
     """Goes on with a paused check from its step and place; when erasing is still ahead, only with
-    the serial number typed again."""
+    the serial number typed again. Confirmed with the erasing question when the write pass is still
+    ahead (disk.burn_in_erase), with the plain one otherwise (disk.burn_in)."""
+    confirm_or_raise(
+        request, principal, "disk.burn_in_erase" if drive_burn_in.erasing_ahead(dev) else "disk.burn_in", dev
+    )
     try:
         return {"status": "resumed", "run": drive_burn_in.resume(dev, principal.username or "", req.confirm)}
     except ValueError as e:

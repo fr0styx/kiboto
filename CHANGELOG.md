@@ -192,6 +192,20 @@ Photos: a slow view no longer draws over the one you picked after it.
 
 Video player: rewinding or pressing play after a film ends cancels "Up next", and during Watch together the next film no longer starts by itself and ends the session.
 
+Restoring a backup plan's copy over a machine asks first (the server's confirmation) and runs once on a double-click.
+
+Resuming a paused erasing drive check asks with the erasing words while the write pass is still ahead; the full-check dialog says it is loading instead of "not connected" until the first answer.
+
+The Compose editor no longer refuses valid files over quotes (a "#" inside a quoted value, a quoted value over several lines); the server's preview checks them.
+
+Remote desktop: closing the window or opening another machine while it connects no longer opens a session behind nothing; a new session ends the old one; "Connect again" no longer adds keyboard listeners.
+
+The create wizard's import with "Start it when it is made" waits for the disks to be copied before it starts the machine.
+
+A double-click on a machine's Start sends one start; the start order dialog no longer loses the press on Save after a field change; the create wizard keeps the name being typed when its lists finish loading.
+
+After a console share link is made, a click beside the dialog or Escape keeps it open, so the link shown only once is not lost.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -407,6 +421,10 @@ The Remote desktop relay (guacd) is 1.6.0 and shows as running only when Kiboto 
 File Explorer: the name-clash question says that Merge replaces files with the same name inside and lists them; Merge is no longer the highlighted button.
 
 Drive Health at Home: a SAS drive's errors it could not correct count as unreadable sectors only when reading or verifying found new ones since Kiboto first saw the drive; older ones and write errors say "Keep an eye on it". Careful counts every one as before.
+
+Remote desktop on phones and narrow windows fills the screen, and touch screens get a Keyboard button that types into the machine.
+
+Controls the server would refuse are hidden: "Forget it" for a remembered RDP password (vms:manage), "Allow console share links" (system:config, others are told to ask an admin), and an app's "Who can open it" (system:config).
 
 #### Kiboto OS
 

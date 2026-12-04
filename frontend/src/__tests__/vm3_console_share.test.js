@@ -52,10 +52,41 @@ describe('the Share screen dialog', () => {
   });
 
   it('says links are off and offers to allow them when an admin has not', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['system:config'] };
     vi.mocked(api.get).mockResolvedValue({ allowed: false, links: [] });
     const modal = await openShareDialog({ id: 'vm1', name: 'Box' });
     expect(modal.textContent).toContain('Console share links are off.');
     expect(modal.querySelector('[data-x="go"]').textContent).toContain('Allow console share links');
+    delete (/** @type {any} */ (globalThis).kibotoUser);
+  });
+
+  it('tells someone who may not allow them to ask an admin, with no button that would be refused (UI-19)', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:manage'] };
+    vi.mocked(api.get).mockResolvedValue({ allowed: false, links: [] });
+    const modal = await openShareDialog({ id: 'vm1', name: 'Box' });
+    expect(modal.textContent).toContain('Ask an admin to allow them.');
+    expect(modal.textContent).not.toContain('An admin can allow them.');
+    expect(modal.querySelector('[data-x="go"]')).toBeNull();
+    vi.mocked(api.get).mockResolvedValue({ allowed: true, links: [] });
+    const on = await openShareDialog({ id: 'vm1', name: 'Box' });
+    expect(on.querySelector('[data-x="go"]').textContent).toContain('Make the link');
+    delete (/** @type {any} */ (globalThis).kibotoUser);
+  });
+
+  it('keeps a link that is shown only once on a click beside the dialog or Escape (UI-21)', async () => {
+    vi.mocked(api.get).mockResolvedValue({ allowed: true, links: [] });
+    vi.mocked(api.post).mockResolvedValue({ path: '/console-share/#zcs_x', share: {} });
+    const modal = await openShareDialog({ id: 'vm1', name: 'Box' });
+    modal.click(); // before a link exists, a click beside it closes it as before
+    expect(document.getElementById('modal-vm-share')).toBeNull();
+    const again = await openShareDialog({ id: 'vm1', name: 'Box' });
+    again.querySelector('[data-x="go"]').click();
+    await vi.waitFor(() => expect(again.querySelector('#vmshare-made').hidden).toBe(false));
+    again.click();
+    again.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.getElementById('modal-vm-share')).toBe(again);
+    again.querySelector('[data-x="cancel"]').click();
+    expect(document.getElementById('modal-vm-share')).toBeNull();
   });
 
   it('asks for the password only for a control link and shows the link once made', async () => {

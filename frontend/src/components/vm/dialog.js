@@ -9,7 +9,10 @@ import { trapFocus } from '../../utils.js';
 import { asDialog } from './dialog-a11y.js';
 
 /**
- * @param {{ id: string, title: string, body: any, footer?: any, wide?: boolean, onClose?: () => void }} o
+ * keepOpen: while it answers true, a click on the backdrop or Escape leaves the dialog open (its own
+ * Close buttons still close it), e.g. while it shows something that is shown only once.
+ * @param {{ id: string, title: string, body: any, footer?: any, wide?: boolean, onClose?: () => void,
+ *   keepOpen?: () => boolean }} o
  * @returns {{ modal: HTMLElement, close: () => void }}
  */
 export function openVmDialog(o) {
@@ -34,12 +37,15 @@ export function openVmDialog(o) {
     o.onClose?.();
     if (before && document.body.contains(before)) before.focus();
   };
+  const closeUnlessKept = () => {
+    if (!o.keepOpen?.()) close();
+  };
   modal.querySelector('.vmx-close')?.addEventListener('click', close);
   modal.addEventListener('click', (e) => {
-    if (e.target === modal) close();
+    if (e.target === modal) closeUnlessKept();
   });
   modal.classList.add('open');
   asDialog(modal, { escape: false });
-  untrap = trapFocus(modal, close);
+  untrap = trapFocus(modal, closeUnlessKept);
   return { modal, close };
 }

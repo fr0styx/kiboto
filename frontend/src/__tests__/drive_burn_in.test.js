@@ -130,6 +130,19 @@ describe('the full new-drive check', () => {
     expect(post).toHaveBeenCalledWith('/api/drives/sdc/burn-in/erase', { confirm: 'SER9' });
   });
 
+  it('says it is looking at the drive until the first answer, not that the drive is gone', async () => {
+    /** @type {(v: any) => void} */
+    let answer = () => {};
+    vi.spyOn(api, 'get').mockImplementation(() => new Promise((r) => (answer = r)));
+    const opening = openDriveCheck('sdc');
+    const dlg = /** @type {HTMLElement} */ (document.getElementById('drive-burn-in-dialog'));
+    expect(dlg.textContent).toContain('Loading…');
+    expect(dlg.textContent).not.toContain('That drive is not connected now.');
+    answer({ drives: [] });
+    await opening;
+    expect(dlg.textContent).toContain('That drive is not connected now.');
+  });
+
   it('shows the last certificate in the Drive Health section', () => {
     const lines = fullCheckLines({ ...FREE, certificates: [CERT] });
     expect(lines.map((n) => n.textContent).join(' ')).toMatch(/Full new-drive check .*: Return it/);

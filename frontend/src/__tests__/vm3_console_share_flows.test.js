@@ -236,6 +236,7 @@ describe('the Share screen dialog', () => {
   });
 
   it('allows links and reopens itself; a cancelled confirmation says nothing', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
     vi.mocked(api.get)
       .mockResolvedValueOnce({ allowed: false, links: [] })
       .mockResolvedValue({ allowed: true, links: [] });
@@ -258,5 +259,6 @@ describe('the Share screen dialog', () => {
     expect(showToast).not.toHaveBeenCalled();
     again.querySelector('[data-x="go"]').click();
     await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Admins only', 'error'));
+    delete (/** @type {any} */ (globalThis).kibotoUser);
   });
 });

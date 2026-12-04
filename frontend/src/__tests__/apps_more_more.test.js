@@ -224,10 +224,20 @@ describe('dismissing a stop', () => {
   });
 
   it('offers who can open it only where that dialog exists', () => {
-    expect(accessItems('web')).toEqual([]);
+    const admin = { scopes: ['system:config'] };
+    expect(accessItems('web', admin)).toEqual([]);
     window.openAppAccess = vi.fn();
-    accessItems('web')[0].onClick();
+    accessItems('web', admin)[0].onClick();
     expect(window.openAppAccess).toHaveBeenCalledWith('web');
+  });
+
+  it('offers who can open it only to someone whose save the server takes (UI-19)', () => {
+    window.openAppAccess = vi.fn();
+    expect(accessItems('web', { scopes: ['containers:read', 'system:view'] })).toEqual([]);
+    expect(accessItems('web', { scopes: ['containers:manage'] })).toEqual([]);
+    expect(accessItems('web', null)).toEqual([]);
+    expect(accessItems('web', { scopes: ['*'] })).toHaveLength(1);
+    expect(accessItems('web', { user: { scopes: ['system:*'] } })).toHaveLength(1);
   });
 });
 

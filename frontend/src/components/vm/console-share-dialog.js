@@ -10,6 +10,7 @@ import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { copyText } from '../../utils.js';
 import { openVmDialog } from './dialog.js';
+import { userMay } from './rdp-offer.js';
 
 export const LENGTHS = [15, 60, 240, 1440];
 
@@ -81,6 +82,9 @@ function formHtml() {
 }
 
 function offHtml() {
+  if (!userMay('system:config'))
+    return html`<p>${t('vmshare.off', 'Console share links are off.')}</p>
+      <p class="vmx-hint">${t('vmshare.off_ask', 'Ask an admin to allow them.')}</p>`;
   return html`<p>${t('vmshare.off', 'Console share links are off.')}</p>
     <p class="vmx-hint">
       ${t(
@@ -173,6 +177,10 @@ export async function openShareDialog(vm) {
     showToast(err.message, 'error');
     return null;
   }
+  // allowing the links is a setting (system:config): someone without that right is told to ask
+  const mayAllow = state.allowed || userMay('system:config');
+  /** @type {HTMLElement | null} */
+  let made = null;
   const { modal, close } = openVmDialog({
     id: 'modal-vm-share',
     title: t('vmshare.title', 'Share the screen of {name}', { name: vm.name }),
@@ -180,12 +188,20 @@ export async function openShareDialog(vm) {
     footer: html`<button type="button" class="btn-pill-toggle is-small" data-x="cancel">
         ${t('diagnostics.close_btn', 'Close')}
       </button>
-      <button type="button" class="btn-pill-toggle is-small is-primary" data-x="go">
-        ${state.allowed ? t('vmshare.make', 'Make the link') : t('vmshare.allow', 'Allow console share links')}
-      </button>`,
+      ${
+        mayAllow
+          ? html`<button type="button" class="btn-pill-toggle is-small is-primary" data-x="go">
+              ${state.allowed ? t('vmshare.make', 'Make the link') : t('vmshare.allow', 'Allow console share links')}
+            </button>`
+          : ''
+      }`,
+    // a link is shown only once: after one is made, a click beside the dialog or Escape keeps it open
+    keepOpen: () => Boolean(made && !made.hidden),
   });
+  made = modal.querySelector('#vmshare-made');
   modal.querySelector('[data-x="cancel"]')?.addEventListener('click', close);
-  const go = /** @type {HTMLButtonElement} */ (modal.querySelector('[data-x="go"]'));
+  const go = /** @type {HTMLButtonElement | null} */ (modal.querySelector('[data-x="go"]'));
+  if (!go) return modal;
   if (!state.allowed) {
     go.addEventListener('click', () => allowLinks(close, vm));
     return modal;

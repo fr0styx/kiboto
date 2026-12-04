@@ -2,6 +2,7 @@
  *  and the live refresh, driven as a person would. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from '../api.js';
+import { showToast } from '../toast.js';
 import { vmState } from '../components/vm/state.js';
 import { openVmCreateWizard, plannedSteps, stepProblem, newWizardState } from '../components/vm/create-wizard.js';
 import {
@@ -232,6 +233,87 @@ describe('the create wizard (VM rebuild)', () => {
       expect.objectContaining({ path: '/isos/old.vmdk', name: 'import-a-vm', bridge: 'br0' })
     );
     expect(api.post.mock.calls.some((c) => c[0] === '/api/vms')).toBe(false);
+  });
+
+  it('starts an imported machine only once its disks are copied (UI-11)', async () => {
+    vi.useFakeTimers();
+    let polls = 0;
+    const jobs = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) => {
+      if (url !== '/api/jobs') return jobs(url);
+      polls += 1;
+      return polls < 3
+        ? { active: [{ id: 'job-imp', status: 'running', percent: 40, detail: 'Converting old.vmdk' }], history: [] }
+        : { active: [], history: [{ id: 'job-imp', status: 'done', percent: 100 }] };
+    });
+    const posts = api.post.getMockImplementation();
+    api.post.mockImplementation(async (url, body) =>
+      url === '/api/vms/import' ? { status: 'started', vm_id: 'vm-imp', job_id: 'job-imp' } : posts(url, body)
+    );
+    try {
+      openVmCreateWizard();
+      await vi.advanceTimersByTimeAsync(0);
+      click('[data-choice="import"]');
+      wiz().querySelector('#vmx-wiz-import').value = '/isos/old.vmdk';
+      click('[data-wiz="next"]');
+      click('[data-wiz="next"]');
+      wiz().querySelector('[data-wiz="create"]').click();
+      await vi.advanceTimersByTimeAsync(0);
+      const started = () => api.post.mock.calls.some((c) => c[0] === '/api/vms/vm-imp/action');
+      expect(started()).toBe(false);
+      expect(wiz().querySelector('.vmx-progress-words').textContent).toBe('Converting old.vmdk (40%)');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(started()).toBe(false);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(polls).toBe(3);
+      expect(api.post).toHaveBeenLastCalledWith('/api/vms/vm-imp/action', { action: 'start' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says an import whose copy failed was made but not started', async () => {
+    const jobs = api.get.getMockImplementation();
+    api.get.mockImplementation(async (url) =>
+      url === '/api/jobs'
+        ? { active: [], history: [{ id: 'job-imp', status: 'error', error: 'The disk could not be read' }] }
+        : jobs(url)
+    );
+    const posts = api.post.getMockImplementation();
+    api.post.mockImplementation(async (url, body) =>
+      url === '/api/vms/import' ? { vm_id: 'vm-imp', job_id: 'job-imp' } : posts(url, body)
+    );
+    openVmCreateWizard();
+    await flush();
+    click('[data-choice="import"]');
+    wiz().querySelector('#vmx-wiz-import').value = '/isos/old.vmdk';
+    click('[data-wiz="next"]');
+    click('[data-wiz="next"]');
+    wiz().querySelector('[data-wiz="create"]').click();
+    await flush(12);
+    expect(api.post.mock.calls.some((c) => c[0] === '/api/vms/vm-imp/action')).toBe(false);
+    expect(showToast).toHaveBeenCalledWith(
+      'import-a-vm was made but did not start: The disk could not be read',
+      'warning'
+    );
+  });
+
+  it('keeps the name being typed when the lists finish loading (UI-18)', async () => {
+    /** @type {(v: any) => void} */
+    let catalog = () => {};
+    const rest = api.get.getMockImplementation();
+    api.get.mockImplementation((url) => (url === '/api/vms/catalog' ? new Promise((r) => (catalog = r)) : rest(url)));
+    openVmCreateWizard();
+    await flush();
+    click('[data-choice="own"]');
+    const name = wiz().querySelector('#vmx-wiz-name');
+    name.value = 'my-box';
+    name.focus();
+    catalog(CATALOG);
+    await flush();
+    expect(wiz().dataset.step).toBe('2');
+    expect(wiz().querySelector('#vmx-wiz-name').value).toBe('my-box');
+    expect(document.activeElement?.id).toBe('vmx-wiz-name');
   });
 
   it('keeps the wizard open and says why when making the machine fails', async () => {

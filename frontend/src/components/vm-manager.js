@@ -496,10 +496,24 @@ function openWhyStoppedFor(vmId) {
   });
 }
 
+/** Machines with a power action on its way: a second press (a double-click on Start) sends nothing. */
+const powerBusy = new Set();
+
+/** Disables or enables a machine card's buttons while its power action is on its way. */
+function cardButtonsBusy(vmId, busy) {
+  const card = [...document.querySelectorAll('[data-vm-id]')].find(
+    (c) => /** @type {HTMLElement} */ (c).dataset.vmId === vmId
+  );
+  card?.querySelectorAll('.vmx-act').forEach((b) => (/** @type {HTMLButtonElement} */ (b).disabled = busy));
+}
+
 function powerAction(vm, action) {
   const name = vm.name;
   // Shut down, Turn off now and Restart are asked about first (SET-07)
   askPower(action, name, async () => {
+    if (powerBusy.has(vm.id)) return;
+    powerBusy.add(vm.id);
+    cardButtonsBusy(vm.id, true);
     try {
       const res = await api.post(`/api/vms/${vm.id}/action`, { action });
       const said = powerToast(action, res?.state, name);
@@ -516,6 +530,9 @@ function powerAction(vm, action) {
       } else {
         showToast(t('toast.action_failed', 'Action failed: {errorDetail}', { errorDetail: refusalText(err) }), 'error');
       }
+    } finally {
+      powerBusy.delete(vm.id);
+      cardButtonsBusy(vm.id, false);
     }
   });
 }

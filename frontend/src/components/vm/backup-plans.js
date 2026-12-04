@@ -412,7 +412,9 @@ async function restore(plan, vmId, snapshot, asNew, name, modal) {
     { vm_id: vmId, snapshot, as_new: asNew, name: asNew ? name : null },
     modal,
     t('vmx.bk_restoring', 'Restoring…'),
-    { confirmed: true }
+    // Over a machine its disks are replaced, so the server's confirmation dialog asks first; as a new machine
+    // nothing is replaced and the click is the answer.
+    asNew ? { confirmed: true } : undefined
   );
   if (end.status === 'error') throw new Error(end.error || t('vmx.err_generic', 'It stopped with an error.'));
 }
@@ -457,6 +459,9 @@ export async function openCopies(plan, vm, after = () => {}) {
         showToast(t('vbp.cp_over_off', 'Shut {name} down first to restore over it.', { name: vm.name }), 'warning');
         return;
       }
+      const buttons = /** @type {HTMLButtonElement[]} */ ([...body.querySelectorAll('[data-copy-act]')]);
+      if (buttons.some((b) => b.disabled)) return;
+      buttons.forEach((b) => (b.disabled = true));
       try {
         await restore(plan, vm.id, snapshot, asNew, name, modal);
         showToast(t('vbp.cp_done', 'The copy was restored as {name}.', { name: asNew ? name : vm.name }), 'success');
@@ -464,7 +469,13 @@ export async function openCopies(plan, vm, after = () => {}) {
         vmState.reload?.();
         after();
       } catch (err) {
-        showToast(t('toast.restore_failed', 'Restore failed: {error}', { error: err.message || err.detail }), 'error');
+        if (err?.error !== 'cancelled')
+          showToast(
+            t('toast.restore_failed', 'Restore failed: {error}', { error: err.message || err.detail }),
+            'error'
+          );
+      } finally {
+        buttons.forEach((b) => (b.disabled = false));
       }
     })
   );

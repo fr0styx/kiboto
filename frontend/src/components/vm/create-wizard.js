@@ -10,6 +10,7 @@ import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { vmState } from './state.js';
 import { openVmDialog } from './dialog.js';
+import { followVmJob, jobDetail } from './jobs.js';
 import { loadIsos } from './isos.js';
 import { openVmCreateModal } from './create-modal.js';
 import { networkChoices } from './edit-extra.js';
@@ -484,21 +485,36 @@ async function runCreate(modal, s) {
     res = await api.post('/api/vms', createPayload(s));
   }
   const id = res?.id || res?.vm?.id || res?.vm_id || '';
-  if (s.startNow && id) {
-    say(t('vmx.starting', 'Starting…'));
-    try {
-      await api.post(`/api/vms/${encodeURIComponent(id)}/action`, { action: 'start' });
-    } catch (err) {
-      showToast(
-        t('vmx.made_not_started', '{name} was made but did not start: {error}', {
-          name: s.name,
-          error: refusalText(err),
-        }),
-        'warning'
-      );
+  if (s.startNow && id) await startWhenMade(s, id, res?.job_id, say);
+  return id;
+}
+
+/**
+ * Starts the new machine. An import answers while its disks are still being converted in a job,
+ * and a machine whose disks are being copied is refused a start, so that job is followed first.
+ */
+async function startWhenMade(s, id, jobId, say) {
+  const notStarted = (error) =>
+    showToast(
+      t('vmx.made_not_started', '{name} was made but did not start: {error}', { name: s.name, error }),
+      'warning'
+    );
+  if (jobId) {
+    const copying = t('vmx.clone_working', 'Copying the disks…');
+    const end = await followVmJob(jobId, (job) =>
+      say(jobDetail(job) || copying, typeof job?.percent === 'number' ? job.percent : null)
+    );
+    if (end.status !== 'done') {
+      notStarted(end.error || t('vmx.err_generic', 'It stopped with an error.'));
+      return;
     }
   }
-  return id;
+  say(t('vmx.starting', 'Starting…'));
+  try {
+    await api.post(`/api/vms/${encodeURIComponent(id)}/action`, { action: 'start' });
+  } catch (err) {
+    notStarted(refusalText(err));
+  }
 }
 
 // ---------- the dialog ----------
@@ -708,7 +724,15 @@ export function openVmCreateWizard() {
 
   render();
   loadData(s).then(() => {
-    if (s.step !== 1) render();
+    if (s.step === 1 || !modal.isConnected) return;
+    // what was typed on this step while the lists loaded is kept, and so is the field being typed in
+    const typing = /** @type {HTMLElement | null} */ (stepBox.querySelector(':focus'))?.id || '';
+    read();
+    render();
+    if (typing)
+      /** @type {HTMLElement | undefined} */ (
+        [...stepBox.querySelectorAll('[id]')].find((el) => el.id === typing)
+      )?.focus();
   });
   return modal;
 }

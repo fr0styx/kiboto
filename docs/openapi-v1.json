@@ -60193,7 +60193,7 @@
   },
   "/api/v1/drives/{dev}/burn-in/resume": {
    "post": {
-    "description": "Goes on with a paused check from its step and place; when erasing is still ahead, only with\nthe serial number typed again.",
+    "description": "Goes on with a paused check from its step and place; when erasing is still ahead, only with\nthe serial number typed again. Confirmed with the erasing question when the write pass is still\nahead (disk.burn_in_erase), with the plain one otherwise (disk.burn_in).",
     "operationId": "resume_burn_in_api_v1_drives__dev__burn_in_resume_post",
     "parameters": [
      {

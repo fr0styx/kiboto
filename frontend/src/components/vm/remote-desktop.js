@@ -10,11 +10,12 @@
  * window's size.
  */
 import { api } from '../../api.js';
+import { isTouch } from '../../device.js';
 import { html } from '../../html.js';
 import { t } from '../../i18n.js';
 import { showToast } from '../../toast.js';
 import { bringToFront, makeDraggable } from '../dock.js';
-import { mayTurnOnRdp } from './rdp-offer.js';
+import { mayTurnOnRdp, userMay } from './rdp-offer.js';
 
 const WIN_ID = 'vm-rdp-window';
 const DOCK_ID = 'vm-rdp';
@@ -22,11 +23,16 @@ const CTRL_ALT_DEL = [0xffe3, 0xffe9, 0xffff]; // Control_L, Alt_L, Delete
 const RESIZE_MS = 300;
 const STATE_CONNECTED = 3; // Guacamole.Client.State
 const STATE_DISCONNECTED = 5;
+const KEY_ENTER = 0xff0d;
+const KEY_BACKSPACE = 0xff08;
 
 let lib = null;
 /** The machine being shown: { win, vm, info }; the live session: { client, display, screen, ... }. */
 let view = null;
 let session = null;
+let opening = 0; // the last openRemoteDesktop call; an older answer still on its way is dropped
+/** @type {WeakMap<Element, any>} each window's one Guacamole keyboard */
+const keyboards = new WeakMap();
 
 /** Apache Guacamole's client, loaded once, on first use. */
 export function loadGuacamole() {
@@ -100,6 +106,9 @@ function windowHtml() {
     </div>
     <div class="vm-console-toolbar vm-rdp-toolbar" hidden>
       <button type="button" class="btn-console-act" data-rdp="cad"><span translate="no">Ctrl+Alt+Del</span></button>
+      <button type="button" class="btn-console-act" data-rdp="keys" ${isTouch() ? '' : 'hidden'}>
+        ${t('vm.soft_kbd', 'Keyboard')}
+      </button>
       <button type="button" class="btn-console-act" data-rdp="clip">${t('vmrdp.send_clip', 'Send my clipboard')}</button>
       <button type="button" class="btn-console-act" data-rdp="full">${t('vcon.fullscreen', 'Full screen')}</button>
       <button type="button" class="btn-console-act" data-rdp="end">${t('vmrdp.disconnect', 'Disconnect')}</button>
@@ -107,6 +116,8 @@ function windowHtml() {
     <div class="vm-rdp-body">
       <div class="vm-rdp-panel" data-rdp-panel></div>
       <div class="vm-rdp-screen" tabindex="0" hidden aria-label="${t('vmrdp.screen', "The machine's screen")}"></div>
+      <input type="text" class="vm-rdp-keys" data-rdp-keys tabindex="-1" autocomplete="off" autocapitalize="off"
+        autocorrect="off" spellcheck="false" aria-label="${t('vmrdp.keys', 'Type into the machine')}" data-i18n-aria-label="vmrdp.keys" />
     </div>`;
 }
 
@@ -144,6 +155,11 @@ function natHtml() {
     </p>`;
 }
 
+/** Whether this account may forget a machine's remembered password (vms:manage, as the server asks). */
+export function mayForget(user = /** @type {any} */ (globalThis).kibotoUser) {
+  return userMay('vms:manage', user);
+}
+
 /** Whether this person may open the session with the machine's remembered account. */
 export function usesRemembered(info) {
   return Boolean(info?.remembered) && info.remembered_usable !== false;
@@ -170,9 +186,13 @@ function loginHtml(info) {
           ${t('vmrdp.remembered', 'A password is remembered for {user}. Leave the password empty to use it.', {
             user: info.user || '—',
           })}
-          <button type="button" class="btn-pill-toggle is-small is-ghost" data-rdp="forget">
-            ${t('vmrdp.forget', 'Forget it')}
-          </button>
+          ${
+            mayForget()
+              ? html`<button type="button" class="btn-pill-toggle is-small is-ghost" data-rdp="forget">
+                ${t('vmrdp.forget', 'Forget it')}
+              </button>`
+              : ''
+          }
         </p>`
         : ''
     }
@@ -305,8 +325,14 @@ function screenSize(screen) {
   return { width: clamp(box.width, 1280), height: clamp(box.height, 800) };
 }
 
+/** Whether the window still shows the machine a connect or reload began for. */
+function stillShown(win, mine) {
+  return view === mine && win.isConnected;
+}
+
 async function connect(win, form) {
-  const { vm, info } = view;
+  const mine = view;
+  const { vm, info } = mine;
   const fields = readForm(form);
   if (!fields.password && !usesRemembered(info)) {
     formProblem(form, t('vmrdp.need_password', "Type the password of the machine's account."));
@@ -318,6 +344,7 @@ async function connect(win, form) {
   try {
     G = await loadGuacamole();
   } catch (err) {
+    if (!stillShown(win, mine)) return;
     button.disabled = false;
     formProblem(
       form,
@@ -325,6 +352,7 @@ async function connect(win, form) {
     );
     return;
   }
+  if (!stillShown(win, mine)) return;
   resumeAudio(G); // still inside the Connect press, so the browser lets sound play
   const screen = win.querySelector('.vm-rdp-screen');
   showScreen(win, true);
@@ -340,9 +368,12 @@ async function connect(win, form) {
   try {
     res = await api.post(`/api/vms/${encodeURIComponent(vm.id)}/desktop/ticket`, body);
   } catch (err) {
-    showProblem(win, err.message);
+    if (stillShown(win, mine)) showProblem(win, err.message);
     return;
   }
+  // closed, or another machine opened in this window, while the ticket was on its way: its ticket
+  // is left unused (it runs out by itself), so no tunnel or sign-in opens behind nothing
+  if (!stillShown(win, mine)) return;
   startSession(win, G, res);
 }
 
@@ -358,6 +389,7 @@ function resumeAudio(G) {
 
 /** Opens the session a ticket was made for ({ticket, ws_path}) through Kiboto's tunnel. */
 export function startSession(win, G, res) {
+  endSession();
   const screen = win.querySelector('.vm-rdp-screen');
   const [path, query = ''] = String(res.ws_path).split('?');
   const tunnel = new G.WebSocketTunnel(path);
@@ -374,7 +406,7 @@ export function startSession(win, G, res) {
   client.onstatechange = (state) => onState(win, s, state);
   client.onclipboard = (stream, mimetype) => receiveClipboard(G, stream, mimetype);
   display.onresize = () => fit(s);
-  wireInput(G, s);
+  wireInput(G, win, s);
   watchSize(s);
   client.connect(query);
   return s;
@@ -391,24 +423,66 @@ function onState(win, s, state) {
   }
 }
 
-function wireInput(G, s) {
-  const el = s.display.getElement();
+function wireInput(G, win, s) {
+  const el = s.display.getElement(); // new for each session, so its mouse goes with it
   const send = (e) => s.client.sendMouseState(e.state, true);
   const mouse = new G.Mouse(el);
   mouse.onEach(['mousedown', 'mouseup', 'mousemove'], send);
   const touch = new G.Mouse.Touchscreen(el);
   touch.onEach(['mousedown', 'mouseup', 'mousemove'], send);
   s.display.oncursor = (canvas, x, y) => s.display.showCursor(!mouse.setCursor(canvas, x, y));
-  const keyboard = new G.Keyboard(s.screen);
+  s.keyboard = windowKeyboard(G, win, s.screen);
+}
+
+/**
+ * The window's one keyboard: Guacamole's Keyboard cannot be taken off an element again, so it is made
+ * once per window and sends to whichever session is live. "Connect again" adds no second one.
+ */
+function windowKeyboard(G, win, screen) {
+  if (keyboards.has(win)) return keyboards.get(win);
+  const keyboard = new G.Keyboard(screen);
   keyboard.onkeydown = (sym) => {
-    s.client.sendKeyEvent(1, sym);
+    session?.client.sendKeyEvent(1, sym);
     return false;
   };
-  keyboard.onkeyup = (sym) => s.client.sendKeyEvent(0, sym);
-  s.keyboard = keyboard;
-  s.screen.addEventListener('mousedown', () => {
-    s.screen.focus();
+  keyboard.onkeyup = (sym) => session?.client.sendKeyEvent(0, sym);
+  screen.addEventListener('mousedown', () => {
+    screen.focus();
     resumeAudio(G);
+  });
+  keyboards.set(win, keyboard);
+  return keyboard;
+}
+
+/** The X11 keysym Guacamole sends for one typed character. */
+export function keysymFor(ch) {
+  const code = ch.codePointAt(0) || 0;
+  if (ch === '\n' || ch === '\r') return KEY_ENTER;
+  return code < 0x100 ? code : 0x01000000 | code;
+}
+
+/** Types text into the machine one key at a time (the phone keyboard has no keys of its own here). */
+export function typeKeys(s, text) {
+  for (const ch of String(text)) {
+    const sym = keysymFor(ch);
+    s.client.sendKeyEvent(1, sym);
+    s.client.sendKeyEvent(0, sym);
+  }
+}
+
+/** The hidden field a phone's keyboard types into: what it gets goes to the machine, then it empties. */
+function wirePhoneKeys(win) {
+  const field = /** @type {HTMLInputElement} */ (win.querySelector('[data-rdp-keys]'));
+  field.addEventListener('input', () => {
+    if (session && field.value) typeKeys(session, field.value);
+    field.value = '';
+  });
+  field.addEventListener('keydown', (e) => {
+    const sym = e.key === 'Backspace' ? KEY_BACKSPACE : e.key === 'Enter' ? KEY_ENTER : 0;
+    if (!sym || !session) return;
+    e.preventDefault();
+    session.client.sendKeyEvent(1, sym);
+    session.client.sendKeyEvent(0, sym);
   });
 }
 
@@ -479,10 +553,12 @@ export function sendCtrlAltDel(s) {
 }
 
 async function reload(win) {
+  const mine = view;
   try {
-    showPanel(win, await api.get(`/api/vms/${encodeURIComponent(view.vm.id)}/desktop`));
+    const info = await api.get(`/api/vms/${encodeURIComponent(mine.vm.id)}/desktop`);
+    if (stillShown(win, mine)) showPanel(win, info);
   } catch (err) {
-    showToast(err.message, 'error');
+    if (stillShown(win, mine)) showToast(err.message, 'error');
   }
 }
 
@@ -498,9 +574,11 @@ async function turnOn(win, btn) {
 }
 
 async function forget(win, btn) {
+  const mine = view;
   btn.disabled = true;
   try {
-    showPanel(win, await api.put(`/api/vms/${encodeURIComponent(view.vm.id)}/desktop`, { forget_password: true }));
+    const info = await api.put(`/api/vms/${encodeURIComponent(mine.vm.id)}/desktop`, { forget_password: true });
+    if (stillShown(win, mine)) showPanel(win, info);
   } catch (err) {
     btn.disabled = false;
     showToast(err.message, 'error');
@@ -509,6 +587,7 @@ async function forget(win, btn) {
 
 /** Closes the window and its session. */
 export function closeRemoteDesktop() {
+  opening += 1; // a window still being opened stays closed
   endSession();
   document.getElementById(WIN_ID)?.remove();
   view = null;
@@ -528,6 +607,7 @@ async function onAction(win, e) {
   if (what === 'forget') return forget(win, btn);
   if (what === 'again') return reload(win);
   if (!session) return;
+  if (what === 'keys') return /** @type {HTMLInputElement} */ (win.querySelector('[data-rdp-keys]')).focus();
   if (what === 'cad') sendCtrlAltDel(session);
   else if (what === 'clip') await sendClipboard(await loadGuacamole(), session);
   else if (what === 'full') session.screen.requestFullscreen?.()?.catch?.(() => {});
@@ -546,6 +626,7 @@ function ensureWindow() {
   win.innerHTML = windowHtml();
   document.body.appendChild(win);
   win.addEventListener('click', (e) => onAction(win, e));
+  wirePhoneKeys(win);
   try {
     makeDraggable(win, win.querySelector('.os-window-header'));
   } catch (err) {
@@ -556,13 +637,15 @@ function ensureWindow() {
 
 /** Opens "Remote desktop" for one machine ({id, name}); resolves to the window, or null. */
 export async function openRemoteDesktop(vm) {
+  const mine = ++opening;
   let info;
   try {
     info = await api.get(`/api/vms/${encodeURIComponent(vm.id)}/desktop`);
   } catch (err) {
-    showToast(err.message, 'error');
+    if (mine === opening) showToast(err.message, 'error');
     return null;
   }
+  if (mine !== opening) return null; // another machine was opened since
   const win = ensureWindow();
   view = { win, vm, info };
   const title = t('vmrdp.title', 'Remote desktop: {name}', { name: vm.name });

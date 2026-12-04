@@ -184,10 +184,19 @@ export function dismissItems(c, reload) {
   return [];
 }
 
-/** The per-app access item (built elsewhere): only when that dialog exists on this page. */
-export function accessItems(name) {
+/** Whether this account may change who can open an app (the save needs system:config). */
+export function mayChangeAccess(user = /** @type {any} */ (globalThis).kibotoUser) {
+  const scopes = (user && (user.scopes || user.user?.scopes)) || [];
+  return ['*', 'system:*', 'system:config'].some((s) => scopes.includes(s));
+}
+
+/**
+ * The per-app access item (built elsewhere): only when that dialog exists on this page, and only to
+ * someone whose save the server takes (a reader of apps was shown it and then refused).
+ */
+export function accessItems(name, user = /** @type {any} */ (globalThis).kibotoUser) {
   const open = /** @type {any} */ (window).openAppAccess;
-  if (typeof open !== 'function') return [];
+  if (typeof open !== 'function' || !mayChangeAccess(user)) return [];
   return [{ icon: '🔐', label: t('apv.access', 'Who can open it'), onClick: () => open(name) }];
 }
 

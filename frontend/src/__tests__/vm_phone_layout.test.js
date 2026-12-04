@@ -28,3 +28,13 @@ describe('VMs on a phone (VMs report 34)', () => {
     expect(v).toContain('badge.hidden = !badge.textContent');
   });
 });
+
+describe('the remote desktop window on a phone (UI-23)', () => {
+  it('fills a narrow screen instead of keeping 360 px, and is not resized by hand there', () => {
+    const css = src('styles/vm-lazy.css');
+    const narrow = css.slice(css.indexOf('@media (max-width: 768px)'));
+    expect(narrow).toMatch(/\.vm-rdp-window \{[^}]*width: 100%;[^}]*min-width: 0;[^}]*resize: none;/);
+    expect(css).toMatch(/body\.phone-shell \.vm-rdp-window[^{]*\{ min-width: 0; min-height: 0; resize: none; \}/);
+    expect(css).toMatch(/\.vm-rdp-keys \{[^}]*opacity: 0;/);
+  });
+});

@@ -256,11 +256,13 @@ describe('the Apps window', () => {
     );
     expect(labels).not.toContain('Who can open it'); // the access dialog is not on this page
     window.openAppAccess = vi.fn();
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['system:config'] };
     document.querySelector('#cw-docker-containers-tbody [data-action="more-sheet"]').click();
     const items = showBottomSheet.mock.calls.at(-1)[0].items;
     items.find((i) => i.label === 'Who can open it').onClick();
     expect(window.openAppAccess).toHaveBeenCalledWith('dead');
     delete window.openAppAccess;
+    delete (/** @type {any} */ (globalThis).kibotoUser);
   });
 
   it('the cards view is remembered in this browser', () => {
@@ -462,7 +464,10 @@ describe('the stack editor', () => {
 
   it('checks the file before it is saved', () => {
     expect(composeProblem('services:\n\tweb:\n')).toBe('Line 2 starts with a tab. Compose files need spaces there.');
-    expect(composeProblem('services:\n  web:\n    command: "echo hi\n')).toBe('Line 3 has a quote that is not closed.');
+    // valid YAML a line-by-line quote count used to refuse: the server's preview judges quotes
+    expect(composeProblem('services:\n  db:\n    environment:\n      - "POSTGRES_PASSWORD=abc #1"\n')).toBe('');
+    expect(composeProblem('services:\n  web:\n    command: "echo hi\n      and more"\n')).toBe('');
+    expect(composeProblem('services:\n  web:\n    command: \'sh -c\n      "run it"\'\n')).toBe('');
     expect(composeProblem('version: "3"\n')).toBe('The file has no “services:” part, so it would start nothing.');
     expect(composeProblem("services:\n  web:\n    command: echo it's fine\n")).toBe('');
   });

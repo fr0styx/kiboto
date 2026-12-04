@@ -339,6 +339,7 @@ export async function openDriveCheck(dev) {
   let timer = null;
   /** @type {any} */
   let drive = null;
+  let loaded = false; // until the first answer the drive is unknown, not "not connected"
   const close = () => {
     if (timer) clearTimeout(timer);
     if (typeof dlg.close === 'function' && dlg.open) dlg.close();
@@ -348,7 +349,7 @@ export async function openDriveCheck(dev) {
     const name = drive ? [drive.model, drive.serial].filter(Boolean).join(' · ') || dev : dev;
     dlg.innerHTML = html`<h2 id="bi-title" class="drive-guide-title">${t('bi.title', 'Full new-drive check')}</h2>
       <p class="drive-guide-who" translate="no">${name}</p>
-      ${bodyHtml(drive)}
+      ${loaded ? bodyHtml(drive) : html`<p class="dh-hint" role="status">${t('common.loading', 'Loading…')}</p>`}
       <p class="fw-error" id="bi-error" role="alert" ${error ? '' : 'hidden'}>${error}</p>
       <div class="drive-guide-actions">
         <button type="button" class="btn-pill-toggle" data-bi-close>${t('dg.close', 'Close')}</button>
@@ -367,6 +368,7 @@ export async function openDriveCheck(dev) {
     try {
       const view = await api.get('/api/drives/check');
       drive = ((view && view.drives) || []).find((d) => d.dev === dev) || null;
+      loaded = true;
       draw(error);
     } catch (e) {
       draw(e instanceof Error ? e.message : String(e));

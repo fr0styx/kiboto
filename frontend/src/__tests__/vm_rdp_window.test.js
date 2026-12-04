@@ -101,11 +101,14 @@ import { mayTurnOnRdp, offerRemoteDesktop } from '../components/vm/rdp-offer.js'
 import {
   closeRemoteDesktop,
   fit,
+  keysymFor,
   loadGuacamole,
+  mayForget,
   openRemoteDesktop,
   problemWords,
   sendClipboard,
   sizeChanged,
+  startSession,
   usesRemembered,
 } from '../components/vm/remote-desktop.js';
 
@@ -317,6 +320,7 @@ describe('the Remote desktop window', () => {
   });
 
   it('forgets a remembered password on request', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:manage'] };
     vi.mocked(api.get).mockResolvedValue({ ...READY, remembered: true, user: 'bob' });
     vi.mocked(api.put).mockResolvedValue(READY);
     await openRemoteDesktop(VM);
@@ -451,5 +455,128 @@ describe('the Remote desktop window', () => {
     const a = await loadGuacamole();
     expect(a).toBe(fake.G);
     expect(await loadGuacamole()).toBe(a);
+  });
+});
+
+describe('a ticket or answer that comes back too late (UI-10)', () => {
+  /** A ticket request that answers only when told. */
+  function heldTicket() {
+    /** @type {(v: any) => void} */
+    let give = () => {};
+    vi.mocked(api.post).mockImplementationOnce(() => new Promise((r) => (give = r)));
+    return (v = { ticket: 'zdt_x', ws_path: '/api/vms/vm1/desktop/ws?ticket=zdt_x' }) => give(v);
+  }
+
+  it('opens no tunnel when the window was closed while the ticket was on its way', async () => {
+    vi.mocked(api.get).mockResolvedValue(READY);
+    const give = heldTicket();
+    await openRemoteDesktop(VM);
+    const form = panel().querySelector('form');
+    fill(form, 'alice', 'Dummy-Other-77');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalled());
+    closeRemoteDesktop();
+    give();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fake.made.tunnels.length).toBe(0);
+    expect(fake.made.clients.length).toBe(0);
+  });
+
+  it("does not open A's session under B when B is opened while A's ticket is on its way", async () => {
+    vi.mocked(api.get).mockResolvedValue(READY);
+    const give = heldTicket();
+    await openRemoteDesktop(VM);
+    const form = panel().querySelector('form');
+    fill(form, 'alice', 'Dummy-Other-77');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(api.post).toHaveBeenCalled());
+    await openRemoteDesktop({ id: 'vm2', name: 'Ubuntu' });
+    give();
+    await new Promise((r) => setTimeout(r, 0));
+    expect(fake.made.clients.length).toBe(0);
+    expect(win().querySelector('#vm-rdp-title').textContent).toBe('Remote desktop: Ubuntu');
+    expect(panel().querySelector('form')).not.toBeNull();
+    expect(win().querySelector('#vm-rdp-pill').hidden).toBe(true);
+  });
+
+  it('drops an older machine answer that arrives after a newer one', async () => {
+    /** @type {(v: any) => void} */
+    let first = () => {};
+    vi.mocked(api.get)
+      .mockImplementationOnce(() => new Promise((r) => (first = r)))
+      .mockResolvedValueOnce({ ...READY, user: 'bee' });
+    const a = openRemoteDesktop(VM);
+    await openRemoteDesktop({ id: 'vm2', name: 'Ubuntu' });
+    first({ ...READY, user: 'ay' });
+    expect(await a).toBeNull();
+    expect(win().querySelector('#vm-rdp-title').textContent).toBe('Remote desktop: Ubuntu');
+    expect(panel().querySelector('[name="username"]').value).toBe('bee');
+  });
+
+  it('ends the old session before a new one starts, and Connect again adds no second keyboard', async () => {
+    const client = await connected();
+    const s = startSession(win(), fake.G, { ws_path: '/api/vms/vm1/desktop/ws?ticket=zdt_y' });
+    expect(client.disconnect).toHaveBeenCalled();
+    expect(fake.made.keyboards.length).toBe(1);
+    fake.made.keyboards[0].onkeydown(0x62);
+    expect(s.client.sendKeyEvent).toHaveBeenCalledWith(1, 0x62);
+    expect(client.sendKeyEvent).not.toHaveBeenCalledWith(1, 0x62);
+  });
+});
+
+describe('who sees "Forget it" (UI-19)', () => {
+  it('only someone who may manage machines, as the server asks', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...READY, remembered: true, user: 'bob' });
+    await openRemoteDesktop(VM);
+    expect(panel().textContent).toContain('A password is remembered for bob');
+    expect(panel().querySelector('[data-rdp="forget"]')).toBeNull();
+    expect(mayForget({ scopes: ['vms:read'] })).toBe(false);
+    expect(mayForget({ user: { scopes: ['vms:manage'] } })).toBe(true);
+    expect(mayForget({ scopes: ['*'] })).toBe(true);
+    expect(mayForget(null)).toBe(false);
+  });
+});
+
+describe('the phone keyboard (UI-23)', () => {
+  afterEach(() => {
+    delete (/** @type {any} */ (window).matchMedia);
+  });
+
+  it('is offered on touch screens and types into the machine', async () => {
+    /** @type {any} */ (window).matchMedia = (q) => ({ matches: q === '(pointer: coarse)' });
+    const client = await connected();
+    const keys = act('keys');
+    expect(keys.hidden).toBe(false);
+    const field = /** @type {HTMLInputElement} */ (win().querySelector('[data-rdp-keys]'));
+    keys.click();
+    expect(document.activeElement).toBe(field);
+    client.sendKeyEvent.mockClear();
+    field.value = 'hé€';
+    field.dispatchEvent(new Event('input'));
+    expect(field.value).toBe('');
+    expect(client.sendKeyEvent.mock.calls).toEqual([
+      [1, 0x68],
+      [0, 0x68],
+      [1, 0xe9],
+      [0, 0xe9],
+      [1, 0x010020ac],
+      [0, 0x010020ac],
+    ]);
+    client.sendKeyEvent.mockClear();
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', cancelable: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', cancelable: true }));
+    expect(client.sendKeyEvent.mock.calls).toEqual([
+      [1, 0xff08],
+      [0, 0xff08],
+      [1, 0xff0d],
+      [0, 0xff0d],
+    ]);
+    expect(keysymFor('\n')).toBe(0xff0d);
+  });
+
+  it('is not offered with a mouse', async () => {
+    await connected();
+    expect(act('keys').hidden).toBe(true);
   });
 });

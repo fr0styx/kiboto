@@ -381,10 +381,38 @@ describe('scheduled machine backups: the other paths (ADR 0015)', () => {
     expect(api.post).toHaveBeenLastCalledWith(
       '/api/vms/backup-plans/abcdef123456/restore',
       { vm_id: 'v1', snapshot: 'kiboto-repl-x-20261203-010000', as_new: false, name: null },
-      { confirmed: true }
+      undefined
     );
     expect(toasts()).toContain('success: The copy was restored as web.');
     expect(after).toHaveBeenCalled();
+  });
+
+  it('restoring over a machine leaves the question to the server, says nothing on Cancel and runs once', async () => {
+    await openCopies(PLAN, vmState.list[0]);
+    const modal = document.getElementById('modal-vm-plan-copies');
+    /** @type {(v: any) => void} */
+    let finish = () => {};
+    api.post.mockImplementationOnce(() => new Promise((r) => (finish = r)));
+    const over = modal.querySelector('[data-copy-act="over"]');
+    over.click();
+    over.dispatchEvent(new MouseEvent('click'));
+    modal.querySelector('[data-copy-act="new"]').dispatchEvent(new MouseEvent('click'));
+    await flush();
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.post.mock.calls[0][2]).toBeUndefined();
+    expect(over.disabled).toBe(true);
+    finish({ job_id: 'j1' });
+    await flush();
+    expect(toasts()).toContain('success: The copy was restored as web.');
+
+    vi.clearAllMocks();
+    await openCopies(PLAN, vmState.list[0]);
+    const again = document.getElementById('modal-vm-plan-copies');
+    api.post.mockRejectedValueOnce(Object.assign(new Error('Cancelled'), { error: 'cancelled' }));
+    again.querySelector('[data-copy-act="over"]').click();
+    await flush();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(again.querySelector('[data-copy-act="over"]').disabled).toBe(false);
   });
 
   it('a restore job that ends in an error is said', async () => {

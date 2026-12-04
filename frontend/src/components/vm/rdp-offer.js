@@ -5,10 +5,18 @@
  */
 import { api } from '../../api.js';
 
+/**
+ * Whether this account has a right, by the server's rule ("*", "area:*" or the right itself), so a
+ * control the server would refuse with a 403 is not shown. False while the account isn't known.
+ */
+export function userMay(need, user = /** @type {any} */ (globalThis).kibotoUser) {
+  const scopes = (user && (user.scopes || user.user?.scopes)) || [];
+  return scopes.includes('*') || scopes.includes(need) || scopes.includes(`${need.split(':')[0]}:*`);
+}
+
 /** Whether this account may turn the remote desktop service on (system:config). */
 export function mayTurnOnRdp(user = /** @type {any} */ (globalThis).kibotoUser) {
-  const scopes = (user && (user.scopes || user.user?.scopes)) || [];
-  return scopes.includes('*') || scopes.includes('system:config');
+  return userMay('system:config', user);
 }
 
 /**

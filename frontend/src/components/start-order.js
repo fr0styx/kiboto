@@ -127,12 +127,23 @@ export async function openStartOrder() {
     });
     form.querySelectorAll('.so-row [data-act]').forEach((el) => {
       const field = /** @type {any} */ (el);
-      const i = Number(field.closest('.so-row').dataset.i);
-      const kind = field.tagName === 'BUTTON' ? 'click' : 'change';
-      field.addEventListener(kind, () => {
+      const row = field.closest('.so-row');
+      const i = Number(row.dataset.i);
+      if (field.tagName === 'BUTTON') {
+        field.addEventListener('click', () => {
+          entries = changed(entries, i, field.dataset.act, field.value);
+          draw('#so-save');
+        });
+        return;
+      }
+      // A field changes the list in place, without a redraw: a redraw on "change" (which fires as the
+      // field loses focus to a press on Save) replaced Save under the pointer and the press was lost.
+      const update = () => {
         entries = changed(entries, i, field.dataset.act, field.value);
-        draw(field.tagName === 'BUTTON' ? '#so-save' : '');
-      });
+        if (field.dataset.act === 'wait') row.querySelector('.so-secs').hidden = entries[i].wait !== 'seconds';
+      };
+      field.addEventListener('change', update);
+      if (field.tagName === 'INPUT') field.addEventListener('input', update);
     });
     if (focus) q(focus)?.focus();
   };
