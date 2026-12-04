@@ -556,6 +556,11 @@
    "linux": "yes",
    "os": "yes"
   },
+  "watch_together": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "zero_vpn_remote": {
    "beside": "yes",
    "linux": "yes",

@@ -30,6 +30,7 @@ import { createSubtitles } from './subs-ui.js';
 import { createCaptions } from './captions.js';
 import { attachSlots } from './slots.js';
 import { chapterMarks, chaptersOf, introAt, parseThumbVtt, thumbAt, chapterAt } from './timeline.js';
+import './together-slot.js'; // fills the "together" slot
 import { PI, audioMarkup, nextCard, resumeCard, unplayable, videoMarkup } from './ui.js';
 
 const AUDIO_EXT = /\.(mp3|wav|ogg|oga|flac|aac|m4a|opus|alac|aiff?|wma)$/i;
@@ -1103,6 +1104,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
       now,
       duration,
       seekTo,
+      playing: () => S.wantPlay,
       play: playMedia,
       pause: pauseMedia,
       announce,

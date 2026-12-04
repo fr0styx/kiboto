@@ -95,8 +95,9 @@ def get_current_session(token: str) -> dict[str, Any] | None:
         # desktop session (ADR 0017)
         return None
 
-    if token.startswith("zpt_"):
-        # Family portal sessions work under /portal only (ADR 0007, backend/api/portal.py).
+    if token.startswith(("zpt_", "zwt_")):
+        # Family portal sessions work under /portal only (ADR 0007, backend/api/portal.py); a watch
+        # together link opens its one session under /watch only (backend/api/watch_together.py).
         return None
 
     if token.startswith("zat_"):

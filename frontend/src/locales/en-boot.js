@@ -1055,6 +1055,8 @@ export default {
   "w.agenda_n": "{n, plural, one {# item on this day} other {# items on this day}}",
   "w.feed_meta": "{count, plural, one {# event} other {# events}} · {source}",
   "wp.count": "{n, plural, one {# background} other {# backgrounds}}",
+  "wtg.left_hours": "{n, plural, one {# hour} other {# hours}} left",
+  "wtg.left_minutes": "{n, plural, one {# minute} other {# minutes}} left",
   "zf.summary_counts": "{active, plural, one {# active} other {# active}} · {enabled, plural, one {# enabled} other {# enabled}} · {disabled, plural, one {# disabled} other {# disabled}}",
   "zh.summary_values": "{cmds, plural, one {# command} other {# commands}} · {events, plural, one {# kernel event} other {# kernel events}}",
   "zh.warn_count": "{count, plural, one {# error/fault event} other {# error/fault events}}",

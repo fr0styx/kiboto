@@ -302,6 +302,11 @@ const ACTIONS = {
     "Download Trivy ({target}) and its weakness database, then read every app's image once to list its software? The database is downloaded again once a day.",
     false,
   ],
+  'watch.outside': [
+    'Let them join',
+    "Let people outside join watch together for {target}? Anyone on the internet with the session's link can watch this film and chat until the session ends, 24 hours at most.",
+    false,
+  ],
   'apps.weakness_java': [
     'Add the Java database',
     "Also download Trivy's Java database? It adds several hundred MB, downloaded again once a day.",

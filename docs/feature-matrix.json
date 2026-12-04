@@ -387,6 +387,14 @@
           "note": "In the player's subtitles menu, Make captions with Kib turns the film's speech into subtitles with Kib's speech model (a Whisper-compatible server set up for voice). It runs only when someone asks, as a background job in the Jobs centre with progress, a few at a time per person, and only for people who may use Kib. The captions are saved as name.<language>.srt next to the video, or in the person's own data folder when the video's folder is read-only, and are turned on when they are ready."
         },
         {
+          "id": "watch_together",
+          "name": "Watch a film together",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "From the video player, Watch together makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. The host sees who watches, removes someone, makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
+        },
+        {
           "id": "photo_viewer",
           "name": "Picture viewer: every photo format, full size and deep zoom, lossless turning, marks in XMP sidecars",
           "beside": "yes",

@@ -51,6 +51,7 @@ static/**/*.gz
 static/sw.js
 static/portal/
 static/console-share/
+static/watch/
 static/zi-sprite.svg
 static/img/icon-192.png
 static/img/icon-512.png

@@ -429,6 +429,8 @@ export default {
   "confirm.vm_plan_restore.title": "Restore the copy",
   "confirm.vm_restore.msg": "Restore the backup {target}? The machine’s disks and settings are replaced by the backup’s.",
   "confirm.vm_restore.title": "Restore the backup",
+  "confirm.watch_outside.msg": "Let people outside join watch together for {target}? Anyone on the internet with the session's link can watch this film and chat until the session ends, 24 hours at most.",
+  "confirm.watch_outside.title": "Let them join",
   "confirm.webdav_config.msg": "Change who can reach files over WebDAV and which folder it shares?",
   "confirm.webdav_config.title": "Save WebDAV",
   "console.role_cache": "CACHE",

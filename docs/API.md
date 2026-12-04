@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1146 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1156 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -459,6 +459,16 @@ request and response schemas.
 | `GET` | `/api/v1/fs/versions/available` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Whether the file has earlier versions, and how many (FM-1), for "Previous versions" in the menu |
 | `GET` | `/api/v1/fs/versions/download` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Download Version |
 | `POST` | `/api/v1/fs/versions/restore` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Restore Version |
+| `GET` | `/api/v1/watch/sessions` | any of `shares:read`, `storage:read`, `system:view` | The sessions this person hosts |
+| `POST` | `/api/v1/watch/sessions` | any of `files:write`, `shares:user_write`, `storage:admin` | Starts watching a film together: the answer has the link to send (`link`, `/watch/#zwt_…`) |
+| `DELETE` | `/api/v1/watch/sessions/{sid}` | any of `files:write`, `shares:user_write`, `storage:admin` | Ends the session for everyone; its link stops working |
+| `GET` | `/api/v1/watch/sessions/{sid}` | any of `shares:read`, `storage:read`, `system:view` | One session the person hosts: people, chat, play state, the link and the outside switch |
+| `PUT` | `/api/v1/watch/sessions/{sid}` | any of `files:write`, `shares:user_write`, `storage:admin` | Shares control (everyone may pause and seek) or lets people outside join, through Tailscale Funnel (admins only, confirmed first: 428 unt… |
+| `POST` | `/api/v1/watch/sessions/{sid}/chat` | any of `files:write`, `shares:user_write`, `storage:admin` | Says something in the session's chat (kept in memory while the session runs) |
+| `POST` | `/api/v1/watch/sessions/{sid}/control` | any of `files:write`, `shares:user_write`, `storage:admin` | The host's play, pause and seek, and `tick` (where the host's player is) every few seconds |
+| `GET` | `/api/v1/watch/sessions/{sid}/events` | any of `shares:read`, `storage:read`, `system:view` | The session's channel (Server-Sent Events): play state, people, chat, settings, the end |
+| `POST` | `/api/v1/watch/sessions/{sid}/link` | any of `files:write`, `shares:user_write`, `storage:admin` | A new link: the old one stops working; people already watching stay |
+| `DELETE` | `/api/v1/watch/sessions/{sid}/people/{pid}` | any of `files:write`, `shares:user_write`, `storage:admin` | Removes someone: their page stops at once and their browser can't join again with the link |
 
 ### Fleet
 

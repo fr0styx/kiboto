@@ -349,6 +349,12 @@ def watch_daemon(stop: threading.Event | None = None, tick: float = WATCH_TICK_S
         except (OSError, RuntimeError, ValueError, KeyError):
             logger.warning("[Protection] per-app access check failed", exc_info=True)
         try:
+            from backend.services import watch_together
+
+            watch_together.sweep(now, check_host=True)  # sessions past 24 h end; /watch leaves Funnel when unused
+        except (OSError, RuntimeError, ValueError, KeyError):
+            logger.warning("[Protection] watch together check failed", exc_info=True)
+        try:
             from backend.services import family_signin
 
             family_signin.mark_connected_apps()  # once: apps connected before ADR 0010 keep the family

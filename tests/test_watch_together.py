@@ -1,0 +1,420 @@
+"""Watch together: what a link reaches, how long it lives, the outside switch, who controls, the page."""
+
+import asyncio
+import os
+import time
+
+import pytest
+
+from backend.api import watch_together as api
+from backend.services import watch_page
+from backend.services import watch_together as wt
+
+SAME = {"origin": "http://testserver"}
+FUNNEL = {**SAME, "tailscale-funnel-request": "?1"}
+
+
+@pytest.fixture(autouse=True)
+def _clean(monkeypatch, tmp_path):
+    from backend import config
+
+    wt._SESSIONS.clear()
+    monkeypatch.setattr(config, "DATA_DIR", str(tmp_path))
+    monkeypatch.setattr(api, "_ip", lambda request: "192.168.1.9")
+    seen = []
+    monkeypatch.setattr(wt, "audit", lambda event, status="success", **kw: seen.append((event, status, kw)))
+    yield seen
+    wt._SESSIONS.clear()
+
+
+@pytest.fixture
+def film(tmp_path):
+    from tests.media_samples import make_mkv
+
+    pool = os.environ["POOL_PATH"]
+    folder = os.path.join(pool, "watch-together-test")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "Film.mkv")
+    make_mkv(path, seconds=2.0)
+    with open(os.path.join(folder, "Film.de.srt"), "w", encoding="utf-8") as f:
+        f.write("1\n00:00:00,500 --> 00:00:01,500\nHallo\n")
+    yield path
+    for name in os.listdir(folder):
+        os.remove(os.path.join(folder, name))
+    os.rmdir(folder)
+
+
+def _start(client, auth_headers, film):
+    r = client.post("/api/watch/sessions", json={"path": film}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _join(client, token, name="Ana", headers=SAME):
+    return client.post("/watch/api/join", json={"token": token, "name": name}, headers=headers)
+
+
+def test_a_session_link_lets_a_guest_watch_that_one_film(client, auth_headers, film, _clean):
+    s = _start(client, auth_headers, film)
+    assert s["link"].startswith("/watch/#zwt_") and s["outside"] is False and s["shared"] is False
+    assert [x["label"] for x in s["subs"]][:1] and any(x["language"] == "de" for x in s["subs"])
+    client.cookies.clear()
+    r = _join(client, s["token"])
+    assert r.status_code == 200, r.text
+    cookie = r.headers["set-cookie"]
+    assert "Path=/watch" in cookie and "HttpOnly" in cookie and "samesite=strict" in cookie.lower()
+    assert r.json()["film"] == "Film.mkv" and r.json()["can_control"] is False and "token" not in r.json()
+    with open(film, "rb") as f:
+        whole = f.read()
+    got = client.get("/watch/api/stream", headers={"Range": "bytes=0-99"})
+    assert got.status_code == 206 and got.content == whole[:100]
+    # the film is fixed by the session: a path in the address is ignored
+    other = client.get("/watch/api/stream", params={"path": "/etc/passwd"}, headers={"Range": "bytes=0-9"})
+    assert other.content == whole[:10]
+    de = next(x["n"] for x in s["subs"] if x["language"] == "de")
+    vtt = client.get(f"/watch/api/subs/{de}")
+    assert vtt.status_code == 200 and "Hallo" in vtt.text
+    assert client.get("/watch/api/subs/99").status_code == 404
+    assert ("watch.start", "success") in [(e, st) for e, st, _ in _clean]
+    assert ("watch.join", "success") in [(e, st) for e, st, _ in _clean]
+
+
+def test_a_guest_reaches_nothing_else(client, auth_headers, film):
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    cookie = _join(client, s["token"]).cookies.get(wt.COOKIE)
+    client.cookies.clear()
+    for headers in ({"Authorization": f"Bearer {s['token']}"}, {"Cookie": f"{wt.COOKIE}={cookie}"}):
+        assert client.get("/api/fs/stream", params={"path": film}, headers=headers).status_code == 401
+        assert client.get("/api/watch/sessions", headers=headers).status_code == 401
+        assert client.get("/api/browse", params={"path": os.path.dirname(film)}, headers=headers).status_code == 401
+    # the host's routes refuse a guest, and a guest's routes refuse anyone without the cookie
+    assert client.get("/watch/api/state").json()["why"] == "no_cookie"
+    assert client.get("/watch/api/stream").status_code == 401
+
+
+def test_the_outside_switch_is_off_by_default(client, auth_headers, film, _clean):
+    s = _start(client, auth_headers, film)
+    assert wt.get(s["id"]).outside is False and not wt.outside_on()
+    client.cookies.clear()
+    r = _join(client, s["token"], headers=FUNNEL)
+    assert r.status_code == 403 and r.json()["why"] == "outside"
+    assert ("watch.join", "failure") in [(e, st) for e, st, _ in _clean]
+    assert _join(client, s["token"]).status_code == 200
+
+
+def test_letting_people_outside_join_publishes_watch_and_takes_it_off_again(client, auth_headers, film, monkeypatch):
+    from backend.services import public_links
+
+    calls = []
+    served = {}
+    monkeypatch.setattr(public_links, "dns_name", lambda: "nas.tail0.ts.net")
+    monkeypatch.setattr(public_links, "funnel_readiness", lambda: {"ready": True})
+    monkeypatch.setattr(public_links, "port_state", lambda dns: (dict(served), bool(served), True))
+
+    def fake_ts(args, timeout=8.0):
+        calls.append(args)
+        if args[-1] == "off":
+            served.clear()
+        else:
+            served["/watch"] = {}
+        return 0, ""
+
+    monkeypatch.setattr(public_links, "tailscale", fake_ts)
+    s = _start(client, auth_headers, film)
+    r = client.put(f"/api/watch/sessions/{s['id']}", json={"outside": True}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["outside"] and body["outside_url"].startswith("https://nas.tail0.ts.net:8443/watch/#zwt_")
+    assert calls[0][:5] == ["funnel", "--bg", "--yes", "--https=8443", "--set-path=/watch"]
+    assert calls[0][-1].endswith("/watch") and wt.recorded_published()
+    client.cookies.clear()
+    joined = _join(client, s["token"], headers=FUNNEL)
+    assert joined.status_code == 200 and "Secure" in joined.headers["set-cookie"]  # Funnel is always https
+    client.cookies.set(wt.COOKIE, joined.cookies[wt.COOKIE])
+    assert client.get("/watch/api/state", headers=FUNNEL).status_code == 200
+    r = client.put(f"/api/watch/sessions/{s['id']}", json={"outside": False}, headers=auth_headers)
+    assert r.json()["outside"] is False and calls[-1][-1] == "off" and not wt.recorded_published()
+    assert client.get("/watch/api/state", headers=FUNNEL).json()["why"] == "outside"
+    # ending a session that had it on takes the page off too
+    client.put(f"/api/watch/sessions/{s['id']}", json={"outside": True}, headers=auth_headers)
+    assert client.delete(f"/api/watch/sessions/{s['id']}", headers=auth_headers).status_code == 200
+    assert calls[-1][-1] == "off" and not wt.recorded_published()
+
+
+def test_funnel_not_ready_leaves_the_switch_off(client, auth_headers, film, monkeypatch):
+    from backend.services import public_links
+
+    monkeypatch.setattr(public_links, "dns_name", lambda: "nas.tail0.ts.net")
+    monkeypatch.setattr(public_links, "funnel_readiness", lambda: {"ready": False, "approve_url": "x"})
+    s = _start(client, auth_headers, film)
+    body = client.put(f"/api/watch/sessions/{s['id']}", json={"outside": True}, headers=auth_headers).json()
+    assert body["outside"] is False and body["result"]["funnel"]["ready"] is False
+    monkeypatch.setattr(public_links, "dns_name", lambda: "")
+    body = client.put(f"/api/watch/sessions/{s['id']}", json={"outside": True}, headers=auth_headers).json()
+    assert body["outside"] is False and body["result"]["error"] == wt.NOT_CONNECTED
+
+
+@pytest.mark.real_confirmations
+def test_the_outside_switch_is_confirmed(client, auth_headers, film):
+    s = _start(client, auth_headers, film)
+    r = client.put(f"/api/watch/sessions/{s['id']}", json={"outside": True}, headers=auth_headers)
+    assert r.status_code == 428
+    assert client.put(f"/api/watch/sessions/{s['id']}", json={"shared": True}, headers=auth_headers).status_code == 200
+
+
+def test_the_link_ends_with_the_session_and_after_24_hours(client, auth_headers, film, _clean):
+    s = _start(client, auth_headers, film)
+    session = wt.get(s["id"])
+    assert session.expires - session.created == 24 * 3600
+    client.cookies.clear()
+    assert _join(client, s["token"]).status_code == 200
+    session.host_seen = session.expires - 60  # the host's player is still there
+    assert wt.sweep(session.created + 3600) == []
+    assert wt.sweep(session.expires + 1) == [s["id"]]
+    assert client.get("/watch/api/state").json()["why"] == "ended"
+    assert _join(client, s["token"]).json()["why"] == "unknown"
+    assert ("watch.end", "success") in [(e, st) for e, st, _ in _clean]
+    s2 = _start(client, auth_headers, film)
+    assert client.delete(f"/api/watch/sessions/{s2['id']}", headers=auth_headers).status_code == 200
+    assert _join(client, s2["token"]).status_code == 404
+
+
+def test_a_session_whose_host_left_ends(client, auth_headers, film, monkeypatch):
+    s = _start(client, auth_headers, film)
+    session = wt.get(s["id"])
+    assert wt.sweep(session.host_seen + wt.HOST_IDLE_SECS + 1) == [s["id"]]
+    s = _start(client, auth_headers, film)
+    monkeypatch.setattr(wt, "_host_active", lambda user_id: False)
+    assert wt.sweep(check_host=True) == [s["id"]]
+
+
+def test_only_the_host_pauses_and_seeks_unless_control_is_shared(client, auth_headers, film):
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    _join(client, s["token"])
+    r = client.post("/watch/api/control", json={"action": "play", "position": 1}, headers=SAME)
+    assert r.status_code == 403 and r.json()["why"] == "not_allowed"
+    r = client.post(
+        f"/api/watch/sessions/{s['id']}/control", json={"action": "play", "position": 1}, headers=auth_headers
+    )
+    assert r.json()["state"]["playing"] is True and r.json()["state"]["position"] == 1
+    client.put(f"/api/watch/sessions/{s['id']}", json={"shared": True}, headers=auth_headers)
+    r = client.post("/watch/api/control", json={"action": "pause", "position": 1.5}, headers=SAME)
+    assert r.status_code == 200 and r.json()["state"]["playing"] is False
+    assert client.post("/watch/api/control", json={"action": "tick", "position": 1}, headers=SAME).status_code == 403
+    assert client.get("/watch/api/state").json()["can_control"] is True
+    assert client.post("/watch/api/control", json={"action": "play"}, headers={}).json()["why"] == "cross_site"
+
+
+def test_the_play_state_moves_with_the_clock():
+    st = {"playing": True, "position": 10.0, "rate": 1.0, "at": 100.0}
+    assert wt.expected(st, 105.5) == 15.5
+    assert wt.expected({**st, "playing": False}, 200.0) == 10.0
+    assert wt.expected(st, 90.0) == 10.0  # a clock behind the state never goes back
+
+
+def test_the_host_removes_someone_and_their_browser_stays_out(client, auth_headers, film, _clean):
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    me = _join(client, s["token"]).json()["me"]
+    people = client.get(f"/api/watch/sessions/{s['id']}", headers=auth_headers).json()["people"]
+    assert [p["name"] for p in people] == ["admin", "Ana"] and people[0]["host"]
+    assert client.delete(f"/api/watch/sessions/{s['id']}/people/{me}", headers=auth_headers).status_code == 200
+    assert client.get("/watch/api/state").json()["why"] == "removed"
+    assert _join(client, s["token"]).json()["why"] == "removed"
+    assert client.delete(f"/api/watch/sessions/{s['id']}/people/{me}", headers=auth_headers).status_code == 404
+    assert ("watch.remove", "success") in [(e, st) for e, st, _ in _clean]
+    # a new link: the old one stops, the new one works
+    new = client.post(f"/api/watch/sessions/{s['id']}/link", headers=auth_headers).json()["token"]
+    client.cookies.clear()
+    assert _join(client, s["token"]).json()["why"] == "unknown"
+    assert _join(client, new).status_code == 200
+
+
+def test_chat_is_kept_short_and_limited(client, auth_headers, film):
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    _join(client, s["token"], name="  Bo\x00b  ")
+    r = client.post("/watch/api/chat", json={"text": "hi\nthere"}, headers=SAME)
+    assert r.json()["message"]["text"] == "hi there" and r.json()["message"]["name"] == "Bo b"
+    codes = [client.post("/watch/api/chat", json={"text": "x"}, headers=SAME).status_code for _ in range(10)]
+    assert 429 in codes
+    assert client.post("/watch/api/chat", json={"text": "\x01"}, headers=SAME).status_code in (400, 429)
+    host = client.post(f"/api/watch/sessions/{s['id']}/chat", json={"text": "welcome"}, headers=auth_headers)
+    assert host.json()["message"]["host"] is True
+    chat = client.get(f"/api/watch/sessions/{s['id']}", headers=auth_headers).json()["chat"]
+    assert chat[0]["text"] == "hi there" and chat[-1]["text"] == "welcome"
+
+
+def test_wrong_links_are_limited_per_address(client, auth_headers, film):
+    _start(client, auth_headers, film)
+    codes = [_join(client, "zwt_" + "x" * 40).status_code for _ in range(12)]
+    assert codes[:10] == [404] * 10 and codes[-1] == 429
+
+
+def test_limits_on_sessions_and_guests(client, auth_headers, film, monkeypatch):
+    _start(client, auth_headers, film)
+    _start(client, auth_headers, film)
+    r = client.post("/api/watch/sessions", json={"path": film}, headers=auth_headers)
+    assert r.status_code == 429 and r.json()["error"] == "busy"
+    wt._SESSIONS.clear()
+    monkeypatch.setattr(wt, "MAX_GUESTS", 1)
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    assert _join(client, s["token"]).status_code == 200
+    client.cookies.clear()
+    assert _join(client, s["token"], name="Two").json()["why"] == "full"
+    folder = os.path.dirname(film)
+    assert client.post("/api/watch/sessions", json={"path": folder}, headers=auth_headers).status_code in (400, 415)
+
+
+def test_a_returning_browser_is_the_same_person_and_can_leave(client, auth_headers, film):
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    first = _join(client, s["token"]).json()["me"]
+    again = _join(client, s["token"], name="Ana B").json()
+    assert again["me"] == first and [p["name"] for p in again["people"]][-1] == "Ana B"
+    assert client.post("/watch/api/ping", headers=SAME).json()["now"] > 0
+    assert client.post("/watch/api/leave", headers=SAME).status_code == 200
+    assert len(wt.get(s["id"]).people) == 1
+
+
+def test_the_channel_carries_state_people_and_the_end():
+    class P:
+        user_id, username = "u1", "host"
+
+    session = wt.start("/x/film.mkv", {"name": "film.mkv", "duration": 60}, P())
+
+    async def run():
+        q = wt.listen(session, session.people["host"])
+        first = await asyncio.wait_for(q.get(), 1)
+        wt.control(session, session.people["host"], "seek", 30)
+        wt.end(session.id)
+        got = [first["type"]]
+        while True:
+            msg = await asyncio.wait_for(q.get(), 1)
+            got.append(msg["type"])
+            if msg["type"] == "ended":
+                break
+        wt.stop_listening(session, session.people["host"], q)
+        return got
+
+    assert asyncio.run(run()) == ["people", "state", "ended"]
+    assert session.people["host"].streams == 0
+
+
+def test_the_guests_page_and_only_its_own_scripts(client, monkeypatch, tmp_path):
+    from backend import config
+
+    static = tmp_path / "static"
+    (static / "watch").mkdir(parents=True)
+    (static / "assets").mkdir()
+    (static / "watch" / "index.html").write_text('<script type="module" src="/assets/watch-a1.js"></script>')
+    (static / "assets" / "watch-a1.js").write_text(
+        'import"./i18n-b2.js";const l=()=>import("./en-c3.js");["assets/x-d4.js"]'
+    )
+    for name in ("i18n-b2.js", "en-c3.js", "x-d4.js", "main-z9.js"):
+        (static / "assets" / name).write_text("//")
+    monkeypatch.setattr(config, "STATIC_DIR", str(static))
+    watch_page._cache.clear()
+    page = client.get("/watch/")
+    assert page.status_code == 200 and 'src="/watch/assets/watch-a1.js"' in page.text
+    assert "frame-ancestors 'none'" in page.headers["content-security-policy"]
+    for name in ("watch-a1.js", "i18n-b2.js", "en-c3.js", "x-d4.js"):
+        assert client.get(f"/watch/assets/{name}").status_code == 200, name
+    assert client.get("/watch/assets/main-z9.js").status_code == 404
+    assert client.get("/watch/assets/..%2Fwatch%2Findex.html").status_code == 404
+    assert watch_page.asset("../index.html") is None
+    monkeypatch.setattr(config, "STATIC_DIR", str(tmp_path / "none"))
+    watch_page._cache.clear()
+    assert client.get("/watch/").status_code == 404 and watch_page.asset("watch-a1.js") is None
+
+
+def test_exposure_expects_watch_only_while_a_session_lets_people_in():
+    from backend.services import exposure
+
+    row = {"port": 8443, "owner": "share_links", "paths": ["/watch"]}
+    assert exposure.judge("Running", False, [row], False, set(), None, watch_on=True)["unexpected"] == []
+    off = exposure.judge("Running", False, [row], False, set(), None, watch_on=False)
+    assert off["unexpected"] == [8443] and off["watch_together"]
+
+
+def test_clean_text_folds_control_characters():
+    assert wt.clean_text("a\tb‮c  d", 10) == "a b c d"
+    assert wt.clean_text("x" * 50, 40) == "x" * 40
+
+
+def test_a_session_needs_a_person_and_a_readable_video(client, auth_headers, film, monkeypatch):
+    r = client.post("/api/watch/sessions", json={"path": film + ".nope"}, headers=auth_headers)
+    assert r.status_code in (403, 404)
+    assert client.get("/api/watch/sessions/0123456789abcdef", headers=auth_headers).status_code == 404
+    listed = client.get("/api/watch/sessions", headers=auth_headers).json()
+    assert listed == {"sessions": [], "max_hours": 24}
+    started = time.time()
+    s = _start(client, auth_headers, film)
+    assert wt.get(s["id"]).created >= started
+
+
+def _read_events(client, url, headers, stop):
+    """Read a channel until it closes; `stop` runs once the channel has said hello, never on a timer."""
+    seen = []
+    with client.stream("GET", url, headers=headers) as r:
+        assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+        for line in r.iter_lines():
+            if line.startswith("event: "):
+                seen.append(line[7:])
+            if line in ("event: ended", "event: removed"):
+                break
+            if line == "" and seen == ["hello"]:
+                stop()
+    return seen
+
+
+def test_the_event_channels_of_host_and_guest(client, auth_headers, film):
+    s = _start(client, auth_headers, film)
+    seen = _read_events(client, f"/api/watch/sessions/{s['id']}/events", auth_headers, lambda: wt.end(s["id"]))
+    assert seen[0] == "hello" and seen[-1] == "ended"
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    me = _join(client, s["token"]).json()["me"]
+    seen = _read_events(client, "/watch/api/events", {}, lambda: wt.remove(wt.get(s["id"]), me, "admin"))
+    assert seen[0] == "hello" and seen[-1] == "removed"
+    assert client.get("/watch/api/events").status_code == 403
+
+
+def test_a_guest_whose_browser_cant_play_the_film_gets_it_converted(client, auth_headers, film, monkeypatch):
+    from fastapi.responses import Response
+
+    from backend.api.files import preview
+
+    asked = {}
+
+    def fake(path, **kw):
+        asked.update(kw, path=path)
+        return Response(b"mp4", media_type="video/mp4")
+
+    monkeypatch.setattr(preview, "fs_stream_compat", fake)
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    me = _join(client, s["token"]).json()["me"]
+    r = client.get("/watch/api/compat", params={"start": 12.5, "path": "/etc/passwd"})
+    assert r.content == b"mp4" and asked["path"] == film and asked["start"] == 12.5 and asked["mode"] == "full"
+    assert asked["sid"] == f"watch-{s['id']}-{me}" and asked["principal"].username == "admin"
+    client.cookies.clear()
+    assert client.get("/watch/api/compat").status_code == 401
+
+
+def test_a_read_only_person_can_watch_sessions_but_not_start_one(client, auth_headers, film):
+    from app import app
+    from backend.auth import AuthenticatedPrincipal, get_current_principal
+
+    s = _start(client, auth_headers, film)
+    reader = AuthenticatedPrincipal(user_id="r", username="reader", role_id="guest", scopes=["shares:read"])
+    app.dependency_overrides[get_current_principal] = lambda: reader
+    try:
+        assert client.post("/api/watch/sessions", json={"path": film}).status_code == 403
+        assert client.post(f"/api/watch/sessions/{s['id']}/link", json={}).status_code == 403
+        assert client.get("/api/watch/sessions").json()["sessions"] == []  # not their session
+    finally:
+        app.dependency_overrides.pop(get_current_principal, None)

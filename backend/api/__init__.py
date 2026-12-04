@@ -239,3 +239,6 @@ api_router.include_router(app_care_router)  # the Apps page: dismissals, update 
 from backend.api.vms_devices import router as vms_devices_router  # noqa: E402
 
 api_router.include_router(vms_devices_router)  # VMs: PCI and graphics cards, USB devices while running
+from backend.api.watch_together import router as watch_together_router  # noqa: E402
+
+api_router.include_router(watch_together_router)  # watch a film together from the player

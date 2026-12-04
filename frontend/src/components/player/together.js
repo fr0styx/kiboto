@@ -1,0 +1,293 @@
+/**
+ * Watch together, the host's side: a panel over the player to start a session for this film, copy
+ * its link, share control, let people outside join, see who watches, remove someone, chat, and end
+ * it. While a session runs the player stays in step with it (./watch-sync.js): the host leads, and
+ * follows anyone's pause or seek while control is shared. The session ends when the player closes.
+ */
+import '../../styles/watch-together-lazy.css';
+import { api } from '../../api.js';
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { showToast } from '../../toast.js';
+import { copyText } from '../../utils.js';
+import { createSync } from './watch-sync.js';
+
+/** The sentence for an answer of the NAS that refused something. */
+export function errorWords(err) {
+  const words = {
+    busy: t('wtg.err_busy', 'Too many sessions are running. End one first.'),
+    not_video: t('wtg.err_not_video', 'Only a video can be watched together.'),
+    forbidden: t('wtg.err_forbidden', 'Only an admin can let people outside join.'),
+    not_found: t('wtg.err_gone', 'That person has already left.'),
+    ended: t('wtg.ended', 'The session has ended.'),
+  };
+  return words[(err && err.error) || ''] || t('wtg.err_failed', 'That did not work. Try again.');
+}
+
+/** Why "Let people outside join" could not be turned on: Funnel's missing steps, or Tailscale's answer. */
+export function outsideProblem(result) {
+  if (!result || result.ok !== false) return '';
+  const f = result.funnel;
+  if (f && !f.ready) {
+    if (!f.connected) return t('wtg.funnel_connect', 'Connect this NAS to Tailscale first (Network).');
+    if (!f.https) return t('wtg.funnel_https', 'Turn on HTTPS certificates in your Tailscale admin console first.');
+    return t('wtg.funnel_allow', 'Allow Funnel for this NAS in your Tailscale admin console first.');
+  }
+  return result.error || t('wtg.err_failed', 'That did not work. Try again.');
+}
+
+export function timeLeft(expiresAt, now = Date.now() / 1000) {
+  const mins = Math.max(0, Math.round((Number(expiresAt) - now) / 60));
+  return mins >= 60
+    ? t('wtg.left_hours', '{n, plural, one {# hour} other {# hours}} left', { n: Math.round(mins / 60) })
+    : t('wtg.left_minutes', '{n, plural, one {# minute} other {# minutes}} left', { n: mins });
+}
+
+function peopleList(people, host = true) {
+  return html`${people.map(
+    (p) =>
+      html`<li class="kbt-person${p.online ? '' : ' is-away'}" data-id="${p.id}">
+        <span class="kbt-person-name">${p.name}</span>
+        ${p.host ? html`<span class="kbt-tag">${t('wtg.host', 'host')}</span>` : ''}
+        ${p.outside ? html`<span class="kbt-tag">${t('wtg.from_outside', 'From outside')}</span>` : ''}
+        ${p.online ? '' : html`<span class="kbt-tag">${t('wtg.away', 'Away')}</span>`}
+        ${host && !p.host ? html`<button type="button" class="kbt-link-btn" data-remove="${p.id}">${t('wtg.remove', 'Remove')}</button>` : ''}
+      </li>`
+  )}`;
+}
+
+export function chatLine(m) {
+  const li = document.createElement('li');
+  li.className = m.host ? 'kbt-msg is-host' : 'kbt-msg';
+  const who = document.createElement('b');
+  who.textContent = `${m.name}: `;
+  li.append(who, document.createTextNode(m.text));
+  return li;
+}
+
+function startView() {
+  return html`<p class="kbt-lead">${t('wtg.intro', 'Watch this film with others, in step. Anyone you send the link to can join: they see this film and the chat, nothing else.')}</p>
+    <button type="button" class="btn-pill-toggle is-primary" data-act="start">${t('wtg.start', 'Start watching together')}</button>`;
+}
+
+function sessionView(s) {
+  const outsideNote = s.outside
+    ? t('wtg.outside_on', 'People outside your home network can join with this link until the session ends.')
+    : t('wtg.outside_off', 'Off: the link works only at home and in your tailnet.');
+  return html`<label class="kbt-label" for="kbt-link">${t('wtg.link', 'Link to send')}</label>
+    <div class="kbt-row"><input id="kbt-link" class="kbt-input" readonly value="${s.outside ? s.outside_url : new URL(s.link, window.location.origin).href}">
+      <button type="button" class="btn-pill-toggle" data-act="copy">${t('wtg.copy', 'Copy')}</button></div>
+    <p class="kbt-note">${timeLeft(s.expires_at)}</p>
+    <label class="kbt-switch"><input type="checkbox" data-act="shared" ${s.shared ? 'checked' : ''}> ${t('wtg.shared', 'Everyone may pause and seek')}</label>
+    <label class="kbt-switch"><input type="checkbox" data-act="outside" ${s.outside ? 'checked' : ''}> ${t('wtg.outside', 'Let people outside join')}</label>
+    <p class="kbt-note" data-outside-note>${outsideNote}</p>
+    <h3 class="kbt-h">${t('wtg.people', 'Watching')}</h3>
+    <ul class="kbt-people">${peopleList(s.people)}</ul>
+    <h3 class="kbt-h">${t('wtg.chat', 'Chat')}</h3>
+    <ul class="kbt-chat" aria-live="polite"></ul>
+    <form class="kbt-row" data-act="say"><input class="kbt-input" name="text" maxlength="500" autocomplete="off" aria-label="${t('wtg.message', 'Message')}" data-i18n-aria-label="wtg.message" placeholder="${t('wtg.message', 'Message')}">
+      <button type="submit" class="btn-pill-toggle">${t('wtg.send', 'Send')}</button></form>
+    <div class="kbt-row kbt-end">
+      <button type="button" class="btn-pill-toggle" data-act="new_link">${t('wtg.new_link', 'New link')}</button>
+      <button type="button" class="btn-pill-toggle is-danger" data-act="end">${t('wtg.end', 'End the session')}</button>
+    </div>`;
+}
+
+function makePanel(root) {
+  const panel = document.createElement('section');
+  panel.className = 'kbt-panel';
+  panel.id = 'kbp-together';
+  panel.hidden = true;
+  panel.setAttribute('aria-label', t('wtg.button', 'Watch together'));
+  root.appendChild(panel);
+  return panel;
+}
+
+/** People, chat and settings from the channel, shown in an open panel. */
+function applyUpdate(panel, session, type, data) {
+  if (type === 'people') {
+    session.people = data.people;
+    const ul = panel.querySelector('.kbt-people');
+    if (ul) ul.innerHTML = peopleList(data.people);
+  }
+  if (type === 'chat') {
+    session.chat.push(data.message);
+    panel.querySelector('.kbt-chat')?.appendChild(chatLine(data.message));
+  }
+  if (type === 'settings') Object.assign(session, data);
+}
+
+/** The panel's clicks, switches and chat box. on: {act(name, el), remove(id), say(text) -> sent?} */
+function wirePanel(panel, on) {
+  panel.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const el = /** @type {HTMLElement} */ (e.target);
+    const who = el.closest('[data-remove]');
+    if (who) return on.remove(who.getAttribute('data-remove'));
+    const a = el.closest('[data-act]');
+    if (a && a.tagName !== 'FORM' && a.tagName !== 'INPUT') return on.act(a.getAttribute('data-act'), a);
+    return undefined;
+  });
+  panel.addEventListener('change', (e) => {
+    const el = /** @type {HTMLInputElement} */ (e.target);
+    if (el.matches('input[type=checkbox][data-act]')) on.act(el.getAttribute('data-act'), el);
+  });
+  panel.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = /** @type {HTMLInputElement} */ (panel.querySelector('form [name=text]'));
+    const text = input.value.trim();
+    if (text && (await on.say(text))) input.value = '';
+  });
+  panel.addEventListener('keydown', (e) => e.stopPropagation()); // typing here never drives the player
+}
+
+function openChannel(ES, url, onEvent) {
+  if (!ES) return null;
+  const source = new ES(url);
+  for (const type of ['hello', 'state', 'people', 'chat', 'settings', 'ended']) {
+    source.addEventListener(type, (e) => onEvent(type, JSON.parse(e.data)));
+  }
+  return source;
+}
+
+function togglePanel(panel, button, draw, force) {
+  const open = typeof force === 'boolean' ? force : panel.hidden;
+  if (open) draw();
+  panel.hidden = !open;
+  button.setAttribute('aria-expanded', String(open));
+  if (open) /** @type {HTMLElement | null} */ (panel.querySelector('button, input'))?.focus();
+}
+
+/**
+ * host: {path, name, now(), duration(), playing(), play(), pause(), seek(s)}
+ * deps (tests): {api, EventSource, copy}
+ */
+export function createTogether(root, host, button, deps = {}) {
+  const net = deps.api || api;
+  const ES = deps.EventSource || globalThis.EventSource;
+  const copy = deps.copy || copyText;
+  const panel = makePanel(root);
+  let session = null;
+  let source = null;
+  let sync = null;
+  let gone = false;
+  const base = () => `/api/watch/sessions/${session.id}`;
+
+  function draw() {
+    const body = session ? sessionView(session) : startView();
+    panel.innerHTML = html`<header class="kbt-head"><h2>${t('wtg.button', 'Watch together')}</h2>
+      <button type="button" class="kbt-close" data-act="close" aria-label="${t('wtg.close', 'Close')}" data-i18n-aria-label="wtg.close">×</button></header>${body}`;
+    if (session) panel.querySelector('.kbt-chat').replaceChildren(...session.chat.map(chatLine));
+  }
+
+  function fail(err) {
+    showToast(errorWords(err));
+  }
+
+  function onEvent(type, data) {
+    if (!session || gone) return;
+    if (data.now) sync?.setOffset(data.now - Date.now() / 1000);
+    if (type === 'state') sync?.receive(data.state); // the host leads: only others' changes are applied
+    applyUpdate(panel, session, type, data);
+    if (type === 'ended') stopped(t('wtg.ended', 'The session has ended.'));
+  }
+
+  function begin(s) {
+    session = s;
+    sync = createSync({
+      player: host,
+      host: true,
+      me: 'host',
+      send: (action, position) => net.post(`${base()}/control`, { action, position }).catch(() => {}),
+    });
+    sync.receive({ ...s.state, action: 'tick' });
+    // the film's place right now, so people who join see where it is
+    net.post(`${base()}/control`, { action: host.playing() ? 'play' : 'pause', position: host.now() }).catch(() => {});
+    sync.start();
+    source = openChannel(ES, `${base()}/events`, onEvent);
+    button.classList.add('is-active');
+    draw();
+  }
+
+  function stopped(message) {
+    sync?.stop();
+    source?.close();
+    sync = null;
+    source = null;
+    session = null;
+    button.classList.remove('is-active');
+    if (message) showToast(message, 'info');
+    if (!gone) draw();
+  }
+
+  async function act(name, el) {
+    if (name === 'close') return toggle(false);
+    try {
+      if (name === 'start') return begin(await net.post('/api/watch/sessions', { path: host.path }));
+      if (name === 'copy') {
+        await copy(/** @type {HTMLInputElement} */ (panel.querySelector('#kbt-link')).value);
+        return showToast(t('wtg.copied', 'Link copied'), 'success');
+      }
+      if (name === 'shared' || name === 'outside') return await setSwitch(name, el.checked);
+      if (name === 'new_link') {
+        session = { ...session, ...(await net.post(`${base()}/link`, {})) };
+        return draw();
+      }
+      if (name === 'end') {
+        await net.delete(base());
+        return stopped('');
+      }
+    } catch (err) {
+      fail(err);
+      if (el && 'checked' in el) el.checked = !el.checked;
+    }
+    return undefined;
+  }
+
+  async function setSwitch(name, on) {
+    const res = await net.put(base(), { [name]: on });
+    const problem = outsideProblem(res.result);
+    session = { ...session, ...res };
+    draw();
+    if (problem) showToast(problem);
+  }
+
+  async function remove(id) {
+    try {
+      await net.delete(`${base()}/people/${encodeURIComponent(id)}`);
+    } catch (err) {
+      fail(err);
+    }
+  }
+
+  async function say(text) {
+    if (!session) return false;
+    try {
+      await net.post(`${base()}/chat`, { text });
+      return true;
+    } catch (err) {
+      fail(err);
+      return false;
+    }
+  }
+
+  wirePanel(panel, { act, remove, say });
+
+  const toggle = (force) => togglePanel(panel, button, draw, force);
+
+  return {
+    panel,
+    toggle,
+    get session() {
+      return session;
+    },
+    destroy() {
+      gone = true;
+      if (session) {
+        net.delete(base(), { keepalive: true }).catch(() => {});
+        stopped('');
+      }
+      panel.remove();
+    },
+  };
+}

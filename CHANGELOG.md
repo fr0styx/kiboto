@@ -248,6 +248,8 @@ Deletes in a cloud folder say whether they go to the provider's own bin or are g
 
 The clash dialog shows both items' size and date side by side and marks the newer and the larger one.
 
+The exposure summary and the Funnel port check know the watch together path.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -351,6 +353,10 @@ The share sheet lists the links already made for an item, can ask for files into
 Videos: the video player is now an app of its own in the dock and in File Explorer's sidebar. Its home shows Continue watching, Recently added and your folders with videos as posters, with a search by name, all from Kib's index and your watch progress, so opening it wakes no sleeping drive. Each film plays in a window of its own, several at once; File Explorer opens videos there too.
 
 Make captions with Kib: for a film without subtitles, the subtitles menu can have Kib write captions from the film's speech, when the NAS has a speech model and you may use Kib. Only on request, as a background job in the Jobs centre; saved as name.<language>.srt next to the film, or in your data folder when its folder is read-only, and turned on when ready.
+
+Watch together: start a session from the video player and share its link. Guests without an account reach only that film, its subtitles and the session's chat; play, pause and seek stay in step; only the host controls play unless they share control; the host sees who is there and can remove someone. The link ends with the session, after 24 hours at most.
+
+Watch together can let people outside the home network join through a public HTTPS link (Tailscale Funnel). The switch is off by default, per session, needs an admin and a confirmation, and the link is withdrawn when no session needs it.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

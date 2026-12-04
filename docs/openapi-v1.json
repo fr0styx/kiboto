@@ -46127,6 +46127,91 @@
     "title": "WallpaperSelectRequest",
     "type": "object"
    },
+   "WatchChat": {
+    "properties": {
+     "text": {
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+     }
+    },
+    "required": [
+     "text"
+    ],
+    "title": "WatchChat",
+    "type": "object"
+   },
+   "WatchControl": {
+    "properties": {
+     "action": {
+      "pattern": "^(play|pause|seek|tick)$",
+      "title": "Action",
+      "type": "string"
+     },
+     "position": {
+      "anyOf": [
+       {
+        "maximum": 604800.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Position"
+     }
+    },
+    "required": [
+     "action"
+    ],
+    "title": "WatchControl",
+    "type": "object"
+   },
+   "WatchSettings": {
+    "properties": {
+     "outside": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Outside"
+     },
+     "shared": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Shared"
+     }
+    },
+    "title": "WatchSettings",
+    "type": "object"
+   },
+   "WatchStart": {
+    "properties": {
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "WatchStart",
+    "type": "object"
+   },
    "WebdavConfigRequest": {
     "properties": {
      "auth_enabled": {
@@ -97011,6 +97096,543 @@
     "x-required-scopes": [
      "system:config",
      "shares:user_write"
+    ]
+   }
+  },
+  "/api/v1/watch/sessions": {
+   "get": {
+    "description": "The sessions this person hosts.",
+    "operationId": "list_watch_sessions_api_v1_watch_sessions_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response List Watch Sessions Api V1 Watch Sessions Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "List Watch Sessions",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Starts watching a film together: the answer has the link to send (`link`, `/watch/#zwt_\u2026`).",
+    "operationId": "start_watch_session_api_v1_watch_sessions_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchStart"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Watch Session Api V1 Watch Sessions Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Start Watch Session",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/watch/sessions/{sid}": {
+   "delete": {
+    "description": "Ends the session for everyone; its link stops working.",
+    "operationId": "end_watch_session_api_v1_watch_sessions__sid__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response End Watch Session Api V1 Watch Sessions  Sid  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "End Watch Session",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
+    ]
+   },
+   "get": {
+    "description": "One session the person hosts: people, chat, play state, the link and the outside switch.",
+    "operationId": "get_watch_session_api_v1_watch_sessions__sid__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Watch Session Api V1 Watch Sessions  Sid  Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Get Watch Session",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Shares control (everyone may pause and seek) or lets people outside join, through Tailscale Funnel\n(admins only, confirmed first: 428 until then). Funnel's missing steps come back in `funnel`.",
+    "operationId": "put_watch_session_api_v1_watch_sessions__sid__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Watch Session Api V1 Watch Sessions  Sid  Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Watch Session",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/watch/sessions/{sid}/chat": {
+   "post": {
+    "description": "Says something in the session's chat (kept in memory while the session runs).",
+    "operationId": "watch_host_chat_api_v1_watch_sessions__sid__chat_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchChat"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Watch Host Chat Api V1 Watch Sessions  Sid  Chat Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Watch Host Chat",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/watch/sessions/{sid}/control": {
+   "post": {
+    "description": "The host's play, pause and seek, and `tick` (where the host's player is) every few seconds.",
+    "operationId": "watch_control_api_v1_watch_sessions__sid__control_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/WatchControl"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Watch Control Api V1 Watch Sessions  Sid  Control Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Watch Control",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/watch/sessions/{sid}/events": {
+   "get": {
+    "description": "The session's channel (Server-Sent Events): play state, people, chat, settings, the end.",
+    "operationId": "watch_host_events_api_v1_watch_sessions__sid__events_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Watch Host Events",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/watch/sessions/{sid}/link": {
+   "post": {
+    "description": "A new link: the old one stops working; people already watching stay.",
+    "operationId": "watch_new_link_api_v1_watch_sessions__sid__link_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Sid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Watch New Link Api V1 Watch Sessions  Sid  Link Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Watch New Link",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/watch/sessions/{sid}/people/{pid}": {
+   "delete": {
+    "description": "Removes someone: their page stops at once and their browser can't join again with the link.",
+    "operationId": "watch_remove_person_api_v1_watch_sessions__sid__people__pid__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "sid",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{16}$",
+       "title": "Sid",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "pid",
+      "required": true,
+      "schema": {
+       "pattern": "^g[0-9a-f]{8}$",
+       "title": "Pid",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Watch Remove Person Api V1 Watch Sessions  Sid  People  Pid  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Watch Remove Person",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
     ]
    }
   },

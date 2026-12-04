@@ -28,6 +28,8 @@ PUBLIC_APP_PORTS = (PUBLIC_APP, KIBOTO)  # 443 only when remote access doesn't s
 SHARE_PATH = "/api/fs/shared"
 PORTAL_PATH = "/portal"  # the family portal (ADR 0007), on the share links' port too
 PUBLIC_PATHS = (SHARE_PATH, PORTAL_PATH)  # what may be on the internet on that port
+WATCH_PATH = "/watch"  # watch together's guests, only while a session lets people outside join
+FUNNEL_PATHS = (*PUBLIC_PATHS, WATCH_PATH)  # what Kiboto itself puts on that port through Funnel
 
 
 def owner(port: int) -> str:

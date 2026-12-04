@@ -34,6 +34,10 @@ If something here is wrong, please open an issue.
 - Where each person stopped in videos and songs (`media_progress.db`, for Continue watching), the
   seek previews and converted copies of videos, and subtitles read from videos: all in Kiboto's
   data folder on the NAS.
+- Watch together: the names people type, the chat and who is watching are held in memory only
+  while the session runs and are gone when it ends (or when Kiboto restarts); none of it is written
+  to disk. The security log keeps each start, join (with the address and browser), refusal,
+  removal, change of the outside switch, new link and end.
 - The event log: alerts, finished and failed backups, power, app and hardware events, kept 90
   days. Everyone who may view the system reads it, so it holds no file names, no camera alerts
   and no sign-ins; when the malware scan moves a file to quarantine it names the threat, not
@@ -82,6 +86,7 @@ forgets the random install id); its usage details are off until you turn them on
 | Anonymous health report | kiboto.net (the Kiboto project's receiver, which keeps no IP addresses) | basic: app version and build channel, platform, edition, processor type, image variant, install age and drive-count ranges, a random id; usage details (off unless turned on): features, ranges for memory, cores, storage, apps and people, GPU maker, sharing protocols, catalog app ids, AI server kind, language ([details](HEALTH_SIGNAL.md)) | weekly, the first after a day of running; basic on by default; both switched under **Help improve Kiboto** |
 | Diagnostics file's connection check | ghcr.io, github.com, api.github.com, registry-1.docker.io, kiboto.net | a name lookup and an opened connection to each, nothing else | only when you make a diagnostics file (Settings → General → About & updates) |
 | Video player art and plots (TMDb) | api.themoviedb.org, image.tmdb.org | the title and year read from the video's file name (for an episode the show's name and the season and episode numbers) and your own TMDb key; never the path or the file. The site sees your home's internet address | when you open a video, only after you turn on TMDb in My account with your own key (off by default; not for kids and guests). Answers and pictures are kept on the NAS, so a film is asked about once |
+| Watch together | the people you send a session's link to; with "Let people outside join", through Tailscale Funnel's relays on the share links' port (Tailscale carries the HTTPS connection to your NAS) | the film you play in that session (as it is, or converted by the NAS), its subtitles, the names people chose, the chat and who is watching; nothing else of the NAS. The link's token is in the address's #fragment, which browsers never send to the server or to other sites | only while a session you started from the player runs (24 hours at most); to people outside only while its "Let people outside join" switch is on (off by default, an administrator's choice, confirmed) |
 | Video player subtitle search (OpenSubtitles) | api.opensubtitles.com and its download host (dl.opensubtitles.com) | the video's OpenSubtitles hash (made from its size and its first and last 64 KB), the words of its file name, the language you chose and your own OpenSubtitles key; your OpenSubtitles account name and password if you gave them; the chosen subtitle's id | when you search for or download subtitles, only after you turn on OpenSubtitles in My account with your own key (off by default; not for kids and guests) |
 
 Your browser also loads Kiboto itself from the NAS; the desktop does not load fonts,

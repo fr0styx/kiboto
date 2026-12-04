@@ -178,9 +178,9 @@ def _links_served(handlers: dict[str, Any]) -> bool:
 
 
 def _others(handlers: dict[str, Any]) -> list[str]:
-    """The paths on the port that are neither the share links' nor the family portal's (the two
-    that are meant to be on the internet there)."""
-    return sorted(p for p in handlers if p.rstrip("/") not in tailnet_ports.PUBLIC_PATHS)
+    """The paths on the port that are neither the share links', the family portal's nor watch
+    together's (the ones Kiboto itself puts on the internet there)."""
+    return sorted(p for p in handlers if p.rstrip("/") not in tailnet_ports.FUNNEL_PATHS)
 
 
 def live(dns: str) -> bool:

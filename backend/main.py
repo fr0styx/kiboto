@@ -1039,6 +1039,11 @@ from backend.api.console_share import public_router as console_share_public_rout
 
 app.include_router(console_share_public_router)
 
+# Watch together: the guests' page and its routes under /watch, the session's own cookie
+from backend.api.watch_together import public_router as watch_together_public_router  # noqa: E402
+
+app.include_router(watch_together_public_router)
+
 # DMTF Redfish Scalable Platforms Management API
 import logging
 

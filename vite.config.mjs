@@ -39,10 +39,11 @@ export default defineConfig({
     emptyOutDir: false,
     chunkSizeWarningLimit: 800,
     rollupOptions: {
-      // the desktop, and the small page a console share link opens (ADR 0016)
+      // the desktop, the small page a console share link opens (ADR 0016) and watch together's guests' page
       input: {
         main: resolve(HERE, 'frontend/index.html'),
         'console-share': resolve(HERE, 'frontend/console-share/index.html'),
+        watch: resolve(HERE, 'frontend/watch/index.html'),
       },
       output: {
         manualChunks(id) {

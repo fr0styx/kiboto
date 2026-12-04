@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Kiboto</title>
+<!-- Watch together, the guests' page: its own small page, not the desktop. The link's token is in the
+     #fragment, which the page reads, sends once and clears. Everything it loads is under /watch. -->
+<style>
+  :root { color-scheme: dark; --bg: #0b1214; --panel: #12201f; --line: #24403c; --text: #e7f2ef; --soft: #9fb8b2; --accent: #4fd8c4; --warn: #f2c14e; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  body { display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+  #wt-sub { color: var(--accent); font-size: 13px; }
+  #wt-left { color: var(--soft); font-size: 13px; margin-left: auto; }
+  main { flex: 1; min-height: 0; display: flex; }
+  #wt-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; background: #000; position: relative; }
+  #wt-video { flex: 1; min-height: 0; width: 100%; background: #000; }
+  #wt-controls { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--panel); flex-wrap: wrap; }
+  #wt-seek { flex: 1; min-width: 120px; }
+  #wt-time { color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+  #wt-side { width: 300px; max-width: 40%; display: flex; flex-direction: column; border-left: 1px solid var(--line); background: var(--panel); }
+  #wt-side h2 { font-size: 13px; margin: 12px 12px 4px; color: var(--soft); }
+  #wt-people, #wt-chat { list-style: none; margin: 0; padding: 0 12px; }
+  #wt-people li { padding: 2px 0; }
+  #wt-people .away { color: var(--soft); }
+  #wt-chat { flex: 1; overflow: auto; min-height: 80px; }
+  #wt-chat li { padding: 3px 0; overflow-wrap: anywhere; }
+  #wt-chat b.host { color: var(--accent); }
+  #wt-say { display: flex; gap: 6px; padding: 8px 12px 12px; }
+  #wt-note { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(11, 18, 20, 0.92); z-index: 5; }
+  #wt-note[hidden], [hidden] { display: none !important; }
+  .card { max-width: 420px; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+  .card p { margin: 0 0 12px; }
+  label { display: block; margin-bottom: 6px; color: var(--soft); }
+  input[type=text], select { width: 100%; padding: 9px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  #wt-say input { flex: 1; min-width: 0; }
+  select { width: auto; }
+  button { padding: 7px 14px; border-radius: 999px; border: 1px solid var(--accent); background: transparent; color: var(--accent); font: inherit; cursor: pointer; }
+  .card button { margin-top: 12px; }
+  .quiet { color: var(--soft); font-size: 13px; }
+  button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+  @media (max-width: 700px) { main { flex-direction: column; } #wt-side { width: auto; max-width: none; border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; } }
+</style>
+<script type="module" src="/src/watch-page.js"></script>
+</head>
+<body>
+<header>
+  <h1 id="wt-title">Kiboto</h1>
+  <span id="wt-sub"></span>
+  <span id="wt-left"></span>
+</header>
+<main hidden>
+  <div id="wt-stage">
+    <video id="wt-video" playsinline preload="metadata"></video>
+    <div id="wt-controls">
+      <button type="button" id="wt-play" hidden></button>
+      <input type="range" id="wt-seek" min="0" max="0" step="0.1" value="0" hidden>
+      <span id="wt-time">0:00</span>
+      <span id="wt-who" class="quiet"></span>
+      <button type="button" id="wt-mute"></button>
+      <select id="wt-subs" hidden></select>
+      <button type="button" id="wt-full"></button>
+      <button type="button" id="wt-leave"></button>
+    </div>
+  </div>
+  <aside id="wt-side">
+    <h2 id="wt-people-h"></h2>
+    <ul id="wt-people"></ul>
+    <h2 id="wt-chat-h"></h2>
+    <ul id="wt-chat" aria-live="polite"></ul>
+    <form id="wt-say"><input type="text" name="text" maxlength="500" autocomplete="off"><button type="submit" id="wt-send"></button></form>
+  </aside>
+</main>
+<div id="wt-note" aria-live="polite"><div class="card"><p>…</p></div></div>
+</body>
+</html>

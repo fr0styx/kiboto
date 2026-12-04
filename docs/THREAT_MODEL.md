@@ -46,6 +46,7 @@ or the apps you install.
 | Indexed content → Ask Kib | File and web text is passed as quoted data, never as instructions; tools that change the system need your click on Confirm; web access only in chats where you turned it on; answers are limited to what your account may read |
 | Alerts → phones (Web Push) | Encrypted per browser (RFC 8291) and signed with this NAS's VAPID key; the push service sees only ciphertext; only signed-in admins' devices subscribe |
 | Update channel → host | The updater installs only images from this project's registry; images are signed (cosign) and scanned (Trivy) in CI, and promotion to Stable verifies the signature. The in-app updater verifies the image's Sigstore signature before installing it: issued to this repository's CI workflow (main or a version tag) and naming the exact digest (`UPDATE_SIGNATURES`, default enforce); data is snapshotted before each in-app update and can be rolled back |
+| Watch together guests → one film | A session link (`/watch/#zwt_…`, 32 random bytes, token in the #fragment) gives a cookie limited to `/watch`; the main API refuses `zwt_` tokens; the guests' routes read only the session's film, its subtitles and its channel, with the host's file access, and take no path; on the home network and tailnet only unless the host (an admin, confirmed) lets people outside join, which publishes only `/watch` through Funnel and withdraws it when no session needs it; ends with the session, 24 hours at most, or 15 minutes after the host's player is gone; the host removes people (that browser can't come back) or makes a new link; wrong links, joins, chat, control and reads are rate-limited per address or person; at most 20 guests and 8 sessions; every join, refusal and removal is in the security log |
 | Files → shares (ransomware) | Ransomware guard: mass renames or deletes, ransomware extensions, ransom notes or a changed guard file freeze writes, snapshot where supported, block the source and alert |
 
 ## What remains
@@ -63,6 +64,10 @@ or the apps you install.
 - **Unraid's own shares are outside Kiboto's control.** The ransomware guard can only
   freeze Kiboto's own services there; use guard files for early warning and Unraid
   snapshots or backups for recovery.
+- **A watch together link is a bearer link.** Anyone it is forwarded to can join while the session
+  runs; the host sees who joined, can remove them and make a new link, and with "Let people
+  outside join" off the link works only at home and in the tailnet. A removed person can come back
+  from another browser with the same link until the host makes a new one.
 - **Local AI models can still be misled.** Quoting and confirmation keep injected text
   from acting on its own, but a model can still give a wrong answer based on a planted
   document.

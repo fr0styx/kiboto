@@ -10,7 +10,7 @@
  *     return () => {};                       // optional: undone when the player closes
  *   });
  *
- * player: {path, name, kind, media, root, now(), duration(), seekTo(s), play(), pause(), announce(text)}
+ * player: {path, name, kind, media, root, now(), duration(), seekTo(s), playing(), play(), pause(), announce(text)}
  */
 export const SLOTS = ['together', 'cast'];
 
@@ -26,7 +26,7 @@ function fill(entry, name) {
   try {
     const undo = filler(slot, entry.player);
     slot.dataset.filled = '1';
-    slot.hidden = false;
+    slot.hidden = !slot.hasChildNodes(); // a filler may decline (Watch together for a song)
     if (typeof undo === 'function') entry.undo.push(undo);
   } catch (err) {
     console.warn(`The player's ${name} button could not be added:`, err);

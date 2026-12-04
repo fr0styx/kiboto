@@ -128,6 +128,7 @@ ACTIONS: dict[str, str] = {
     "apps.access_public": "Give {target} a public link. Anyone on the internet who has it sees Kiboto's sign-in first; only the people you allow get in",
     "apps.weakness_scan": "Download Trivy ({target}) and its weakness database, then read every app's image once to list its software. The database is downloaded again once a day",
     "apps.weakness_java": "Also download Trivy's Java database, several hundred MB more, once a day",
+    "watch.outside": "Let people outside join watch together for {target}. Anyone on the internet with the session's link can watch this film and chat until the session ends, 24 hours at most",
 }
 
 _pending: dict[str, dict[str, Any]] = {}
