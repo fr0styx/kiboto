@@ -157,7 +157,7 @@ def _id(dev: dict[str, Any]) -> str:
 
 def _complete(dev: dict[str, Any]) -> dict[str, Any] | None:
     """A device as Kiboto keeps it, its renderer description read for DLNA; None if unusable."""
-    from backend.services import cast_airplay
+    from backend.services import cast_airplay, cast_appletv
 
     ip, kind = str(dev.get("ip") or ""), dev.get("kind")
     if not cast_find.home_address(ip) or not isinstance(dev.get("port"), int):
@@ -170,7 +170,9 @@ def _complete(dev: dict[str, Any]) -> dict[str, Any] | None:
     elif kind == "airplay":
         if not cast_airplay.plays_video(txt):
             return None
-        out.update(video=True, volume=False, password=cast_airplay.needs_password(txt))
+        out.update(
+            video=True, volume=False, password=cast_airplay.needs_password(txt), pair_id=cast_appletv.pair_id(txt)
+        )
     elif kind == "dlna":
         try:
             desc = cast_dlna.describe(str(dev.get("location") or ""), ip)
@@ -208,6 +210,16 @@ def devices(refresh: bool = False, look: bool = True) -> dict[str, Any]:
         return {"devices": [public(d) for d in listed], "looked_at": int(_found["at"])}
 
 
+def pairing(dev: dict[str, Any]) -> dict[str, bool]:
+    """An AirPlay receiver's pairing (cast_appletv.py): paired already, or one an administrator can pair."""
+    from backend.services import cast_appletv
+
+    key = str(dev.get("pair_id") or "")
+    if dev.get("kind") != "airplay" or not key:
+        return {"paired": False, "pairable": False}
+    return {"paired": cast_appletv.is_paired(key), "pairable": cast_appletv.available()}
+
+
 def public(dev: dict[str, Any]) -> dict[str, Any]:
     return {
         "id": dev["id"],
@@ -217,6 +229,7 @@ def public(dev: dict[str, Any]) -> dict[str, Any]:
         "video": bool(dev.get("video")),
         "volume": bool(dev.get("volume")),
         "password": bool(dev.get("password")),
+        **pairing(dev),
     }
 
 

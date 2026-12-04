@@ -856,3 +856,6 @@
 /* Find TVs and speakers: what answered (management/cast-card.js) */
 .cast-found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .cast-found li { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+/* Pairing an Apple TV: the four digits the TV shows */
+.cast-pair { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cast-pin { width: 96px; min-height: 36px; box-sizing: border-box; padding: 7px 10px; border-radius: 6px; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); letter-spacing: 0.2em; }

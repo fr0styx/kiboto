@@ -28,6 +28,7 @@ from backend.errors import SaidError
 from backend.services import (
     cast,
     cast_airplay,
+    cast_appletv,
     cast_chromecast,
     cast_dlna,
     cast_find,
@@ -41,7 +42,7 @@ MAX_SESSIONS = 8
 QUALITY = "1080"
 _lock = threading.Lock()
 _sessions: dict[str, Cast] = {}
-DeviceError = (cast_chromecast.CastError, cast_dlna.DlnaError, cast_airplay.AirPlayError)
+DeviceError = (cast_chromecast.CastError, cast_dlna.DlnaError, cast_airplay.AirPlayError, cast_appletv.AppleTVError)
 
 
 @dataclass
@@ -105,6 +106,13 @@ def _title(c: Cast) -> str:
     return os.path.splitext(c.name)[0]
 
 
+def _airplay_for(dev: dict[str, Any]) -> Any:
+    """A paired Apple TV over AirPlay 2 (cast_appletv.py), any other receiver the legacy way."""
+    key = str(dev.get("pair_id") or "")
+    creds = cast_appletv.credentials(key) if key and cast_appletv.available() else ""
+    return cast_appletv.Session(dev, creds) if creds else cast_airplay.Session(dev["ip"], dev["port"])
+
+
 def _send(c: Cast, start: float) -> None:
     """Tells the device to play the film from `start` seconds."""
     kind, url = c.device["kind"], media_url(c, start)
@@ -116,14 +124,34 @@ def _send(c: Cast, start: float) -> None:
         cast_dlna.play(c.device["services"], url, _title(c), mime(c), at, c.live)
     else:
         if c.airplay is None:
-            c.airplay = cast_airplay.Session(c.device["ip"], c.device["port"])
+            c.airplay = _airplay_for(c.device)
+        if isinstance(c.airplay, cast_appletv.Session):
+            c.airplay.play(url, at)
+            return
         frac = at / c.duration if c.duration and at else 0.0
         c.airplay.play(url, frac)
 
 
+def _pair_first() -> SaidError:
+    if cast_appletv.available():
+        return SaidError(
+            "This Apple TV needs to be paired once. An administrator can pair it in Settings, Network.",
+            "cast_pair_first",
+        )
+    return SaidError("This AirPlay receiver asks to be paired, which Kiboto can't do yet.", "cast_pairing")
+
+
 def _said(e: Exception) -> SaidError:
+    if isinstance(e, cast_appletv.AppleTVError) and e.pairing:
+        return SaidError(
+            "This Apple TV no longer takes Kiboto's pairing. An administrator can forget it and pair it"
+            " again in Settings, Network.",
+            "cast_pair_again",
+        )
+    if isinstance(e, cast_appletv.AppleTVError) and e.only_stop:
+        return SaidError("This Apple TV takes only Stop from Kiboto.", "cast_only_stop")
     if isinstance(e, cast_airplay.AirPlayError) and e.pairing:
-        return SaidError("This AirPlay receiver asks to be paired, which Kiboto can't do yet.", "cast_pairing")
+        return _pair_first()
     logger.info("[Cast] the device refused: %s", e)
     return SaidError("The TV or speaker did not take the film.", "cast_device_failed")
 
@@ -131,8 +159,8 @@ def _said(e: Exception) -> SaidError:
 def start(dev_id: str, target: str, name: str, owner: str, at: float = 0.0, path: str = "") -> dict[str, Any]:
     cast.require_on()
     dev = cast.device(dev_id)
-    if dev.get("password"):
-        raise SaidError("This AirPlay receiver asks to be paired, which Kiboto can't do yet.", "cast_pairing")
+    if dev.get("password") and not cast.pairing(dev)["paired"]:
+        raise _pair_first()
     info = media_info.probe(target) or {}
     mode = cast_plan.choose(dev, info, name) if info else None
     if not mode:
@@ -319,5 +347,6 @@ def _purge() -> None:
         _forget(c, tell_device=False)
 
 
-if stop_all not in cast.TURNED_OFF:
-    cast.TURNED_OFF.append(stop_all)
+for _off in (stop_all, cast_appletv.cancel_pairings):
+    if _off not in cast.TURNED_OFF:
+        cast.TURNED_OFF.append(_off)

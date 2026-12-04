@@ -14,10 +14,11 @@ from backend.api.files.media_player import readable_file
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.confirmations import confirm_or_raise
 from backend.errors import ApiError, SaidError, said
-from backend.services import cast, cast_find, cast_session, video_compat
+from backend.services import cast, cast_appletv, cast_find, cast_session, video_compat
 
 router = APIRouter(tags=["Casting"])
 READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
+ADMIN = Depends(require_scope("system:config"))
 # a request that came through a tunnel, a proxy or a public link carries one of these
 _NOT_HOME = ("x-forwarded-for", "forwarded", "x-real-ip", "cf-connecting-ip", "true-client-ip", "cf-ray")
 _NOT_HOME_ALSO = ("tailscale-funnel-request", "x-forwarded-host")
@@ -36,6 +37,14 @@ class CastStart(BaseModel):
 class CastControl(BaseModel):
     action: str = Field(pattern="^(play|pause|seek|volume|mute)$")
     value: float | bool | None = None
+
+
+class CastPairStart(BaseModel):
+    device: str = Field(min_length=1, max_length=40)
+
+
+class CastPairPin(BaseModel):
+    pin: str = Field(pattern="^[0-9]{4}$")
 
 
 def _refused(e: SaidError, status: int = 409) -> ApiError:
@@ -66,7 +75,7 @@ async def put_cast_settings(
 
 @router.get("/cast/devices", dependencies=[READ])
 async def get_cast_devices(refresh: bool = False, look: bool = True) -> dict[str, Any]:
-    """{enabled, devices: [{id, name, kind, model, video, volume, password}], looked_at}: the TVs
+    """{enabled, devices: [{id, name, kind, model, video, volume, password, paired, pairable}], looked_at}: the TVs
     and speakers on the home network, looked for when asked (kept a minute; refresh=true asks again;
     look=false only says whether casting is on and what is kept, without asking the network)."""
     if not cast.settings()["enabled"]:
@@ -98,6 +107,57 @@ async def get_cast_sessions(principal: AuthenticatedPrincipal = Depends(get_curr
     """{sessions}: the casts this person started (an administrator: every one), as last seen, so a
     player opened again on the same film shows its controls."""
     return {"sessions": await asyncio.to_thread(cast_session.mine, principal.username, _admin(principal))}
+
+
+@router.get("/cast/paired", dependencies=[ADMIN])
+async def get_cast_paired() -> dict[str, Any]:
+    """{available, paired: [{id, name, model, paired_at}]}: the Apple TVs paired with Kiboto (never
+    their credentials), and whether pairing can be offered here (its library is installed)."""
+    return {"available": cast_appletv.available(), "paired": await asyncio.to_thread(cast_appletv.paired)}
+
+
+@router.post("/cast/pairing", dependencies=[ADMIN])
+async def post_cast_pairing(
+    body: CastPairStart, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """Asks an Apple TV on the list to show a PIN: {pairing, name, expires_in}. The PIN goes to
+    POST /cast/pairing/{pairing} within expires_in seconds."""
+
+    def begin() -> dict[str, Any]:
+        cast.require_on()
+        return cast_appletv.begin_pairing(cast.device(body.device), principal.username)
+
+    try:
+        return await asyncio.to_thread(begin)
+    except SaidError as e:
+        raise _refused(e) from None
+
+
+@router.post("/cast/pairing/{pairing}", dependencies=[ADMIN])
+async def post_cast_pairing_pin(
+    pairing: str, body: CastPairPin, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """The four digits the TV shows: {paired, id, name}. The credentials are kept sealed; the
+    pairing ends either way (a refused PIN starts again)."""
+    try:
+        return await asyncio.to_thread(cast_appletv.finish_pairing, pairing[:40], body.pin, principal.username)
+    except SaidError as e:
+        raise _refused(e) from None
+
+
+@router.delete("/cast/pairing/{pairing}", dependencies=[ADMIN])
+async def delete_cast_pairing(pairing: str) -> dict[str, Any]:
+    """Cancels a pairing still waiting for its PIN."""
+    return {"cancelled": await asyncio.to_thread(cast_appletv.cancel_pairing, pairing[:40])}
+
+
+@router.delete("/cast/paired/{device_id}", dependencies=[ADMIN])
+async def delete_cast_paired(device_id: str) -> dict[str, Any]:
+    """Forget this device: removes an Apple TV's pairing. Films go to it again only once it is paired again."""
+    key = cast_appletv.pair_id({"deviceid": device_id})
+    if not key:
+        raise HTTPException(status_code=404, detail="No such device.")
+    return {"forgotten": await asyncio.to_thread(cast_appletv.forget, key)}
 
 
 def _missing() -> HTTPException:

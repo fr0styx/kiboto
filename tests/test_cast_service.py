@@ -8,7 +8,16 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend import docker_client, runtime
-from backend.services import cast, cast_airplay, cast_chromecast, cast_dlna, cast_find, cast_session, video_compat
+from backend.services import (
+    cast,
+    cast_airplay,
+    cast_appletv,
+    cast_chromecast,
+    cast_dlna,
+    cast_find,
+    cast_session,
+    video_compat,
+)
 from tests.test_cast_protocols import DESC, SSDP_OK, FakeAirPlay, FakeCast, FakeRenderer
 
 CC_RAW = {
@@ -52,6 +61,8 @@ def _clean(monkeypatch):
     monkeypatch.setattr(cast_session, "_sessions", {})
     monkeypatch.setattr(runtime, "native", lambda: True)
     monkeypatch.setattr(cast_session, "_web_port", lambda: 8082)
+    # the legacy AirPlay path, whether or not pyatv is installed here (test_cast_appletv.py has the other)
+    monkeypatch.setattr(cast_appletv, "available", lambda: False)
     yield
 
 
@@ -95,6 +106,8 @@ def test_the_list_holds_the_three_kinds_with_what_each_can_do(home):
         "video": True,
         "volume": True,
         "password": False,
+        "paired": False,
+        "pairable": False,
     }
     assert by_kind["airplay"]["volume"] is False and by_kind["dlna"]["name"] == "Kitchen TV"
     assert by_kind["dlna"]["volume"] is True and by_kind["dlna"]["model"] == "Acme X1"

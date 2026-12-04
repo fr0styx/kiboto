@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1166 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1171 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -185,7 +185,12 @@ request and response schemas.
 
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/cast/devices` | any of `shares:read`, `storage:read`, `system:view` | {enabled, devices: [{id, name, kind, model, video, volume, password}], looked_at}: the TVs and speakers on the home network, looked for w… |
+| `GET` | `/api/v1/cast/devices` | any of `shares:read`, `storage:read`, `system:view` | {enabled, devices: [{id, name, kind, model, video, volume, password, paired, pairable}], looked_at}: the TVs and speakers on the home net… |
+| `GET` | `/api/v1/cast/paired` | `system:config` | {available, paired: [{id, name, model, paired_at}]}: the Apple TVs paired with Kiboto (never their credentials), and whether pairing can… |
+| `DELETE` | `/api/v1/cast/paired/{device_id}` | `system:config` | Forget this device: removes an Apple TV's pairing |
+| `POST` | `/api/v1/cast/pairing` | `system:config` | Asks an Apple TV on the list to show a PIN: {pairing, name, expires_in} |
+| `DELETE` | `/api/v1/cast/pairing/{pairing}` | `system:config` | Cancels a pairing still waiting for its PIN |
+| `POST` | `/api/v1/cast/pairing/{pairing}` | `system:config` | The four digits the TV shows: {paired, id, name} |
 | `GET` | `/api/v1/cast/sessions` | any of `shares:read`, `storage:read`, `system:view` | {sessions}: the casts this person started (an administrator: every one), as last seen, so a player opened again on the same film shows it… |
 | `POST` | `/api/v1/cast/sessions` | any of `shares:read`, `storage:read`, `system:view` | Sends a film or song the person may open to a device, from `start` seconds |
 | `DELETE` | `/api/v1/cast/sessions/{sid}` | any of `shares:read`, `storage:read`, `system:view` | Stops the film on the device and ends its address; says where it was, to carry on here |

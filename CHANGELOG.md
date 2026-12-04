@@ -258,6 +258,8 @@ The English text file loaded after the page opens is built in a tenth of a secon
 
 Everyone's wallpaper set and the household default are now changed only by admins, and adding a picture no longer changes the household default.
 
+The image ships pyatv (MIT) with aiohttp and zeroconf for AirPlay 2, about 6 MB more to download; they are loaded only when an Apple TV is paired or sent a film.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -375,6 +377,8 @@ Apache Guacamole's guacamole-common-js 1.6.0 (Apache-2.0) is included as the bro
 Each person picks their own wallpaper, and it follows their account to every browser and device; "Household default" goes back to the admin's choice, which everyone sees until they pick one.
 
 People can add pictures of their own for the wallpaper (up to 50, seen only by them; guests pick but do not add); admins choose whether an upload goes to everyone's pictures.
+
+Casting: newer Apple TVs that ask to be paired can be paired once by an administrator in Settings → Network (the TV shows four digits, typed in Kiboto), and then take films over AirPlay 2; "Forget this device" removes the pairing, which is kept encrypted.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

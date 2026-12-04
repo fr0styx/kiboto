@@ -2776,6 +2776,35 @@
     "title": "CastControl",
     "type": "object"
    },
+   "CastPairPin": {
+    "properties": {
+     "pin": {
+      "pattern": "^[0-9]{4}$",
+      "title": "Pin",
+      "type": "string"
+     }
+    },
+    "required": [
+     "pin"
+    ],
+    "title": "CastPairPin",
+    "type": "object"
+   },
+   "CastPairStart": {
+    "properties": {
+     "device": {
+      "maxLength": 40,
+      "minLength": 1,
+      "title": "Device",
+      "type": "string"
+     }
+    },
+    "required": [
+     "device"
+    ],
+    "title": "CastPairStart",
+    "type": "object"
+   },
    "CastSettings": {
     "properties": {
      "enabled": {
@@ -53141,7 +53170,7 @@
   },
   "/api/v1/cast/devices": {
    "get": {
-    "description": "{enabled, devices: [{id, name, kind, model, video, volume, password}], looked_at}: the TVs\nand speakers on the home network, looked for when asked (kept a minute; refresh=true asks again;\nlook=false only says whether casting is on and what is kept, without asking the network).",
+    "description": "{enabled, devices: [{id, name, kind, model, video, volume, password, paired, pairable}], looked_at}: the TVs\nand speakers on the home network, looked for when asked (kept a minute; refresh=true asks again;\nlook=false only says whether casting is on and what is kept, without asking the network).",
     "operationId": "get_cast_devices_api_v1_cast_devices_get",
     "parameters": [
      {
@@ -53196,6 +53225,243 @@
      "shares:read",
      "storage:read",
      "system:view"
+    ]
+   }
+  },
+  "/api/v1/cast/paired": {
+   "get": {
+    "description": "{available, paired: [{id, name, model, paired_at}]}: the Apple TVs paired with Kiboto (never\ntheir credentials), and whether pairing can be offered here (its library is installed).",
+    "operationId": "get_cast_paired_api_v1_cast_paired_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Cast Paired Api V1 Cast Paired Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Cast Paired",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/cast/paired/{device_id}": {
+   "delete": {
+    "description": "Forget this device: removes an Apple TV's pairing. Films go to it again only once it is paired again.",
+    "operationId": "delete_cast_paired_api_v1_cast_paired__device_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "device_id",
+      "required": true,
+      "schema": {
+       "title": "Device Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Cast Paired Api V1 Cast Paired  Device Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Cast Paired",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/cast/pairing": {
+   "post": {
+    "description": "Asks an Apple TV on the list to show a PIN: {pairing, name, expires_in}. The PIN goes to\nPOST /cast/pairing/{pairing} within expires_in seconds.",
+    "operationId": "post_cast_pairing_api_v1_cast_pairing_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CastPairStart"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Cast Pairing Api V1 Cast Pairing Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Cast Pairing",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/cast/pairing/{pairing}": {
+   "delete": {
+    "description": "Cancels a pairing still waiting for its PIN.",
+    "operationId": "delete_cast_pairing_api_v1_cast_pairing__pairing__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pairing",
+      "required": true,
+      "schema": {
+       "title": "Pairing",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete Cast Pairing Api V1 Cast Pairing  Pairing  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete Cast Pairing",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "post": {
+    "description": "The four digits the TV shows: {paired, id, name}. The credentials are kept sealed; the\npairing ends either way (a refused PIN starts again).",
+    "operationId": "post_cast_pairing_pin_api_v1_cast_pairing__pairing__post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "pairing",
+      "required": true,
+      "schema": {
+       "title": "Pairing",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/CastPairPin"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Cast Pairing Pin Api V1 Cast Pairing  Pairing  Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Cast Pairing Pin",
+    "tags": [
+     "Casting"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

@@ -5,10 +5,11 @@ start, /rate to pause and play, /scrub to seek, GET /playback-info for where it 
 receiver stops the film when the connection that sent /play closes, so a cast keeps its own
 connection open and asks for /playback-info on it every few seconds.
 
-Not here (it needs a library Kiboto doesn't ship yet, pyatv): receivers that ask to be paired
-(AirPlay 2 with "Require password" or HomeKit access control) answer 401, 403 or 470, which is
-said as such; AirPlay speakers without a screen take sound over a different protocol (RAOP) and
-are not listed. The volume of a film sent this way is the receiver's own.
+Receivers that ask to be paired (AirPlay 2 with "Require password" or HomeKit access control)
+answer 401, 403 or 470, which is said as such: an administrator pairs such an Apple TV once, and
+from then on its films go through cast_appletv.py (pyatv). AirPlay speakers without a screen take
+sound over a different protocol (RAOP) and are not listed. The volume of a film sent this way is
+the receiver's own.
 """
 
 from __future__ import annotations

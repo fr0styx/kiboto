@@ -47,7 +47,7 @@ export function castMenuSections(devices, { video, current, onPick, onLook, onSt
     const silent = video && !d.video;
     const hint = silent
       ? t('cast.sound_only', 'Sound only')
-      : d.password
+      : d.password && !d.paired
         ? t('cast.needs_pairing', 'Asks to be paired')
         : '';
     return {

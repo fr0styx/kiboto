@@ -12,7 +12,8 @@ const { attachCast, castButton, castMenuSections, castModeText, castStateText } 
 const { attachSlots } = await import('../components/player/slots.js');
 const { closeMenu } = await import('../components/player/menu.js');
 const { videoMarkup } = await import('../components/player/ui.js');
-const { loadCastCard, castStatus, foundHtml } = await import('../components/management/cast-card.js');
+const { loadCastCard, castStatus, foundHtml, pairedHtml, pinHtml } =
+  await import('../components/management/cast-card.js');
 const { confirmTextFor } = await import('../confirm-text.js');
 
 const DEVICES = [
@@ -268,5 +269,120 @@ describe('the Network card for casting', () => {
     const asked = confirmTextFor({ action: 'network.cast', target: '' });
     expect(asked.title).toBe('Turn on');
     expect(asked.msg).toContain('look for TVs and speakers on the home network');
+  });
+});
+
+describe('pairing an Apple TV from the Network card', () => {
+  const APPLE = { ...DEVICES[2], pairable: true, paired: false };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.innerHTML = '';
+  });
+
+  function mockPairing({ paired = [] } = {}) {
+    const kept = { paired };
+    vi.spyOn(api, 'get').mockImplementation(async (url) => {
+      if (url === '/api/cast/settings') return { enabled: true, how: 'self', found: 1 };
+      if (url.startsWith('/api/cast/devices')) return { enabled: true, devices: [DEVICES[0], APPLE] };
+      if (url === '/api/cast/paired') return { available: true, paired: kept.paired };
+      throw new Error('no');
+    });
+    const post = vi.spyOn(api, 'post').mockImplementation(async (url, body) => {
+      if (url === '/api/cast/pairing') return { pairing: 'p1', name: 'Bedroom', expires_in: 120 };
+      if (body.pin !== '4321') throw new Error('That PIN was not accepted. Start again and type the PIN the TV shows.');
+      kept.paired = [{ id: 'AA:BB:CC:DD:EE:01', name: 'Bedroom', model: '', paired_at: 1 }];
+      return { paired: true, id: 'AA:BB:CC:DD:EE:01', name: 'Bedroom' };
+    });
+    const del = vi.spyOn(api, 'delete').mockResolvedValue({ cancelled: true, forgotten: true });
+    return { post, del, kept };
+  }
+
+  async function openCard() {
+    document.body.innerHTML = '<div id="cast-card" hidden></div>';
+    await loadCastCard();
+    const card = document.getElementById('cast-card');
+    card.querySelector('#cast-look').click();
+    await vi.waitFor(() => expect(card.querySelector('[data-cast-pair]')).not.toBeNull());
+    return card;
+  }
+
+  function typePin(card, pin) {
+    const input = card.querySelector('#cast-pin');
+    input.value = pin;
+    card.querySelector('[data-cast-pin-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  }
+
+  it('asks the TV for a PIN, sends the four digits, then lists it to forget', async () => {
+    const { post, del } = mockPairing();
+    const card = await openCard();
+    expect(card.textContent).toContain('Newer Apple TVs ask to be paired once');
+    const pair = card.querySelector('[data-cast-pair]');
+    expect(pair.getAttribute('aria-label')).toBe('Pair Bedroom');
+    pair.click();
+    await vi.waitFor(() => expect(card.querySelector('#cast-pin')).not.toBeNull());
+    expect(post).toHaveBeenCalledWith('/api/cast/pairing', { device: 'ai-3' });
+    expect(card.textContent).toContain('Type the four digits Bedroom shows.');
+    typePin(card, ' 4321 ');
+    await vi.waitFor(() => expect(card.querySelector('#cast-pair-said').textContent).toBe('Bedroom is paired.'));
+    expect(post).toHaveBeenCalledWith('/api/cast/pairing/p1', { pin: '4321' });
+    expect(card.querySelector('#cast-pin')).toBeNull();
+    await vi.waitFor(() => expect(card.querySelector('[data-cast-forget]')).not.toBeNull());
+    expect(card.textContent).toContain('Paired Apple TVs');
+    card.querySelector('[data-cast-forget]').click();
+    await vi.waitFor(() => expect(card.querySelector('#cast-pair-said').textContent).toContain('Bedroom is forgotten'));
+    expect(del).toHaveBeenCalledWith('/api/cast/paired/AA%3ABB%3ACC%3ADD%3AEE%3A01');
+  });
+
+  it('says a refused PIN or a TV that does not answer, and cancels a pairing', async () => {
+    const { post, del } = mockPairing();
+    vi.spyOn(api, 'put').mockResolvedValue({ enabled: true, how: 'self', found: 1 });
+    const card = await openCard();
+    card.querySelector('[data-cast-pair]').click();
+    await vi.waitFor(() => expect(card.querySelector('#cast-pin')).not.toBeNull());
+    typePin(card, '0000');
+    await vi.waitFor(() =>
+      expect(card.querySelector('#cast-pair-said').textContent).toContain('That PIN was not accepted')
+    );
+    card.querySelector('[data-cast-pair]').click();
+    await vi.waitFor(() => expect(card.querySelector('[data-cast-pair-cancel]')).not.toBeNull());
+    card.querySelector('[data-cast-pair-cancel]').click();
+    await vi.waitFor(() => expect(del).toHaveBeenCalledWith('/api/cast/pairing/p1'));
+    expect(card.querySelector('#cast-pin')).toBeNull();
+    post.mockRejectedValueOnce(new Error('The Apple TV did not start pairing. Check that it is on, then try again.'));
+    card.querySelector('[data-cast-pair]').click();
+    await vi.waitFor(() =>
+      expect(card.querySelector('#cast-pair-said').textContent).toContain('did not start pairing')
+    );
+  });
+
+  it('shows the paired list when the card opens, and says a forget that failed', async () => {
+    const { del } = mockPairing({ paired: [{ id: 'AA:BB:CC:DD:EE:01', name: 'Bedroom', model: '', paired_at: 1 }] });
+    const card = await openCard();
+    await vi.waitFor(() => expect(card.querySelector('[data-cast-forget]')).not.toBeNull());
+    del.mockRejectedValueOnce(new Error('Forbidden'));
+    card.querySelector('[data-cast-forget]').click();
+    await vi.waitFor(() => expect(card.querySelector('#cast-pair-said').textContent).toBe('Forbidden'));
+    vi.spyOn(api, 'get').mockRejectedValue(new Error('gone'));
+    del.mockRejectedValueOnce(new Error(''));
+    card.querySelector('[data-cast-forget]').click();
+    await vi.waitFor(() => expect(card.querySelector('#cast-paired').textContent).toBe(''));
+    expect(card.querySelector('#cast-pair-said').textContent).toBe('Casting could not be changed.');
+  });
+
+  it('marks paired devices, in the card and in the player menu', () => {
+    const shown = String(foundHtml([{ ...APPLE, paired: true }]));
+    expect(shown).toContain('Paired');
+    expect(shown).not.toContain('data-cast-pair=');
+    expect(String(foundHtml([{ ...APPLE, pairable: false }]))).not.toContain('data-cast-pair=');
+    expect(pairedHtml([])).toBe('');
+    expect(String(pinHtml('Den'))).toContain('Type the four digits Den shows.');
+    const [found] = castMenuSections([{ ...APPLE, paired: true }], {
+      video: true,
+      current: null,
+      onPick() {},
+      onLook() {},
+      onStop() {},
+    });
+    expect(found.items[0].hint).toBe('AirPlay · AppleTV6,2');
   });
 });
