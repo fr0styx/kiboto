@@ -125,3 +125,39 @@ def test_the_bin_and_restore_take_the_sidecar_along(client, auth_headers, album)
     assert os.path.exists(src + ".xmp")
     bin_files = os.path.join(album, ".RecycleBin", "files")
     assert not os.path.isdir(bin_files) or not [n for n in os.listdir(bin_files) if n.endswith(".xmp")]
+
+
+# ---------- the File Explorer's batch operations (FM-1) use the same single-item steps ----------
+
+
+def test_a_batch_rename_and_its_undo_take_the_sidecar_along(client, auth_headers, album):
+    src = os.path.join(album, "IMG_1.jpg")
+    items = [{"path": src, "new_name": "Beach.jpg"}]
+    body = ok(client.post("/api/fs/rename-batch", json={"items": items}, headers=auth_headers))
+    assert body["ok"] is True
+    assert os.path.exists(os.path.join(album, "Beach.jpg.xmp")) and not os.path.exists(src + ".xmp")
+    ok(client.post("/api/fs/rename-batch/undo", json={"token": body["undo_token"]}, headers=auth_headers))
+    assert os.path.exists(src + ".xmp") and not os.path.exists(os.path.join(album, "Beach.jpg.xmp"))
+
+
+def test_a_sidecar_renamed_in_the_same_batch_has_its_own_turn(client, auth_headers, album):
+    src = os.path.join(album, "IMG_1.jpg")
+    items = [{"path": src, "new_name": "Beach.jpg"}, {"path": src + ".xmp", "new_name": "notes.xmp"}]
+    body = ok(client.post("/api/fs/rename-batch", json={"items": items}, headers=auth_headers))
+    assert body["ok"] is True, body
+    assert sorted(n for n in os.listdir(album) if n != "sub") == ["Beach.jpg", "notes.xmp"]
+    ok(client.post("/api/fs/rename-batch/undo", json={"token": body["undo_token"]}, headers=auth_headers))
+    assert sorted(n for n in os.listdir(album) if n != "sub") == ["IMG_1.jpg", "IMG_1.jpg.xmp"]
+
+
+def test_deleting_many_takes_the_sidecar_to_the_bin(client, auth_headers, album):
+    src = os.path.join(album, "IMG_1.jpg")
+    _write(os.path.join(album, "IMG_2.jpg"))
+    _write(os.path.join(album, "IMG_2.jpg.xmp"))
+    paths = [src, os.path.join(album, "IMG_2.jpg"), os.path.join(album, "IMG_2.jpg.xmp")]
+    body = ok(client.post("/api/fs/delete", json={"paths": paths}, headers=auth_headers))
+    assert body["status"] == "ok", body  # IMG_2's sidecar was listed: deleted on its own turn, not missing
+    assert sorted(os.listdir(album)) == [".RecycleBin", "sub"]
+    first = next(r for r in body["results"] if r["path"] == src)
+    back = ok(client.post("/api/fs/trash/restore", json={"item_id": first["trash_id"]}, headers=auth_headers))
+    assert os.path.realpath(back["path"]) == os.path.realpath(src) and os.path.exists(src + ".xmp")

@@ -90,6 +90,12 @@ Errors a SAS drive could not correct are counted again; they were read under a f
 
 A whole-box restore starts the apps again, and asks before using a newer image when the recorded one is gone.
 
+File Explorer: downloading several items zips all of them, a copy into the same folder makes "name (copy)" instead of clashing with itself, and cancelling the name question keeps what was cut.
+
+File Explorer: where you may only read, buttons that would fail are greyed out or left out.
+
+Photos: a photo's .xmp sidecar now follows it when many items are deleted at once.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -222,6 +228,14 @@ New virtual machines on Kiboto OS get a dataset of their own, and existing ones 
 
 Apps connected to family sign-in from now on let in only administrators and the people they are shared with; apps connected before keep letting the whole family in.
 
+File Explorer: every window is built the same way and keeps its own folder, size and place after a reload; the dock icon brings the window used last forward, and a middle click, the dock menu or Ctrl+Alt+N opens another.
+
+File Explorer: a change reloads only the windows showing that folder, keeping the scroll, the selection and a search, and never asks to wake a disk.
+
+File Explorer list: one "···" button per row instead of an Actions column, words for each file's kind, breadcrumbs whose › opens the folders inside, folder sizes for the rows in view ("Asleep" on a sleeping disk), and cards on phones.
+
+File Explorer: big folders open faster, read once and served in sorted pages; when names clash, each item can get its own answer in one copy or move.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -275,6 +289,10 @@ One start order for apps and virtual machines: each starts after the ones above 
 Each person sees only the apps shared with them in a new My apps window; a new app is for administrators only until shared, and chosen people can look after an app (restart, logs, update).
 
 "Only through Kiboto's sign-in" per app, off by default: the app's address asks for a Kiboto account at home too.
+
+File Explorer: type a name's first letters to jump to it, PageUp and PageDown, and Ctrl+Z to undo the last move, rename or delete.
+
+File Explorer: "Show hidden items" in the View menu says how many there are and is remembered with your account; "Previous versions" appears in the right-click menu only for files that have some.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

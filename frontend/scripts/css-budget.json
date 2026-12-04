@@ -1,9 +1,9 @@
 {
   "important": 3361,
   "buttonClasses": 76,
-  "inlineStyles": 1014,
+  "inlineStyles": 985,
   "emojiIcons": 2,
-  "colours": 2556,
+  "colours": 2542,
   "primitiveUses": 4,
   "importantPerFile": {
     "frontend/index.html": 64,
@@ -70,7 +70,7 @@
     "frontend/src/components/dock/user-flyout.js": 1,
     "frontend/src/components/fan-control.js": 5,
     "frontend/src/components/file-manager-helpers.js": 8,
-    "frontend/src/components/file-manager.js": 34,
+    "frontend/src/components/file-manager.js": 20,
     "frontend/src/components/file-preview-modal.js": 6,
     "frontend/src/components/led-control.js": 10,
     "frontend/src/components/management.js": 8,

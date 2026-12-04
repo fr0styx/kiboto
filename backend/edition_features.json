@@ -126,9 +126,19 @@
    "linux": "no",
    "os": "yes"
   },
+  "files_windows": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "firewall": {
    "beside": "host",
    "linux": "host",
+   "os": "yes"
+  },
+  "fm_big_folders": {
+   "beside": "yes",
+   "linux": "yes",
    "os": "yes"
   },
   "front_screen": {

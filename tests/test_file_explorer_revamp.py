@@ -32,7 +32,7 @@ def test_browse_enriched_metadata(client, auth_headers, tmp_path):
 
         assert "subfolder" in dirs
         assert dirs["subfolder"]["is_dir"] is True
-        assert dirs["subfolder"]["size"] == 0
+        assert dirs["subfolder"]["size"] is None  # a folder's size is unknown here, not 0 (FM-1)
         assert "mtime" in dirs["subfolder"]
 
 

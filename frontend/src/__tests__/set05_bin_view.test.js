@@ -76,15 +76,19 @@ describe('the Recycle Bin in the File Explorer (SET-05)', () => {
     expect(document.getElementById('fm-context-menu').textContent).toContain('Delete for good');
   });
 
-  it('a row and a card in the bin offer Restore and "Delete for good", and nothing else', () => {
-    for (const act of ['download', 'share', 'rename', 'delete']) {
-      expect(
-        page.match(new RegExp(`\\$\\{!this\\._inBin && [^\`]*\`<button class="fm-act-btn" data-act="${act}"`, 'g')),
-        act
-      ).toHaveLength(2);
-    }
-    expect(page.match(/\$\{this\._inBin \? binRowActions\(escPath\) : ''\}/g)).toHaveLength(2);
-    expect(page).toContain('data-act="restore"');
+  it('a row in the bin has one labelled "···" (its menu: Restore, Get info, Delete for good) and says where it was', () => {
+    const fm = Object.create(FileManagerWindow.prototype);
+    Object.assign(fm, { _inBin: true, currentPath: '/mnt/user/.RecycleBin' });
+    const row = document.createElement('div');
+    row.innerHTML = fm.rowCells(
+      { name: 'budget.csv', path: BIN, is_dir: false, size: 3, mtime: 1, original_path: '/mnt/user/Docs/budget.csv' },
+      null
+    );
+    const buttons = [...row.querySelectorAll('button')];
+    expect(buttons.map((b) => b.dataset.act)).toEqual(['more']);
+    expect(buttons[0].getAttribute('aria-label')).toBe('More actions for budget.csv');
+    expect(row.querySelector('.fm-col-type').textContent).toBe('/mnt/user/Docs');
+    expect(page).not.toContain('binRowActions');
   });
 
   it('the row button and the phone’s "···" restore', async () => {

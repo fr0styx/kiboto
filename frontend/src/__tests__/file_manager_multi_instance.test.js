@@ -72,6 +72,7 @@ describe('File Manager Multi-Instance & Multi-Selection Protection', () => {
   it('initializes primary window and allows opening a second independent instance', async () => {
     const primaryWin = document.getElementById('file-manager-window');
     expect(primaryWin).not.toBeNull();
+    openFileManager(); // the first window is open; "New window" then opens a second one
 
     // Open second instance pointing to OneDrive remote
     const secInst = openNewFileManagerWindow('/mnt/remotes/onedrive');
@@ -155,7 +156,7 @@ describe('File Manager Multi-Instance & Multi-Selection Protection', () => {
     ]);
   });
 
-  it('handles inter-window file drop and triggers cross-window refresh', async () => {
+  it('handles inter-window file drop: the move starts, and the windows reload when it ends', async () => {
     const primaryInst = getActiveFmInstance();
     await primaryInst.loadPath('/mnt/user/vault');
 
@@ -187,7 +188,16 @@ describe('File Manager Multi-Instance & Multi-Selection Protection', () => {
     // Wait microtasks for transfer
     await new Promise((resolve) => setTimeout(resolve, 50));
 
-    expect(refreshSpy).toHaveBeenCalled();
+    const { api } = await import('../api.js');
+    expect(api.post).toHaveBeenCalledWith(
+      '/api/fs/transfer/async',
+      expect.objectContaining({
+        sources: ['/mnt/user/vault/local-file1.jpg'],
+        destination_dir: '/mnt/remotes/onedrive',
+      })
+    );
+    // the reload waits for the transfer to finish (it came at once, and again twice later)
+    expect(refreshSpy).not.toHaveBeenCalled();
   });
 
   it('destroys secondary instance cleanly removing it from DOM and unregistering from DockManager', () => {

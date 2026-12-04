@@ -11,6 +11,7 @@ import errno
 import os
 import re
 import shutil
+import stat
 import tarfile
 import threading
 import time
@@ -24,7 +25,7 @@ from backend import legacy_names, owned
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, is_protected, prune_protected, read_json
 from backend.ignored_errors import ignored
-from backend.services import photo_sidecars, recycle_bin
+from backend.services import listing_cache, photo_sidecars, recycle_bin
 
 TRANSFERS_FILE = os.path.join(DATA_DIR, "transfers.json")  # copies and moves, kept across restarts (REL-25)
 
@@ -97,8 +98,54 @@ def _generate_unique_target(dst_path: str) -> str:
         counter += 1
 
 
+def _side(path: str, st: os.stat_result | None) -> dict[str, Any]:
+    """One side of a name clash, for the person to compare (FM-1)."""
+    is_dir = st is not None and stat.S_ISDIR(st.st_mode)
+    return {
+        "path": path,
+        "size": st.st_size if st is not None and not is_dir else None,
+        "mtime": st.st_mtime if st is not None else None,
+        "is_dir": is_dir,
+    }
+
+
+def copy_name(dst_path: str) -> str:
+    """A free name for a copy made in the item's own folder: "name (copy).ext", then
+    "name (copy 2).ext" and on (FM-1)."""
+    parent, base = os.path.split(dst_path)
+    stem, ext = (base, "") if os.path.isdir(dst_path) else os.path.splitext(base)
+    n = 1
+    while True:
+        candidate = os.path.join(parent, f"{stem} (copy{'' if n == 1 else f' {n}'}){ext}")
+        if not os.path.lexists(candidate):
+            return candidate
+        n += 1
+
+
+def same_folder_copy_names(sources: list[str], destination_dir: str, names: list[str] | None) -> list[str] | None:
+    """The names a copy takes when items are copied into the folder they are in; None when none is."""
+    out = list(names or [""] * len(sources))
+    hit = False
+    for i, src in enumerate(sources):
+        target = os.path.join(destination_dir, out[i] or os.path.basename(src.rstrip("/\\")))
+        if os.path.lexists(src) and os.path.realpath(target) == os.path.realpath(src):
+            out[i] = os.path.basename(copy_name(target))
+            hit = True
+    return out if hit or names else None
+
+
+POLICY_WORDS = {"replace": "overwrite"}  # the words the page uses for the policies
+
+
+def item_policy(name: str, default: "CollisionPolicy", policies: dict[str, str] | None) -> "CollisionPolicy":
+    """The policy the person chose for this one item (by its name in the destination), else the default."""
+    word = (policies or {}).get(name)
+    return CollisionPolicy(POLICY_WORDS.get(word, word)) if word else default
+
+
 def check_transfer_conflicts(sources: list[str], destination_dir: str) -> dict[str, Any]:
-    """Pre-flight check: inspect whether any source items conflict with existing items in destination_dir."""
+    """Pre-flight check: inspect whether any source items conflict with existing items in destination_dir.
+    An item copied into its own folder clashes with nothing: it becomes "name (copy)" (FM-1)."""
     conflicts = []
 
     for src in sources:
@@ -108,7 +155,7 @@ def check_transfer_conflicts(sources: list[str], destination_dir: str) -> dict[s
         item_name = os.path.basename(src.rstrip("/\\"))
         dst_target = os.path.join(destination_dir, item_name)
 
-        if os.path.lexists(dst_target):
+        if os.path.lexists(dst_target) and os.path.realpath(dst_target) != os.path.realpath(src):
             is_dir = os.path.isdir(src) and os.path.isdir(dst_target)
             src_stat = os.stat(src) if os.path.exists(src) else None
             dst_stat = os.stat(dst_target) if os.path.exists(dst_target) else None
@@ -123,6 +170,9 @@ def check_transfer_conflicts(sources: list[str], destination_dir: str) -> dict[s
                     "dest_size": dst_stat.st_size if dst_stat and not is_dir else 0,
                     "source_mtime": src_stat.st_mtime if src_stat else 0.0,
                     "dest_mtime": dst_stat.st_mtime if dst_stat else 0.0,
+                    # each side on its own, to compare (FM-1)
+                    "source_info": _side(src, src_stat),
+                    "dest_info": _side(dst_target, dst_stat),
                 }
             )
 
@@ -621,8 +671,7 @@ def _file_with_sidecars(
 ) -> str:
     """One file of the list; a photo's XMP sidecars follow it (photo_sidecars.py), unless a
     sidecar is itself one of the items being moved or copied."""
-    listed = {os.path.normpath(s) for s in sources}
-    sidecars = [(p, kind) for p, kind in photo_sidecars.sidecars_of(src) if os.path.normpath(p) not in listed]
+    sidecars = photo_sidecars.sidecars_of(src, sources)
     landed: list[str] = []
     existed = bool(sidecars) and os.path.lexists(dst)
     result = _transfer_single_file(src, dst, action=action, policy=policy, progress=progress, landed=landed)
@@ -641,6 +690,7 @@ def execute_transfer(
     progress: TransferProgress | None = None,
     target_names: list[str] | None = None,
     carried: list[tuple[str, str]] | None = None,
+    policies: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """
     Main transfer entry point.
@@ -648,6 +698,7 @@ def execute_transfer(
     `target_names` (same length as `sources`) gives each item a new name, e.g. for duplicates.
     `carried` collects (old, new) for each item a move took whole to a name that was free: a merge
     into a folder already there, or a file kept under another name, is not listed.
+    `policies` gives one item (by its name in the destination) its own policy (FM-1).
     """
     collision_policy = CollisionPolicy(policy.lower())
     with contextlib.suppress(OSError):
@@ -677,8 +728,8 @@ def execute_transfer(
                 if progress is not None:
                     progress.skip_tree(src)
                 continue
-            summary["errors"].append({"path": src, "error": "Source and destination are the same"})
-            continue
+            dst_target = copy_name(dst_target)  # a copy in its own folder: "name (copy)" (FM-1)
+        item_pol = item_policy(item_name, collision_policy, policies)
 
         fresh = action == "move" and carried is not None and not os.path.lexists(dst_target)
         try:
@@ -687,12 +738,12 @@ def execute_transfer(
                     src,
                     dst_target,
                     action=action,
-                    policy=collision_policy,
+                    policy=item_pol,
                     stats=summary,
                     progress=progress,
                 )
             else:
-                result = _file_with_sidecars(src, dst_target, action, collision_policy, progress, sources)
+                result = _file_with_sidecars(src, dst_target, action, item_pol, progress, sources)
                 if result in ("transferred", "renamed"):
                     summary["transferred"] += 1
                 elif result == "skipped":
@@ -722,6 +773,9 @@ class TransferTaskStatus(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     INTERRUPTED = "interrupted"  # Kiboto stopped while it ran: resume, undo or dismiss (REL-25)
+
+
+_ENDED = (TransferTaskStatus.COMPLETED, TransferTaskStatus.FAILED, TransferTaskStatus.CANCELLED)
 
 
 class SpeedTracker:
@@ -778,6 +832,7 @@ class TransferTask:
         self.kind = action  # "duplicate" for copies made next to the original
         self.target_names: list[str] = []
         self.existed: list[bool] = []  # per source: its target was already there (REL-25 undo)
+        self.policies: dict[str, str] = {}  # per item name: its own collision policy (FM-1)
         self.result: dict[str, Any] | None = None
 
         self._pause_event = threading.Event()
@@ -809,11 +864,22 @@ class TransferTask:
             "kind": self.kind,
             "result": self.result,
             "can_undo": self.status == TransferTaskStatus.INTERRUPTED and not all(self.existed or [True]),
+            "dirs": self.dirs(),
         }
+
+    def dirs(self) -> list[str]:
+        """The folders this task changes, so the windows showing them load again (FM-1)."""
+        moved = {os.path.dirname(s.rstrip("/\\")) for s in self.sources} if self.action == "move" else set()
+        return sorted({self.destination, *moved} - {""})
 
     def record(self) -> dict[str, Any]:
         """What is saved across a restart."""
-        return {**self.to_dict(), "target_names": self.target_names, "existed": self.existed}
+        return {
+            **self.to_dict(),
+            "target_names": self.target_names,
+            "existed": self.existed,
+            "policies": self.policies,
+        }
 
     @classmethod
     def from_record(cls, rec: dict[str, Any]) -> "TransferTask":
@@ -840,6 +906,7 @@ class TransferTask:
         task.result = rec.get("result")
         task.target_names = [str(n) for n in rec.get("target_names") or []]
         task.existed = [bool(x) for x in rec.get("existed") or []]
+        task.policies = {str(k): str(v) for k, v in (rec.get("policies") or {}).items()}
         return task
 
     def target(self, i: int) -> str:
@@ -993,6 +1060,7 @@ class TransferTaskManager:
             owner=task.owner,
             target_names=[os.path.basename(task.target(i)) for i in left] if task.target_names else None,
             kind=task.kind,
+            policies=task.policies,
         )
 
     def undo_interrupted(self, task_id: str) -> dict[str, Any] | None:
@@ -1054,7 +1122,15 @@ class TransferTaskManager:
             self._listeners = {(q, loop_inst) for (q, loop_inst) in self._listeners if q is not queue}
 
     def _notify_update(self, task: TransferTask) -> None:
-        payload = {"event": "task_update", "task": task.to_dict()}
+        if task.status in _ENDED:
+            listing_cache.invalidate(task.dirs())  # the windows load these folders again (FM-1)
+        self._send({"event": "task_update", "task": task.to_dict()})
+
+    def notify_dirs(self, dirs: list[str], owner: str) -> None:
+        """Tells the person's File Explorer windows which folders a change touched (FM-1)."""
+        self._send({"event": "fs_change", "dirs": list(dirs), "owner": owner})
+
+    def _send(self, payload: dict[str, Any]) -> None:
         with self._lock:
             listeners = list(self._listeners)
         for q, loop in listeners:
@@ -1146,8 +1222,11 @@ class TransferTaskManager:
         owner: str = "",
         target_names: list[str] | None = None,
         kind: str = "",
+        policies: dict[str, str] | None = None,
     ) -> TransferTask:
         task_id = str(uuid.uuid4())
+        if action == "copy":  # into the items' own folder: named as copies before it starts (FM-1)
+            target_names = same_folder_copy_names(sources, destination_dir, target_names)
         task = TransferTask(
             task_id=task_id,
             action=action,
@@ -1158,6 +1237,7 @@ class TransferTaskManager:
         task.owner = (owner or "").lower()
         task.target_names = list(target_names or [])
         task.kind = kind or action
+        task.policies = dict(policies or {})
         task.existed = [os.path.lexists(task.target(i)) for i in range(len(sources))]
         with self._lock:
             self._tasks[task_id] = task
@@ -1262,6 +1342,7 @@ class TransferTaskManager:
                 progress=progress,
                 target_names=task.target_names or None,
                 carried=carried,
+                policies=task.policies,
             )
             _tell_moved(carried, task.owner)
             task.result = {k: res.get(k) for k in ("transferred", "skipped", "merged_dirs")}

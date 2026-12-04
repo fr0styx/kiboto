@@ -10,9 +10,10 @@ import {
 } from './file-manager-helpers.js';
 import { api } from '../api.js';
 import { escapeHtml, copyTextToClipboard } from '../utils.js';
+import { html, raw } from '../html.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { poolName } from './pool-names.js';
-import { fileKind, shownFolderName } from './file-kind.js';
+import { fileKind, kindWord, shownFolderName } from './file-kind.js';
 import {
   showToast,
   showConfirmToast,
@@ -27,7 +28,7 @@ import { setIconLabel } from '../ui/primitives.js';
 import { binColumns, binBar, goesSoon, goesLabel } from './fm-bin-view.js';
 import { partBar } from './fm-part-bar.js';
 import { ownVersionsBar } from './fm-own-versions.js';
-import { makeDraggable, bringToFront } from './dock.js';
+import { makeDraggable, bringToFront, loadSavedWindowBounds } from './dock.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { transferCenter } from './transfer-center.js';
 import { uploadAll, planDrop } from './fm-upload.js';
@@ -35,6 +36,23 @@ import { favorites, isFavorite, toggleFavorite, closestPath } from './fm-favorit
 import { markLabel, labelsMayHaveMoved, labelsAfterListing, loadLabels } from './fm-labels.js';
 import { thumbKind, thumbUrl } from './viewer-kit.js';
 import { marksAfterListing, watchMark } from './fm-continue.js';
+import { insertFmWindow, slotIds } from './fm-window-template.js';
+import { ExplorerPane, paneOf } from './fm-pane.js';
+import { RecentWindows, concerns, freeSlot, parentsOf, slotOf } from './fm-windows.js';
+import {
+  deletePaths,
+  planTransfer,
+  movedUnderOwnName,
+  liveDrag,
+  readDropPayload,
+  setLiveDrag,
+  splitSameFolder,
+  zipUrl,
+} from './fm-actions.js';
+import { askConflicts } from './fm-conflict-dialog.js';
+import { folderSize, forgetFolderSizes, wantFolderSizes } from './fm-folder-sizes.js';
+import { closeCrumbMenu, renderCrumbs } from './fm-breadcrumbs.js';
+import { forgetUndo, lastUndo, rememberUndo, undoLast } from './fm-undo.js';
 
 import { formatDateTime } from '../format.js';
 import { isCompact } from '../device.js';
@@ -75,16 +93,24 @@ export {
 import '../styles/files-lazy.css'; // the explorer's own sheet loads with this code (PERF-9)
 // Virtualized DOM constants
 const ROW_HEIGHT = 42;
+const COMPACT_ROW_HEIGHT = 28;
+const CARD_ROW_HEIGHT = 64; // a row as a card on a phone
 const BUFFER = 5;
-const BOUNDS_KEY = 'kiboto_fm_bounds';
+const BOUNDS_KEY = 'kiboto_fm_bounds'; // the first window's place before every window kept its own
+const PAGE = 1000;
+const SEARCH_PAGE = 200;
+const NAME_ORDER =
+  typeof Intl !== 'undefined' ? new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' }) : null;
 
 // Shared clipboard across all File Explorer instances
 let _clipboard = { items: [], action: 'copy', sourceInstanceId: null };
 
 // Map of all active File Explorer instances: instanceId -> FileManagerWindow
 const _fmInstances = new Map();
-let _fmInstanceSeq = 1;
 let _activeFmInstance = null;
+/** which window was used last: the dock and "open this folder" bring that one forward */
+const _recent = new RecentWindows();
+let _busBound = false;
 
 export function getActiveFmInstance() {
   if (_activeFmInstance && _activeFmInstance.isOpen()) {
@@ -109,83 +135,46 @@ export function getActiveFmInstance() {
  * navigation history stacks, client/server search, and inter-window drag-and-drop.
  */
 
-const SEL_ICONS = {
-  clear:
-    '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>',
-  share:
-    '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path></svg>',
-  download:
-    '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>',
-  restore:
-    '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>',
-  move: '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><polyline points="12 11 15 14 12 17"></polyline><line x1="8" y1="14" x2="15" y2="14"></line></svg>',
-  trash:
-    '<svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>',
-};
-
-/** A row in the Recycle Bin: put it back, or delete it for good. Nothing else applies to a
- *  deleted item; the row used to offer Download, Share, Rename and a Delete, and no Restore. */
-function binRowActions(escPath) {
-  const restore = escapeHtml(t('fm.restore', 'Restore'));
-  const forGood = escapeHtml(t('fm.delete_for_good', 'Delete for good'));
-  return `<button class="fm-act-btn fm-act-restore" data-act="restore" data-path="${escPath}" title="${restore}" aria-label="${restore}">↩️</button>
-          <button class="fm-act-btn" data-act="delete" data-path="${escPath}" title="${forGood}" aria-label="${forGood}">🗑️</button>`;
-}
-
-/**
- * The selection actions: a pill floating at the bottom of the file area while items are
- * selected, so the toolbar keeps its room. Labels show when the pane is wide enough.
- */
-function selectionBarHtml(withIds) {
-  const id = (name) => (withIds ? ` id="${name}"` : '');
-  const btn = (name, cls, icon, label, extra = '') =>
-    `<button type="button"${id(name)} class="fm-sel-btn ${cls}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"${extra}>${icon}<span class="fm-sel-label">${escapeHtml(label)}</span></button>`;
-  return `
-    <div${id('fm-selection-bar')} class="fm-selection-bar" role="toolbar" aria-label="${escapeHtml(t('fm.selection_actions', 'Selection actions'))}" data-i18n-aria-label="fm.selection_actions" style="display: none;">
-      <button type="button"${id('fm-clear-sel-btn')} class="fm-sel-btn fm-sel-clear fm-clear-sel-btn" title="${escapeHtml(t('fm.clear_selection', 'Clear selection (Esc)'))}" data-i18n-title="fm.clear_selection" aria-label="${escapeHtml(t('fm.clear_selection', 'Clear selection (Esc)'))}" data-i18n-aria-label="fm.clear_selection">${SEL_ICONS.clear}</button>
-      <span${id('fm-selected-count')} class="fm-selected-count" aria-live="polite">0 selected</span>
-      <span class="fm-sel-divider" aria-hidden="true"></span>
-      ${btn('fm-bulk-restore-btn', 'fm-bulk-restore-btn', SEL_ICONS.restore, t('fm.restore', 'Restore'), ' hidden')}
-      ${btn('fm-bulk-share-btn', 'fm-bulk-share-btn', SEL_ICONS.share, t('fm.share_link', 'Share link'))}
-      ${btn('fm-bulk-zip-btn', 'fm-bulk-zip-btn', SEL_ICONS.download, t('fm.download', 'Download'))}
-      ${btn('fm-bulk-move-btn', 'fm-bulk-move-btn', SEL_ICONS.move, t('fm.move_to', 'Move to…'))}
-      ${btn('fm-bulk-delete-btn', 'fm-sel-danger fm-bulk-delete-btn', SEL_ICONS.trash, t('fm.delete', 'Delete'))}
-    </div>`;
-}
-
 export class FileManagerWindow {
+  /**
+   * @param {string} id the window element's id
+   * @param {string} dockId its dock id ("fm", "fm-2", …)
+   * @param {string} [initialPath]
+   * @param {boolean} [isPrimary] the first window; it behaves like every other one
+   */
   constructor(id, dockId, initialPath, isPrimary = false) {
     this.id = id;
     this.dockId = dockId;
     this.isPrimary = isPrimary;
-    this.currentPath = initialPath || (isPrimary ? localStorage.getItem('kiboto_fm_last_path') || fmHome() : fmHome());
+    const slot = slotOf(dockId);
+    // ids inside the window carry its own prefix ("fm-", "fm-2-"): two windows never share one
+    this.prefix = slot ? slotIds(slot).prefix : `${id}-`;
+    this.pane = new ExplorerPane(initialPath || lastFolder());
     // view, sort and hidden files follow the person (SET-28 Files 4)
     const start = startingView();
     this.viewMode = start.view;
     this.showHidden = start.hidden;
     this.hiddenCount = 0;
-    this.allEntries = [];
-    this.fileList = [];
-    this.rawFileList = [];
-    this.selectedPaths = new Set();
-    this.lastSelectedIndex = -1;
-    this.selectionAnchorIndex = -1;
+    this._serverHidden = 0; // hidden items the server left out of the listing
     this.currentSortBy = start.sort;
     this.currentSortDir = start.sort_dir;
     if (start.seed && currentUser()) saveFilesView(start); // first sign-in: the browser's values, once
     this.isMaximized = false;
     this.preMaxBounds = null;
 
-    // Navigation history stack
-    this.history = [];
-    this.historyIndex = -1;
-
     // Search and lifecycle controllers
-    this.searchQuery = '';
-    this.isSearching = false;
     this.abortController = null;
     this.searchAbortController = null;
     this.resizeObserver = null;
+    /** @type {AbortController | null} ends every listener this window put on the page */
+    this._life = null;
+    this._renderQueued = false;
+    /** @type {ResizeObserver | null} */
+    this._crumbObserver = null;
+    /** @type {(() => void) | null} fits the breadcrumbs to the bar's width again */
+    this._fitBreadcrumbs = null;
+    this._typed = '';
+    this._typedAt = 0;
 
     // Scoped DOM references
     this.windowEl = null;
@@ -231,18 +220,166 @@ export class FileManagerWindow {
     this._springLoadTarget = null;
   }
 
+  // The pane's state, read and written through the window (fm-pane.js): tabs and split view give
+  // each pane its own; code written against the window keeps working.
+  /** @returns {string} */
+  get currentPath() {
+    return paneOf(this).currentPath;
+  }
+
+  /** @param {string} v */
+  set currentPath(v) {
+    paneOf(this).currentPath = v;
+  }
+
+  /** @returns {string[]} */
+  get history() {
+    return paneOf(this).history;
+  }
+
+  /** @param {string[]} v */
+  set history(v) {
+    paneOf(this).history = v;
+  }
+
+  /** @returns {number} */
+  get historyIndex() {
+    return paneOf(this).historyIndex;
+  }
+
+  /** @param {number} v */
+  set historyIndex(v) {
+    paneOf(this).historyIndex = v;
+  }
+
+  /** @returns {any[]} */
+  get allEntries() {
+    return paneOf(this).allEntries;
+  }
+
+  /** @param {any[]} v */
+  set allEntries(v) {
+    paneOf(this).allEntries = v;
+  }
+
+  /** @returns {any[]} */
+  get fileList() {
+    return paneOf(this).fileList;
+  }
+
+  /** @param {any[]} v */
+  set fileList(v) {
+    paneOf(this).fileList = v;
+  }
+
+  /** @returns {any[]} */
+  get rawFileList() {
+    return paneOf(this).rawFileList;
+  }
+
+  /** @param {any[]} v */
+  set rawFileList(v) {
+    paneOf(this).rawFileList = v;
+  }
+
+  /** @returns {Set<string>} */
+  get selectedPaths() {
+    return paneOf(this).selectedPaths;
+  }
+
+  /** @param {Set<string>} v */
+  set selectedPaths(v) {
+    paneOf(this).selectedPaths = v;
+  }
+
+  /** @returns {number} */
+  get lastSelectedIndex() {
+    return paneOf(this).lastSelectedIndex;
+  }
+
+  /** @param {number} v */
+  set lastSelectedIndex(v) {
+    paneOf(this).lastSelectedIndex = v;
+  }
+
+  /** @returns {number} */
+  get selectionAnchorIndex() {
+    return paneOf(this).selectionAnchorIndex;
+  }
+
+  /** @param {number} v */
+  set selectionAnchorIndex(v) {
+    paneOf(this).selectionAnchorIndex = v;
+  }
+
+  /** @returns {string} */
+  get searchQuery() {
+    return paneOf(this).searchQuery;
+  }
+
+  /** @param {string} v */
+  set searchQuery(v) {
+    paneOf(this).searchQuery = v;
+  }
+
+  /** @returns {boolean} */
+  get isSearching() {
+    return paneOf(this).isSearching;
+  }
+
+  /** @param {boolean} v */
+  set isSearching(v) {
+    paneOf(this).isSearching = v;
+  }
+
+  /** @returns {string} */
+  get lastSearch() {
+    return paneOf(this).lastSearch;
+  }
+
+  /** @param {string} v */
+  set lastSearch(v) {
+    paneOf(this).lastSearch = v;
+  }
+
+  /** @returns {boolean | null} */
+  get canWrite() {
+    return paneOf(this).canWrite;
+  }
+
+  /** @param {boolean | null} v */
+  set canWrite(v) {
+    paneOf(this).canWrite = v;
+  }
+
+  /** @returns {number} */
+  get total() {
+    return paneOf(this).total;
+  }
+
+  /** @param {number} v */
+  set total(v) {
+    paneOf(this).total = v;
+  }
+
   isOpen() {
     return Boolean(
-      this.windowEl && this.windowEl.style.display !== 'none' && !this.windowEl.classList.contains('window-minimized')
+      this.windowEl &&
+      this.windowEl.isConnected &&
+      this.windowEl.style.display !== 'none' &&
+      !this.windowEl.classList.contains('window-minimized')
     );
+  }
+
+  /** Built and not closed: open or minimised. */
+  isAlive() {
+    return Boolean(this.windowEl && this.windowEl.isConnected);
   }
 
   getTitle() {
     const baseTitle = t('fm.title', 'File Explorer');
     const folderName = this.currentPath.split('/').filter(Boolean).pop();
-    if (!folderName || (this.isPrimary && this.currentPath === fmHome())) {
-      return baseTitle;
-    }
+    if (!folderName || this.currentPath === fmHome()) return baseTitle;
     return `${baseTitle} (${shownFolderName(folderName)})`;
   }
 
@@ -250,322 +387,38 @@ export class FileManagerWindow {
     this.initDOM();
     this.bindElements();
     this.bindEvents();
-    if (this.isPrimary) {
-      this.restoreSavedBounds();
-    }
+    this.restoreSavedBounds();
   }
 
+  /** Builds this window from the one template every window shares. */
   initDOM() {
-    if (this.isPrimary) {
-      if (!document.getElementById('file-manager-window')) {
-        const primaryHtml = `
-          <div id="file-manager-window" class="os-window file-manager-window" tabindex="-1" style="display: none;">
-            <div class="os-window-header">
-              <div class="os-window-title">
-                <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-                <span class="fm-title-main" data-i18n="fm.title">${t('fm.title', 'File Explorer')}</span>
-                <span class="fm-title-folder fmx-xs"></span>
-              </div>
-              <div class="os-window-controls">
-                <button class="win-btn min-btn" id="fm-min" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
-                <button class="win-btn max-btn" id="fm-max" title="${t('ui.maximize', 'Maximize')}" data-i18n-title="ui.maximize" aria-label="${t('ui.maximize', 'Maximize')}" data-i18n-aria-label="ui.maximize"></button>
-                <button class="win-btn close-btn" id="fm-close" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
-              </div>
-            </div>
-            <div class="fm-toolbar">
-              <div class="fm-nav-btn-group fmx-row">
-                <button class="fm-tool-btn fm-back-btn" title="${t('fm.back', 'Back')}" data-i18n-title="fm.back" aria-label="${t('fm.back', 'Back')}" data-i18n-aria-label="fm.back" disabled>
-                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                </button>
-                <button class="fm-tool-btn fm-fwd-btn" title="${t('fm.forward', 'Forward')}" data-i18n-title="fm.forward" aria-label="${t('fm.forward', 'Forward')}" data-i18n-aria-label="fm.forward" disabled>
-                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                </button>
-                <button id="fm-up-btn" class="fm-tool-btn fm-up-btn" title="${t('fm.go_up', 'Go up')}" data-i18n-title="fm.go_up" aria-label="${t('fm.go_up', 'Go up')}" data-i18n-aria-label="fm.go_up">
-                  <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
-                </button>
-                <button type="button" class="fm-tool-btn fm-locations-btn" title="${t('fm.quick_locations', 'Quick locations')}" data-i18n-title="fm.quick_locations" aria-label="${t('fm.quick_locations', 'Quick locations')}" data-i18n-aria-label="fm.quick_locations" aria-haspopup="menu" aria-expanded="false">📍</button>
-              </div>
-              <div class="fm-path-container fmx-row-2">
-                <input type="text" id="fm-path-input" class="fm-path-input fmx-size" aria-label="${escapeHtml(t('fm.path_input_label', 'Folder path'))}" data-i18n-aria-label="fm.path_input_label" spellcheck="false" list="fm-path-list" />
-                <div id="fm-path-breadcrumbs" class="fm-path-breadcrumbs fmx-x" style="display: flex;"></div>
-                <datalist id="fm-path-list" class="fm-path-list"></datalist>
-              </div>
-              <button id="fm-refresh-btn" class="fm-tool-btn fm-refresh-btn" title="${t('fm.refresh', 'Refresh')}" data-i18n-title="fm.refresh" aria-label="${t('vm.refresh', 'Refresh')}" data-i18n-aria-label="vm.refresh">
-                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-              </button>
-              <div class="fm-search-wrap fmx-row-3">
-                <input type="text" class="fm-search-input fmx-xs-box" placeholder="${t('fm.search_placeholder', 'Search…')}" />
-                <svg class="fmx-muted" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                <button type="button" class="fm-tool-btn fm-ai-search-toggle fmx-xs-box-2" title="${t('ui.toggle_kib_semantic_visual_rag', 'Turn AI search on or off (it never wakes sleeping drives)')}" data-i18n-title="ui.toggle_kib_semantic_visual_rag" aria-label="${t('ui.ai_semantic_search', 'AI semantic search')}" data-i18n-aria-label="ui.ai_semantic_search">✨ AI</button>
-              </div>
-              <button class="fm-tool-btn fm-upload-btn" title="${t('fm.sheet_upload', 'Upload files')}" data-i18n-title="fm.sheet_upload" aria-label="${t('fm.sheet_upload', 'Upload files')}" data-i18n-aria-label="fm.sheet_upload">
-                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-              </button>
-              <button id="fm-new-folder-btn" class="fm-tool-btn fm-new-folder-btn" title="${t('fm.new_folder', 'New folder')}" data-i18n-title="fm.new_folder" aria-label="${t('fm.new_folder', 'New folder')}" data-i18n-aria-label="fm.new_folder">
-                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
-              </button>
-              <button id="fm-new-window-btn" class="fm-tool-btn fm-new-win-btn" title="${t('fm.new_window', 'New Window (Ctrl+N)')}" data-i18n-title="fm.new_window" aria-label="${t('dock.new_fm_window', 'New Window')}" data-i18n-aria-label="dock.new_fm_window">
-                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="14" height="14" rx="2" ry="2"></rect><line x1="21" y1="9" x2="21" y2="15"></line><line x1="18" y1="12" x2="24" y2="12"></line></svg>
-              </button>
-              <button id="fm-organize-btn" class="fm-tool-btn fm-organize-btn" title="${t('fm.organize_media', 'Organize media')}" data-i18n-title="fm.organize_media" aria-label="${t('fm.organize_media', 'Organize media')}" data-i18n-aria-label="fm.organize_media">
-                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
-              </button>
-              <div class="fm-view-mode-group">
-                <button id="fm-btn-view-list" class="fm-tool-btn fm-btn-view-list ${this.viewMode === 'list' ? 'active' : ''}" title="${t('fm.view_list', 'List view')}" data-i18n-title="fm.view_list" aria-label="${t('fm.view_list', 'List view')}" data-i18n-aria-label="fm.view_list">
-                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
-                </button>
-                <button id="fm-btn-view-compact" class="fm-tool-btn fm-btn-view-compact ${this.viewMode === 'compact' ? 'active' : ''}" title="${t('fm.view_compact', 'Compact view')}" data-i18n-title="fm.view_compact" aria-label="${t('fm.view_compact', 'Compact view')}" data-i18n-aria-label="fm.view_compact">
-                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-                </button>
-                <button id="fm-btn-view-icon" class="fm-tool-btn fm-btn-view-icon ${this.viewMode === 'icon' ? 'active' : ''}" title="${t('fm.view_icon', 'Icon view')}" data-i18n-title="fm.view_icon" aria-label="${t('fm.view_icon', 'Icon view')}" data-i18n-aria-label="fm.view_icon">
-                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
-                </button>
-                <button class="fm-tool-btn fm-btn-hidden ${this.showHidden ? 'active' : ''}" aria-pressed="${this.showHidden ? 'true' : 'false'}" title="${t('fm.show_hidden', 'Show hidden files')}" data-i18n-title="fm.show_hidden" aria-label="${t('fm.show_hidden', 'Show hidden files')}" data-i18n-aria-label="fm.show_hidden">
-                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                </button>
-              </div>
-              <div class="fm-aux-tool-group fmx-row-4">
-                <button type="button" id="fm-btn-transfers" class="fm-tool-btn fm-btn-transfers-toggle" title="${t('fm.transfers', 'Background transfers')}" data-i18n-title="fm.transfers" aria-label="${t('transfers.title', 'Transfers')}" data-i18n-aria-label="transfers.title">
-                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="8 17 12 21 16 17"></polyline><line x1="12" y1="12" x2="12" y2="21"></line><path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"></path></svg>
-                  <span class="fm-transfers-count-badge" style="display: none; background: #0a7a70; color: #fff; font-size: var(--kb-fs-xs); font-weight: 700; padding: 1px 4px; border-radius: 6px; margin-left: 2px;">0</span>
-                </button>
-                <button type="button" id="fm-btn-inspector" class="fm-tool-btn fm-btn-inspector-toggle" title="${t('fm.inspector_toggle', 'Toggle inspector')}" data-i18n-title="fm.inspector_toggle" aria-label="${t('fm.inspector_toggle', 'Toggle inspector')}" data-i18n-aria-label="fm.inspector_toggle">
-                  <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-                </button>
-              </div>
-            </div>
-            <div class="fm-content fmx-col">
-              <div class="fm-3pane-layout fmx-row-5">
-                <div class="fm-sidebar-tree">
-                  <div class="fm-tree-scroll"></div>
-                </div>
-                <div class="fm-main-pane fmx-col-2">
-                  ${selectionBarHtml(true)}
-                  <div class="fm-header-row">
-                    <div class="fm-col fm-col-check"><input type="checkbox" id="fm-select-all-checkbox" class="fm-checkbox fm-select-all-checkbox" title="${t('ui.select_all', 'Select all')}" data-i18n-title="ui.select_all" /></div>
-                    <div class="fm-col fm-col-name" data-sort="name"><span class="fm-col-label" data-i18n="fm.col_name">${t('fm.col_name', 'Name')}</span><span class="fm-sort-icon"></span></div>
-                    <div class="fm-col fm-col-type" data-sort="type"><span class="fm-col-label" data-i18n="fm.col_type">${t('fm.col_type', 'Type')}</span><span class="fm-sort-icon"></span></div>
-                    <div class="fm-col fm-col-size" data-sort="size"><span class="fm-col-label" data-i18n="fm.col_size">${t('fm.col_size', 'Size')}</span><span class="fm-sort-icon"></span></div>
-                    <div class="fm-col fm-col-mtime" data-sort="mtime"><span class="fm-col-label" data-i18n="fm.col_mtime">${t('fm.col_mtime', 'Modified')}</span><span class="fm-sort-icon"></span></div>
-                    <div class="fm-col fm-col-actions" data-i18n="fm.col_actions">${t('fm.col_actions', 'Actions')}</div>
-                  </div>
-                  <div id="fm-viewport" class="fm-viewport" data-scrollable="true" tabindex="0">
-                    <div id="fm-spacer" class="fm-spacer"></div>
-                    <div id="fm-list" class="fm-list"></div>
-                    <div class="fm-marquee-box" style="display: none;"></div>
-                  </div>
-                  <div class="fm-hidden-note" hidden></div>
-                </div>
-                <div class="fm-inspector-pane" style="display: none;">
-                  <div class="fm-inspector-header fmx-row-box">
-                    <span class="fmx-xs-bold">${t('fmx.inspector', 'Inspector')}</span>
-                    <button type="button" class="fm-inspector-close-btn" style="background: none; border: none; font-size: 14px; color: var(--muted); cursor: pointer;" aria-label="${t('fmx.close_inspector', 'Close the inspector')}" title="${t('fmx.close_inspector', 'Close the inspector')}" data-i18n-title="fmx.close_inspector" data-i18n-aria-label="fmx.close_inspector"><span aria-hidden="true">✕</span></button>
-                  </div>
-                  <div class="fm-inspector-content fmx-grow"></div>
-                </div>
-              </div>
-              <input type="file" class="fm-file-upload-input" multiple style="display: none;" />
-              <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick actions')}" data-i18n-aria-label="ui.quick_actions" style="display: none;">+</button>
-            </div>
-          </div>
-        `;
-        document.body.insertAdjacentHTML('beforeend', primaryHtml);
-      }
-      this.windowEl = document.getElementById('file-manager-window');
-      if (this.viewMode === 'icon') this.windowEl?.classList.add('fm-mode-icon');
-    } else {
-      // Secondary window
-      const secHtml = `
-        <div id="${this.id}" class="os-window file-manager-window" tabindex="-1" style="display: none;">
-          <div class="os-window-header">
-            <div class="os-window-title">
-              <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2" fill="none"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
-              <span class="fm-title-main" data-i18n="fm.title">${t('fm.title', 'File Explorer')}</span>
-              <span class="fm-title-folder fmx-xs"></span>
-            </div>
-            <div class="os-window-controls">
-              <button class="win-btn min-btn" title="${t('window.minimize', 'Minimize')}" data-i18n-title="window.minimize" aria-label="${t('window.minimize', 'Minimize')}" data-i18n-aria-label="window.minimize"></button>
-              <button class="win-btn max-btn" title="${t('ui.maximize', 'Maximize')}" data-i18n-title="ui.maximize" aria-label="${t('ui.maximize', 'Maximize')}" data-i18n-aria-label="ui.maximize"></button>
-              <button class="win-btn close-btn" title="${t('diagnostics.close_btn', 'Close')}" data-i18n-title="diagnostics.close_btn" aria-label="${t('diagnostics.close_btn', 'Close')}" data-i18n-aria-label="diagnostics.close_btn"></button>
-            </div>
-          </div>
-          <div class="fm-toolbar">
-            <div class="fm-nav-btn-group fmx-row">
-              <button class="fm-tool-btn fm-back-btn" title="${t('fm.back', 'Back')}" data-i18n-title="fm.back" aria-label="${t('fm.back', 'Back')}" data-i18n-aria-label="fm.back" disabled>
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="15 18 9 12 15 6"></polyline></svg>
-              </button>
-              <button class="fm-tool-btn fm-fwd-btn" title="${t('fm.forward', 'Forward')}" data-i18n-title="fm.forward" aria-label="${t('fm.forward', 'Forward')}" data-i18n-aria-label="fm.forward" disabled>
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="9 18 15 12 9 6"></polyline></svg>
-              </button>
-              <button class="fm-tool-btn fm-up-btn" title="${t('fm.go_up', 'Go up')}" data-i18n-title="fm.go_up" aria-label="${t('fm.go_up', 'Go up')}" data-i18n-aria-label="fm.go_up">
-                <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
-              </button>
-              <button type="button" class="fm-tool-btn fm-locations-btn" title="${t('fm.quick_locations', 'Quick locations')}" data-i18n-title="fm.quick_locations" aria-label="${t('fm.quick_locations', 'Quick locations')}" data-i18n-aria-label="fm.quick_locations" aria-haspopup="menu" aria-expanded="false">📍</button>
-            </div>
-            <div class="fm-path-container fmx-row-2">
-              <input type="text" class="fm-path-input fmx-size" aria-label="${escapeHtml(t('fm.path_input_label', 'Folder path'))}" data-i18n-aria-label="fm.path_input_label" spellcheck="false" list="${this.id}-path-list" />
-              <div class="fm-path-breadcrumbs fmx-row-6"></div>
-              <datalist id="${this.id}-path-list" class="fm-path-list"></datalist>
-            </div>
-            <button class="fm-tool-btn fm-refresh-btn" title="${t('fm.refresh', 'Refresh')}" data-i18n-title="fm.refresh" aria-label="${t('vm.refresh', 'Refresh')}" data-i18n-aria-label="vm.refresh">
-              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-            </button>
-            <div class="fm-search-wrap fmx-row-3">
-              <input type="text" class="fm-search-input fmx-xs-box" placeholder="${t('fm.search_placeholder', 'Search…')}" />
-              <svg class="fmx-muted" viewBox="0 0 24 24" width="12" height="12" stroke="currentColor" stroke-width="2" fill="none"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-              <button type="button" class="fm-tool-btn fm-ai-search-toggle fmx-xs-box-2" title="${t('ui.toggle_kib_semantic_visual_rag', 'Turn AI search on or off (it never wakes sleeping drives)')}" data-i18n-title="ui.toggle_kib_semantic_visual_rag" aria-label="${t('ui.ai_semantic_search', 'AI semantic search')}" data-i18n-aria-label="ui.ai_semantic_search">✨ AI</button>
-            </div>
-            <button class="fm-tool-btn fm-upload-btn" title="${t('fm.sheet_upload', 'Upload files')}" data-i18n-title="fm.sheet_upload" aria-label="${t('fm.sheet_upload', 'Upload files')}" data-i18n-aria-label="fm.sheet_upload">
-              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-            </button>
-            <button class="fm-tool-btn fm-new-folder-btn" title="${t('fm.new_folder', 'New folder')}" data-i18n-title="fm.new_folder" aria-label="${t('fm.new_folder', 'New folder')}" data-i18n-aria-label="fm.new_folder">
-              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path><line x1="12" y1="11" x2="12" y2="17"></line><line x1="9" y1="14" x2="15" y2="14"></line></svg>
-            </button>
-            <button class="fm-tool-btn fm-new-win-btn" title="${t('fm.new_window', 'New Window (Ctrl+N)')}" data-i18n-title="fm.new_window" aria-label="${t('dock.new_fm_window', 'New Window')}" data-i18n-aria-label="dock.new_fm_window">
-              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="14" height="14" rx="2" ry="2"></rect><line x1="21" y1="9" x2="21" y2="15"></line><line x1="18" y1="12" x2="24" y2="12"></line></svg>
-            </button>
-            <button class="fm-tool-btn fm-organize-btn" title="${t('fm.organize_media', 'Organize media')}" data-i18n-title="fm.organize_media" aria-label="${t('fm.organize_media', 'Organize media')}" data-i18n-aria-label="fm.organize_media">
-              <svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
-            </button>
-            <div class="fm-view-mode-group">
-              <button class="fm-tool-btn fm-btn-view-list ${this.viewMode === 'list' ? 'active' : ''}" title="${t('fm.view_list', 'List view')}" data-i18n-title="fm.view_list" aria-label="${t('fm.view_list', 'List view')}" data-i18n-aria-label="fm.view_list">
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
-              </button>
-              <button class="fm-tool-btn fm-btn-view-compact ${this.viewMode === 'compact' ? 'active' : ''}" title="${t('fm.view_compact', 'Compact view')}" data-i18n-title="fm.view_compact" aria-label="${t('fm.view_compact', 'Compact view')}" data-i18n-aria-label="fm.view_compact">
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
-              </button>
-              <button class="fm-tool-btn fm-btn-view-icon ${this.viewMode === 'icon' ? 'active' : ''}" title="${t('fm.view_icon', 'Icon view')}" data-i18n-title="fm.view_icon" aria-label="${t('fm.view_icon', 'Icon view')}" data-i18n-aria-label="fm.view_icon">
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
-              </button>
-              <button class="fm-tool-btn fm-btn-hidden ${this.showHidden ? 'active' : ''}" aria-pressed="${this.showHidden ? 'true' : 'false'}" title="${t('fm.show_hidden', 'Show hidden files')}" data-i18n-title="fm.show_hidden" aria-label="${t('fm.show_hidden', 'Show hidden files')}" data-i18n-aria-label="fm.show_hidden">
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-              </button>
-            </div>
-            <div class="fm-aux-tool-group fmx-row-4">
-              <button type="button" class="fm-tool-btn fm-btn-transfers-toggle" title="${t('fm.transfers', 'Background transfers')}" data-i18n-title="fm.transfers" aria-label="${t('transfers.title', 'Transfers')}" data-i18n-aria-label="transfers.title">
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><polyline points="8 17 12 21 16 17"></polyline><line x1="12" y1="12" x2="12" y2="21"></line><path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"></path></svg>
-                <span class="fm-transfers-count-badge" style="display: none; background: #0a7a70; color: #fff; font-size: var(--kb-fs-xs); font-weight: 700; padding: 1px 4px; border-radius: 6px; margin-left: 2px;">0</span>
-              </button>
-              <button type="button" class="fm-tool-btn fm-btn-inspector-toggle" title="${t('fm.inspector_toggle', 'Toggle inspector')}" data-i18n-title="fm.inspector_toggle" aria-label="${t('fm.inspector_toggle', 'Toggle inspector')}" data-i18n-aria-label="fm.inspector_toggle">
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-              </button>
-            </div>
-          </div>
-          <div class="fm-content fmx-col">
-            <div class="fm-3pane-layout fmx-row-5">
-              <div class="fm-sidebar-tree">
-                <div class="fm-tree-scroll"></div>
-              </div>
-              <div class="fm-main-pane fmx-col-2">
-                  ${selectionBarHtml(false)}
-                <div class="fm-header-row">
-                  <div class="fm-col fm-col-check"><input type="checkbox" class="fm-checkbox fm-select-all-checkbox" title="${t('ui.select_all', 'Select all')}" data-i18n-title="ui.select_all" /></div>
-                  <div class="fm-col fm-col-name" data-sort="name"><span class="fm-col-label" data-i18n="fm.col_name">${t('fm.col_name', 'Name')}</span><span class="fm-sort-icon"></span></div>
-                  <div class="fm-col fm-col-type" data-sort="type"><span class="fm-col-label" data-i18n="fm.col_type">${t('fm.col_type', 'Type')}</span><span class="fm-sort-icon"></span></div>
-                  <div class="fm-col fm-col-size" data-sort="size"><span class="fm-col-label" data-i18n="fm.col_size">${t('fm.col_size', 'Size')}</span><span class="fm-sort-icon"></span></div>
-                  <div class="fm-col fm-col-mtime" data-sort="mtime"><span class="fm-col-label" data-i18n="fm.col_mtime">${t('fm.col_mtime', 'Modified')}</span><span class="fm-sort-icon"></span></div>
-                  <div class="fm-col fm-col-actions" data-i18n="fm.col_actions">${t('fm.col_actions', 'Actions')}</div>
-                </div>
-                <div class="fm-viewport" data-scrollable="true" tabindex="0">
-                  <div class="fm-spacer"></div>
-                  <div class="fm-list"></div>
-                  <div class="fm-marquee-box" style="display: none;"></div>
-                </div>
-                <div class="fm-hidden-note" hidden></div>
-              </div>
-              <div class="fm-inspector-pane" style="display: none;">
-                <div class="fm-inspector-header fmx-row-box">
-                  <span class="fmx-xs-bold">${t('fmx.inspector', 'Inspector')}</span>
-                  <button type="button" class="fm-inspector-close-btn" style="background: none; border: none; font-size: 14px; color: var(--muted); cursor: pointer;" aria-label="${t('fmx.close_inspector', 'Close the inspector')}" title="${t('fmx.close_inspector', 'Close the inspector')}" data-i18n-title="fmx.close_inspector" data-i18n-aria-label="fmx.close_inspector"><span aria-hidden="true">✕</span></button>
-                </div>
-                <div class="fm-inspector-content fmx-grow"></div>
-              </div>
-            </div>
-            <input type="file" class="fm-file-upload-input" multiple style="display: none;" />
-            <button type="button" class="fm-mobile-fab" title="${t('ui.quick_actions', 'Quick actions')}" data-i18n-title="ui.quick_actions" aria-label="${t('ui.quick_actions', 'Quick actions')}" data-i18n-aria-label="ui.quick_actions" style="display: none;">+</button>
-          </div>
-        </div>
-      `;
-      document.body.insertAdjacentHTML('beforeend', secHtml);
-      this.windowEl = document.getElementById(this.id);
-      if (this.viewMode === 'icon') this.windowEl?.classList.add('fm-mode-icon');
-    }
-    if (this.windowEl) {
-      if (!this.windowEl.querySelector('.fm-locations-btn')) {
-        const navGrp = this.windowEl.querySelector('.fm-nav-btn-group');
-        if (navGrp) {
-          navGrp.insertAdjacentHTML(
-            'beforeend',
-            '<button type="button" class="fm-tool-btn fm-locations-btn" title="' +
-              t('fm.quick_locations', 'Quick locations') +
-              '" aria-label="' +
-              t('fm.quick_locations', 'Quick locations') +
-              '" aria-haspopup="menu" aria-expanded="false">📍</button>'
-          );
-        }
-      }
-      if (!this.windowEl.querySelector('.fm-sidebar-toggle')) {
-        const navGrp = this.windowEl.querySelector('.fm-nav-btn-group');
-        const label = t('fm.folders', 'Folders');
-        navGrp?.insertAdjacentHTML(
-          'afterbegin',
-          `<button type="button" class="fm-tool-btn fm-sidebar-toggle" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" aria-expanded="false"><svg viewBox="0 0 24 24" width="18" height="18" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>`
-        );
-        const toggle = this.windowEl.querySelector('.fm-sidebar-toggle');
-        toggle?.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const open = this.windowEl.classList.toggle('fm-sidebar-open');
-          toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
-        });
-        // Picking a folder in the drawer closes it
-        this.windowEl.querySelector('.fm-sidebar-tree')?.addEventListener('click', (e) => {
-          if (/** @type {HTMLElement} */ (e.target).closest('.fm-tree-item, [data-path]')) {
-            this.windowEl.classList.remove('fm-sidebar-open');
-            toggle?.setAttribute('aria-expanded', 'false');
-          }
-        });
-      }
-      const contentEl = this.windowEl.querySelector('.fm-content');
-      if (contentEl) {
-        contentEl.style.position = 'relative';
-        if (!contentEl.querySelector('.fm-file-upload-input')) {
-          contentEl.insertAdjacentHTML(
-            'beforeend',
-            '<input type="file" class="fm-file-upload-input" multiple style="display: none;" />'
-          );
-        }
-        if (!contentEl.querySelector('.fm-mobile-fab')) {
-          contentEl.insertAdjacentHTML(
-            'beforeend',
-            '<button type="button" class="fm-mobile-fab" title="' +
-              t('ui.quick_actions', 'Quick actions') +
-              '" aria-label="' +
-              t('ui.quick_actions', 'Quick actions') +
-              '" style="display: none;">+</button>'
-          );
-        }
-      }
-    }
+    if (this.windowEl && this.windowEl.isConnected) return;
+    this.windowEl = insertFmWindow({ id: this.id, prefix: this.prefix }, this.viewMode, this.showHidden);
+    if (this.viewMode === 'icon') this.windowEl.classList.add('fm-mode-icon');
+    if (this.viewMode === 'compact') this.windowEl.classList.add('fm-mode-compact');
+    const contentEl = /** @type {HTMLElement | null} */ (this.windowEl.querySelector('.fm-content'));
+    if (contentEl) contentEl.style.position = 'relative';
   }
 
   bindElements() {
     if (!this.windowEl) return;
-    this.viewport = this.windowEl.querySelector('.fm-viewport');
-    this.spacer = this.windowEl.querySelector('.fm-spacer');
-    this.list = this.windowEl.querySelector('.fm-list');
-    this.pathInput = this.windowEl.querySelector('.fm-path-input');
-    this.breadcrumbs = this.windowEl.querySelector('.fm-path-breadcrumbs');
-    this.selectionBar = this.windowEl.querySelector('.fm-selection-bar');
-    this.selectedCount = this.windowEl.querySelector('.fm-selected-count');
-    this.bulkDeleteBtn = this.windowEl.querySelector('.fm-bulk-delete-btn');
-    this.bulkRestoreBtn = this.windowEl.querySelector('.fm-bulk-restore-btn');
-    this.bulkMoveBtn = this.windowEl.querySelector('.fm-bulk-move-btn');
-    this.bulkZipBtn = this.windowEl.querySelector('.fm-bulk-zip-btn');
-    this.clearSelBtn = this.windowEl.querySelector('.fm-clear-sel-btn');
-    this.bulkShareBtn = this.windowEl.querySelector('.fm-bulk-share-btn');
-    this.selectAllCheckbox = this.windowEl.querySelector('.fm-select-all-checkbox');
-    this.titleFolderSpan = this.windowEl.querySelector('.fm-title-folder');
-    this.backBtn = this.windowEl.querySelector('.fm-back-btn');
+    const q = (sel) => /** @type {any} */ (this.windowEl.querySelector(sel));
+    this.viewport = q('.fm-viewport');
+    this.spacer = q('.fm-spacer');
+    this.list = q('.fm-list');
+    this.pathInput = q('.fm-path-input');
+    this.breadcrumbs = q('.fm-path-breadcrumbs');
+    this.selectionBar = q('.fm-selection-bar');
+    this.selectedCount = q('.fm-selected-count');
+    this.bulkDeleteBtn = q('.fm-bulk-delete-btn');
+    this.bulkRestoreBtn = q('.fm-bulk-restore-btn');
+    this.bulkMoveBtn = q('.fm-bulk-move-btn');
+    this.bulkZipBtn = q('.fm-bulk-zip-btn');
+    this.clearSelBtn = q('.fm-clear-sel-btn');
+    this.bulkShareBtn = q('.fm-bulk-share-btn');
+    this.selectAllCheckbox = q('.fm-select-all-checkbox');
+    this.titleFolderSpan = q('.fm-title-folder');
+    this.backBtn = q('.fm-back-btn');
     // a phone's or tablet's Back goes back a folder before it leaves Files (UX-37)
     this.windowEl.pageBack = () => {
       if (this.historyIndex > 0) {
@@ -574,69 +427,44 @@ export class FileManagerWindow {
       }
       return false;
     };
-    this.fwdBtn = this.windowEl.querySelector('.fm-fwd-btn');
-    this.upBtn = this.windowEl.querySelector('.fm-up-btn');
-    this.locationsBtn = this.windowEl.querySelector('.fm-locations-btn');
-    this.refreshBtn = this.windowEl.querySelector('.fm-refresh-btn');
-    this.searchInput = this.windowEl.querySelector('.fm-search-input');
-    this.aiSearchToggle = this.windowEl.querySelector('.fm-ai-search-toggle');
+    this.fwdBtn = q('.fm-fwd-btn');
+    this.upBtn = q('.fm-up-btn');
+    this.locationsBtn = q('.fm-locations-btn');
+    this.refreshBtn = q('.fm-refresh-btn');
+    this.searchInput = q('.fm-search-input');
+    this.aiSearchToggle = q('.fm-ai-search-toggle');
     this.aiSearchMode = false;
-    this.newFolderBtn = this.windowEl.querySelector('.fm-new-folder-btn');
-    this.uploadBtn = this.windowEl.querySelector('.fm-upload-btn');
-    this.newWinBtn = this.windowEl.querySelector('.fm-new-win-btn');
-    this.organizeBtn = this.windowEl.querySelector('.fm-organize-btn');
-    this.btnViewList = this.windowEl.querySelector('.fm-btn-view-list');
-    this.btnViewIcon = this.windowEl.querySelector('.fm-btn-view-icon');
-    this.btnHidden = this.windowEl.querySelector('.fm-btn-hidden');
-    this.hiddenNote = this.windowEl.querySelector('.fm-hidden-note');
-    this.headerRow = this.windowEl.querySelector('.fm-header-row');
-    this.colName = this.windowEl.querySelector('.fm-header-row .fm-col-name');
-    this.colSize = this.windowEl.querySelector('.fm-header-row .fm-col-size');
-    this.colType = this.windowEl.querySelector('.fm-header-row .fm-col-type');
-    this.colMtime = this.windowEl.querySelector('.fm-header-row .fm-col-mtime');
-    this.uploadInput = this.windowEl.querySelector('.fm-file-upload-input');
-    this.mobileFab = this.windowEl.querySelector('.fm-mobile-fab');
-    this.btnViewCompact = this.windowEl.querySelector('.fm-btn-view-compact');
-    this.btnTransfersToggle = this.windowEl.querySelector('.fm-btn-transfers-toggle');
-    this.btnInspectorToggle = this.windowEl.querySelector('.fm-btn-inspector-toggle');
-    this.marqueeBox = this.windowEl.querySelector('.fm-marquee-box');
-    installToolbarMenus(this.windowEl); // Files 3, design B: View and More menus
+    this.newFolderBtn = q('.fm-new-folder-btn');
+    this.uploadBtn = q('.fm-upload-btn');
+    this.newWinBtn = q('.fm-new-win-btn');
+    this.organizeBtn = q('.fm-organize-btn');
+    this.btnViewList = q('.fm-btn-view-list');
+    this.btnViewIcon = q('.fm-btn-view-icon');
+    this.btnHidden = q('.fm-btn-hidden');
+    this.headerRow = q('.fm-header-row');
+    this.colName = q('.fm-header-row .fm-col-name');
+    this.colSize = q('.fm-header-row .fm-col-size');
+    this.colType = q('.fm-header-row .fm-col-type');
+    this.colMtime = q('.fm-header-row .fm-col-mtime');
+    this.uploadInput = q('.fm-file-upload-input');
+    this.mobileFab = q('.fm-mobile-fab');
+    this.btnViewCompact = q('.fm-btn-view-compact');
+    this.btnTransfersToggle = q('.fm-btn-transfers-toggle');
+    this.btnInspectorToggle = q('.fm-btn-inspector-toggle');
+    this.marqueeBox = q('.fm-marquee-box');
+    installToolbarMenus(this.windowEl, () => this.hiddenCount); // Files 3, design B: View and More menus
 
-    const treeContainer = this.windowEl.querySelector('.fm-sidebar-tree');
+    const treeContainer = q('.fm-sidebar-tree');
     if (treeContainer) {
-      if (this.sidebarTree) {
-        this.sidebarTree.container = treeContainer;
-        this.sidebarTree.init();
-      } else {
-        this.sidebarTree = new FmSidebarTree(this, treeContainer);
-      }
+      this.sidebarTree?.destroy();
+      this.sidebarTree = new FmSidebarTree(this, treeContainer);
     }
-    const inspectorContainer = this.windowEl.querySelector('.fm-inspector-pane');
-    if (inspectorContainer) {
-      if (this.inspector) {
-        this.inspector.container = inspectorContainer;
-        this.inspector.init();
-      } else {
-        this.inspector = new FmInspector(this, inspectorContainer);
-      }
-    }
-    if (this.viewport) {
-      if (this.marqueeController) {
-        this.marqueeController.viewport = this.viewport;
-        this.marqueeController.marqueeBox = this.marqueeBox;
-        this.marqueeController.init();
-      } else {
-        this.marqueeController = new FmMarqueeController(this);
-      }
-    }
-    if (!this.contextMenu) {
-      this.contextMenu = new FmContextMenu(this);
-    }
-    if (this.transfersCockpit) {
-      this.transfersCockpit.createCockpitDOM();
-    } else {
-      this.transfersCockpit = new FmTransfersCockpit(this);
-    }
+    const inspectorContainer = q('.fm-inspector-pane');
+    if (inspectorContainer) this.inspector = new FmInspector(this, inspectorContainer);
+    if (this.viewport) this.marqueeController = new FmMarqueeController(this);
+    if (!this.contextMenu) this.contextMenu = new FmContextMenu(this);
+    if (this.transfersCockpit) this.transfersCockpit.createCockpitDOM();
+    else this.transfersCockpit = new FmTransfersCockpit(this);
   }
 
   /** A window with no saved place opens centred below the top bar, not under it, and at a size
@@ -653,23 +481,20 @@ export class FileManagerWindow {
     el.style.top = `${Math.max(56, Math.round((window.innerHeight - h) / 2) - 20)}px`;
   }
 
+  /** Each window keeps its own size and place (saved by the window manager under its dock id). The
+   *  first window's place from before that is read once, when the window manager has none. */
   restoreSavedBounds() {
-    try {
-      const isMobile = isCompact();
-      if (!isMobile) {
-        const saved = JSON.parse(localStorage.getItem(BOUNDS_KEY) || 'null');
-        if (saved && saved.left != null && saved.top != null) {
-          const maxL = Math.max(24, window.innerWidth - (saved.width || 400) - 10);
-          const maxT = Math.max(56, window.innerHeight - (saved.height || 300) - 70);
-          this.windowEl.style.left = Math.max(24, Math.min(maxL, saved.left)) + 'px';
-          this.windowEl.style.top = Math.max(56, Math.min(maxT, saved.top)) + 'px';
-          if (saved.width)
-            this.windowEl.style.width = Math.min(window.innerWidth - 30, Math.max(480, saved.width)) + 'px';
-          if (saved.height)
-            this.windowEl.style.height = Math.min(window.innerHeight - 100, Math.max(320, saved.height)) + 'px';
-        }
-      }
-    } catch (_) {}
+    if (!this.windowEl || isCompact()) return;
+    const own = savedBoundsFor(this.dockId);
+    const saved = own || (this.dockId === 'fm' ? readJson(BOUNDS_KEY) : null);
+    if (!saved || saved.left == null || saved.top == null || !(saved.width > 0)) return;
+    const maxL = Math.max(24, window.innerWidth - (saved.width || 400) - 10);
+    const maxT = Math.max(56, window.innerHeight - (saved.height || 300) - 70);
+    this.windowEl.style.left = Math.max(24, Math.min(maxL, saved.left)) + 'px';
+    this.windowEl.style.top = Math.max(56, Math.min(maxT, saved.top)) + 'px';
+    if (saved.width) this.windowEl.style.width = Math.min(window.innerWidth - 30, Math.max(480, saved.width)) + 'px';
+    if (saved.height)
+      this.windowEl.style.height = Math.min(window.innerHeight - 100, Math.max(320, saved.height)) + 'px';
   }
 
   isTouchTap(e) {
@@ -690,34 +515,28 @@ export class FileManagerWindow {
     const narrow = isCompact();
     const widened = this._wasNarrow && !narrow;
     this._wasNarrow = narrow;
-    if (widened && this.isPrimary && !this.isMaximized) this.restoreSavedBounds();
+    if (widened && !this.isMaximized) this.restoreSavedBounds();
   }
 
-  saveBounds() {
-    if (this.isMaximized || !this.isPrimary) return;
-    if (isCompact()) return;
-    try {
-      const rect = this.windowEl.getBoundingClientRect();
-      localStorage.setItem(
-        BOUNDS_KEY,
-        JSON.stringify({
-          left: Math.round(rect.left),
-          top: Math.round(rect.top),
-          width: Math.round(rect.width),
-          height: Math.round(rect.height),
-        })
-      );
-    } catch (_) {}
+  /** Marks this window as the one in use: the keyboard, the dock and "open this folder" follow it. */
+  markUsed() {
+    _activeFmInstance = this;
+    _recent.touch(this.id);
+    const dockWin = window.DockManager?.windows?.[this.dockId];
+    if (dockWin) dockWin.lastUsed = Date.now();
   }
 
   bindEvents() {
     if (!this.windowEl) return;
+    this._life?.abort();
+    this._life = new AbortController();
+    const life = { signal: this._life.signal };
 
     makeDraggable(this.windowEl, this.windowEl.querySelector('.os-window-header'), this.dockId);
 
     const activate = (e) => {
       bringToFront(this.windowEl);
-      _activeFmInstance = this;
+      this.markUsed();
       this.windowEl.classList.add('active-window');
       document.querySelectorAll('.chassis-hero-box').forEach((el) => {
         try {
@@ -731,7 +550,6 @@ export class FileManagerWindow {
     this.windowEl.addEventListener('mousedown', activate);
     this.windowEl.addEventListener('pointerdown', activate);
 
-    this._onSaveBounds = () => this.saveBounds();
     this._wasNarrow = isCompact();
     placePath(this.windowEl, isCompact());
     this._onResize = () => {
@@ -739,10 +557,21 @@ export class FileManagerWindow {
       this.renderViewport();
       this.restoreAfterWiden();
     };
-    if (this.isPrimary) {
-      window.addEventListener('mouseup', this._onSaveBounds);
-    }
-    window.addEventListener('resize', this._onResize);
+    window.addEventListener('resize', this._onResize, life);
+
+    // the drawer of folders on a narrow window
+    const toggle = this.windowEl.querySelector('.fm-sidebar-toggle');
+    toggle?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const open = this.windowEl.classList.toggle('fm-sidebar-open');
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+    this.windowEl.querySelector('.fm-sidebar-tree')?.addEventListener('click', (e) => {
+      if (/** @type {HTMLElement} */ (e.target).closest('.fm-tree-item, [data-path]')) {
+        this.windowEl.classList.remove('fm-sidebar-open');
+        toggle?.setAttribute('aria-expanded', 'false');
+      }
+    });
 
     // Controls
     const closeBtn = this.windowEl.querySelector('.close-btn');
@@ -875,17 +704,12 @@ export class FileManagerWindow {
           label: t('fm.sheet_paste', 'Paste here ({n, plural, one {# item} other {# items}})', {
             n: _clipboard.items.length,
           }),
-          onClick: async () => {
-            await executeTransferWithConflictCheck(_clipboard.items, this.currentPath, _clipboard.action || 'copy');
-            if (_clipboard.action === 'move') _clipboard = { items: [], action: 'copy', sourceInstanceId: null };
-            this.loadPath(this.currentPath);
-            KibotoEventBus.emit('fm:refresh');
-          },
+          onClick: () => this.handlePaste(),
         });
       }
       fabItems.push(
         { icon: '🎬', label: t('fm.organize_media', 'Organize media'), onClick: () => this.organizeBtn?.click() },
-        { icon: '🔄', label: t('fm.refresh', 'Refresh'), onClick: () => this.loadPath(this.currentPath) }
+        { icon: '🔄', label: t('fm.refresh', 'Refresh'), onClick: () => this.refresh() }
       );
       showBottomSheet({
         title: t('fm.sheet_folder', 'This folder'),
@@ -894,8 +718,8 @@ export class FileManagerWindow {
       });
     });
 
-    // Refresh button
-    this.refreshBtn?.addEventListener('click', () => this.loadPath(this.currentPath));
+    // Refresh button: the list reloads where it is, keeping the scroll, the selection and a search
+    this.refreshBtn?.addEventListener('click', () => this.refresh());
 
     // Search input & Kib Semantic Toggle
     if (this.aiSearchToggle) {
@@ -937,15 +761,13 @@ export class FileManagerWindow {
 
     // New folder button
     this.newFolderBtn?.addEventListener('click', () => {
+      if (!this.mayWrite()) return;
       const promptMsg = t('fm.prompt_new_folder', 'Enter new folder name:');
       showPromptToast(t('fm.new_folder', 'New folder'), promptMsg, '', (name) => {
         if (name) {
           api
             .post('/api/mkdir', { path: this.currentPath + '/' + name })
-            .then(() => {
-              this.loadPath(this.currentPath);
-              KibotoEventBus.emit('fm:refresh');
-            })
+            .then(() => announceChange([this.currentPath]))
             .catch((err) => showToast(err.message, 'error'));
         }
       });
@@ -961,9 +783,6 @@ export class FileManagerWindow {
     this.btnViewCompact?.addEventListener('click', () => this.setViewMode('compact'));
     this.btnViewIcon?.addEventListener('click', () => this.setViewMode('icon'));
     this.btnHidden?.addEventListener('click', () => this.toggleHidden());
-    this.hiddenNote?.addEventListener('click', (e) => {
-      if (/** @type {Element} */ (e.target).closest('button')) this.toggleHidden();
-    });
 
     // Auxiliary toolbar buttons
     this.btnTransfersToggle?.addEventListener('click', () => {
@@ -999,7 +818,10 @@ export class FileManagerWindow {
       this.pathInput.addEventListener('change', handlePathSubmit);
 
       if (this.breadcrumbs) {
-        this.breadcrumbs.onclick = () => this.pathInput.focus();
+        // a click on the empty part of the path, not on a folder, is for typing a path
+        this.breadcrumbs.addEventListener('click', (e) => {
+          if (e.target === this.breadcrumbs) this.pathInput.focus();
+        });
       }
       this.pathInput.addEventListener('focus', () => {
         this.pathInput.style.color = 'var(--fg)';
@@ -1024,13 +846,8 @@ export class FileManagerWindow {
 
     // Viewport scrolling
     if (this.viewport) {
-      this.viewport.addEventListener(
-        'scroll',
-        () => {
-          this.renderViewport();
-        },
-        { passive: true }
-      );
+      // drawn once per frame however many scroll events arrive
+      this.viewport.addEventListener('scroll', () => this.scheduleRender(), { passive: true });
 
       this.viewport.addEventListener('click', (e) => {
         if (this._suppressNextViewportClick) {
@@ -1069,9 +886,7 @@ export class FileManagerWindow {
       this.viewport.addEventListener('dragover', (e) => {
         e.preventDefault();
         e.dataTransfer.dropEffect =
-          e.altKey || window._activeDragPayload?.action === 'copy' || window.__kibotoActiveFmDrag?.action === 'copy'
-            ? 'copy'
-            : 'move';
+          this.canWrite === false ? 'none' : e.altKey || liveDrag()?.action === 'copy' ? 'copy' : 'move';
 
         // Detect if hovering over a specific subfolder row or card
         const folderItem = /** @type {HTMLElement} */ (e.target).closest('.fm-row, .fm-grid-card');
@@ -1123,50 +938,7 @@ export class FileManagerWindow {
         const file = p ? this.fileList.find((f) => f.path === p) : null;
         const destPath = file && file.is_dir && file.name !== '..' ? file.path : this.currentPath;
 
-        // Extract payload with full multi-source fallback
-        let payload = window._activeDragPayload || window.__kibotoActiveFmDrag;
-        if (!payload || !payload.paths || payload.paths.length === 0) {
-          try {
-            const jsonStr = e.dataTransfer.getData('application/json');
-            if (jsonStr) payload = JSON.parse(jsonStr);
-          } catch (_) {}
-        }
-        if (!payload || !payload.paths || payload.paths.length === 0) {
-          try {
-            const text = e.dataTransfer.getData('text/plain');
-            if (text) {
-              const paths = text
-                .split('\n')
-                .map((s) => s.trim())
-                .filter(Boolean);
-              if (paths.length > 0 && paths[0].startsWith('/')) {
-                payload = { paths, action: e.altKey ? 'copy' : 'move' };
-              }
-            }
-          } catch (_) {}
-        }
-
-        if (payload && payload.paths && payload.paths.length > 0) {
-          const action = e.altKey ? 'copy' : payload.action || 'move';
-          await executeTransferWithConflictCheck(payload.paths, destPath, action);
-          window._activeDragPayload = null;
-          window.__kibotoActiveFmDrag = null;
-          KibotoEventBus.emit('fm:refresh');
-          return;
-        }
-
-        // Check recursive OS folder upload
-        if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
-          const entries = await extractDataTransferEntries(e.dataTransfer);
-          if (entries && entries.length > 0) {
-            await this.uploadExtractedEntries(entries, destPath);
-            return;
-          }
-        }
-
-        // File uploads from client OS
-        if (!e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
-        await this.uploadFiles(e.dataTransfer.files, destPath);
+        await this.dropOnto(e, destPath);
       });
     }
 
@@ -1187,7 +959,9 @@ export class FileManagerWindow {
           e.stopPropagation();
           const p = actBtn.dataset.path;
           const file = this.fileList.find((f) => f.path === p);
-          this.handleAction(actBtn.dataset.act, p, file?.name || '');
+          if (actBtn.dataset.act === 'more') this.openRowMenu(actBtn, file);
+          else if (actBtn.dataset.act === 'show-more') this.searchMore();
+          else this.handleAction(actBtn.dataset.act, p, file?.name || '');
           return;
         }
 
@@ -1199,7 +973,7 @@ export class FileManagerWindow {
         if (!file || (file.name === '..' && !touchTap)) return;
 
         bringToFront(this.windowEl);
-        _activeFmInstance = this;
+        this.markUsed();
         this.windowEl.classList.add('active-window');
         document.querySelectorAll('.chassis-hero-box').forEach((el) => {
           try {
@@ -1322,8 +1096,7 @@ export class FileManagerWindow {
           sourceInstanceId: this.id,
           timestamp: Date.now(),
         };
-        window._activeDragPayload = payload;
-        window.__kibotoActiveFmDrag = payload;
+        setLiveDrag(payload);
 
         try {
           e.dataTransfer.setData('application/json', JSON.stringify(payload));
@@ -1343,14 +1116,10 @@ export class FileManagerWindow {
         } catch (_) {}
       });
 
+      // the drag is forgotten the moment it ends: files dropped right after a cancelled drag
+      // upload, instead of moving the old selection (it was kept for 2.5 s)
       this.list.addEventListener('dragend', () => {
-        const payload = window.__kibotoActiveFmDrag;
-        window._activeDragPayload = null;
-        setTimeout(() => {
-          if (window.__kibotoActiveFmDrag === payload) {
-            window.__kibotoActiveFmDrag = null;
-          }
-        }, 2500);
+        setLiveDrag(null);
         document.querySelectorAll('.fm-drop-hover, .fm-tree-drop-hover').forEach((el) => {
           el.classList.remove('fm-drop-hover', 'fm-tree-drop-hover');
         });
@@ -1380,7 +1149,7 @@ export class FileManagerWindow {
     // Move to…: pick a folder, then move in the background with progress
     this.bulkMoveBtn?.addEventListener('click', () => {
       const paths = Array.from(this.selectedPaths);
-      if (paths.length === 0) return;
+      if (paths.length === 0 || !this.mayWrite()) return;
       if (typeof window.openFolderBrowser !== 'function') {
         _clipboard = { items: paths, action: 'move', sourceInstanceId: this.id };
         showToast(
@@ -1418,8 +1187,7 @@ export class FileManagerWindow {
         }),
         'info'
       );
-      const qs = paths.map((p) => `paths=${encodeURIComponent(p)}`).join('&');
-      window.open(`/api/fs/download-zip?${qs}`, '_blank');
+      window.open(zipUrl(paths), '_blank'); // every item in one zip, not only the last one
     });
 
     // Clear Selection
@@ -1491,7 +1259,16 @@ export class FileManagerWindow {
     }
   }
 
-  open(targetPath) {
+  /**
+   * Shows the window (registering it in the dock) and lists `targetPath`.
+   * @param {string} [targetPath]
+   * @param {{ minimized?: boolean }} [opts] a window brought back minimised after a reload
+   */
+  open(targetPath, opts = {}) {
+    if (!this.windowEl || !this.windowEl.isConnected) {
+      this.init(); // a closed window opened again is built again
+      _fmInstances.set(this.id, this);
+    }
     if (!this.viewport || !this.list || !this.spacer) {
       this.bindElements();
     }
@@ -1508,7 +1285,7 @@ export class FileManagerWindow {
       window.DockManager.restore(this.dockId);
     }
     bringToFront(this.windowEl);
-    _activeFmInstance = this;
+    this.markUsed();
     this.windowEl.classList.remove('window-minimized');
     this.windowEl.classList.add('active-window');
     this.windowEl.style.removeProperty('display');
@@ -1517,6 +1294,10 @@ export class FileManagerWindow {
     this.loadPath(targetPath || this.currentPath);
     if (this.sidebarTree) {
       this.sidebarTree.refresh();
+    }
+    if (opts.minimized) {
+      this.minimize();
+      return;
     }
 
     // Unfocus any desktop icon that was clicked
@@ -1564,92 +1345,64 @@ export class FileManagerWindow {
     }
   }
 
+  /**
+   * Closes the window for good: its element goes, and so does everything it listened to (page
+   * events, the event bus, observers, open requests). Every window closes the same way; the first
+   * one was only hidden, and its listeners were removed and never added again.
+   */
   destroy() {
-    if (this._crumbObserver) {
-      this._crumbObserver.disconnect();
-      this._crumbObserver = null;
-    }
-    if (this.abortController) {
+    for (const obs of [this._crumbObserver, this.resizeObserver]) {
       try {
-        this.abortController.abort();
+        obs?.disconnect();
       } catch (_) {}
-      this.abortController = null;
     }
-    if (this.searchAbortController) {
+    this._crumbObserver = null;
+    this.resizeObserver = null;
+    for (const ctl of [this.abortController, this.searchAbortController, this._life]) {
       try {
-        this.searchAbortController.abort();
+        ctl?.abort();
       } catch (_) {}
-      this.searchAbortController = null;
     }
-    if (this.resizeObserver) {
-      try {
-        this.resizeObserver.disconnect();
-      } catch (_) {}
-      this.resizeObserver = null;
-    }
-    if (this._onSaveBounds) {
-      window.removeEventListener('mouseup', this._onSaveBounds);
-      this._onSaveBounds = null;
-    }
-    if (this._onResize) {
-      window.removeEventListener('resize', this._onResize);
-      this._onResize = null;
-    }
+    this.abortController = null;
+    this.searchAbortController = null;
+    this._life = null;
+    this._onResize = null;
+    this.sidebarTree?.destroy();
+    this.marqueeController?.destroy?.();
+    if (this.contextMenu?.fm === this) this.contextMenu.hide();
+    closeCrumbMenu();
     if (this._activeDropdownMenu) {
-      try {
-        this._activeDropdownMenu.remove();
-        if (this._activeDropdownClose) {
-          document.removeEventListener('pointerdown', this._activeDropdownClose);
-        }
-      } catch (_) {}
+      this._activeDropdownMenu.remove();
       this._activeDropdownMenu = null;
-      this._activeDropdownClose = null;
     }
-
-    if (this.isPrimary) {
-      this.windowEl?.classList.add('window-minimized');
-      this.windowEl?.style.setProperty('display', 'none', 'important');
-      this.history = [];
-      this.historyIndex = -1;
-      this.selectedPaths.clear();
-      this.lastSelectedIndex = -1;
-      this.selectionAnchorIndex = -1;
-      if (window.DockManager) window.DockManager.unregister('fm');
-    } else {
-      if (this.windowEl) {
-        this.windowEl.remove();
-        this.windowEl = null;
-      }
-      _fmInstances.delete(this.id);
-      if (window.DockManager) {
-        window.DockManager.unregister(this.dockId);
-      }
-      this.viewport = null;
-      this.list = null;
-      this.spacer = null;
+    const el = /** @type {any} */ (this.windowEl);
+    if (el?._resizeObserver) {
+      try {
+        el._resizeObserver.disconnect();
+      } catch (_) {}
     }
-
+    el?.remove();
+    this.windowEl = null;
+    this.viewport = null;
+    this.list = null;
+    this.spacer = null;
+    if (_fmInstances.get(this.id) === this) _fmInstances.delete(this.id);
+    _recent.drop(this.id);
+    if (window.DockManager) window.DockManager.unregister(this.dockId);
     if (_activeFmInstance === this) {
-      _activeFmInstance = _fmInstances.get('file-manager-window') || _fmInstances.values().next().value || null;
+      const next = _recent.pick([..._fmInstances.keys()]);
+      _activeFmInstance = (next && _fmInstances.get(next)) || null;
     }
   }
 
   goBack() {
-    if (this.historyIndex > 0) {
-      this.historyIndex--;
-      const prevPath = this.history[this.historyIndex];
-      return this.loadPath(prevPath, true);
-    }
-    return Promise.resolve();
+    const prevPath = this.pane.stepBack();
+    return prevPath ? this.loadPath(prevPath, true) : Promise.resolve();
   }
 
   goForward() {
-    if (this.historyIndex < this.history.length - 1) {
-      this.historyIndex++;
-      const nextPath = this.history[this.historyIndex];
-      return this.loadPath(nextPath, true);
-    }
-    return Promise.resolve();
+    const nextPath = this.pane.stepForward();
+    return nextPath ? this.loadPath(nextPath, true) : Promise.resolve();
   }
 
   goUp() {
@@ -1670,15 +1423,14 @@ export class FileManagerWindow {
   handleSearchInput(val) {
     this.searchQuery = (val || '').trim();
     this.lastSearch = this.searchQuery;
-    if (!this.searchQuery) {
-      this.isSearching = false;
-      this.fileList = [...this.rawFileList];
-    } else {
-      this.isSearching = true;
-      const q = this.searchQuery.toLowerCase();
-      this.fileList = this.rawFileList.filter((f) => f.name === '..' || f.name.toLowerCase().includes(q));
-    }
+    this._serverSearch = null; // typing narrows this folder's list again
+    narrowBySearch(this);
     this.renderViewport();
+  }
+
+  /** Narrows the shown list to the typed words; items that arrive later join it (applyHidden). */
+  applySearchFilter() {
+    narrowBySearch(this);
   }
 
   async executeBackendSearch(query) {
@@ -1708,6 +1460,7 @@ export class FileManagerWindow {
           ai_excerpt: r.excerpt,
           ai_file_id: r.file_id,
         }));
+        this._serverSearch = { q: cleanQ, items, total: items.length };
         this.fileList = items;
         this.isSearching = true;
         this.renderViewport(); // the list itself shows the results, or that nothing matched
@@ -1722,14 +1475,11 @@ export class FileManagerWindow {
         }
         return;
       }
-      const res = await api.get(
-        `/api/fs/search?path=${encodeURIComponent(this.currentPath)}&q=${encodeURIComponent(q)}&limit=200`,
-        {
-          signal: this.searchAbortController.signal,
-        }
-      );
-      if (res && Array.isArray(res.items)) {
-        this.fileList = res.items;
+      const res = await this.fetchSearch(q, 0);
+      const items = searchItems(res);
+      if (res && items) {
+        this._serverSearch = { q, items, total: Number(res.total) || items.length, more: res.more };
+        this.fileList = items;
         this.isSearching = true;
         this.renderViewport(); // the list itself shows the results, or that nothing matched
         // PERF-25: a sleeping disk is searched through the AI index only, and a huge walk stops early
@@ -1755,6 +1505,37 @@ export class FileManagerWindow {
     }
   }
 
+  /** One page of a search of this folder and the folders inside it. */
+  fetchSearch(q, offset) {
+    const url = `/api/fs/search?path=${encodeURIComponent(this.currentPath)}&q=${encodeURIComponent(q)}&limit=${SEARCH_PAGE}&offset=${offset}`;
+    return api.get(url, { signal: this.searchAbortController?.signal });
+  }
+
+  /** "Show more" under the search results: the next page joins the list. */
+  async searchMore() {
+    const found = this._serverSearch;
+    if (!found) return;
+    try {
+      const res = await this.fetchSearch(found.q, found.items.length);
+      const more = searchItems(res) || [];
+      found.items = found.items.concat(more);
+      found.total = Number(res?.total) || found.total;
+      found.more = res?.more;
+      if (!more.length) found.total = found.items.length;
+      this.fileList = found.items;
+      this.renderViewport();
+    } catch (err) {
+      if (err.name !== 'AbortError')
+        showToast(t('toast.search_error', 'Search error: {error}', { error: err.message }), 'error');
+    }
+  }
+
+  /** The row height of the list as it is drawn now. */
+  rowPitch() {
+    if (this.viewMode === 'compact') return COMPACT_ROW_HEIGHT;
+    return this.windowEl?.classList.contains('fm-cards') ? CARD_ROW_HEIGHT : ROW_HEIGHT;
+  }
+
   scrollIndexIntoView(idx) {
     if (!this.viewport || idx < 0) return;
     if (this.viewMode === 'icon') {
@@ -1767,14 +1548,15 @@ export class FileManagerWindow {
         }
       }
     }
-    const targetScroll = idx * ROW_HEIGHT;
+    const pitch = this.rowPitch();
+    const targetScroll = idx * pitch;
     const currentScroll = this.viewport.scrollTop;
     const viewportHeight = this.viewport.clientHeight || 400;
 
     if (targetScroll < currentScroll) {
       this.viewport.scrollTop = targetScroll;
-    } else if (targetScroll + ROW_HEIGHT > currentScroll + viewportHeight) {
-      this.viewport.scrollTop = targetScroll + ROW_HEIGHT - viewportHeight;
+    } else if (targetScroll + pitch > currentScroll + viewportHeight) {
+      this.viewport.scrollTop = targetScroll + pitch - viewportHeight;
     }
   }
 
@@ -1786,11 +1568,12 @@ export class FileManagerWindow {
   /** Lists the folder's entries again, with or without the hidden files. */
   applyHidden() {
     const shown = visibleEntries(this.allEntries, this.showHidden);
-    this.hiddenCount = shown.hidden;
+    this.hiddenCount = (this.showHidden ? 0 : this._serverHidden || 0) + shown.hidden;
     this.fileList = [...shown.list];
     this.applySorting();
     this.rawFileList = [...this.fileList];
-    this.renderHiddenNote();
+    if (this._serverSearch) this.fileList = this._serverSearch.items; // server results stay on screen
+    else this.applySearchFilter(); // a search running here also finds items that arrive later
   }
 
   toggleHidden() {
@@ -1800,27 +1583,23 @@ export class FileManagerWindow {
       this.btnHidden.classList.toggle('active', this.showHidden);
       this.btnHidden.setAttribute('aria-pressed', this.showHidden ? 'true' : 'false');
     }
-    this.applyHidden();
-    const spacer = /** @type {HTMLElement | null} */ (this.spacer);
-    if (spacer) spacer.style.height = this.fileList.length * (this.viewMode === 'compact' ? 28 : ROW_HEIGHT) + 'px';
-    this.renderViewport();
+    this.followHidden();
+    // every open window follows: it is the person's setting, kept with their account
+    for (const inst of _fmInstances.values()) {
+      if (inst === this || inst.showHidden === this.showHidden || !inst.isAlive()) continue;
+      inst.showHidden = this.showHidden;
+      inst.btnHidden?.classList.toggle('active', inst.showHidden);
+      inst.btnHidden?.setAttribute('aria-pressed', inst.showHidden ? 'true' : 'false');
+      inst.followHidden();
+    }
   }
 
-  /** "3 hidden items · Show" under the list, while hidden files are hidden (Files decision 8). */
-  renderHiddenNote() {
-    const note = /** @type {HTMLElement | null} */ (this.hiddenNote);
-    if (!note) return;
-    note.hidden = this.showHidden || !this.hiddenCount;
-    if (note.hidden) return;
-    const text = document.createElement('span');
-    text.textContent = t('fm.hidden_count', '{n, plural, one {# hidden item} other {# hidden items}}', {
-      n: this.hiddenCount,
-    });
-    const show = document.createElement('button');
-    show.type = 'button';
-    show.className = 'fm-hidden-show';
-    show.textContent = t('fm.show', 'Show');
-    note.replaceChildren(text, show);
+  /** After the switch: hiding is done here at once; showing reads the folder again, since the
+   * server left the hidden items out of the listing. */
+  followHidden() {
+    this.applyHidden();
+    this.renderViewport();
+    if (this.showHidden && this._serverHidden && this.currentPath) this.refresh({ background: true });
   }
 
   setViewMode(mode) {
@@ -1893,9 +1672,11 @@ export class FileManagerWindow {
         (totalBytes > 0 ? `<span class="fm-sel-size"> · ${escapeHtml(formatBytes(totalBytes))}</span>` : '');
       // in the Recycle Bin the bar offers Restore and "Delete for good", and nothing a deleted item can't do
       const inBin = Boolean(this._inBin);
+      const readOnly = this.canWrite === false; // a share the person may only read: no Move or Delete
       this.bulkRestoreBtn?.toggleAttribute('hidden', !inBin);
       this.bulkZipBtn?.toggleAttribute('hidden', inBin);
-      this.bulkMoveBtn?.toggleAttribute('hidden', inBin);
+      this.bulkMoveBtn?.toggleAttribute('hidden', inBin || readOnly);
+      this.bulkDeleteBtn?.toggleAttribute('hidden', readOnly);
       if (this.bulkShareBtn) this.bulkShareBtn.hidden = inBin || count !== 1; // a share link is for one item
       if (this.bulkDeleteBtn) {
         const del = inBin
@@ -1959,157 +1740,8 @@ export class FileManagerWindow {
   }
 
   renderBreadcrumbs() {
-    if (!this.breadcrumbs) return;
-    this.breadcrumbs.innerHTML = '';
-    const parts = this.currentPath.split('/').filter(Boolean);
-
-    const addSpan = (text, p, isLast) => {
-      const span = document.createElement('span');
-      span.textContent = shownFolderName(text);
-      if (isLast) span.classList.add('fm-crumb-last');
-      span.style.padding = '2px 4px';
-      span.style.borderRadius = '4px';
-      span.style.cursor = isLast ? 'text' : 'pointer';
-      span.style.color = isLast ? 'var(--c-primary-text)' : 'var(--fg)'; // the theme's text-safe primary, light or dark
-      span.style.fontWeight = isLast ? 'bold' : 'normal';
-      span.style.fontFamily = 'monospace';
-      span.style.whiteSpace = 'nowrap';
-      span.style.flexShrink = '0';
-
-      if (!isLast) {
-        span.onmouseover = () => {
-          span.style.background = 'rgba(255,255,255,0.1)';
-          span.style.textDecoration = 'underline';
-        };
-        span.onmouseout = () => {
-          span.style.background = 'transparent';
-          span.style.textDecoration = 'none';
-        };
-        span.onclick = (e) => {
-          e.stopPropagation();
-          let targetPath = p;
-          if (targetPath === '/' && (!window._fmRoots || !window._fmRoots.includes('/'))) {
-            targetPath = window._fmRoots && window._fmRoots.includes('/mnt') ? '/mnt' : fmHome();
-          }
-          this.loadPath(targetPath);
-        };
-      }
-
-      // Allow dropping into breadcrumb path segments
-      span.className = (span.className ? span.className + ' ' : '') + 'fm-crumb';
-      span.ondragover = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        e.dataTransfer.dropEffect = e.altKey || window._activeDragPayload?.action === 'copy' ? 'copy' : 'move';
-        span.classList.add('fm-crumb-drop-hover');
-      };
-      span.ondragleave = (e) => {
-        e.preventDefault();
-        span.classList.remove('fm-crumb-drop-hover');
-      };
-      span.ondrop = async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        span.classList.remove('fm-crumb-drop-hover');
-        const targetPath = p.replace(/\/+$/, '') || '/';
-
-        let payload = window._activeDragPayload || window.__kibotoActiveFmDrag;
-        if (!payload || !payload.paths || payload.paths.length === 0) {
-          try {
-            const jsonStr = e.dataTransfer.getData('application/json');
-            if (jsonStr) payload = JSON.parse(jsonStr);
-          } catch (_) {}
-        }
-        if (!payload || !payload.paths || payload.paths.length === 0) {
-          try {
-            const text = e.dataTransfer.getData('text/plain');
-            if (text) {
-              const paths = text
-                .split('\n')
-                .map((s) => s.trim())
-                .filter(Boolean);
-              if (paths.length > 0 && paths[0].startsWith('/')) {
-                payload = { paths, action: e.altKey ? 'copy' : 'move' };
-              }
-            }
-          } catch (_) {}
-        }
-
-        if (payload && payload.paths && payload.paths.length > 0) {
-          const action = e.altKey ? 'copy' : payload.action || 'move';
-          await executeTransferWithConflictCheck(payload.paths, targetPath, action);
-          window._activeDragPayload = null;
-          window.__kibotoActiveFmDrag = null;
-          KibotoEventBus.emit('fm:refresh');
-          return;
-        }
-
-        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          await this.uploadFiles(e.dataTransfer.files, targetPath);
-        }
-      };
-      this.breadcrumbs.appendChild(span);
-    };
-
-    const addSep = () => {
-      const sep = document.createElement('span');
-      sep.textContent = '/';
-      sep.className = 'fm-crumb-sep';
-      sep.style.color = 'var(--muted)';
-      sep.style.fontFamily = 'monospace';
-      sep.style.margin = '0 2px';
-      this.breadcrumbs.appendChild(sep);
-    };
-
-    // Under /mnt the second folder names the place (a pool, a disk, the shared folders): it stays
-    // in sight, as a pool's folder holds only its part of a shared folder on Unraid
-    const keep = parts[0] === 'mnt' && parts.length > 2 ? 2 : 1;
-    // Draws the path with `hidden` folders after the first `keep` folded into a "..." pill
-    const draw = (hidden) => {
-      this.breadcrumbs.innerHTML = '';
-      if (parts.length === 0) {
-        addSpan('/', '/', true);
-        return;
-      }
-      addSpan('/', '/', false);
-      parts.forEach((part, i) => {
-        const isLast = i === parts.length - 1;
-        if (i >= keep && i < keep + hidden) {
-          if (i === keep) {
-            const ellipsis = document.createElement('span');
-            ellipsis.textContent = '...';
-            ellipsis.className = 'fm-breadcrumb-ellipsis';
-            ellipsis.style.cssText =
-              'padding: 1px 5px; border-radius: 4px; background: rgba(255,255,255,0.08); cursor: pointer; font-size: var(--kb-fs-xs); margin: 0 2px;';
-            ellipsis.title = t('ui.show_intermediate_folders', 'Show intermediate folders');
-            ellipsis.setAttribute('data-i18n-title', 'ui.show_intermediate_folders');
-            ellipsis.onclick = (e) => {
-              e.stopPropagation();
-              this.showBreadcrumbsDropdown(ellipsis, parts, keep, keep + hidden);
-            };
-            this.breadcrumbs.appendChild(ellipsis);
-            addSep();
-          }
-          return;
-        }
-        addSpan(part, '/' + parts.slice(0, i + 1).join('/') + '/', isLast);
-        if (!isLast) addSep();
-      });
-    };
-
-    // Show the whole path; fold middle folders only while it does not fit
-    const fit = () => {
-      draw(0);
-      const box = this.breadcrumbs;
-      if (!box.clientWidth) return; // not laid out yet: the resize observer fits it later
-      for (let hidden = 1; hidden <= parts.length - 1 - keep && box.scrollWidth > box.clientWidth; hidden++) {
-        draw(hidden);
-      }
-    };
-    this._fitBreadcrumbs = fit;
-    fit();
-
-    if (!this._crumbObserver && typeof ResizeObserver !== 'undefined') {
+    renderCrumbs(this); // buttons with a › between them; each › opens the folders inside (fm-breadcrumbs.js)
+    if (!this._crumbObserver && this.breadcrumbs && typeof ResizeObserver !== 'undefined') {
       let lastWidth = 0;
       this._crumbObserver = new ResizeObserver(() => {
         const w = this.breadcrumbs?.clientWidth || 0;
@@ -2120,6 +1752,36 @@ export class FileManagerWindow {
       });
       this._crumbObserver.observe(this.breadcrumbs);
     }
+  }
+
+  /**
+   * A drop onto a folder (the list, a folder row, a crumb of the path): items dragged from a File
+   * Explorer window move or copy there; files and folders from the computer upload. Dropped text is
+   * never read as paths to move, and a drag that ended is never replayed.
+   * @param {DragEvent} e
+   * @param {string} destPath
+   */
+  async dropOnto(e, destPath) {
+    const target = String(destPath || '').replace(/\/+$/, '') || '/';
+    const payload = readDropPayload(e);
+    if (payload) {
+      setLiveDrag(null);
+      if (target === this.currentPath && !this.mayWrite()) return;
+      const action = e.altKey ? 'copy' : payload.action || 'move';
+      await executeTransferWithConflictCheck(payload.paths, target, action);
+      return;
+    }
+    const dt = e.dataTransfer;
+    if (!dt || !Array.from(dt.types || ['Files']).includes('Files')) return; // text and the like: nothing to do
+    if (target === this.currentPath && !this.mayWrite()) return;
+    if (dt.items && dt.items.length > 0) {
+      const entries = await extractDataTransferEntries(dt);
+      if (entries && entries.length > 0) {
+        await this.uploadExtractedEntries(entries, target);
+        return;
+      }
+    }
+    if (dt.files && dt.files.length > 0) await this.uploadFiles(dt.files, target);
   }
 
   /** Desktop Quick Locations: a keyboard-friendly menu anchored under the button. */
@@ -2216,132 +1878,61 @@ export class FileManagerWindow {
     (menu.querySelector('.is-current') || items[0])?.focus({ preventScroll: true });
   }
 
-  showBreadcrumbsDropdown(anchorEl, parts, from = 1, to = parts.length - 2) {
-    let menu = document.getElementById('fm-breadcrumbs-dropdown');
-    if (menu) {
-      menu.remove();
-      return;
-    }
-    menu = document.createElement('div');
-    menu.id = 'fm-breadcrumbs-dropdown';
-    menu.className = 'os-context-menu';
-    menu.style.cssText =
-      'position: fixed; z-index: 10000; background: rgba(19,32,34,0.95); border: 1px solid rgba(255,255,255,0.15); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,0.5); backdrop-filter: blur(12px); font-size: var(--kb-fs-xs); font-family: monospace; max-height: 200px; overflow-y: auto;';
-
-    for (let i = from; i < to; i++) {
-      const segPath = '/' + parts.slice(0, i + 1).join('/');
-      const item = document.createElement('div');
-      item.className = 'ctx-item';
-      item.style.cssText =
-        'padding: 4px 8px; border-radius: 4px; cursor: pointer; color: #c9d6d7; display: flex; align-items: center; gap: 6px;';
-      item.innerHTML = `<span aria-hidden="true">📁</span> <span>${escapeHtml(parts[i])}</span>`;
-      item.onmouseover = () => {
-        item.style.background = 'rgba(255,255,255,0.1)';
-      };
-      item.onmouseout = () => {
-        item.style.background = 'transparent';
-      };
-      item.onclick = (e) => {
-        e.stopPropagation();
-        menu.remove();
-        this.loadPath(segPath);
-      };
-      menu.appendChild(item);
-    }
-
-    document.body.appendChild(menu);
-    const rect = anchorEl.getBoundingClientRect();
-    menu.style.left = `${rect.left}px`;
-    menu.style.top = `${rect.bottom + 4}px`;
-
-    const closeMenu = (e) => {
-      if (!menu.contains(e.target) && e.target !== anchorEl) {
-        menu.remove();
-        document.removeEventListener('pointerdown', closeMenu);
-        if (this._activeDropdownMenu === menu) {
-          this._activeDropdownMenu = null;
-          this._activeDropdownClose = null;
-        }
-      }
-    };
-    this._activeDropdownMenu = menu;
-    this._activeDropdownClose = closeMenu;
-    setTimeout(() => document.addEventListener('pointerdown', closeMenu), 50);
-  }
-
-  async loadPath(path, isNavigatingHistory = false, keepSelection = false) {
+  /**
+   * Lists a folder.
+   * @param {string} path
+   * @param {boolean} [isNavigatingHistory] Back or Forward: the history is not extended
+   * @param {boolean} [keepSelection] keep what is selected when it is still there
+   * @param {{ background?: boolean, keepView?: boolean, fresh?: boolean }} [opts] `keepView` keeps the
+   *   scroll and a search (a refresh); `background` is a refresh nobody asked for: it never asks to
+   *   wake a disk and never shows an error, it leaves the list as it was; `fresh` reads the folder
+   *   again rather than the server's copy of it (the Refresh button: a change made over the network)
+   */
+  async loadPath(path, isNavigatingHistory = false, keepSelection = false, opts = {}) {
+    const background = Boolean(opts.background);
+    const keepView = Boolean(opts.keepView);
     if (this.abortController) {
       try {
         this.abortController.abort();
       } catch (_) {}
     }
     this.abortController = new AbortController();
+    const sig = this.abortController.signal;
+    const scrollBefore = keepView && this.viewport ? this.viewport.scrollTop : 0;
+    const order = `${listingQuery(this)}${opts.fresh ? '&fresh=1' : ''}`;
 
     try {
       this._lastLoadTs = Date.now();
-      const res = await api.get(`/api/browse?path=${encodeURIComponent(path)}&dirs_only=0&limit=200&offset=0`, {
-        signal: this.abortController.signal,
-      });
+      const res = await api.get(
+        `/api/browse?path=${encodeURIComponent(path)}&dirs_only=0&limit=200&offset=0${order}`,
+        background ? { signal: sig, _confirmRetry: true } : { signal: sig }
+      );
+      const samePlace = res.current === this.currentPath;
       this.currentPath = res.current;
       labelsAfterListing(res);
       marksAfterListing(res); // how far the person got in this folder's videos
       prefetchThumbs(res);
-      if (this.isPrimary) {
-        try {
-          localStorage.setItem('kiboto_fm_last_path', this.currentPath);
-        } catch (_) {}
-      }
-
-      // History update
-      if (!isNavigatingHistory) {
-        if (this.historyIndex === -1) {
-          this.history = [this.currentPath];
-          this.historyIndex = 0;
-        } else if (this.history[this.historyIndex] !== this.currentPath) {
-          if (this.historyIndex < this.history.length - 1) {
-            this.history = this.history.slice(0, this.historyIndex + 1);
-          }
-          this.history.push(this.currentPath);
-          this.historyIndex = this.history.length - 1;
-        }
-      }
+      rememberFolder(this.currentPath);
+      if (this.windowEl) this.windowEl.dataset.fmPath = this.currentPath;
+      if (!isNavigatingHistory) this.pane.visit(this.currentPath);
       this.updateNavButtons();
+      this.fillRoots(res);
 
-      if (res.roots && Array.isArray(res.roots)) {
-        window._fmRoots = res.roots;
-        const datalist = this.windowEl.querySelector('datalist');
-        if (datalist && datalist.dataset.populated !== res.roots.join(',')) {
-          datalist.dataset.populated = res.roots.join(',');
-          datalist.replaceChildren(
-            ...[...res.roots, `${res.current}/.RecycleBin`].map((v) => {
-              const opt = document.createElement('option');
-              opt.value = v;
-              return opt;
-            })
-          );
-        }
-      }
-
-      const shouldRetain = Boolean(
-        (this._retainingRefresh || keepSelection) && this.currentPath === res.current && this.selectedPaths.size > 0
-      );
+      const retain = Boolean((this._retainingRefresh || keepSelection) && samePlace && this.selectedPaths.size > 0);
       this._retainingRefresh = false;
-      if (shouldRetain) {
-        const existingPaths = new Set((res.dirs || []).map((f) => f.path));
-        const retained = new Set();
-        this.selectedPaths.forEach((p) => {
-          if (existingPaths.has(p)) retained.add(p);
-        });
-        this.selectedPaths = retained;
-      } else {
-        this.selectedPaths.clear();
-        this.lastSelectedIndex = -1;
-        this.selectionAnchorIndex = -1;
-      }
-      this.updateSelectionToolbar();
+      this.allEntries = res.dirs || [];
+      this.total = typeof res.total === 'number' ? res.total : this.allEntries.length;
+      // hidden items the server left out (hidden=0) and counted, for "Show hidden items (N)"
+      this._serverHidden = typeof res.hidden_count === 'number' ? res.hidden_count : 0;
+      // what is selected stays until the whole folder is read (it was kept only within the first 200)
+      if (retain && this.total <= this.allEntries.length) this.pane.keepListedSelection();
+      else if (!retain) this.pane.resetSelection();
+      // the server says whether this person may change things here; an older server says nothing
+      this.canWrite = typeof res.can_write === 'boolean' ? res.can_write : null;
 
       if (this.pathInput) this.pathInput.value = this.currentPath;
       this._inBin = Boolean(res.recycle_bin);
+      this.windowEl?.classList.toggle('fm-in-bin', this._inBin);
       binColumns(this, this._inBin); // "From" and "Deleted" in the Recycle Bin (NUX-17)
       binBar(this, this._inBin, () => this.loadPath(this.currentPath, true), {
         rules: res.bin_rules,
@@ -2349,7 +1940,7 @@ export class FileManagerWindow {
       });
       partBar(this, res, (whole) => this.loadPath(whole)); // a pool's part of a shared folder (Unraid)
       ownVersionsBar(this, res, () => import('./snapshot-browser.js').then((m) => m.openOwnVersions())); // E3
-      if (res.recycle_bin && res.bins_asleep > 0 && this._binsAsleepShown !== res.bins_asleep) {
+      if (res.recycle_bin && res.bins_asleep > 0 && this._binsAsleepShown !== res.bins_asleep && !background) {
         this._binsAsleepShown = res.bins_asleep;
         showToast(
           t(
@@ -2373,59 +1964,24 @@ export class FileManagerWindow {
         window.DockManager.render();
       }
 
-      // Render breadcrumbs
       this.renderBreadcrumbs();
 
-      // One sort for a click on a header and for every refresh (SET-05). The refresh had a sort
-      // of its own that did not know "Modified" and fell back to the name, and it rewrote three
-      // headers, which took their arrows away and put the English word "Type" over "From" in
-      // the Recycle Bin.
-      this.allEntries = res.dirs || [];
+      // a refresh keeps a search; a new folder starts without one
+      if (!(keepView && samePlace)) {
+        if (this.searchInput) this.searchInput.value = '';
+        this.searchQuery = '';
+        this.isSearching = false;
+        this._serverSearch = null;
+      }
+      // One sort for a click on a header and for every refresh (SET-05)
       this.applyHidden(); // hidden files only when the person asked for them (Files decision 8)
       this.updateSortHeaderUI();
+      this.applyWriteAccess();
+      this.updateSelectionToolbar();
 
-      if (this.searchInput) this.searchInput.value = '';
-      this.searchQuery = '';
-      this.isSearching = false;
-
-      if (this.spacer)
-        this.spacer.style.height = this.fileList.length * (this.viewMode === 'compact' ? 28 : ROW_HEIGHT) + 'px';
-
-      // Progressively stream remaining directory entries in background so large folders paint fast.
-      if (typeof res.total === 'number' && res.total > this.allEntries.length) {
-        const expectedPath = this.currentPath;
-        const sig = this.abortController.signal;
-        (async () => {
-          let nextOffset = this.allEntries.length;
-          while (nextOffset < res.total && !sig.aborted && this.currentPath === expectedPath) {
-            try {
-              const page = await api.get(
-                `/api/browse?path=${encodeURIComponent(expectedPath)}&dirs_only=0&limit=1000&offset=${nextOffset}`,
-                { signal: sig }
-              );
-              const more = Array.isArray(page?.dirs) ? page.dirs : [];
-              if (!more.length || sig.aborted || this.currentPath !== expectedPath) break;
-              this.allEntries = this.allEntries.concat(more);
-              nextOffset += more.length;
-              if (this.isSearching || this.searchQuery) {
-                const savedList = this.fileList;
-                this.applyHidden();
-                this.fileList = savedList;
-              } else {
-                this.applyHidden();
-                if (this.spacer && this.viewMode !== 'grid') {
-                  this.spacer.style.height =
-                    this.fileList.length * (this.viewMode === 'compact' ? 28 : ROW_HEIGHT) + 'px';
-                }
-                if (typeof this.renderViewport === 'function') this.renderViewport();
-              }
-            } catch {
-              break;
-            }
-          }
-        })();
-      }
-      if (this.viewport) this.viewport.scrollTop = 0;
+      if (this.spacer) this.spacer.style.height = this.fileList.length * this.rowPitch() + 'px';
+      this.streamRest(res, sig, retain);
+      if (this.viewport) this.viewport.scrollTop = keepView && samePlace ? scrollBefore : 0;
       if (this.sidebarTree) {
         this.sidebarTree.updateActive(this.currentPath);
       }
@@ -2434,12 +1990,111 @@ export class FileManagerWindow {
       }
       this.renderViewport();
     } catch (err) {
+      if (err?.name === 'AbortError' || background) return; // a refresh in the background stays quiet
       if (err?.error === 'cancelled' && err?.status === 428) {
         this.showAsleep(path, isNavigatingHistory, keepSelection); // not woken: say so, offer to (folder.wake)
         return;
       }
-      if (err.name !== 'AbortError') this.showLoadFailed(path, loadFailReason(err));
+      this.showLoadFailed(path, loadFailReason(err));
     }
+  }
+
+  /** The folder suggestions of the path box, from the places the server lists. */
+  fillRoots(res) {
+    if (!res.roots || !Array.isArray(res.roots)) return;
+    window._fmRoots = res.roots;
+    const datalist = this.windowEl?.querySelector('datalist');
+    if (datalist && datalist.dataset.populated !== res.roots.join(',')) {
+      datalist.dataset.populated = res.roots.join(',');
+      datalist.replaceChildren(
+        ...[...res.roots, `${res.current}/.RecycleBin`].map((v) => {
+          const opt = document.createElement('option');
+          opt.value = v;
+          return opt;
+        })
+      );
+    }
+  }
+
+  /**
+   * Reads the rest of a large folder page by page after the first one is on screen. The list is
+   * sorted and drawn again at most every half second, not after every page; a search running here
+   * finds the new items too.
+   */
+  streamRest(res, sig, retain) {
+    if (!(typeof res.total === 'number' && res.total > this.allEntries.length)) return;
+    const expectedPath = this.currentPath;
+    const order = listingQuery(this); // the same view as the first page, or the offsets don't match
+    (async () => {
+      let nextOffset = this.allEntries.length;
+      let shownAt = Date.now();
+      while (nextOffset < res.total && !sig.aborted && this.currentPath === expectedPath) {
+        let page;
+        try {
+          page = await api.get(
+            `/api/browse?path=${encodeURIComponent(expectedPath)}&dirs_only=0&limit=${PAGE}&offset=${nextOffset}${order}`,
+            { signal: sig, _confirmRetry: true }
+          );
+        } catch {
+          break;
+        }
+        const more = Array.isArray(page?.dirs) ? page.dirs : [];
+        if (!more.length || sig.aborted || this.currentPath !== expectedPath) break;
+        this.allEntries = this.allEntries.concat(more);
+        nextOffset += more.length;
+        const last = nextOffset >= res.total;
+        if (last || Date.now() - shownAt > 500) {
+          shownAt = Date.now();
+          if (last && retain) this.pane.keepListedSelection();
+          this.applyHidden();
+          this.scheduleRender();
+          if (last) this.updateSelectionToolbar();
+        }
+      }
+    })();
+  }
+
+  /**
+   * Reloads the folder where the list is: the scroll, the selection and a search stay. A
+   * `background` refresh (a change made elsewhere) never asks to wake a disk.
+   */
+  refresh({ background = false } = {}) {
+    if (!this.isAlive()) return Promise.resolve();
+    this._retainingRefresh = true;
+    return this.loadPath(this.currentPath, true, true, { background, keepView: true, fresh: !background });
+  }
+
+  /** False, with a word to the person, where they may only read; true otherwise (or not known). */
+  mayWrite() {
+    if (this.canWrite !== false) return true;
+    showToast(t('fmw.read_only', 'You can open and download here, but not change anything.'), 'info');
+    return false;
+  }
+
+  /** Greys out what changes the folder where the person may only read, with the reason on hover. */
+  applyWriteAccess() {
+    const ro = this.canWrite === false;
+    this.windowEl?.classList.toggle('fm-read-only', ro);
+    const why = t('fmw.read_only_short', 'You can only read this folder');
+    for (const btn of [this.uploadBtn, this.newFolderBtn, this.mobileFab]) {
+      if (!btn) continue;
+      btn.disabled = ro;
+      btn.setAttribute('aria-disabled', ro ? 'true' : 'false');
+      if (ro) btn.title = why;
+      else if (btn.getAttribute('aria-label')) btn.title = btn.getAttribute('aria-label');
+    }
+  }
+
+  /** Draws the list at the next frame, once however often it is asked. */
+  scheduleRender() {
+    if (this._renderQueued) return;
+    this._renderQueued = true;
+    const run = () => {
+      this._renderQueued = false;
+      this.renderViewport();
+    };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    else setTimeout(run, 16);
   }
 
   /** The folder couldn't be opened: say why in the list, with Try again and Back (SET-28). The
@@ -2505,6 +2160,7 @@ export class FileManagerWindow {
 
   renderViewport() {
     if (!this.viewport || !this.list) return;
+    this.windowEl?.classList.toggle('fm-cards', isPhoneCards(this.windowEl));
 
     // a search with no hit says so, with a way out; only the parent row left is no hit either (SET-28)
     if (this.isSearching && !this.fileList.some((f) => f.name !== '..')) {
@@ -2527,9 +2183,8 @@ export class FileManagerWindow {
         this.handleSearchInput('');
       });
       box.append(p, clear);
-      list.setAttribute('role', 'grid');
-      list.setAttribute('aria-label', t('fmx.files', 'Files'));
-      list.setAttribute('data-i18n-aria-label', 'fmx.files');
+      gridRole(list, 0);
+      list.dataset.mode = 'message';
       list.replaceChildren(gridMessage(box));
       return;
     }
@@ -2537,213 +2192,295 @@ export class FileManagerWindow {
       if (this.spacer) this.spacer.style.height = '0px';
       this.list.style.transform = 'none';
       // a grid also when it holds one sentence: the row needs its grid (axe, 18 Nov)
-      this.list.setAttribute('role', 'grid');
-      this.list.setAttribute('aria-label', t('fmx.files', 'Files'));
-      this.list.setAttribute('data-i18n-aria-label', 'fmx.files');
-      this.list.innerHTML = `<div role="row"><div role="gridcell" class="fmx-fs13-muted-center">${escapeHtml(t('fm.empty_folder', 'This folder is empty.'))}</div></div>`;
+      gridRole(this.list, 0);
+      this.list.dataset.mode = 'message';
+      const note = document.createElement('div');
+      note.className = 'fmx-fs13-muted-center';
+      note.textContent = t('fm.empty_folder', 'This folder is empty.');
+      this.list.replaceChildren(gridMessage(note));
       return;
     }
 
     if (this.viewMode === 'icon') {
-      const count = this.fileList.length;
-      const cellWidth = 110;
-      const cellHeight = 120;
-      const gap = 12;
-      const viewportWidth = this.viewport.clientWidth || 800;
-      const clientHeight = this.viewport.clientHeight || 600;
-      const columns = Math.max(1, Math.floor((viewportWidth + gap) / (cellWidth + gap)));
-      const totalRows = Math.ceil(count / columns);
-      const rowPitch = cellHeight + gap;
-      const totalHeight = totalRows * rowPitch;
-
-      if (this.spacer) {
-        this.spacer.style.height = `${totalHeight}px`;
-        this.spacer.style.display = 'block';
-      }
-
-      const scrollTop = this.viewport.scrollTop || 0;
-      const startRow = Math.max(0, Math.floor(scrollTop / rowPitch) - BUFFER);
-      const endRow = Math.min(totalRows, Math.ceil((scrollTop + clientHeight) / rowPitch) + BUFFER);
-      const startIndex = startRow * columns;
-      const endIndex = Math.min(count, endRow * columns);
-
-      this.list.style.transform = `translateY(${startRow * rowPitch}px)`;
-      this.list.innerHTML = '';
-      this.list.setAttribute('role', 'grid');
-      this.list.setAttribute('aria-label', t('fm.grid_label', 'Files in this folder'));
-      this.list.setAttribute('data-i18n-aria-label', 'fm.grid_label');
-
-      const folderSvg =
-        '<svg viewBox="0 0 24 24" width="44" height="44" stroke="currentColor" stroke-width="1.5" fill="#eab308"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
-      const fileSvg =
-        '<svg viewBox="0 0 24 24" width="40" height="40" stroke="currentColor" stroke-width="1.5" fill="none"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>';
-      const upSvg =
-        '<svg viewBox="0 0 24 24" width="40" height="40" stroke="currentColor" stroke-width="1.5" fill="none"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>';
-
-      for (let i = startIndex; i < endIndex; i++) {
-        const file = this.fileList[i];
-        const card = document.createElement('div');
-        card.className = 'fm-grid-card';
-        card.dataset.path = file.path;
-        markLabel(card, file.path);
-        card.dataset.name = file.name;
-        card.dataset.index = String(i);
-        card.setAttribute('role', 'row');
-        const isCardSelected = this.selectedPaths.has(file.path);
-        card.setAttribute('tabindex', isCardSelected ? '0' : '-1');
-        card.setAttribute('aria-selected', isCardSelected ? 'true' : 'false');
-        if (isCardSelected) card.classList.add('selected');
-        if (_clipboard && _clipboard.action === 'move' && _clipboard.items && _clipboard.items.includes(file.path)) {
-          card.classList.add('fm-cut-pending');
-        }
-
-        const escName = escapeHtml(file.name);
-        const escPath = escapeHtml(file.path);
-        const isImage = Boolean(file.name.match(/\.(jpeg|jpg|png|gif|webp|svg)$/i));
-
-        let iconContent;
-        if (file.name === '..') {
-          iconContent = upSvg;
-        } else if (file.is_dir) {
-          iconContent = folderSvg;
-        } else if (thumbKind(file.name)) {
-          // A small thumbnail from the server (photos, HEIC, a frame of a video), never the whole file
-          const isVideo = thumbKind(file.name) === 'video';
-          iconContent = `
-            <img src="${thumbUrl(file.path, file.mtime)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${escName}" data-img-fallback="hide-show-next:flex" />
-            <div class="fm-fallback-img-icon" style="display:none;">${fileSvg}</div>
-            ${isVideo ? '<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>' : ''}
-            ${isVideo ? watchMark(file.path) : ''}
-          `;
-        } else {
-          iconContent = fileSvg;
-        }
-
-        const metaText =
-          file.name === '..' ? '--' : file.is_dir ? escapeHtml(t('fm.kind_folder', 'Folder')) : formatBytes(file.size);
-
-        // One grid cell per card (a row of the grid); display: contents keeps the card's layout
-        card.innerHTML = `<div class="fm-card-cell" role="gridcell">
-          ${file.name !== '..' ? `<input type="checkbox" class="fm-checkbox fm-card-checkbox" ${this.selectedPaths.has(file.path) ? 'checked' : ''} data-path="${escPath}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />` : ''}
-          <div class="fm-card-preview">${iconContent}</div>
-          <div class="fm-card-info">
-            <div class="fm-card-name" title="${escName}">${escName}</div>
-            <div class="fm-card-meta">${metaText}</div>
-          </div>
-          <div class="fm-card-actions">
-            ${this._inBin ? binRowActions(escPath) : ''}${!this._inBin && !file.is_dir && file.name !== '..' && isImage ? `<button class="fm-act-btn" data-act="preview" data-path="${escPath}" title="${t('ui.preview', 'Preview')}" data-i18n-title="ui.preview">👁️</button>` : ''}
-            ${!this._inBin && !file.is_dir && file.name !== '..' ? `<button class="fm-act-btn" data-act="download" data-path="${escPath}" title="${t('preview.download', 'Download')}" data-i18n-title="preview.download">⬇️</button>` : ''}
-            ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="share" data-path="${escPath}" title="${t('ui.share_via_link', 'Share via link')}" data-i18n-title="ui.share_via_link">🔗</button>` : ''}
-            ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="rename" data-path="${escPath}" title="${t('mgmt.wallpaper_rename', 'Rename')}" data-i18n-title="mgmt.wallpaper_rename">✏️</button>` : ''}
-            ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="delete" data-path="${escPath}" title="${t('vm.delete', 'Delete')}" data-i18n-title="vm.delete">🗑️</button>` : ''}
-            ${file.name !== '..' ? `<button class="fm-act-btn fm-act-more-sheet" data-act="more-sheet" data-path="${escPath}" title="${t('ui.more_actions', 'More actions')}" data-i18n-title="ui.more_actions" style="display:none;">···</button>` : ''}
-          </div>
-        </div>`;
-
-        if (file.name !== '..') {
-          card.setAttribute('draggable', 'true');
-        }
-
-        this.list.appendChild(card);
-      }
+      this.renderCards();
       return;
     }
+    this.renderRows();
+  }
 
-    // List or Compact view
-    const isCompact = this.viewMode === 'compact';
-    const pitch = isCompact ? 28 : ROW_HEIGHT;
-    const totalHeight = this.fileList.length * pitch;
-    if (this.spacer) this.spacer.style.height = `${totalHeight}px`;
+  /** Icon view: the cards in view, built again on each draw (their number is small). */
+  renderCards() {
+    const count = this.fileList.length;
+    const cellWidth = 110;
+    const cellHeight = 120;
+    const gap = 12;
+    const viewportWidth = this.viewport.clientWidth || 800;
+    const clientHeight = this.viewport.clientHeight || 600;
+    const columns = Math.max(1, Math.floor((viewportWidth + gap) / (cellWidth + gap)));
+    const totalRows = Math.ceil(count / columns);
+    const rowPitch = cellHeight + gap;
+    if (this.spacer) {
+      this.spacer.style.height = `${totalRows * rowPitch}px`;
+      this.spacer.style.display = 'block';
+    }
+    const scrollTop = this.viewport.scrollTop || 0;
+    const startRow = Math.max(0, Math.floor(scrollTop / rowPitch) - BUFFER);
+    const endRow = Math.min(totalRows, Math.ceil((scrollTop + clientHeight) / rowPitch) + BUFFER);
+    const startIndex = startRow * columns;
+    const endIndex = Math.min(count, endRow * columns);
+
+    this.list.style.transform = `translateY(${startRow * rowPitch}px)`;
+    gridRole(this.list, count);
+    this.list.setAttribute('aria-label', t('fm.grid_label', 'Files in this folder'));
+    this.list.setAttribute('data-i18n-aria-label', 'fm.grid_label');
+    this.list.dataset.mode = 'cards';
+    const cards = [];
+    for (let i = startIndex; i < endIndex; i++) cards.push(this.cardFor(this.fileList[i], i));
+    this.list.replaceChildren(...cards);
+    this.askFolderSizes(startIndex, endIndex);
+  }
+
+  /** One card of the icon view. */
+  cardFor(file, i) {
+    const card = document.createElement('div');
+    card.className = 'fm-grid-card';
+    card.dataset.path = file.path;
+    markLabel(card, file.path);
+    card.dataset.name = file.name;
+    card.dataset.index = String(i);
+    card.setAttribute('role', 'row');
+    card.setAttribute('aria-rowindex', String(i + 1));
+    const isCardSelected = this.selectedPaths.has(file.path);
+    card.setAttribute('tabindex', isCardSelected ? '0' : '-1');
+    card.setAttribute('aria-selected', isCardSelected ? 'true' : 'false');
+    if (isCardSelected) card.classList.add('selected');
+    if (isCut(file.path)) card.classList.add('fm-cut-pending');
+    const up = file.name === '..';
+    let preview;
+    if (up) preview = raw(ICONS.upBig);
+    else if (file.is_dir) preview = raw(ICONS.folderBig);
+    else if (thumbKind(file.name)) {
+      const isVideo = thumbKind(file.name) === 'video';
+      preview = html`<img src="${thumbUrl(file.path, file.mtime)}" class="fm-thumb-img" loading="lazy" decoding="async" alt="${file.name}" data-img-fallback="hide-show-next:flex" /><div class="fm-fallback-img-icon fm-start-hidden">${raw(ICONS.fileBig)}</div>${isVideo ? raw('<span class="fm-thumb-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span>') : ''}${isVideo ? raw(watchMark(file.path)) : ''}`;
+    } else preview = raw(ICONS.fileBig);
+    const meta = up
+      ? ''
+      : file.is_dir
+        ? this.folderSizeText(file).text || t('fm.kind_folder', 'Folder')
+        : formatBytes(file.size);
+    // One grid cell per card (a row of the grid); display: contents keeps the card's layout
+    card.innerHTML = html`<div class="fm-card-cell" role="gridcell">
+        ${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-card-checkbox" ${raw(isCardSelected ? 'checked' : '')} data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}
+        <div class="fm-card-preview">${preview}</div>
+        <div class="fm-card-info">
+          <div class="fm-card-name" title="${file.name}">${file.name}</div>
+          <div class="fm-card-meta">${meta}</div>
+        </div>
+        <div class="fm-card-actions">${up ? '' : this.moreButton(file)}</div>
+      </div>`;
+    if (!up) card.setAttribute('draggable', 'true');
+    return card;
+  }
+
+  /** The one "···" button of a row or card: the same menu as a right-click, with a name a screen reader says. */
+  moreButton(file) {
+    return html`<button type="button" class="fm-act-btn fm-act-more" data-act="more" data-path="${file.path}" title="${t('ui.more_actions', 'More actions')}" data-i18n-title="ui.more_actions" aria-label="${t('fmw.more_for', 'More actions for {name}', { name: file.name })}"><span aria-hidden="true">···</span></button>`;
+  }
+
+  /** A folder's size as the list shows it: a size, "Asleep", or nothing yet. */
+  folderSizeText(file) {
+    const known = folderSize(file.path);
+    if (!known) return { text: '', title: '', key: '' };
+    if (known.state === 'ok') return { text: formatBytes(known.bytes || 0), title: '', key: `ok${known.bytes}` };
+    if (known.state === 'asleep')
+      return {
+        text: t('fmw.size_asleep', 'Asleep'),
+        title: t('fmw.size_asleep_hint', "Its disk is asleep, so it wasn't counted"),
+        key: 'asleep',
+      };
+    if (known.state === 'pending') return { text: '…', title: t('fm.counting', 'Counting…'), key: 'pending' };
+    if (known.state === 'too_big')
+      return {
+        text: t('fmw.size_big', 'Very large'),
+        title: t('fmw.size_big_hint', 'Too many items to count'),
+        key: 'big',
+      };
+    return { text: '', title: '', key: known.state };
+  }
+
+  /** Asks for the sizes of the folders in rows `from`..`to` (those in view), on awake disks only. */
+  askFolderSizes(from, to) {
+    if (this._inBin) return;
+    const want = [];
+    for (let i = from; i < to; i++) {
+      const f = this.fileList[i];
+      if (f && f.is_dir && f.name !== '..' && !f._found) want.push(f.path);
+    }
+    if (want.length) wantFolderSizes(want, () => this.scheduleRender());
+  }
+
+  /** Where a search result lives, from the folder searched ("Photos/2024"). */
+  foundIn(file) {
+    const dir = String(file.dir || file.path.slice(0, file.path.lastIndexOf('/')) || '/');
+    const here = this.currentPath.replace(/\/+$/, '');
+    if (dir === here) return t('fmw.found_here', 'This folder');
+    return dir.startsWith(`${here}/`) ? dir.slice(here.length + 1) : dir;
+  }
+
+  /**
+   * List and compact view: only the rows in view exist, and they are reused from one draw to the
+   * next. A row is rebuilt only when what it shows changed; selecting changes its classes only.
+   */
+  renderRows() {
+    const pitch = this.rowPitch();
+    const count = this.fileList.length;
+    if (this.spacer) this.spacer.style.height = `${count * pitch}px`;
     const scrollTop = this.viewport.scrollTop || 0;
     const viewportHeight = this.viewport.clientHeight || 400;
-
     const startIndex = Math.max(0, Math.floor(scrollTop / pitch) - BUFFER);
-    const endIndex = Math.min(this.fileList.length, Math.ceil((scrollTop + viewportHeight) / pitch) + BUFFER);
-
+    const endIndex = Math.min(count, Math.ceil((scrollTop + viewportHeight) / pitch) + BUFFER);
+    const showMore = this.showMoreRow();
     this.list.style.transform = `translateY(${startIndex * pitch}px)`;
-    this.list.innerHTML = '';
-
-    this.list.setAttribute('role', 'grid');
-    this.list.setAttribute('aria-label', t('fmx.files', 'Files'));
-    this.list.setAttribute('data-i18n-aria-label', 'fmx.files');
-    this.list.setAttribute('aria-multiselectable', 'true');
-    for (let i = startIndex; i < endIndex; i++) {
-      const file = this.fileList[i];
-      const row = document.createElement('div');
-      row.className = isCompact ? 'fm-row fm-row-compact' : 'fm-row';
-      row.dataset.path = file.path;
-      markLabel(row, file.path);
-      row.dataset.name = file.name;
-      row.dataset.index = String(i);
-      row.setAttribute('role', 'row');
-      const isRowSelected = this.selectedPaths.has(file.path);
-      row.setAttribute('tabindex', isRowSelected ? '0' : '-1');
-      row.setAttribute('aria-selected', isRowSelected ? 'true' : 'false');
-      if (isRowSelected) row.classList.add('selected');
-      if (_clipboard && _clipboard.action === 'move' && _clipboard.items && _clipboard.items.includes(file.path)) {
-        row.classList.add('fm-cut-pending');
-      }
-
-      const isRemoteDir = this.currentPath === '/mnt/remotes';
-      const isDiskDir = this.currentPath === '/mnt/disks';
-      let icon;
-      if (file.is_dir) {
-        if (isRemoteDir) {
-          icon =
-            '<svg viewBox="0 0 24 24" width="18" height="18" stroke="#4fd8c4" fill="rgba(79,216,196,0.2)" stroke-width="2"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>';
-        } else if (isDiskDir) {
-          icon =
-            '<svg viewBox="0 0 24 24" width="18" height="18" stroke="#a855f7" fill="rgba(168,85,247,0.2)" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="12" cy="12" r="1"></circle></svg>';
-        } else {
-          icon =
-            '<svg viewBox="0 0 24 24" width="18" stroke="currentColor" fill="#eab308"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>';
-        }
-      } else {
-        icon =
-          '<svg viewBox="0 0 24 24" width="18" stroke="currentColor" fill="none"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>';
-      }
-
-      const escName = escapeHtml(file.name);
-      const escPath = escapeHtml(file.path);
-      const isImage = file.name.match(/\.(jpeg|jpg|png|gif|webp|svg)$/i);
-      let fileType = fileKind(file, isRemoteDir, isDiskDir);
-      if (this._inBin) fileType = file.original_path ? file.original_path.replace(/\/[^/]*$/, '') || '/' : '–'; // where it was
-      const mtimeStr = formatDateTime(file.mtime, {
-        year: 'numeric',
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-
-      const rowThumb = !file.is_dir && ['image', 'video'].includes(thumbKind(file.name));
-      const leading = rowThumb
-        ? `<img class="fm-row-thumb" src="${thumbUrl(file.path, file.mtime)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:inline-flex" /><span class="fm-row-thumb-fallback" style="display:none;">${icon}</span>`
-        : icon;
-      const subLine = file.name === '..' ? '' : file.is_dir ? mtimeStr : `${formatBytes(file.size)} · ${mtimeStr}`;
-      row.innerHTML = `
-        <div class="fm-col fm-col-check">${file.name !== '..' ? `<input type="checkbox" class="fm-checkbox fm-row-checkbox" ${this.selectedPaths.has(file.path) ? 'checked' : ''} data-path="${escPath}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />` : ''}</div>
-        <div class="fm-col fm-col-name">${leading} <span class="fm-name-stack"><span class="fm-name-text">${escName}</span>${this._inBin && goesSoon(file) ? `<span class="kb-tag kb-tag--warn fm-bin-goes">${escapeHtml(goesLabel(file))}</span>` : ''}<span class="fm-row-sub">${escapeHtml(subLine)}</span></span></div>
-        <div class="fm-col fm-col-type">${file.name === '..' ? '--' : escapeHtml(fileType)}</div>
-        <div class="fm-col fm-col-size">${file.is_dir ? '--' : formatBytes(file.size)}</div>
-        <div class="fm-col fm-col-mtime">${file.name === '..' ? '--' : mtimeStr}</div>
-        <div class="fm-col fm-col-actions">
-          ${this._inBin ? binRowActions(escPath) : ''}${!this._inBin && !file.is_dir && file.name !== '..' && isImage ? `<button class="fm-act-btn" data-act="preview" data-path="${escPath}" title="${t('ui.preview', 'Preview')}" data-i18n-title="ui.preview">👁️</button>` : ''}
-          ${!this._inBin && !file.is_dir && file.name !== '..' ? `<button class="fm-act-btn" data-act="download" data-path="${escPath}" title="${t('preview.download', 'Download')}" data-i18n-title="preview.download">⬇️</button>` : ''}
-          ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="share" data-path="${escPath}" title="${t('ui.share_via_link', 'Share via link')}" data-i18n-title="ui.share_via_link">🔗</button>` : ''}
-          ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="rename" data-path="${escPath}" title="${t('mgmt.wallpaper_rename', 'Rename')}" data-i18n-title="mgmt.wallpaper_rename">✏️</button>` : ''}
-          ${!this._inBin && file.name !== '..' ? `<button class="fm-act-btn" data-act="delete" data-path="${escPath}" title="${t('vm.delete', 'Delete')}" data-i18n-title="vm.delete">🗑️</button>` : ''}
-          ${file.name !== '..' ? `<button class="fm-act-btn fm-act-more-sheet" data-act="more-sheet" data-path="${escPath}" title="${t('ui.more_actions', 'More actions')}" data-i18n-title="ui.more_actions" aria-label="${t('ui.more_actions', 'More actions')}" data-i18n-aria-label="ui.more_actions">···</button>` : ''}
-        </div>
-      `;
-      row.querySelectorAll(':scope > .fm-col').forEach((cell) => cell.setAttribute('role', 'gridcell'));
-
-      if (file.name !== '..') {
-        row.setAttribute('draggable', 'true');
-      }
-
-      this.list.appendChild(row);
+    gridRole(this.list, count + (showMore ? 1 : 0));
+    if (this.list.dataset.mode !== 'rows') {
+      this.list.replaceChildren();
+      this.list.dataset.mode = 'rows';
     }
+    const want = endIndex - startIndex;
+    const rows = /** @type {HTMLElement[]} */ (
+      [...this.list.children].filter((r) => !r.classList.contains('fm-more-row'))
+    );
+    this.list.querySelector('.fm-more-row')?.remove();
+    while (rows.length > want) rows.pop()?.remove();
+    while (rows.length < want) {
+      const row = document.createElement('div');
+      row.setAttribute('role', 'row');
+      this.list.appendChild(row);
+      rows.push(row);
+    }
+    const compact = this.viewMode === 'compact';
+    for (let k = 0; k < want; k++) this.fillRow(rows[k], this.fileList[startIndex + k], startIndex + k, compact);
+    if (showMore && endIndex >= count) this.list.appendChild(showMore);
+    this.askFolderSizes(startIndex, endIndex);
+  }
+
+  /** "Show more" under server search results while the server has more. */
+  showMoreRow() {
+    const found = this._serverSearch;
+    if (!found || found.items.length >= found.total || !this.isSearching) return null;
+    const row = document.createElement('div');
+    row.className = 'fm-more-row';
+    row.setAttribute('role', 'row');
+    row.setAttribute('aria-rowindex', String(this.fileList.length + 1));
+    row.innerHTML = html`<div role="gridcell" class="fm-more-cell"><button type="button" class="btn-pill-toggle fm-act-btn" data-act="show-more">${t('fmw.show_more', 'Show more ({shown} of {total})', { shown: found.items.length, total: found.total })}</button></div>`;
+    return row;
+  }
+
+  /** Puts `file` into a reused row element; rebuilds its cells only when what they show changed. */
+  fillRow(row, file, i, compact) {
+    const size = file.is_dir ? this.folderSizeText(file) : null;
+    const key = [
+      file.path,
+      file.size,
+      file.mtime,
+      size?.key,
+      this._inBin ? 1 : 0,
+      compact ? 1 : 0,
+      file._found ? 1 : 0,
+    ].join('|');
+    if (row.dataset.key !== key) {
+      row.dataset.key = key;
+      row.innerHTML = this.rowCells(file, size);
+      row.querySelectorAll(':scope > .fm-col').forEach((cell) => cell.setAttribute('role', 'gridcell'));
+    }
+    row.classList.add('fm-row');
+    row.classList.toggle('fm-row-compact', compact); // other classes (a drop target's highlight) stay
+    row.dataset.path = file.path;
+    row.dataset.name = file.name;
+    row.dataset.index = String(i);
+    row.setAttribute('aria-rowindex', String(i + 1));
+    markLabel(row, file.path);
+    const selected = this.selectedPaths.has(file.path);
+    row.classList.toggle('selected', selected);
+    row.classList.toggle('fm-cut-pending', isCut(file.path));
+    row.setAttribute('tabindex', selected ? '0' : '-1');
+    row.setAttribute('aria-selected', selected ? 'true' : 'false');
+    const chk = /** @type {HTMLInputElement | null} */ (row.querySelector('.fm-row-checkbox'));
+    if (chk) chk.checked = selected;
+    if (file.name !== '..') row.setAttribute('draggable', 'true');
+    else row.removeAttribute('draggable');
+  }
+
+  /** The cells of one row: no Actions column (one "···" on hover), no "Folder" in the Type column. */
+  rowCells(file, size) {
+    const up = file.name === '..';
+    const isRemoteDir = this.currentPath === '/mnt/remotes';
+    const isDiskDir = this.currentPath === '/mnt/disks';
+    let icon = ICONS.file;
+    if (file.is_dir) icon = isRemoteDir ? ICONS.cloud : isDiskDir ? ICONS.disk : ICONS.folder;
+    const mtimeStr = up
+      ? ''
+      : formatDateTime(file.mtime, {
+          year: 'numeric',
+          month: 'short',
+          day: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+    let kind = up
+      ? ''
+      : file.is_dir
+        ? isRemoteDir || isDiskDir
+          ? fileKind(file, isRemoteDir, isDiskDir)
+          : ''
+        : kindWord(file);
+    let kindTitle = '';
+    if (this._inBin) {
+      kind = file.original_path ? file.original_path.replace(/\/[^/]*$/, '') || '/' : '–'; // where it was
+      kindTitle = file.original_path || '';
+    } else if (file._found) {
+      kind = this.foundIn(file); // a search result says where it is
+      kindTitle = file.path;
+    }
+    const sizeText = up ? '' : file.is_dir ? size?.text || '' : formatBytes(file.size);
+    const sub = up
+      ? ''
+      : [file._found ? kind : '', file.is_dir ? sizeText : formatBytes(file.size), mtimeStr]
+          .filter(Boolean)
+          .join(' · ');
+    const thumb = !file.is_dir && ['image', 'video'].includes(thumbKind(file.name));
+    const leading = thumb
+      ? html`<img class="fm-row-thumb" src="${thumbUrl(file.path, file.mtime)}" alt="" loading="lazy" decoding="async" data-img-fallback="hide-show-next:inline-flex" /><span class="fm-row-thumb-fallback fm-start-hidden">${raw(icon)}</span>`
+      : raw(icon);
+    const goes =
+      this._inBin && goesSoon(file)
+        ? html`<span class="kb-tag kb-tag--warn fm-bin-goes">${goesLabel(file)}</span>`
+        : '';
+    return html`
+      <div class="fm-col fm-col-check">${up ? '' : html`<input type="checkbox" class="fm-checkbox fm-row-checkbox" data-path="${file.path}" aria-label="${t('fmw.select_named', 'Select {name}', { name: file.name })}" title="${t('ui.select_item', 'Select item')}" data-i18n-title="ui.select_item" />`}</div>
+      <div class="fm-col fm-col-name">${leading} <span class="fm-name-stack"><span class="fm-name-text">${file.name}</span>${goes}<span class="fm-row-sub">${sub}</span></span></div>
+      <div class="fm-col fm-col-type" title="${kindTitle}">${kind}</div>
+      <div class="fm-col fm-col-size"${raw(size?.title ? ` title="${escapeHtml(size.title)}"` : '')}>${sizeText}</div>
+      <div class="fm-col fm-col-mtime">${mtimeStr}</div>
+      <div class="fm-col fm-col-more">${up ? '' : this.moreButton(file)}</div>`;
+  }
+
+  /** The "···" of a row: the right-click menu at the button on a computer, the sheet of actions on a phone. */
+  openRowMenu(btn, file) {
+    if (!file) return;
+    if (!this.selectedPaths.has(file.path)) {
+      this.pane.resetSelection();
+      this.selectedPaths.add(file.path);
+      this.lastSelectedIndex = this.fileList.indexOf(file);
+      this.updateRowSelectionUI();
+      this.updateSelectionToolbar();
+    }
+    if (isCompact()) {
+      this.handleAction('more-sheet', file.path, file.name);
+      return;
+    }
+    const r = btn.getBoundingClientRect();
+    this.contextMenu?.show({ clientX: r.left, clientY: r.bottom, preventDefault() {}, stopPropagation() {} }, file);
   }
 
   /** Files from the Upload button, the phone's "+" or a drop: one path for all (fm-upload.js). */
@@ -2751,14 +2488,12 @@ export class FileManagerWindow {
     if (!files || files.length === 0) return;
     const dir = targetPath || this.currentPath;
     const res = await uploadAll(Array.from(files).map((file) => ({ file, dir })));
-    if (res.uploaded > 0) {
-      this.loadPath(this.currentPath);
-      KibotoEventBus.emit('fm:refresh');
-    }
+    if (res.uploaded > 0) announceChange([dir]); // windows showing that folder reload, the others stay
     return res;
   }
 
   async handleAction(act, path, oldName) {
+    if (['rename', 'delete'].includes(act) && !this.mayWrite()) return;
     if (act === 'restore') {
       await this.restoreFromBin([path]);
       return;
@@ -2820,6 +2555,7 @@ export class FileManagerWindow {
         {
           icon: '✏️',
           label: t('fm.rename_title', 'Rename item'),
+          writes: true,
           onClick: () => this.handleAction('rename', path, oldName),
         },
         {
@@ -2836,6 +2572,7 @@ export class FileManagerWindow {
         {
           icon: '✂️',
           label: t('fm.sheet_move', 'Move'),
+          writes: true,
           onClick: () => {
             _clipboard = { items: [path], action: 'move', sourceInstanceId: this.id };
             this.renderViewport();
@@ -2851,13 +2588,15 @@ export class FileManagerWindow {
           icon: '🗑️',
           label: t('fm.kbd_delete', 'Delete'),
           destructive: true,
+          writes: true,
           onClick: () => this.handleAction('delete', path, oldName),
         }
       );
       showBottomSheet({
         title: oldName || path.split('/').pop(),
         subtitle: isDir ? fileKind({ name: '', is_dir: true }) : file ? formatBytes(file.size) : path,
-        items: sheetItems,
+        // where the person may only read, the sheet offers nothing that would fail
+        items: this.canWrite === false ? sheetItems.filter((it) => !it.writes) : sheetItems,
       });
       return;
     } else if (act === 'preview') {
@@ -2874,15 +2613,7 @@ export class FileManagerWindow {
         t('fm.prompt_rename', 'Enter new name:'),
         oldName,
         async (newName) => {
-          if (newName && newName !== oldName) {
-            try {
-              await api.post('/api/fs/rename', renameBody(path, newName));
-              this.loadPath(this.currentPath);
-              KibotoEventBus.emit('fm:refresh');
-            } catch (err) {
-              showToast(err.message, 'error');
-            }
-          }
+          if (newName && newName !== oldName) await this.renameItem(path, newName);
         }
       );
     }
@@ -2910,7 +2641,7 @@ export class FileManagerWindow {
 
     // F2 -> Inline rename selected item (if exactly 1 item selected)
     if (e.key === 'F2') {
-      if (this.selectedPaths.size === 1) {
+      if (this.selectedPaths.size === 1 && this.mayWrite()) {
         e.preventDefault();
         e.stopPropagation();
         const selectedPath = Array.from(this.selectedPaths)[0];
@@ -2926,7 +2657,15 @@ export class FileManagerWindow {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && !e.shiftKey && !e.altKey) {
       e.preventDefault();
       e.stopPropagation();
-      this.duplicateSelected();
+      if (this.mayWrite()) this.duplicateSelected();
+      return;
+    }
+
+    // Ctrl+Z / Cmd+Z -> undo the last move, rename or delete
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !e.altKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.undo();
       return;
     }
 
@@ -2941,13 +2680,23 @@ export class FileManagerWindow {
       return;
     }
 
-    // Ctrl+N / Cmd+N -> Open New File Explorer Window
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n' && !e.shiftKey && !e.altKey) {
+    // Ctrl+Alt+N -> a new File Explorer window (Chrome keeps Ctrl+N for itself on Windows and Linux)
+    if (isNewWindowKey(e)) {
       e.preventDefault();
       e.stopPropagation();
       openNewFileManagerWindow(this.currentPath);
       return;
     }
+
+    if (e.key === 'PageDown' || e.key === 'PageUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      this.movePage(e.key === 'PageDown' ? 1 : -1, e.shiftKey);
+      return;
+    }
+
+    // letters jump to the first name that starts with what was typed
+    if (this.typeToJump(e)) return;
 
     // Alt+Left / Backspace -> Back
     if ((e.altKey || e.metaKey) && e.key === 'ArrowLeft') {
@@ -2989,7 +2738,7 @@ export class FileManagerWindow {
       this.updateRowSelectionUI();
       this.updateSelectionToolbar();
     } else if (e.key === 'Delete' || (e.metaKey && e.key === 'Backspace')) {
-      if (this.selectedPaths.size > 0) {
+      if (this.selectedPaths.size > 0 && this.mayWrite()) {
         e.preventDefault();
         e.stopPropagation();
         this.bulkDeleteBtn?.click();
@@ -3008,18 +2757,13 @@ export class FileManagerWindow {
       if (this.selectedPaths.size > 0) {
         e.preventDefault();
         e.stopPropagation();
-        _clipboard = { items: Array.from(this.selectedPaths), action: 'move', sourceInstanceId: this.id };
-        const msg = t('fm.cut_clipboard', 'Cut {count, plural, one {# item} other {# items}}', {
-          count: this.selectedPaths.size,
-        });
-        showToast(msg, 'info');
-        this.updateRowSelectionUI();
+        if (this.mayWrite()) this.handleClipboardAction('move');
       }
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') {
       if (_clipboard && _clipboard.items && _clipboard.items.length > 0) {
         e.preventDefault();
         e.stopPropagation();
-        executeTransferWithConflictCheck(_clipboard.items, this.currentPath, _clipboard.action);
+        this.handlePaste();
       }
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -3350,18 +3094,101 @@ export class FileManagerWindow {
         ? t('fm.cut_clipboard', 'Cut {count, plural, one {# item} other {# items}}', { count })
         : t('fm.copied_clipboard', 'Copied {count, plural, one {# item} other {# items}}', { count });
     showToast(msg, 'info');
-    this.updateRowSelectionUI();
+    for (const inst of _fmInstances.values()) inst.updateRowSelectionUI(); // cut items fade in every window
   }
 
-  handlePaste() {
-    if (_clipboard && _clipboard.items && _clipboard.items.length > 0) {
-      executeTransferWithConflictCheck(_clipboard.items, this.currentPath, _clipboard.action || 'copy');
-      if (_clipboard.action === 'move') {
-        _clipboard = { items: [], action: 'copy', sourceInstanceId: null };
-      }
-      this.loadPath(this.currentPath);
-      KibotoEventBus.emit('fm:refresh');
+  /**
+   * Pastes what was copied or cut. What was cut stays on the clipboard until its move has started:
+   * cancelling the question about clashing names keeps it (it was lost). The folders reload once,
+   * when the transfer ends (they reloaded three times).
+   */
+  async handlePaste() {
+    if (!_clipboard || !_clipboard.items || _clipboard.items.length === 0) return { started: false };
+    if (!this.mayWrite()) return { started: false };
+    const clip = _clipboard;
+    const res = await executeTransferWithConflictCheck(clip.items, this.currentPath, clip.action || 'copy');
+    if (res?.started && clip.action === 'move' && _clipboard === clip) {
+      _clipboard = { items: [], action: 'copy', sourceInstanceId: null };
+      for (const inst of _fmInstances.values()) inst.updateRowSelectionUI();
     }
+    return res;
+  }
+
+  /** Ctrl+Z: undoes the last move, rename or delete made in any File Explorer window. */
+  async undo() {
+    if (!lastUndo()) {
+      showToast(t('fmw.undo_nothing', 'Nothing to undo'), 'info');
+      return;
+    }
+    try {
+      const res = await undoLast();
+      if (!res) return;
+      showToast(res.text, res.ok ? 'success' : 'warning');
+      announceChange(res.dirs);
+      loadLabels(true);
+    } catch (err) {
+      showToast(t('fmw.undo_failed', "Couldn't undo: {error}", { error: err.message }), 'error');
+    }
+  }
+
+  /** PageUp and PageDown: the selection moves by a screenful of rows. */
+  movePage(dir, extend) {
+    const min = this.fileList[0]?.name === '..' ? 1 : 0;
+    if (this.fileList.length <= min) return;
+    const step = Math.max(1, Math.floor((this.viewport?.clientHeight || 400) / this.rowPitch()) - 1);
+    const from = this.lastSelectedIndex < 0 ? min : this.lastSelectedIndex;
+    const to = Math.max(min, Math.min(this.fileList.length - 1, from + dir * step));
+    if (extend) {
+      if (this.selectionAnchorIndex === -1) this.selectionAnchorIndex = from;
+      this.selectedPaths.clear();
+      const [a, b] = [Math.min(this.selectionAnchorIndex, to), Math.max(this.selectionAnchorIndex, to)];
+      for (let j = Math.max(a, min); j <= b; j++) this.selectedPaths.add(this.fileList[j].path);
+    } else {
+      this.pane.resetSelection();
+      this.selectedPaths.add(this.fileList[to].path);
+      this.selectionAnchorIndex = to;
+    }
+    this.lastSelectedIndex = to;
+    this.scrollIndexIntoView(to);
+    this.renderViewport();
+    this.updateRowSelectionUI();
+    this.updateSelectionToolbar();
+  }
+
+  /**
+   * Type-to-jump: letters typed within a moment of each other select the first item whose name
+   * starts with them (after the selected one when one letter is typed again). Returns true when
+   * the key was used.
+   */
+  typeToJump(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || !e.key || e.key.length !== 1) return false;
+    const now = Date.now();
+    if (e.key === ' ' && (!this._typed || now - this._typedAt > 900)) return false; // Space is Quick look
+    this._typed = now - this._typedAt > 900 ? e.key : this._typed + e.key;
+    this._typedAt = now;
+    const typed = this._typed.toLowerCase();
+    const repeat = typed.length > 1 && [...typed].every((c) => c === typed[0]);
+    const want = repeat ? typed[0] : typed;
+    const n = this.fileList.length;
+    const start = repeat || want.length === 1 ? this.lastSelectedIndex + 1 : Math.max(0, this.lastSelectedIndex);
+    for (let k = 0; k < n; k++) {
+      const i = (start + k) % n;
+      const f = this.fileList[i];
+      if (f && f.name !== '..' && f.name.toLowerCase().startsWith(want)) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.pane.resetSelection();
+        this.selectedPaths.add(f.path);
+        this.lastSelectedIndex = i;
+        this.selectionAnchorIndex = i;
+        this.scrollIndexIntoView(i);
+        this.renderViewport();
+        this.updateRowSelectionUI();
+        this.updateSelectionToolbar();
+        return true;
+      }
+    }
+    return e.key !== ' ';
   }
 
   async duplicateSelected() {
@@ -3394,6 +3221,18 @@ export class FileManagerWindow {
 
   triggerRename(file) {
     this.triggerInlineRename(file);
+  }
+
+  /** Renames one item; Ctrl+Z renames it back. */
+  async renameItem(path, newName) {
+    try {
+      await api.post('/api/fs/rename', renameBody(path, newName));
+      const dir = path.slice(0, path.lastIndexOf('/')) || '/';
+      rememberUndo({ kind: 'rename', from: path, to: `${dir === '/' ? '' : dir}/${newName}` });
+      announceChange([dir]);
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
   }
 
   triggerInlineRename(file) {
@@ -3438,15 +3277,7 @@ export class FileManagerWindow {
       const newName = input.value.trim();
       input.remove();
       nameEl.style.display = '';
-      if (newName && newName !== oldName) {
-        try {
-          await api.post('/api/fs/rename', renameBody(file.path, newName));
-          this.loadPath(this.currentPath);
-          KibotoEventBus.emit('fm:refresh');
-        } catch (err) {
-          showToast(err.message, 'error');
-        }
-      }
+      if (newName && newName !== oldName) await this.renameItem(file.path, newName);
       this.ensureFocus();
     };
 
@@ -3523,7 +3354,11 @@ export class FileManagerWindow {
     }
   }
 
-  /** Deletes items one by one, showing progress when it takes a while. */
+  /**
+   * Deletes items in one request (a server that takes one item at a time gets them one by one),
+   * then every window showing their folders reloads once. Items larger than the Recycle Bin keeps
+   * are asked about together.
+   */
   async deleteWithProgress(targets, { permanent = false } = {}) {
     const job = transferCenter.startLocal({
       kind: permanent ? 'delete' : 'trash',
@@ -3532,52 +3367,57 @@ export class FileManagerWindow {
         : t('transfers.trashing', 'Moving {count} item(s) to the Recycle Bin', { count: targets.length }),
       totalFiles: targets.length,
     });
-    let success = 0;
-    let skipped = 0;
-    const errors = [];
-    const trashIds = [];
-    for (const p of targets) {
-      job.progress({ current: p.split('/').pop() });
-      try {
-        let res;
-        try {
-          res = await api.post('/api/fs/delete', { path: p }); // the server decides: for good only inside a bin
-        } catch (err) {
-          // larger than the bin keeps: it would stay a day and then go for good, so the person is asked
-          if (err?.error !== 'too_large_for_bin' || !(await this.askTooLarge(p))) throw err;
-          res = await api.post('/api/fs/delete', { path: p, large_ok: true });
-        }
-        if (res?.trash_id) trashIds.push(res.trash_id);
-        success++;
-      } catch (err) {
-        if (err?.error === 'too_large_for_bin') skipped++; // the person said no: it stays where it is
-        else errors.push(`${p.split('/').pop()}: ${err.message}`);
+    let results;
+    try {
+      results = await deletePaths(targets, { onEach: (n) => job.progress({ files: n }) });
+      const tooLarge = results.filter((r) => r.error === 'too_large_for_bin').map((r) => r.path);
+      if (tooLarge.length && (await this.askTooLarge(tooLarge[0], tooLarge.length))) {
+        const again = await deletePaths(tooLarge, { largeOk: true });
+        const byPath = new Map(again.map((r) => [r.path, r]));
+        results = results.map((r) => byPath.get(r.path) || r);
       }
-      job.progress({ files: success + errors.length + skipped });
+    } catch (err) {
+      results = targets.map((path) => ({ path, ok: false, trashId: null, error: 'error', message: err.message }));
     }
+    const success = results.filter((r) => r.ok).length;
+    const skipped = results.filter((r) => r.error === 'too_large_for_bin').length; // the person said no
+    const errors = results
+      .filter((r) => !r.ok && r.error !== 'too_large_for_bin')
+      .map((r) => `${r.path.split('/').pop()}: ${r.message}`);
     if (skipped && !success && !errors.length) job.finish('cancelled');
     else if (errors.length && !success) job.finish('failed', errors[0]);
     else job.finish('completed', errors.length ? `${errors.length} item(s) failed: ${errors[0]}` : null);
-    this.loadPath(this.currentPath);
+    announceChange(parentsOf(targets)); // one reload, in every window showing these folders
     labelsMayHaveMoved(); // a deleted file's label leaves the sidebar with it
-    if (trashIds.length) this.offerUndo(trashIds);
+    const trashIds = results.map((r) => r.trashId).filter(Boolean);
+    if (trashIds.length) {
+      rememberUndo({ kind: 'delete', trashIds });
+      this.offerUndo(trashIds);
+    }
     return { success, failed: errors.length };
   }
 
   /**
    * Asks before a delete that is larger than the Recycle Bin keeps (SET-05).
    * @param {string} path
+   * @param {number} [count] how many items are that large
    * @returns {Promise<boolean>} true when the person wants it moved to the bin anyway
    */
-  askTooLarge(path) {
+  askTooLarge(path, count = 1) {
     return new Promise((resolve) => {
       showDangerConfirm(
         t('fm.too_large_title', 'Larger than the Recycle Bin keeps'),
-        t(
-          'fm.too_large_msg',
-          '“{name}” is larger than a Recycle Bin keeps, which is a tenth of its drive. In the bin it stays for one day, then it goes for good. Move it there anyway?',
-          { name: shownName(path) }
-        ),
+        count > 1
+          ? t(
+              'fmw.too_large_many',
+              '{count, plural, one {# item is larger than a Recycle Bin keeps, which is a tenth of its drive. In the bin it stays for one day, then it goes for good. Move it there anyway?} other {# items are larger than a Recycle Bin keeps, which is a tenth of its drive. In the bin they stay for one day, then they go for good. Move them there anyway?}}',
+              { count }
+            )
+          : t(
+              'fm.too_large_msg',
+              '“{name}” is larger than a Recycle Bin keeps, which is a tenth of its drive. In the bin it stays for one day, then it goes for good. Move it there anyway?',
+              { name: shownName(path) }
+            ),
         () => resolve(true),
         () => resolve(false),
         { okText: t('fm.move_to_bin', 'Move to Recycle Bin') }
@@ -3606,6 +3446,9 @@ export class FileManagerWindow {
         'success'
       );
     this.loadPath(this.currentPath);
+    // the folders the items went back to reload in the windows showing them
+    const back = (this.fileList || []).filter((f) => paths.includes(f.path) && f.original_path);
+    if (restored && back.length) announceChange(parentsOf(back.map((f) => f.original_path)));
     if (restored) loadLabels(true); // its label comes back with it, even when no label was left
     return restored;
   }
@@ -3636,7 +3479,8 @@ export class FileManagerWindow {
             }),
             'success'
           );
-        this.loadPath(this.currentPath);
+        if (lastUndo()?.kind === 'delete') forgetUndo(); // undone already: Ctrl+Z has nothing left of it
+        announceChange([]);
         if (restored) loadLabels(true);
       }
     );
@@ -3644,6 +3488,7 @@ export class FileManagerWindow {
 
   /** Deletes what is selected: the row button, the bar, the Delete key and the menu all end here. */
   bulkDelete() {
+    if (!this.mayWrite()) return;
     this.askDelete(Array.from(this.selectedPaths));
   }
 
@@ -3722,6 +3567,9 @@ export class FileManagerWindow {
       let res;
       if (col === 'size') {
         res = (a.size || 0) - (b.size || 0);
+      } else if (col === 'type' && this._inBin) {
+        // in the Recycle Bin this column is "From": sorted by where the items were
+        res = String(a.original_path || '').localeCompare(String(b.original_path || ''));
       } else if (col === 'type') {
         const extA = (a.name.split('.').pop() || '').toLowerCase();
         const extB = (b.name.split('.').pop() || '').toLowerCase();
@@ -3729,7 +3577,9 @@ export class FileManagerWindow {
       } else if (col === 'mtime') {
         res = (a.mtime || 0) - (b.mtime || 0);
       } else {
-        res = (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+        res = NAME_ORDER
+          ? NAME_ORDER.compare(a.name || '', b.name || '') // a collator: much faster than localeCompare on big folders
+          : (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
       }
       return res * dir;
     });
@@ -3787,12 +3637,106 @@ export class FileManagerWindow {
       }
     }
     const res = await uploadAll(items);
-    if (res.uploaded > 0 || dirs.length) {
-      this.loadPath(this.currentPath);
-      KibotoEventBus.emit('fm:refresh');
-    }
+    if (res.uploaded > 0 || dirs.length) announceChange([targetPath || this.currentPath]);
     return res;
   }
+}
+
+/** The window class under the name the next phase builds on (tabs and split view put panes in it). */
+export const ExplorerWindow = FileManagerWindow;
+
+const ICONS = {
+  folder:
+    '<svg viewBox="0 0 24 24" width="18" stroke="currentColor" fill="#eab308" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
+  file: '<svg viewBox="0 0 24 24" width="18" stroke="currentColor" fill="none" aria-hidden="true"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>',
+  cloud:
+    '<svg viewBox="0 0 24 24" width="18" height="18" stroke="#4fd8c4" fill="rgba(79,216,196,0.2)" stroke-width="2" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"></path></svg>',
+  disk: '<svg viewBox="0 0 24 24" width="18" height="18" stroke="#a855f7" fill="rgba(168,85,247,0.2)" stroke-width="2" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="12" cy="12" r="1"></circle></svg>',
+  folderBig:
+    '<svg viewBox="0 0 24 24" width="44" height="44" stroke="currentColor" stroke-width="1.5" fill="#eab308" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>',
+  fileBig:
+    '<svg viewBox="0 0 24 24" width="40" height="40" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>',
+  upBig:
+    '<svg viewBox="0 0 24 24" width="40" height="40" stroke="currentColor" stroke-width="1.5" fill="none" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>',
+};
+
+/** The list's grid role, its name, and how many rows it has in all (a screen reader hears "row 5 of 900"). */
+function gridRole(list, count) {
+  list.setAttribute('role', 'grid');
+  list.setAttribute('aria-label', t('fmx.files', 'Files'));
+  list.setAttribute('data-i18n-aria-label', 'fmx.files');
+  list.setAttribute('aria-multiselectable', 'true');
+  if (count) list.setAttribute('aria-rowcount', String(count));
+  else list.removeAttribute('aria-rowcount');
+}
+
+/** Narrows a window's shown list to its typed search; with no search, everything shows. */
+function narrowBySearch(win) {
+  if (!win.searchQuery) {
+    win.isSearching = false;
+    win.fileList = [...(win.rawFileList || [])];
+    return;
+  }
+  win.isSearching = true;
+  const q = win.searchQuery.toLowerCase();
+  win.fileList = (win.rawFileList || []).filter((f) => f.name === '..' || f.name.toLowerCase().includes(q));
+}
+
+/** True for an item that was cut and waits to be pasted. */
+function isCut(path) {
+  return Boolean(_clipboard && _clipboard.action === 'move' && _clipboard.items && _clipboard.items.includes(path));
+}
+
+/** A narrow window (a phone) shows its rows as cards, like the Apps window on a phone. */
+function isPhoneCards(windowEl) {
+  if (!windowEl) return false;
+  const w = windowEl.clientWidth || 0;
+  return (w > 0 && w <= 520) || (w === 0 && isCompact());
+}
+
+/** The sort and the hidden-items switch for /api/browse: the server sorts and leaves dot items out. */
+function listingQuery(fm) {
+  const hidden = fm.showHidden ? 1 : 0;
+  return `&sort=${fm.currentSortBy || 'name'}&order=${fm.currentSortDir || 'asc'}&hidden=${hidden}`;
+}
+
+/** The items of a search answer: `results` from a newer server, `items` from an older one; each
+ *  marked as a search result so the list says where it lives. */
+function searchItems(res) {
+  const list = Array.isArray(res?.results) ? res.results : Array.isArray(res?.items) ? res.items : null;
+  return list ? list.map((it) => ({ ...it, _found: true })) : null;
+}
+
+/** The folder File Explorer last showed in this browser: a new window starts there. */
+function lastFolder() {
+  try {
+    return localStorage.getItem('kiboto_fm_last_path') || fmHome();
+  } catch {
+    return fmHome();
+  }
+}
+
+function rememberFolder(path) {
+  try {
+    localStorage.setItem('kiboto_fm_last_path', path);
+  } catch (_) {
+    /* a private window: the window keeps its folder anyway */
+  }
+}
+
+function readJson(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null');
+  } catch {
+    return null;
+  }
+}
+
+/** A window's own saved size and place (the window manager keeps them by dock id), or null. */
+function savedBoundsFor(dockId) {
+  const all = loadSavedWindowBounds();
+  const b = all && all[dockId];
+  return b && b.left != null && b.top != null && b.width > 50 ? b : null;
 }
 
 export function isFmModalBlocking() {
@@ -3916,9 +3860,10 @@ export function handleFmKeydown(e) {
   const fmNavKeys = ['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageDown', 'PageUp'];
   const fmActKeys = ['Enter', 'Escape', 'F2', 'Delete', 'Backspace', ' '];
   const isLetterShortcut =
-    (e.ctrlKey || e.metaKey) && ['a', 'c', 'x', 'v', 'd', 'f', 'n'].includes(e.key?.toLowerCase());
+    (e.ctrlKey || e.metaKey) && ['a', 'c', 'x', 'v', 'd', 'f', 'n', 'z'].includes(e.key?.toLowerCase());
+  const isTyping = !e.ctrlKey && !e.metaKey && !e.altKey && typeof e.key === 'string' && e.key.length === 1;
 
-  if (fmNavKeys.includes(e.key) || fmActKeys.includes(e.key) || isLetterShortcut) {
+  if (fmNavKeys.includes(e.key) || fmActKeys.includes(e.key) || isLetterShortcut || isNewWindowKey(e) || isTyping) {
     if (target && !inst.windowEl.contains(target)) {
       document.querySelectorAll('.chassis-hero-box').forEach((el) => {
         try {
@@ -3931,29 +3876,74 @@ export function handleFmKeydown(e) {
   }
 }
 
-export function openNewFileManagerWindow(path = null) {
-  _fmInstanceSeq++;
-  const instId = `file-manager-window-${_fmInstanceSeq}`;
-  const dockId = `fm-${_fmInstanceSeq}`;
-  const targetPath = path || getActiveFmInstance()?.currentPath || fmHome();
+/** Ctrl+Alt+N (⌘+⌥+N on a Mac): a new File Explorer window. The key's code, not its letter: on a
+ *  Mac, Option+N types a different character. */
+function isNewWindowKey(e) {
+  return Boolean(
+    e && (e.ctrlKey || e.metaKey) && e.altKey && !e.shiftKey && (e.code === 'KeyN' || e.key?.toLowerCase() === 'n')
+  );
+}
 
-  const inst = new FileManagerWindow(instId, dockId, targetPath, false);
-  _fmInstances.set(instId, inst);
+/** Windows whose element a page change removed are forgotten, with their listeners. */
+function dropDetached() {
+  for (const [id, inst] of _fmInstances) {
+    if (!inst.windowEl || !inst.windowEl.isConnected) {
+      inst.destroy(); // its listeners go too, not only its element
+      _fmInstances.delete(id);
+      _recent.drop(id);
+      if (_activeFmInstance === inst) _activeFmInstance = null;
+    }
+  }
+}
+
+/** Built at start-up and never used yet: the first window waits like this until File Explorer opens. */
+function isIdle(inst) {
+  const dockWin = window.DockManager?.windows?.[inst.dockId];
+  return inst.isAlive() && !inst.isOpen() && inst.historyIndex === -1 && (!dockWin || dockWin.closed);
+}
+
+/** The window with this dock id, or one waiting unopened, or a new one (built, not opened yet). */
+function windowFor(dockId = null) {
+  dropDetached();
+  if (!dockId) {
+    const idle = [..._fmInstances.values()].find(isIdle);
+    if (idle) return { inst: idle, fresh: true };
+  }
+  const taken = new Set([..._fmInstances.values()].map((w) => slotOf(w.dockId)).filter(Boolean));
+  const slot = dockId && slotOf(dockId) ? slotOf(dockId) : freeSlot(taken);
+  const ids = slotIds(slot);
+  const existing = _fmInstances.get(ids.id);
+  if (existing) return { inst: existing, fresh: false };
+  const inst = new FileManagerWindow(ids.id, ids.dockId, undefined, slot === 1);
+  _fmInstances.set(ids.id, inst);
   inst.init();
+  return { inst, fresh: true };
+}
 
-  // Modulo cascade position
-  const count = _fmInstances.size - 1;
-  const maxLeft = Math.max(24, window.innerWidth - 680);
-  const maxTop = Math.max(56, window.innerHeight - 480);
-  const left = 24 + ((count * 32) % (maxLeft || 1));
-  const top = 56 + ((count * 32) % (maxTop || 1));
-
-  inst.windowEl.style.left = `${left}px`;
-  inst.windowEl.style.top = `${top}px`;
-  inst.windowEl.style.width = '720px';
-  inst.windowEl.style.height = '500px';
-
-  inst.open();
+/**
+ * Opens another File Explorer window: from "New window" in More, the dock's menu, a middle click on
+ * the dock icon, Ctrl+Alt+N, "Open in a new window" on a folder, and the windows that were open
+ * before a reload (`dockId` brings each back under its own number, with its own size and place).
+ * @param {string | null} [path]
+ * @param {{ dockId?: string, minimized?: boolean, restoring?: boolean }} [opts]
+ */
+export function openNewFileManagerWindow(path = null, opts = {}) {
+  const from = getActiveFmInstance();
+  const { inst, fresh } = windowFor(opts.dockId || null);
+  if (!fresh && inst.isAlive() && opts.restoring) return inst; // already back
+  const targetPath = path || (opts.restoring ? lastFolder() : from?.currentPath) || lastFolder();
+  inst.currentPath = targetPath;
+  if (fresh && !inst.windowEl.style.left && !isCompact()) {
+    // no place of its own yet: a little below and right of the others
+    const count = Math.max(0, _fmInstances.size - 1);
+    const maxLeft = Math.max(24, window.innerWidth - 680);
+    const maxTop = Math.max(56, window.innerHeight - 480);
+    inst.windowEl.style.left = `${24 + ((count * 32) % (maxLeft || 1))}px`;
+    inst.windowEl.style.top = `${56 + ((count * 32) % (maxTop || 1))}px`;
+    inst.windowEl.style.width = '720px';
+    inst.windowEl.style.height = '500px';
+  }
+  inst.open(targetPath, { minimized: Boolean(opts.minimized) });
   return inst;
 }
 window.openNewFileManagerWindow = openNewFileManagerWindow;
@@ -3968,15 +3958,18 @@ export function closeAllFileManagerWindows() {
 window.closeAllFileManagerWindows = closeAllFileManagerWindows;
 window.getActiveFmInstance = getActiveFmInstance;
 
+/**
+ * Opens File Explorer: the dock icon, the desktop icon and "open this folder" from other apps.
+ * The window used last comes forward (owner's decision 1), showing `path` when one is given; a
+ * window is opened only when none is.
+ */
 export function openFileManager(path = null) {
-  let primary = _fmInstances.get('file-manager-window');
-  if (!primary) {
-    initFileManager();
-    primary = _fmInstances.get('file-manager-window');
-  }
-  if (primary) {
-    primary.open(path);
-  }
+  if (!window._fmInitialized) initFileManager();
+  dropDetached();
+  const open = [..._fmInstances.values()].filter((w) => w.isAlive() && window.DockManager?.windows?.[w.dockId]);
+  const lastId = _recent.pick(open.map((w) => w.id));
+  const target = (lastId && _fmInstances.get(lastId)) || windowFor(open.length ? null : 'fm').inst;
+  target.open(path || (target.isAlive() && open.includes(target) ? target.currentPath : lastFolder()));
   // others hear that it opened; it is not opened a second time (that read the folder and the roots twice: Files 5)
   KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: path || undefined, opened: true });
 }
@@ -3995,19 +3988,51 @@ window.openRecycleBin = () => {
   KibotoEventBus.emit('window:open', { id: 'file-manager-window', path: target });
 };
 
+/**
+ * A change to folders, made in this browser (a rename, a new folder, an upload, a delete): the
+ * windows showing those folders reload where they are; the others stay as they were.
+ * @param {string[]} dirs no folders: every window reloads
+ */
+export function announceChange(dirs) {
+  forgetFolderSizes(dirs);
+  KibotoEventBus.emit('fm:refresh', { dirs });
+}
+
+const ECHO_MS = 1500;
+
+function trimDir(d) {
+  return String(d || '').replace(/\/+$/, '') || '/';
+}
+
+/**
+ * The reload after a change: only the windows showing a changed folder, once, keeping their
+ * scroll, selection and search, and never asking to wake a disk (every window reloaded twice,
+ * jumped to the top and asked to wake a sleeping disk after any copy anywhere).
+ */
+function onFolderChange(payload) {
+  const dirs = payload && Array.isArray(payload.dirs) ? payload.dirs : null;
+  if (dirs) forgetFolderSizes(dirs);
+  const now = Date.now();
+  for (const inst of _fmInstances.values()) {
+    if (!inst.isOpen() || !concerns(inst.currentPath, dirs)) continue;
+    // the server's word about a change this window announced itself arrives a moment later: once is enough
+    const last = inst._lastChange;
+    const echo =
+      last && now - last.at < ECHO_MS && (!last.dirs || (dirs && dirs.every((d) => last.dirs.has(trimDir(d)))));
+    if (echo) continue;
+    inst._lastChange = { at: now, dirs: dirs ? new Set(dirs.map(trimDir)) : null };
+    inst.refresh({ background: true });
+  }
+}
+
 export function initFileManager() {
   if (window._fmInitialized) return;
   window._fmInitialized = true;
+  dropDetached();
 
-  // Initialize primary instance
-  const currentPath = localStorage.getItem('kiboto_fm_last_path') || fmHome();
-  let primary = _fmInstances.get('file-manager-window');
-  if (!primary) {
-    primary = new FileManagerWindow('file-manager-window', 'fm', currentPath, true);
-    _fmInstances.set('file-manager-window', primary);
-  }
-  _activeFmInstance = primary;
-  primary.init();
+  // the first window is built (hidden) so the desktop's first click opens it at once
+  const { inst: first } = windowFor('fm');
+  if (!_activeFmInstance) _activeFmInstance = first;
 
   const fmIcon = document.getElementById('fm-desktop-icon');
   const openFm = (e) => {
@@ -4017,9 +4042,7 @@ export function initFileManager() {
         el.blur();
       } catch (_) {}
     });
-
-    primary.open();
-    KibotoEventBus.emit('window:open', { id: 'file-manager-window', opened: true }); // already open: not twice (Files 5)
+    openFileManager();
   };
 
   if (fmIcon) {
@@ -4043,28 +4066,14 @@ export function initFileManager() {
     });
   }
 
-  KibotoEventBus.on('window:open', (payload) => {
-    if (payload.id === 'file-manager-window' && !payload.opened) {
-      primary.open(payload.path);
-    }
-  });
-
-  // Cross-window sync: refresh all open File Explorer instances
-  KibotoEventBus.on('fm:refresh', () => {
-    const refreshAll = () => {
-      _fmInstances.forEach((inst) => {
-        if (inst.isOpen()) {
-          inst._retainingRefresh = true;
-          inst.loadPath(inst.currentPath);
-          if (inst.sidebarTree) {
-            inst.sidebarTree.refresh();
-          }
-        }
-      });
-    };
-    refreshAll();
-    setTimeout(refreshAll, 350);
-  });
+  // listened to once for the page, however often the explorer is set up again
+  if (!_busBound) {
+    _busBound = true;
+    KibotoEventBus.on('window:open', (payload) => {
+      if (payload.id === 'file-manager-window' && !payload.opened) openFileManager(payload.path || null);
+    });
+    KibotoEventBus.on('fm:refresh', onFolderChange);
+  }
 
   if (typeof document !== 'undefined' && !document._fmDocKbBound) {
     document._fmDocKbBound = true;
@@ -4072,9 +4081,17 @@ export function initFileManager() {
   }
 }
 
+/**
+ * Copies or moves items into a folder, asking first about names already used there.
+ * - Items moved into the folder they are in are left alone.
+ * - A copy into the same folder makes a second copy beside the first ("Keep both"): each item
+ *   clashed with itself and the paste failed.
+ * - Per-item answers go in one transfer: the server takes a choice per item.
+ * @returns {Promise<{ started: boolean }>} `started` is false when nothing was started (cancelled)
+ */
 export async function executeTransferWithConflictCheck(sources, destinationDir, action = 'copy') {
-  if (!sources || sources.length === 0) return;
-  const normDst = (destinationDir || '').replace(/\/+$/, '');
+  if (!sources || sources.length === 0) return { started: false };
+  const normDst = (destinationDir || '').replace(/\/+$/, '') || '/';
   const validSources = sources.filter((s) => {
     const normSrc = (s || '').replace(/\/+$/, '');
     return normSrc !== normDst && !normDst.startsWith(normSrc + '/');
@@ -4082,150 +4099,82 @@ export async function executeTransferWithConflictCheck(sources, destinationDir, 
 
   if (validSources.length === 0) {
     showToast(t('fm.err_drop_into_self', 'Cannot move an item into itself or its own subfolder.'), 'warning');
-    return;
+    return { started: false };
   }
 
-  if (action === 'move') {
-    const sameFolderSources = validSources.filter((s) => {
-      const parent = s.substring(0, s.lastIndexOf('/')) || '/';
-      return parent === normDst;
-    });
-    if (sameFolderSources.length === validSources.length) {
-      // Items are already in destination directory
-      return;
-    }
-  }
-
+  const { same, other } = splitSameFolder(validSources, normDst);
+  if (action === 'move' && !other.length) return { started: false }; // already there
+  let started = false;
   try {
-    const checkRes = await api.post('/api/fs/conflict-check', {
-      sources: validSources,
-      destination_dir: destinationDir,
-    });
-
-    if (!checkRes.has_conflict) {
-      await transferCenter.startTransfer({ sources: validSources, destinationDir, action, policy: 'merge' });
-      return;
+    if (action === 'copy' && same.length) {
+      await transferCenter.startTransfer({ sources: same, destinationDir: normDst, action, policy: 'keep_both' });
+      started = true;
     }
-
-    showCollisionModal({
-      sources: validSources,
-      destinationDir,
-      action,
-      conflicts: checkRes.conflicts,
-      onResolved: () => {
-        KibotoEventBus.emit('fm:refresh');
-      },
-    });
+    if (!other.length) return { started };
+    const checkRes = await api.post('/api/fs/conflict-check', { sources: other, destination_dir: destinationDir });
+    let plan = { sources: other, policy: 'merge', policies: {} };
+    if (checkRes && checkRes.has_conflict) {
+      const answer = await askConflicts({ conflicts: checkRes.conflicts, action });
+      if (!answer) return { started }; // cancelled: nothing moves, and what was cut stays cut
+      plan = planTransfer(other, answer, (s) => clashes(checkRes.conflicts, s));
+    }
+    if (!plan.sources.length) return { started }; // every clash skipped
+    await startTracked(plan.sources, destinationDir, action, plan.policy, plan.policies);
+    started = true;
   } catch (err) {
     showToast(t('toast.transfer_failed', 'Transfer failed: {error}', { error: err.message }), 'error');
   }
+  return { started };
 }
 
-export function showCollisionModal({ sources, destinationDir, action, conflicts, onResolved }) {
-  let modal = document.getElementById('modal-fm-collision');
-  if (!modal) {
-    modal = document.createElement('div');
-    modal.id = 'modal-fm-collision';
-    document.body.appendChild(modal);
-  }
-  modal.className = 'smart-modal-backdrop open';
-  modal.style.zIndex = '9500';
-  modal.style.display = 'flex';
+/** True when `src` is one of the clashes the server reported. */
+function clashes(conflicts, src) {
+  const name = String(src).replace(/\/+$/, '').split('/').pop();
+  return (conflicts || []).some((c) => c.name === name || c.source === src);
+}
 
-  const hasDir = conflicts && conflicts.some((c) => c.is_dir);
+/** Starts a transfer; a finished move is remembered so Ctrl+Z can move the items back. */
+function startTracked(sources, destinationDir, action, policy, policies = {}) {
+  const dest = String(destinationDir).replace(/\/+$/, '');
+  return transferCenter.startTransfer({
+    sources,
+    destinationDir,
+    action,
+    policy,
+    policies,
+    onDone: (task) => {
+      if (action !== 'move' || task?.status !== 'completed') return;
+      const moved = movedUnderOwnName(sources, policy, policies);
+      if (!moved.length) return;
+      rememberUndo({
+        kind: 'move',
+        items: moved.map((from) => ({ from, to: `${dest}/${String(from).replace(/\/+$/, '').split('/').pop()}` })),
+      });
+    },
+  });
+}
 
-  modal.innerHTML = `
-    <div class="fm-collision-dialog glassmorphic-card fmx-x-3">
-      <div class="fmx-row-7">
-        <h3 class="fmx-row-fs16-bold-strong">
-          <span aria-hidden="true">⚠️</span> <span>${escapeHtml(t('fm.collision_title', 'File & directory conflict'))}</span>
-        </h3>
-        <button id="fm-collision-close" class="modal-close-btn" style="background: none; border: none; color: var(--muted); cursor: pointer; font-size: 18px; line-height: 1; padding: 2px 6px; border-radius: 4px;" title="${escapeHtml(t('common.close', 'Close'))}" data-i18n-title="common.close">✕</button>
-      </div>
-      <p class="fmx-xs-muted">
-        ${escapeHtml(t('fm.collision_desc', 'The following files or directories already exist at the destination:'))}
-      </p>
-      <div class="fmx-box">
-        ${(conflicts || [])
-          .map(
-            (c) => `
-          <div style="display: flex; justify-content: space-between; align-items: center; padding: 6px 4px; border-bottom: 1px solid var(--lt-r-ffffff0a, rgba(255,255,255,0.04)); font-size: var(--kb-fs-xs);">
-            <div class="fmx-row-8">
-              <span>${c.is_dir ? '📁' : '📄'}</span>
-              <span class="fmx-semi-strong">${escapeHtml(c.name)}</span>
-            </div>
-            <span class="fmx-xs-muted-2">${c.is_dir ? 'Directory' : formatBytes(c.dest_size || 0)}</span>
-          </div>
-        `
-          )
-          .join('')}
-      </div>
-      <div class="fmx-x-4">
-        <label class="fmx-row-xs-muted">
-          <input type="checkbox" id="fm-collision-apply-all" checked style="accent-color: var(--accent-cyan, #33cdb8);" />
-          <span>${escapeHtml(t('fm.apply_all', 'Apply to all conflicts'))}</span>
-        </label>
-      </div>
-      <div class="fmx-row-9">
-        <button id="fm-collision-cancel" class="btn-pill-toggle fmx-muted-box">${escapeHtml(t('fm.cancel', 'Cancel'))}</button>
-        <button id="fm-collision-skip" class="btn-pill-toggle fmx-box-2">${escapeHtml(t('fm.skip', 'Skip'))}</button>
-        ${
-          !hasDir
-            ? `
-          <button id="fm-collision-keep-both" class="btn-pill-toggle fmx-box-2">${escapeHtml(t('fm.keep_both', 'Keep both'))}</button>
-        `
-            : ''
-        }
-        <button id="fm-collision-overwrite" class="btn-pill-toggle is-danger">${escapeHtml(t('fm.overwrite', 'Overwrite'))}</button>
-        ${
-          hasDir
-            ? `
-          <button id="fm-collision-merge" class="btn-pill-toggle is-primary" style="box-shadow: 0 4px 14px rgba(51, 205, 184, 0.35);">${escapeHtml(t('fm.merge', 'Merge'))}</button>
-        `
-            : ''
-        }
-      </div>
-    </div>
-  `;
-
-  const closeModal = () => {
-    modal.style.display = 'none';
-    modal.classList.remove('open');
-  };
-
-  const executeWithPolicy = async (policy) => {
-    closeModal();
-    await transferCenter.startTransfer({
-      sources,
-      destinationDir,
-      action,
-      policy,
-      onDone: () => {
-        if (typeof onResolved === 'function') onResolved({ destinationDir, sources, action, policy });
-      },
-    });
-  };
-
-  const btnClose = modal.querySelector('#fm-collision-close');
-  if (btnClose) btnClose.onclick = closeModal;
-
-  const btnCancel = modal.querySelector('#fm-collision-cancel');
-  if (btnCancel) btnCancel.onclick = closeModal;
-
-  const btnSkip = modal.querySelector('#fm-collision-skip');
-  if (btnSkip) btnSkip.onclick = () => executeWithPolicy('skip');
-
-  const btnOverwrite = modal.querySelector('#fm-collision-overwrite');
-  if (btnOverwrite) btnOverwrite.onclick = () => executeWithPolicy('overwrite');
-
-  const btnKeepBoth = modal.querySelector('#fm-collision-keep-both');
-  if (btnKeepBoth) btnKeepBoth.onclick = () => executeWithPolicy('keep_both');
-
-  const btnMerge = modal.querySelector('#fm-collision-merge');
-  if (btnMerge) btnMerge.onclick = () => executeWithPolicy('merge');
-
-  modal.style.display = 'flex';
-  modal.classList.add('open');
+/**
+ * The question about clashing names, then the transfer (kept for callers and tests that open it
+ * directly). Resolves { started }.
+ */
+export async function showCollisionModal({ sources, destinationDir, action, conflicts, onResolved }) {
+  const answer = await askConflicts({ conflicts, action });
+  if (!answer) return { started: false };
+  const plan = planTransfer(sources, answer, (s) => clashes(conflicts, s));
+  if (!plan.sources.length) return { started: false };
+  await transferCenter.startTransfer({
+    sources: plan.sources,
+    destinationDir,
+    action,
+    policy: plan.policy,
+    policies: plan.policies,
+    onDone: () => {
+      if (typeof onResolved === 'function')
+        onResolved({ destinationDir, sources: plan.sources, action, policy: plan.policy, policies: plan.policies });
+    },
+  });
+  return { started: true };
 }
 
 export function openMediaOrganizerModal(initialPath = '') {

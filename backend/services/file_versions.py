@@ -10,6 +10,7 @@ Only versions that differ from the file today (and from each other) are listed."
 import os
 import shutil
 import tempfile
+import threading
 import time
 from typing import Any
 
@@ -111,6 +112,29 @@ def list_versions(path: str) -> list[dict[str, Any]]:
         if len(out) >= MAX_VERSIONS:
             break
     return out
+
+
+AVAILABLE_SECS = 120.0
+AVAILABLE_KEPT = 2000
+_AVAILABLE: dict[str, tuple[float, int]] = {}  # real path -> (when looked, how many versions)
+_AVAILABLE_LOCK = threading.Lock()
+
+
+def count_versions(path: str) -> int:
+    """How many earlier versions the file has, remembered for a couple of minutes per file, so
+    the File Explorer can ask on every right-click (FM-1). The caller checks the disk is awake."""
+    real = os.path.realpath(path)
+    now = time.monotonic()
+    hit = _AVAILABLE.get(real)
+    if hit and now - hit[0] < AVAILABLE_SECS:
+        return hit[1]
+    count = len(list_versions(real))
+    with _AVAILABLE_LOCK:
+        _AVAILABLE.pop(real, None)
+        _AVAILABLE[real] = (now, count)
+        while len(_AVAILABLE) > AVAILABLE_KEPT:
+            _AVAILABLE.pop(next(iter(_AVAILABLE)), None)
+    return count
 
 
 def version_path(path: str, version_id: str) -> str:

@@ -163,15 +163,15 @@
  },
  "frontend/src/components/file-manager-helpers.js": {
   "buttons": 0,
-  "globals": 2,
-  "styles": 9,
+  "globals": 0,
+  "styles": 8,
   "templates": 4
  },
  "frontend/src/components/file-manager.js": {
   "buttons": 0,
-  "globals": 17,
-  "styles": 32,
-  "templates": 10
+  "globals": 9,
+  "styles": 7,
+  "templates": 4
  },
  "frontend/src/components/file-preview-modal.js": {
   "buttons": 0,

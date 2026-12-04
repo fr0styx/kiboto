@@ -6,8 +6,10 @@ import asyncio
 import contextlib
 import os
 import time
+from datetime import datetime
+from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.fsutil import is_protected, resolve_within
@@ -137,33 +139,82 @@ def _search(roots: list[str], query: str, recursive: bool, principal) -> tuple[l
     return matched, partial
 
 
+SearchType = Literal["photo", "video", "audio", "document", "archive", "folder"]
+
+
+def _when(value: str | None) -> float | None:
+    """modified_after as seconds since 1970, or a date (2026-11-01) or date and time in ISO form."""
+    if not value:
+        return None
+    if value.replace(".", "", 1).isdigit():
+        return float(value)
+    try:
+        when = datetime.fromisoformat(value)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="modified_after must be a date or a time in seconds") from None
+    return (when if when.tzinfo else when.astimezone()).timestamp()
+
+
+def _matches(item: dict, kind: str | None, after: float | None, size_min: int | None, size_max: int | None) -> bool:
+    """The search filters (FM-1): a kind of file (or folders), changed after, a size range (files only)."""
+    from backend.services.storage_analyzer import kind_of
+
+    is_dir = bool(item.get("is_dir"))
+    if kind == "folder" and not is_dir:
+        return False
+    if kind and kind != "folder" and (is_dir or kind_of(item.get("name") or "") != kind):
+        return False
+    if after is not None and (item.get("mtime") or 0) < after:
+        return False
+    if size_min is not None or size_max is not None:
+        size = item.get("size") or 0
+        if is_dir or (size_min is not None and size < size_min) or (size_max is not None and size > size_max):
+            return False
+    return True
+
+
+def _roots(path: str | None, scope: str, principal) -> list[str]:
+    """Where to look: the folder given (scope=here), or every storage folder (scope=everywhere)."""
+    if scope == "here" and path and path.strip():
+        check_user_path_access(path, principal, allow_list=True)
+        search_root = resolve_within(path, ALLOWED_BROWSE_ROOTS)
+        if search_root is None or not os.path.isdir(search_root):
+            raise HTTPException(status_code=400, detail="Invalid search path")
+        return [search_root]
+    return [r for r in ALLOWED_BROWSE_ROOTS if os.path.isdir(r)]
+
+
 @router.get("/fs/search", dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))])
 async def fs_search(
-    q: str,
+    q: str = "",
     path: str | None = None,
     limit: int = 50,
     offset: int = 0,
     recursive: bool = True,
+    type: SearchType | None = None,  # noqa: A002  (the query parameter's name)
+    modified_after: str | None = None,
+    size_min: int | None = Query(None, ge=0),
+    size_max: int | None = Query(None, ge=0),
+    scope: Literal["here", "everywhere"] = "here",
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """
     Streaming bounded filesystem search using os.scandir with path containment.
+
+    FM-1: pages with `offset` (`more` says whether there is another), each result with its folder
+    (`dir`); filters `type`, `modified_after`, `size_min`/`size_max` (bytes, files only) and
+    `scope` (here: below `path`; everywhere: every storage folder). With a filter, `q` may be
+    empty. The results are under `results`, and under `items` as before.
     """
     query = (q or "").strip().lower()
-    if not query:
-        return {"items": [], "total": 0, "query": q, "limit": limit, "offset": offset}
+    after = _when(modified_after)
+    filtered = bool(type or after is not None or size_min is not None or size_max is not None)
+    if not query and not filtered:
+        return {"items": [], "results": [], "total": 0, "more": False, "query": q, "limit": limit, "offset": offset}
 
     limit = max(1, min(limit, 200))
     offset = max(0, offset)
-
-    if path and path.strip():
-        await asyncio.to_thread(check_user_path_access, path, principal, allow_list=True)
-        search_root = resolve_within(path, ALLOWED_BROWSE_ROOTS)
-        if search_root is None or not os.path.isdir(search_root):
-            raise HTTPException(status_code=400, detail="Invalid search path")
-        search_roots = [search_root]
-    else:
-        search_roots = [r for r in ALLOWED_BROWSE_ROOTS if os.path.isdir(r)]
+    search_roots = await asyncio.to_thread(_roots, path, scope, principal)
 
     def _execute_search():
         key = (principal.username if principal else "", tuple(search_roots), query, recursive)
@@ -173,9 +224,14 @@ async def fs_search(
         else:
             matched, partial = _search(search_roots, query, recursive, principal)
             _remember(key, matched, partial)
+        if filtered:
+            matched = [m for m in matched if _matches(m, type, after, size_min, size_max)]
+        page = [{**m, "dir": os.path.dirname(m["path"])} for m in matched[offset : offset + limit]]
         return {
-            "items": matched[offset : offset + limit],
+            "items": page,
+            "results": page,
             "total": len(matched),
+            "more": offset + limit < len(matched),
             "query": q,
             "limit": limit,
             "offset": offset,

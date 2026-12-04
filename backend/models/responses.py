@@ -3686,12 +3686,26 @@ class FsConflictCheckResponse(_Doc):
     has_conflict: bool
 
 
+class FsDeleteResponseResultsItem(_Doc):
+    code: float | None = None
+    detail: Any | None = None
+    error: str | None = None
+    message: str | None = None
+    ok: bool | None = None
+    path: str | None = None
+    status: str | None = None
+    trash_id: str | None = None
+
+
 class FsDeleteResponse(_Doc):
     """POST /fs/delete"""
 
-    message: str
+    deleted: float | None = None
+    dirs: list[str] | None = None
+    message: str | None = None
+    results: list[FsDeleteResponseResultsItem] | None = None
     status: str
-    trash_id: str
+    trash_id: str | None = None
 
 
 class FsAddFavoriteResponseFavoritesItem(_Doc):

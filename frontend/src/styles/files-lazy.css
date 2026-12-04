@@ -28,3 +28,53 @@
 .fm-watch-done::before { content: '✓'; color: var(--accent-contrast-fg, var(--kb-text-strong)); font-size: var(--kb-fs-xs); font-weight: 800; }
 .fm-cw-item .fm-tree-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .fm-cw-item .fm-tree-count { flex-shrink: 0; white-space: nowrap; }
+/* File Explorer rebuild, phase 1 (3 Dec 2026) */
+.fm-start-hidden { display: none; }
+.fm-mobile-fab { display: none; }
+.fm-transfers-count-badge { display: none; margin-left: 2px; padding: 1px 4px; border-radius: 6px; background: rgba(var(--c-primary-rgb), 0.9); color: var(--accent-contrast-fg, var(--kb-text-strong)); font-size: var(--kb-fs-xs); font-weight: 700; }
+.fm-inspector-close-btn { background: none; border: none; font-size: 14px; color: var(--muted); cursor: pointer; }
+/* the row's "···": a labelled button, not an emoji with a tooltip */
+.fm-act-more { min-width: 30px; height: 28px; padding: 0 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--kb-text-soft); font-size: var(--kb-fs-sm); line-height: 1; cursor: pointer; }
+.fm-act-more:hover, .fm-act-more:focus-visible { border-color: var(--kb-line-12); background: var(--kb-glaze-6); color: var(--kb-text-strong); outline: none; }
+.fm-more-row { display: flex; justify-content: center; padding: 10px; }
+.fm-more-cell { display: flex; justify-content: center; width: 100%; }
+/* Breadcrumbs: folders are buttons with a › between them; each › opens the folders inside */
+.fm-path-breadcrumbs { gap: 0; }
+/* folders keep their width; when the path does not fit, middle folders fold into "…" (fm-breadcrumbs.js) */
+.fm-path-breadcrumbs .fm-crumb { flex-shrink: 0; min-width: 0; max-width: 180px; padding: 2px 6px; border: 0; border-radius: 5px; background: none; color: var(--fg); font: inherit; font-size: var(--kb-fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.fm-path-breadcrumbs .fm-crumb:hover, .fm-path-breadcrumbs .fm-crumb:focus-visible { background: var(--kb-glaze-8); outline: none; text-decoration: underline; }
+.fm-path-breadcrumbs .fm-crumb-last { flex-shrink: 1; max-width: 60%; color: var(--c-primary-text); font-weight: 700; cursor: text; }
+.fm-path-breadcrumbs .fm-crumb-sep { flex-shrink: 0; padding: 2px 3px; border: 0; border-radius: 4px; background: none; color: var(--muted); font-size: var(--kb-fs-sm); line-height: 1; cursor: pointer; }
+.fm-path-breadcrumbs .fm-crumb-sep:hover, .fm-path-breadcrumbs .fm-crumb-sep:focus-visible, .fm-path-breadcrumbs .fm-crumb-sep[aria-expanded="true"] { background: var(--kb-glaze-8); color: var(--kb-text-strong); outline: none; }
+.fm-path-breadcrumbs .fm-crumb-sep.is-inert { cursor: default; background: none; }
+.fm-crumb-menu { position: fixed; z-index: 10000; min-width: 200px; max-width: min(360px, calc(100vw - 16px)); max-height: min(60vh, 420px); overflow-y: auto; padding: 4px; border: 1px solid var(--kb-line-12); border-radius: 9px; background: var(--card); box-shadow: 0 8px 24px var(--kb-shade-40); display: flex; flex-direction: column; }
+.fm-crumb-item { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 10px; border: 0; border-radius: 6px; background: none; color: var(--kb-text-strong); font-size: var(--kb-fs-xs); text-align: left; cursor: pointer; }
+.fm-crumb-item:hover, .fm-crumb-item:focus-visible { background: var(--kb-glaze-8); outline: none; }
+.fm-crumb-item[aria-disabled="true"] { color: var(--muted); cursor: default; }
+.fm-crumb-item-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Where the person may only read: what would change the folder is greyed out */
+.fm-read-only .fm-toolbar .fm-upload-btn, .fm-read-only .fm-toolbar .fm-new-folder-btn { opacity: 0.4; cursor: not-allowed; }
+/* The question about names already used (a real dialog: Esc, focus kept inside) */
+.fm-collision-layer { z-index: 9500; align-items: center; justify-content: center; }
+.fm-collision-dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 48px); overflow: auto; padding: 18px 20px; border-radius: 12px; display: flex; flex-direction: column; gap: 10px; }
+.fm-clash-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.fm-clash-title { margin: 0; font-size: 16px; font-weight: 700; color: var(--kb-text-strong); }
+.fm-clash-x { width: 30px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+.fm-clash-x:hover, .fm-clash-x:focus-visible { background: var(--kb-glaze-8); color: var(--kb-text-strong); }
+.fm-clash-desc { margin: 0; color: var(--kb-text-soft); font-size: var(--kb-fs-xs); }
+.fm-clash-list { margin: 0; padding: 0; list-style: none; max-height: 220px; overflow-y: auto; border: 1px solid var(--kb-line-7); border-radius: 8px; }
+.fm-clash { display: grid; grid-template-columns: 22px 1fr; gap: 2px 8px; padding: 8px 10px; border-bottom: 1px solid var(--kb-line-5); font-size: var(--kb-fs-xs); }
+.fm-clash:last-child { border-bottom: 0; }
+.fm-clash-name { font-weight: 600; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.fm-clash-sides { grid-column: 2; display: flex; flex-direction: column; color: var(--muted); }
+.fm-clash-all { display: flex; align-items: center; gap: 8px; color: var(--kb-text-soft); font-size: var(--kb-fs-xs); }
+.fm-clash-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+/* Phone row cards, like the Apps window on a phone: each row a card with its name, size and date */
+.fm-cards .fm-header-row { display: none; }
+.fm-cards .fm-list { padding: 0 8px; box-sizing: border-box; }
+.fm-cards .fm-row { height: 58px; margin: 3px 0; padding: 0 6px 0 10px; border: 1px solid var(--kb-line-7); border-radius: 10px; background: var(--kb-glaze-3); box-sizing: border-box; }
+.fm-cards .fm-row .fm-col-check { width: 32px; min-width: 32px; }
+.fm-cards .fm-row .fm-col-size, .fm-cards .fm-row .fm-col-mtime, .fm-cards .fm-row .fm-col-type { display: none; }
+.fm-cards .fm-row-sub { display: block; font-size: var(--kb-fs-xs); color: var(--muted); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-cards .fm-row-thumb { width: 36px; height: 36px; border-radius: 6px; }
+.fm-cards .fm-row .fm-col-more .fm-act-btn { opacity: 1; min-width: 40px; min-height: 40px; }

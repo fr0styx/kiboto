@@ -18,7 +18,7 @@ describe('a folder on a sleeping disk', () => {
     get.mockRejectedValueOnce(new Error('stop'));
     fm.list.querySelector('button').click();
     expect(get).toHaveBeenLastCalledWith(
-      '/api/browse?path=%2Fmnt%2Fuser%2Fvault&dirs_only=0&limit=200&offset=0',
+      '/api/browse?path=%2Fmnt%2Fuser%2Fvault&dirs_only=0&limit=200&offset=0&sort=name&order=asc&hidden=0',
       expect.anything()
     );
     get.mockRestore();

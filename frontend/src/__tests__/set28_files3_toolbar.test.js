@@ -44,7 +44,7 @@ describe('Files 3 toolbar, design B', () => {
       'List',
       'Compact list',
       'Icons',
-      'Show hidden files',
+      'Show hidden items',
     ]);
     expect(items[0].getAttribute('aria-checked')).toBe('true');
     expect(items[3].getAttribute('role')).toBe('menuitemcheckbox');

@@ -42,6 +42,20 @@ def get_versions(path: str, principal: AuthenticatedPrincipal = Depends(get_curr
     return {"path": target, "versions": file_versions.list_versions(target)}
 
 
+@router.get("/fs/versions/available", dependencies=[READ])
+def versions_available(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Whether the file has earlier versions, and how many (FM-1), for "Previous versions" in the
+    menu. Never wakes a disk: a file on a sleeping one answers available false, state "asleep"."""
+    from backend.api.files.browse import folder_asleep
+
+    target = _inside(path)
+    check_user_path_access(target, principal)
+    if folder_asleep(os.path.dirname(target)):
+        return {"available": False, "count": 0, "state": "asleep"}
+    count = file_versions.count_versions(target)
+    return {"available": count > 0, "count": count, "state": "ok"}
+
+
 @router.get("/fs/versions/download", dependencies=[READ])
 def download_version(path: str, version: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     target = _inside(path)

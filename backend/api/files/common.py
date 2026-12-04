@@ -77,6 +77,24 @@ def record_activity(action: str, path: str, principal: Any, target: str = "", de
     file_activity.record(action, path, principal, target=target, detail=detail)
 
 
+def changed(dirs: list[str], principal: Any) -> list[str]:
+    """After Kiboto itself changed these folders: their kept listings go (FM-1), and the person's
+    other File Explorer windows hear which folders to load again (`fs_change` on the transfers
+    stream). Returns the folders as the listings name them (resolved), for the answer."""
+    from backend.services import listing_cache
+    from backend.services.fs_transfer import transfer_manager
+
+    out = sorted({os.path.realpath(d) for d in dirs if d})
+    listing_cache.invalidate(out)
+    transfer_manager.notify_dirs(out, (getattr(principal, "username", "") or "").lower())
+    return out
+
+
+def parent_of(path: str) -> str:
+    """The folder an item is in, as the page named it."""
+    return os.path.dirname(os.path.normpath(str(path or "")))
+
+
 def _safe_fs_target(req_path: str):
     raw = str(req_path or "").strip()
     if not raw or "\x00" in raw:
@@ -105,6 +123,9 @@ def _safe_fs_target(req_path: str):
         raise HTTPException(status_code=404, detail="Item does not exist")
 
     return target_unresolved, parent_canonical, base
+
+
+safe_fs_target = _safe_fs_target  # shared with the batch rename (FM-1)
 
 
 def _task_owner_filter(principal: AuthenticatedPrincipal | None) -> str | None:

@@ -11,6 +11,7 @@ from fastapi import APIRouter
 
 from backend.api.files import (
     activity,
+    batch,
     common,
     details,
     favorites,
@@ -18,6 +19,7 @@ from backend.api.files import (
     media_player,
     operations,
     preview,
+    recent,
     search,
     share_links,
     tasks,
@@ -181,6 +183,8 @@ for _area in (
     favorites,
     labels,
     activity,
+    batch,  # FM-1: batch rename, new files
+    recent,  # FM-1: a person's recent files
 ):
     router.include_router(_area.router)
 

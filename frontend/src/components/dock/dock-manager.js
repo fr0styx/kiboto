@@ -97,21 +97,15 @@ export const DockManager = {
       this.windows[id].onClose(); // a pop-up parked in the dock closes through its own close button
       return;
     }
-    if (id === 'fm') {
-      if (typeof window.closeAllFileManagerWindows === 'function') {
-        window.closeAllFileManagerWindows();
-        return;
-      }
-      const fmClose = document.getElementById('fm-close');
-      if (fmClose) {
-        fmClose.click();
-        return;
-      }
-    } else if (id && (id.startsWith('fm-') || id.startsWith('file-manager-window'))) {
-      const win = this.windows[id]?.el;
-      const closeBtn = win?.querySelector('.close-btn') || win?.querySelector('#fm-close');
+    if (id === 'fm' || (id && (id.startsWith('fm-') || id.startsWith('file-manager-window')))) {
+      // one File Explorer window closes, through its own close button; "Close all" is its own entry
+      const closeBtn = this.windows[id]?.el?.querySelector('.close-btn');
       if (closeBtn) {
         closeBtn.click();
+        return;
+      }
+      if (id === 'fm' && typeof window.closeAllFileManagerWindows === 'function') {
+        window.closeAllFileManagerWindows();
         return;
       }
     } else if (id === 'management') {
@@ -337,6 +331,23 @@ export const DockManager = {
     }
   },
 
+  /** Restores a window if it is minimised and brings it to the front. */
+  focusWindow(id) {
+    const win = this.windows[id];
+    if (!win) return;
+    if (win.minimized || win.closed) {
+      this.restore(id);
+      return;
+    }
+    const el = win.el;
+    const winEl = el?.classList?.contains('file-manager-window')
+      ? el
+      : el?.querySelector?.('.file-manager-window') || el;
+    if (winEl) bringToFront(winEl);
+    this.activeId = id;
+    this.render();
+  },
+
   toggle(id) {
     if (this.windows[id]) {
       if (this.windows[id].minimized) {
@@ -366,6 +377,20 @@ export const DockManager = {
     const winIds = Object.keys(this.windows).filter((id) => !this.windows[id].closed);
     const anyOpen = winIds.some((id) => !this.windows[id].minimized);
     winIds.forEach((id) => (anyOpen ? this.minimize(id) : this.restore(id)));
+  },
+
+  /** The File Explorer window used last (each window stamps `lastUsed` when it is used): a click
+   *  on the dock icon brings that one forward. */
+  lastUsedFmId(list = null) {
+    const isFm = (k) => k === 'fm' || (typeof k === 'string' && /^fm-\d+$/.test(k));
+    const ids = list
+      ? list.map((w) => w.id)
+      : Object.keys(this.windows).filter((k) => isFm(k) && !this.windows[k].closed);
+    if (!ids.length) return null;
+    const stamp = (k) => Number(this.windows[k]?.lastUsed) || 0;
+    const best = ids.reduce((a, b) => (stamp(b) > stamp(a) ? b : a), ids[0]);
+    if (stamp(best) > 0) return best;
+    return ids.includes(this.activeId) ? this.activeId : ids[0];
   },
 
   setActiveId(id) {
@@ -436,6 +461,8 @@ export const DockManager = {
     };
 
     function resolveAppWindow(id) {
+      const lastFm = id === 'fm' ? DockManager.lastUsedFmId() : null;
+      if (lastFm && DockManager.windows[lastFm]?.el) return DockManager.windows[lastFm].el;
       if (DockManager.windows[id]?.el) {
         return DockManager.windows[id].el;
       }
@@ -746,8 +773,7 @@ export const DockManager = {
           e.stopPropagation();
           hideDockTooltip();
           if (id === 'fm') {
-            DockManager.restore('fm');
-            if (winCard) bringToFront(winCard);
+            DockManager.focusWindow(DockManager.lastUsedFmId() || 'fm');
           } else {
             DockManager.restore(id);
             if (winCard) bringToFront(winCard);
@@ -838,7 +864,8 @@ export const DockManager = {
           closeBtn.onclick = (e) => {
             e.stopPropagation();
             hideDockTooltip();
-            DockManager.closeWindow(id);
+            // the File Explorer's icon stands for all its windows: its ✕ closes the one used last
+            DockManager.closeWindow(id === 'fm' ? DockManager.lastUsedFmId() || id : id);
           };
         }
       }
@@ -1077,11 +1104,24 @@ export const DockManager = {
             if (KNOWN_APPS.fm?.launch) {
               KNOWN_APPS.fm.launch();
             }
-          } else if (fmWindows.length > 1) {
-            toggleFmWindowSwitcher(item, fmWindows);
-          } else if (fmWindows.length === 1) {
-            this.toggle(fmWindows[0].id);
+            return;
           }
+          // the window used last comes forward; a second click on it lists every window
+          const target = this.lastUsedFmId(fmWindows);
+          const front = target === this.activeId && !this.windows[target]?.minimized;
+          if (front && fmWindows.length > 1) toggleFmWindowSwitcher(item, fmWindows);
+          else if (target) this.focusWindow(target);
+        });
+        // a middle click opens another window, as in a browser's tab bar
+        item.addEventListener('mousedown', (e) => {
+          if (e.button === 1) e.preventDefault(); // no autoscroll
+        });
+        item.addEventListener('auxclick', (e) => {
+          if (e.button !== 1) return;
+          e.preventDefault();
+          hideDockTooltip();
+          if (typeof window.openNewFileManagerWindow === 'function') window.openNewFileManagerWindow();
+          else KNOWN_APPS.fm?.launch?.();
         });
 
         item.addEventListener('contextmenu', (e) => {

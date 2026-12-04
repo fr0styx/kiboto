@@ -64,10 +64,9 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
     expect(visibleEntries(null, false)).toEqual({ list: [], hidden: 0 });
   });
 
-  it('the switch shows the hidden files, says how many there were, and is saved', () => {
+  it('the switch shows the hidden items, counts them, and is saved; no note under the list', () => {
     /** @type {any} */ (globalThis).kibotoUser = null;
     const P = FileManagerWindow.prototype;
-    const note = document.createElement('div');
     const btn = document.createElement('button');
     const fm = Object.assign(Object.create(P), {
       allEntries: [{ name: '.cache', is_dir: true }, { name: 'b.txt' }, { name: 'a.txt' }],
@@ -75,7 +74,6 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
       viewMode: 'list',
       currentSortBy: 'name',
       currentSortDir: 'asc',
-      hiddenNote: note,
       btnHidden: btn,
       fileList: [],
       rawFileList: [],
@@ -84,14 +82,11 @@ describe('the File Explorer view follows the person (SET-28 Files 4, Files decis
     });
     P.applyHidden.call(fm);
     expect(fm.fileList.map((f) => f.name)).toEqual(['b.txt', 'a.txt'].sort());
-    expect(note.hidden).toBe(false);
-    expect(note.textContent).toContain('1 hidden item');
-    /** @type {HTMLElement} */ (note.querySelector('button')).click(); // no listener in this bare object; call directly
+    expect(fm.hiddenCount).toBe(1); // the View menu says "Show hidden items (1)"
     P.toggleHidden.call(fm);
     expect(fm.showHidden).toBe(true);
     expect(btn.getAttribute('aria-pressed')).toBe('true');
     expect(fm.fileList.map((f) => f.name)).toContain('.cache');
-    expect(note.hidden).toBe(true);
     expect(localStorage.getItem('kiboto_fm_hidden')).toBe('1');
     expect(P.filesView.call(fm)).toEqual({ view: 'list', sort: 'name', sort_dir: 'asc', hidden: true });
   });

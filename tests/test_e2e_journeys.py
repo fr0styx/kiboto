@@ -476,8 +476,8 @@ def test_an_upload_onto_a_taken_name_asks(journey_folder, tmp_path):
 
 @pytest.mark.parametrize("width,height", [(1440, 900), (390, 844)])
 def test_a_deleted_file_comes_back_from_the_bin_with_one_tap(journey_folder, width, height):
-    """SET-05: the Recycle Bin has a Restore button on each row, on a computer and on a phone, and
-    says how long items stay. Restore was reachable only by right-click."""
+    """SET-05: each row of the Recycle Bin has a "···" whose menu starts with Restore, on a computer
+    and on a phone, and the bin says how long items stay. Restore was reachable only by right-click."""
     from playwright.sync_api import sync_playwright
 
     gone = os.path.join(journey_folder, "restore-me.txt")
@@ -503,13 +503,12 @@ def test_a_deleted_file_comes_back_from_the_bin_with_one_tap(journey_folder, wid
         acts = row.evaluate(
             "(r) => [...r.querySelectorAll('.fm-act-btn')].filter((b) => b.getClientRects().length).map((b) => b.dataset.act)"
         )
-        assert "restore" in acts or "more-sheet" in acts, acts
-        assert not {"download", "share", "rename"} & set(acts), acts
-        if "restore" in acts:
-            row.locator("[data-act=restore]").click()
-        else:  # a phone: the row's "···" opens a sheet with Restore first
-            row.locator("[data-act=more-sheet]").click()
-            page.click(".sheet-action-item:has-text('Restore')")
+        assert acts == ["more"], acts  # one labelled "···": Restore, Get info and Delete for good are in its menu
+        row.locator("[data-act=more]").click()
+        # a computer shows the row's menu under it; a phone a sheet with Restore first
+        page.locator(
+            "#fm-context-menu .fm-ctx-item[data-act=restore], .sheet-action-item:has-text('Restore')"
+        ).first.click()
         deadline = time.time() + 8
         while not os.path.exists(gone) and time.time() < deadline:
             time.sleep(0.3)

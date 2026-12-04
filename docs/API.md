@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1079 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1087 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -332,10 +332,12 @@ request and response schemas.
 | `POST` | `/api/v1/fs/delete` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Delete |
 | `GET` | `/api/v1/fs/download` | any of `shares:read`, `storage:read`, `system:view` | Fs Download |
 | `GET` | `/api/v1/fs/download-zip` | any of `shares:read`, `storage:read`, `system:view` ⏱ | Streams a zip archive containing multiple selected files or folders without staging on disk |
+| `POST` | `/api/v1/fs/download-zip` | any of `shares:read`, `storage:read`, `system:view` | The same zip for a selection too long for an address (FM-1): a JSON body {"paths": [...]}, or a form with one `paths` field per item (a b… |
 | `DELETE` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | Fs Remove Favorite |
 | `GET` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | The signed-in user's favorite folders; ones that are gone or no longer allowed are marked |
 | `POST` | `/api/v1/fs/favorites` | any of `shares:read`, `storage:read`, `system:view` | Fs Add Favorite |
 | `POST` | `/api/v1/fs/folder-size` | any of `shares:read`, `storage:read`, `system:view` | Fs Folder Size |
+| `POST` | `/api/v1/fs/folder-sizes` | any of `shares:read`, `storage:read`, `system:view` | Sizes of up to 200 folders, for the rows in view (FM-1) |
 | `GET` | `/api/v1/fs/formats` | any of `shares:read`, `storage:read`, `system:view` | The picture formats the viewer knows and how each is shown: as it is, through a copy the server makes, or a RAW file's embedded preview (… |
 | `POST` | `/api/v1/fs/hls` | any of `shares:read`, `storage:read`, `system:view` | Starts converted playback as HLS: returns the session and its playlist's address |
 | `DELETE` | `/api/v1/fs/hls/{session}` | any of `shares:read`, `storage:read`, `system:view` | Ends the session now (the player closed); its segments are removed |
@@ -353,6 +355,7 @@ request and response schemas.
 | `PUT` | `/api/v1/fs/labels/names` | any of `shares:read`, `storage:read`, `system:view` | Gives a colour a name of the person's own; an empty name goes back to the colour's own word |
 | `GET` | `/api/v1/fs/media/art` | any of `shares:read`, `storage:read`, `system:view` | A video's or song's poster or backdrop as WebP: a picture next to it, the cover inside it, TMDb's when the person turned that on, else (p… |
 | `GET` | `/api/v1/fs/media/info` | any of `shares:read`, `storage:read`, `system:view` | Duration, resolution, codecs, frame rate and rotation of a video or audio file; every audio and subtitle track, subtitle files next to it… |
+| `POST` | `/api/v1/fs/new-file` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | An empty file in a folder (FM-1), refused when the name is taken |
 | `GET` | `/api/v1/fs/permissions` | any of `shares:read`, `storage:read`, `system:view` | Fs Get Permissions |
 | `PUT` | `/api/v1/fs/permissions` | any of `shares:manage`, `storage:admin` | Fs Update Permissions |
 | `POST` | `/api/v1/fs/permissions/like-folder` | any of `shares:manage`, `storage:admin` | Hands what still belongs to the system inside a folder to the folder's people: each such file and folder gets the owner and group of the… |
@@ -366,7 +369,11 @@ request and response schemas.
 | `GET` | `/api/v1/fs/photo/timeline` | any of `shares:read`, `storage:read`, `system:view` | The folder's photos by the day they were taken (EXIF date, else the file's date), newest first, a page at a time |
 | `GET` | `/api/v1/fs/preview` | any of `shares:read`, `storage:read`, `system:view` | Universal Quick Look preview generator |
 | `GET` | `/api/v1/fs/preview/image` | any of `shares:read`, `storage:read`, `system:view` | Thumbnails and screen-sized previews as WebP: photos (including Apple HEIC/HEIF) and video frames, cached on disk (backend/services/thumb… |
+| `GET` | `/api/v1/fs/recent` | any of `shares:read`, `storage:read`, `system:view` | The person's own recent files, newest first: opened, uploaded, changed, moved or created |
+| `POST` | `/api/v1/fs/recent` | any of `shares:read`, `storage:read`, `system:view` | The page says a file was opened (in a viewer, the player or an editor), for the recent list |
 | `POST` | `/api/v1/fs/rename` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Fs Rename |
+| `POST` | `/api/v1/fs/rename-batch` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Renames up to 1,000 items at once, all or none (FM-1) |
+| `POST` | `/api/v1/fs/rename-batch/undo` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Gives a batch rename's items their names back, last first (FM-1) |
 | `GET` | `/api/v1/fs/roots` | any of `shares:read`, `storage:read`, `system:view` | Authoritative platform-aware storage hierarchy for File Explorer |
 | `GET` | `/api/v1/fs/search` | any of `shares:read`, `storage:read`, `system:view` | Streaming bounded filesystem search using os.scandir with path containment |
 | `GET` | `/api/v1/fs/share-links` | any of `files:read`, `shares:user_write`, `storage:read`, `storage:admin` | Lists active public share links created by the current user or all if admin |
@@ -416,6 +423,7 @@ request and response schemas.
 | Method | Path | Access | What it does |
 | :--- | :--- | :--- | :--- |
 | `GET` | `/api/v1/fs/versions` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Get Versions |
+| `GET` | `/api/v1/fs/versions/available` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Whether the file has earlier versions, and how many (FM-1), for "Previous versions" in the menu |
 | `GET` | `/api/v1/fs/versions/download` | any of `shares:read`, `shares:user_write`, `storage:read`, `storage:write`, `storage:admin` | Download Version |
 | `POST` | `/api/v1/fs/versions/restore` | any of `shares:manage`, `shares:user_write`, `storage:write`, `storage:admin` | Restore Version |
 

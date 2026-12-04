@@ -5982,13 +5982,26 @@
       "type": "boolean"
      },
      "path": {
+      "default": "",
       "title": "Path",
       "type": "string"
+     },
+     "paths": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 1000,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Paths"
      }
     },
-    "required": [
-     "path"
-    ],
     "title": "DeleteRequest",
     "type": "object"
    },
@@ -8517,6 +8530,23 @@
     "title": "FolderSizeRequest",
     "type": "object"
    },
+   "FolderSizesRequest": {
+    "properties": {
+     "paths": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Paths",
+      "type": "array"
+     }
+    },
+    "required": [
+     "paths"
+    ],
+    "title": "FolderSizesRequest",
+    "type": "object"
+   },
    "FoldersIn": {
     "properties": {
      "names": {
@@ -9408,6 +9438,27 @@
       "title": "Kind",
       "type": "string"
      },
+     "policies": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "enum": [
+          "skip",
+          "replace",
+          "overwrite",
+          "keep_both",
+          "merge"
+         ],
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Policies"
+     },
      "sources": {
       "items": {
        "type": "string"
@@ -9670,25 +9721,169 @@
     "additionalProperties": true,
     "description": "POST /fs/delete",
     "properties": {
+     "deleted": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Deleted"
+     },
+     "dirs": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Dirs"
+     },
      "message": {
-      "title": "Message",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message"
+     },
+     "results": {
+      "anyOf": [
+       {
+        "items": {
+         "$ref": "#/components/schemas/FsDeleteResponseResultsItem"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Results"
      },
      "status": {
       "title": "Status",
       "type": "string"
      },
      "trash_id": {
-      "title": "Trash Id",
-      "type": "string"
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trash Id"
      }
     },
     "required": [
-     "message",
-     "status",
-     "trash_id"
+     "status"
     ],
     "title": "FsDeleteResponse",
+    "type": "object"
+   },
+   "FsDeleteResponseResultsItem": {
+    "additionalProperties": true,
+    "properties": {
+     "code": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Code"
+     },
+     "detail": {
+      "anyOf": [
+       {},
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detail"
+     },
+     "error": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Error"
+     },
+     "message": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Message"
+     },
+     "ok": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ok"
+     },
+     "path": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Path"
+     },
+     "status": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Status"
+     },
+     "trash_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Trash Id"
+     }
+    },
+    "title": "FsDeleteResponseResultsItem",
     "type": "object"
    },
    "FsDismissTransferResponse": {
@@ -11860,6 +12055,27 @@
      "destination_dir": {
       "title": "Destination Dir",
       "type": "string"
+     },
+     "policies": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "enum": [
+          "skip",
+          "replace",
+          "overwrite",
+          "keep_both",
+          "merge"
+         ],
+         "type": "string"
+        },
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Policies"
      },
      "sources": {
       "items": {
@@ -30196,6 +30412,28 @@
     "title": "NetbirdConnectRequest",
     "type": "object"
    },
+   "NewFileRequest": {
+    "properties": {
+     "dir": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Dir",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 255,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "dir",
+     "name"
+    ],
+    "title": "NewFileRequest",
+    "type": "object"
+   },
    "NewInviteResponse": {
     "additionalProperties": true,
     "description": "POST /invites",
@@ -31228,6 +31466,21 @@
      }
     },
     "title": "OpenaiModelsResponseDataItem",
+    "type": "object"
+   },
+   "OpenedRequest": {
+    "properties": {
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "OpenedRequest",
     "type": "object"
    },
    "OrderBody": {
@@ -36531,6 +36784,50 @@
     "title": "RemoveScheduleResponse",
     "type": "object"
    },
+   "RenameBatchItem": {
+    "properties": {
+     "new_name": {
+      "maxLength": 255,
+      "title": "New Name",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "new_name"
+    ],
+    "title": "RenameBatchItem",
+    "type": "object"
+   },
+   "RenameBatchRequest": {
+    "properties": {
+     "dry_run": {
+      "default": false,
+      "title": "Dry Run",
+      "type": "boolean"
+     },
+     "items": {
+      "items": {
+       "$ref": "#/components/schemas/RenameBatchItem"
+      },
+      "maxItems": 1000,
+      "minItems": 1,
+      "title": "Items",
+      "type": "array"
+     }
+    },
+    "required": [
+     "items"
+    ],
+    "title": "RenameBatchRequest",
+    "type": "object"
+   },
    "RenameIn": {
     "properties": {
      "name": {
@@ -36562,6 +36859,21 @@
      "new_name"
     ],
     "title": "RenameRequest",
+    "type": "object"
+   },
+   "RenameUndoRequest": {
+    "properties": {
+     "token": {
+      "maxLength": 64,
+      "minLength": 8,
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "token"
+    ],
+    "title": "RenameUndoRequest",
     "type": "object"
    },
    "RenameWallpaperResponse": {
@@ -51337,7 +51649,7 @@
   },
   "/api/v1/browse": {
    "get": {
-    "description": "A folder's entries. With `limit`, one page of them and the `total` (PERF-25); without it,\nall of them as before. A folder on a sleeping disk is listed only once the person confirms\nwaking it (428 confirmation_required, action folder.wake): listing it would spin it up.",
+    "description": "A folder's entries. With `limit`, one page of them and the `total` (PERF-25); without it,\nall of them as before. A folder on a sleeping disk is listed only once the person confirms\nwaking it (428 confirmation_required, action folder.wake): listing it would spin it up.\n\nFM-1: the folder is read once and its pages served from memory while it is unchanged (a\nshort while at most; `fresh=1` reads it again), sorted here with `sort` and `order` (folders\nfirst), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says\nwhether the person may change things in it, and a folder's `size` is null (unknown).",
     "operationId": "browse_api_v1_browse_get",
     "parameters": [
      {
@@ -51384,6 +51696,73 @@
        "default": 0,
        "title": "Offset",
        "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "sort",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "name",
+          "size",
+          "mtime",
+          "kind",
+          "type"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Sort"
+      }
+     },
+     {
+      "in": "query",
+      "name": "order",
+      "required": false,
+      "schema": {
+       "default": "asc",
+       "enum": [
+        "asc",
+        "desc"
+       ],
+       "title": "Order",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "hidden",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "0",
+          "1"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Hidden"
+      }
+     },
+     {
+      "in": "query",
+      "name": "fresh",
+      "required": false,
+      "schema": {
+       "default": "0",
+       "title": "Fresh",
+       "type": "string"
       }
      }
     ],
@@ -60146,7 +60525,7 @@
   },
   "/api/v1/fs/download-zip": {
    "get": {
-    "description": "Streams a zip archive containing multiple selected files or folders without staging on disk.",
+    "description": "Streams a zip archive containing multiple selected files or folders without staging on disk.\n`paths` once per item (FM-1), or once as a comma-separated list (the older form).",
     "operationId": "fs_download_zip_api_v1_fs_download_zip_get",
     "parameters": [
      {
@@ -60154,8 +60533,11 @@
       "name": "paths",
       "required": true,
       "schema": {
+       "items": {
+        "type": "string"
+       },
        "title": "Paths",
-       "type": "string"
+       "type": "array"
       }
      }
     ],
@@ -60188,6 +60570,69 @@
     "x-rate-limit": {
      "description": "At most two archives are prepared at once."
     },
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "The same zip for a selection too long for an address (FM-1): a JSON body {\"paths\": [...]},\nor a form with one `paths` field per item (a browser download without holding it in memory).",
+    "operationId": "fs_download_zip_post_api_v1_fs_download_zip_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "properties": {
+         "paths": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "required": [
+         "paths"
+        ],
+        "type": "object"
+       }
+      },
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "properties": {
+         "paths": {
+          "items": {
+           "type": "string"
+          },
+          "type": "array"
+         }
+        },
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Fs Download Zip Post",
+    "tags": [
+     "File System & Shares"
+    ],
     "x-required-scopes": [
      "shares:read",
      "storage:read",
@@ -60350,6 +60795,50 @@
      }
     },
     "summary": "Fs Folder Size",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/folder-sizes": {
+   "post": {
+    "description": "Sizes of up to 200 folders, for the rows in view (FM-1). Each answers `state`: ok (bytes,\nitems), pending (being counted: ask again in a few seconds), asleep (its disk sleeps; never\nwoken to count), too_big (counting stopped: bytes and items are at least this) or denied.",
+    "operationId": "fs_folder_sizes_api_v1_fs_folder_sizes_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FolderSizesRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Folder Sizes",
     "tags": [
      "File System & Shares"
     ],
@@ -61224,6 +61713,51 @@
     ]
    }
   },
+  "/api/v1/fs/new-file": {
+   "post": {
+    "description": "An empty file in a folder (FM-1), refused when the name is taken.",
+    "operationId": "fs_new_file_api_v1_fs_new_file_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewFileRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs New File",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/fs/permissions": {
    "get": {
     "operationId": "fs_get_permissions_api_v1_fs_permissions_get",
@@ -61915,6 +62449,96 @@
     ]
    }
   },
+  "/api/v1/fs/recent": {
+   "get": {
+    "description": "The person's own recent files, newest first: opened, uploaded, changed, moved or created.\nOnly what they may still open; a file deleted since is left out.",
+    "operationId": "fs_recent_api_v1_fs_recent_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 50,
+       "maximum": 200,
+       "minimum": 1,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Recent",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "The page says a file was opened (in a viewer, the player or an editor), for the recent list.\nKept in memory for this person only.",
+    "operationId": "fs_note_opened_api_v1_fs_recent_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/OpenedRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Note Opened",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/rename": {
    "post": {
     "operationId": "fs_rename_api_v1_fs_rename_post",
@@ -61961,6 +62585,96 @@
     ]
    }
   },
+  "/api/v1/fs/rename-batch": {
+   "post": {
+    "description": "Renames up to 1,000 items at once, all or none (FM-1). `dry_run` checks only. Each result\nsays ok, or why not (error, detail, text); with every item fine the renames run, and the\nanswer carries an `undo_token` for POST /fs/rename-batch/undo (an hour, by the same person).",
+    "operationId": "fs_rename_batch_api_v1_fs_rename_batch_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenameBatchRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Rename Batch",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/rename-batch/undo": {
+   "post": {
+    "description": "Gives a batch rename's items their names back, last first (FM-1). One use per token.",
+    "operationId": "fs_rename_batch_undo_api_v1_fs_rename_batch_undo_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/RenameUndoRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Rename Batch Undo",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/fs/roots": {
    "get": {
     "description": "Authoritative platform-aware storage hierarchy for File Explorer.\nDynamically reports User Array, pools, cloud remotes, special folders, and boot partition.\nStrict Spindown Safety: reads only filesystem mounts and directories; never invokes smartctl.",
@@ -61996,14 +62710,15 @@
   },
   "/api/v1/fs/search": {
    "get": {
-    "description": "Streaming bounded filesystem search using os.scandir with path containment.",
+    "description": "Streaming bounded filesystem search using os.scandir with path containment.\n\nFM-1: pages with `offset` (`more` says whether there is another), each result with its folder\n(`dir`); filters `type`, `modified_after`, `size_min`/`size_max` (bytes, files only) and\n`scope` (here: below `path`; everywhere: every storage folder). With a filter, `q` may be\nempty. The results are under `results`, and under `items` as before.",
     "operationId": "fs_search_api_v1_fs_search_get",
     "parameters": [
      {
       "in": "query",
       "name": "q",
-      "required": true,
+      "required": false,
       "schema": {
+       "default": "",
        "title": "Q",
        "type": "string"
       }
@@ -62052,6 +62767,94 @@
        "default": true,
        "title": "Recursive",
        "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "type",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "enum": [
+          "photo",
+          "video",
+          "audio",
+          "document",
+          "archive",
+          "folder"
+         ],
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Type"
+      }
+     },
+     {
+      "in": "query",
+      "name": "modified_after",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Modified After"
+      }
+     },
+     {
+      "in": "query",
+      "name": "size_min",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Size Min"
+      }
+     },
+     {
+      "in": "query",
+      "name": "size_max",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "minimum": 0,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Size Max"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scope",
+      "required": false,
+      "schema": {
+       "default": "here",
+       "enum": [
+        "here",
+        "everywhere"
+       ],
+       "title": "Scope",
+       "type": "string"
       }
      }
     ],
@@ -63897,6 +64700,53 @@
      }
     },
     "summary": "Get Versions",
+    "tags": [
+     "Files"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "shares:user_write",
+     "storage:read",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/versions/available": {
+   "get": {
+    "description": "Whether the file has earlier versions, and how many (FM-1), for \"Previous versions\" in the\nmenu. Never wakes a disk: a file on a sleeping one answers available false, state \"asleep\".",
+    "operationId": "versions_available_api_v1_fs_versions_available_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Versions Available",
     "tags": [
      "Files"
     ],

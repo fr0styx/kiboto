@@ -7,7 +7,9 @@ import contextlib
 import hashlib
 import os
 import stat
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -70,6 +72,40 @@ class PermissionsUpdateRequest(BaseModel):
 
 
 _FOLDER_SIZE_CACHE: dict[str, tuple[float, float, int, int, int]] = {}
+FOLDER_SIZE_CACHE_SECS = 300.0
+FOLDER_SIZE_CACHE_MAX = 5000  # folders remembered; the oldest go first
+
+
+def _walk_size(target: str) -> tuple[int, int, int, bool]:
+    """(bytes, files, folders, capped) under a folder; a walk over millions of files stops and
+    says "at least" (PERF-25)."""
+    total_sz = f_count = d_count = 0
+    deadline = time.monotonic() + FOLDER_SIZE_MAX_SECS
+    for root, dirs, files in os.walk(target):
+        prune_protected(root, dirs)
+        d_count += len(dirs)
+        for f in files:
+            f_path = os.path.join(root, f)
+            with contextlib.suppress(OSError):
+                if not os.path.islink(f_path):
+                    total_sz += os.path.getsize(f_path)
+                f_count += 1
+        if f_count + d_count >= FOLDER_SIZE_MAX_ENTRIES or time.monotonic() > deadline:
+            return total_sz, f_count, d_count, True
+    return total_sz, f_count, d_count, False
+
+
+_REMEMBER_LOCK = threading.Lock()  # the background counts write while requests read
+
+
+def _remember_size(target: str, entry: tuple, kept: dict | None = None) -> None:
+    """Keeps a count (in `kept`, the sizes by default), the oldest going past FOLDER_SIZE_CACHE_MAX."""
+    kept = _FOLDER_SIZE_CACHE if kept is None else kept
+    with _REMEMBER_LOCK:
+        kept.pop(target, None)
+        kept[target] = entry
+        while len(kept) > FOLDER_SIZE_CACHE_MAX:
+            kept.pop(next(iter(kept)), None)
 
 
 @router.post(
@@ -149,7 +185,7 @@ async def fs_folder_size(
         cur_mtime = 0.0
 
     cached = _FOLDER_SIZE_CACHE.get(target)
-    if cached and (now - cached[0]) < 300.0 and cached[1] == cur_mtime:
+    if cached and (now - cached[0]) < FOLDER_SIZE_CACHE_SECS and cached[1] == cur_mtime:
         return {
             "status": "ok",
             "path": req.path,
@@ -160,28 +196,9 @@ async def fs_folder_size(
             "cached": True,
         }
 
-    def _compute_size():
-        total_sz = 0
-        f_count = 0
-        d_count = 0
-        deadline = time.monotonic() + FOLDER_SIZE_MAX_SECS
-        for root, dirs, files in os.walk(target):
-            prune_protected(root, dirs)
-            d_count += len(dirs)
-            for f in files:
-                f_path = os.path.join(root, f)
-                with contextlib.suppress(OSError):
-                    if not os.path.islink(f_path):
-                        total_sz += os.path.getsize(f_path)
-                    f_count += 1
-            # a walk over millions of files stops and says "at least" (PERF-25)
-            if f_count + d_count >= FOLDER_SIZE_MAX_ENTRIES or time.monotonic() > deadline:
-                return total_sz, f_count, d_count, True
-        return total_sz, f_count, d_count, False
-
-    total_sz, f_count, d_count, capped = await asyncio.to_thread(_compute_size)
+    total_sz, f_count, d_count, capped = await asyncio.to_thread(_walk_size, target)
     if not capped:
-        _FOLDER_SIZE_CACHE[target] = (now, cur_mtime, total_sz, f_count, d_count)
+        _remember_size(target, (now, cur_mtime, total_sz, f_count, d_count))
 
     return {
         "status": "ok",
@@ -193,6 +210,104 @@ async def fs_folder_size(
         "cached": False,
         "at_least": capped,
     }
+
+
+# --- folder sizes for the rows in view (FM-1) ------------------------------------------------------
+# The File Explorer asks for the folders it shows. A size known (and the folder unchanged) is
+# answered at once; one on a sleeping disk is "asleep" and never counted (nothing here wakes a
+# disk); the rest are counted in the background and answered "pending" until they are done.
+FOLDER_SIZES_MAX = 200
+_SIZE_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="folder-sizes")
+_SIZE_PENDING: set[str] = set()
+_SIZE_LOCK = threading.Lock()
+_SIZE_QUEUE_MAX = 400
+_TOO_BIG: dict[str, tuple[float, float, int, int]] = {}  # target -> (at, mtime, bytes so far, items so far)
+
+
+class FolderSizesRequest(BaseModel):
+    paths: list[str] = Field(..., max_length=FOLDER_SIZES_MAX)
+
+
+def _size_answer(state: str, nbytes: int | None = None, items: int | None = None) -> dict:
+    return {"bytes": nbytes, "items": items, "state": state}
+
+
+def _standby(target: str) -> bool:
+    from backend.services.rag_standby import is_backing_disk_in_standby
+
+    try:
+        return bool(is_backing_disk_in_standby(target))
+    except (OSError, ValueError, KeyError):
+        return True  # can't tell: not counted rather than woken
+
+
+def _count_in_background(target: str) -> None:
+    try:
+        if _standby(target):
+            return  # it went to sleep while waiting: asked again later
+        mtime = os.path.getmtime(target)
+        nbytes, files, dirs, capped = _walk_size(target)
+        if capped:
+            _remember_size(target, (time.time(), mtime, nbytes, files + dirs), _TOO_BIG)
+        else:
+            _remember_size(target, (time.time(), mtime, nbytes, files, dirs))
+    except OSError as e:
+        logger.debug("[FolderSizes] %s not counted: %s", target, e)
+    finally:
+        with _SIZE_LOCK:
+            _SIZE_PENDING.discard(target)
+
+
+def _queue_count(target: str) -> None:
+    with _SIZE_LOCK:
+        if target in _SIZE_PENDING or len(_SIZE_PENDING) >= _SIZE_QUEUE_MAX:
+            return  # counting already, or the queue is full: asked again in a few seconds
+        _SIZE_PENDING.add(target)
+    _SIZE_POOL.submit(_count_in_background, target)
+
+
+def _known_size(target: str) -> dict | None:
+    """A size counted before, while the folder is unchanged (FOLDER_SIZE_CACHE_SECS at most)."""
+    now = time.time()
+    mtime = os.path.getmtime(target)
+    hit = _FOLDER_SIZE_CACHE.get(target)
+    if hit and now - hit[0] < FOLDER_SIZE_CACHE_SECS and hit[1] == mtime:
+        return _size_answer("ok", hit[2], hit[3] + hit[4])
+    big = _TOO_BIG.get(target)
+    if big and now - big[0] < FOLDER_SIZE_CACHE_SECS and big[1] == mtime:
+        return _size_answer("too_big", big[2], big[3])  # at least this much
+    return None
+
+
+def _one_size(raw: str, principal: AuthenticatedPrincipal) -> dict:
+    try:
+        target = _contained(raw, must_exist=False)
+    except HTTPException:
+        return _size_answer("denied")
+    if _standby(target):  # each folder on its own: the folders of one share can be on different disks
+        return _size_answer("asleep")
+    try:
+        check_user_path_access(raw, principal)
+        if not os.path.isdir(target):
+            return _size_answer("denied")
+        known = _known_size(target)
+    except (HTTPException, OSError):
+        return _size_answer("denied")
+    if known is not None:
+        return known
+    _queue_count(target)
+    return _size_answer("pending")
+
+
+@router.post(
+    "/fs/folder-sizes",
+    dependencies=[Depends(require_scope("shares:read", "storage:read", "system:view"))],
+)
+def fs_folder_sizes(req: FolderSizesRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Sizes of up to 200 folders, for the rows in view (FM-1). Each answers `state`: ok (bytes,
+    items), pending (being counted: ask again in a few seconds), asleep (its disk sleeps; never
+    woken to count), too_big (counting stopped: bytes and items are at least this) or denied."""
+    return {"sizes": {raw: _one_size(raw, principal) for raw in dict.fromkeys(req.paths)}}
 
 
 @router.get(

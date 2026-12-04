@@ -189,7 +189,8 @@ describe('Batch 9 (r607): Ask Kib CSS split, epoch-safe API cache, de-blur casca
     expect(fm.allEntries.length).toBe(2);
     expect(fm.renderViewport).toHaveBeenCalled();
 
-    // Now exercise paging while user is actively searching: filtered fileList must be preserved
+    // Now exercise paging while user is actively searching: the real filter keeps the search on
+    delete fm.applyHidden;
     let resolvePage2;
     getSpy.mockImplementation((url) => {
       if (String(url).includes('offset=1')) {
@@ -211,6 +212,8 @@ describe('Batch 9 (r607): Ask Kib CSS split, epoch-safe API cache, de-blur casca
     resolvePage2({ dirs: [{ name: 'two.pdf', path: '/mnt/storage/docs/two.pdf', is_dir: false }] });
     await new Promise((r) => setTimeout(r, 20));
     expect(fm.allEntries.length).toBe(2);
-    expect(fm.fileList).toBe(filtered);
+    // the search stays on, and an item read later joins it when it matches (two.pdf does not)
+    expect(fm.fileList.map((f) => f.name)).toEqual(['one.pdf']);
+    expect(fm.isSearching).toBe(true);
   });
 });

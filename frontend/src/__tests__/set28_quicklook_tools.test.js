@@ -60,7 +60,8 @@ describe("Quick look's tools match the file type (SET-28 Files 2, finding 23)", 
     expect(q('#quicklook-copy-btn').getAttribute('aria-label')).toBe('Copy path');
     await triggerCopy();
     expect(copyText).toHaveBeenCalledWith('/mnt/user/b.zip');
-    expect(fetchSpy).not.toHaveBeenCalled();
+    // the file itself is never fetched (the only request: the note for the recent files)
+    expect(fetchSpy.mock.calls.map((c) => c[0]).filter((u) => u !== '/api/fs/recent')).toEqual([]);
     vi.unstubAllGlobals();
   });
 

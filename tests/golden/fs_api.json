@@ -8,11 +8,15 @@
    ],
    "params": [
     "dirs_only",
+    "fresh",
+    "hidden",
     "limit",
     "offset",
+    "order",
     "path",
     "principal",
-    "request"
+    "request",
+    "sort"
    ],
    "path": "/browse",
    "response_model": null,
@@ -323,6 +327,22 @@
    "deps": [
     "require_scope"
    ],
+   "endpoint": "fs_folder_sizes",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/folder-sizes",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
    "endpoint": "fs_get_permissions",
    "methods": [
     "GET"
@@ -494,11 +514,16 @@
    ],
    "params": [
     "limit",
+    "modified_after",
     "offset",
     "path",
     "principal",
     "q",
-    "recursive"
+    "recursive",
+    "scope",
+    "size_max",
+    "size_min",
+    "type"
    ],
    "path": "/fs/search",
    "response_model": null,
@@ -709,6 +734,22 @@
    "params": [
     "paths",
     "principal"
+   ],
+   "path": "/fs/download-zip",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_download_zip_post",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "request"
    ],
    "path": "/fs/download-zip",
    "response_model": null,
@@ -1198,6 +1239,86 @@
    "path": "/fs/activity",
    "response_model": null,
    "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_rename_batch",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/rename-batch",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_rename_batch_undo",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/rename-batch/undo",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_new_file",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/new-file",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_recent",
+   "methods": [
+    "GET"
+   ],
+   "params": [
+    "limit",
+    "principal"
+   ],
+   "path": "/fs/recent",
+   "response_model": null,
+   "status": null
+  },
+  {
+   "deps": [
+    "require_scope"
+   ],
+   "endpoint": "fs_note_opened",
+   "methods": [
+    "POST"
+   ],
+   "params": [
+    "principal",
+    "req"
+   ],
+   "path": "/fs/recent",
+   "response_model": null,
+   "status": null
   }
  ],
  "session": [
@@ -1237,6 +1358,7 @@
   },
   {
    "body": {
+    "can_write": true,
     "current": "<work>",
     "dirs": [
      {
@@ -1247,7 +1369,7 @@
       "mtime": "<float>",
       "name": "..",
       "path": "<pool>",
-      "size": 0
+      "size": null
      },
      {
       "ext": ".txt",
@@ -1267,7 +1389,7 @@
       "mtime": "<float>",
       "name": "sub",
       "path": "<work>/sub",
-      "size": 0
+      "size": null
      }
     ],
     "roots": [
@@ -1281,6 +1403,7 @@
   },
   {
    "body": {
+    "can_write": true,
     "current": "<work>",
     "dirs": [
      {
@@ -1291,7 +1414,7 @@
       "mtime": "<float>",
       "name": "..",
       "path": "<pool>",
-      "size": 0
+      "size": null
      },
      {
       "ext": "",
@@ -1301,7 +1424,7 @@
       "mtime": "<float>",
       "name": "sub",
       "path": "<work>/sub",
-      "size": 0
+      "size": null
      }
     ],
     "roots": [
@@ -1333,6 +1456,9 @@
   },
   {
    "body": {
+    "dirs": [
+     "<work>"
+    ],
     "path": "<work>/new folder",
     "status": "ok"
    },
@@ -1341,6 +1467,9 @@
   },
   {
    "body": {
+    "dirs": [
+     "<work>"
+    ],
     "path": "<work>/new folder",
     "status": "ok"
    },
@@ -1349,6 +1478,10 @@
   },
   {
    "body": {
+    "dirs": [
+     "<work>"
+    ],
+    "path": "<work>/renamed",
     "status": "ok"
    },
    "label": "rename",
@@ -1394,6 +1527,9 @@
   {
    "body": {
     "action": "copy",
+    "dirs": [
+     "<work>/sub"
+    ],
     "errors": [],
     "merged_dirs": 0,
     "policy": "keep_both",
@@ -1407,6 +1543,9 @@
   {
    "body": {
     "action": "copy",
+    "dirs": [
+     "<work>/sub"
+    ],
     "errors": [],
     "merged_dirs": 0,
     "policy": "overwrite",
@@ -1420,6 +1559,9 @@
   {
    "body": {
     "action": "copy",
+    "dirs": [
+     "<work>/sub"
+    ],
     "errors": [],
     "merged_dirs": 0,
     "policy": "skip",
@@ -1433,6 +1575,9 @@
   {
    "body": {
     "action": "copy",
+    "dirs": [
+     "<work>/sub"
+    ],
     "errors": [],
     "merged_dirs": 0,
     "policy": "merge",
@@ -1446,6 +1591,10 @@
   {
    "body": {
     "action": "move",
+    "dirs": [
+     "<work>",
+     "<work>/sub"
+    ],
     "errors": [],
     "merged_dirs": 0,
     "policy": "merge",
@@ -1478,6 +1627,7 @@
       "created_at",
       "current_file",
       "destination",
+      "dirs",
       "error",
       "eta_seconds",
       "id",
@@ -1547,6 +1697,7 @@
       "created_at",
       "current_file",
       "destination",
+      "dirs",
       "error",
       "eta_seconds",
       "id",
@@ -1583,6 +1734,7 @@
       "created_at",
       "current_file",
       "destination",
+      "dirs",
       "error",
       "eta_seconds",
       "id",
@@ -1619,6 +1771,7 @@
       "created_at",
       "current_file",
       "destination",
+      "dirs",
       "error",
       "eta_seconds",
       "id",
@@ -1900,6 +2053,7 @@
    "body": {
     "items": [
      {
+      "dir": "<work>/sub",
       "is_dir": false,
       "mtime": "<float>",
       "name": "b.txt",
@@ -1907,6 +2061,7 @@
       "size": 5
      },
      {
+      "dir": "<work>/unpacked/sub",
       "is_dir": false,
       "mtime": "<float>",
       "name": "b.txt",
@@ -1915,9 +2070,28 @@
      }
     ],
     "limit": 50,
+    "more": false,
     "offset": 0,
     "partial": null,
     "query": "b.txt",
+    "results": [
+     {
+      "dir": "<work>/sub",
+      "is_dir": false,
+      "mtime": "<float>",
+      "name": "b.txt",
+      "path": "<work>/sub/b.txt",
+      "size": 5
+     },
+     {
+      "dir": "<work>/unpacked/sub",
+      "is_dir": false,
+      "mtime": "<float>",
+      "name": "b.txt",
+      "path": "<work>/unpacked/sub/b.txt",
+      "size": 5
+     }
+    ],
     "total": "<int>"
    },
    "label": "search",
@@ -1927,9 +2101,11 @@
    "body": {
     "items": [],
     "limit": 50,
+    "more": false,
     "offset": 0,
     "partial": null,
     "query": "zzzz-nothing",
+    "results": [],
     "total": "<int>"
    },
    "label": "search none",
@@ -1991,6 +2167,9 @@
   },
   {
    "body": {
+    "dirs": [
+     "<work>"
+    ],
     "message": "Item moved to Recycle Bin",
     "status": "ok",
     "trash_id": "<wf>::<ts>_up.txt"
@@ -2316,6 +2495,7 @@
   },
   {
    "body": {
+    "can_write": true,
     "current": "<work>",
     "dirs": [
      {
@@ -2326,7 +2506,7 @@
       "mtime": "<float>",
       "name": "..",
       "path": "<pool>",
-      "size": 0
+      "size": null
      },
      {
       "ext": ".txt",
@@ -2366,7 +2546,7 @@
       "mtime": "<float>",
       "name": "sub",
       "path": "<work>/sub",
-      "size": 0
+      "size": null
      },
      {
       "ext": "",
@@ -2376,7 +2556,7 @@
       "mtime": "<float>",
       "name": "unpacked",
       "path": "<work>/unpacked",
-      "size": 0
+      "size": null
      },
      {
       "ext": ".txt",
@@ -2475,7 +2655,8 @@
   "DeleteRequest": {
    "class": [
     "large_ok",
-    "path"
+    "path",
+    "paths"
    ]
   },
   "FavoriteRequest": {
@@ -2496,6 +2677,7 @@
     "collision_policy",
     "destination_dir",
     "kind",
+    "policies",
     "sources",
     "target_names"
    ]
@@ -2511,6 +2693,7 @@
     "action",
     "collision_policy",
     "destination_dir",
+    "policies",
     "sources"
    ]
   },
@@ -2675,7 +2858,7 @@
    "async": "(token: str, request: starlette.requests.Request, info: bool = False)"
   },
   "browse": {
-   "async": "(request: starlette.requests.Request, path: str = '', dirs_only: str = '0', limit: int | None = None, offset: int = 0, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "async": "(request: starlette.requests.Request, path: str = '', dirs_only: str = '0', limit: int | None = None, offset: int = 0, sort: Optional[Literal['name', 'size', 'mtime', 'kind', 'type']] = None, order: Literal['asc', 'desc'] = 'asc', hidden: Optional[Literal['0', '1']] = None, fresh: str = '0', principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "create_share_link": {
    "async": "(req: CreateShareLinkRequest, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
@@ -2708,7 +2891,7 @@
    "function": "(path: str, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_download_zip": {
-   "function": "(paths: str, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "function": "(paths: list[str] = Query(PydanticUndefined), principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_folder_size": {
    "async": "(req: FolderSizeRequest, request: starlette.requests.Request, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
@@ -2753,7 +2936,7 @@
    "async": "(principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_search": {
-   "async": "(q: str, path: str | None = None, limit: int = 50, offset: int = 0, recursive: bool = True, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
+   "async": "(q: str = '', path: str | None = None, limit: int = 50, offset: int = 0, recursive: bool = True, type: Optional[Literal['photo', 'video', 'audio', 'document', 'archive', 'folder']] = None, modified_after: str | None = None, size_min: int | None = Query(None), size_max: int | None = Query(None), scope: Literal['here', 'everywhere'] = 'here', principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"
   },
   "fs_stream": {
    "function": "(path: str, request: starlette.requests.Request, principal: backend.auth.AuthenticatedPrincipal = Depends(dependency=<function get_current_principal>, use_cache=True, scope=None))"

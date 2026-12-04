@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from collections.abc import Iterable
 
 from backend.config import logger
 from backend.services import photo_formats, photo_xmp, recycle_bin
@@ -37,10 +38,19 @@ def _stem_shared(path: str, stem_sidecar: str) -> bool:
         return True  # unsure: it stays
 
 
-def sidecars_of(path: str) -> list[tuple[str, str]]:
-    """The sidecars that belong to the photo `path` alone: [(sidecar path, FILE or STEM)]."""
+def sidecars_of(path: str, listed: Iterable[str] = ()) -> list[tuple[str, str]]:
+    """The sidecars that belong to the photo `path` alone: [(sidecar path, FILE or STEM)].
+    A sidecar that is itself among `listed` (the other items of a batch) is left to its own turn."""
     if not photo_formats.is_image(path) or os.path.isdir(path):
         return []
+    found = _own_sidecars(path)
+    if not found or not listed:
+        return found
+    others = {os.path.realpath(p) for p in listed}
+    return [(p, kind) for p, kind in found if os.path.realpath(p) not in others]
+
+
+def _own_sidecars(path: str) -> list[tuple[str, str]]:
     found = []
     own = photo_xmp.sidecar_path(path)
     if os.path.isfile(own) and not os.path.islink(own):

@@ -312,7 +312,7 @@ export function showDockItemContextMenu(x, y, id, title, isPinned, isRunning, op
     html += `
       <div class="ctx-item" id="dock-ctx-new-window">
         <span class="cxm-ico">🪟</span>
-        <span>${escapeHtml(t('dock.new_fm_window', 'New Window (Ctrl+N)'))}</span>
+        <span>${escapeHtml(t('fm.new_window', 'New window (Ctrl+Alt+N)'))}</span>
       </div>
     `;
 
@@ -329,6 +329,7 @@ export function showDockItemContextMenu(x, y, id, title, isPinned, isRunning, op
               <span class="cxm-ellipsis">${escapeHtml(wTitle)}</span>
             </div>
             ${isCurrentActive ? `<span class="cxm-check">✓</span>` : ''}
+            <button type="button" class="dock-ctx-fm-close" data-close-win="${escapeHtml(w.id)}" title="${escapeHtml(t('fmw.close_this_window', 'Close this window'))}" data-i18n-title="fmw.close_this_window" aria-label="${escapeHtml(t('fmw.close_named_window', 'Close {name}', { name: wTitle }))}">✕</button>
           </div>
         `;
       });
@@ -404,6 +405,15 @@ export function showDockItemContextMenu(x, y, id, title, isPinned, isRunning, op
       window.openNewFileManagerWindow();
     }
     hideMenu();
+  });
+
+  // each window has its own ✕: closing one leaves the others open
+  document.querySelectorAll('.dock-ctx-fm-close').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      DockManager.closeWindow(/** @type {HTMLElement} */ (btn).dataset.closeWin);
+      hideMenu();
+    });
   });
 
   document.querySelectorAll('.dock-ctx-fm-win').forEach((el) => {

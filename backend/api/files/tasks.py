@@ -46,7 +46,8 @@ async def fs_transfers_stream(
                     break
                 try:
                     payload = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    if owner is not None and (payload.get("task") or {}).get("owner") != owner:
+                    # a task's owner, or whose change it was (fs_change: the folders to load again, FM-1)
+                    if owner is not None and (payload.get("task") or payload).get("owner") != owner:
                         continue
                     evt_type = payload.get("event", "update")
                     data_str = json.dumps(payload)

@@ -176,7 +176,7 @@ describe('turning saves the file', () => {
     q('#ql-rotate-ccw').click();
     q('#ql-flip-h').click();
     await vi.advanceTimersByTimeAsync(1000);
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls.filter((c) => c[0] === '/api/fs/image/rotate')).toHaveLength(1);
     // shown: mirrored, then three quarter turns right; the server turns first: one right, then the mirror
     expect(post).toHaveBeenCalledWith('/api/fs/image/rotate', { path: PHOTOS[0].path, turns: 1, flip: 'h' });
   });

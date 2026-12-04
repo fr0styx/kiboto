@@ -19,7 +19,7 @@ export function menuItems(kind) {
       { sel: '.fm-btn-view-list', role: 'menuitemradio', label: t('fm.v_list', 'List') },
       { sel: '.fm-btn-view-compact', role: 'menuitemradio', label: t('fm.v_compact', 'Compact list') },
       { sel: '.fm-btn-view-icon', role: 'menuitemradio', label: t('fm.v_icons', 'Icons') },
-      { sel: '.fm-btn-hidden', role: 'menuitemcheckbox', label: t('fm.show_hidden', 'Show hidden files') },
+      { sel: '.fm-btn-hidden', role: 'menuitemcheckbox', label: t('fm.show_hidden', 'Show hidden items') },
     ];
   }
   return [
@@ -39,8 +39,12 @@ function isOn(el) {
   return el.classList.contains('active') || el.getAttribute('aria-pressed') === 'true';
 }
 
-/** Puts View and More after New folder in the window's toolbar; returns the two buttons. */
-export function installToolbarMenus(windowEl) {
+/**
+ * Puts View and More after New folder in the window's toolbar; returns the two buttons.
+ * `hiddenCount` tells how many hidden items the folder has: "Show hidden items" says so (the note
+ * under the list that did is gone).
+ */
+export function installToolbarMenus(windowEl, hiddenCount = null) {
   const bar = windowEl?.querySelector('.fm-toolbar');
   const anchor = bar?.querySelector('.fm-new-folder-btn');
   if (!bar || !anchor || bar.querySelector('.fm-menu-btn')) return null;
@@ -60,7 +64,7 @@ export function installToolbarMenus(windowEl) {
     b.innerHTML = svg;
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      openMenu(bar, b, kind);
+      openMenu(bar, b, kind, hiddenCount);
     });
     return b;
   };
@@ -76,7 +80,7 @@ function closeMenus(bar) {
 }
 
 /** Opens a menu under its button; each item presses the original button. */
-export function openMenu(bar, btn, kind) {
+export function openMenu(bar, btn, kind, hiddenCount = null) {
   const was = btn.getAttribute('aria-expanded') === 'true';
   closeMenus(bar);
   if (was) return null;
@@ -95,6 +99,10 @@ export function openMenu(bar, btn, kind) {
     if (it.sel === '.fm-btn-transfers-toggle') {
       const n = /** @type {HTMLElement | null} */ (orig.querySelector('.fm-transfers-count-badge'));
       if (n && n.style.display !== 'none' && n.textContent !== '0') text = `${it.label} (${n.textContent})`;
+    }
+    if (it.sel === '.fm-btn-hidden' && typeof hiddenCount === 'function' && !isOn(orig)) {
+      const n = Number(hiddenCount()) || 0;
+      if (n) text = t('fmw.show_hidden_n', 'Show hidden items ({n})', { n });
     }
     if (it.role !== 'menuitem') item.setAttribute('aria-checked', isOn(orig) ? 'true' : 'false');
     item.innerHTML = `<span class="fm-menu-check" aria-hidden="true">${it.role !== 'menuitem' && isOn(orig) ? '✓' : ''}</span><span>${escapeHtml(text)}</span>`;

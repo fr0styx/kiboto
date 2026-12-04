@@ -4,14 +4,16 @@ Part of backend/api/fs.py, split out by ARC-5."""
 
 import asyncio
 import hashlib
+import json
 import mimetypes
 import os
 import time
 import zipfile
 from email.utils import formatdate
 from typing import IO, cast
+from urllib.parse import parse_qs
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from starlette.concurrency import iterate_in_threadpool
@@ -506,13 +508,80 @@ def fs_stream(
     )
 
 
+ZIP_MAX_PATHS = 1000
+ZIP_BODY_MAX = 4 * 1024 * 1024
+
+
+def zip_paths(values: list[str]) -> list[str]:
+    """The items to zip (FM-1): one value per item (repeated `paths=`); a single value with commas
+    is the older form, a comma-separated list, unless it names an item itself (a name with commas)."""
+    values = [v.strip() for v in values if v and v.strip()]
+    if len(values) == 1 and "," in values[0]:
+        real = resolve_within(values[0], ALLOWED_BROWSE_ROOTS)
+        if real is None or not os.path.lexists(real):
+            values = [p.strip() for p in values[0].split(",") if p.strip()]
+    return list(dict.fromkeys(values))[:ZIP_MAX_PATHS]
+
+
 @router.get("/fs/download-zip", dependencies=[Depends(require_scope(*READ_SCOPES))])
 def fs_download_zip(
-    paths: str,
+    paths: list[str] = Query(...),
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
-    """Streams a zip archive containing multiple selected files or folders without staging on disk."""
-    path_list = [p.strip() for p in paths.split(",") if p.strip()]
+    """Streams a zip archive containing multiple selected files or folders without staging on disk.
+    `paths` once per item (FM-1), or once as a comma-separated list (the older form)."""
+    return zip_download(zip_paths(paths), principal)
+
+
+async def _posted_paths(request: Request) -> list[str]:
+    """`paths` from a JSON body {"paths": [...]} or a form (one `paths` field per item)."""
+    raw = await request.body()
+    if len(raw) > ZIP_BODY_MAX:
+        raise HTTPException(status_code=413, detail="Too many items in one download.")
+    if (request.headers.get("content-type") or "").startswith("application/json"):
+        try:
+            body = json.loads(raw or b"{}")
+        except ValueError:
+            raise HTTPException(status_code=400, detail="The body is not JSON.") from None
+        got = body.get("paths") if isinstance(body, dict) else None
+        if not isinstance(got, list) or not all(isinstance(p, str) for p in got):
+            raise HTTPException(status_code=422, detail="paths must be a list of paths")
+        return got
+    return parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=False).get("paths", [])
+
+
+@router.post(
+    "/fs/download-zip",
+    dependencies=[Depends(require_scope(*READ_SCOPES))],
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "object",
+                        "required": ["paths"],
+                        "properties": {"paths": {"type": "array", "items": {"type": "string"}}},
+                    }
+                },
+                "application/x-www-form-urlencoded": {
+                    "schema": {
+                        "type": "object",
+                        "properties": {"paths": {"type": "array", "items": {"type": "string"}}},
+                    }
+                },
+            },
+        }
+    },
+)
+async def fs_download_zip_post(request: Request, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The same zip for a selection too long for an address (FM-1): a JSON body {"paths": [...]},
+    or a form with one `paths` field per item (a browser download without holding it in memory)."""
+    path_list = zip_paths(await _posted_paths(request))
+    return await asyncio.to_thread(zip_download, path_list, principal)
+
+
+def zip_download(path_list: list[str], principal: AuthenticatedPrincipal) -> StreamingResponse:
     if not path_list:
         raise HTTPException(status_code=400, detail="No paths specified")
 

@@ -26,6 +26,7 @@ ACTIONS = (
     "empty_bin",
     "upload",
     "mkdir",
+    "new_file",  # an empty file made in the File Explorer (FM-1)
     "archive",
     "extract",
 )

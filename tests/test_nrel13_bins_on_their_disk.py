@@ -28,6 +28,6 @@ def test_the_delete_route_only_renames():
 
     from backend.api.files import operations
 
-    src = inspect.getsource(operations.fs_delete)
+    src = inspect.getsource(operations.delete_item)  # the route's one-item delete (FM-1: one or many)
     assert "recycle_bin.move_to_bin, target_unresolved, recycle_dir, target_unresolved, True" in src
     assert "can only be deleted permanently" in src

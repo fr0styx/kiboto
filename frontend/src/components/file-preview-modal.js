@@ -99,6 +99,13 @@ export function bindToolbarScrollHint(toolbar, moreBtn) {
   return update;
 }
 
+/** Tells the server a file was opened, for the person's recent files (kept in memory there only). */
+function noteOpened(path) {
+  Promise.resolve()
+    .then(() => api.post('/api/fs/recent', { path }))
+    .catch(() => {}); // the list is a convenience: a failure says nothing
+}
+
 export async function openFilePreviewModal(path, name, aiMeta = null, fileList = null) {
   closeFilePreviewModal();
   const seq = ++_openSeq;
@@ -109,6 +116,7 @@ export async function openFilePreviewModal(path, name, aiMeta = null, fileList =
   _currentAiMeta = aiMeta && aiMeta.standbySafe ? { ...aiMeta, forPath: path } : aiMeta;
   _currentMeta = null;
   const standby = Boolean(aiMeta && aiMeta.standbySafe);
+  if (path && !standby) noteOpened(path);
 
   _isMaximized = false;
   _isInfoOpen = false;

@@ -7,6 +7,9 @@ import { FileManagerWindow, renameBody, shownName, allInBin, binConfirmText } fr
 import { showConfirmToast, showDangerConfirm } from '../toast.js';
 import { api } from '../api.js';
 
+// the earlier-versions window loads on demand; here only its opening is checked
+vi.mock('../components/file-versions.js', () => ({ openPreviousVersions: vi.fn() }));
+
 vi.mock('../toast.js', () => ({
   showToast: vi.fn(),
   showConfirmToast: vi.fn(),
@@ -30,7 +33,9 @@ describe('rename (SET-05)', () => {
   it('no rename request carries the old field names', () => {
     const page = src('components/file-manager.js');
     expect(page).not.toContain('old_path');
-    expect(page.match(/api\.post\('\/api\/fs\/rename', renameBody\(/g)).toHaveLength(2);
+    // one rename for the prompt and the inline box (renameItem), one for Ctrl+Z renaming back
+    expect(page.match(/api\.post\('\/api\/fs\/rename', renameBody\(/g)).toHaveLength(1);
+    expect(src('components/fm-undo.js').match(/api\.post\('\/api\/fs\/rename', renameBody\(/g)).toHaveLength(1);
   });
 });
 
@@ -124,6 +129,49 @@ describe('the right-click menu (SET-05)', () => {
     // nothing about "the" item: none was clicked
     for (const act of ['rename', 'info', 'share', 'checksum', 'versions', 'ask-kib'])
       expect(acts(el)).not.toContain(act);
+  });
+
+  it('offers "Previous versions" only for a file that has some', async () => {
+    const get = vi
+      .spyOn(api, 'get')
+      .mockImplementation((url) =>
+        Promise.resolve({ available: url.includes('kept.txt'), count: url.includes('kept.txt') ? 2 : 0, state: 'ok' })
+      );
+    const one = (name) =>
+      open({ selectedPaths: new Set([`/mnt/user/Docs/${name}`]) }, { name, path: `/mnt/user/Docs/${name}`, mtime: 7 });
+    let el = one('plain.txt');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(acts(el)).not.toContain('versions');
+    el = one('kept.txt');
+    await vi.waitFor(() => expect(acts(el)).toContain('versions'));
+    expect(acts(el).indexOf('versions')).toBe(acts(el).indexOf('ask-kib') - 1);
+    expect(get).toHaveBeenCalledWith('/api/fs/versions/available?path=%2Fmnt%2Fuser%2FDocs%2Fkept.txt');
+    el.querySelector('[data-act="versions"]').click(); // opens the earlier versions of that file
+    expect(el.style.display).toBe('none');
+    const versions = await import('../components/file-versions.js');
+    await vi.waitFor(() =>
+      expect(versions.openPreviousVersions).toHaveBeenCalledWith(
+        '/mnt/user/Docs/kept.txt',
+        'kept.txt',
+        expect.any(Function)
+      )
+    );
+    get.mockRestore();
+  });
+
+  it('a file on a sleeping disk is asked about again next time', async () => {
+    const { hasVersions } = await import('../components/fm-actions.js');
+    const get = vi
+      .spyOn(api, 'get')
+      .mockResolvedValueOnce({ available: false, count: 0, state: 'asleep' })
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ available: true, count: 1, state: 'ok' });
+    expect(await hasVersions('/mnt/disk1/z.txt', 3)).toBe(false);
+    expect(await hasVersions('/mnt/disk1/z.txt', 3)).toBe(false);
+    expect(await hasVersions('/mnt/disk1/z.txt', 3)).toBe(true);
+    expect(await hasVersions('/mnt/disk1/z.txt', 3)).toBe(true); // known now: not asked again
+    expect(get).toHaveBeenCalledTimes(3);
+    get.mockRestore();
   });
 
   it('in the bin the delete row says what it does', () => {

@@ -6,11 +6,12 @@ import asyncio
 import contextlib
 import json
 import os
+import re
 import stat
 import subprocess
 import sys
 import time
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -420,6 +421,83 @@ def folder_asleep(path: str) -> bool:
         return False
 
 
+WRITE_SCOPES = ("shares:manage", "shares:user_write", "storage:write", "storage:admin")
+SortBy = Literal["name", "size", "mtime", "kind", "type"]  # "type" is the page's older word for kind
+_DIGITS = re.compile(r"(\d+)")
+
+
+def _natural(name: str) -> tuple:
+    """ "file 2" before "file 10", letters without case, as the page sorts names."""
+    return tuple((0, int(t), "") if t.isdigit() else (1, 0, t.casefold()) for t in _DIGITS.split(name) if t)
+
+
+def _sort_key(sort: str):
+    if sort == "size":
+        return lambda e: (e.get("size") or 0, _natural(e.get("name") or ""))
+    if sort == "mtime":
+        return lambda e: (e.get("mtime") or 0, _natural(e.get("name") or ""))
+    if sort in ("kind", "type"):
+        return lambda e: ((e.get("ext") or "").lower(), _natural(e.get("name") or ""))
+    return lambda e: _natural(e.get("name") or "")
+
+
+def shaped(result: dict[str, Any], sort: str | None, order: str, hidden: str | None) -> dict[str, Any]:
+    """A listing as the File Explorer pages through it (FM-1): a folder's size is null (unknown, not
+    0), hidden items (a leading dot) left out when hidden=0 and counted, and the rest sorted on
+    the server, folders first, ".." always on top."""
+    entries = result.get("dirs") or []
+    up = [e for e in entries if e.get("name") == ".."]
+    rest = [e for e in entries if e.get("name") != ".."]
+    for e in entries:
+        if e.get("is_dir") and "trash_id" not in e:
+            e["size"] = None
+    out = dict(result)
+    if hidden == "0":
+        shown = [e for e in rest if not str(e.get("name") or "").startswith(".")]
+        out["hidden_count"] = len(rest) - len(shown)
+        rest = shown
+    if sort:
+        desc, key = order == "desc", _sort_key(sort)
+        folders = sorted((e for e in rest if e.get("is_dir")), key=key, reverse=desc)
+        rest = folders + sorted((e for e in rest if not e.get("is_dir")), key=key, reverse=desc)
+    out["dirs"] = up + rest
+    return out
+
+
+def can_write(path: str, principal: AuthenticatedPrincipal | None) -> bool:
+    """Whether this person may change things in this folder: a right to write and the folder's level."""
+    if principal is None or not any(principal.has_scope(s) for s in WRITE_SCOPES):
+        return False
+    try:
+        check_user_path_access(path, principal, write=True)
+    except HTTPException:
+        return False
+    return True
+
+
+def cached_listing(path: str, dirs_only: bool, principal: AuthenticatedPrincipal | None, view: tuple) -> dict:
+    """The shaped listing, read from the disk once per (person, folder, change time, sort, hidden)
+    and kept for its next pages (FM-1); `view` is (sort, order, hidden, fresh)."""
+    from backend.services import listing_cache
+
+    sort, order, hidden, fresh = view
+    real = _contained(path or ALLOWED_BROWSE_ROOTS[0])
+    if os.path.basename(real.rstrip("/")) == ".RecycleBin" and not dirs_only:
+        return shaped(_bin_view(real, principal), sort, order, hidden)  # many bins: never kept
+    try:
+        mtime_ns = os.stat(real).st_mtime_ns
+    except OSError:
+        mtime_ns = -1
+    who = (getattr(principal, "username", "") or "", getattr(principal, "role_id", "") or "")
+    key = (*who, real, dirs_only, sort or "", order, hidden or "")
+    hit = None if fresh else listing_cache.get(key, mtime_ns)
+    if hit is not None:
+        return {k: v for k, v in hit.items() if k != "labels_gone"}  # told once, with the first read
+    result = shaped(_handle_browse_logic(path, dirs_only, principal), sort, order, hidden)
+    listing_cache.put(key, mtime_ns, result)
+    return result
+
+
 @router.get("/browse")
 async def browse(
     request: Request,
@@ -427,18 +505,30 @@ async def browse(
     dirs_only: str = "0",
     limit: int | None = None,
     offset: int = 0,
+    sort: SortBy | None = None,
+    order: Literal["asc", "desc"] = "asc",
+    hidden: Literal["0", "1"] | None = None,
+    fresh: str = "0",
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     """A folder's entries. With `limit`, one page of them and the `total` (PERF-25); without it,
     all of them as before. A folder on a sleeping disk is listed only once the person confirms
-    waking it (428 confirmation_required, action folder.wake): listing it would spin it up."""
+    waking it (428 confirmation_required, action folder.wake): listing it would spin it up.
+
+    FM-1: the folder is read once and its pages served from memory while it is unchanged (a
+    short while at most; `fresh=1` reads it again), sorted here with `sort` and `order` (folders
+    first), hidden items left out with `hidden=0` (`hidden_count` says how many); `can_write` says
+    whether the person may change things in it, and a folder's `size` is null (unknown)."""
     await asyncio.to_thread(check_user_path_access, path, principal, allow_list=True)
     if await asyncio.to_thread(folder_asleep, path):
         from backend.confirmations import confirm_or_raise
 
         confirm_or_raise(request, principal, "folder.wake", path)
-    result = await asyncio.to_thread(_handle_browse_logic, path, dirs_only == "1", principal)
-    if limit is not None and isinstance(result, dict) and isinstance(result.get("dirs"), list):
+    view = (sort, order, hidden, fresh == "1")
+    result = await asyncio.to_thread(cached_listing, path, dirs_only == "1", principal, view)
+    writable = await asyncio.to_thread(can_write, str(result.get("current") or path), principal)
+    result = {**result, "can_write": writable}
+    if limit is not None and isinstance(result.get("dirs"), list):
         entries = result["dirs"]
         start = max(0, offset)
         result = {
@@ -640,4 +730,6 @@ def mkdir(req: MkdirRequest, principal: AuthenticatedPrincipal = Depends(get_cur
     from backend.api.files.common import record_activity
 
     record_activity("mkdir", res.get("path") or req.path, principal)
-    return res
+    from backend.api.files.common import changed, parent_of
+
+    return {**res, "dirs": changed([parent_of(res.get("path") or req.path)], principal)}

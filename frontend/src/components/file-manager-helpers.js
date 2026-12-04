@@ -8,6 +8,7 @@ import { t } from '../i18n.js';
 import { escapeHtml } from '../utils.js';
 import { KibotoEventBus } from '../event-bus.js';
 import { formatBytes, executeTransferWithConflictCheck } from './file-manager.js';
+import { hasVersions, readDropPayload, setLiveDrag } from './fm-actions.js';
 import { openFilePreview as openFilePreviewModal } from '../file-preview-loader.js';
 import { auth, api } from '../api.js';
 import { thumbKind, previewUrl } from './viewer-kit.js';
@@ -156,6 +157,13 @@ export class FmMarqueeController {
   init() {
     if (!this.viewport) return;
     this.viewport.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+  }
+
+  /** Lets go of the page: a window closed in the middle of a rubber-band selection. */
+  destroy() {
+    window.removeEventListener('pointermove', this.boundOnPointerMove);
+    window.removeEventListener('pointerup', this.boundOnPointerUp);
+    this.isSelecting = false;
   }
 
   onPointerDown(e) {
@@ -321,7 +329,8 @@ export class FmSidebarTree {
       this.fm.renderViewport?.();
     };
     KibotoEventBus.on('media:continue', this._onContinue);
-    KibotoEventBus.on('fm:refresh', this._onMountChanged);
+    // only a mount that came or went changes the places; a copy or a rename does not (every
+    // window, open or closed, read the roots again after each one)
     KibotoEventBus.on('storage:mount_changed', this._onMountChanged);
     this.init();
   }
@@ -354,10 +363,10 @@ export class FmSidebarTree {
       this._onContinue = null;
     }
     if (this._onMountChanged) {
-      KibotoEventBus.off('fm:refresh', this._onMountChanged);
       KibotoEventBus.off('storage:mount_changed', this._onMountChanged);
       this._onMountChanged = null;
     }
+    this.container = null;
   }
 
   async loadRoots() {
@@ -392,8 +401,9 @@ export class FmSidebarTree {
     if (!this.container) return;
     const treeScroll = this.container.querySelector('.fm-tree-scroll');
     if (!treeScroll) return;
+    const here = String(this.fm.currentPath || '');
 
-    const isCloudActive = this.fm.currentPath === '/mnt/remotes';
+    const isCloudActive = here === '/mnt/remotes';
 
     const getRemoteIcon = (type) => {
       const t = (type || '').toLowerCase();
@@ -422,14 +432,14 @@ export class FmSidebarTree {
           <span class="fm-tree-icon" aria-hidden="true">${icon}</span>
           <span class="fm-tree-label">${escapeHtml(label)}</span>
         </div>`;
-    const at = (p) => this.fm.currentPath === p;
+    const at = (p) => here === p;
     let html = `
       <div class="fm-tree-group">
         <div class="fm-tree-group-title">${t('fm.places', 'Places')}</div>
         ${place(base, '📁', t('fm.place_shares', 'Shared folders'), at(base))}
         ${onUnraid ? place('/mnt/user/appdata', '⚡', t('fm.place_appdata', 'App data'), at('/mnt/user/appdata')) : ''}
         ${onUnraid ? place('/mnt/user/system', '⚙️', t('fm.place_system', 'System files'), at('/mnt/user/system')) : ''}
-        ${place(`${base}/.RecycleBin`, '🗑️', t('dock.recycle_bin', 'Recycle Bin'), this.fm.currentPath.includes('.RecycleBin'))}
+        ${place(`${base}/.RecycleBin`, '🗑️', t('dock.recycle_bin', 'Recycle Bin'), here.includes('.RecycleBin'))}
         <div class="fm-tree-item" data-shared-links role="button" tabindex="0">
           <span class="fm-tree-icon" aria-hidden="true">🔗</span>
           <span class="fm-tree-label">${escapeHtml(t('links.title', 'Links I shared'))}</span>
@@ -444,9 +454,9 @@ export class FmSidebarTree {
         ${favorites()
           .map(
             (f) => `
-          <div class="fm-tree-item fm-fav-item ${this.fm.currentPath === f.path ? 'active' : ''}${f.available === false ? ' is-missing' : ''}" data-path="${escapeHtml(f.path)}" title="${escapeHtml(f.available === false ? t('fm.fav_missing', 'This folder is no longer available') : f.path)}">
+          <div class="fm-tree-item fm-fav-item ${here === f.path ? 'active' : ''}${f.available === false ? ' is-missing' : ''}" data-path="${escapeHtml(f.path)}" title="${escapeHtml(f.available === false ? t('fm.fav_missing', 'This folder is no longer available') : f.path)}">
             <span class="fm-tree-icon" aria-hidden="true">⭐</span>
-            <span class="fm-tree-label" role="button" tabindex="0"${this.fm.currentPath === f.path ? ' aria-current="true"' : ''}>${escapeHtml(f.name)}</span>
+            <span class="fm-tree-label" role="button" tabindex="0"${here === f.path ? ' aria-current="true"' : ''}>${escapeHtml(f.name)}</span>
             <button type="button" class="fm-fav-remove" data-fav-remove="${escapeHtml(f.path)}" title="${escapeHtml(t('fm.fav_remove', 'Remove from favorites'))}" data-i18n-title="fm.fav_remove" aria-label="${escapeHtml(t('fm.fav_remove', 'Remove from favorites'))}: ${escapeHtml(f.name)}">✕</button>
           </div>`
           )
@@ -481,7 +491,7 @@ export class FmSidebarTree {
         ${place('/mnt/remotes', '☁️', t('fm.cloud_mounts', 'Cloud folders'), isCloudActive)}
         ${mountedRemotes
           .map((r) => {
-            const isRemoteActive = this.fm.currentPath === r.path || this.fm.currentPath.startsWith(r.path + '/');
+            const isRemoteActive = here === r.path || here.startsWith(r.path + '/');
             const icon = getRemoteIcon(r.type);
             return `
             <div class="fm-tree-item fm-tree-sub-item ${isRemoteActive ? 'active' : ''} fmh-x-2" data-path="${escapeHtml(r.path)}" role="button" tabindex="0"${isRemoteActive ? ' aria-current="true"' : ''} title="${escapeHtml(r.name)} (${escapeHtml(r.type || 'cloud')})">
@@ -493,7 +503,7 @@ export class FmSidebarTree {
           .join('')}
         ${(this.pools || [])
           .map((p) => {
-            const isPoolActive = this.fm.currentPath === p.path || this.fm.currentPath.startsWith(p.path + '/');
+            const isPoolActive = here === p.path || here.startsWith(p.path + '/');
             const icon = p.type === 'disk' ? '💽' : '⚡';
             return `
             <div class="fm-tree-item ${isPoolActive ? 'active' : ''}" data-path="${escapeHtml(p.path)}" role="button" tabindex="0"${isPoolActive ? ' aria-current="true"' : ''} title="${escapeHtml(p.path)}">
@@ -530,7 +540,7 @@ export class FmSidebarTree {
       item.addEventListener('dragover', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        e.dataTransfer.dropEffect = e.altKey || window._activeDragPayload?.action === 'copy' ? 'copy' : 'move';
+        e.dataTransfer.dropEffect = e.altKey ? 'copy' : 'move';
         item.classList.add('fm-tree-drop-hover');
       });
 
@@ -546,44 +556,15 @@ export class FmSidebarTree {
         const targetPath = item.dataset.path;
         if (!targetPath) return;
 
-        let payload = window._activeDragPayload || window.__kibotoActiveFmDrag;
-        if (!payload || !payload.paths || payload.paths.length === 0) {
-          try {
-            const jsonStr = e.dataTransfer.getData('application/json');
-            if (jsonStr) payload = JSON.parse(jsonStr);
-          } catch (_) {}
-        }
-        if (!payload || !payload.paths || payload.paths.length === 0) {
-          try {
-            const text = e.dataTransfer.getData('text/plain');
-            if (text) {
-              const paths = text
-                .split('\n')
-                .map((s) => s.trim())
-                .filter(Boolean);
-              if (paths.length > 0 && paths[0].startsWith('/')) {
-                payload = { paths, action: e.altKey ? 'copy' : 'move' };
-              }
-            }
-          } catch (_) {}
-        }
-
-        if (payload && payload.paths && payload.paths.length > 0) {
+        const payload = readDropPayload(e); // a File Explorer drag; never text, never an ended drag
+        if (payload) {
+          setLiveDrag(null);
           const action = e.altKey ? 'copy' : payload.action || 'move';
           if (targetPath.includes('.RecycleBin')) {
-            if (typeof this.fm.handleAction === 'function') {
-              for (const src of payload.paths) {
-                const name = src.split('/').pop();
-                await this.fm.handleAction('delete', src, name);
-              }
-            }
+            this.fm.askDelete?.(payload.paths); // one question and one request for them all
           } else {
-            // executeTransferWithConflictCheck imported statically
             await executeTransferWithConflictCheck(payload.paths, targetPath, action);
           }
-          window._activeDragPayload = null;
-          window.__kibotoActiveFmDrag = null;
-          KibotoEventBus.emit('fm:refresh');
           return;
         }
 
@@ -638,6 +619,27 @@ export class FmInspector {
     }
   }
 
+  /**
+   * Gives the ids in the panel this window's own prefix ("fm-2-insp-mode"), so two panels never
+   * share an id: with two open, "Work it out" clicked the other window's checksum button. The
+   * panel finds its parts by data-sid, the id they had.
+   */
+  scopeIds(content) {
+    const prefix = this.fm.prefix || 'fm-';
+    const map = new Map();
+    content.querySelectorAll('[id]').forEach((el) => {
+      const sid = el.getAttribute('id');
+      const id = `${prefix}${sid.replace(/^fm-/, '')}`;
+      el.setAttribute('data-sid', sid);
+      el.setAttribute('id', id);
+      map.set(sid, id);
+    });
+    content.querySelectorAll('label[for]').forEach((l) => {
+      const to = map.get(l.getAttribute('for'));
+      if (to) l.setAttribute('for', to);
+    });
+  }
+
   toggle(show = null) {
     this.isVisible = show !== null ? show : !this.isVisible;
     if (this.container) {
@@ -648,8 +650,9 @@ export class FmInspector {
 
   /** A folder's size and how many files and folders it holds, into the panel. */
   async countFolder(content, path, wake = false) {
-    const btn = /** @type {HTMLButtonElement | null} */ (content.querySelector('#fm-btn-calc-folder-sz'));
-    const out = /** @type {HTMLElement | null} */ (content.querySelector('#fm-insp-folder-sz-res'));
+    const part = (sid) => content.querySelector(`[data-sid="${sid}"]`) || content.querySelector(`#${sid}`);
+    const btn = /** @type {HTMLButtonElement | null} */ (part('fm-btn-calc-folder-sz'));
+    const out = /** @type {HTMLElement | null} */ (part('fm-insp-folder-sz-res'));
     if (!out) return null;
     if (btn) {
       btn.disabled = true;
@@ -880,9 +883,10 @@ export class FmInspector {
           }
         </div>
       `;
+      this.scopeIds(content);
 
       // Tab switcher
-      const tabDetails = content.querySelector('#fm-insp-tab-details');
+      const tabDetails = content.querySelector('[data-sid="fm-insp-tab-details"]');
       if (tabDetails) {
         tabDetails.addEventListener('click', () => {
           this.activeTab = 'details';
@@ -891,18 +895,18 @@ export class FmInspector {
       }
 
       // Checkbox <-> Octal synchronization helper
-      const octInput = content.querySelector('#fm-insp-octal-input');
-      const humanLabel = content.querySelector('#fm-insp-human-mode');
-      const badgeLabel = content.querySelector('#fm-insp-perm-badge');
-      const chkUR = content.querySelector('#fm-perm-ur');
-      const chkUW = content.querySelector('#fm-perm-uw');
-      const chkUX = content.querySelector('#fm-perm-ux');
-      const chkGR = content.querySelector('#fm-perm-gr');
-      const chkGW = content.querySelector('#fm-perm-gw');
-      const chkGX = content.querySelector('#fm-perm-gx');
-      const chkOR = content.querySelector('#fm-perm-or');
-      const chkOW = content.querySelector('#fm-perm-ow');
-      const chkOX = content.querySelector('#fm-perm-ox');
+      const octInput = content.querySelector('[data-sid="fm-insp-octal-input"]');
+      const humanLabel = content.querySelector('[data-sid="fm-insp-human-mode"]');
+      const badgeLabel = content.querySelector('[data-sid="fm-insp-perm-badge"]');
+      const chkUR = content.querySelector('[data-sid="fm-perm-ur"]');
+      const chkUW = content.querySelector('[data-sid="fm-perm-uw"]');
+      const chkUX = content.querySelector('[data-sid="fm-perm-ux"]');
+      const chkGR = content.querySelector('[data-sid="fm-perm-gr"]');
+      const chkGW = content.querySelector('[data-sid="fm-perm-gw"]');
+      const chkGX = content.querySelector('[data-sid="fm-perm-gx"]');
+      const chkOR = content.querySelector('[data-sid="fm-perm-or"]');
+      const chkOW = content.querySelector('[data-sid="fm-perm-ow"]');
+      const chkOX = content.querySelector('[data-sid="fm-perm-ox"]');
 
       const syncChecksFromOctal = (octalStr) => {
         const val = parseInt(octalStr || '0755', 8) || 0;
@@ -952,8 +956,8 @@ export class FmInspector {
         if (pRes.ok) {
           const pData = await pRes.json();
           if (octInput) octInput.value = pData.mode_octal || '0755';
-          const ownerIn = content.querySelector('#fm-insp-owner-input');
-          const groupIn = content.querySelector('#fm-insp-group-input');
+          const ownerIn = content.querySelector('[data-sid="fm-insp-owner-input"]');
+          const groupIn = content.querySelector('[data-sid="fm-insp-group-input"]');
           if (ownerIn) ownerIn.value = pData.owner || 'root';
           if (groupIn) groupIn.value = pData.group || 'users';
           syncChecksFromOctal(pData.mode_octal || '0755');
@@ -965,7 +969,7 @@ export class FmInspector {
       }
 
       // Apply changes handler
-      const applyBtn = content.querySelector('#fm-insp-apply-perms-btn');
+      const applyBtn = content.querySelector('[data-sid="fm-insp-apply-perms-btn"]');
       if (applyBtn) {
         applyBtn.addEventListener('click', async () => {
           if (isGuarded) {
@@ -978,9 +982,9 @@ export class FmInspector {
           applyBtn.disabled = true;
           applyBtn.textContent = t('ui.applying', 'Applying…');
           const modeVal = octInput ? octInput.value.trim() : '0755';
-          const ownerVal = content.querySelector('#fm-insp-owner-input')?.value.trim() || null;
-          const groupVal = content.querySelector('#fm-insp-group-input')?.value.trim() || null;
-          const isRecursive = Boolean(content.querySelector('#fm-insp-recursive-chk')?.checked);
+          const ownerVal = content.querySelector('[data-sid="fm-insp-owner-input"]')?.value.trim() || null;
+          const groupVal = content.querySelector('[data-sid="fm-insp-group-input"]')?.value.trim() || null;
+          const isRecursive = Boolean(content.querySelector('[data-sid="fm-insp-recursive-chk"]')?.checked);
 
           try {
             await api.put('/api/fs/permissions', {
@@ -1010,7 +1014,7 @@ export class FmInspector {
 
       // What is still the system's in this folder goes to the folder's people (files an earlier
       // version made here, or a tool running as root). The server leaves everyone else's alone.
-      const giveBtn = /** @type {HTMLButtonElement | null} */ (content.querySelector('#fm-insp-give-btn'));
+      const giveBtn = /** @type {HTMLButtonElement | null} */ (content.querySelector('[data-sid="fm-insp-give-btn"]'));
       if (giveBtn) {
         giveBtn.addEventListener('click', async () => {
           giveBtn.disabled = true;
@@ -1076,16 +1080,17 @@ export class FmInspector {
         ${!item.is_dir ? `<button type="button" id="fm-insp-download-btn" class="btn-pill-toggle is-block">${escapeHtml(t('preview.download', 'Download'))}</button>` : ''}
       </div>
     `;
+    this.scopeIds(content);
 
     // Tab switcher listeners
-    const tabPerms = content.querySelector('#fm-insp-tab-perms');
+    const tabPerms = content.querySelector('[data-sid="fm-insp-tab-perms"]');
     if (tabPerms) {
       tabPerms.addEventListener('click', () => {
         this.activeTab = 'permissions';
         this.update();
       });
     }
-    const goPermsBtn = content.querySelector('#fm-insp-go-perms-btn');
+    const goPermsBtn = content.querySelector('[data-sid="fm-insp-go-perms-btn"]');
     if (goPermsBtn) {
       goPermsBtn.addEventListener('click', () => {
         this.activeTab = 'permissions';
@@ -1094,7 +1099,7 @@ export class FmInspector {
     }
 
     // Video details: duration, resolution, codecs, and whether this browser plays it as is
-    const mediaEl = content.querySelector('#fm-insp-media');
+    const mediaEl = content.querySelector('[data-sid="fm-insp-media"]');
     if (mediaEl) {
       api
         .get(mediaInfoUrl(item.path))
@@ -1123,15 +1128,15 @@ export class FmInspector {
       });
       if (pRes.ok) {
         const pData = await pRes.json();
-        const modeEl = content.querySelector('#fm-insp-mode');
-        const ownerEl = content.querySelector('#fm-insp-owner');
+        const modeEl = content.querySelector('[data-sid="fm-insp-mode"]');
+        const ownerEl = content.querySelector('[data-sid="fm-insp-owner"]');
         if (modeEl) modeEl.textContent = `${pData.mode_octal} (${pData.mode_human})`;
         if (ownerEl) ownerEl.textContent = `${pData.owner}:${pData.group}`;
       }
     } catch (_) {}
 
     // Checksum calculator button
-    const shaBtn = content.querySelector('#fm-btn-calc-sha');
+    const shaBtn = content.querySelector('[data-sid="fm-btn-calc-sha"]');
     if (shaBtn) {
       shaBtn.addEventListener('click', async () => {
         shaBtn.textContent = t('ui.calculating', 'Calculating…');
@@ -1147,7 +1152,7 @@ export class FmInspector {
           });
           if (cRes.ok) {
             const cData = await cRes.json();
-            const resEl = content.querySelector('#fm-insp-sha-result');
+            const resEl = content.querySelector('[data-sid="fm-insp-sha-result"]');
             if (resEl) {
               resEl.textContent = cData.checksum;
               resEl.style.display = 'block';
@@ -1164,15 +1169,15 @@ export class FmInspector {
 
     // Folder size: counted by Get info at once, or by this button; a sleeping disk is only
     // woken when the person says so (the server asks to confirm)
-    const fldrSzBtn = content.querySelector('#fm-btn-calc-folder-sz');
+    const fldrSzBtn = content.querySelector('[data-sid="fm-btn-calc-folder-sz"]');
     if (fldrSzBtn) fldrSzBtn.addEventListener('click', () => this.countFolder(content, item.path));
 
     // QuickLook & download
-    const prevBtn = content.querySelector('#fm-insp-preview-btn');
+    const prevBtn = content.querySelector('[data-sid="fm-insp-preview-btn"]');
     if (prevBtn) {
       prevBtn.addEventListener('click', () => openFilePreviewModal(item.path, item.name));
     }
-    const dlBtn = content.querySelector('#fm-insp-download-btn');
+    const dlBtn = content.querySelector('[data-sid="fm-insp-download-btn"]');
     if (dlBtn) {
       dlBtn.addEventListener('click', () => {
         const url = `/api/fs/download?path=${encodeURIComponent(item.path)}`;
@@ -1213,6 +1218,9 @@ export class FmTransfersCockpit {
  * 5. Glassmorphic Context Menu with Viewport Boundary Clamping
  */
 export class FmContextMenu {
+  /** @type {FmContextMenu | null} the window's menu that is open now */
+  static current = null;
+
   constructor(fmWindow) {
     this.fm = fmWindow;
     this.menuEl = null;
@@ -1222,36 +1230,53 @@ export class FmContextMenu {
     this.init();
   }
 
+  /**
+   * One menu element and one set of page listeners for every window: the window that opens the
+   * menu owns it until it closes. Each window added its own listeners, so the keys moved two items
+   * at a time with two windows open, and closed windows kept listening.
+   */
   init() {
     let el = document.getElementById('fm-context-menu');
     if (!el) {
-      const html = `<div id="fm-context-menu" class="fm-context-menu" role="menu" style="display: none; position: fixed; z-index: 99999;"></div>`;
-      document.body.insertAdjacentHTML('beforeend', html);
-      el = document.getElementById('fm-context-menu');
+      el = document.createElement('div');
+      el.id = 'fm-context-menu';
+      el.className = 'fm-context-menu';
+      el.setAttribute('role', 'menu');
+      el.style.display = 'none';
+      el.style.position = 'fixed';
+      el.style.zIndex = '99999';
+      document.body.appendChild(el);
     }
     this.menuEl = el;
-
-    document.addEventListener('click', () => this.hide());
+    if (/** @type {any} */ (el)._fmBound) return;
+    /** @type {any} */ (el)._fmBound = true;
+    const hideOpen = () => FmContextMenu.current?.hide();
+    document.addEventListener('click', hideOpen);
     // Any press outside the menu closes it: dragging a window never produces a click
     document.addEventListener(
       'pointerdown',
       (e) => {
-        if (this.menuEl && !this.menuEl.contains(/** @type {Node} */ (e.target))) this.hide();
+        if (!el.contains(/** @type {Node} */ (e.target))) hideOpen();
       },
       true
     );
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') this.hide();
+      if (e.key === 'Escape') hideOpen();
     });
-    el.addEventListener('keydown', (e) => onMenuKeys(el, e, () => this.hide()));
-    window.addEventListener('blur', () => this.hide());
-    window.addEventListener('resize', () => this.hide());
+    el.addEventListener('keydown', (e) => onMenuKeys(el, e, hideOpen));
+    window.addEventListener('blur', hideOpen);
+    window.addEventListener('resize', hideOpen);
   }
 
   show(e, fileItem = null) {
     e.preventDefault();
     e.stopPropagation();
+    if (FmContextMenu.current && FmContextMenu.current !== this) FmContextMenu.current.hide();
+    FmContextMenu.current = this; // this window owns the one menu now
+    if (!this.menuEl || !this.menuEl.isConnected) this.init();
     this.targetItem = fileItem;
+    // where the person may only read, the menu offers nothing that changes the folder
+    const mayWrite = this.fm.canWrite !== false;
 
     const hasSelection = this.fm.selectedPaths.size > 0;
     const isSingle = this.fm.selectedPaths.size === 1;
@@ -1288,16 +1313,16 @@ export class FmContextMenu {
       ]),
       line,
       group([
-        hasSelection && it('cut', '✂️', t('fm.ctx_cut', 'Cut'), `${mod}+X`),
+        hasSelection && mayWrite && it('cut', '✂️', t('fm.ctx_cut', 'Cut'), `${mod}+X`),
         hasSelection && it('copy', '📋', t('fm.ctx_copy', 'Copy'), `${mod}+C`),
-        it('paste', '📥', t('fm.ctx_paste', 'Paste'), `${mod}+V`),
-        hasSelection && it('duplicate', '📄', t('fm.ctx_duplicate', 'Duplicate'), `${mod}+D`),
-        one && it('rename', '✏️', t('fm.ctx_rename', 'Rename'), 'F2'),
+        mayWrite && it('paste', '📥', t('fm.ctx_paste', 'Paste'), `${mod}+V`),
+        hasSelection && mayWrite && it('duplicate', '📄', t('fm.ctx_duplicate', 'Duplicate'), `${mod}+D`),
+        one && mayWrite && it('rename', '✏️', t('fm.ctx_rename', 'Rename'), 'F2'),
       ]),
       line,
       group([
-        hasSelection && it('archive-create', '🗜️', t('fm.ctx_zip', 'Compress to a .zip file')),
-        isZip && it('archive-extract', '📦', t('fm.ctx_unzip', 'Extract here')),
+        hasSelection && mayWrite && it('archive-create', '🗜️', t('fm.ctx_zip', 'Compress to a .zip file')),
+        isZip && mayWrite && it('archive-extract', '📦', t('fm.ctx_unzip', 'Extract here')),
         one &&
           (isDir || /\.zip$/i.test(fileItem.name)) &&
           it('photo-import', '🏠', t('fm.ctx_photo_import', 'Bring photos home…')),
@@ -1305,7 +1330,6 @@ export class FmContextMenu {
         one && it('share', '🔗', t('fm.ctx_share', 'Share a link…')),
         one && !inBin && fileItem.name !== '..' && it('label', '🏷️', t('fm.ctx_label', 'Label…')),
         one && !isDir && it('checksum', '🛡️', t('fm.ctx_checksum', 'Show its SHA-256 checksum')),
-        one && !isDir && it('versions', '🕘', t('fm.versions_menu', 'Previous versions…')),
         one && it('ask-kib', '✨', t('fm.ask_kib', 'Ask Kib about this')),
         one && isDir && fav(false),
         !fileItem && fav(true),
@@ -1315,6 +1339,7 @@ export class FmContextMenu {
       group([
         // one delete: to the Recycle Bin, or, for what is already in it, for good (SET-05)
         hasSelection &&
+          mayWrite &&
           it(
             'trash',
             '🗑️',
@@ -1368,9 +1393,30 @@ export class FmContextMenu {
         this.handleAction(item.dataset.act);
       });
     });
+    if (one && !isDir && !inBin) this.offerVersions(fileItem);
+  }
+
+  /** "Previous versions…" joins the open menu once the server says the file has some. */
+  async offerVersions(item) {
+    if (!(await hasVersions(item.path, item.mtime))) return;
+    const menu = this.menuEl;
+    if (FmContextMenu.current !== this || this.targetItem !== item || !menu || menu.style.display === 'none') return;
+    if (menu.querySelector('[data-act="versions"]')) return;
+    const box = document.createElement('div');
+    box.innerHTML = ctxItem('versions', '🕘', t('fm.versions_menu', 'Previous versions…'));
+    const row = /** @type {HTMLElement} */ (box.firstElementChild);
+    const before = menu.querySelector('[data-act="ask-kib"]');
+    if (before) before.before(row);
+    else menu.append(row);
+    row.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.hide();
+      this.handleAction('versions');
+    });
   }
 
   hide() {
+    if (FmContextMenu.current === this) FmContextMenu.current = null;
     if (!this.menuEl || this.menuEl.style.display === 'none') return;
     this.menuEl.style.display = 'none';
     const back = this._returnFocus;
@@ -1452,7 +1498,9 @@ export class FmContextMenu {
           if (this.fm.inspector) {
             this.fm.inspector.toggle(true);
             setTimeout(() => {
-              const btn = document.getElementById('fm-btn-calc-sha');
+              const btn = /** @type {HTMLElement | null} */ (
+                this.fm.inspector?.container?.querySelector('[data-sid="fm-btn-calc-sha"]')
+              );
               if (btn) btn.click();
             }, 100);
           }

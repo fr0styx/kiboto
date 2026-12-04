@@ -99,6 +99,25 @@ export function taskStatus(task) {
   return parts.join(' · ');
 }
 
+/** The folders a server task touched: where it went and where its items came from. A task that
+ *  names none reloads every window, as before. */
+export function taskDirs(task) {
+  if (Array.isArray(task?.dirs) && task.dirs.length) return task.dirs; // the server says which
+  const trim = (p) => String(p || '').replace(/\/+$/, '') || '/';
+  const out = new Set();
+  const dest = task?.destination || task?.destination_dir;
+  if (dest) out.add(trim(task.kind === 'archive_create' ? String(dest).replace(/\/[^/]*$/, '') : dest));
+  for (const s of task?.sources || [])
+    out.add(
+      trim(
+        String(s)
+          .replace(/\/+$/, '')
+          .replace(/\/[^/]*$/, '')
+      )
+    );
+  return [...out];
+}
+
 class TransferCenter {
   constructor() {
     this.tasks = new Map(); // id -> task (server tasks and local ones)
@@ -310,6 +329,15 @@ class TransferCenter {
           // as above
         }
       });
+      // a change made elsewhere (another window, another browser): the windows showing those folders reload
+      this.source.addEventListener('fs_change', (e) => {
+        try {
+          const data = JSON.parse(e.data);
+          if (data && Array.isArray(data.dirs)) KibotoEventBus.emit('fm:refresh', { dirs: data.dirs });
+        } catch (_) {
+          // as above
+        }
+      });
     } catch (_) {
       this.source = null;
     }
@@ -351,7 +379,9 @@ class TransferCenter {
     } else if (task.status === 'failed') {
       showToast(t('transfers.toast_failed', '{label} failed: {error}', { label, error: task.error || '?' }), 'error');
     }
-    KibotoEventBus.emit('fm:refresh');
+    // the windows showing the folders it touched reload; a browser-side job (an upload, a delete)
+    // is announced by the window that ran it, once
+    if (!String(task.id).startsWith('local-')) KibotoEventBus.emit('fm:refresh', { dirs: taskDirs(task) });
     if (typeof w.onDone === 'function') {
       try {
         w.onDone(task);
@@ -367,6 +397,7 @@ class TransferCenter {
     destinationDir,
     action = 'copy',
     policy = 'merge',
+    policies = null,
     targetNames = null,
     kind = '',
     label = '',
@@ -374,6 +405,7 @@ class TransferCenter {
   }) {
     this.connect();
     const body = { sources, destination_dir: destinationDir, action, collision_policy: policy };
+    if (policies && Object.keys(policies).length) body.policies = policies; // a choice per item, by name
     if (targetNames) body.target_names = targetNames;
     if (kind) body.kind = kind;
     try {

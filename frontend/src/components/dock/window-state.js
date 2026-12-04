@@ -222,11 +222,10 @@ export function saveOpenWindowsState() {
             } else {
               stateObj.windows[id].activePane = 'hub';
             }
-          } else if (id === 'fm') {
-            const pathInput = /** @type {HTMLInputElement} */ (document.getElementById('fm-path-input'));
-            if (pathInput && pathInput.value) {
-              stateObj.windows[id].activePath = pathInput.value;
-            }
+          } else if (isFmWindowId(id)) {
+            // every File Explorer window keeps its own folder
+            const path = win.el?.dataset?.fmPath || win.el?.querySelector?.('.fm-path-input')?.value;
+            if (path) stateObj.windows[id].activePath = path;
           } else if (id === 'container-inspector') {
             const titleId = document.getElementById('ci-header-id');
             const titleName = document.getElementById('ci-header-title');
@@ -258,6 +257,22 @@ export function saveOpenWindowsState() {
     localStorage.setItem(OPEN_WINDOWS_KEY, JSON.stringify(stateObj));
   } catch (e) {
     console.warn('Failed to save open windows state', e);
+  }
+}
+
+/** "fm" (the first File Explorer window) or "fm-2", "fm-3", … */
+function isFmWindowId(id) {
+  return id === 'fm' || /^fm-\d+$/.test(String(id));
+}
+
+/** Brings one File Explorer window back with its own folder, number and place; every window
+ *  comes back, not only the first. */
+function restoreFmWindow(id, entry) {
+  const opts = { dockId: id, minimized: Boolean(entry.minimized), restoring: true };
+  if (typeof window.openNewFileManagerWindow === 'function') {
+    window.openNewFileManagerWindow(entry.activePath || null, opts);
+  } else if (id === 'fm' && KNOWN_APPS['fm']?.launch) {
+    KNOWN_APPS['fm'].launch(entry.activePath);
   }
 }
 
@@ -311,19 +326,8 @@ export function restoreOpenWindowsState() {
             }
           }, 60);
         }
-      } else if (id === 'fm') {
-        if (KNOWN_APPS['fm']?.launch) {
-          KNOWN_APPS['fm'].launch(entry.activePath);
-        } else if (typeof window.openFileManager === 'function') {
-          window.openFileManager(entry.activePath);
-        }
-        if (entry.minimized) {
-          setTimeout(() => {
-            if (DockManager.windows['fm']) {
-              DockManager.minimize('fm');
-            }
-          }, 60);
-        }
+      } else if (isFmWindowId(id)) {
+        restoreFmWindow(id, entry);
       } else if (id === 'console') {
         if (KNOWN_APPS['console']?.launch) {
           KNOWN_APPS['console'].launch();

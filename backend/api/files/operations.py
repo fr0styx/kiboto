@@ -6,12 +6,15 @@ import asyncio
 import os
 import shutil
 import time
+from collections.abc import Sequence
 from datetime import UTC, datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from backend.api.files.common import _observe, _safe_fs_target, record_activity
+from backend.api.files.common import _observe, _safe_fs_target, changed, parent_of, record_activity
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.errors import ApiError, said
@@ -27,6 +30,9 @@ from backend.services.path_access import (
 from backend.state import add_event, event_text
 
 router = APIRouter()
+MAX_BATCH = 1000  # items in one delete request (FM-1)
+# a policy for one item, by its name in the destination folder (FM-1); "replace" is "overwrite"
+ItemPolicies = dict[str, Literal["skip", "replace", "overwrite", "keep_both", "merge"]]
 
 
 class RenameRequest(BaseModel):
@@ -35,9 +41,11 @@ class RenameRequest(BaseModel):
 
 
 class DeleteRequest(BaseModel):
-    path: str
+    path: str = ""
     # the person was told the item is larger than the Recycle Bin keeps, and said yes (SET-05)
     large_ok: bool = False
+    # several items in one request, one answer per item and one refresh (FM-1); `path` stays for one
+    paths: list[str] | None = Field(default=None, max_length=MAX_BATCH)
 
 
 class FsConflictCheckRequest(BaseModel):
@@ -50,6 +58,7 @@ class FsTransferRequest(BaseModel):
     destination_dir: str
     action: str = Field("copy", pattern="^(copy|move)$")
     collision_policy: str = Field("merge", pattern="^(merge|overwrite|skip|keep_both)$")
+    policies: ItemPolicies | None = None
 
 
 @router.post(
@@ -57,6 +66,16 @@ class FsTransferRequest(BaseModel):
     dependencies=[Depends(require_scope("shares:manage", "shares:user_write", "storage:write", "storage:admin"))],
 )
 async def fs_rename(req: RenameRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    res = await rename_item(req, principal)
+    folder = parent_of(req.path)
+    dirs = await asyncio.to_thread(changed, [folder], principal)
+    return {**res, "path": os.path.join(folder, str(req.new_name or "").strip()), "dirs": dirs}
+
+
+async def rename_item(req: RenameRequest, principal: AuthenticatedPrincipal, listed: Sequence[str] = ()):
+    """Renames one item with every check, its photo sidecars and labels following; the batch
+    rename and its undo use it too (FM-1). A sidecar that is one of the batch's `listed` items
+    is renamed on its own turn."""
     await asyncio.to_thread(check_user_path_access, req.path, principal, write=True)
     refuse_encrypted_mount(req.path)
     await asyncio.to_thread(refuse_system_folder, req.path)
@@ -81,7 +100,7 @@ async def fs_rename(req: RenameRequest, principal: AuthenticatedPrincipal = Depe
         raise ApiError(400, "Destination already exists", "name_taken", text=said("fm_name_taken", name=new_name))
     await asyncio.to_thread(_observe, "rename", target_unresolved, principal, new_path=dst)
     try:
-        sidecars = await asyncio.to_thread(photo_sidecars.sidecars_of, target_unresolved)
+        sidecars = await asyncio.to_thread(photo_sidecars.sidecars_of, target_unresolved, listed)
         await asyncio.to_thread(os.rename, target_unresolved, dst)
         await asyncio.to_thread(photo_sidecars.carry, sidecars, dst)  # a photo's .xmp takes the new name too
         await asyncio.to_thread(record_activity, "rename", target_unresolved, principal, target=dst)
@@ -102,6 +121,31 @@ async def fs_rename(req: RenameRequest, principal: AuthenticatedPrincipal = Depe
     dependencies=[Depends(require_scope("shares:manage", "shares:user_write", "storage:write", "storage:admin"))],
 )
 async def fs_delete(req: DeleteRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    if req.paths:
+        return await _delete_many(req, principal)
+    res = await delete_item(req, principal)
+    return {**res, "dirs": await asyncio.to_thread(changed, [parent_of(req.path)], principal)}
+
+
+async def _delete_many(req: DeleteRequest, principal: AuthenticatedPrincipal) -> dict:
+    """Each item on its own (one refusal stops none of the others), then one refresh."""
+    results = []
+    for path in dict.fromkeys(req.paths or []):
+        try:
+            res = await delete_item(DeleteRequest(path=path, large_ok=req.large_ok), principal, req.paths or ())
+            results.append({"path": path, "ok": True, **res})
+        except StarletteHTTPException as e:  # HTTPException and ApiError alike
+            error = getattr(e, "error", None) or ("not_found" if e.status_code == 404 else "refused")
+            results.append({"path": path, "ok": False, "code": e.status_code, "error": error, "detail": e.detail})
+    done = [r for r in results if r["ok"]]
+    dirs = await asyncio.to_thread(changed, [parent_of(r["path"]) for r in done], principal) if done else []
+    status = "ok" if len(done) == len(results) else "partial" if done else "failed"
+    return {"status": status, "deleted": len(done), "results": results, "dirs": dirs}
+
+
+async def delete_item(req: DeleteRequest, principal: AuthenticatedPrincipal, listed: Sequence[str] = ()):
+    """Deletes one item (a photo's sidecars with it): to its Recycle Bin, or for good when it is
+    in one already. A sidecar that is one of the batch's `listed` items goes on its own turn."""
     await asyncio.to_thread(check_user_path_access, req.path, principal, write=True)
     refuse_encrypted_mount(req.path)
     await asyncio.to_thread(refuse_system_folder, req.path)
@@ -143,7 +187,7 @@ async def fs_delete(req: DeleteRequest, principal: AuthenticatedPrincipal = Depe
             )
             exc.error = "too_large_for_bin"  # type: ignore[attr-defined]  # read by the error handler
             raise exc
-        sidecars = await asyncio.to_thread(photo_sidecars.sidecars_of, target_unresolved)
+        sidecars = await asyncio.to_thread(photo_sidecars.sidecars_of, target_unresolved, listed)
         # a rename, never a copy: deleting a big folder must not first copy it to another disk (NREL-13)
         dest_name = await asyncio.to_thread(
             recycle_bin.move_to_bin, target_unresolved, recycle_dir, target_unresolved, True
@@ -236,7 +280,15 @@ async def fs_transfer(req: FsTransferRequest, principal: AuthenticatedPrincipal 
 
     carried: list[tuple[str, str]] = []
     res = await asyncio.to_thread(
-        execute_transfer, req.sources, dest_canonical, req.action, req.collision_policy, None, None, carried
+        execute_transfer,
+        req.sources,
+        dest_canonical,
+        req.action,
+        req.collision_policy,
+        None,
+        None,
+        carried,
+        dict(req.policies or {}),
     )
     for src in req.sources:
         await asyncio.to_thread(record_activity, req.action, src, principal, target=dest_canonical)
@@ -244,7 +296,8 @@ async def fs_transfer(req: FsTransferRequest, principal: AuthenticatedPrincipal 
 
     for old, new in carried:  # a moved file keeps its coloured label
         await asyncio.to_thread(labels.moved, old, new, principal.username)
-    return res
+    moved_from = [parent_of(s) for s in req.sources] if req.action == "move" else []
+    return {**res, "dirs": await asyncio.to_thread(changed, [dest_canonical, *moved_from], principal)}
 
 
 class FsAsyncTransferRequest(BaseModel):
@@ -255,6 +308,7 @@ class FsAsyncTransferRequest(BaseModel):
     # New names for the items, one per source (e.g. "Report copy.pdf" for a duplicate)
     target_names: list[str] | None = None
     kind: str = Field("", pattern="^(|copy|move|duplicate)$")
+    policies: ItemPolicies | None = None
 
 
 class ArchiveCreateRequest(BaseModel):
@@ -319,6 +373,7 @@ async def fs_transfer_async(
         collision_policy=req.collision_policy,
         target_names=names,
         kind=req.kind,
+        policies=dict(req.policies or {}),
     )
     for src in clean_sources:
         await asyncio.to_thread(

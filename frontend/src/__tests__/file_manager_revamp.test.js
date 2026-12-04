@@ -215,7 +215,7 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
     expect(duplicateSpy).toHaveBeenCalled();
   });
 
-  it('auto-refreshes opened File Explorer windows and updates sidebar tree on fm:refresh', async () => {
+  it('reloads an open window in place on fm:refresh, quietly, and leaves the sidebar alone', async () => {
     const inst = getActiveFmInstance();
     expect(inst).not.toBeNull();
     const loadSpy = vi.spyOn(inst, 'loadPath').mockResolvedValue();
@@ -223,8 +223,18 @@ describe('File Explorer Revamp - SOTA Architecture & Advanced Features', () => {
 
     KibotoEventBus.emit('fm:refresh');
 
-    expect(loadSpy).toHaveBeenCalledWith(inst.currentPath);
-    expect(treeRefreshSpy).toHaveBeenCalled();
+    // where it is (no new history), keeping the selection, the scroll and a search, never asking to wake a disk
+    expect(loadSpy).toHaveBeenCalledWith(inst.currentPath, true, true, {
+      background: true,
+      keepView: true,
+      fresh: false,
+    });
+    expect(loadSpy).toHaveBeenCalledTimes(1); // once (it was twice, 350 ms apart)
+    expect(treeRefreshSpy).not.toHaveBeenCalled(); // a copy or a rename does not change the places
+    loadSpy.mockClear();
+    inst._lastChange = null;
+    KibotoEventBus.emit('fm:refresh', { dirs: ['/mnt/elsewhere'] });
+    expect(loadSpy).not.toHaveBeenCalled(); // a change somewhere else leaves it as it is
   });
 
   it('dynamically displays mounted cloud remotes under Cloud Mounts in FmSidebarTree', async () => {
