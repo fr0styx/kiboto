@@ -244,17 +244,30 @@ UPLOAD_CHUNK_SIZE = 16 * 1024 * 1024
 FINGERPRINT_SPAN = 1024 * 1024  # the page reads the first and the last MiB of a file to know it again
 
 
-def _assemble(chunks: list[str], out_path: str) -> str:
-    """Joins the chunk files into out_path in order and returns the SHA-256 of the whole."""
+class ChunkChanged(Exception):
+    """A stored piece is not the piece recorded when it arrived."""
+
+    def __init__(self, idx: int):
+        super().__init__(f"chunk {idx} changed")
+        self.idx = idx
+
+
+def _assemble(chunks: list[str], out_path: str, want: dict[int, str] | None = None) -> str:
+    """Joins the chunk files into out_path in order and returns the SHA-256 of the whole. With
+    `want` (piece number -> SHA-256 recorded when it arrived) each piece is checked on the way."""
     sha256 = hashlib.sha256()
     with open(out_path, "wb") as f_out:
         for idx, chunk_file in enumerate(chunks):
             if not os.path.exists(chunk_file):
                 raise HTTPException(status_code=400, detail=f"Chunk file {idx} missing on disk")
+            piece = hashlib.sha256()
             with open(chunk_file, "rb") as f_in:
                 while b := f_in.read(1024 * 1024):
                     sha256.update(b)
+                    piece.update(b)
                     f_out.write(b)
+            if want is not None and want.get(idx) != piece.hexdigest():
+                raise ChunkChanged(idx)
     return sha256.hexdigest()
 
 
@@ -555,8 +568,9 @@ async def fs_upload_cancel(upload_id: str, principal: AuthenticatedPrincipal = D
 
 async def _receive_piece(request: Request, chunk_path: str, allowed: int) -> tuple[int, str]:
     """Writes the piece beside its place and returns (bytes, SHA-256); a piece larger than
-    `allowed` is refused."""
-    part = f"{chunk_path}.part"
+    `allowed` is refused. Each request writes its own part file, so the same piece sent twice at
+    once (a second tab, a retry a proxy still feeds) can't mix the two into one file."""
+    part = f"{chunk_path}.{secrets.token_hex(6)}.part"
     digest = hashlib.sha256()
     written = 0
     async with aiofiles.open(part, "wb") as f_out:
@@ -659,7 +673,14 @@ async def fs_upload_complete(
     try:
         # joining and hashing every byte happens in a thread, not on the event loop (NPERF-3)
         chunks = [os.path.join(staging_dir, f"chunk_{idx:06d}") for idx in range(total_chunks)]
-        computed_hash = await asyncio.to_thread(_assemble, chunks, temp_assembly)
+        try:
+            computed_hash = await asyncio.to_thread(_assemble, chunks, temp_assembly, upload_info["chunk_sha256"])
+        except ChunkChanged as e:
+            _remove_quietly(temp_assembly, "backend.api.fs.fs_upload_complete")
+            await asyncio.to_thread(upload_sessions.forget_chunk, req.upload_id, e.idx)
+            raise ApiError(
+                409, "A piece of this upload changed after it arrived. Send it again.", error="chunk_changed"
+            ) from None
         if req.expected_sha256 and req.expected_sha256.lower().strip() != computed_hash.lower():
             _remove_quietly(temp_assembly, "backend.api.fs.fs_upload_complete")
             raise HTTPException(
@@ -688,7 +709,7 @@ async def fs_upload_complete(
             "size_bytes": final_size,
             "sha256": computed_hash,
         }
-    except HTTPException:
+    except (HTTPException, ApiError):
         raise
     except Exception as e:
         _remove_quietly(temp_assembly, "backend.api.fs.fs_upload_complete")

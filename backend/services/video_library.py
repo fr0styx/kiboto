@@ -45,6 +45,18 @@ POSTER_SIZE = 360
 FALLBACK_SIZES = (360, 256)  # the poster size, then File Explorer's thumbnail size (often cached already)
 
 Readable = Callable[[str], bool]
+Where = tuple[str, list[Any]]  # an access rule on indexed_files, as SQL and its parameters
+EVERYONE: Where = ("1=1", [])
+
+
+def access_clause(principal: Any) -> Where:
+    """The index's own access rule for this person (the shares, homes and grants they may read), so
+    the newest rows read are rows they may open: a person who sees few folders still gets a full
+    list. The per-path check afterwards stays the final word."""
+    from backend.services.rag_engine_search import RagSearchMixin
+
+    sql, params = RagSearchMixin._build_rbac_clause(principal, "")
+    return sql, list(params)
 
 
 def _index_conn() -> Any:
@@ -124,12 +136,14 @@ def places(user: str) -> dict[str, dict[str, Any]]:
     return out
 
 
-def recent(readable: Readable, user_places: dict[str, dict[str, Any]], limit: int = RECENT_MAX) -> list[dict]:
+def recent(
+    readable: Readable, user_places: dict[str, dict[str, Any]], limit: int = RECENT_MAX, where: Where = EVERYONE
+) -> list[dict]:
     """Videos the index saw most recently changed (new downloads, copies), newest first."""
     rows = _rows(
-        "SELECT canonical_path, size_bytes, mtime_ns FROM indexed_files WHERE modality = 'video'"
+        f"SELECT canonical_path, size_bytes, mtime_ns FROM indexed_files WHERE modality = 'video' AND ({where[0]})"
         " ORDER BY mtime_ns DESC LIMIT ?",
-        (SCAN_ROWS,),
+        (*where[1], SCAN_ROWS),
     )
     out = []
     for path, size, mtime_ns in rows:
@@ -152,14 +166,16 @@ def _folder(path: str, count: int, latest: str | None, mtime_ns: int | None) -> 
     }
 
 
-def folders(readable: Readable, user_places: dict[str, dict[str, Any]], limit: int = FOLDERS_MAX) -> list[dict]:
+def folders(
+    readable: Readable, user_places: dict[str, dict[str, Any]], limit: int = FOLDERS_MAX, where: Where = EVERYONE
+) -> list[dict]:
     """Folders holding videos the person may open, the most recently changed first; folders known
     only from what the person watched come after."""
     # SQLite gives the bare columns of the row holding MAX(): the folder's newest video
     rows = _rows(
         "SELECT parent_dir, canonical_path, MAX(mtime_ns), COUNT(*) FROM indexed_files WHERE modality = 'video'"
-        " GROUP BY parent_dir ORDER BY MAX(mtime_ns) DESC LIMIT ?",
-        (SCAN_ROWS,),
+        f" AND ({where[0]}) GROUP BY parent_dir ORDER BY MAX(mtime_ns) DESC LIMIT ?",
+        (*where[1], SCAN_ROWS),
     )
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
@@ -198,15 +214,17 @@ def folder_items(folder: str, readable: Readable, user_places: dict[str, dict[st
     return sorted(items, key=lambda i: _natural(i["name"]))
 
 
-def search(query: str, readable: Readable, user_places: dict[str, dict[str, Any]]) -> list[dict]:
+def search(
+    query: str, readable: Readable, user_places: dict[str, dict[str, Any]], where: Where = EVERYONE
+) -> list[dict]:
     """Videos whose name holds the words, from the index and the person's places."""
     q = " ".join(query.lower().split())[:100]
     if not q:
         return []
     rows = _rows(
         "SELECT canonical_path, size_bytes, mtime_ns FROM indexed_files WHERE modality = 'video'"
-        " AND instr(lower(file_name), ?) > 0 ORDER BY mtime_ns DESC LIMIT ?",
-        (q, SCAN_ROWS * 4),
+        f" AND instr(lower(file_name), ?) > 0 AND ({where[0]}) ORDER BY mtime_ns DESC LIMIT ?",
+        (q, *where[1], SCAN_ROWS * 4),
     )
     found = {path: _item(path, size, mtime_ns, user_places) for path, size, mtime_ns in rows}
     for path in user_places:

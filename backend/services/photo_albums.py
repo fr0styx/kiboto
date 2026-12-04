@@ -10,9 +10,13 @@ no copies: a photo stays where it is.
 - The maker (or an administrator) renames the album, changes who is invited and deletes it;
   a photo leaves it by the person who added it, the maker or an administrator.
 - Outsiders: the maker may make a share link (today's share links, kind "album"); the link
-  shows the photos its maker may still open, as screen-size copies without their metadata.
+  shows the photos its maker added themselves and may still change (a public link needs write
+  there, as share links do: SEC-30), as screen-size copies without their metadata. Photos other
+  invitees added were shared with the invitees, not with everyone holding the link.
 
 Checks are made without touching a drive (the index's path rule), so a sleeping drive stays asleep.
+The one exception is the photo a link's visitor opens: it is followed to its real file and checked
+with the normal file-access rules first (a link never leads elsewhere, nor into an encrypted folder).
 """
 
 from __future__ import annotations
@@ -36,7 +40,8 @@ MAX_ITEMS = 5000
 MAX_TITLE = 80
 MAX_ADD = 500
 VIEW_KEY_S = 6 * 3600  # an album page's photo addresses work this long after the page was opened
-_VIEW_KEYS: dict[str, tuple[str, float]] = {}
+MAX_VIEW_KEYS = 4  # per link: a page opened earlier keeps working while its own key lasts
+_VIEW_KEYS: dict[str, list[tuple[str, float]]] = {}
 _VIEW_LOCK = threading.Lock()
 
 
@@ -328,32 +333,75 @@ def link_creator(created_by: str) -> Any:
 
 
 def link_paths(link: dict[str, Any]) -> list[str]:
-    """The photos an album link shows: those in the album its maker may still open (newest added last)."""
+    """The photos an album link shows (newest added last): those its maker added themselves and
+    may still open and change (SEC-30: a public link needs write, as share links do). Decided
+    from the paths alone; link_photo() checks the one photo a visitor opens against its real file."""
+    from backend.services.path_access import indexed_path_checker
+
     creator = link_creator(link.get("created_by", ""))
     album = _load().get(str(link.get("album_id") or ""))
     if creator is None or album is None or not invited(album, _user(creator)):
         return []
+    me = _user(creator)
     readable = photo_index.readable(creator)
-    return [i["path"] for i in album["items"] if readable(i["path"])]
+    writable = indexed_path_checker(creator, write=True)
+    return [
+        i["path"] for i in album["items"] if i.get("added_by") == me and readable(i["path"]) and writable(i["path"])
+    ]
+
+
+def link_photo(link: dict[str, Any], n: int) -> str | None:
+    """The real file of photo `n` of an album link, or None when it is not there or may not be
+    shown: the path is followed to its file (a link in a share leads nowhere else), which must be
+    a photo inside the browse folders, outside an encrypted folder, and pass the maker's normal
+    file-access check with write (another person's own cloud is refused even to an admin)."""
+    from fastapi import HTTPException
+
+    from backend.fsutil import resolve_within
+    from backend.services import photo_screen
+    from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
+
+    paths = link_paths(link)
+    creator = link_creator(link.get("created_by", ""))
+    if creator is None or not 0 <= n < len(paths):
+        return None
+    real = resolve_within(paths[n], ALLOWED_BROWSE_ROOTS)
+    if real is None or not photo_formats.is_image(real) or photo_screen.encrypted(real):
+        return None
+    try:
+        for path in (paths[n], real):  # as stored and as found: either may name another person's cloud
+            check_user_path_access(path, creator, write=True)
+    except HTTPException:
+        return None
+    return real
 
 
 def mint_view_key(token: str) -> str:
-    """A key the page's photo addresses carry, so a password link's photos need the opened page."""
+    """A key the page's photo addresses carry, so a password link's photos need the opened page.
+    A new key is made when the newest is half used; earlier ones stay good until they end, so a
+    page someone opened before keeps showing its photos."""
     now = time.time()
     with _VIEW_LOCK:
-        for t in [t for t, (_k, exp) in _VIEW_KEYS.items() if exp < now]:
-            del _VIEW_KEYS[t]
-        key, exp = _VIEW_KEYS.get(token, ("", 0.0))
-        if exp - now < VIEW_KEY_S / 2:
+        for t in list(_VIEW_KEYS):
+            _VIEW_KEYS[t] = [(k, exp) for k, exp in _VIEW_KEYS[t] if exp > now]
+            if not _VIEW_KEYS[t]:
+                del _VIEW_KEYS[t]
+        keys = _VIEW_KEYS.get(token, [])
+        if keys and keys[-1][1] - now >= VIEW_KEY_S / 2:
+            key = keys[-1][0]
+            keys[-1] = (key, now + VIEW_KEY_S)
+        else:
             key = secrets.token_urlsafe(18)
-        _VIEW_KEYS[token] = (key, now + VIEW_KEY_S)
+            keys.append((key, now + VIEW_KEY_S))
+        _VIEW_KEYS[token] = keys[-MAX_VIEW_KEYS:]
     return key
 
 
 def view_key_ok(token: str, key: str) -> bool:
+    now = time.time()
     with _VIEW_LOCK:
-        want, exp = _VIEW_KEYS.get(token, ("", 0.0))
-    return bool(key) and exp > time.time() and secrets.compare_digest(want, key)
+        keys = list(_VIEW_KEYS.get(token, []))
+    return bool(key) and any(exp > now and secrets.compare_digest(want, key) for want, exp in keys)
 
 
 _STYLE = (

@@ -392,7 +392,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "From the video player, Watch together makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. The host sees who watches, removes someone, makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
+          "note": "From the video player, Watch together (not for kids or guests) makes a link that anyone it is sent to can open without an account, with a name of their choice: they see that one film, its subtitles and the chat, nothing else of Kiboto. Play, pause and seek stay in step on every screen (each player corrects its own drift); only the host pauses and seeks unless the host shares control. Guests whose browser can't play the film share one conversion per session. The host sees who watches, removes someone, makes a new link or ends the session; it also ends when the player closes and after 24 hours at most. Off until the host lets people outside join (an admin, confirmed): then the page is published through Tailscale Funnel on the share links' port, beside the share links, and taken off again when no session needs it; otherwise the link works only at home and in the tailnet. Every join, refusal and removal goes to the security log. Tried in tests, not yet on a real machine."
         },
         {
           "name": "Casting films and songs to TVs and speakers (Chromecast, Google TV, DLNA, AirPlay)",
@@ -423,7 +423,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Off until an administrator turns it on. Turning it on explains and starts a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB; the image does not grow): fixed addresses, every file checked against a fixed SHA-256, with progress and Cancel in the Jobs centre; a file that does not match is deleted and said. Linux on x86-64 or ARM64 only. Faces are read on the NAS from the small pictures in Kib's index and stored in that index; kids' photos are left out unless an administrator allows them per kid; names are the household's; Forget everything deletes every face and name, and the downloaded model when ticked; turning it off keeps the model. Tried in tests with a stand-in model, not yet on a real machine."
+          "note": "Off until an administrator turns it on. Turning it on explains and starts a one-time download of the face model (YuNet and SFace from OpenCV Zoo, OpenCV and NumPy from PyPI, about 90 to 112 MB; the image does not grow): fixed addresses, every file checked against a fixed SHA-256, with progress and Cancel in the Jobs centre; a file that does not match is deleted and said. Linux on x86-64 or ARM64 only. Faces are read on the NAS from the small pictures in Kib's index and stored in that index; kids' photos are left out unless an administrator allows them per kid; names are the household's (kids and guests don't name or hide people, and a name joins only people the namer can see); Forget everything deletes every face and name, and the downloaded model when ticked; turning it off keeps the model. Tried in tests with a stand-in model, not yet on a real machine."
         },
         {
           "id": "photos_shared_albums",
@@ -431,7 +431,7 @@
           "beside": "check",
           "linux": "check",
           "os": "check",
-          "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account: it shows screen-size copies without the photos' details and is listed under Links I shared. Tried in tests, not yet on a real machine."
+          "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account: it shows the photos the maker added and may change, as screen-size copies without the photos' details, and is listed under Links I shared. Tried in tests, not yet on a real machine."
         },
         {
           "name": "Disc images (.iso) opened as read-only folders, and column view",

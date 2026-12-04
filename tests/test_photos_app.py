@@ -429,7 +429,11 @@ def test_the_routes(client, auth_headers, lib, monkeypatch):
     assert client.put("/api/photos/faces", json={"enabled": True}, headers=kid).status_code == 403
     assert client.post("/api/photos/faces/forget", headers=kid).status_code == 403
     assert "kids" not in client.get("/api/photos/faces", headers=kid).json()
-    assert client.get("/api/photos/overview", headers=kid).json()["can_link"] is False
+    kid_view = client.get("/api/photos/overview", headers=kid).json()
+    assert kid_view["can_link"] is False and kid_view["can_name"] is False and kid_view["can_album"] is True
+    guest = _login(client, "phguest0", "guest")
+    assert client.get("/api/photos/invitees", headers=guest).status_code == 403  # names of every account: no
+    assert client.get("/api/photos/overview", headers=guest).json()["can_album"] is False
 
 
 def test_people_routes_name_and_hide(client, auth_headers, lib, model):
@@ -448,11 +452,19 @@ def test_people_routes_name_and_hide(client, auth_headers, lib, model):
     assert photos["total"] >= 2
     guest = _login(client, "phguest", "guest")
     assert client.put(f"/api/photos/people/{pid}", json={"name": "Y"}, headers=guest).status_code in (403, 404)
+    kid = _login(client, "phkid3", "kid")
+    for change in ({"name": "Not Mum"}, {"hidden": False}):
+        refused = client.put(f"/api/photos/people/{pid}", json=change, headers=kid)
+        assert refused.status_code == 403 and refused.json()["error"] == "faces_guest"
+    assert client.get(f"/api/photos/people/{pid}", headers=auth_headers).json()["total"] >= 2
     client.post("/api/photos/faces/forget", headers=auth_headers)
 
 
-def test_album_routes_and_the_share_link_page(client, auth_headers, lib):
+def test_album_routes_and_the_share_link_page(client, auth_headers, lib, monkeypatch):
+    from backend import config
+
     _engine, root = lib
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [os.path.realpath(root)])  # a link serves these only
     made = client.post("/api/photos/shared-albums", json={"title": "Trip"}, headers=auth_headers).json()
     aid = made["id"]
     rome = str(root / "rome.jpg")
@@ -511,3 +523,176 @@ def test_album_routes_and_the_share_link_page(client, auth_headers, lib):
     kid = _login(client, "phkid2", "kid")
     mine = client.post("/api/photos/shared-albums", json={"title": "Kid"}, headers=kid).json()
     assert client.post(f"/api/photos/shared-albums/{mine['id']}/link", json={}, headers=kid).status_code == 403
+
+
+# ---------- who may change people, and what an album link shows (4 Dec re-audit) ----------
+
+
+def test_a_name_joins_only_a_person_the_namer_can_see(lib, model, monkeypatch):
+    """FM-6: a name another person has merges the two only when the namer may see that person;
+    otherwise it is a plain rename that tells nothing of the other."""
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, None)
+    _run_all(model)
+    orange = photo_faces.people(SYSTEM)[0]["person_id"]
+    photo_faces.name_person(2, "Grandma", "ann")
+    hidden_from_me = photo_faces.name_person(orange, "grandma", "ben", lambda other: False)
+    assert hidden_from_me == {"person_id": orange, "name": "grandma", "merged": False}
+    assert sorted(p["name"] for p in photo_faces.people(SYSTEM)) == ["Grandma", "grandma"]  # still two people
+    seen = photo_faces.name_person(orange, "Grandma", "ann", lambda other: other == 2)
+    assert seen["merged"] and seen["person_id"] == 2
+    assert [p["name"] for p in photo_faces.people(SYSTEM)] == ["Grandma"]
+
+
+def test_the_person_route_asks_whether_the_namer_sees_the_other(client, auth_headers, lib, model, monkeypatch):
+    client.put("/api/photos/faces", json={"enabled": True}, headers=auth_headers)
+    for t in list(photo_faces._RUN.values()):
+        t.join(10)
+    asked = []
+    real = photo_faces.name_person
+
+    def spy(pid, name, by, may_join=None):
+        asked.append(may_join)
+        return real(pid, name, by, may_join)
+
+    monkeypatch.setattr(photo_faces, "name_person", spy)
+    pid = client.get("/api/photos/people", headers=auth_headers).json()["people"][0]["person_id"]
+    assert client.put(f"/api/photos/people/{pid}", json={"name": "Mum"}, headers=auth_headers).status_code == 200
+    assert asked and callable(asked[0]) and asked[0](pid) is True and asked[0](9999) is False
+    client.post("/api/photos/faces/forget", headers=auth_headers)
+
+
+def test_the_write_rule_for_index_paths(monkeypatch):
+    from backend.services import path_access, share_access
+
+    monkeypatch.setattr(
+        share_access, "grants_for", lambda u: [("/mnt/user/Family", "read"), ("/mnt/user/Own", "write")]
+    )
+    ann = _person("ann")
+    read, write = path_access.indexed_path_checker(ann), path_access.indexed_path_checker(ann, write=True)
+    for path, may_read, may_write in (
+        ("/mnt/user/Family/a.jpg", True, False),
+        ("/mnt/user/Own/a.jpg", True, True),
+        ("/mnt/user/homes/ann/a.jpg", True, True),
+        ("/mnt/user/homes/bob/a.jpg", False, False),
+        ("/mnt/user/Other/a.jpg", False, False),
+    ):
+        assert (read(path), write(path)) == (may_read, may_write), path
+    limited = AuthenticatedPrincipal(
+        {"username": "ann", "role_id": "share_user", "scopes": [], "folders": ["/mnt/user/Own"]}
+    )
+    assert path_access.indexed_path_checker(limited, write=True)("/mnt/user/Own/a.jpg")
+    assert not path_access.indexed_path_checker(limited, write=True)("/mnt/user/homes/ann/a.jpg")
+
+
+@pytest.fixture
+def linked(family, private_is_hidden, monkeypatch):
+    """An album ann made and ben was invited to, a link ann made for it, and who may change what."""
+    from backend import config
+    from backend.services import path_access
+
+    _engine, root = family
+    monkeypatch.setattr(config, "ALLOWED_BROWSE_ROOTS", [os.path.realpath(root)])
+    monkeypatch.setattr(photo_albums, "link_creator", lambda name: _person(name) if name else None)
+    # ann may change everything but "rome copy.jpg" (in a folder she may only read)
+    monkeypatch.setattr(
+        path_access,
+        "indexed_path_checker",
+        lambda p, write=False: lambda path: not (write and "rome copy" in path),
+    )
+    checked = []
+
+    def check(path, principal, write=False, allow_list=False):
+        from fastapi import HTTPException
+
+        checked.append((path, principal.username, write))
+        if "/secret/" in path:
+            raise HTTPException(status_code=403, detail="no")
+
+    monkeypatch.setattr(path_access, "check_user_path_access", check)
+    aid = photo_albums.create(_person("ann"), "Trip", ["ben"], [])["id"]
+    return root, aid, {"created_by": "ann", "album_id": aid}, checked
+
+
+def test_an_album_link_shows_only_the_photos_its_maker_added_and_may_change(linked):
+    """FM-3: SEC-30's rule for public links (write), and nothing other invitees added."""
+    root, aid, link, _checked = linked
+    rome, copy, beach = (str(root / n) for n in ("rome.jpg", "rome copy.jpg", "beach.jpg"))
+    photo_albums.add(aid, _person("ann"), [rome, copy])
+    photo_albums.add(aid, _person("ben"), [beach])
+    assert photo_albums.link_paths(link) == [rome]
+    assert photo_albums.link_info("tok", link)["count"] == 1
+    assert photo_albums.link_paths({**link, "created_by": "ben"}) == [beach]  # a link by ben: only ben's own
+    assert photo_albums.link_paths({**link, "created_by": "cat"}) == []  # not invited
+
+
+def test_an_album_links_photo_is_its_real_file_checked_like_any_other(linked, tmp_path, monkeypatch):
+    """SE-2: the photo a visitor opens is followed to its real file, checked with the normal
+    file-access rule (write), and never comes from outside the folders or an encrypted folder."""
+    from backend import fsutil
+
+    root, aid, link, checked = linked
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    _photo(outside / "x.jpg")
+    os.symlink(outside / "x.jpg", root / "escape.jpg")
+    os.symlink(root / "secret" / "diary.jpg", root / "peek.jpg")
+    (root / "vault").mkdir()
+    _photo(root / "vault" / "v.jpg")
+    monkeypatch.setattr(fsutil, "ENCRYPTED_ROOT", os.path.realpath(root / "vault"))
+    rome = str(root / "rome.jpg")
+    photo_albums.add(
+        aid, _person("ann"), [rome, str(root / "escape.jpg"), str(root / "peek.jpg"), str(root / "vault" / "v.jpg")]
+    )
+    assert len(photo_albums.link_paths(link)) == 4
+    assert photo_albums.link_photo(link, 0) == os.path.realpath(rome)
+    assert checked[-1] == (os.path.realpath(rome), "ann", True)
+    assert photo_albums.link_photo(link, 1) is None  # leads out of the folders
+    assert photo_albums.link_photo(link, 2) is None  # leads into a folder the maker may not open
+    assert checked[-1][0] == os.path.realpath(root / "secret" / "diary.jpg")
+    assert photo_albums.link_photo(link, 3) is None  # an open encrypted folder
+    assert photo_albums.link_photo(link, 4) is None and photo_albums.link_photo(link, -1) is None
+    assert photo_albums.link_photo({**link, "created_by": ""}, 0) is None
+
+
+def test_an_admins_link_never_opens_another_persons_own_cloud(family, private_is_hidden, monkeypatch):
+    from backend import config
+    from backend.services import remote_meta
+
+    _engine, root = family
+    bob_cloud = os.path.join(remote_meta.remotes_root(), remote_meta.PEOPLE, "bob", "Pictures", "b.jpg")
+    os.makedirs(os.path.dirname(bob_cloud), exist_ok=True)
+    try:
+        _photo(bob_cloud)
+        monkeypatch.setattr(
+            config, "ALLOWED_BROWSE_ROOTS", [os.path.realpath(root), os.path.realpath(remote_meta.remotes_root())]
+        )
+        admin = _person("root", role="superadmin", scopes=["*"])
+        monkeypatch.setattr(photo_albums, "link_creator", lambda name: admin)
+        aid = photo_albums.create(admin, "Admin's", [], [])["id"]
+        photo_albums.add(aid, admin, [str(root / "rome.jpg"), bob_cloud])
+        link = {"created_by": "root", "album_id": aid}
+        assert photo_albums.link_paths(link) == [str(root / "rome.jpg"), bob_cloud]
+        assert photo_albums.link_photo(link, 0) == os.path.realpath(root / "rome.jpg")
+        assert photo_albums.link_photo(link, 1) is None
+    finally:
+        shutil.rmtree(os.path.join(remote_meta.remotes_root(), remote_meta.PEOPLE, "bob"), ignore_errors=True)
+
+
+def test_a_page_opened_earlier_keeps_its_photos_after_someone_else_opens_the_link(monkeypatch):
+    """FM-10: a new key is made when the newest is half used, and earlier keys stay good until they end."""
+    photo_albums._VIEW_KEYS.clear()
+    now = [1_000_000.0]
+    monkeypatch.setattr(photo_albums.time, "time", lambda: now[0])
+    grandma = photo_albums.mint_view_key("tok")
+    now[0] += photo_albums.VIEW_KEY_S / 2 + 60
+    aunt = photo_albums.mint_view_key("tok")
+    assert aunt != grandma
+    assert photo_albums.view_key_ok("tok", grandma) and photo_albums.view_key_ok("tok", aunt)
+    now[0] += photo_albums.VIEW_KEY_S / 2  # grandma's key ends 6 hours after her visit
+    assert not photo_albums.view_key_ok("tok", grandma) and photo_albums.view_key_ok("tok", aunt)
+    for _ in range(10):
+        now[0] += photo_albums.VIEW_KEY_S / 2 + 1
+        photo_albums.mint_view_key("tok")
+    assert len(photo_albums._VIEW_KEYS["tok"]) <= photo_albums.MAX_VIEW_KEYS
+    photo_albums._VIEW_KEYS.clear()

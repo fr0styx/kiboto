@@ -400,6 +400,8 @@ describe('shared albums', () => {
     answers['/api/photos/shared-albums'] = { albums: [] };
     const main = document.createElement('div');
     await shared.renderShared(ctxOf(main, { overview: { can_name: false } }));
+    expect(main.querySelector('[data-sa-new]')).not.toBeNull(); // a kid can't name people but makes albums
+    await shared.renderShared(ctxOf(main, { overview: { can_name: false, can_album: false } }));
     expect(main.querySelector('[data-sa-new]')).toBeNull();
     answers['/api/photos/shared-albums'] = new Error('down');
     expect(await shared.renderShared(ctxOf(main))).toEqual([]);

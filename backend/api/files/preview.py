@@ -358,9 +358,16 @@ def fs_stream_compat(
     X-Kiboto-Start says where the stream really starts (copy mode lands on the keyframe before)."""
     target = _video_target(path, principal)
     opts = _options(mode, audio, channels, burn, q)
-    viewer = f"{(principal.username or '').lower()}|{(sid or target)[:200]}"
+    return compat_response(target, start, opts, f"{(principal.username or '').lower()}|{(sid or target)[:200]}")
+
+
+def compat_response(
+    target: str, start: float, opts: video_compat.Options, viewer: str, group: str | None = None
+) -> StreamingResponse:
+    """The live conversion of an already checked file as the answer; a `group` (one Watch together
+    session) has one conversion at most, and video_compat.Taken says another viewer has it."""
     try:
-        live = video_compat.open_stream(target, max(0.0, min(start, 7 * 24 * 3600)), opts, viewer)
+        live = video_compat.open_stream(target, max(0.0, min(start, 7 * 24 * 3600)), opts, viewer, group)
     except video_compat.Busy as e:
         raise _busy(e) from e
     begins = live.wait_start()
@@ -391,6 +398,11 @@ def fs_stream_compat_start(
     except (FFmpegError, ValueError, OSError) as e:
         logger.info("No stream start for %s: %s", one_line(os.path.basename(target)), one_line(e))
         return {"start": round(asked, 3)}
+
+
+def video_target(path: str, principal: AuthenticatedPrincipal) -> str:
+    """The video file at `path` once the person's access is checked (415 when it is no video)."""
+    return _video_target(path, principal)
 
 
 def _video_target(path: str, principal: AuthenticatedPrincipal) -> str:

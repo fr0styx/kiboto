@@ -163,6 +163,16 @@ def add_chunk(upload_id: str, idx: int, nbytes: int, sha256: str, now: float | N
         conn.close()
 
 
+def forget_chunk(upload_id: str, idx: int) -> None:
+    """A piece found damaged when the file is put together: it counts as not arrived, to be sent again."""
+    conn = _conn()
+    try:
+        conn.execute("DELETE FROM upload_chunks WHERE upload_id=? AND idx=?", (upload_id, int(idx)))
+        conn.commit()
+    finally:
+        conn.close()
+
+
 def drop(upload_id: str) -> None:
     conn = _conn()
     try:

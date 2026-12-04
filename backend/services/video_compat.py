@@ -19,6 +19,9 @@ always streams live, so no readable copy is left on the system disk (NSEC-3).
 At most two live conversions run at once, and kept copies made in the background have a
 slot of their own. A viewer that seeks replaces its own stream: the old one is stopped
 and its slot handed over, so a seek never finds the server busy with the stream it leaves.
+A group of viewers (the guests of one Watch together session) has one live conversion at most:
+the one viewer holding it keeps it while it runs, and the others are told it is taken (Taken),
+so guests never take both slots from the household.
 """
 
 import logging
@@ -50,7 +53,7 @@ from backend.services.video_pipeline import (
 
 logger = logging.getLogger("kiboto.video_compat")
 
-__all__ = ["COPY", "FULL", "Busy", "Options", "options"]
+__all__ = ["COPY", "FULL", "Busy", "Options", "Taken", "options"]
 
 MAX_LIVE = 2
 _slots = threading.BoundedSemaphore(MAX_LIVE)  # live streams and conversions someone waits for
@@ -62,6 +65,7 @@ HANDOVER_WAIT_S = 6.0  # how long a viewer's new stream waits for its old one to
 RETRY_AFTER_S = 5
 _viewers: dict[str, "LiveStream"] = {}
 _viewers_lock = threading.Lock()
+_groups: dict[str, "LiveStream"] = {}  # a group's one live conversion, while it runs
 
 
 def _hwenc_allowed() -> bool:
@@ -108,6 +112,10 @@ def capabilities() -> dict[str, object]:
 
 class Busy(RuntimeError):
     retry_after = RETRY_AFTER_S
+
+
+class Taken(RuntimeError):
+    """Another viewer of the same group holds the group's one live conversion."""
 
 
 class _Sink:
@@ -352,13 +360,41 @@ def _hand_over(viewer: str | None) -> None:
             logger.info("A replaced video stream is slow to stop")
 
 
-def open_stream(path: str, start: float = 0.0, opts: Options | None = None, viewer: str | None = None) -> LiveStream:
-    """Starts a live conversion; raises Busy when both slots are taken by other viewers."""
+def _claim(group: str | None, live: "LiveStream") -> None:
+    """Gives the group's one live conversion to this stream, unless another viewer's is running."""
+    if not group:
+        return
+    with _viewers_lock:
+        held = _groups.get(group)
+        if held is not None and held.viewer != live.viewer and not held.done.is_set():
+            raise Taken("This group's conversion is in use")
+        _groups[group] = live
+
+
+def _unclaim(group: str | None, live: "LiveStream") -> None:
+    if not group:
+        return
+    with _viewers_lock:
+        if _groups.get(group) is live:
+            del _groups[group]
+
+
+def open_stream(
+    path: str,
+    start: float = 0.0,
+    opts: Options | None = None,
+    viewer: str | None = None,
+    group: str | None = None,
+) -> LiveStream:
+    """Starts a live conversion; raises Busy when both slots are taken by other viewers, and Taken
+    when another viewer of `group` already has that group's one conversion."""
     opts = opts or options()
+    live = LiveStream(viewer)
+    _claim(group, live)
     _hand_over(viewer)
     if not _slots.acquire(timeout=SLOT_WAIT_S):
+        _unclaim(group, live)
         raise Busy("Two videos are already being converted")
-    live = LiveStream(viewer)
     if viewer:
         with _viewers_lock:
             _viewers[viewer] = live
@@ -374,6 +410,7 @@ def open_stream(path: str, start: float = 0.0, opts: Options | None = None, view
             _slots.release()
             live.done.set()
             live._started.set()
+            _unclaim(group, live)
             with _viewers_lock:
                 if viewer and _viewers.get(viewer) is live:
                     _viewers.pop(viewer, None)

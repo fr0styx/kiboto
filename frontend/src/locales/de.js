@@ -12936,4 +12936,6 @@ export default {
   "photos.fmodel_forget_too": "Auch das heruntergeladene Gesichtsmodell löschen",
   "jobs.t.face_model": "Gesichtsmodell für Personen auf Fotos herunterladen",
   "srv.wallpaper_own_bytes": "Ihre eigenen Bilder dürfen zusammen höchstens {mb} MB groß sein. Löschen Sie zuerst eines.",
+  "wtg.err_role": "Kinder und Gäste können „Gemeinsam ansehen“ nicht starten.",
+  "wtg.g_no_room": "Ihr Browser kann diesen Film nicht direkt abspielen, und das NAS wandelt ihn pro Sitzung nur für einen Gast um. Ein anderer Gast nutzt das gerade.",
 };

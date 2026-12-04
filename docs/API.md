@@ -762,13 +762,13 @@ request and response schemas.
 | `DELETE` | `/api/v1/photos/faces/model` | `system:config` | Deletes the downloaded face model files (faces already found stay until Forget everything) |
 | `POST` | `/api/v1/photos/faces/model` | `system:config` | Starts the one-time download of the face model (YuNet and SFace with OpenCV and NumPy, from fixed addresses, checked against fixed SHA-25… |
 | `POST` | `/api/v1/photos/faces/model/cancel` | `system:config` | Stops the face model download; the part fetched so far is deleted |
-| `GET` | `/api/v1/photos/invitees` | any of `shares:read`, `storage:read`, `system:view` | The people and groups an album can be shared with (names only) |
+| `GET` | `/api/v1/photos/invitees` | any of `shares:user_write`, `files:write`, `storage:admin` | The people and groups an album can be shared with (names only), for those who make and change albums: guests and read-only tokens don't g… |
 | `GET` | `/api/v1/photos/map` | any of `shares:read`, `storage:read`, `system:view` | Where the photos were taken, in squares of `cell` degrees, for the app's offline map |
 | `GET` | `/api/v1/photos/on-this-day` | any of `shares:read`, `storage:read`, `system:view` | Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year |
 | `GET` | `/api/v1/photos/overview` | any of `shares:read`, `storage:read`, `system:view` | What the app starts from: whether Kib's index is there and how many photos it holds for this person, whether people grouping is on (and a… |
 | `GET` | `/api/v1/photos/people` | any of `shares:read`, `storage:read`, `system:view` | The people in photos this person may open (hidden=true: the people someone hid) |
 | `GET` | `/api/v1/photos/people/{person_id}` | any of `shares:read`, `storage:read`, `system:view` | The photos this person may open that show one person, by day |
-| `PUT` | `/api/v1/photos/people/{person_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Names a person for the whole household (a name another person has puts the two together), or hides them from People |
+| `PUT` | `/api/v1/photos/people/{person_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Names a person for the whole household, or hides them from People |
 | `GET` | `/api/v1/photos/search` | any of `shares:read`, `storage:read`, `system:view` | Photos whose caption, tags, place, file name or text read in them hold every word |
 | `GET` | `/api/v1/photos/shared-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums this person made or is invited to |
 | `POST` | `/api/v1/photos/shared-albums` | any of `shares:user_write`, `files:write`, `storage:admin` | Makes an album and invites people and groups; everyone invited can add photos to it |

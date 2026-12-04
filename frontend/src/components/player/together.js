@@ -18,6 +18,7 @@ export function errorWords(err) {
     busy: t('wtg.err_busy', 'Too many sessions are running. End one first.'),
     not_video: t('wtg.err_not_video', 'Only a video can be watched together.'),
     forbidden: t('wtg.err_forbidden', 'Only an admin can let people outside join.'),
+    watch_role: t('wtg.err_role', "Kids and guests can't start Watch together."),
     not_found: t('wtg.err_gone', 'That person has already left.'),
     ended: t('wtg.ended', 'The session has ended.'),
   };

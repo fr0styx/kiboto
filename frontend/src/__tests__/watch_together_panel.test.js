@@ -299,6 +299,7 @@ describe('words', () => {
   it('for refusals, Funnel steps and time left', () => {
     expect(errorWords({ error: 'not_video' })).toBe('Only a video can be watched together.');
     expect(errorWords(null)).toBe('That did not work. Try again.');
+    expect(errorWords({ error: 'watch_role' })).toBe("Kids and guests can't start Watch together.");
     expect(outsideProblem({ ok: true })).toBe('');
     expect(outsideProblem({ ok: false, funnel: { ready: false, connected: false } })).toContain('Connect this NAS');
     expect(outsideProblem({ ok: false, funnel: { ready: false, connected: true, https: true } })).toContain(

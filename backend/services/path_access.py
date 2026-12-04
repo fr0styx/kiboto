@@ -193,8 +193,9 @@ def without_folders(principal: Any) -> Any:
     return AuthenticatedPrincipal({**getattr(principal, "raw_data", {}), "folders": []})
 
 
-def indexed_path_checker(principal: AuthenticatedPrincipal | None) -> Any:
-    """Read access for file paths taken from the AI index, without touching the disks.
+def indexed_path_checker(principal: AuthenticatedPrincipal | None, write: bool = False) -> Any:
+    """Read access (with write, write access) for file paths taken from the AI index, without
+    touching the disks.
 
     Same rules as check_user_path_access, applied to the stored canonical path, with the
     user's share grants loaded once. Returns a function path -> bool (cached per path).
@@ -203,7 +204,7 @@ def indexed_path_checker(principal: AuthenticatedPrincipal | None) -> Any:
         return lambda _path: False
     folders = token_folders(principal)
     if folders:
-        inner = indexed_path_checker(without_folders(principal))
+        inner = indexed_path_checker(without_folders(principal), write)
         return lambda path: within_token_folders(path, folders) and inner(path)
     if _is_files_admin(principal):
         return lambda _path: True
@@ -212,17 +213,24 @@ def indexed_path_checker(principal: AuthenticatedPrincipal | None) -> Any:
     username = (principal.username or "").lower()
     grants = grants_for(username) if username else []
     cache: dict[str, bool] = {}
+    levels = ("write",) if write else ("read", "write")
 
     def readable(path: str) -> bool:
         ok = cache.get(path)
         if ok is None:
-            ok = cache[path] = _indexed_readable(path, username, grants, file_level)
+            ok = cache[path] = _indexed_readable(path, username, grants, file_level, levels)
         return ok
 
     return readable
 
 
-def _indexed_readable(path: str, username: str, grants: list[tuple[str, str]], file_level: Any) -> bool:
+def _indexed_readable(
+    path: str,
+    username: str,
+    grants: list[tuple[str, str]],
+    file_level: Any,
+    levels: tuple[str, ...] = ("read", "write"),
+) -> bool:
     norm = os.path.normpath(str(path or "")).replace("\\", "/")
     if not username or not norm.startswith("/"):
         return False
@@ -237,7 +245,7 @@ def _indexed_readable(path: str, username: str, grants: list[tuple[str, str]], f
         idx_homes = parts.index("homes")
         if idx_homes + 1 < len(parts) and parts[idx_homes + 1].lower() != username:
             return False
-    return file_level(username, norm, grants) in ("read", "write")
+    return file_level(username, norm, grants) in levels
 
 
 def user_can_access_path(req_path: str, principal: AuthenticatedPrincipal | None, allow_list: bool = False) -> bool:

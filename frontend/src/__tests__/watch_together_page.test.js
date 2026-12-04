@@ -167,6 +167,29 @@ describe('the film on the page', () => {
     expect(live.destroy).toHaveBeenCalled();
   });
 
+  it("tells only when another guest has the session's conversion", () => {
+    const v = loadPage();
+    let made = null;
+    const onNoRoom = vi.fn();
+    const onRestart = vi.fn();
+    createGuestPlayer(v, {
+      createLiveSource: (o) => {
+        made = o;
+        return { start: vi.fn(), failed: vi.fn(), destroy: vi.fn() };
+      },
+      onNoRoom,
+      onRestart,
+    });
+    v.dispatchEvent(new Event('error'));
+    made.onStatus('failed', { status: 500 });
+    made.onStatus('busy', { inS: 2 });
+    expect(onNoRoom).not.toHaveBeenCalled();
+    made.onStatus('failed', { status: 409 });
+    expect(onNoRoom).toHaveBeenCalledTimes(1);
+    made.onStatus('offset', { offset: 3 });
+    expect(onRestart).toHaveBeenCalledTimes(1);
+  });
+
   it('says when the browser waits for a tap', async () => {
     const v = loadPage();
     v.play = vi.fn(() => Promise.reject(new Error('NotAllowed')));
@@ -209,6 +232,36 @@ describe('a session on the page', () => {
     es.emit('removed', {});
     expect(document.getElementById('wt-note').textContent).toContain('The host removed you');
     expect(es.closed).toBe(true);
+  });
+
+  it('says on the page that another guest has the conversion, also after the host shares control', () => {
+    let opts = null;
+    const player = {
+      play: vi.fn(),
+      pause: vi.fn(),
+      playing: () => false,
+      offset: () => 0,
+      now: () => 0,
+      destroy: vi.fn(),
+    };
+    startSession(
+      { ...VIEW },
+      {
+        fetch: fakeFetch(),
+        EventSource: FakeES,
+        timers,
+        createGuestPlayer: (_v, o) => {
+          opts = o;
+          return player;
+        },
+      }
+    );
+    const who = document.getElementById('wt-who');
+    expect(who.textContent).toBe('The host pauses and seeks');
+    opts.onNoRoom();
+    expect(who.textContent).toContain('one guest per session');
+    FakeES.last.emit('settings', { shared: true });
+    expect(who.textContent).toContain('one guest per session');
   });
 
   it('chats, picks subtitles, plays when allowed and leaves', async () => {

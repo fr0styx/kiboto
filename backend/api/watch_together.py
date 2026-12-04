@@ -26,6 +26,7 @@ public_router = APIRouter(prefix=wt.PATH, include_in_schema=False)
 READ_SCOPES = ("shares:read", "storage:read", "system:view")
 # starting or running a session shares a film with whoever has the link: the same scopes as making a share link
 WRITE_SCOPES = ("files:write", "shares:user_write", "storage:admin")
+NO_HOST_ROLES = ("kid", "guest")  # like album links: kids and guests don't open things to people with a link
 SessionId = Annotated[str, Path(pattern=r"^[0-9a-f]{16}$")]
 PersonId = Annotated[str, Path(pattern=r"^g[0-9a-f]{8}$")]
 JOIN_FAILS, JOIN_TRIES, CHATS, CONTROLS, READS = (10, 600.0), (30, 600.0), (8, 20.0), (40, 60.0), (2400, 60.0)
@@ -126,6 +127,8 @@ def start_watch_session(
     """Starts watching a film together: the answer has the link to send (`link`, `/watch/#zwt_…`)."""
     if not principal.user_id or principal.is_api_token:
         raise ApiError(403, "Watch together is started from the player.", "forbidden")
+    if principal.role_id in NO_HOST_ROLES:
+        raise ApiError(403, "Kids and guests can't start Watch together.", "watch_role")
     film = _film(req.path, principal)
     try:
         session = wt.start(req.path, film, principal)
@@ -426,16 +429,25 @@ def watch_stream(request: Request) -> Response:
 
 @public_router.get("/api/compat")
 def watch_compat(request: Request, start: float = 0.0) -> Response:
-    """The film converted while it plays (H.264 and AAC), from `start`, for a browser that can't play it."""
-    from backend.api.files.preview import fs_stream_compat
+    """The film converted while it plays (H.264 and AAC), from `start`, for a browser that can't play it.
+    The guests of a session share one conversion slot: while one guest has it, another is told (409
+    convert_taken), so guests never hold both of the machine's slots."""
+    from backend.api.files.preview import compat_response, video_target
+    from backend.services import video_compat
 
     try:
         session, person = _guest(request)
+        target = video_target(session.path, session.principal)
+        viewer = f"{(session.principal.username or '').lower()}|watch-{session.id}-{person.id}"
+        try:
+            opts = video_compat.options(video_compat.FULL)
+            return compat_response(target, start, opts, viewer, f"watch-{session.id}")
+        except video_compat.Taken:
+            raise wt.Refused(
+                "convert_taken", "Another guest's browser is using this session's conversion.", 409
+            ) from None
     except wt.Refused as e:
         return _refuse(e)
-    return fs_stream_compat(
-        session.path, start=start, mode="full", sid=f"watch-{session.id}-{person.id}", principal=session.principal
-    )
 
 
 @public_router.get("/api/subs/{n}")

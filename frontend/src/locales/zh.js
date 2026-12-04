@@ -12936,4 +12936,6 @@ export default {
   "photos.fmodel_forget_too": "同时删除下载的人脸模型",
   "jobs.t.face_model": "正在为“照片中的人物”下载人脸模型",
   "srv.wallpaper_own_bytes": "你自己的图片合计最多 {mb} MB。请先删除一张。",
+  "wtg.err_role": "孩子和访客不能发起“一起看”。",
+  "wtg.g_no_room": "你的浏览器无法直接播放这部影片，而 NAS 每个会话只为一位访客转换。另一位访客正在使用。",
 };

@@ -115,7 +115,7 @@ export async function renderShared(/** @type {any} */ ctx) {
     box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
     return [];
   }
-  const guest = ctx.overview?.can_name === false;
+  const guest = ctx.overview?.can_album === false;
   box.innerHTML = html`<div class="pa-head">
       <h2 class="pa-title">${t('photos.nav_shared', 'Shared albums')}</h2>
       ${guest ? '' : html`<button type="button" class="btn-pill-toggle is-primary is-small" data-sa-new>${t('photos.album_new', 'New album')}</button>`}

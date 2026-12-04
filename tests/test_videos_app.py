@@ -33,18 +33,25 @@ def here(monkeypatch, tmp_path):
     shutil.rmtree(folder, ignore_errors=True)
 
 
-def _index(tmp_path, rows):
-    """A Kib index holding (path, size, mtime_ns, modality) rows."""
+def _index(tmp_path, rows, tiers=None):
+    """A Kib index holding (path, size, mtime_ns, modality) rows; `tiers` gives some paths their
+    (visibility_tier, owner_username) as the indexer records them (else a public share)."""
     db = tmp_path / "index.db"
     conn = sqlite3.connect(db)
     conn.execute(
         "CREATE TABLE IF NOT EXISTS indexed_files (file_id INTEGER PRIMARY KEY, canonical_path TEXT UNIQUE,"
-        " parent_dir TEXT, file_name TEXT, modality TEXT, size_bytes INTEGER, mtime_ns INTEGER)"
+        " parent_dir TEXT, file_name TEXT, modality TEXT, size_bytes INTEGER, mtime_ns INTEGER,"
+        " visibility_tier TEXT DEFAULT 'public_share', owner_username TEXT DEFAULT '', share_name TEXT DEFAULT '',"
+        " allowed_users_csv TEXT DEFAULT '')"
     )
+    tiers = tiers or {}
     conn.executemany(
-        "INSERT INTO indexed_files (canonical_path, parent_dir, file_name, modality, size_bytes, mtime_ns)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        [(p, os.path.dirname(p), os.path.basename(p), m, size, mt) for p, size, mt, m in rows],
+        "INSERT INTO indexed_files (canonical_path, parent_dir, file_name, modality, size_bytes, mtime_ns,"
+        " visibility_tier, owner_username) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        [
+            (p, os.path.dirname(p), os.path.basename(p), m, size, mt, *tiers.get(p, ("public_share", "")))
+            for p, size, mt, m in rows
+        ],
     )
     conn.commit()
     conn.close()
@@ -124,6 +131,7 @@ def test_the_home_lists_only_what_the_person_may_open(client, here, tmp_path, mo
     engine = _index(tmp_path, [(f"{here}/Mine/a.mkv", 1, 5, "video"), (f"{here}/Theirs/b.mkv", 1, 6, "video")])
     headers = _login(client, f"va_{uuid.uuid4().hex[:6]}", "share_user")
     monkeypatch.setattr(videos, "indexed_path_checker", lambda p: lambda path: "/Mine" in path)
+    monkeypatch.setattr(video_library, "access_clause", lambda p: video_library.EVERYONE)  # the per-path check alone
     with patch("backend.services.rag_engine._RAG_ENGINE", engine):
         home = client.get("/api/videos/home", headers=headers).json()
         found = client.get("/api/videos/search", params={"q": "b"}, headers=headers).json()
@@ -131,6 +139,25 @@ def test_the_home_lists_only_what_the_person_may_open(client, here, tmp_path, mo
     assert [i["name"] for i in home["recent"]] == ["a.mkv"]
     assert [f["name"] for f in home["folders"]] == ["Mine"]
     assert found["items"] == [] and refused.status_code == 404
+
+
+def test_people_who_see_few_folders_still_get_their_videos(client, here, tmp_path):
+    """The index's access rule is applied in the query: 700 newer videos the person may not open
+    don't push theirs out of Recently added, folders and search (FM-7)."""
+    user = f"vk_{uuid.uuid4().hex[:6]}"
+    headers = _login(client, user, "kid")
+    mine = f"{here}/homes/{user}/Cartoons/Toon.mkv"
+    others = [f"{here}/homes/someone/Clips/clip{n:03d}.mkv" for n in range(700)]
+    rows = [(mine, 1, 1, "video")] + [(p, 1, 1_000 + n, "video") for n, p in enumerate(others)]
+    tiers = {mine: ("user_home", user), **{p: ("user_home", "someone") for p in others}}
+    engine = _index(tmp_path, rows, tiers)
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(here):
+        home = client.get("/api/videos/home", headers=headers).json()
+        found = client.get("/api/videos/search", params={"q": "toon"}, headers=headers).json()
+        clips = client.get("/api/videos/search", params={"q": "clip"}, headers=headers).json()
+    assert [i["name"] for i in home["recent"]] == ["Toon.mkv"]
+    assert [f["name"] for f in home["folders"]] == ["Cartoons"]
+    assert [i["name"] for i in found["items"]] == ["Toon.mkv"] and clips["items"] == []
 
 
 def test_a_folder_and_a_search_come_from_records_only(client, auth_headers, here, tmp_path):

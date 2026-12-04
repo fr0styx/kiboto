@@ -12936,4 +12936,6 @@ export default {
   "photos.fmodel_forget_too": "Supprimer aussi le modèle de visages téléchargé",
   "jobs.t.face_model": "Téléchargement du modèle de visages pour les personnes sur les photos",
   "srv.wallpaper_own_bytes": "Vos propres images peuvent occuper jusqu’à {mb} Mo au total. Supprimez-en une d’abord.",
+  "wtg.err_role": "Les enfants et les invités ne peuvent pas lancer Regarder ensemble.",
+  "wtg.g_no_room": "Votre navigateur ne peut pas lire ce film tel quel, et le NAS ne le convertit que pour un invité par session. Un autre invité l’utilise en ce moment.",
 };

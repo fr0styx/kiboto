@@ -29,6 +29,7 @@ ADMIN = Depends(require_scope("system:config"))
 WRITE = Depends(require_scope("shares:user_write", "files:write", "storage:admin"))
 LINK_SCOPES = ("files:write", "shares:user_write", "storage:admin")
 NO_OUTSIDE_ROLES = ("kid", "guest")
+NO_NAMING_ROLES = ("kid", "guest")  # names and hiding are the household's: kids and guests don't change them
 
 
 def _user(principal: AuthenticatedPrincipal) -> str:
@@ -65,7 +66,8 @@ async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_curren
         "faces": faces,
         "is_admin": admin,
         "can_link": _can_link(principal),
-        "can_name": principal.role_id != "guest",
+        "can_name": principal.role_id not in NO_NAMING_ROLES,
+        "can_album": principal.role_id != "guest",
         "me": _user(principal),
     }
 
@@ -224,17 +226,22 @@ async def photos_person(
 async def photos_person_put(
     person_id: int, req: PhotosPersonIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
-    """Names a person for the whole household (a name another person has puts the two together),
-    or hides them from People. Guests can't."""
+    """Names a person for the whole household, or hides them from People. A name another person
+    has puts the two together only when that person is in photos the namer may open too (else it
+    is a plain rename, and nothing tells of the other). Kids and guests can't."""
     await asyncio.to_thread(_faces_on)
-    if principal.role_id == "guest":
-        raise ApiError(403, "Guests can't name people.", "faces_guest")
+    if principal.role_id in NO_NAMING_ROLES:
+        raise ApiError(403, "Kids and guests can't name or hide people.", "faces_guest")
     if not await asyncio.to_thread(photo_faces.files_of, person_id, principal):
         raise ApiError(404, "This person is not in photos you can open.", "person_not_found")
     out: dict[str, Any] = {"person_id": person_id}
+
+    def seen(other: int) -> bool:
+        return bool(photo_faces.files_of(other, principal))
+
     try:
         if req.name is not None:
-            out = await asyncio.to_thread(photo_faces.name_person, person_id, req.name, _user(principal))
+            out = await asyncio.to_thread(photo_faces.name_person, person_id, req.name, _user(principal), seen)
         if req.hidden is not None:
             await asyncio.to_thread(photo_faces.hide_person, out["person_id"], req.hidden)
             out["hidden"] = req.hidden
@@ -267,9 +274,10 @@ class PhotosAlbumLinkIn(BaseModel):
     password: str | None = Field(default=None, max_length=200)
 
 
-@router.get("/photos/invitees", dependencies=[READ])
+@router.get("/photos/invitees", dependencies=[WRITE])
 async def photos_invitees(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """The people and groups an album can be shared with (names only)."""
+    """The people and groups an album can be shared with (names only), for those who make and
+    change albums: guests and read-only tokens don't get the list of accounts."""
 
     def people() -> dict[str, Any]:
         from backend.services import people_groups
@@ -391,11 +399,11 @@ def _album_link_photo(token: str, n: int, key: str, thumb: bool) -> tuple[bytes,
         raise HTTPException(status_code=410, detail="Share link has expired")
     if not photo_albums.view_key_ok(token, key):
         raise HTTPException(status_code=403, detail="Open the album's page again.")
-    paths = photo_albums.link_paths(link)
-    if not 0 <= n < len(paths):
+    real = photo_albums.link_photo(link, n)
+    if real is None:
         raise HTTPException(status_code=404, detail="This photo is no longer in the album.")
     try:
-        found = photo_screen.copy(paths[n], 1024 if thumb else photo_screen.SCREEN)
+        found = photo_screen.copy(real, 1024 if thumb else photo_screen.SCREEN)
     except (OSError, photo_screen.TooLarge):
         found = None
     if found is None:

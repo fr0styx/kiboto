@@ -24,6 +24,7 @@ import os
 import struct
 import threading
 import time
+from collections.abc import Callable
 from typing import Any
 
 from backend import config
@@ -346,8 +347,9 @@ def files_of(person_id: int, principal: Any) -> set[int]:
     return {int(r["file_id"]) for r in photo_index._query(sql, [int(person_id)], principal)}
 
 
-def name_person(person_id: int, name: str, by: str) -> dict[str, Any]:
-    """Names a person for the household. A name another person has puts the two together."""
+def name_person(person_id: int, name: str, by: str, may_join: Callable[[int], bool] | None = None) -> dict[str, Any]:
+    """Names a person for the household. A name another person has puts the two together, when
+    may_join(that person) says the namer may see them; otherwise it is only a rename."""
     name = " ".join((name or "").split())[:MAX_NAME]
 
     def do(conn: Any) -> dict[str, Any]:
@@ -355,10 +357,12 @@ def name_person(person_id: int, name: str, by: str) -> dict[str, Any]:
             raise KeyError(person_id)
         other = None
         if name:
-            other = conn.execute(
-                "SELECT person_id FROM photo_face_people WHERE lower(name) = lower(?) AND person_id != ?",
+            found = conn.execute(
+                "SELECT person_id FROM photo_face_people WHERE lower(name) = lower(?) AND person_id != ? "
+                "ORDER BY person_id",
                 (name, person_id),
-            ).fetchone()
+            ).fetchall()
+            other = next((r for r in found if may_join is None or may_join(int(r["person_id"]))), None)
         if other is None:
             conn.execute(
                 "UPDATE photo_face_people SET name = ?, named_by = ?, updated_at = ? WHERE person_id = ?",

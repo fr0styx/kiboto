@@ -387,22 +387,52 @@ def test_a_guest_whose_browser_cant_play_the_film_gets_it_converted(client, auth
     from fastapi.responses import Response
 
     from backend.api.files import preview
+    from backend.services import video_compat
 
     asked = {}
 
-    def fake(path, **kw):
-        asked.update(kw, path=path)
+    def fake(target, start, opts, viewer, group=None):
+        asked.update(target=target, start=start, opts=opts, viewer=viewer, group=group)
         return Response(b"mp4", media_type="video/mp4")
 
-    monkeypatch.setattr(preview, "fs_stream_compat", fake)
+    monkeypatch.setattr(preview, "compat_response", fake)
     s = _start(client, auth_headers, film)
     client.cookies.clear()
     me = _join(client, s["token"]).json()["me"]
     r = client.get("/watch/api/compat", params={"start": 12.5, "path": "/etc/passwd"})
-    assert r.content == b"mp4" and asked["path"] == film and asked["start"] == 12.5 and asked["mode"] == "full"
-    assert asked["sid"] == f"watch-{s['id']}-{me}" and asked["principal"].username == "admin"
+    assert r.content == b"mp4" and os.path.realpath(asked["target"]) == os.path.realpath(film)
+    assert asked["start"] == 12.5 and asked["opts"].mode == video_compat.FULL
+    assert asked["viewer"] == f"admin|watch-{s['id']}-{me}"
+    assert asked["group"] == f"watch-{s['id']}"  # every guest of the session shares one conversion
     client.cookies.clear()
     assert client.get("/watch/api/compat").status_code == 401
+
+
+def test_a_second_guest_is_told_the_sessions_conversion_is_taken(client, auth_headers, film, monkeypatch):
+    """FM-4: guests of one session hold one conversion slot at most; the next one gets 409."""
+    from backend.services import video_compat
+
+    def taken(*a, **k):
+        raise video_compat.Taken("in use")
+
+    monkeypatch.setattr(video_compat, "open_stream", taken)
+    s = _start(client, auth_headers, film)
+    client.cookies.clear()
+    _join(client, s["token"])
+    r = client.get("/watch/api/compat")
+    assert r.status_code == 409 and r.json()["why"] == "convert_taken"
+
+
+def test_a_kid_cant_host_watch_together(client, film):
+    """FM-8 / SE-6: like album links, kids don't open a film to people holding a link."""
+    from backend.users_db import create_user
+
+    create_user("wtkid", "Wtkid", "GoodPass123!", role_id="kid")
+    login = client.post("/api/auth/login", json={"username": "wtkid", "password": "GoodPass123!"})
+    kid = {"Authorization": f"Bearer {login.json()['token']}"}
+    r = client.post("/api/watch/sessions", json={"path": film}, headers=kid)
+    assert r.status_code == 403 and r.json()["error"] == "watch_role"
+    assert wt._SESSIONS == {}
 
 
 def test_a_read_only_person_can_watch_sessions_but_not_start_one(client, auth_headers, film):
@@ -418,3 +448,46 @@ def test_a_read_only_person_can_watch_sessions_but_not_start_one(client, auth_he
         assert client.get("/api/watch/sessions").json()["sessions"] == []  # not their session
     finally:
         app.dependency_overrides.pop(get_current_principal, None)
+
+
+def _held_convert(path, start, sink, opts, on_origin=None):
+    """A conversion that keeps its slot until its viewer leaves (the sink raises then)."""
+    if on_origin:
+        on_origin(start)
+    while True:
+        sink.write(b"x")  # blocks while the queue is full; BrokenPipeError once the viewer left
+
+
+def test_one_live_conversion_per_session_and_the_household_keeps_a_slot(monkeypatch, tmp_path):
+    """FM-4: a session's guests share one conversion; the same guest seeking replaces their own;
+    once that guest leaves, another guest gets it; a refused guest takes no slot."""
+    from backend.services import video_compat
+
+    monkeypatch.setattr(video_compat, "_convert", _held_convert)
+    monkeypatch.setattr(video_compat, "SLOT_WAIT_S", 0.5)
+    clip = str(tmp_path / "a.mkv")
+    lives = []
+    try:
+        ana = video_compat.open_stream(clip, 0, viewer="h|watch-s1-ga", group="watch-s1")
+        lives.append(ana)
+        with pytest.raises(video_compat.Taken):
+            video_compat.open_stream(clip, 0, viewer="h|watch-s1-gb", group="watch-s1")
+        seek = video_compat.open_stream(clip, 30, viewer="h|watch-s1-ga", group="watch-s1")  # Ana seeks
+        lives.append(seek)
+        assert ana.done.wait(5) and seek.wait_start(5) == 30
+        household = video_compat.open_stream(clip, 0, viewer="mum|film")  # the second slot is still free
+        lives.append(household)
+        other_session = video_compat.open_stream  # another session's guests are their own group
+        with pytest.raises(video_compat.Busy):
+            other_session(clip, 0, viewer="h|watch-s2-gc", group="watch-s2")
+        seek.halt()
+        assert seek.done.wait(5)
+        ben = video_compat.open_stream(clip, 0, viewer="h|watch-s1-gb", group="watch-s1")  # Ana left: Ben's turn
+        lives.append(ben)
+        assert ben.wait_start(5) == 0
+    finally:
+        for live in lives:
+            live.halt()
+        for live in lives:
+            live.done.wait(5)
+    assert video_compat._groups == {}

@@ -12936,4 +12936,6 @@ export default {
   "photos.fmodel_forget_too": "Borrar también el modelo de caras descargado",
   "jobs.t.face_model": "Descargando el modelo de caras para Personas en fotos",
   "srv.wallpaper_own_bytes": "Tus propias imágenes pueden ocupar hasta {mb} MB en total. Borra una primero.",
+  "wtg.err_role": "Los niños y los invitados no pueden iniciar Ver juntos.",
+  "wtg.g_no_room": "Tu navegador no puede reproducir esta película tal cual, y el NAS la convierte para un solo invitado por sesión. Otro invitado la está usando ahora.",
 };

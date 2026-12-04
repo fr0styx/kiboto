@@ -51,10 +51,11 @@ def videos_home(principal: AuthenticatedPrincipal = Depends(get_current_principa
     folders, indexed}); `indexed` is false while Kib has no index of the folders yet."""
     readable = indexed_path_checker(principal)
     places = video_library.places(_user(principal))
+    where = video_library.access_clause(principal)
     return {
         "continue": _continue(principal, readable),
-        "recent": video_library.recent(readable, places),
-        "folders": video_library.folders(readable, places),
+        "recent": video_library.recent(readable, places, where=where),
+        "folders": video_library.folders(readable, places, where=where),
         "indexed": video_library.indexed(),
     }
 
@@ -75,7 +76,8 @@ def videos_folder(path: str, principal: AuthenticatedPrincipal = Depends(get_cur
 def videos_search(q: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
     """The person's videos whose name holds the words ({items}), from the index and their places."""
     readable = indexed_path_checker(principal)
-    return {"items": video_library.search(q, readable, video_library.places(_user(principal)))}
+    where = video_library.access_clause(principal)
+    return {"items": video_library.search(q, readable, video_library.places(_user(principal)), where)}
 
 
 def _render_poster(path: str, principal: AuthenticatedPrincipal) -> bytes | None:

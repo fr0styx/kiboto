@@ -90,9 +90,10 @@ export function createGuestPlayer(video, o = {}) {
     live = make({
       media: video,
       urlFor: (s) => `${API}/compat?start=${secs(s)}`,
-      onStatus: (kind) => {
+      onStatus: (kind, detail) => {
         if (kind === 'loading') ready = false;
         if (kind === 'loading' || kind === 'offset') o.onRestart?.(); // subtitles follow the stream's clock
+        if (kind === 'failed' && detail?.status === 409) o.onNoRoom?.(); // another guest has the session's conversion
       },
     });
     live.start(at, wantPlay);
@@ -218,9 +219,14 @@ export function startSession(view, deps = {}) {
   const ES = deps.EventSource || globalThis.EventSource;
   const video = $('wt-video');
   let refreshSubs = () => {};
+  let noRoom = false;
   const player = (deps.createGuestPlayer || createGuestPlayer)(video, {
     onBlocked: () => showTapToPlay(),
     onRestart: () => refreshSubs(),
+    onNoRoom: () => {
+      noRoom = true;
+      drawControls();
+    },
   });
   let session = view;
   let source = null;
@@ -240,7 +246,14 @@ export function startSession(view, deps = {}) {
     const can = Boolean(session.can_control);
     $('wt-play').hidden = !can;
     $('wt-seek').hidden = !can;
-    $('wt-who').textContent = can ? '' : t('wtg.g_host_controls', 'The host pauses and seeks');
+    $('wt-who').textContent = noRoom
+      ? t(
+          'wtg.g_no_room',
+          "Your browser can't play this film as it is, and the NAS converts it for one guest per session. Another guest has that now."
+        )
+      : can
+        ? ''
+        : t('wtg.g_host_controls', 'The host pauses and seeks');
   }
   function showTapToPlay() {
     const go = document.createElement('button');

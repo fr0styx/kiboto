@@ -78323,7 +78323,7 @@
   },
   "/api/v1/photos/invitees": {
    "get": {
-    "description": "The people and groups an album can be shared with (names only).",
+    "description": "The people and groups an album can be shared with (names only), for those who make and\nchange albums: guests and read-only tokens don't get the list of accounts.",
     "operationId": "photos_invitees_api_v1_photos_invitees_get",
     "responses": {
      "200": {
@@ -78346,9 +78346,9 @@
      "Photos"
     ],
     "x-required-scopes": [
-     "shares:read",
-     "storage:read",
-     "system:view"
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
     ]
    }
   },
@@ -78595,7 +78595,7 @@
     ]
    },
    "put": {
-    "description": "Names a person for the whole household (a name another person has puts the two together),\nor hides them from People. Guests can't.",
+    "description": "Names a person for the whole household, or hides them from People. A name another person\nhas puts the two together only when that person is in photos the namer may open too (else it\nis a plain rename, and nothing tells of the other). Kids and guests can't.",
     "operationId": "photos_person_put_api_v1_photos_people__person_id__put",
     "parameters": [
      {

@@ -293,3 +293,56 @@ def test_expired_uploads_on_a_sleeping_disk_wait_for_the_sweep(updir, monkeypatc
     assert upload_sessions.get("sleep-1") is None and os.path.isdir(stage)  # forgotten, the disk not woken
     assert "sleep-1" in upload_staging._load()  # the sweep removes it once the disk is awake
     upload_staging.forget("sleep-1")
+
+
+class _Sending:
+    """A request sending one piece in parts, handing over to the other request between parts."""
+
+    def __init__(self, parts):
+        self.parts, self.headers = parts, {}
+
+    async def stream(self):
+        import asyncio
+
+        for part in self.parts:
+            yield part
+            await asyncio.sleep(0)
+
+
+def test_the_same_piece_sent_twice_at_once_never_mixes(tmp_path):
+    """FM-5: two requests for one piece (a second tab, a retry a proxy still feeds) each write their
+    own part file; the piece that lands is one of them whole, never both interleaved."""
+    import asyncio
+
+    chunk = str(tmp_path / "chunk_000000")
+    a, b = [b"a" * 1000] * 8, [b"b" * 1000] * 8
+
+    async def both():
+        return await asyncio.gather(
+            uploads._receive_piece(_Sending(a), chunk, 10**6), uploads._receive_piece(_Sending(b), chunk, 10**6)
+        )
+
+    got = asyncio.run(both())
+    assert got == [(8000, hashlib.sha256(b"".join(a)).hexdigest()), (8000, hashlib.sha256(b"".join(b)).hexdigest())]
+    with open(chunk, "rb") as f:
+        assert f.read() in (b"".join(a), b"".join(b))
+    assert os.listdir(tmp_path) == ["chunk_000000"]  # no part file left behind
+
+
+def test_a_piece_that_changed_after_it_arrived_is_asked_for_again(client, auth_headers, updir):
+    """FM-5: at the end each piece is checked against the fingerprint recorded when it arrived."""
+    data = b"A" * 10 + b"B" * 10
+    uid = _init(client, auth_headers, updir, "mixed.bin", data, total_chunks=2, chunk_size=10).json()["upload_id"]
+    assert _piece(client, auth_headers, uid, 0, data[:10]).status_code == 200
+    assert _piece(client, auth_headers, uid, 1, data[10:]).status_code == 200
+    staging = upload_sessions.get(uid)["staging_dir"]
+    with open(os.path.join(staging, "chunk_000001"), "wb") as f:
+        f.write(b"X" * 10)  # what a mixed write would leave
+    done = client.post("/api/fs/upload/complete", json={"upload_id": uid}, headers=auth_headers)
+    assert done.status_code == 409 and done.json()["error"] == "chunk_changed"
+    assert client.get(f"/api/fs/upload/{uid}", headers=auth_headers).json()["received"] == [0]
+    assert not os.path.exists(os.path.join(updir, "mixed.bin"))
+    assert _piece(client, auth_headers, uid, 1, data[10:]).status_code == 200
+    assert client.post("/api/fs/upload/complete", json={"upload_id": uid}, headers=auth_headers).status_code == 200
+    with open(os.path.join(updir, "mixed.bin"), "rb") as f:
+        assert f.read() == data

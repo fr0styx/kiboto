@@ -108,6 +108,14 @@ Folder sizes never count the cloud and server folder itself, and stop at another
 
 HLS segment folders left behind by a restart during playback are cleared.
 
+Watch together guests share one video conversion per session, so a third viewer no longer blocks the household's own playback.
+
+The same upload piece sent twice at once (a second tab, a retry) can no longer mix into a damaged file; a changed piece is asked for again.
+
+Videos: Recently added, folders and search are no longer empty for people whose videos are not among the newest indexed.
+
+An album link's page keeps showing its photos after someone else opens the same link.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -149,6 +157,12 @@ The Apps from anywhere card now publishes an app behind Kiboto's sign-in instead
 Streaming and downloading a file now need the same file-reading permission as previewing it.
 
 Nothing of a file in an open encrypted folder is kept on the system disk any more: no seek previews, subtitle copies, HLS segments, converted copies or rotate undo copies, and watch progress keeps only the encrypted folder's name (the place is still found).
+
+An album's share link shows only the photos its maker added and may change (the share-link rule), and each photo is checked against its real file: links in a share, other people's own cloud folders and open encrypted folders are never served.
+
+Kids and guests can't start Watch together, nor name, hide or merge people in photos; a name joins two people only when the namer can see both, and the answer no longer hints at people in photos hidden from them.
+
+The list of people an album can be shared with is no longer given to guests and read-only tokens.
 
 #### Changed
 
