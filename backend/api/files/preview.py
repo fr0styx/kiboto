@@ -16,13 +16,14 @@ from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
 from starlette.concurrency import iterate_in_threadpool
 
+from backend.api.files import photos
 from backend.api.files.common import _contained, _user_file_headers
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.errors import ApiError, said
 from backend.fsutil import prune_download, resolve_within
 from backend.logging_config import one_line, sanitize_string
-from backend.services import media_info, thumb_prefetch, thumbs, video_compat
+from backend.services import media_info, photo_formats, thumb_prefetch, thumbs, video_compat
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
 
 router = APIRouter()
@@ -95,24 +96,9 @@ async def fs_preview(path: str, principal: AuthenticatedPrincipal = Depends(get_
     ext = os.path.splitext(filename)[1].lower()
     sz = os.path.getsize(target)
 
-    # 1. Image formats
-    image_exts = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".bmp", ".ico", ".tiff", ".heic", ".heif", ".dng"}
-    if ext in image_exts:
-        is_heif = ext in {".heic", ".heif", ".dng"}
-        preview_url = f"/api/fs/preview/image?path={target}" if is_heif else f"/api/fs/download?path={target}"
-        result = {
-            "status": "ok",
-            "type": "image",
-            "path": target,
-            "name": filename,
-            "size": sz,
-            "ext": ext,
-            "url": preview_url,
-            "download_url": f"/api/fs/download?path={target}",
-        }
-        img_meta = _extract_image_metadata(target)
-        result.update(img_meta)
-        return result
+    # 1. Image formats: the picture viewer's part lives in backend/api/files/photos.py
+    if photo_formats.is_image(ext):
+        return await photos.image_preview(target, filename, ext, sz)
 
     # 2. Media (audio / video) formats; a .ts file is a video only when it is MPEG-TS (else TypeScript)
     if ext in MEDIA_EXTS or (ext == ".ts" and await asyncio.to_thread(thumbs.is_mpeg_ts, target)):
@@ -244,7 +230,7 @@ async def fs_preview_image(
         raise HTTPException(status_code=400, detail="Cannot preview a directory")
 
     ext = os.path.splitext(target)[1].lower()
-    is_heif = ext in {".heic", ".heif", ".dng"}
+    is_heif = photo_formats.server_copy(target)  # HEIC, TIFF, RAW: browsers can't show the file itself
     if not thumb and not max_dim and not is_heif:
         return FileResponse(target, headers=_user_file_headers(mimetypes.guess_type(target)[0]))
 

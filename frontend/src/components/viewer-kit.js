@@ -5,6 +5,8 @@
  * showed as empty boxes on systems without those glyphs).
  */
 
+import { PHOTO_CONVERT, PHOTO_IMAGE, PHOTO_RAW } from '../photo-formats.generated.js';
+
 const svg = (body, size = 16) =>
   `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${body}</svg>`;
 
@@ -34,7 +36,14 @@ export const ICONS = {
   eye: svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
 };
 
-const IMAGE_RE = /\.(jpe?g|png|webp|gif|svg|bmp|ico|tiff?|heic|heif|avif|dng)$/i;
+// the server's one list of picture formats (scripts/photo_formats.py), RAW files included, so
+// next/previous and the explorer's thumbnails find every photo of a folder
+const extsRe = (list) => new RegExp(`\\.(${list.join('|')})$`, 'i');
+const IMAGE_RE = extsRe(PHOTO_IMAGE);
+// files the server decodes for a thumbnail (GIF, SVG and ICO are shown as they are; JPEG XL needs a plugin)
+const THUMB_IMAGE_RE = extsRe(PHOTO_IMAGE.filter((e) => !['gif', 'svg', 'ico', 'jxl'].includes(e)));
+// files a browser can't show as they are: the server's picture of them instead
+const COPY_RE = extsRe([...PHOTO_CONVERT, ...PHOTO_RAW]);
 const MEDIA_RE = /\.(mp4|mkv|webm|mov|avi|m4v|m2ts|mts|wmv|mpe?g|3gp|ogv|mp3|wav|ogg|oga|flac|aac|m4a|opus)$/i;
 
 export const isImageName = (n) => IMAGE_RE.test(n || '');
@@ -48,13 +57,13 @@ export function displayImageUrl(path, maxDim) {
 }
 
 export const originalImageUrl = (path) =>
-  /\.(heic|heif|dng)$/i.test(path)
+  COPY_RE.test(path)
     ? `/api/fs/preview/image?path=${encodeURIComponent(path)}`
     : `/api/fs/download?path=${encodeURIComponent(path)}`;
 
 /** Which files get a server thumbnail: 'image' (photos, HEIC, DNG), 'video' (a frame), 'vector' (shown as is), or null. */
 export function thumbKind(name) {
-  if (/\.(jpe?g|png|webp|bmp|tiff?|avif|heic|heif|dng)$/i.test(name || '')) return 'image';
+  if (THUMB_IMAGE_RE.test(name || '')) return 'image';
   if (/\.(mp4|m4v|mov|mkv|webm|avi|3gp|mts|m2ts|wmv|mpe?g)$/i.test(name || '')) return 'video';
   if (/\.(gif|svg|ico)$/i.test(name || '')) return 'vector';
   return null;

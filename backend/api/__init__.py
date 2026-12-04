@@ -25,6 +25,7 @@ from backend.api.family_filter import router as family_filter_router
 from backend.api.family_signin import router as family_signin_router
 from backend.api.fans import router as fans_router
 from backend.api.file_versions import router as file_versions_router  # noqa: E402
+from backend.api.files.photos import router as photos_router
 from backend.api.firewall import router as firewall_router
 from backend.api.fleet import router as fleet_router
 from backend.api.fs import router as fs_router
@@ -105,6 +106,7 @@ api_router.include_router(docker_router)
 api_router.include_router(app_access_router)  # per-app access: home, private network, public link
 api_router.include_router(catalog_router)
 api_router.include_router(fs_router)
+api_router.include_router(photos_router)  # the picture viewer
 api_router.include_router(diagnostics_router)
 api_router.include_router(notifications_router)
 api_router.include_router(metrics_router)

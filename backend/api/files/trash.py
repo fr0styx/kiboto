@@ -14,7 +14,7 @@ from backend.api.files.common import _contained, record_activity
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import logger
 from backend.confirmations import require_confirmation
-from backend.services import recycle_bin
+from backend.services import photo_sidecars, recycle_bin
 from backend.services.path_access import _is_files_admin, check_user_path_access, user_can_access_path
 from backend.state import add_event, event_text
 
@@ -125,6 +125,7 @@ def _restore(req: TrashRestoreRequest, principal: AuthenticatedPrincipal) -> dic
         dest = os.path.join(dest_dir, f"restored_{int(time.time())}_{orig_name}")
     shutil.move(source, dest)
     if orig:
+        photo_sidecars.from_bin(b, name, orig, dest)  # a photo's .xmp that went with it comes back too
         from backend.api.files import labels
 
         labels.restored(orig, dest)  # its coloured labels come back with it

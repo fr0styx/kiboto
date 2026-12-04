@@ -24,7 +24,7 @@ from backend import legacy_names, owned
 from backend.config import DATA_DIR, logger
 from backend.fsutil import atomic_write_json, is_protected, prune_protected, read_json
 from backend.ignored_errors import ignored
-from backend.services import recycle_bin
+from backend.services import photo_sidecars, recycle_bin
 
 TRANSFERS_FILE = os.path.join(DATA_DIR, "transfers.json")  # copies and moves, kept across restarts (REL-25)
 
@@ -333,10 +333,11 @@ def _transfer_single_file(
     action: str = "copy",
     policy: CollisionPolicy = CollisionPolicy.OVERWRITE,
     progress: TransferProgress | None = None,
+    landed: list[str] | None = None,
 ) -> str:
     """
     Transfers a single file respecting collision policy.
-    Returns: 'transferred', 'skipped', or 'renamed'.
+    Returns: 'transferred', 'skipped', or 'renamed'; `landed` gets where the file went.
     """
     prog = progress or _NO_PROGRESS
     prog.checkpoint()
@@ -358,6 +359,8 @@ def _transfer_single_file(
     else:
         _copy_file_resilient(src, final_dst, progress)
     prog.file_done()
+    if landed is not None:
+        landed.append(final_dst)
 
     return "renamed" if final_dst != dst else "transferred"
 
@@ -608,6 +611,28 @@ def _tell_moved(carried: list[tuple[str, str]], owner: str) -> None:
                 logger.warning("[FS Transfer] A follow-up to moving %s failed: %s", old, err)
 
 
+def _file_with_sidecars(
+    src: str,
+    dst: str,
+    action: str,
+    policy: CollisionPolicy,
+    progress: TransferProgress | None,
+    sources: list[str],
+) -> str:
+    """One file of the list; a photo's XMP sidecars follow it (photo_sidecars.py), unless a
+    sidecar is itself one of the items being moved or copied."""
+    listed = {os.path.normpath(s) for s in sources}
+    sidecars = [(p, kind) for p, kind in photo_sidecars.sidecars_of(src) if os.path.normpath(p) not in listed]
+    landed: list[str] = []
+    existed = bool(sidecars) and os.path.lexists(dst)
+    result = _transfer_single_file(src, dst, action=action, policy=policy, progress=progress, landed=landed)
+    if sidecars and landed:
+        # the photo replaced its namesake there: that one's sidecar is replaced too
+        replaced = existed and result == "transferred"
+        photo_sidecars.carry(sidecars, landed[0], copy=action == "copy", replace=replaced)
+    return result
+
+
 def execute_transfer(
     sources: list[str],
     destination_dir: str,
@@ -667,13 +692,7 @@ def execute_transfer(
                     progress=progress,
                 )
             else:
-                result = _transfer_single_file(
-                    src,
-                    dst_target,
-                    action=action,
-                    policy=collision_policy,
-                    progress=progress,
-                )
+                result = _file_with_sidecars(src, dst_target, action, collision_policy, progress, sources)
                 if result in ("transferred", "renamed"):
                     summary["transferred"] += 1
                 elif result == "skipped":

@@ -177,7 +177,7 @@
   "buttons": 0,
   "globals": 2,
   "styles": 9,
-  "templates": 11
+  "templates": 9
  },
  "frontend/src/components/file-versions.js": {
   "buttons": 0,

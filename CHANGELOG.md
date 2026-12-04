@@ -200,6 +200,8 @@ Videos play as they are whenever the browser can (MKV in Chrome and Firefox, Dol
 
 Safari plays converted videos through HLS, so seeking no longer restarts the conversion.
 
+A photo appears at once in the viewer while its details load, and reading those details no longer slows down the rest of the NAS.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.
@@ -219,6 +221,14 @@ Where you stopped is kept on the NAS for each person: a Resume prompt on any dev
 Seek previews show a picture while you drag the timeline, posters and plots come from the files next to a video, and songs play with their cover and the folder as a playlist.
 
 My account has a Films and subtitles online card to turn on posters from TMDb and subtitle search on OpenSubtitles with your own key; both are off until you do, and kids and guests can't.
+
+The picture viewer opens iPhone HEIC, TIFF, AVIF and the RAW files of 18 camera makes, and 100% shows the real photo, with deep zoom for very large pictures.
+
+Turning or mirroring a photo now saves it in the file without losing quality, with Undo for 10 minutes; formats that can't be turned that way can be turned as an edit instead.
+
+Favourites, stars, tags, captions and crop or straighten edits are kept in a small .xmp file beside the photo that digiKam, darktable and Lightroom read too, and that file now moves, copies and goes to the Recycle Bin with its photo.
+
+The viewer shows what Kib found in a photo with a map, RAW+JPEG and Live photos as one, a timeline by day, two photos side by side, and a look-alikes review that keeps the best one.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

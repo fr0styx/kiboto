@@ -20,10 +20,11 @@ import time
 from typing import Optional
 
 from backend import config, legacy_names
+from backend.services import photo_formats
 
 logger = logging.getLogger("kiboto.thumbs")
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".avif", ".heic", ".heif", ".dng"}
+IMAGE_EXTS = set(photo_formats.DECODED_EXTS)  # RAW files through their embedded preview (raw_preview.py)
 VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi", ".3gp", ".mts", ".m2ts", ".wmv", ".mpg", ".mpeg", ".ogv"}
 _VIDEO_VERSION = "2"  # video frames moved from about 1 s to about 10% in: those are made again
 THUMB_SIZE = 256
@@ -170,19 +171,20 @@ def encode(img, limit: int) -> bytes:
 
 
 def _open_raw(path: str, limit: int):
-    """A DNG's embedded JPEG preview, turned upright (NPERF-9)."""
-    from PIL import Image
+    """A RAW file's embedded JPEG preview, turned upright (NPERF-9)."""
+    from PIL import Image, ImageOps
 
     from backend.services import raw_preview
 
-    with open(path, "rb") as f:
-        found = raw_preview.preview(f, limit)
+    found = raw_preview.preview_file(path, limit)
     if found is None:
         return None
     data, orientation = found
     img = Image.open(io.BytesIO(data))
     img.draft("RGB", (limit, limit))
     img.load()
+    if orientation == raw_preview.UNKNOWN_ORIENTATION:
+        return ImageOps.exif_transpose(img)  # the JPEG's own EXIF says how it stands
     turn = {
         2: Image.Transpose.FLIP_LEFT_RIGHT,
         3: Image.Transpose.ROTATE_180,
@@ -195,11 +197,17 @@ def _open_raw(path: str, limit: int):
     return img.transpose(turn) if turn is not None else img
 
 
+def open_upright(path: str, limit: int):
+    """The picture decoded (JPEG at a reduced scale when `limit` allows) and turned upright by its
+    EXIF orientation; a RAW file's embedded preview. None when a RAW file has no preview."""
+    return _open_image(path, limit)
+
+
 def _open_image(path: str, limit: int):
     global _heif_ready
     from PIL import Image, ImageOps
 
-    if os.path.splitext(path)[1].lower() == ".dng":
+    if photo_formats.is_raw(path):
         return _open_raw(path, limit)
     if not _heif_ready:
         try:

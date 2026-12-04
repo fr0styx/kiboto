@@ -31462,6 +31462,78 @@
     "title": "PhoneIn",
     "type": "object"
    },
+   "PhotoCrop": {
+    "properties": {
+     "h": {
+      "exclusiveMinimum": 0.0,
+      "maximum": 1.0,
+      "title": "H",
+      "type": "number"
+     },
+     "w": {
+      "exclusiveMinimum": 0.0,
+      "maximum": 1.0,
+      "title": "W",
+      "type": "number"
+     },
+     "x": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "X",
+      "type": "number"
+     },
+     "y": {
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Y",
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y",
+     "w",
+     "h"
+    ],
+    "title": "PhotoCrop",
+    "type": "object"
+   },
+   "PhotoEditIn": {
+    "properties": {
+     "crop": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PhotoCrop"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "rotate": {
+      "default": 0,
+      "description": "quarter turns clockwise, in degrees",
+      "enum": [
+       0,
+       90,
+       180,
+       270
+      ],
+      "title": "Rotate",
+      "type": "integer"
+     },
+     "straighten": {
+      "default": 0,
+      "description": "degrees, clockwise",
+      "maximum": 45.0,
+      "minimum": -45.0,
+      "title": "Straighten",
+      "type": "number"
+     }
+    },
+    "title": "PhotoEditIn",
+    "type": "object"
+   },
    "PhotoImportStart": {
     "properties": {
      "destination": {
@@ -31480,6 +31552,142 @@
      "destination"
     ],
     "title": "PhotoImportStart",
+    "type": "object"
+   },
+   "PhotoMetaIn": {
+    "properties": {
+     "caption": {
+      "anyOf": [
+       {
+        "maxLength": 2000,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Caption"
+     },
+     "favourite": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Favourite"
+     },
+     "label": {
+      "anyOf": [
+       {
+        "enum": [
+         "red",
+         "yellow",
+         "green",
+         "blue",
+         "purple"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Label"
+     },
+     "rating": {
+      "anyOf": [
+       {
+        "maximum": 5.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Rating"
+     },
+     "tags": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tags"
+     }
+    },
+    "title": "PhotoMetaIn",
+    "type": "object"
+   },
+   "PhotoRotateIn": {
+    "properties": {
+     "flip": {
+      "anyOf": [
+       {
+        "enum": [
+         "h",
+         "v"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "h: mirror left to right, v: top to bottom",
+      "title": "Flip"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     },
+     "turns": {
+      "default": 1,
+      "description": "quarter turns clockwise",
+      "maximum": 3.0,
+      "minimum": 0.0,
+      "title": "Turns",
+      "type": "integer"
+     }
+    },
+    "required": [
+     "path"
+    ],
+    "title": "PhotoRotateIn",
+    "type": "object"
+   },
+   "PhotoUndoIn": {
+    "properties": {
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     },
+     "token": {
+      "maxLength": 64,
+      "minLength": 8,
+      "title": "Token",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "token"
+    ],
+    "title": "PhotoUndoIn",
     "type": "object"
    },
    "PoolEraseRequest": {
@@ -57989,6 +58197,41 @@
     ]
    }
   },
+  "/api/v1/fs/formats": {
+   "get": {
+    "description": "The picture formats the viewer knows and how each is shown: as it is, through a copy the\nserver makes, or a RAW file's embedded preview (backend/services/photo_formats.py).",
+    "operationId": "fs_formats_api_v1_fs_formats_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Fs Formats Api V1 Fs Formats Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Fs Formats",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/fs/hls": {
    "post": {
     "description": "Starts converted playback as HLS: returns the session and its playlist's address. The audio\ntrack, 5.1 (channels=6), a burned-in picture subtitle (burn=N) and the quality (q) are fixed\nfor the session; choose again with a new session.",
@@ -58176,6 +58419,298 @@
      }
     },
     "summary": "Fs Hls Segment",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/image": {
+   "get": {
+    "description": "The picture for the viewer. A file every browser shows is sent as it is (animations and\nHDR stay); HEIC, TIFF, JPEG XL and RAW get a copy turned upright: size=screen (2048 px),\nfull (the picture's own size, at most 12000 px; X-Kiboto-Capped says when it was scaled) or\na pixel count rounded up to 1024/2048/3072. edited=1 applies the photo's saved edit;\ndownload=1 sends it as a file.",
+    "operationId": "fs_image_api_v1_fs_image_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "size",
+      "required": false,
+      "schema": {
+       "default": "screen",
+       "title": "Size",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "edited",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Edited",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "download",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Download",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "v",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "V"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Image",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/image/rotate": {
+   "post": {
+    "description": "Turns or mirrors the photo in its file without losing quality: the EXIF orientation tag for\nJPEG and TIFF, lossless re-writing for PNG, lossless WebP, BMP and single-frame GIF. Other\nformats are refused (error photo_edit_instead: save it as an edit instead). The original is\nkept for 10 minutes: POST /fs/image/rotate/undo with the token puts it back.",
+    "operationId": "fs_image_rotate_api_v1_fs_image_rotate_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotoRotateIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Image Rotate",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/image/rotate/undo": {
+   "post": {
+    "description": "Puts back the photo as it was before a turn, within 10 minutes, if it hasn't changed since.",
+    "operationId": "fs_image_rotate_undo_api_v1_fs_image_rotate_undo_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotoUndoIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Image Rotate Undo",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/image/tiles": {
+   "get": {
+    "description": "Deep zoom for a picture over 50 megapixels: the DZI descriptor (JSON) and where its tiles\nare (/fs/image/tiles/{level}/{col}_{row}.jpg?path=). {\"tiles\": false} for a smaller one.",
+    "operationId": "fs_image_tiles_api_v1_fs_image_tiles_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Image Tiles",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/image/tiles/{level}/{name}": {
+   "get": {
+    "description": "One deep-zoom tile (JPEG). The first request makes the picture's tiles, once.",
+    "operationId": "fs_image_tile_api_v1_fs_image_tiles__level___name__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "level",
+      "required": true,
+      "schema": {
+       "title": "Level",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "path",
+      "name": "name",
+      "required": true,
+      "schema": {
+       "title": "Name",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Image Tile",
     "tags": [
      "File System & Shares"
     ],
@@ -58654,6 +59189,426 @@
     "x-required-scopes": [
      "shares:manage",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/edit": {
+   "put": {
+    "description": "Saves a non-destructive edit in the photo's sidecar (kiboto: namespace): quarter turns, then\nstraightening, then the crop (x, y, w, h as parts of the turned picture). {} takes the edit\naway. GET /fs/image?edited=1 draws it; the original file is never changed.",
+    "operationId": "fs_photo_edit_api_v1_fs_photo_edit_put",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotoEditIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Edit",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/insights": {
+   "get": {
+    "description": "What Kib's photo index knows about the photo (caption, tags, text in it, place, date,\nlook-alikes, copies, colours), read without waking a drive. {\"indexed\": false} when the\nindex hasn't seen it.",
+    "operationId": "fs_photo_insights_api_v1_fs_photo_insights_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Insights",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/lookalikes": {
+   "get": {
+    "description": "Photos in the folder that are the same picture (same file, or a look-alike by perceptual\nhash), each group with a suggested keeper: the largest picture, then the largest file, then\nthe oldest. Nothing is deleted.",
+    "operationId": "fs_photo_lookalikes_api_v1_fs_photo_lookalikes_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "folder",
+      "required": true,
+      "schema": {
+       "title": "Folder",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "recursive",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Recursive",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Lookalikes",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/meta": {
+   "get": {
+    "description": "The photo's favourite, stars (0-5), colour label, tags, caption and saved edit, from its XMP\nsidecar (<file>.xmp, as darktable and digiKam write it), Lightroom's <stem>.xmp and the XMP\ninside the photo.",
+    "operationId": "fs_photo_meta_api_v1_fs_photo_meta_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Meta",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Changes the fields sent (a null label, empty tags or caption remove them) in the photo's\nsidecar <file>.xmp, made beside it when missing. The photo itself is not written. The person's\nKib favourites follow the favourite.",
+    "operationId": "fs_photo_meta_put_api_v1_fs_photo_meta_put",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotoMetaIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Meta Put",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:manage",
+     "shares:user_write",
+     "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/motion": {
+   "get": {
+    "description": "The clip of a Live Photo (the MOV/MP4 beside it) or of a Motion Photo (inside it), with\nrange requests.",
+    "operationId": "fs_photo_motion_api_v1_fs_photo_motion_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Motion",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/pairs": {
+   "get": {
+    "description": "The folder's photos that go together: RAW+JPEG, Live Photos, Motion Photos and bursts, as\n[{primary, members, kind}]. Nothing is read while the folder's drive sleeps.",
+    "operationId": "fs_photo_pairs_api_v1_fs_photo_pairs_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "folder",
+      "required": true,
+      "schema": {
+       "title": "Folder",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Pairs",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/fs/photo/timeline": {
+   "get": {
+    "description": "The folder's photos by the day they were taken (EXIF date, else the file's date), newest\nfirst, a page at a time. From Kib's index while the drive sleeps; a scan is made in the\nbackground when it is awake (state: ready, scanning or asleep).",
+    "operationId": "fs_photo_timeline_api_v1_fs_photo_timeline_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "folder",
+      "required": true,
+      "schema": {
+       "title": "Folder",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "recursive",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Recursive",
+       "type": "boolean"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Fs Photo Timeline",
+    "tags": [
+     "File System & Shares"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
     ]
    }
   },

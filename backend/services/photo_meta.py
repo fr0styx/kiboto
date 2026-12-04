@@ -391,33 +391,88 @@ def read_exif(path: str) -> dict[str, Any]:
     return out
 
 
+# EXIF orientation: what the viewer does to show the stored picture upright, in words (srv.* keys)
+ORIENTATION_WORDS = {
+    1: ("photo_orient_upright", "Upright"),
+    2: ("photo_orient_mirrored", "Mirrored"),
+    3: ("photo_orient_half_turn", "Turned upside down"),
+    4: ("photo_orient_flipped", "Flipped top to bottom"),
+    5: ("photo_orient_mirrored_left", "Mirrored, turned a quarter left"),
+    6: ("photo_orient_quarter_right", "Turned a quarter right"),
+    7: ("photo_orient_mirrored_right", "Mirrored, turned a quarter right"),
+    8: ("photo_orient_quarter_left", "Turned a quarter left"),
+}
+
+
+def orientation_info(value: int) -> dict[str, Any]:
+    """{value, label, text}: text is the srv.* key and values the page shows in the reader's language."""
+    value = value if value in ORIENTATION_WORDS else 1
+    key, label = ORIENTATION_WORDS[value]
+    return {"value": value, "label": label, "text": {"msg_key": f"srv.{key}", "params": {}}}
+
+
+def stored_size(img: Any) -> tuple[int, int, int]:
+    """(width, height, orientation) of an opened picture as stored. Pillow turns a TIFF by its
+    tag as it opens it (its size is already the shown one); HEIF and AVIF are turned by their own
+    transform boxes, whatever an EXIF tag says."""
+    fmt = (img.format or "").upper()
+    if fmt in ("HEIF", "AVIF"):
+        return img.size[0], img.size[1], 1
+    try:
+        orientation = int(img.getexif().get(0x0112) or 1)
+    except (ValueError, TypeError, SyntaxError, OSError):
+        orientation = 1
+    w, h = img.size
+    if fmt == "TIFF" and orientation in (5, 6, 7, 8):
+        w, h = h, w
+    return w, h, orientation
+
+
+def _sizes(meta: dict[str, Any], raw_w: int, raw_h: int, orientation: int) -> None:
+    """The stored size (raw_*) and the size as shown, turned by the orientation."""
+    w, h = (raw_h, raw_w) if orientation in (5, 6, 7, 8) else (raw_w, raw_h)
+    meta.update({"width": w, "height": h, "raw_width": raw_w, "raw_height": raw_h, "dimensions": f"{w} × {h}"})
+    mp = round((w * h) / 1_000_000, 1)
+    if mp > 0:
+        meta["megapixels"] = f"{mp} MP"
+    meta["orientation"] = orientation_info(orientation)
+
+
+def _pillow_meta(file_path: str, meta: dict[str, Any]) -> None:
+    from PIL import Image
+
+    from backend.services import photo_screen
+
+    with photo_screen.open_large(file_path) as img:
+        raw_w, raw_h, orientation = stored_size(img)
+        _sizes(meta, raw_w, raw_h, orientation)
+        meta["color_mode"] = img.mode
+        depth = BIT_DEPTH.get(img.mode)
+        if depth:
+            meta["bit_depth"] = depth
+        profile = _color_profile(img)
+        if profile:
+            meta["color_profile"] = profile
+        frames = int(getattr(img, "n_frames", 1) or 1)
+        if frames > 1 and isinstance(img, Image.Image):
+            meta["animated"] = True
+            meta["frames"] = frames
+
+
 def extract_image_metadata(file_path: str) -> dict[str, Any]:
-    """Size, megapixels, mode, bit depth, color profile and EXIF for the viewer's info panel."""
+    """Size (as shown and as stored), orientation, megapixels, mode, bit depth, color profile and
+    EXIF for the viewer's info panel. A RAW file's size is its sensor's, from its directories."""
+    from backend.services import photo_formats, raw_preview
+
     meta: dict[str, Any] = {}
     try:
-        try:
-            import pillow_heif
-
-            pillow_heif.register_heif_opener()
-        except Exception:
-            logger.debug("[PhotoMeta] HEIF support not available", exc_info=True)
-        from PIL import Image
-
-        with Image.open(file_path) as img:
-            w, h = img.size
-            meta["width"] = w
-            meta["height"] = h
-            meta["dimensions"] = f"{w} × {h}"
-            mp = round((w * h) / 1_000_000, 1)
-            if mp > 0:
-                meta["megapixels"] = f"{mp} MP"
-            meta["color_mode"] = img.mode
-            depth = BIT_DEPTH.get(img.mode)
-            if depth:
-                meta["bit_depth"] = depth
-            profile = _color_profile(img)
-            if profile:
-                meta["color_profile"] = profile
+        if photo_formats.is_raw(file_path):
+            size = raw_preview.dimensions(file_path)
+            if size:
+                _sizes(meta, *size)
+        else:
+            photo_formats.heif_decoder()
+            _pillow_meta(file_path, meta)
     except Exception:
         logger.debug(f"[PhotoMeta] Could not open {file_path}", exc_info=True)
     exif = read_exif(file_path)

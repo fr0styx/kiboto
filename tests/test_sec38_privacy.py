@@ -147,6 +147,11 @@ NOT_CONTACTED = {
     # they are written into the messages, never opened
     "schemas.xmlsoap.org",
     "schemas.microsoft.com",
+    # names of the XMP vocabularies in a photo's sidecar (photo_xmp.py, photo_rotate.py): never opened
+    "ns.adobe.com",
+    "purl.org",
+    "darktable.sf.net",
+    "www.digikam.org",
 }
 
 

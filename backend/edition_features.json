@@ -336,6 +336,11 @@
    "linux": "no",
    "os": "check"
   },
+  "photo_viewer": {
+   "beside": "yes",
+   "linux": "yes",
+   "os": "yes"
+  },
   "pool_copy": {
    "beside": "no",
    "linux": "no",

@@ -45,7 +45,9 @@ def make_photo(path, gps=True):
 
 def test_reads_exposure_lens_time_and_location(tmp_path):
     meta = pm.extract_image_metadata(str(make_photo(tmp_path / "a.jpg")))
-    assert meta["dimensions"] == "64 × 48" and meta["bit_depth"] == 8
+    # stored 64 × 48 and turned a quarter by its orientation: shown 48 × 64 (picture viewer rebuild)
+    assert meta["dimensions"] == "48 × 64" and (meta["raw_width"], meta["raw_height"]) == (64, 48)
+    assert meta["bit_depth"] == 8 and meta["orientation"]["value"] == 6
     ex = meta["exif"]
     assert ex["camera"] == "FUJIFILM X-S20"
     assert ex["lens"] == "XF18-55mmF2.8-4 R LM OIS"

@@ -437,10 +437,15 @@ def total_bytes() -> int:
 
 
 def move_to_bin(
-    path: str, recycle_dir: str | None = None, original: str | None = None, rename_only: bool = False
+    path: str,
+    recycle_dir: str | None = None,
+    original: str | None = None,
+    rename_only: bool = False,
+    name: str | None = None,
 ) -> str | None:
     """Moves `path` into a Recycle Bin and returns its id there. None when there is no bin for it,
-    or (rename_only) when it is on another filesystem than the bin and would have to be copied."""
+    or (rename_only) when it is on another filesystem than the bin and would have to be copied.
+    `name` asks for that entry name (a photo's sidecar beside its photo); None when it is taken."""
     recycle_dir = recycle_dir or bin_for(path)
     if not recycle_dir:
         return None
@@ -448,7 +453,9 @@ def move_to_bin(
     _refuse_linked(recycle_dir)
     owned.make_dirs(files_dir)  # like the shared folder: the file server puts what it deletes there too
     owned.make_dirs(info_dir)
-    name = _slot(files_dir, os.path.basename(path.rstrip("/")), time.time())
+    if name is not None and (os.sep in name or os.path.lexists(os.path.join(files_dir, name))):
+        return None
+    name = name or _slot(files_dir, os.path.basename(path.rstrip("/")), time.time())
     info = os.path.join(info_dir, f"{name}.trashinfo")
     stamp = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
     try:

@@ -135,6 +135,14 @@ class Settings:
         hi=1048576,
         group="Host",
     )
+    photo_cache_mb: int = _s(
+        "KIBOTO_PHOTO_CACHE_MB",
+        2048,
+        "Size of the cache of picture copies the viewer makes (HEIC, TIFF, RAW, edits, deep-zoom tiles), in MB (at least 64).",
+        lo=0,
+        hi=1048576,
+        group="Host",
+    )
     video_cache_mb: int = _s(
         "KIBOTO_VIDEO_CACHE_MB",
         4096,

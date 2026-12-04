@@ -65,3 +65,22 @@ def adopt_shared(principal: Any, shared: list[str]) -> None:
     mine = [p for p in data.get(key, []) if isinstance(p, str)]
     data[key] = (mine + [p for p in shared if isinstance(p, str) and p not in mine])[:MAX]
     atomic_write_json(_file(), data)
+
+
+@json_locked(lambda *a, **k: _file())
+def set_to(principal: Any, path: str, on: bool) -> bool:
+    """Makes one path this person's favourite or not (the photo viewer's star, kept in step with
+    the photo's XMP sidecar); returns whether the list changed."""
+    key = _key(principal)
+    if not key:
+        return False
+    data = read_json(_file(), {})
+    if not isinstance(data, dict):
+        data = {}
+    items = [p for p in data.get(key, []) if isinstance(p, str)]
+    if (path in items) == on:
+        return False
+    items = [path, *items][:MAX] if on else [p for p in items if p != path]
+    data[key] = items
+    atomic_write_json(_file(), data)
+    return True

@@ -17,7 +17,7 @@ from backend.config import logger
 from backend.errors import ApiError, said
 from backend.fsutil import resolve_within, root_for
 from backend.rate_limit import rate_limit
-from backend.services import recycle_bin
+from backend.services import photo_sidecars, recycle_bin
 from backend.services.path_access import (
     ALLOWED_BROWSE_ROOTS,
     check_user_path_access,
@@ -81,7 +81,9 @@ async def fs_rename(req: RenameRequest, principal: AuthenticatedPrincipal = Depe
         raise ApiError(400, "Destination already exists", "name_taken", text=said("fm_name_taken", name=new_name))
     await asyncio.to_thread(_observe, "rename", target_unresolved, principal, new_path=dst)
     try:
+        sidecars = await asyncio.to_thread(photo_sidecars.sidecars_of, target_unresolved)
         await asyncio.to_thread(os.rename, target_unresolved, dst)
+        await asyncio.to_thread(photo_sidecars.carry, sidecars, dst)  # a photo's .xmp takes the new name too
         await asyncio.to_thread(record_activity, "rename", target_unresolved, principal, target=dst)
         from backend.api.files import labels
 
@@ -141,7 +143,7 @@ async def fs_delete(req: DeleteRequest, principal: AuthenticatedPrincipal = Depe
             )
             exc.error = "too_large_for_bin"  # type: ignore[attr-defined]  # read by the error handler
             raise exc
-        base_name = os.path.basename(target_unresolved)
+        sidecars = await asyncio.to_thread(photo_sidecars.sidecars_of, target_unresolved)
         # a rename, never a copy: deleting a big folder must not first copy it to another disk (NREL-13)
         dest_name = await asyncio.to_thread(
             recycle_bin.move_to_bin, target_unresolved, recycle_dir, target_unresolved, True
@@ -160,6 +162,7 @@ async def fs_delete(req: DeleteRequest, principal: AuthenticatedPrincipal = Depe
                 status_code=409,
                 detail="This disk has no Recycle Bin of its own, so this can only be deleted permanently.",
             )
+        await asyncio.to_thread(photo_sidecars.to_bin, sidecars, recycle_dir, dest_name)  # a photo's .xmp goes too
         await asyncio.to_thread(record_activity, "delete", target_unresolved, principal, detail="to the Recycle Bin")
         from backend.api.files import labels
 
