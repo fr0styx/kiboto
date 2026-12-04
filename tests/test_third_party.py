@@ -83,3 +83,14 @@ def test_the_written_offer_is_the_one_the_usb_image_makes():
     offer = " ".join(notice[notice.index("Written offer") : notice.index("Kiboto adds no change")].split())
     ours = " ".join("\n".join(tp.OS_NOTICE).split())
     assert offer in ours
+
+
+def test_vendored_code_is_listed_with_its_licence_and_matches_its_digest():
+    import hashlib
+
+    text = tp.render([], [])
+    for name, version, licence, _source, path, digest in tp.VENDORED:
+        assert f"{name} {version}: {licence}" in text and digest in text
+        assert hashlib.sha256((ROOT / path).read_bytes()).hexdigest() == digest
+        assert (ROOT / path).with_name("LICENSE").is_file() and (ROOT / path).with_name("NOTICE").is_file()
+    assert "The Apache Software Foundation" in text

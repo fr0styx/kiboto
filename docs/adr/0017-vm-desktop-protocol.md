@@ -1,8 +1,8 @@
 # ADR 0017: Sound and smooth video for a machine's desktop in the browser
 
-- **Status:** Accepted, built in part (3 Dec 2026, with the owner's answers below): the guacd service, the
-  tunnel and the native SPICE file are built; the browser's side of Remote desktop waits for
-  `guacamole-common-js` (see "As built"). Not yet tried on a real machine.
+- **Status:** Accepted and built (3 Dec 2026, with the owner's answers below): the guacd service, the
+  tunnel, the browser's side of Remote desktop (`guacamole-common-js`, vendored) and the native SPICE
+  file (see "As built"). Not yet tried on a real machine.
 - **Date:** 2026-12-03
 - **Decides:** which remote desktop protocol Kiboto adds next to its VNC console, what it ships,
   and when each is used
@@ -144,12 +144,31 @@ lazy client M, credentials S). The native SPICE file alone would be **S** to **M
 - **Credentials:** `vm_desktop.json` keeps `user` and `secret` (sealed with `secret_box`, resealed by
   key rotation like every sealed value in the data folder's JSON files); forgotten on request or
   with the machine.
-- **Browser side not built:** `guacamole-common-js` is not in `node_modules` and no copy is
-  vendored, and nothing is installed from the internet in this build. Needed: Apache Guacamole's
-  `guacamole-common-js` 1.5.5 (Apache-2.0), the plain JavaScript client from the official
-  release (`guacamole-common-js-1.5.5.zip`, or the npm package of the same version if the
-  project accepts it), loaded lazily in the console window. `GET /api/vm-desktop` answers
-  `browser_client: false` until then, and the console shows no Remote desktop switch.
+- **Browser side:** Apache Guacamole's `guacamole-common-js` 1.6.0 (Apache-2.0; the owner agreed to
+  add it on 3 Dec) is kept as published in `frontend/vendor/guacamole-common-js/` with its `LICENSE`
+  and `NOTICE`: the npm package's `dist/esm/guacamole-common.js`, which is the project's 1.6.0
+  sources joined in order with an export added (compared file by file with the `1.6.0` tag of
+  apache/guacamole-client). It makes no request of its own besides the tunnel it is given and runs
+  no code it receives. Its name, version, licence and SHA-256 are in `scripts/third_party.py`
+  (`VENDORED`, checked by `tests/test_third_party.py`) and so in the image's
+  `third-party-licences.txt`. Lint, formatting and CodeQL skip `frontend/vendor/`; the type check
+  reads `guacamole-common.d.ts` beside it instead. A 1.6 client speaks to guacd 1.5.5 through
+  Kiboto's tunnel, which makes the handshake itself.
+- **Remote desktop (RDP)** in a machine's console (`vm/rdp-offer.js`): shown when the server says the
+  service is on, or to someone who may turn it on (`system:config`). It opens a window of its own
+  (`vm/remote-desktop.js`, loaded on the press; the library loads when the window opens, never on
+  the first page load): with the service off, an admin's **Turn on Remote desktop** (confirmed);
+  for a machine on the private network, what to change; else the account form (asked each time;
+  **Remember for this machine** off until ticked; **Forget it** when one is kept). Connect asks
+  for a ticket with the window's size, the browser's time zone and the sound formats it plays (when
+  the machine's sound is on), then opens `WebSocketTunnel` on the ticket's `ws_path`. Keyboard
+  (on the screen while it has focus), mouse and touch go to the machine; Ctrl+Alt+Del has a button;
+  text the machine copies goes to this computer's clipboard and **Send my clipboard** hands text
+  the other way; the screen scales to the window at once and asks the machine for the new size
+  once the window settles (display-update). Errors in words: the service not running, the ticket
+  run out, a wrong account or password, no answer on the machine's RDP port, a refused or taken-over
+  session, the machine not on the home network (the server's own words). `GET /api/vm-desktop`
+  answers `browser_client: true`.
 - **SPICE file:** `services/vm_spice.py`, per machine (`PUT /api/vms/{id}/desktop {spice}`, used
   from the next start): `-spice port=61000+n` with no password at all (QEMU refuses every client),
   a sound card (`intel-hda`/`ich9-intel-hda` + `hda-duplex` on a SPICE audiodev) and the SPICE

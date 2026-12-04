@@ -10,6 +10,7 @@ import { createTerminalView } from '../terminal-view.js';
 import './state.js';
 import { isCompact, isTouch } from '../../device.js';
 import { setIconLabel } from '../../ui/primitives.js';
+import { offerRemoteDesktop } from './rdp-offer.js';
 
 // An icon next to translated words: screen readers skip it (UX-35)
 const ico = (e) => `<span aria-hidden="true">${e}</span>`;
@@ -942,6 +943,9 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
             <button class="btn-console-act" id="btn-vnc-desktop-app" title="${t('vmdesk.button', 'Desktop app')}" data-i18n-title="vmdesk.button">
               <span>${t('vmdesk.button', 'Desktop app')}</span>
             </button>
+            <button class="btn-console-act" id="btn-vnc-rdp" hidden title="${t('vmrdp.button', 'Remote desktop (RDP)')}" data-i18n-title="vmrdp.button">
+              <span>${t('vmrdp.button', 'Remote desktop (RDP)')}</span>
+            </button>
             <button class="btn-console-act" id="btn-vnc-popout" title="${t('vm.popout', 'Separate window')}" data-i18n-title="vm.popout">
               <span>↗ ${t('vm.popout', 'Separate window')}</span>
             </button>
@@ -1386,6 +1390,11 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
       const { openDesktopAppDialog } = await import('./desktop-app.js');
       openDesktopAppDialog(current());
     });
+    // Remote desktop over RDP through guacd (ADR 0017): its window and client load on the press
+    consoleWin.querySelector('#btn-vnc-rdp')?.addEventListener('click', async () => {
+      const { openRemoteDesktop } = await import('./remote-desktop.js');
+      openRemoteDesktop(current());
+    });
 
     // Pop out in separate window
     const btnPopout = consoleWin.querySelector('#btn-vnc-popout');
@@ -1482,6 +1491,7 @@ export function openVmConsole(vmId, vmName = 'Virtual Machine', initialMode = 'g
   consoleWin._vmName = vmName;
   consoleWin._vmId = vmId;
   consoleWin._userClosing = false;
+  offerRemoteDesktop(consoleWin.querySelector('#btn-vnc-rdp'), vmId);
   cancelConsoleReconnect();
 
   if (window.DockManager) {

@@ -640,10 +640,10 @@
         {
           "id": "vm_remote_desktop",
           "name": "Remote desktop with sound in the browser (RDP through Guacamole)",
-          "beside": "soon",
-          "linux": "soon",
-          "os": "soon",
-          "note": "Not in the smaller -core image. The server side is built: an admin turns on Apache Guacamole's guacd in a container only Kiboto reaches, and Kiboto opens an RDP session to a machine on the home network through its own tunnel, the guest's password typed each time or remembered sealed for that machine. The browser's side (guacamole-common-js) is not in Kiboto yet."
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Not in the smaller -core image. Off until an admin turns it on: Kiboto then runs Apache Guacamole's guacd in a container only Kiboto reaches. Remote desktop (RDP) in a machine's console opens a window that signs in to the machine's own Remote Desktop (Windows Pro and later, or Linux with xrdp) through Kiboto's tunnel, for machines on the home network: the account asked each time or remembered sealed for that machine, keyboard, mouse and touch, text copied both ways, sound, and the machine's screen following the window's size. The browser's part (Apache Guacamole's guacamole-common-js) loads only when the window opens. Not yet tried on a real machine."
         },
         {
           "name": "Backups and restore",

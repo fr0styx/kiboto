@@ -537,9 +537,9 @@
    "os": "check"
   },
   "vm_remote_desktop": {
-   "beside": "soon",
-   "linux": "soon",
-   "os": "soon"
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
   },
   "vm_spice_app": {
    "beside": "check",

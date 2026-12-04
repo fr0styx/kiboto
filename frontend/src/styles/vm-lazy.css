@@ -28,3 +28,19 @@
 :is(#vm-kvm-badge, #vm-cpu-ratio-badge, #vm-console-adapter-stat, [id^="prog-stat-"], #vm-console-kbd-pill, .btn-save-preset)[data-tone="crit"] { color: var(--kb-text-crit); border-color: var(--kb-text-crit); }
 :is(#vm-kvm-badge, #vm-cpu-ratio-badge, #vm-console-kbd-pill)[data-tone="plain"] { color: var(--kb-text-muted); }
 #iso-dropzone[data-tone="ok"] { background: var(--kb-glaze-6); }
+/* Remote desktop over RDP (ADR 0017): its own window, the account form, the machine's screen */
+#btn-vnc-rdp[hidden], .vm-rdp-toolbar[hidden], .vm-rdp-pill[hidden], .vm-rdp-screen[hidden], .vm-rdp-panel[hidden], .vm-rdp-problem[hidden] { display: none; }
+.vm-rdp-window { top: 72px; left: max(12px, calc(50% - 512px)); width: 1024px; height: 700px; max-width: calc(100vw - 24px); max-height: calc(100vh - 96px); min-width: 360px; min-height: 280px; resize: both; }
+.vm-rdp-toolbar { justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
+.vm-rdp-body { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; background: var(--kb-shade-40); }
+.vm-rdp-panel { margin: auto; width: min(440px, calc(100% - 32px)); padding: 16px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 100%; font-size: 14px; }
+.vm-rdp-login { display: flex; flex-direction: column; gap: 10px; }
+.vm-rdp-field { display: flex; flex-direction: column; gap: 4px; color: var(--kb-text-strong); }
+.vm-rdp-field input { min-height: 36px; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--kb-line-12); background: var(--kb-shade-25); color: inherit; font: inherit; }
+.vm-rdp-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.vm-rdp-problem { color: var(--kb-text-warn); margin: 0; }
+.vm-rdp-screen { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; outline: none; }
+.vm-rdp-screen:focus-visible { box-shadow: inset 0 0 0 2px var(--brand); }
+.vm-rdp-pill[data-tone="ok"] { color: var(--kb-text-ok); }
+.vm-rdp-pill[data-tone="warn"] { color: var(--kb-text-warn); }
+.vm-rdp-pill[data-tone="crit"] { color: var(--kb-text-crit); }

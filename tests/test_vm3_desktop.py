@@ -161,7 +161,8 @@ def test_guacd_runs_with_nothing_published_and_no_capabilities(monkeypatch, data
         vm_desktop.turn(True, "admin")
     assert ("POST", "/containers/create?name=kiboto-guacd") in calls
     calls.clear()
-    assert vm_desktop.turn(False, "admin")["enabled"] is False
+    off = vm_desktop.turn(False, "admin")
+    assert off["enabled"] is False and off["browser_client"] is True  # the pages carry guacamole-common-js
     assert ("DELETE", "/containers/kiboto-guacd?force=true") in calls
 
 

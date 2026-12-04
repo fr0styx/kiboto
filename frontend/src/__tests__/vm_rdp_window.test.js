@@ -1,0 +1,436 @@
+/** Remote desktop (RDP) in the browser (ADR 0017): the window, with Apache Guacamole's client mocked. */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+
+const fake = vi.hoisted(() => {
+  const made = { tunnels: [], clients: [], keyboards: [], mice: [], writers: [], readers: [] };
+  class Display {
+    constructor() {
+      this.el = document.createElement('div');
+      this.el.className = 'fake-display';
+      this.w = 1000;
+      this.h = 500;
+      this.scale = vi.fn();
+      this.showCursor = vi.fn();
+    }
+    getElement() {
+      return this.el;
+    }
+    getWidth() {
+      return this.w;
+    }
+    getHeight() {
+      return this.h;
+    }
+  }
+  class WebSocketTunnel {
+    constructor(url) {
+      this.url = url;
+      made.tunnels.push(this);
+    }
+  }
+  class Client {
+    constructor(tunnel) {
+      this.tunnel = tunnel;
+      this.display = new Display();
+      this.connect = vi.fn();
+      this.disconnect = vi.fn();
+      this.sendKeyEvent = vi.fn();
+      this.sendMouseState = vi.fn();
+      this.sendSize = vi.fn();
+      this.createClipboardStream = vi.fn(() => ({ index: 1 }));
+      made.clients.push(this);
+    }
+    getDisplay() {
+      return this.display;
+    }
+  }
+  class Mouse {
+    constructor(el) {
+      this.el = el;
+      this.handlers = {};
+      this.setCursor = vi.fn(() => true);
+      made.mice.push(this);
+    }
+    onEach(types, fn) {
+      for (const k of types) this.handlers[k] = fn;
+    }
+  }
+  Mouse.Touchscreen = class extends Mouse {};
+  class Keyboard {
+    constructor(el) {
+      this.el = el;
+      this.reset = vi.fn();
+      made.keyboards.push(this);
+    }
+  }
+  class StringWriter {
+    constructor(stream) {
+      this.stream = stream;
+      this.sendText = vi.fn();
+      this.sendEnd = vi.fn();
+      made.writers.push(this);
+    }
+  }
+  class StringReader {
+    constructor(stream) {
+      this.stream = stream;
+      made.readers.push(this);
+    }
+  }
+  const G = {
+    WebSocketTunnel,
+    Client,
+    Mouse,
+    Keyboard,
+    StringWriter,
+    StringReader,
+    AudioPlayer: { getSupportedTypes: () => ['audio/L16'] },
+    AudioContextFactory: { getAudioContext: () => ({ resume: () => Promise.resolve() }) },
+  };
+  return { G, made };
+});
+
+vi.mock('../../vendor/guacamole-common-js/guacamole-common.js', () => ({ default: fake.G }));
+vi.mock('../api.js', () => ({ api: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() } }));
+vi.mock('../toast.js', () => ({ showToast: vi.fn() }));
+vi.mock('../components/dock.js', () => ({ bringToFront: vi.fn(), makeDraggable: vi.fn() }));
+
+import { api } from '../api.js';
+import { showToast } from '../toast.js';
+import { mayTurnOnRdp, offerRemoteDesktop } from '../components/vm/rdp-offer.js';
+import {
+  closeRemoteDesktop,
+  fit,
+  loadGuacamole,
+  openRemoteDesktop,
+  problemWords,
+  sendClipboard,
+  sizeChanged,
+} from '../components/vm/remote-desktop.js';
+
+const VM = { id: 'vm1', name: 'Win11' };
+const READY = { service: true, bridged: true, audio: true, remembered: false, user: '' };
+const win = () => document.getElementById('vm-rdp-window');
+const panel = () => win().querySelector('[data-rdp-panel]');
+const act = (what) => /** @type {HTMLButtonElement} */ (win().querySelector(`[data-rdp="${what}"]`));
+
+function fill(form, user, password, remember = false) {
+  form.querySelector('[name="username"]').value = user;
+  form.querySelector('[name="password"]').value = password;
+  form.querySelector('[name="remember"]').checked = remember;
+}
+
+async function connected(info = READY) {
+  vi.mocked(api.get).mockResolvedValue(info);
+  vi.mocked(api.post).mockResolvedValue({ ticket: 'zdt_x', ws_path: '/api/vms/vm1/desktop/ws?ticket=zdt_x' });
+  await openRemoteDesktop(VM);
+  const form = panel().querySelector('form');
+  fill(form, 'alice', 'Dummy-Other-77');
+  form.requestSubmit();
+  await vi.waitFor(() => expect(fake.made.clients.length).toBe(1));
+  const client = fake.made.clients[0];
+  client.onstatechange(3);
+  return client;
+}
+
+beforeEach(() => {
+  document.body.innerHTML = '';
+  for (const list of Object.values(fake.made)) list.length = 0;
+  vi.mocked(api.get).mockReset();
+  vi.mocked(api.post).mockReset();
+  vi.mocked(api.put).mockReset();
+  vi.mocked(showToast).mockReset();
+  /** @type {any} */ (globalThis).kibotoUser = { scopes: ['vms:read'] };
+});
+afterEach(() => {
+  closeRemoteDesktop();
+  vi.useRealTimers();
+  delete (/** @type {any} */ (globalThis).kibotoUser);
+});
+
+describe('what a session problem says', () => {
+  it('reads the tunnel close reasons and guacd status codes as plain words', () => {
+    expect(problemWords({ code: NaN, message: "The remote desktop service isn't running." })).toContain(
+      "service isn't running on the NAS"
+    );
+    expect(problemWords({ code: NaN, message: 'Unauthorized or expired desktop ticket' })).toContain('took too long');
+    expect(problemWords({ code: NaN, message: 'Forbidden origin' })).toContain('usual address');
+    expect(problemWords({ code: NaN, message: 'The remote desktop could not be opened.' })).toContain("didn't answer");
+    expect(problemWords({ code: 0x0301, message: 'Authentication failure' })).toBe(
+      "The machine didn't accept that account name or password."
+    );
+    expect(problemWords({ code: 0x0207 })).toContain('remote desktop port');
+    expect(problemWords({ code: 0x0209 })).toContain('elsewhere');
+    expect(problemWords({ code: 0x020b })).toBe('The machine ended the session.');
+    expect(problemWords({ code: 0x0200 })).toBe('The remote desktop stopped.');
+    expect(problemWords(null)).toBe('The remote desktop stopped.');
+  });
+});
+
+describe('the console offers Remote desktop', () => {
+  it('when the service is on, or to someone who may turn it on', async () => {
+    const btn = document.createElement('button');
+    vi.mocked(api.get).mockResolvedValue({ service: true });
+    expect(await offerRemoteDesktop(btn, 'vm1')).toBe(true);
+    expect(btn.hidden).toBe(false);
+    expect(api.get).toHaveBeenCalledWith('/api/vms/vm1/desktop');
+    vi.mocked(api.get).mockResolvedValue({ service: false });
+    expect(await offerRemoteDesktop(btn, 'vm1')).toBe(false);
+    expect(btn.hidden).toBe(true);
+    expect(await offerRemoteDesktop(btn, 'vm1', { scopes: ['system:config'] })).toBe(true);
+    vi.mocked(api.get).mockRejectedValue(new Error('no'));
+    expect(await offerRemoteDesktop(btn, 'vm1', { scopes: ['*'] })).toBe(false);
+    expect(await offerRemoteDesktop(null, 'vm1')).toBe(false);
+    expect(mayTurnOnRdp({ user: { scopes: ['*'] } })).toBe(true);
+    expect(mayTurnOnRdp(null)).toBe(false);
+  });
+
+  it('keeps the answer for the machine shown last', async () => {
+    const btn = document.createElement('button');
+    let first;
+    vi.mocked(api.get)
+      .mockReturnValueOnce(new Promise((r) => (first = r)))
+      .mockResolvedValueOnce({ service: false });
+    const a = offerRemoteDesktop(btn, 'vm1');
+    await offerRemoteDesktop(btn, 'vm2');
+    first({ service: true });
+    expect(await a).toBe(false);
+    expect(btn.hidden).toBe(true);
+  });
+});
+
+describe('the Remote desktop window', () => {
+  it('says the service is off and lets an admin turn it on, then asks for the account', async () => {
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['*'] };
+    vi.mocked(api.get)
+      .mockResolvedValueOnce({ ...READY, service: false })
+      .mockResolvedValueOnce(READY);
+    vi.mocked(api.put).mockResolvedValue({ enabled: true });
+    await openRemoteDesktop(VM);
+    expect(win().querySelector('#vm-rdp-title').textContent).toBe('Remote desktop: Win11');
+    expect(panel().textContent).toContain('Remote desktop is off on this NAS.');
+    act('on').click();
+    await vi.waitFor(() => expect(panel().querySelector('form')).not.toBeNull());
+    expect(api.put).toHaveBeenCalledWith('/api/vm-desktop', { on: true });
+  });
+
+  it('tells someone else to ask an admin, and says a refused turn-on', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...READY, service: false });
+    await openRemoteDesktop(VM);
+    expect(panel().textContent).toContain('Ask an admin to turn it on.');
+    expect(act('on')).toBeNull();
+    closeRemoteDesktop();
+    /** @type {any} */ (globalThis).kibotoUser = { scopes: ['system:config'] };
+    vi.mocked(api.put).mockRejectedValue(Object.assign(new Error('Docker did not answer'), { error: 'x' }));
+    await openRemoteDesktop(VM);
+    act('on').click();
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith('Docker did not answer', 'error'));
+    expect(act('on').disabled).toBe(false);
+  });
+
+  it('explains a machine on the private network instead of asking for a password', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...READY, bridged: false });
+    await openRemoteDesktop(VM);
+    expect(panel().textContent).toContain('Remote desktop needs the machine on the home network.');
+    expect(panel().textContent).toContain('Bridge');
+    expect(panel().querySelector('form')).toBeNull();
+  });
+
+  it('says so in a toast when the machine cannot be read', async () => {
+    vi.mocked(api.get).mockRejectedValue(new Error('Virtual machine not found.'));
+    expect(await openRemoteDesktop(VM)).toBeNull();
+    expect(showToast).toHaveBeenCalledWith('Virtual machine not found.', 'error');
+  });
+
+  it('asks for a password each time, with Remember off until ticked', async () => {
+    vi.mocked(api.get).mockResolvedValue(READY);
+    await openRemoteDesktop(VM);
+    const form = panel().querySelector('form');
+    expect(form.querySelector('[name="remember"]').checked).toBe(false);
+    expect(form.textContent).toContain('Otherwise the password is asked each time.');
+    fill(form, 'alice', '');
+    form.requestSubmit();
+    expect(form.querySelector('[data-rdp-form-problem]').hidden).toBe(false);
+    expect(form.textContent).toContain("Type the password of the machine's account.");
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it('asks for a ticket with the account, the size and the sound, then opens the tunnel', async () => {
+    vi.mocked(api.get).mockResolvedValue(READY);
+    vi.mocked(api.post).mockResolvedValue({ ticket: 'zdt_x', ws_path: '/api/vms/vm1/desktop/ws?ticket=zdt_x' });
+    await openRemoteDesktop(VM);
+    const form = panel().querySelector('form');
+    fill(form, ' alice ', 'Dummy-Other-77', true);
+    form.requestSubmit();
+    await vi.waitFor(() => expect(fake.made.clients.length).toBe(1));
+    const [url, body] = vi.mocked(api.post).mock.calls[0];
+    expect(url).toBe('/api/vms/vm1/desktop/ticket');
+    expect(body).toMatchObject({
+      username: 'alice',
+      password: 'Dummy-Other-77',
+      remember: true,
+      width: 1280,
+      height: 800,
+      dpi: 96,
+      audio: ['audio/L16'],
+    });
+    expect(body.timezone).toMatch(/^[A-Za-z0-9_+/-]*$/);
+    expect(fake.made.tunnels[0].url).toBe('/api/vms/vm1/desktop/ws');
+    const client = fake.made.clients[0];
+    expect(client.connect).toHaveBeenCalledWith('ticket=zdt_x');
+    expect(win().querySelector('.vm-rdp-screen').contains(client.display.el)).toBe(true);
+    expect(win().querySelector('#vm-rdp-pill').textContent).toBe('● Connecting…');
+    client.onstatechange(3);
+    expect(win().querySelector('#vm-rdp-pill').textContent).toBe('● Live');
+    expect(win().querySelector('.vm-rdp-toolbar').hidden).toBe(false);
+  });
+
+  it('sends no sound formats when the machine has sound off, and uses a remembered password', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...READY, audio: false, remembered: true, user: 'bob' });
+    vi.mocked(api.post).mockResolvedValue({ ticket: 'zdt_y', ws_path: '/api/vms/vm1/desktop/ws?ticket=zdt_y' });
+    await openRemoteDesktop(VM);
+    const form = panel().querySelector('form');
+    expect(form.querySelector('[name="username"]').value).toBe('bob');
+    expect(form.textContent).toContain('A password is remembered for bob.');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(fake.made.clients.length).toBe(1));
+    expect(vi.mocked(api.post).mock.calls[0][1]).toMatchObject({ username: 'bob', password: '', audio: [] });
+  });
+
+  it('forgets a remembered password on request', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...READY, remembered: true, user: 'bob' });
+    vi.mocked(api.put).mockResolvedValue(READY);
+    await openRemoteDesktop(VM);
+    act('forget').click();
+    await vi.waitFor(() => expect(panel().textContent).not.toContain('remembered for'));
+    expect(api.put).toHaveBeenCalledWith('/api/vms/vm1/desktop', { forget_password: true });
+  });
+
+  it("shows the server's words when no ticket is given, with Connect again", async () => {
+    vi.mocked(api.get).mockResolvedValue(READY);
+    vi.mocked(api.post).mockRejectedValue(new Error('Start the machine first.'));
+    await openRemoteDesktop(VM);
+    const form = panel().querySelector('form');
+    fill(form, 'alice', 'Dummy-Other-77');
+    form.requestSubmit();
+    await vi.waitFor(() => expect(panel().textContent).toContain('Start the machine first.'));
+    expect(win().querySelector('.vm-rdp-screen').hidden).toBe(true);
+    act('again').click();
+    await vi.waitFor(() => expect(panel().querySelector('form')).not.toBeNull());
+  });
+
+  it('passes keys, the mouse and Ctrl+Alt+Del to the machine', async () => {
+    const client = await connected();
+    const keyboard = fake.made.keyboards[0];
+    expect(keyboard.el).toBe(win().querySelector('.vm-rdp-screen'));
+    expect(keyboard.onkeydown(0x61)).toBe(false);
+    keyboard.onkeyup(0x61);
+    expect(client.sendKeyEvent.mock.calls).toEqual([
+      [1, 0x61],
+      [0, 0x61],
+    ]);
+    const state = { x: 10, y: 20, left: true };
+    fake.made.mice[0].handlers.mousedown({ state });
+    fake.made.mice[1].handlers.mousemove({ state });
+    expect(client.sendMouseState).toHaveBeenCalledWith(state, true);
+    client.display.oncursor('canvas', 1, 2);
+    expect(client.display.showCursor).toHaveBeenCalledWith(false);
+    client.sendKeyEvent.mockClear();
+    act('cad').click();
+    expect(client.sendKeyEvent.mock.calls).toEqual([
+      [1, 0xffe3],
+      [1, 0xffe9],
+      [1, 0xffff],
+      [0, 0xffff],
+      [0, 0xffe9],
+      [0, 0xffe3],
+    ]);
+  });
+
+  it('copies text from the machine and sends this computer’s clipboard', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    const readText = vi.fn(() => Promise.resolve('hello'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText, readText }, configurable: true });
+    const client = await connected();
+    client.onclipboard({}, 'image/png');
+    expect(fake.made.readers.length).toBe(0);
+    client.onclipboard({}, 'text/plain');
+    const reader = fake.made.readers[0];
+    reader.ontext('hel');
+    reader.ontext('lo');
+    reader.onend();
+    expect(writeText).toHaveBeenCalledWith('hello');
+    act('clip').click();
+    await vi.waitFor(() => expect(fake.made.writers.length).toBe(1));
+    expect(client.createClipboardStream).toHaveBeenCalledWith('text/plain');
+    expect(fake.made.writers[0].sendText).toHaveBeenCalledWith('hello');
+    expect(fake.made.writers[0].sendEnd).toHaveBeenCalled();
+    readText.mockRejectedValueOnce(new Error('denied'));
+    expect(await sendClipboard(fake.G, { client })).toBe(false);
+    expect(showToast).toHaveBeenLastCalledWith(expect.stringContaining('clipboard has no text'), 'info');
+  });
+
+  it('says a wrong password in words and lets go of the session', async () => {
+    const client = await connected();
+    client.onerror({ code: 0x0301, message: 'Authentication failure (invalid credentials?)' });
+    expect(panel().textContent).toContain("The machine didn't accept that account name or password.");
+    expect(panel().textContent).toContain('Details: Authentication failure');
+    expect(client.disconnect).toHaveBeenCalled();
+    expect(fake.made.keyboards[0].reset).toHaveBeenCalled();
+    expect(win().querySelector('#vm-rdp-pill').textContent).toBe('● Disconnected');
+    client.onstatechange(5); // the client's own close afterwards changes nothing
+    expect(panel().textContent).toContain('account name or password');
+  });
+
+  it('says when guacd is missing and when the session ends', async () => {
+    let client = await connected();
+    client.tunnel.onerror({ code: NaN, message: "The remote desktop service isn't running." });
+    expect(panel().textContent).toContain("The remote desktop service isn't running on the NAS.");
+    closeRemoteDesktop();
+    fake.made.clients.length = 0;
+    client = await connected();
+    client.onstatechange(5);
+    expect(panel().textContent).toContain('The remote desktop session ended.');
+  });
+
+  it('disconnects on request and closes with its session', async () => {
+    const client = await connected();
+    act('end').click();
+    expect(client.disconnect).toHaveBeenCalled();
+    expect(panel().textContent).toContain('The remote desktop session ended.');
+    act('close').click();
+    expect(win()).toBeNull();
+  });
+
+  it('scales the screen to the window and asks the machine for the new size once it settles', async () => {
+    vi.useFakeTimers();
+    const box = { width: 500, height: 500 };
+    const client = { sendSize: vi.fn() };
+    const display = { getWidth: () => 1000, getHeight: () => 500, scale: vi.fn() };
+    const screen = { getBoundingClientRect: () => box };
+    const s = { client, display, screen, sent: '1280x800', timer: 0 };
+    fit(s);
+    expect(display.scale).toHaveBeenLastCalledWith(0.5);
+    box.width = 1200;
+    box.height = 700;
+    sizeChanged(s);
+    sizeChanged(s);
+    expect(client.sendSize).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(300);
+    expect(client.sendSize).toHaveBeenCalledTimes(1);
+    expect(client.sendSize).toHaveBeenCalledWith(1200, 700);
+    sizeChanged(s);
+    vi.advanceTimersByTime(300);
+    expect(client.sendSize).toHaveBeenCalledTimes(1); // the same size is not asked again
+    display.getWidth = () => 0;
+    display.scale.mockClear();
+    fit(s);
+    expect(display.scale).not.toHaveBeenCalled();
+  });
+
+  it('loads the client once', async () => {
+    const a = await loadGuacamole();
+    expect(a).toBe(fake.G);
+    expect(await loadGuacamole()).toBe(a);
+  });
+});

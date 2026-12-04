@@ -1,5 +1,6 @@
 # What CodeQL scans (ARC-32): the app itself. Tests build hostile paths and loose file modes on
 # purpose, and the scripts are developer tools run by hand, so their findings are noise.
+# frontend/vendor holds third-party code kept exactly as its project published it.
 name: Kiboto CodeQL
 paths-ignore:
   - tests
@@ -7,3 +8,4 @@ paths-ignore:
   - frontend/scripts
   - frontend/src/__tests__
   - e2e
+  - frontend/vendor

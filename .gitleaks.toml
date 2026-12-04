@@ -12,5 +12,6 @@ paths = [
   '''(^|/)node_modules/''',
   '''(^|/)static/''',
   '''(^|/)frontend/dist/''',
+  '''(^|/)frontend/vendor/''',  # third-party code kept as it was released (guacamole-common-js)
   '''(^|/)backend/resources/common-passwords\.txt$''',  # a list of passwords to refuse, not secrets
 ]

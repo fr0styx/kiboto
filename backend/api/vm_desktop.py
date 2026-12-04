@@ -63,8 +63,8 @@ def _running(vm: dict[str, Any]) -> bool:
 
 @router.get("/vm-desktop", dependencies=[Depends(require_scope("vms:read", "system:config"))])
 def get_desktop_service() -> dict[str, Any]:
-    """Whether Remote desktop (guacd) is on and running. `browser_client` is false while Kiboto
-    does not ship the browser's side yet."""
+    """Whether Remote desktop (guacd) is on and running. `browser_client`: Kiboto's pages carry the
+    browser's side (Apache Guacamole's guacamole-common-js, loaded with the Remote desktop window)."""
     return vm_desktop.status()
 
 

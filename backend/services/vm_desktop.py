@@ -249,4 +249,5 @@ def status() -> dict[str, Any]:
     if enabled():
         code, info = _docker("GET", f"/containers/{CONTAINER}/json")
         running = code == 200 and isinstance(info, dict) and bool((info.get("State") or {}).get("Running"))
-    return {"enabled": enabled(), "running": running, "image": IMAGE, "browser_client": False}
+    # the browser's side is Apache Guacamole's guacamole-common-js, vendored in frontend/vendor/
+    return {"enabled": enabled(), "running": running, "image": IMAGE, "browser_client": True}

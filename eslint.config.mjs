@@ -3,7 +3,8 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['static/**', 'node_modules/**', 'frontend/src/__tests__/**', 'coverage/**'] },
+  // frontend/vendor/: third-party code kept as published (its licence and source beside it)
+  { ignores: ['static/**', 'node_modules/**', 'frontend/src/__tests__/**', 'coverage/**', 'frontend/vendor/**'] },
   js.configs.recommended,
   {
     files: ['frontend/**/*.{js,mjs}', '*.mjs'],

@@ -93252,7 +93252,7 @@
   },
   "/api/v1/vm-desktop": {
    "get": {
-    "description": "Whether Remote desktop (guacd) is on and running. `browser_client` is false while Kiboto\ndoes not ship the browser's side yet.",
+    "description": "Whether Remote desktop (guacd) is on and running. `browser_client`: Kiboto's pages carry the\nbrowser's side (Apache Guacamole's guacamole-common-js, loaded with the Remote desktop window).",
     "operationId": "get_desktop_service_api_v1_vm_desktop_get",
     "responses": {
      "200": {

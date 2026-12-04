@@ -360,6 +360,10 @@ Watch together can let people outside the home network join through a public HTT
 
 Casting: the video player can send a film or song to a Chromecast, Google TV, DLNA TV or AirPlay receiver on the home network, with play, pause, position, volume and stop from the player. Off until an administrator turns on Settings → Network → Find TVs and speakers on the home network.
 
+Virtual machines on the home network can be opened with Remote desktop (RDP) from their console, in a browser window with keyboard, mouse, clipboard both ways, sound and a screen that follows the window, through Kiboto's own guacd tunnel; the machine's account is asked each time unless you tick Remember for this machine.
+
+Apache Guacamole's guacamole-common-js 1.6.0 (Apache-2.0) is included as the browser side of Remote desktop, loaded only when its window opens, and listed in the image's third-party licences.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

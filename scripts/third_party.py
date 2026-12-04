@@ -52,6 +52,25 @@ def frontend_packages(lock_path: str) -> list[tuple[str, str, str]]:
     return sorted(set(rows), key=lambda r: r[0].lower())
 
 
+# Third-party code kept in the repository as published, not installed from package-lock.json
+# (frontend/vendor/<name>/ holds it with its LICENSE and NOTICE): name, version, licence, where it
+# comes from, and the SHA-256 of the file the pages are built from (tests/test_third_party.py checks it).
+VENDORED = [
+    (
+        "guacamole-common-js",
+        "1.6.0",
+        "Apache-2.0",
+        "Apache Guacamole (npm guacamole-common-js 1.6.0, dist/esm/guacamole-common.js)",
+        "frontend/vendor/guacamole-common-js/guacamole-common.js",
+        "f20bc31886ba5ab65f42dae6915728f4a24825773fd61823c0c6db194b157edd",
+    ),
+]
+VENDORED_NOTICE = [
+    "guacamole-common-js: Apache Guacamole. Copyright 2020 The Apache Software Foundation.",
+    "This product includes software developed at The Apache Software Foundation (https://www.apache.org/).",
+]
+
+
 def debian_packages() -> list[tuple[str, str]]:
     """The image's Debian packages and their versions; none where there is no dpkg (a test)."""
     if not shutil.which("dpkg-query"):
@@ -101,6 +120,12 @@ def render(
         out += [f"{title} ({len(rows)})", ""]
         out += [f"{name} {version}: {licence}" for name, version, licence in rows]
         out.append("")
+    out += [f"Frontend code kept as published ({len(VENDORED)})", ""]
+    out += [
+        f"{name} {version}: {licence}, from {source}, sha256 {digest}"
+        for name, version, licence, source, _, digest in VENDORED
+    ]
+    out += [*VENDORED_NOTICE, ""]
     debian = debian or []
     out += [f"Debian packages ({len(debian)}), with the versions to find their source by", ""]
     out += [f"{name} {version}" for name, version in debian]

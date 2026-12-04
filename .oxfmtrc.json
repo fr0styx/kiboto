@@ -9,6 +9,7 @@
     "frontend/src/locales/**",
     "frontend/src/__tests__/__snapshots__/**",
     "frontend/public/**",
+    "frontend/vendor/**",
     "static/**",
     "**/*.html",
     "**/*.css",
