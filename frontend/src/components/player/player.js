@@ -95,14 +95,17 @@ function setMetaLine(ctx, info, video) {
   if (!ctx.metaEl) return;
   const size = ctx.res && ctx.res.size !== undefined ? ` • ${ctx.sizeText(ctx.res.size)}` : '';
   const dur = info && info.duration ? ` • ${formatDuration(info.duration)}` : '';
+  let line;
   if (video && info && info.video) {
     const v = info.video;
-    ctx.metaEl.textContent = `${t('ql.video', 'Video')}${size} • ${v.width}×${v.height} • ${codecName(v.codec)}${dur}`;
+    line = `${t('ql.video', 'Video')}${size} • ${v.width}×${v.height} • ${codecName(v.codec)}${dur}`;
   } else if (!video && info && info.audio) {
-    ctx.metaEl.textContent = `${t('ql.audio', 'Audio')}${size} • ${codecName(info.audio.codec)}${dur}`;
+    line = `${t('ql.audio', 'Audio')}${size} • ${codecName(info.audio.codec)}${dur}`;
   } else {
-    ctx.metaEl.textContent = `${video ? t('ql.video', 'Video') : t('ql.audio', 'Audio')}${size}`;
+    line = `${video ? t('ql.video', 'Video') : t('ql.audio', 'Audio')}${size}`;
   }
+  ctx.metaEl.textContent = line;
+  ctx.metaEl.title = line; // the whole line on hover when a narrow title bar cuts it short
 }
 
 function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog }) {

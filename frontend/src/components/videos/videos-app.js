@@ -174,7 +174,7 @@ function playerWindow(dockId, n, name) {
     'beforeend',
     html`<div id="${id}" class="os-window videos-window videos-player-window" role="dialog" aria-labelledby="${id}-title" data-window-id="${dockId}">
       <div class="os-window-header">
-        <div class="os-window-title"><svg class="ic vapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="${id}-title" class="vapp-film-title">${name}</span><span class="vapp-meta" data-vapp-meta></span></div>
+        <div class="os-window-title"><svg class="ic vapp-title-ic" aria-hidden="true"><use href="${ICON}"/></svg><span id="${id}-title" class="vapp-film-title os-window-title-text" title="${name}">${name}</span><span class="vapp-meta os-window-title-meta" data-vapp-meta></span></div>
         ${controlsHtml('vappp')}
       </div>
       <div class="quicklook-body vapp-stage" data-vapp-stage></div>
@@ -252,7 +252,9 @@ async function play(dockId) {
   const meta = /** @type {HTMLElement} */ (p.win.querySelector('[data-vapp-meta]'));
   const stage = /** @type {HTMLElement} */ (p.win.querySelector('[data-vapp-stage]'));
   title.textContent = p.name;
+  title.title = p.name; // the whole name on hover when the bar cuts it short
   meta.textContent = t('ui.loading', 'Loading…');
+  meta.removeAttribute('title');
   if (dm()?.windows?.[dockId]) dm().windows[dockId].title = p.name;
   noteOpened(p.path);
   const stale = () => my !== p.seq || !_players.has(dockId);

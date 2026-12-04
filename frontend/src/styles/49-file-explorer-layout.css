@@ -68,9 +68,11 @@
 @media (max-width: 600px) {
   /* Two header rows on a phone: name and close on top, tools underneath */
   .quicklook-header { flex-wrap: wrap; row-gap: 4px; }
-  .quicklook-title { order: 1; flex: 1 1 0; min-width: 0; }
+  .quicklook-title { order: 1; flex: 1 1 calc(100% - 60px); min-width: 0; } /* fills the top row, so the tools wrap under it */
   .quicklook-header > .quicklook-close-btn { order: 2; }
   .quicklook-toolbar { order: 3; flex: 1 1 calc(100% - 52px); }
+  /* no picture tools and no details button (a song, a document): no empty second row either */
+  .quicklook-toolbar:has(> #quicklook-image-tools[style*="none"]):not(:has(#ql-info-toggle:not([style*="none"]))) { display: none; }
   .quicklook-toolbar-more { order: 4; }
   .quicklook-video-vol-slider, #ql-video-loop-btn, #ql-video-pip-btn { display: none; }
   .quicklook-video-controls-row { gap: 4px; }

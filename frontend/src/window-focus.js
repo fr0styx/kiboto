@@ -107,6 +107,23 @@ export function labelWindow(win) {
   win.dataset.windowLabelled = '1';
 }
 
+/**
+ * A window title the bar cut short ("…") shows in full on hover: the pointer over a title (or a part
+ * of it) that does not fit gets a title attribute with the whole text. A title the window set itself
+ * stays as it is.
+ */
+export function tipLongTitle(e) {
+  const el = e?.target instanceof Element ? e.target.closest(`:is(${TITLES}) > span, ${TITLES}`) : null;
+  if (!el || (el.hasAttribute('title') && !el.hasAttribute('data-auto-tip'))) return;
+  if (el.scrollWidth > el.clientWidth + 1) {
+    el.setAttribute('title', (el.textContent || '').replace(/\s+/g, ' ').trim());
+    el.setAttribute('data-auto-tip', '');
+  } else if (el.hasAttribute('data-auto-tip')) {
+    el.removeAttribute('title');
+    el.removeAttribute('data-auto-tip');
+  }
+}
+
 /** A desktop window with no place of its own opens centred below the top bar, not under it. */
 export function placeIfUnplaced(win) {
   if (!win || !win.classList || !win.classList.contains('os-window') || win.style.top) return;
@@ -199,6 +216,7 @@ export function installWindowFocus(dock) {
     later(() => labelWindow(winOf(d.windows?.[id])));
     if (!rest[3]) later(() => focusWindow(winOf(d.windows?.[id])));
   });
+  document.addEventListener('pointerover', tipLongTitle, { passive: true });
   wrap('minimize', (d, id, before) => returnFocus(before, d));
   wrap('unregister', (d, id, before) => returnFocus(before, d));
 

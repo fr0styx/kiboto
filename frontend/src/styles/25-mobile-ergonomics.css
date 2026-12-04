@@ -2229,6 +2229,20 @@ body.mobile-mode #vm-grid .glassmorphic-card {
   gap: 18px; /* 12px dots 30px apart: axe needs 24px clear around each centre (WCAG 2.2 target spacing) */
   align-items: center;
 }
+/* A long title (a file name, a folder path, a VM's name) gives way; the window's buttons never do.
+   The title takes the room left, its text ends in "…", and the gap keeps it clear of the buttons. */
+:is(.os-window-header, .smart-modal-header) { gap: 12px; }
+:is(.os-window-title, .smart-modal-title) { min-width: 0; flex: 0 1 auto; overflow-x: clip; }
+:is(.os-window-title, .smart-modal-title) > :is(svg, .ic, .console-status-pill) { flex: none; }
+:is(.os-window-title, .smart-modal-title) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.os-window-header, .smart-modal-header) .os-window-controls { flex: none; }
+/* A title with a meta part ("Video • 853 MB • 1920×1080"): the meta shrinks first, and leaves the
+   row (screen readers still read it) when the title would have less than about 10rem. */
+.os-window-title:has(> .os-window-title-meta) { flex: 1 1 0; container: kb-title / inline-size; }
+.os-window-title > .os-window-title-meta { flex: 0 1000 auto; min-width: 4.5rem; font-size: var(--kb-fs-xs); font-weight: 400; color: var(--muted); }
+@container kb-title (max-width: 18rem) {
+  .os-window-title > .os-window-title-meta { position: absolute; width: 1px; height: 1px; min-width: 0; overflow: hidden; clip-path: inset(50%); }
+}
 .win-btn {
   width: 12px;
   height: 12px;

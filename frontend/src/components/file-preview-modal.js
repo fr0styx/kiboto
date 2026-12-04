@@ -194,7 +194,7 @@ export async function openInViewer(path, name, aiMeta = null, fileList = null) {
       <div class="quicklook-header" id="quicklook-header">
         <div class="quicklook-title">
           <span class="quicklook-title-icon">${ICONS.eye}</span>
-          <span class="quicklook-title-text" id="quicklook-title-text">${escapeHtml(_currentName)}</span>
+          <span class="quicklook-title-text" id="quicklook-title-text" title="${escapeHtml(_currentName)}">${escapeHtml(_currentName)}</span>
           <span class="quicklook-meta" id="quicklook-meta">${t('ql.loading', 'Loading preview…')}</span>
           <span class="quicklook-counter-pill" id="quicklook-counter-pill" style="display:none;"></span>
         </div>
@@ -386,7 +386,10 @@ async function loadCurrentItem() {
   const infoBtn = _activePreviewModal.querySelector('#ql-info-toggle');
   const filmstripBtn = _activePreviewModal.querySelector('#ql-filmstrip-toggle');
 
-  if (titleEl) titleEl.textContent = _currentName;
+  if (titleEl) {
+    titleEl.textContent = _currentName;
+    titleEl.title = _currentName; // the whole name on hover when the bar cuts it short
+  }
   if (metaEl) metaEl.textContent = t('ui.loading', 'Loading…');
 
   // Update gallery counter

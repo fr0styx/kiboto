@@ -338,6 +338,14 @@ On phones, switching between Photos sections no longer moves the layout; only th
 
 Photos on a sleeping drive show their small pictures as they are, without an "Asleep" badge on each one or a coloured wash.
 
+A window with a long title, such as a film with a long file name in the Videos player, no longer pushes its minimise, maximise and close buttons out of sight. The title ends in "…" and the buttons stay where they always are.
+
+The details next to a film's name ("Video • size • resolution") make room for the name first and step aside when the window is narrow. The full name and details show when you point at them.
+
+Every window and pop-up title that is cut short shows its whole text when you point at it.
+
+Quick Look on a phone shows the file's name on the top row again, next to the close button, with the tools underneath. A song or document no longer gets an empty row there.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
