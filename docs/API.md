@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1182 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1184 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -229,6 +229,13 @@ request and response schemas.
 | `POST` | `/api/v1/cloud/servers` | any of `storage:admin`, `shares:manage` | Add Server |
 | `GET` | `/api/v1/cloud/servers/exports` | any of `storage:admin`, `shares:manage` | Server Exports |
 | `DELETE` | `/api/v1/cloud/servers/{name}` | any of `storage:admin`, `shares:manage` | Remove Server |
+
+### DLNA media server
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/dlna` | `system:config` | Says whether the server is on, which folders it shows and how it stands |
+| `PUT` | `/api/v1/dlna` | `system:config` | Turns the server on or off and sets the folders it shows |
 
 ### Docker App Catalog
 

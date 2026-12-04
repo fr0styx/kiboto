@@ -6968,6 +6968,38 @@
     "title": "DismissPendingIngestResponse",
     "type": "object"
    },
+   "DlnaSettings": {
+    "properties": {
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "folders": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 32,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Folders"
+     }
+    },
+    "title": "DlnaSettings",
+    "type": "object"
+   },
    "DockerActionRequest": {
     "properties": {
      "action": {
@@ -55513,6 +55545,83 @@
     "x-required-scopes": [
      "storage:write",
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/dlna": {
+   "get": {
+    "description": "Says whether the server is on, which folders it shows and how it stands.\n\n{enabled, folders: [{path, name}], name, running, how, addresses, port, devices_recent, error,\nsuggested: [{path, name, videos}]}: suggested are folders worth offering (Kib's folders and others\nthe index knows that hold videos; no drive is read).",
+    "operationId": "get_dlna_api_v1_dlna_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Dlna Api V1 Dlna Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Dlna",
+    "tags": [
+     "DLNA media server"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   },
+   "put": {
+    "description": "Turns the server on or off and sets the folders it shows. Turning it on, and adding a folder,\nare confirmed first (428 until then): every device on the home network sees and plays those\nfolders without signing in.",
+    "operationId": "put_dlna_api_v1_dlna_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DlnaSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Put Dlna Api V1 Dlna Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Dlna",
+    "tags": [
+     "DLNA media server"
+    ],
+    "x-required-scopes": [
+     "system:config"
     ]
    }
   },

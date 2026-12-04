@@ -4,7 +4,8 @@ What is inside a video or audio file, read with PyAV (the ffmpeg libraries).
 Used by the explorer's details panel and by the viewer, which decides from it
 whether the browser can play the file as it is or needs the converted stream
 (backend/services/video_compat.py). Reading the headers takes a few
-milliseconds; results are kept in memory per path, size and modification time.
+milliseconds; results are kept in memory per path, size and modification time
+(the DLNA server shows a film's length from there without reading the file).
 
 Every audio and subtitle track is listed (language, title, default, and whether a
 browser plays that audio as it is), with the chapters, HDR and bit depth. A cover
@@ -51,6 +52,13 @@ def probe(path: str) -> dict[str, Any] | None:
         while len(_CACHE) > _MAX:
             _CACHE.popitem(last=False)
     return info
+
+
+def cached(path: str, size: int, mtime_ns: int) -> dict[str, Any] | None:
+    """What probe() found in this file before, known by the size and time an index holds; the file
+    itself is not touched (its drive may sleep). None when it was not read yet."""
+    with _LOCK:
+        return _CACHE.get((path, int(size), int(mtime_ns)))
 
 
 def _flags(stream) -> int:

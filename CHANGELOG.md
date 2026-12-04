@@ -770,6 +770,16 @@ The Photos sidebar has icons like Settings, and "A folder" is now "Pick a folder
 
 People in photos has one clear way to delete the face model; "Forget every face" keeps the model, and administrators see wording meant for them.
 
+A media server for TVs, game consoles and media players at home (DLNA). Turn it on in Settings, Network, and pick the folders TVs may see. TVs then find "Kiboto" in their media or sources menu and play those films with no app, with seeking.
+
+It is off by default and shows no folder until you pick one. DLNA has no sign-in, so every device on your home network can see the folders you pick; Kiboto warns about this and asks before turning it on and before adding a folder.
+
+Only the home network can reach it, never the internet, a public link or Tailscale peers.
+
+Browsing on the TV never wakes a sleeping drive: the lists come from Kib's index. Only playing a film reads the drive.
+
+Films play as they are, with no conversion yet, so some TVs can't play MKV, HEVC, AV1, WebM or DTS sound.
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

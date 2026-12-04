@@ -158,6 +158,7 @@ export default {
   "dk.p_containers_n": "{count, plural, one {Remove # stopped app} other {Remove # stopped apps}}",
   "dk.prune_desc": "Free space by removing Docker data nothing uses. Running apps are never touched; stopped apps are removed only if you tick that option.",
   "dk.remove_stopped_title": "{count, plural, one {Remove # stopped app?} other {Remove # stopped apps?}}",
+  "dlna.videos": "{count, plural, one {# video} other {# videos}}",
   "dock.active_windows": "{count, plural, one {# active window} other {# active windows}}",
   "dock.alerts_total": "{count, plural, one {# in all} other {# in all}}",
   "dock.containers": "Apps",

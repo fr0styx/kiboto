@@ -2,12 +2,14 @@
 
 When it is on, the home network reaches everything on this machine, and the outside reaches only
 the services the owner ticks. So nothing at home is shut out by a list that is missing a port, and
-this page stays reachable from home whatever is ticked. The home network is the private address
-ranges, Tailscale's range, and the IPv6 network the machine is on; on a machine installed from
-Kiboto's image, also the IPv4 networks its own ports were on at its first start (HOME_FILE), so a
-home network on 100.64.0.0/10 or a public range is not shut out. A port Docker publishes for an
-app is forwarded to its container, not received by the machine, so the input rules never see it:
-a second chain drops such a connection when it comes from outside, unless "apps" is ticked.
+this page stays reachable from home whatever is ticked (the DLNA media server is for the devices
+at home only: mesh VPN peers don't reach it either, and it is never opened to the outside). The
+home network is the private address ranges, Tailscale's range, and the IPv6 network the machine
+is on; on a machine installed from Kiboto's image, also the IPv4 networks its own ports were on at
+its first start (HOME_FILE), so a home network on 100.64.0.0/10 or a public range is not shut out.
+A port Docker publishes for an app is forwarded to its container, not received by the machine, so
+the input rules never see it: a second chain drops such a connection when it comes from outside,
+unless "apps" is ticked.
 
 An app set to "Only through Kiboto's sign-in" (ADR 0010, kept in APPS_HOME_FILE by app_access.py)
 is closed to every network: a connection to its web port is sent to Kiboto's sign-in for it (a
@@ -345,6 +347,18 @@ def _sign_in_only_input() -> list[str]:
     return [f"    meta l4proto {{ tcp, udp }} th dport {_set(tuple(ports))} drop  # only through Kiboto's sign-in"]
 
 
+def _home_network_only() -> list[str]:
+    """Services for the devices at home only (the DLNA media server: TVs browse it without signing
+    in): mesh VPN peers don't reach their ports, and they are never among the services the outside
+    may be let in to (SERVICE_IDS)."""
+    from backend.services.dlna_ssdp import HTTP_PORT, PORT
+
+    return [
+        f"    iifname {_set(MESH_IFACES)} tcp dport {HTTP_PORT} drop  # DLNA: devices at home only, not mesh peers",
+        f"    iifname {_set(MESH_IFACES)} udp dport {PORT} drop  # DLNA: devices at home only, not mesh peers",
+    ]
+
+
 def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
     """The nftables script for these settings. Replaces Kiboto's own table only."""
     v4, v6 = home(onlink)
@@ -365,6 +379,7 @@ def ruleset(st: dict[str, Any], onlink: tuple[str, ...] | None = None) -> str:
         '    iifname { "docker0", "br-*" } drop  # container bridges cannot reach host services',
         *_sign_in_only_input(),
         f"    ip saddr {_set(v4)} accept  # the home network",
+        *_home_network_only(),
         f"    iifname {_set(MESH_IFACES)} ip saddr {MESH_V4} accept  # mesh VPN peers",
         f"    ip6 saddr {_set(v6)} accept  # the home network",
     ]

@@ -1527,6 +1527,7 @@ export function loadNetworkPage() {
   fetchAndRenderNetworkTopology();
   import('./nas-name.js').then((m) => m.loadNasNameCard()).catch(() => {});
   import('./cast-card.js').then((m) => m.loadCastCard()).catch(() => {}); // casting to TVs, off by default
+  import('./dlna-card.js').then((m) => m.loadDlnaCard()).catch(() => {}); // the media server for TVs, off by default
   import('./iscsi-card.js').then((m) => m.renderIscsiCard()).catch(() => {}); // disks for other computers, off by default
   fetchListeningPorts();
   fetchAndRenderTailscaleDetails(); // its options are a section of this page (SET-24 n)

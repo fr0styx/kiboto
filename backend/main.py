@@ -140,7 +140,8 @@ def _thumb_backfill_daemon() -> None:
 
 
 def _start_network_services() -> None:
-    """WebDAV and the NUT server for the family's PCs (FEAT-11), when they are turned on."""
+    """WebDAV and the NUT server for the family's PCs (FEAT-11), the media server for TVs, when they
+    are turned on."""
     try:
         get_webdav_engine().start_if_enabled()
     except Exception as e:
@@ -163,6 +164,9 @@ def _start_network_services() -> None:
     from backend.services import hw_helper_container
 
     hw_helper_container.ensure_soon()  # SEC-24 step 2: the hardware helper on the app's current image
+    from backend.services import dlna
+
+    dlna.start_soon()  # the media server for TVs at home, as it was left (off by default)
 
 
 def _warn_default_password() -> None:
@@ -957,6 +961,12 @@ async def lifespan(app: FastAPI):
             get_webdav_engine().stop()
         except Exception:
             ignored("backend.main.lifespan")
+        try:
+            from backend.services import dlna
+
+            dlna.stop()  # TVs drop the media server from their lists at once (ssdp:byebye)
+        except (OSError, RuntimeError):
+            logger.warning("The media server did not stop cleanly", exc_info=True)
         try:
             from backend.services.sftp_engine import get_sftp_engine
 

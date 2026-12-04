@@ -23,6 +23,7 @@ from backend.api.console_share import router as console_share_router
 from backend.api.ddns import router as ddns_router
 from backend.api.desktop_lock import router as desktop_lock_router
 from backend.api.diagnostics import router as diagnostics_router
+from backend.api.dlna import router as dlna_router
 from backend.api.docker import router as docker_router
 from backend.api.drive_check import router as drive_check_router
 from backend.api.drives import router as drives_router
@@ -168,6 +169,7 @@ api_router.include_router(ai_apps_router)  # COMP-07
 api_router.include_router(ai_pack_router)  # AI-40
 api_router.include_router(calendar_router)
 api_router.include_router(cast_router)  # casting to TVs and speakers on the home network (off by default)
+api_router.include_router(dlna_router)  # the DLNA media server for TVs at home (off by default)
 
 __all__ = [
     "api_router",

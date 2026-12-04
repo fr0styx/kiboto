@@ -283,6 +283,16 @@ const ACTIONS = {
     'Let Kiboto look for TVs and speakers on the home network, so films can be sent to them? The TV then fetches the film from this NAS over the home network.',
     false,
   ],
+  'network.dlna': [
+    'Turn on',
+    'Turn on the media server for TVs and consoles at home? Every device on the home network can see and play the folders you pick, without signing in.',
+    false,
+  ],
+  'network.dlna_folders': [
+    'Show to TVs',
+    'Show {target} to TVs and consoles at home? Every device on the home network can see and play the films in it, without signing in.',
+    false,
+  ],
   'network.nas_name': [
     'Turn on',
     "Let the NAS answer to {target} on the home network? A small helper on the host's network does it and only answers name lookups.",
