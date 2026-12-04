@@ -349,6 +349,9 @@ def test_the_door_settles_what_a_restart_cut_short_before_it_serves(monkeypatch)
     monkeypatch.setattr(native_update, "after_cut_off", lambda: True)
     monkeypatch.setattr(managed, "settle", lambda: True)
     monkeypatch.setattr(firewall, "settle_trial", lambda: False)
+    from backend.services import nfs_engine
+
+    monkeypatch.setattr(nfs_engine, "serve_safe_at_start", lambda: False)  # never this machine's exports
     assert host_door.settle_at_start() == ["update", "network trial"]
 
     def broken():

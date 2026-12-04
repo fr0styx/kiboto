@@ -225,3 +225,50 @@ def test_a_recreate_without_the_password_changes_nothing(kiboto_os, monkeypatch)
     with pytest.raises(elevation_password.PasswordNeeded) as e:
         container_mutator.recreate_container(cid="ha", env=["TZ=UTC"])
     assert "privileged" in e.value.reasons
+
+
+def _signed_for(target, body):
+    raw = json.dumps(body).encode()
+    sha = hashlib.sha256(raw).hexdigest()
+    return host_door._docker_elevation_ticket("POST", target, sha, base64.b64encode(raw).decode())["ticket"], raw
+
+
+@pytest.mark.parametrize(
+    "target", ["/containers/create?name=a6vpn", "/v1.43/containers/create?name=a6vpn", "/containers/create"]
+)
+def test_a_ticket_signed_for_a_named_create_lets_that_create_through_the_proxy(kiboto_os, root_service, target):
+    """The root service signs what the app asked for (with ?name=) and the proxy checks the same text:
+    a password-approved app is created, not refused as needing confirmation."""
+    elevation_password.allow([TAILSCALE], elevation_password.Reauth("u1", SECRET))
+    t, raw = _signed_for(target, TAILSCALE)
+    ok, why, reasons = docker_proxy.check_request(
+        "POST", target, {docker_proxy.ELEVATION_TICKET_HEADER: t}, raw, require_ticket=True
+    )
+    assert ok, why
+    assert reasons == ["NetworkMode=host", "cap NET_ADMIN"]
+
+
+@pytest.mark.parametrize(
+    "used",
+    [
+        "/containers/create?name=other",
+        "/containers/create",
+        "/containers/create?name=a6vpn&name=other",
+        "/containers/create?name=a6vpnx",
+    ],
+)
+def test_a_ticket_for_one_name_never_creates_another(kiboto_os, root_service, used):
+    elevation_password.allow([TAILSCALE], elevation_password.Reauth("u1", SECRET))
+    t, raw = _signed_for("/containers/create?name=a6vpn", TAILSCALE)
+    ok, why, _ = docker_proxy.check_request(
+        "POST", used, {docker_proxy.ELEVATION_TICKET_HEADER: t}, raw, require_ticket=True
+    )
+    assert not ok
+    assert "need confirmation" in why
+
+
+def test_what_a_ticket_is_bound_to():
+    assert docker_proxy.ticket_target("/v1.43/containers/create?name=a") == "/containers/create?name=a"
+    assert docker_proxy.ticket_target("/containers/abc/exec") == "/containers/abc/exec"
+    assert docker_proxy.ticket_target("/containers/../create?name=a") == ""
+    assert docker_proxy.ticket_target("relative") == ""

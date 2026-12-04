@@ -245,6 +245,10 @@ class NfsEngine:
             logger.warning("[Door] NFS exports served safe (no root for NFS clients): %s", changed)
             return
         self._save_exports()
+        # the kernel goes on serving what the older rules wrote to /etc/exports.d until they are
+        # applied again: serve the safe ones now, or the notice below says what the machine doesn't do
+        if not self.apply_exports():
+            logger.warning("[NFS] The safe exports were saved but not served yet: %s", sorted(changed))
         try:
             _tell_made_safe(changed)
         except (OSError, ValueError, RuntimeError) as e:  # the exports are safe either way
@@ -461,6 +465,44 @@ def exportable(path: str) -> bool:
 
     inside = resolve_within(path, config.ALLOWED_BROWSE_ROOTS)
     return bool(inside) and not is_protected(inside)
+
+
+_OPTIONS = re.compile(r"\(([^)]*)\)")
+
+
+def served_unsafe(path: str = "") -> bool:
+    """Whether the exports file Kiboto wrote still lets a client act as root or a system account
+    (written by a version before, or the safe rules were saved while the door was down)."""
+    try:
+        with open(path or EXPORTS_D_FILE, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return False
+    for line in text.splitlines():
+        if line.lstrip().startswith("#"):
+            continue
+        for group in _OPTIONS.findall(line):
+            opts = [o.strip() for o in group.split(",")]
+            ids = dict(o.split("=", 1) for o in opts if o.startswith(("anonuid=", "anongid=")))
+            squash = "no_root_squash" if "no_root_squash" in opts else "root_squash"
+            try:
+                uid = int(ids.get("anonuid", FILE_SERVER_UID))
+                gid = int(ids.get("anongid", FILE_SERVER_GID))
+            except ValueError:
+                return True  # nothing Kiboto writes: written again from the rules
+            if unsafe(squash, uid, gid):
+                return True
+    return False
+
+
+def serve_safe_at_start() -> bool:
+    """The door, at its start: an exports file that still lets a client act as root is written again
+    from the saved rules, served safe (generate_export_options). True when it was; exportfs runs
+    only then, since it looks at every exported folder."""
+    if not served_unsafe():
+        return False
+    logger.warning("[Door] The NFS exports served let a client act as root: they are served safe again")
+    return NfsEngine().apply_exports(inside_storage_only=True)
 
 
 _NFS_ENGINE_INSTANCE: NfsEngine | None = None

@@ -165,6 +165,17 @@ def normalize_path(target: str) -> tuple[str, str] | None:
     return _VERSION_PREFIX.sub("", path), parts.query
 
 
+def ticket_target(target: str) -> str:
+    """What an elevation ticket is bound to: the path without the API version, with its query (a
+    create's ?name=). The root service mints on it and the proxy verifies on it, so both sides bind
+    the same text; "" for a target the proxy would refuse anyway."""
+    norm = normalize_path(target)
+    if norm is None:
+        return ""
+    path, query = norm
+    return f"{path}?{query}" if query else path
+
+
 def endpoint_allowed(method: str, path: str) -> bool:
     rx = _ALLOW_RE.get(method.upper())
     return bool(rx and rx.match(path))
@@ -563,11 +574,13 @@ def _elevation_authorized(
     parsed: dict[str, Any] | None = None,
     reasons: list[str] | None = None,
     require_ticket: bool | None = None,
+    bound: str = "",
 ) -> bool:
     enforce = _enforced(require_ticket)
     ticket = headers.get(ELEVATION_TICKET_HEADER, "")
     if ticket:
-        return verify_elevation_ticket(ticket, method, path, body)
+        # bound: the path with its query, as the root service minted it (ticket_target)
+        return verify_elevation_ticket(ticket, method, bound or path, body)
     if enforce:
         if parsed is not None and reasons is not None and headers.get(ELEVATED_HEADER) == "1":
             return _is_builtin_elevated_profile(path, parsed, reasons)
@@ -588,6 +601,7 @@ def check_request(
     if norm is None:
         return False, "path not allowed", []
     path, query = norm
+    bound = ticket_target(target)  # what a ticket for this request was minted on, its ?name= included
     if not endpoint_allowed(method, path):
         return False, f"{method} {path} is not allowed by the Kiboto Docker proxy", []
     if method.upper() == "POST" and path.startswith("/images/") and path.endswith("/tag"):
@@ -603,13 +617,13 @@ def check_request(
             return False, "request body is not a JSON object", []
         reasons = os_reasons(path, parsed) if _enforced(require_ticket) else elevated_reasons(path, parsed)
         if reasons and not _elevation_authorized(
-            method, path, headers, body, parsed=parsed, reasons=reasons, require_ticket=require_ticket
+            method, path, headers, body, parsed=parsed, reasons=reasons, require_ticket=require_ticket, bound=bound
         ):
             return False, "elevated container settings need confirmation: " + ", ".join(reasons), reasons
         return True, "", reasons
     if method.upper() == "PUT" and path.startswith("/containers/") and path.endswith("/archive"):
         # SEC-25: writing files into a container (Kiboto's own included) is never needed by the app
-        if not _elevation_authorized(method, path, headers, body, require_ticket=require_ticket):
+        if not _elevation_authorized(method, path, headers, body, require_ticket=require_ticket, bound=bound):
             return False, "writing files into a container needs confirmation", ["archive write"]
         return True, "", ["archive write"]
     if method.upper() == "POST" and path == "/volumes/create":
@@ -618,7 +632,9 @@ def check_request(
         except ValueError:
             return False, "request body is not JSON", []
         reasons = volume_reasons(parsed if isinstance(parsed, dict) else {})
-        if reasons and not _elevation_authorized(method, path, headers, body, require_ticket=require_ticket):
+        if reasons and not _elevation_authorized(
+            method, path, headers, body, require_ticket=require_ticket, bound=bound
+        ):
             return False, "elevated volume settings need confirmation: " + ", ".join(reasons), reasons
         return True, "", reasons
     return True, "", []

@@ -370,6 +370,10 @@ Desktop icons now close up around the ones your role can't open, instead of leav
 
 The phone home screen now has Photos and Videos tiles for people who may open them.
 
+Apps that need the host's network, NET_ADMIN or other full control and were approved with an admin's password are now created; before, they were refused right after the approval and went back.
+
+NFS shares that let a computer act as root, switched to safe settings by 2.1.2, are now also served safe by the machine at once, and the switch happens when Kiboto starts rather than when the shares are first opened.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

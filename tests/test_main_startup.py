@@ -32,6 +32,7 @@ def quiet(monkeypatch):
         "backend.main.purge_legacy_session_files",
         "backend.main._load_events",
         "backend.main.read_cpu_util",
+        "backend.main._nfs_exports_safe_at_start",
     ):
         monkeypatch.setattr(target, noop)
     monkeypatch.setattr("backend.db_schema.check_versions", noop)

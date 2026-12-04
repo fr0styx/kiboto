@@ -709,7 +709,10 @@ def _docker_elevation_ticket(method: str, path: str, body_sha256: str, body_b64:
                 + "); an admin's password is needed to allow it."
             )
         logger.warning("[Door] Full control signed for one request (%s), allowed by %s", ", ".join(needs)[:200], who)
-    return {"ticket": docker_proxy.mint_elevation_ticket(method, path, body_sha256=body_sha256)}
+    # bound to what the proxy verifies: no API version, the query kept (docker_proxy.ticket_target)
+    return {
+        "ticket": docker_proxy.mint_elevation_ticket(method, docker_proxy.ticket_target(path), body_sha256=body_sha256)
+    }
 
 
 def _elevation_grant(name: str) -> Callable[..., Any]:
@@ -1811,13 +1814,14 @@ def settle_at_start() -> list[str]:
     network settings or of the firewall whose timer the restart lost. The web process settled the
     network trial only once it had started, late or never. Returns what was settled."""
     from backend.hardware.net import managed
-    from backend.services import firewall, native_update
+    from backend.services import firewall, native_update, nfs_engine
 
     done = []
     for name, step in (
         ("update", native_update.after_cut_off),
         ("network trial", managed.settle),
         ("firewall trial", firewall.settle_trial),
+        ("NFS exports", nfs_engine.serve_safe_at_start),  # an old line that gives clients root
     ):
         try:
             if step():

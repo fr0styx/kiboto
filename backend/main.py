@@ -241,6 +241,7 @@ def _startup_databases(_data_key_problem: Any) -> Any:
             adopt_zfs_marks()
     except (OSError, ValueError, RuntimeError) as e:
         logger.error("[Main] Could not rename names stored before the rebrand: %s", e)
+    _nfs_exports_safe_at_start()
     try:
         from backend.api.auth import retire_admin_password_copy
 
@@ -287,6 +288,18 @@ def _startup_databases(_data_key_problem: Any) -> Any:
         logger.warning(f"[Main] Could not tighten data permissions: {e}")
     read_ip()  # Pre-populate IP cache at startup
     detect_chassis_model()  # Pre-populate chassis model cache
+
+
+def _nfs_exports_safe_at_start() -> None:
+    """NFS rules saved before that let a client act as root are switched, saved and served now (the
+    engine does it when it is made), not when something first reads the shares. Reads one small
+    file when nothing needs switching; the exports are applied only when a rule changed."""
+    try:
+        from backend.services.nfs_engine import get_nfs_engine
+
+        get_nfs_engine()
+    except (OSError, ValueError, RuntimeError) as e:
+        logger.error("[Main] Could not check the saved NFS exports: %s", e)
 
 
 def _startup_device_links() -> Any:
