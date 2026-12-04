@@ -600,7 +600,7 @@ export async function fetchAndRenderAppBackups(mountEl, filterApp = '') {
           t('backup.app_restore_title', 'Restore the data of "{app}"?', { app: appName }),
           t(
             'backup.app_restore_msg',
-            'Its settings and data go back to the folders they came from. What is there now is kept in a .pre_restore copy first.'
+            'Its settings and data go back to the folders they came from and replace what is there now. If the app runs, it is stopped while this happens and started again afterwards.'
           ),
           async () => {
             try {

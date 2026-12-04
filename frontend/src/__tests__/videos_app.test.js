@@ -77,7 +77,7 @@ afterEach(() => {
 });
 
 describe('the home markup', () => {
-  it('names, progress steps and the three rows', () => {
+  it('names, progress steps and the rows', () => {
     expect(home.shownName('Alien.1979.mkv')).toBe('Alien.1979');
     expect(home.shownName('.mkv')).toBe('.mkv');
     expect(home.pctStep(0, 100)).toBe(0);
@@ -87,27 +87,61 @@ describe('the home markup', () => {
     const out = String(
       home.homeHtml({
         continue: [film('A.mkv', { position: 30, duration: 120, finished: false })],
-        recent: [film('B.mp4', { progress: { position: 1, duration: 2, finished: true } })],
-        folders: [{ path: '/mnt/user/media/Films', name: 'Films', parent: 'media', count: 2, poster_url: '' }],
+        next_up: [film('S01E02.mkv', { kind: 'episode', show: 'Harbour Lights', season: 1, episode: 2 })],
+        recent: [
+          film('B.mp4', {
+            kind: 'film',
+            title: 'Bright Hill',
+            year: 2001,
+            progress: { position: 1, duration: 2, finished: true },
+          }),
+        ],
+        lists: [
+          { id: 'mine', name: '', family: false, count: 1, can_edit: true, items: [film('C.mkv')] },
+          { id: 7, name: 'Friday nights', family: true, count: 30, can_edit: true, items: [film('D.mkv')] },
+          { id: 8, name: 'Empty', family: true, count: 0, can_edit: true, items: [] },
+        ],
+        can_make_lists: true,
         indexed: true,
       })
     );
     expect(out).toContain('Continue watching');
     expect(out).toContain('data-pct="30"');
     expect(out).toContain('2 min left');
+    expect(out).toContain('Next up');
+    expect(out).toContain('Harbour Lights');
+    expect(out).toContain('S1 E2');
+    expect(out).toContain('Bright Hill');
+    expect(out).toContain('2001');
     expect(out).toContain('Watched');
-    expect(out).toContain('Your video folders');
-    expect(out).toContain('2 videos');
+    expect(out).toContain('My list');
+    expect(out).toContain('Friday nights');
+    expect(out).toContain('See all 30');
+    expect(out).toContain('data-vapp-go="list:7"');
+    expect(out).not.toContain('Empty');
+    expect(out).toContain('data-vapp-new-list');
+    // films open their page; Continue watching plays at once
+    expect(out).toContain('data-vapp-detail="/mnt/user/media/Films/B.mp4"');
+    expect(out).toContain('data-vapp-open="/mnt/user/media/Films/A.mkv"');
+    expect(out).toContain('data-vapp-row="continue"');
     expect(out).not.toContain('vapp-note');
   });
 
-  it('empty, unindexed and lists', () => {
+  it('empty, unindexed, the reasons and lists', () => {
     expect(String(home.homeHtml({ indexed: true }))).toContain('No videos found');
     expect(String(home.homeHtml(null))).toContain('once Kib has looked');
+    expect(String(home.homeHtml({ why: 'no_folders', can_manage: true }))).toContain('Add the folders');
+    expect(String(home.homeHtml({ why: 'no_folders', can_manage: false }))).toContain('Ask whoever runs this NAS');
+    expect(String(home.homeHtml({ why: 'reading' }))).toContain('reading your folders now');
+    expect(String(home.homeHtml({ why: 'kib_off', can_manage: true }))).toContain('Settings → Kib');
+    expect(String(home.homeHtml({ why: 'no_videos' }))).toContain('found no videos');
+    expect(String(home.homeHtml({ why: 'not_read' }))).toContain('while their drives are awake');
+    expect(String(home.homeHtml({ indexed: true }))).toContain('data-vapp-go="library"');
     const partial = String(home.homeHtml({ continue: [film('A.mkv')], indexed: false }));
     expect(partial).toContain('vapp-note');
     expect(String(home.listHtml([], 'nothing here'))).toContain('nothing here');
     expect(String(home.listHtml([film('C.webm')], 'x'))).toContain('data-vapp-open');
+    expect(home.cardTitle({ kind: 'home', name: 'VID_1.mp4' })).toBe('VID_1');
   });
 });
 
@@ -117,20 +151,43 @@ describe('the Videos window', () => {
     answers['/api/videos/home'] = {
       continue: [film('A.mkv', { progress: { position: 10, duration: 100 } })],
       recent: [film('B.mp4')],
-      folders: [{ path: '/mnt/user/media/Films', name: 'Films', parent: 'media', count: 2 }],
+      counts: { films: 0, shows: 1, home: 2 },
       indexed: true,
     };
-    answers['/api/videos/folder?path=%2Fmnt%2Fuser%2Fmedia%2FFilms'] = { items: [film('A.mkv'), film('B.mp4')] };
-    answers['/api/videos/search?q=ali'] = { items: [film('Alien.mkv')] };
+    answers['/api/videos/folder'] = {
+      path: '',
+      folders: [{ path: '/mnt/user/media/Films', name: 'Films', parent: 'media', count: 2 }],
+      items: [],
+    };
+    answers['/api/videos/folder?path=%2Fmnt%2Fuser%2Fmedia%2FFilms'] = {
+      path: '/mnt/user/media/Films',
+      folders: [],
+      items: [film('A.mkv'), film('B.mp4')],
+    };
+    answers['/api/videos/search?q=ali'] = {
+      groups: { shows: [], films: [film('Alien.mkv', { kind: 'film', title: 'Alien' })], episodes: [], home: [] },
+      items: [film('Alien.mkv')],
+      spoken: [],
+    };
     const win = app.openVideosApp();
     await vi.advanceTimersByTimeAsync(0);
     expect(win.style.display).toBe('flex');
     expect(/** @type {any} */ (window).DockManager.register).toHaveBeenCalledWith('videos', win, '#i-video', 'Videos');
     // only the NAS's records: one request, no folder listing
     expect(calls.map((c) => c[1])).toEqual(['/api/videos/home']);
-    const body = /** @type {HTMLElement} */ (win.querySelector('[data-vapp-body]'));
+    const body = bodyOf(win);
     expect(body.querySelectorAll('[data-vapp-open]').length).toBe(2);
+    // a section with nothing in it has no tab
+    const tab = (name) => /** @type {HTMLElement} */ (win.querySelector(`[data-vapp-tab="${name}"]`));
+    expect(tab('films').hidden).toBe(true);
+    expect(tab('shows').hidden).toBe(false);
+    expect(tab('home').getAttribute('aria-current')).toBe('page');
 
+    tab('folders').click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(win.querySelector('.vapp-heading')?.textContent).toBe('Folders');
+    expect(tab('folders').getAttribute('aria-current')).toBe('page');
+    expect(/** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')).hidden).toBe(true);
     /** @type {HTMLElement} */ (body.querySelector('[data-vapp-folder]')).click();
     await vi.advanceTimersByTimeAsync(0);
     expect(win.querySelector('.vapp-heading')?.textContent).toBe('Films');
@@ -157,8 +214,14 @@ describe('the Videos window', () => {
     expect(search.value).toBe('');
     expect(win.querySelector('.vapp-heading')?.textContent).toBe('Videos');
 
+    // Back returns along the trail: folder → Folders
+    tab('folders').click();
+    await vi.advanceTimersByTimeAsync(0);
     /** @type {HTMLElement} */ (body.querySelector('[data-vapp-folder]')).click();
     await vi.advanceTimersByTimeAsync(0);
+    /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')).click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(win.querySelector('.vapp-heading')?.textContent).toBe('Folders');
     /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')).click();
     await vi.advanceTimersByTimeAsync(0);
     expect(win.querySelector('.vapp-heading')?.textContent).toBe('Videos');

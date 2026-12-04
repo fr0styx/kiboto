@@ -61,7 +61,7 @@ export async function renderModelBench() {
       'div',
       t(
         'bench.desc',
-        'Measures how fast each chat model writes on this NAS and where it runs. "Balanced" is the largest model that still writes at reading speed.'
+        'Measures how fast each chat model writes on this NAS and where it runs, and how long it takes to start answering a 6,000-token question from documents ("Long question"). "Balanced" is the largest model that still writes at reading speed.'
       ),
       'kb-muted'
     ),

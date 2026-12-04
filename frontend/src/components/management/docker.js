@@ -1186,7 +1186,7 @@ export async function openDockerPruneModal() {
           </div>
           <div class="dkd-col-2">
             <div class="dkd-xs-soft-3">
-              ${t('dk.prune_desc', 'Free space by removing Docker data nothing uses. Running containers are safe.')}
+              ${t('dk.prune_desc', 'Free space by removing Docker data nothing uses. Running apps are never touched; stopped apps are removed only if you tick that option.')}
             </div>
 
             <!-- Live Disk Usage Breakdown -->

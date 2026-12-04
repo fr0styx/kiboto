@@ -1,28 +1,41 @@
-"""The Videos app: its home (Continue watching, Recently added, the person's video folders), a
-folder's videos and a search by name, all read from Kib's index and the watch-progress database
-without listing a folder or opening a video; posters that never wake a sleeping drive; and
-captions made by Kib on request (P1).
+"""The Videos app: its home (Continue watching, Next up, Recently added, the person's lists), the
+sections (Films, TV shows and a show's seasons, Home videos, folders inside folders), a film's
+detail page, a search by title and show name, and the Library view (which folders feed Videos and
+how reading them goes), all read from Kib's index and the watch-progress database without listing a
+folder or opening a video; posters that never wake a sleeping drive; and captions made by Kib on
+request (P1).
 
-backend/services/video_library.py and auto_captions.py do the work."""
+backend/services/video_library.py, video_catalog.py, video_sections.py, video_sources.py and
+auto_captions.py do the work; marks and lists are in videos_lists.py."""
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import os
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
-from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.auth import KIB_MANAGE, AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError, said
-from backend.services import ai_access, auto_captions, video_library, watch_progress
+from backend.services import (
+    ai_access,
+    auto_captions,
+    video_catalog,
+    video_library,
+    video_lists,
+    video_sections,
+    video_sources,
+    watch_progress,
+)
 from backend.services.path_access import indexed_path_checker
 
 router = APIRouter(tags=["Videos"])
 READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
+LIST_PREVIEW = 20
 
 
 def _user(principal: AuthenticatedPrincipal) -> str:
@@ -36,48 +49,201 @@ def _clean(path: str) -> str:
     return norm
 
 
-def _continue(principal: AuthenticatedPrincipal, readable: Any) -> list[dict[str, Any]]:
+def can_manage(principal: AuthenticatedPrincipal) -> bool:
+    """Whether the person chooses the folders Kib reads (and so what feeds Videos)."""
+    return bool(principal.is_system or principal.has_any_scope(KIB_MANAGE))
+
+
+def allowed(principal: AuthenticatedPrincipal, item: dict[str, Any]) -> bool:
+    """Whether an item may be shown to this person beyond their folder rights: a seam for age
+    ratings once online details bring them (every item passes for now; folder rights decide)."""
+    return True
+
+
+def _continue(principal: AuthenticatedPrincipal, readable: Any, places: video_sections.Places) -> list[dict[str, Any]]:
     rows = watch_progress.recent_unfinished(_user(principal), readable, 20)
-    return [
-        {**r, "name": r["path"].rsplit("/", 1)[-1], "poster_url": video_library.poster_url(r["path"])}
-        for r in rows
-        if video_library.is_video(r["path"])
-    ]
+    out = []
+    for r in rows:
+        if video_library.is_video(r["path"]):
+            it = video_sections.item(video_sections.entry_for(r["path"]), places)
+            out.append({**it, **{k: r[k] for k in ("position", "duration", "finished", "updated")}})
+    return out
+
+
+def _list_items(
+    principal: AuthenticatedPrincipal, readable: Any, places: video_sections.Places, rows: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    out = []
+    for row in rows:
+        path = row["path"]
+        if not video_library.is_video(path) or video_library._left_out(path) or not readable(path):
+            continue
+        it = video_sections.item(video_sections.entry_for(path), places)
+        if allowed(principal, it):
+            out.append({**it, "added": row.get("added")})
+    return out
+
+
+def lists_for(principal: AuthenticatedPrincipal, readable: Any, places: video_sections.Places, preview: int = 0):
+    """My list and the family lists, each with only the videos this person may open."""
+    adult = video_lists.adult(principal.role_id)
+    out = []
+    for lst in video_lists.lists(_user(principal)):
+        items = _list_items(principal, readable, places, lst["items"])
+        out.append(
+            {
+                "id": lst["id"],
+                "name": lst["name"],
+                "family": lst["family"],
+                "count": len(items),
+                "can_edit": adult or not lst["family"],
+                "items": items[:preview] if preview else items,
+            }
+        )
+    return out
 
 
 @router.get("/videos/home", dependencies=[READ])
 def videos_home(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """Continue watching, Recently added and the person's video folders ({continue, recent,
-    folders, indexed}); `indexed` is false while Kib has no index of the folders yet."""
+    """Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage}): `counts`
+    says how many films, shows and home videos there are (empty sections are hidden); `why` says
+    why there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is ""."""
     readable = indexed_path_checker(principal)
     places = video_library.places(_user(principal))
-    where = video_library.access_clause(principal)
+    vis = video_catalog.visible(readable)
     return {
-        "continue": _continue(principal, readable),
-        "recent": video_library.recent(readable, places, where=where),
-        "folders": video_library.folders(readable, places, where=where),
+        "continue": _continue(principal, readable, places),
+        "next_up": video_sections.next_up(vis, places),
+        "recent": video_sections.recent(vis, places),
+        "lists": lists_for(principal, readable, places, LIST_PREVIEW),
+        "counts": video_sections.counts(vis),
         "indexed": video_library.indexed(),
+        "why": video_sources.why(readable, len(vis)),
+        "can_manage": can_manage(principal),
+        "can_make_lists": video_lists.adult(principal.role_id),
     }
 
 
-@router.get("/videos/folder", dependencies=[READ])
-def videos_folder(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """The videos of one folder as the index and the person's places know them ({path, name,
-    items}); the folder is not listed, so its drive stays asleep."""
-    folder = _clean(path)
+@router.get("/videos/section", dependencies=[READ])
+def videos_section(
+    kind: Literal["films", "shows", "home"], principal: AuthenticatedPrincipal = Depends(get_current_principal)
+) -> dict[str, Any]:
+    """One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first)."""
     readable = indexed_path_checker(principal)
+    places = video_library.places(_user(principal))
+    vis = video_catalog.visible(readable)
+    if kind == "shows":
+        return {"kind": kind, "shows": video_sections.shows(vis, places)}
+    items = video_sections.films(vis, places) if kind == "films" else video_sections.home_videos(vis, places)
+    return {"kind": kind, "items": [i for i in items if allowed(principal, i)]}
+
+
+@router.get("/videos/show", dependencies=[READ])
+def videos_show(key: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """One TV show: its seasons with their episodes and what to play next ({key, name, seasons:
+    [{season, episodes}], next, next_how})."""
+    readable = indexed_path_checker(principal)
+    found = video_sections.show(key, video_catalog.visible(readable), video_library.places(_user(principal)))
+    if found is None:
+        raise HTTPException(status_code=404, detail="No such show")
+    return found
+
+
+@router.get("/videos/folder", dependencies=[READ])
+def videos_folder(path: str = "", principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """A folder's videos and the folders inside it that hold videos ({path, name, items, folders,
+    kind, can_manage}); without a path, the top folders. No folder is listed, so its drive stays
+    asleep."""
+    readable = indexed_path_checker(principal)
+    places = video_library.places(_user(principal))
+    vis = video_catalog.visible(readable)
+    manage = can_manage(principal)
+    if not path:
+        watched = video_sources.kib_config().get("watched_paths") or []
+        folders = video_sections.roots(vis, places, [str(w) for w in watched], readable)
+        return {"path": "", "name": "", "items": [], "folders": folders, "kind": "auto", "can_manage": manage}
+    folder = _clean(path)
     if not readable(folder):
         raise HTTPException(status_code=404, detail="No such folder")
-    items = video_library.folder_items(folder, readable, video_library.places(_user(principal)))
-    return {"path": folder, "name": folder.rsplit("/", 1)[-1] or folder, "items": items}
+    found = video_sections.folder(folder, vis, places, readable)
+    kind = video_catalog.folder_kinds().get(folder.rstrip("/"), "auto")
+    return {"path": folder, "name": folder.rsplit("/", 1)[-1] or folder, **found, "kind": kind, "can_manage": manage}
+
+
+@router.get("/videos/item", dependencies=[READ])
+def videos_item(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index
+    and the person's records hold, and whether its drive sleeps (then the page says the file's
+    tracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,
+    and whatever a details provider adds. Nothing is read from the video's drive."""
+    target = _clean(path)
+    readable = indexed_path_checker(principal)
+    if not video_library.is_video(target) or video_library._left_out(target) or not readable(target):
+        raise HTTPException(status_code=404, detail="No such video")
+    places = video_library.places(_user(principal))
+    entry = video_sections.entry_for(target)
+    it = video_sections.item(entry, places)
+    if not allowed(principal, it):
+        raise HTTPException(status_code=404, detail="No such video")
+    details = {**video_sections.provided_details(it), **video_sections.indexed_details(target)}  # local first
+    return {
+        "item": it,
+        "folder": target.rsplit("/", 1)[0],
+        "known": video_catalog.by_path(target) is not None,
+        "lists": video_lists.containing(_user(principal), target),
+        "asleep": video_library.asleep(target),
+        "details": details,
+    }
 
 
 @router.get("/videos/search", dependencies=[READ])
 def videos_search(q: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
-    """The person's videos whose name holds the words ({items}), from the index and their places."""
+    """The person's videos whose title, show name or file name hold the words, grouped ({groups:
+    {shows, films, episodes, home}, items, spoken}); `spoken` holds videos whose spoken words hold
+    them, when Kib made captions of videos and the person may use Kib."""
     readable = indexed_path_checker(principal)
-    where = video_library.access_clause(principal)
-    return {"items": video_library.search(q, readable, video_library.places(_user(principal)), where)}
+    places = video_library.places(_user(principal))
+    vis = video_catalog.visible(readable)
+    known = {e["path"] for e in vis}
+    watched_only = [  # videos the person played that the index doesn't know
+        video_sections.entry_for(p)
+        for p in places
+        if p not in known and video_library.is_video(p) and not video_library._left_out(p) and readable(p)
+    ]
+    groups = video_sections.search(q, vis + watched_only, places)
+    for name in ("films", "episodes", "home"):
+        groups[name] = [i for i in groups[name] if allowed(principal, i)]
+    spoken: list[dict[str, Any]] = []
+    if video_library.indexed() and ai_access.allowed(principal, video_sources.kib_config(), "search"):
+        where = video_library.access_clause(principal, "f")
+        spoken = [i for i in video_sections.spoken(q, readable, where, places) if allowed(principal, i)]
+    return {"groups": groups, "items": groups["films"] + groups["episodes"] + groups["home"], "spoken": spoken}
+
+
+@router.get("/videos/library", dependencies=[READ])
+def videos_library(principal: AuthenticatedPrincipal = Depends(get_current_principal)) -> dict[str, Any]:
+    """Where the videos come from: the folders Kib reads (for Videos, Photos and search together)
+    with each one's number of videos, state (reading, waiting for its drive, ok), last read and
+    files it could not read; the folders it never reads; its reading progress; and why there is
+    nothing yet. People who don't manage Kib see only folders they may open, and can't change them.
+    No drive is woken."""
+    return video_sources.library(indexed_path_checker(principal), can_manage(principal))
+
+
+class FolderKindIn(BaseModel):
+    path: str = Field(min_length=1, max_length=4096)
+    kind: Literal["auto", "films", "shows", "home"]
+
+
+@router.put("/videos/library/kind", dependencies=[Depends(require_scope(KIB_MANAGE))])
+def put_folder_kind(body: FolderKindIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """What a folder holds, when Kiboto's guess from the names is wrong: films, TV shows, home
+    videos, or auto (guess again). For the folder and every folder inside it. Kept in the data
+    folder; no video file is touched."""
+    folder = _clean(body.path)
+    if not indexed_path_checker(principal)(folder):
+        raise HTTPException(status_code=404, detail="No such folder")
+    return {"kinds": video_catalog.set_folder_kind(folder, body.kind)}
 
 
 def _render_poster(path: str, principal: AuthenticatedPrincipal) -> bytes | None:

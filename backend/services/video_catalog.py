@@ -1,0 +1,196 @@
+"""Every video Kib's index knows, with what its path says it is (video_names: film, episode or home
+video) and the first time Kiboto saw it (Videos sections, P1-2 and P1-4).
+
+Read from the index's rows alone and kept in memory per index version, so the sections, the show
+pages and the Library view never list a folder or open a video: no sleeping drive wakes. Nothing
+here is a metadata database: the only thing written down is when each path was first seen (for a
+truthful "Recently added", the file's own date says when it was made, not when it arrived) in a
+small table beside the watch progress, plus the folder overrides an administrator sets
+("This folder holds films / TV shows / home videos") in a JSON file in the data folder.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+import time
+from collections.abc import Callable
+from typing import Any
+
+from backend.config import logger
+from backend.services import video_library, video_names
+
+MAX_ROWS = 50_000  # videos read from the index at most (a household library is far smaller)
+MAX_NFO = 20_000
+FOLDER_KINDS = ("auto", "films", "shows", "home")
+
+_lock = threading.Lock()
+_cache: dict[str, Any] = {"key": None, "entries": [], "by_path": {}}
+
+
+def kinds_file() -> str:
+    from backend import config
+
+    return os.path.join(config.DATA_DIR, "videos_folders.json")
+
+
+def folder_kinds() -> dict[str, str]:
+    """The administrators' folder overrides: folder path -> "films" / "shows" / "home"."""
+    from backend.fsutil import read_json_cached
+
+    data = read_json_cached(kinds_file(), {}) or {}
+    kinds = data.get("kinds") if isinstance(data, dict) else None
+    if not isinstance(kinds, dict):
+        return {}
+    return {str(k): str(v) for k, v in kinds.items() if v in FOLDER_KINDS and v != "auto"}
+
+
+def set_folder_kind(path: str, kind: str) -> dict[str, str]:
+    """Sets (or with "auto" clears) what one folder holds; returns every override."""
+    from backend.fsutil import atomic_write_json, locked_json, read_json
+
+    if kind not in FOLDER_KINDS:
+        raise ValueError(f"Not a folder kind: {kind}")
+    folder = path.rstrip("/") or "/"
+    with locked_json(kinds_file()):
+        data = read_json(kinds_file(), {}) or {}
+        saved = data.get("kinds") if isinstance(data, dict) else None
+        kinds: dict[str, str] = dict(saved) if isinstance(saved, dict) else {}
+        if kind == "auto":
+            kinds.pop(folder, None)
+        else:
+            kinds[folder] = kind
+        atomic_write_json(kinds_file(), {"kinds": kinds})
+    return folder_kinds()
+
+
+# --- when each path was first seen ----------------------------------------------------------------
+
+
+def _seen_conn() -> Any:
+    from backend.services import watch_progress
+
+    return watch_progress.connect()
+
+
+def _first_seen(rows: list[tuple[str, float]]) -> dict[str, float]:
+    """When each path was first seen: kept from earlier reads; a path new to Videos takes the time
+    the index first read it (or now)."""
+    try:
+        conn = _seen_conn()
+    except (sqlite3.Error, OSError):
+        logger.debug("[Videos] first-seen times could not be read", exc_info=True)
+        return {p: t for p, t in rows}
+    try:
+        known = {r[0]: float(r[1]) for r in conn.execute("SELECT path, seen FROM first_seen")}
+        new = [(p, t) for p, t in rows if p not in known]
+        if new:
+            conn.executemany("INSERT OR IGNORE INTO first_seen (path, seen) VALUES (?, ?)", new)
+            known.update(new)
+        if len(known) > 2 * len(rows) + 1000:  # files gone from the index long ago
+            current = {p for p, _t in rows}
+            conn.executemany("DELETE FROM first_seen WHERE path = ?", [(p,) for p in known if p not in current])
+        conn.commit()
+        return known
+    except sqlite3.Error:
+        logger.debug("[Videos] first-seen times could not be kept", exc_info=True)
+        return {p: t for p, t in rows}
+    finally:
+        conn.close()
+
+
+# --- the catalogue --------------------------------------------------------------------------------
+
+_FULL = (
+    "SELECT canonical_path, parent_dir, size_bytes, mtime_ns, indexed_at, parse_status FROM indexed_files"
+    " WHERE modality = 'video' ORDER BY file_id LIMIT ?"
+)
+_BARE = (  # an index from before these columns (and the tests' small ones)
+    "SELECT canonical_path, parent_dir, size_bytes, mtime_ns, mtime_ns / 1e9, 'ok' FROM indexed_files"
+    " WHERE modality = 'video' ORDER BY file_id LIMIT ?"
+)
+
+
+def _read(conn: Any) -> tuple[tuple, list[tuple], set[str]]:
+    try:
+        key = tuple(
+            conn.execute(
+                "SELECT COUNT(*), MAX(file_id), MAX(indexed_at) FROM indexed_files WHERE modality = 'video'"
+            ).fetchone()
+        )
+        rows = conn.execute(_FULL, (MAX_ROWS,)).fetchall()
+    except sqlite3.OperationalError:
+        key = tuple(
+            conn.execute("SELECT COUNT(*), MAX(mtime_ns) FROM indexed_files WHERE modality = 'video'").fetchone()
+        )
+        rows = conn.execute(_BARE, (MAX_ROWS,)).fetchall()
+    nfo = {
+        str(r[0]).lower()
+        for r in conn.execute(
+            "SELECT canonical_path FROM indexed_files WHERE lower(file_name) LIKE '%.nfo' LIMIT ?", (MAX_NFO,)
+        )
+    }
+    return key, [tuple(r) for r in rows], nfo
+
+
+def _entry(row: tuple, kinds: dict[str, str], nfo: set[str], seen: dict[str, float]) -> dict[str, Any]:
+    path, folder, size, mtime_ns, read_at, status = row
+    mtime = (int(mtime_ns) / 1e9) if mtime_ns else None
+    out: dict[str, Any] = {
+        "path": path,
+        "folder": folder,
+        "name": path.rsplit("/", 1)[-1],
+        "size": int(size) if size is not None else None,
+        "mtime_ns": int(mtime_ns) if mtime_ns else None,
+        "mtime": mtime,
+        "read": float(read_at or 0) or None,
+        "ok": (status or "ok") == "ok",
+        "seen": seen.get(path) or float(read_at or 0) or mtime,
+        "left_out": video_library._left_out(path),
+    }
+    out.update(video_names.classify(path, kinds, nfo, mtime))
+    return out
+
+
+def entries() -> list[dict[str, Any]]:
+    """Every video of the index, classified (an empty list while there is no index); the same list
+    object until the index or the folder overrides change."""
+    conn = video_library._index_conn()
+    if conn is None:
+        return []
+    try:
+        key, rows, nfo = _read(conn)
+    except sqlite3.Error:
+        logger.debug("[Videos] the index could not be read for the sections", exc_info=True)
+        return []
+    finally:
+        conn.close()
+    kinds = folder_kinds()
+    full_key = (video_library.index_path(), key, json.dumps(kinds, sort_keys=True), len(nfo))
+    with _lock:
+        if _cache["key"] == full_key:
+            return _cache["entries"]
+    seen = _first_seen([(r[0], float(r[4] or 0) or time.time()) for r in rows])
+    built = [_entry(r, kinds, nfo, seen) for r in rows]
+    with _lock:
+        _cache.update(key=full_key, entries=built, by_path={e["path"]: e for e in built})
+    return built
+
+
+def by_path(path: str) -> dict[str, Any] | None:
+    entries()
+    with _lock:
+        return _cache["by_path"].get(path)
+
+
+def visible(readable: Callable[[str], bool]) -> list[dict[str, Any]]:
+    """The videos this person may open (their share rules, checked without touching the disks)."""
+    return [e for e in entries() if not e["left_out"] and readable(e["path"])]
+
+
+def forget() -> None:
+    """Drops the kept catalogue (tests; a flushed index)."""
+    with _lock:
+        _cache.update(key=None, entries=[], by_path={})

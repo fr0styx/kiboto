@@ -350,6 +350,10 @@ Photos: reading a photo's XMP sidecar (rating, rotation, tags) no longer fails o
 
 Photos: opening the app no longer wakes a sleeping drive; thumbnails are checked against the index only.
 
+A Videos window that was minimised came back invisible when restored from the dock.
+
+When an account is deleted, its watch places, watched marks and My list are deleted with it.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -781,6 +785,28 @@ Only the home network can reach it, never the internet, a public link or Tailsca
 Browsing on the TV never wakes a sleeping drive: the lists come from Kib's index. Only playing a film reads the drive.
 
 Films play as they are, with no conversion yet, so some TVs can't play MKV, HEVC, AV1, WebM or DTS sound.
+
+Videos has tabs for Home, Films, TV shows, Home videos and Folders. Home shows Continue watching, Next up, Recently added, My list and family lists.
+
+Films and TV shows can be sorted by date added, name, year or last watched, and filtered by watched or not watched. Films can also be filtered by decade, and long lists have an A to Z jump. Your choice follows your account.
+
+Each TV show has a page with a season picker, watched ticks, progress and a button for the next episode.
+
+Each film has a page with its plot, its file, and buttons to play, resume, play from the start, mark as watched, add to a list, show in File Explorer and download. Picture, sound and subtitle details appear only while the drive is awake.
+
+Mark videos as watched or not watched, and take them off Continue watching, without waking the drive.
+
+My list for everyone. Adults can make family lists, and each person sees only the videos they may open.
+
+A Library view shows which folders feed Videos, how many videos each holds, and whether it is being read, waiting for its drive or has files that could not be read. Administrators can add folders, remove them, read them again, and say whether a folder holds films, TV shows or home videos.
+
+When there are no videos yet, Videos says why.
+
+Search also finds show names, season words like "s2e3", and words said in videos that Kib made captions for.
+
+The player's speed, volume, languages and subtitle look follow you to every device.
+
+On phones, only the list scrolls and the bar and tabs stay put.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

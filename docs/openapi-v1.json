@@ -8823,6 +8823,32 @@
     "title": "FolderIn",
     "type": "object"
    },
+   "FolderKindIn": {
+    "properties": {
+     "kind": {
+      "enum": [
+       "auto",
+       "films",
+       "shows",
+       "home"
+      ],
+      "title": "Kind",
+      "type": "string"
+     },
+     "path": {
+      "maxLength": 4096,
+      "minLength": 1,
+      "title": "Path",
+      "type": "string"
+     }
+    },
+    "required": [
+     "path",
+     "kind"
+    ],
+    "title": "FolderKindIn",
+    "type": "object"
+   },
    "FolderSizeRequest": {
     "properties": {
      "force_wake": {
@@ -26919,6 +26945,48 @@
     "title": "ListCalendarFeedsResponseFeedsItem",
     "type": "object"
    },
+   "ListIn": {
+    "properties": {
+     "name": {
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "title": "ListIn",
+    "type": "object"
+   },
+   "ListItemsIn": {
+    "properties": {
+     "action": {
+      "enum": [
+       "add",
+       "remove"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "paths": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "title": "Paths",
+      "type": "array"
+     }
+    },
+    "required": [
+     "paths",
+     "action"
+    ],
+    "title": "ListItemsIn",
+    "type": "object"
+   },
    "ListPoolSnapshotsResponse": {
     "additionalProperties": true,
     "description": "GET /backup/snapshots",
@@ -28648,6 +28716,34 @@
      }
     },
     "title": "MachineUpdate",
+    "type": "object"
+   },
+   "MarksIn": {
+    "properties": {
+     "action": {
+      "enum": [
+       "watched",
+       "unwatched",
+       "hide"
+      ],
+      "title": "Action",
+      "type": "string"
+     },
+     "paths": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 2000,
+      "minItems": 1,
+      "title": "Paths",
+      "type": "array"
+     }
+    },
+    "required": [
+     "paths",
+     "action"
+    ],
+    "title": "MarksIn",
     "type": "object"
    },
    "McpEndpointResponse": {
@@ -30871,6 +30967,16 @@
        }
       ]
      },
+     "player": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/PlayerPrefs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
      "timezone": {
       "anyOf": [
        {
@@ -30887,6 +30993,16 @@
       "anyOf": [
        {
         "$ref": "#/components/schemas/UploadPrefs"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "videos": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/VideosView"
        },
        {
         "type": "null"
@@ -33374,6 +33490,155 @@
      "pool"
     ],
     "title": "PlanTarget",
+    "type": "object"
+   },
+   "PlayerPrefs": {
+    "description": "The video player's settings (Videos P1-9): they follow the person to every device. Each\nfile's subtitle timing stays in the browser.",
+    "properties": {
+     "audioLang": {
+      "anyOf": [
+       {
+        "pattern": "^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Audiolang"
+     },
+     "quality": {
+      "anyOf": [
+       {
+        "enum": [
+         "original",
+         "1080",
+         "720",
+         "phone"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quality"
+     },
+     "speed": {
+      "anyOf": [
+       {
+        "maximum": 4.0,
+        "minimum": 0.25,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Speed"
+     },
+     "subBg": {
+      "anyOf": [
+       {
+        "enum": [
+         "shadow",
+         "box",
+         "none"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subbg"
+     },
+     "subPos": {
+      "anyOf": [
+       {
+        "enum": [
+         "bottom",
+         "raised",
+         "top"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subpos"
+     },
+     "subSize": {
+      "anyOf": [
+       {
+        "enum": [
+         "s",
+         "m",
+         "l",
+         "xl"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subsize"
+     },
+     "subsByAudio": {
+      "anyOf": [
+       {
+        "additionalProperties": {
+         "type": "string"
+        },
+        "maxProperties": 40,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subsbyaudio"
+     },
+     "subsLang": {
+      "anyOf": [
+       {
+        "maxLength": 16,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Subslang"
+     },
+     "surround": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Surround"
+     },
+     "volume": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Volume"
+     }
+    },
+    "title": "PlayerPrefs",
     "type": "object"
    },
    "PoolEraseRequest": {
@@ -45028,6 +45293,35 @@
      }
     },
     "title": "VersionIn",
+    "type": "object"
+   },
+   "VideosView": {
+    "description": "How the person sorts and filters the Videos sections (P1-4).",
+    "properties": {
+     "show": {
+      "default": "all",
+      "enum": [
+       "all",
+       "unwatched",
+       "started",
+       "watched"
+      ],
+      "title": "Show",
+      "type": "string"
+     },
+     "sort": {
+      "default": "added",
+      "enum": [
+       "added",
+       "name",
+       "year",
+       "watched"
+      ],
+      "title": "Sort",
+      "type": "string"
+     }
+    },
+    "title": "VideosView",
     "type": "object"
    },
    "VlanCreateRequest": {
@@ -94020,14 +94314,15 @@
   },
   "/api/v1/videos/folder": {
    "get": {
-    "description": "The videos of one folder as the index and the person's places know them ({path, name,\nitems}); the folder is not listed, so its drive stays asleep.",
+    "description": "A folder's videos and the folders inside it that hold videos ({path, name, items, folders,\nkind, can_manage}); without a path, the top folders. No folder is listed, so its drive stays\nasleep.",
     "operationId": "videos_folder_api_v1_videos_folder_get",
     "parameters": [
      {
       "in": "query",
       "name": "path",
-      "required": true,
+      "required": false,
       "schema": {
+       "default": "",
        "title": "Path",
        "type": "string"
       }
@@ -94069,7 +94364,7 @@
   },
   "/api/v1/videos/home": {
    "get": {
-    "description": "Continue watching, Recently added and the person's video folders ({continue, recent,\nfolders, indexed}); `indexed` is false while Kib has no index of the folders yet.",
+    "description": "Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage}): `counts`\nsays how many films, shows and home videos there are (empty sections are hidden); `why` says\nwhy there is nothing yet (kib_off, no_folders, reading, not_read, no_videos) or is \"\".",
     "operationId": "videos_home_api_v1_videos_home_get",
     "responses": {
      "200": {
@@ -94092,6 +94387,435 @@
      }
     },
     "summary": "Videos Home",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/item": {
+   "get": {
+    "description": "A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index\nand the person's records hold, and whether its drive sleeps (then the page says the file's\ntracks show once it is awake). `details` holds the title, year and plot Kib read from its .nfo,\nand whatever a details provider adds. Nothing is read from the video's drive.",
+    "operationId": "videos_item_api_v1_videos_item_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "path",
+      "required": true,
+      "schema": {
+       "title": "Path",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Videos Item Api V1 Videos Item Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Videos Item",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/library": {
+   "get": {
+    "description": "Where the videos come from: the folders Kib reads (for Videos, Photos and search together)\nwith each one's number of videos, state (reading, waiting for its drive, ok), last read and\nfiles it could not read; the folders it never reads; its reading progress; and why there is\nnothing yet. People who don't manage Kib see only folders they may open, and can't change them.\nNo drive is woken.",
+    "operationId": "videos_library_api_v1_videos_library_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Videos Library Api V1 Videos Library Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Videos Library",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/library/kind": {
+   "put": {
+    "description": "What a folder holds, when Kiboto's guess from the names is wrong: films, TV shows, home\nvideos, or auto (guess again). For the folder and every folder inside it. Kept in the data\nfolder; no video file is touched.",
+    "operationId": "put_folder_kind_api_v1_videos_library_kind_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FolderKindIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Put Folder Kind",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "ai:manage"
+    ]
+   }
+  },
+  "/api/v1/videos/lists": {
+   "get": {
+    "description": "My list and the family lists ({lists: [{id, name, family, count, can_edit, items}],\ncan_make}); each list holds only the videos this person may open.",
+    "operationId": "get_lists_api_v1_videos_lists_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Get Lists Api V1 Videos Lists Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Get Lists",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "A new family list everyone in the household sees (made by an adult).",
+    "operationId": "make_list_api_v1_videos_lists_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ListIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Make List Api V1 Videos Lists Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Make List",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/lists/{list_id}": {
+   "delete": {
+    "description": "Deletes a family list (adults); the videos in it stay where they are.",
+    "operationId": "delete_list_api_v1_videos_lists__list_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "list_id",
+      "required": true,
+      "schema": {
+       "title": "List Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Delete List Api V1 Videos Lists  List Id  Delete",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Delete List",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "patch": {
+    "description": "Renames a family list (adults).",
+    "operationId": "rename_list_api_v1_videos_lists__list_id__patch",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "list_id",
+      "required": true,
+      "schema": {
+       "title": "List Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ListIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Rename List Api V1 Videos Lists  List Id  Patch",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Rename List",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/lists/{list_id}/items": {
+   "post": {
+    "description": "Adds videos to, or removes them from, My list (\"mine\") or a family list (adults). Only\nvideos the person may open are added; any may be removed.",
+    "operationId": "change_list_api_v1_videos_lists__list_id__items_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "list_id",
+      "required": true,
+      "schema": {
+       "title": "List Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ListItemsIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Change List Api V1 Videos Lists  List Id  Items Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Change List",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/marks": {
+   "post": {
+    "description": "Marks videos watched or not watched, or takes them off Continue watching (hide: the place is\nkept, so Play still offers Resume). Kept by path for this person: no file is opened, so marking\na whole season on a sleeping drive wakes nothing. Videos the person may not open are skipped.",
+    "operationId": "post_marks_api_v1_videos_marks_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MarksIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Post Marks Api V1 Videos Marks Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Post Marks",
     "tags": [
      "Videos"
     ],
@@ -94165,7 +94889,7 @@
   },
   "/api/v1/videos/search": {
    "get": {
-    "description": "The person's videos whose name holds the words ({items}), from the index and their places.",
+    "description": "The person's videos whose title, show name or file name hold the words, grouped ({groups:\n{shows, films, episodes, home}, items, spoken}); `spoken` holds videos whose spoken words hold\nthem, when Kib made captions of videos and the person may use Kib.",
     "operationId": "videos_search_api_v1_videos_search_get",
     "parameters": [
      {
@@ -94202,6 +94926,109 @@
      }
     },
     "summary": "Videos Search",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/section": {
+   "get": {
+    "description": "One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first).",
+    "operationId": "videos_section_api_v1_videos_section_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "enum": [
+        "films",
+        "shows",
+        "home"
+       ],
+       "title": "Kind",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Videos Section Api V1 Videos Section Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Videos Section",
+    "tags": [
+     "Videos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/videos/show": {
+   "get": {
+    "description": "One TV show: its seasons with their episodes and what to play next ({key, name, seasons:\n[{season, episodes}], next, next_how}).",
+    "operationId": "videos_show_api_v1_videos_show_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Videos Show Api V1 Videos Show Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Videos Show",
     "tags": [
      "Videos"
     ],

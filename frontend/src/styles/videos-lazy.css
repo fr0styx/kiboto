@@ -1,5 +1,7 @@
-/* The Videos app (components/videos/): its home and the film windows. Loads with that code. */
-.videos-window { width: 960px; height: 640px; min-width: 340px; min-height: 320px; max-width: 100vw; resize: both; display: none; flex-direction: column; overflow: hidden; }
+/* The Videos app (components/videos/): its home and the film windows. Loads with that code.
+   The windows are shown and hidden by their inline display only (a display: none rule here made a
+   minimised window come back invisible when the dock restored it). */
+.videos-window { width: 960px; height: 640px; min-width: 340px; min-height: 320px; max-width: 100vw; resize: both; flex-direction: column; overflow: hidden; }
 .videos-window > .os-window-header { flex: 0 0 auto; }
 .videos-window.is-maximized { left: 0; top: 36px; width: 100vw; height: calc(100vh - 36px - var(--dock-height, 72px)); resize: none; }
 .videos-player-window { width: 880px; height: 540px; }
@@ -13,16 +15,16 @@
 .vapp-heading { margin: 0; flex: 1 1 auto; min-width: 0; font-size: var(--kb-fs-sm); font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vapp-search { flex: 0 1 260px; min-width: 120px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); color: var(--kb-text-strong); font-size: var(--kb-fs-xs); }
 .vapp-back[hidden] { display: none; }
-.vapp-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 14px 16px 18px; }
+.vapp-body { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 18px; outline: none; }
 .vapp-section + .vapp-section { margin-top: 18px; }
 .vapp-h { margin: 0 0 8px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text); text-transform: none; }
-.vapp-tools { margin-bottom: 12px; }
+.vapp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 12px; }
 .vapp-note { margin: 12px 0 0; font-size: var(--kb-fs-xs); color: var(--muted); line-height: 1.45; }
 
 /* rows scroll sideways; folders and lists wrap into a grid */
 .vapp-row { list-style: none; margin: 0; padding: 2px 2px 8px; display: grid; grid-auto-flow: column; grid-auto-columns: 150px; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; }
 .vapp-row.is-grid { grid-auto-flow: row; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); grid-auto-columns: auto; overflow-x: visible; }
-.vapp-item { min-width: 0; scroll-snap-align: start; }
+.vapp-item { position: relative; min-width: 0; scroll-snap-align: start; }
 .vapp-card { width: 100%; display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; border-radius: 10px; }
 .vapp-card:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 3px; }
 .vapp-poster { position: relative; display: block; aspect-ratio: 2 / 3; border-radius: 10px; overflow: hidden; background: var(--kb-shade-25); border: 1px solid var(--kb-line-10); }
@@ -51,10 +53,123 @@
 .vapp-empty p { margin: 0; }
 .vapp-empty-ic { width: 44px; height: 44px; color: var(--muted); }
 
-@media (max-width: 600px) {
+/* the section tabs under the bar (Home, Films, TV shows, Home videos, Folders) */
+.vapp-tabs { flex: 0 0 auto; display: flex; gap: 4px; padding: 6px 12px; border-bottom: 1px solid var(--kb-line-8); overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; }
+.vapp-tabs::-webkit-scrollbar { display: none; }
+.vapp-tab { flex: none; min-height: 34px; padding: 6px 14px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.vapp-tab:hover { background: var(--kb-glaze-12); }
+.vapp-tab[aria-current="page"] { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-strong); }
+.vapp-tab[hidden] { display: none; }
+.vapp-tab:focus-visible, .vapp-chip:focus-visible, .vapp-season:focus-visible, .vapp-more:focus-visible, .vapp-az-btn:focus-visible, .vapp-ep-main:focus-visible, .vapp-link:focus-visible { outline: 2px solid var(--focus-ring, currentColor); outline-offset: 2px; }
+.vapp-lib-btn[aria-pressed="true"] { background: rgba(var(--accent-rgb), 0.18); }
+
+/* a card's ⋯ button, over the poster's corner; always there on touch screens */
+.vapp-more { position: absolute; top: 6px; left: 6px; z-index: 3; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 999px; background: var(--kb-shade-40); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-title); line-height: 1; cursor: pointer; opacity: 0; transition: opacity 0.15s ease; }
+.vapp-item:hover .vapp-more, .vapp-item:focus-within .vapp-more, .vapp-ep .vapp-more { opacity: 1; }
+@media (hover: none) { .vapp-more { opacity: 1; } }
+.vapp-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.vapp-link { padding: 4px 2px; border: 0; background: none; color: var(--kb-text-accent, var(--kb-text)); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
+.vapp-count { margin-left: 6px; font-weight: 400; color: var(--muted); }
+.vapp-row.is-folders { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin-bottom: 16px; }
+.vapp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 0; }
+.vapp-actions.is-center { justify-content: center; }
+.vapp-actions.is-foot { margin-top: 18px; }
+.vapp-note.is-top { margin: 0 0 12px; }
+
+/* sort, the watched filter, years and the A–Z jump */
+.vapp-field { display: inline-flex; align-items: center; gap: 6px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.vapp-select { min-height: 34px; padding: 4px 10px; border-radius: 10px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); color: var(--kb-text-strong); font: inherit; font-size: var(--kb-fs-xs); }
+.vapp-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.vapp-chip { min-height: 34px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--kb-line-10); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); cursor: pointer; }
+.vapp-chip[aria-checked="true"] { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-strong); }
+.vapp-az { display: flex; flex-wrap: wrap; gap: 2px; flex-basis: 100%; }
+.vapp-az-btn { min-width: 28px; min-height: 28px; padding: 2px 4px; border: 0; border-radius: 6px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); font-weight: 600; cursor: pointer; }
+.vapp-az-btn:hover { background: var(--kb-glaze-12); }
+.vapp-az-pick { display: none; }
+
+/* the ⋯ menu: next to its button in the window; a sheet at the bottom on phones */
+.vapp-menu { position: absolute; left: var(--vmenu-left, 16px); top: var(--vmenu-top, 96px); z-index: 30; width: 240px; max-width: calc(100% - 16px); max-height: calc(100% - 16px); overflow: auto; overscroll-behavior: contain; }
+.vapp-menu-sheet { padding: 6px; border-radius: 12px; background: var(--kb-surface); border: 1px solid var(--kb-line-14); box-shadow: 0 12px 36px var(--kb-shade-40); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+.vapp-menu-title { padding: 6px 10px 4px; font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vapp-menu-item { display: flex; align-items: center; width: 100%; min-height: 36px; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); text-align: left; cursor: pointer; }
+.vapp-menu-item:hover, .vapp-menu-item:focus-visible { background: var(--kb-glaze-12); color: var(--kb-text-strong); outline: none; }
+.vapp-menu-item:focus-visible { box-shadow: inset 0 0 0 2px rgba(var(--accent-rgb), 0.9); }
+
+/* a film's or show's page: the poster beside its name, the buttons and the facts */
+.vapp-hero { display: flex; gap: 20px; align-items: flex-start; }
+.vapp-poster.is-hero { flex: 0 0 180px; width: 180px; }
+.vapp-hero-text { flex: 1 1 auto; min-width: 0; }
+.vapp-title { margin: 0 0 4px; font-size: var(--kb-fs-heading); font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.vapp-hero .vapp-sub { white-space: normal; }
+.vapp-plot { margin: 10px 0 0; font-size: var(--kb-fs-xs); line-height: 1.5; color: var(--kb-text); max-width: 68ch; }
+.vapp-plays { min-height: 1.45em; margin: 10px 0 0; font-size: var(--kb-fs-xs); line-height: 1.45; color: var(--muted); }
+.vapp-plays.is-asleep { color: var(--kb-text); }
+.vapp-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 18px; margin: 20px 0 0; }
+.vapp-fact { min-width: 0; }
+.vapp-fact dt { font-size: var(--kb-fs-xs); color: var(--muted); }
+.vapp-fact dd { margin: 2px 0 0; font-size: var(--kb-fs-xs); color: var(--kb-text-strong); overflow-wrap: anywhere; }
+
+/* a show's seasons and episodes */
+.vapp-seasons { display: flex; gap: 4px; margin: 20px 0 10px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.vapp-season { flex: none; min-height: 34px; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--kb-line-10); background: none; color: var(--kb-text); font: inherit; font-size: var(--kb-fs-xs); cursor: pointer; }
+.vapp-season[aria-selected="true"] { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.55); color: var(--kb-text-strong); font-weight: 600; }
+.vapp-show > .vapp-h { margin-top: 20px; }
+.vapp-episodes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.vapp-ep { position: relative; display: flex; align-items: center; gap: 4px; border-radius: 10px; }
+.vapp-ep:hover { background: var(--kb-glaze-12); }
+.vapp-ep-main { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 6px 10px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.vapp-ep-no { flex: 0 0 28px; font-size: var(--kb-fs-title); font-weight: 700; color: var(--muted); text-align: center; }
+.vapp-ep-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.vapp-ep-title { font-size: var(--kb-fs-xs); font-weight: 600; color: var(--kb-text-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vapp-ep.is-done .vapp-ep-title { color: var(--kb-text); font-weight: 400; }
+.vapp-bar.is-inline { position: static; display: block; max-width: 240px; margin-top: 4px; }
+.vapp-tick { flex: none; width: 20px; height: 20px; fill: none; stroke: rgba(var(--accent-rgb), 1); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.vapp-ep .vapp-more { position: static; flex: none; background: none; color: var(--kb-text); }
+
+/* the Library: the folders that feed Videos */
+.vlib-intro { margin-top: 0; }
+.vlib-status { margin: 8px 0 0; font-size: var(--kb-fs-xs); color: var(--kb-text); }
+.vlib-status.is-reading { color: var(--kb-text-strong); font-weight: 600; }
+.vapp-empty.is-inline { margin: 16px 0; max-width: none; align-items: flex-start; text-align: left; }
+.vlib-list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.vlib-folder { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--kb-line-10); background: var(--kb-shade-25); }
+.vlib-main { display: flex; gap: 12px; align-items: flex-start; flex: 1 1 260px; min-width: 0; }
+.vlib-ic { flex: none; width: 22px; height: 22px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linejoin: round; }
+.vlib-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.vlib-name { font-size: var(--kb-fs-xs); font-weight: 700; color: var(--kb-text-strong); overflow-wrap: anywhere; }
+.vlib-facts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 4px; font-size: var(--kb-fs-xs); color: var(--muted); }
+.vlib-state { font-weight: 600; color: var(--kb-text); }
+.vlib-state.is-reading { color: var(--kb-text-accent, var(--kb-text-strong)); }
+.vlib-errors { color: var(--kb-text-strong); }
+.vlib-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.vlib-kind-ro { margin: 0; }
+.vlib-more { margin-top: 16px; font-size: var(--kb-fs-xs); }
+.vlib-more > summary { cursor: pointer; min-height: 32px; display: list-item; color: var(--kb-text); font-weight: 600; }
+.vlib-plain { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+
+/* phones and narrow windows: the bar and the tabs keep their size and only the content scrolls, so
+   nothing moves under a finger; tap targets are 44 px */
+@media (max-width: 768px) {
   .videos-window { width: 100vw; height: calc(100vh - 36px - var(--dock-height, 72px)); left: 0; top: 36px; resize: none; }
-  .vapp-top { flex-wrap: wrap; }
-  .vapp-search { flex: 1 1 100%; }
+  .vapp-top { flex: 0 0 auto; flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
+  .vapp-search { flex: 1 1 100%; order: 3; min-height: 44px; font-size: var(--kb-fs-xs); }
+  .vapp-tabs { height: 56px; align-items: center; padding: 6px 8px; scroll-snap-type: x proximity; }
+  .vapp-tab { min-height: 44px; scroll-snap-align: start; }
+  .vapp-body { padding: 12px 12px 24px; -webkit-overflow-scrolling: touch; }
   .vapp-row { grid-auto-columns: 128px; }
   .vapp-row.is-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+  .vapp-more { width: 44px; height: 44px; top: 2px; left: 2px; }
+  .vapp-chip, .vapp-season, .vapp-select, .vapp-link { min-height: 44px; }
+  .vapp-az { display: none; }
+  .vapp-az-pick { display: inline-flex; }
+  .vapp-hero { flex-direction: column; gap: 14px; }
+  .vapp-poster.is-hero { flex: none; width: 140px; }
+  .vapp-actions .btn-pill-toggle { min-height: 44px; }
+  .vapp-ep-main { min-height: 56px; }
+  .vapp-menu { left: 0; right: 0; top: auto; bottom: 0; width: auto; max-width: none; max-height: 70%; }
+  .vapp-menu-sheet { border-radius: 16px 16px 0 0; padding: 8px 8px 16px; }
+  .vapp-menu-item { min-height: 48px; }
+  .vlib-folder { flex-direction: column; align-items: stretch; }
+  .vlib-main { flex: none; }
+  .vlib-actions .btn-pill-toggle, .vlib-actions .vapp-select { min-height: 44px; }
 }

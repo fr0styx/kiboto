@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import pytest
 
-from backend.services import auto_captions, thumbs, transcribe, video_library, watch_progress
+from backend.services import auto_captions, thumbs, transcribe, video_catalog, video_library, watch_progress
 from backend.users_db import create_user
 
 
@@ -113,8 +113,10 @@ def test_home_comes_from_the_index_and_places_without_touching_the_disks(client,
     assert [i["name"] for i in home["recent"]] == ["New.mkv", "Show.S01E02.mkv", "Show.S01E01.mkv", "Old.mkv"]
     old = next(i for i in home["recent"] if i["name"] == "Old.mkv")
     assert old["progress"]["finished"] is True and "v=3e8" in old["poster_url"]
-    folders = {f["name"]: f for f in home["folders"]}
-    assert list(folders) == ["Films", "Season 1", "Elsewhere"]  # newest first; watched-only after
+    with patch("backend.services.rag_engine._RAG_ENGINE", engine), _no_disk(here):
+        tops = client.get("/api/videos/folder", headers=auth_headers).json()["folders"]
+    folders = {f["name"]: f for f in tops}
+    assert list(folders) == ["Elsewhere", "Films", "Season 1"]  # by name; watched-only ones too
     assert folders["Films"]["count"] == 2 and "New.mkv" in folders["Films"]["poster_url"]
     assert folders["Season 1"]["parent"] == "Show" and folders["Elsewhere"]["count"] == 1
 
@@ -122,7 +124,7 @@ def test_home_comes_from_the_index_and_places_without_touching_the_disks(client,
 def test_without_an_index_the_home_says_so(client, auth_headers, here):
     with patch("backend.services.rag_engine._RAG_ENGINE", None):
         home = client.get("/api/videos/home", headers=auth_headers).json()
-    assert home["indexed"] is False and home["recent"] == [] and home["folders"] == []
+    assert home["indexed"] is False and home["recent"] == [] and home["next_up"] == []
 
 
 def test_the_home_lists_only_what_the_person_may_open(client, here, tmp_path, monkeypatch):
@@ -131,13 +133,16 @@ def test_the_home_lists_only_what_the_person_may_open(client, here, tmp_path, mo
     engine = _index(tmp_path, [(f"{here}/Mine/a.mkv", 1, 5, "video"), (f"{here}/Theirs/b.mkv", 1, 6, "video")])
     headers = _login(client, f"va_{uuid.uuid4().hex[:6]}", "share_user")
     monkeypatch.setattr(videos, "indexed_path_checker", lambda p: lambda path: "/Mine" in path)
-    monkeypatch.setattr(video_library, "access_clause", lambda p: video_library.EVERYONE)  # the per-path check alone
+    monkeypatch.setattr(
+        video_library, "access_clause", lambda p, alias="": video_library.EVERYONE
+    )  # the per-path check alone
     with patch("backend.services.rag_engine._RAG_ENGINE", engine):
         home = client.get("/api/videos/home", headers=headers).json()
         found = client.get("/api/videos/search", params={"q": "b"}, headers=headers).json()
         refused = client.get("/api/videos/folder", params={"path": f"{here}/Theirs"}, headers=headers)
+        tops = client.get("/api/videos/folder", headers=headers).json()["folders"]
     assert [i["name"] for i in home["recent"]] == ["a.mkv"]
-    assert [f["name"] for f in home["folders"]] == ["Mine"]
+    assert [f["name"] for f in tops] == ["Mine"]
     assert found["items"] == [] and refused.status_code == 404
 
 
@@ -155,8 +160,9 @@ def test_people_who_see_few_folders_still_get_their_videos(client, here, tmp_pat
         home = client.get("/api/videos/home", headers=headers).json()
         found = client.get("/api/videos/search", params={"q": "toon"}, headers=headers).json()
         clips = client.get("/api/videos/search", params={"q": "clip"}, headers=headers).json()
+        tops = client.get("/api/videos/folder", headers=headers).json()["folders"]
     assert [i["name"] for i in home["recent"]] == ["Toon.mkv"]
-    assert [f["name"] for f in home["folders"]] == ["Cartoons"]
+    assert [f["name"] for f in tops] == ["Cartoons"]
     assert [i["name"] for i in found["items"]] == ["Toon.mkv"] and clips["items"] == []
 
 
@@ -192,7 +198,7 @@ def test_a_broken_index_gives_nothing_rather_than_an_error(here, tmp_path):
     sqlite3.connect(db).close()  # no table
     engine = SimpleNamespace(db_path=str(db), _get_conn=lambda readonly=False: sqlite3.connect(db))
     with patch("backend.services.rag_engine._RAG_ENGINE", engine):
-        assert video_library.recent(lambda p: True, {}) == []
+        assert video_catalog.entries() == []
         assert video_library.cached_poster(f"{here}/x.mkv") is None
 
 

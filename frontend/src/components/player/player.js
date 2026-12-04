@@ -65,7 +65,8 @@ function subtitleLine(info) {
 
 /**
  * ctx: {path, name, kind: 'video'|'audio', res (from /api/fs/preview), metaEl, gallery, index,
- *       navigate(dir), openIndex(i), openPath(path, name), download(), addGalleryNav(el), stale()}
+ *       navigate(dir), openIndex(i), openPath(path, name), download(), addGalleryNav(el), stale(),
+ *       from: 'start' | 'resume' | undefined (the Videos app's buttons; otherwise it asks)}
  * Returns the controller the viewer keeps ({media, handleKey, destroy}) or null.
  */
 export async function renderMediaPlayer(container, ctx) {
@@ -903,6 +904,7 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
     if (i === -1) i = 2;
     i = (i + dir + SPEEDS.length) % SPEEDS.length;
     media.playbackRate = SPEEDS[i];
+    if (video) Object.assign(prefs, savePrefs({ speed: SPEEDS[i] }));
     $('#ql-video-speed-btn').textContent = `${SPEEDS[i]}x`;
     badge(t('player.speed_at', 'Speed {n}×', { n: SPEEDS[i] }));
     showHud();
@@ -1094,6 +1096,10 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
 
   // ---- start
   media.volume = Math.max(0, Math.min(1, Number(prefs.volume) || 1));
+  if (video && SPEEDS.includes(Number(prefs.speed)) && prefs.speed !== 1) {
+    media.playbackRate = Number(prefs.speed); // the person's speed, kept with their account
+    $('#ql-video-speed-btn').textContent = `${prefs.speed}x`;
+  }
   drawVolume();
   drawArt();
   drawTime(0);
@@ -1103,8 +1109,12 @@ function createPlayer(container, ctx, { info, probe, prefs, video, smooth, prog 
   if (prefs.surround && first.kind !== 'direct') S.choice.channels = 6;
   const startPlan = plan();
   const minLen = video ? 0 : 300; // songs start from the top; audiobooks and long mixes resume
-  const resumeAt = (duration() || 0) >= minLen || !info ? resumePoint(prog, info && info.duration) : 0;
-  if (resumeAt) {
+  const resumable = (duration() || 0) >= minLen || !info ? resumePoint(prog, info && info.duration) : 0;
+  // the Videos app's "Play from the start" and "Resume at …" already answered the question
+  const resumeAt = ctx.from === 'start' ? 0 : resumable;
+  if (resumeAt && ctx.from === 'resume') {
+    applyPlan(startPlan, resumeAt, true);
+  } else if (resumeAt) {
     if (startPlan.kind === 'live') {
       S.plan = startPlan;
     } else {

@@ -1,0 +1,410 @@
+"""The Videos sections, built on Kib's index (video_catalog) and the person's places: Home's rows
+(Continue watching comes from watch_progress; Next up and Recently added are here), Films, TV
+shows and one show's seasons, Home videos by month, folders inside folders, and a search by title
+and show name (P1-2 to P1-7). No folder is listed and no video opened, so nothing wakes a drive.
+
+Seams for a later step (online details, age ratings): DETAILS_PROVIDERS can add a poster, a
+description or a rating to the detail page, and every item carries a "rating" (None for now) that
+the list routes can filter on.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+from collections.abc import Callable
+from typing import Any
+
+from backend.ignored_errors import ignored
+from backend.services import video_library
+
+NEXT_UP_DAYS = 60
+RECENT_MAX = 24
+SEARCH_MAX = 100
+SPOKEN_MAX = 30
+Places = dict[str, dict[str, Any]]
+Entry = dict[str, Any]
+
+# Each provider takes an item (path, kind, title, year, show, season, episode) and returns extra
+# details for its detail page ({poster_url, backdrop_url, plot, rating, source}) or None. Empty
+# until online details come (a household TMDb key, fetched in the background).
+DETAILS_PROVIDERS: list[Callable[[dict[str, Any]], dict[str, Any] | None]] = []
+
+
+def _progress(place: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not place:
+        return None
+    return {k: place.get(k) for k in ("position", "duration", "finished", "updated")}
+
+
+def item(e: Entry, places: Places) -> dict[str, Any]:
+    """What a card and a row need of one video."""
+    out = {
+        "path": e["path"],
+        "name": e["name"],
+        "kind": e["kind"],
+        "title": e.get("title") or e["name"],
+        "year": e.get("year"),
+        "size": e.get("size"),
+        "mtime": e.get("mtime"),
+        "seen": e.get("seen"),
+        "poster_url": video_library.poster_url(e["path"], e.get("mtime_ns")),
+        "rating": None,  # an age rating once online details exist (a later step)
+    }
+    if e["kind"] == "episode":
+        out.update(show=e.get("show"), show_key=e.get("show_key"), season=e.get("season"), episode=e.get("episode"))
+    elif e["kind"] == "home":
+        out["month"] = e.get("month") or ""
+    progress = _progress(places.get(e["path"]))
+    if progress:
+        out["progress"] = progress
+    return out
+
+
+def entry_for(path: str) -> Entry:
+    """The catalogue's entry for a path, or one made from the path alone (a video the person
+    watched that the index doesn't know)."""
+    from backend.services import video_catalog, video_names
+
+    found = video_catalog.by_path(path)
+    if found:
+        return found
+    name = path.rsplit("/", 1)[-1]
+    return {
+        "path": path,
+        "folder": path.rsplit("/", 1)[0],
+        "name": name,
+        "mtime_ns": None,
+        **video_names.classify(path),
+    }
+
+
+def _natural(name: str) -> list:
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", name)]
+
+
+def counts(vis: list[Entry]) -> dict[str, int]:
+    """How many films, shows and home videos the person has (empty sections are hidden)."""
+    return {
+        "films": sum(1 for e in vis if e["kind"] == "film"),
+        "shows": len({e["show_key"] for e in vis if e["kind"] == "episode"}),
+        "home": sum(1 for e in vis if e["kind"] == "home"),
+    }
+
+
+def films(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
+    return [
+        item(e, places) for e in sorted((e for e in vis if e["kind"] == "film"), key=lambda e: _natural(e["title"]))
+    ]
+
+
+def home_videos(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
+    """Home videos, the newest month first (the date in a phone's name, else the file's date)."""
+    clips = sorted((e for e in vis if e["kind"] == "home"), key=lambda e: _natural(e["name"]))
+    clips.sort(key=lambda e: e.get("month") or "", reverse=True)
+    return [item(e, places) for e in clips]
+
+
+def _order(e: Entry) -> tuple:
+    """Episodes in watching order: by season (Specials last), number, then name."""
+    season = e.get("season")
+    return (1000 if season == 0 else (season or 0), e.get("episode") or 10_000, _natural(e["name"]))
+
+
+def _by_show(vis: list[Entry]) -> dict[str, list[Entry]]:
+    out: dict[str, list[Entry]] = {}
+    for e in vis:
+        if e["kind"] == "episode":
+            out.setdefault(e["show_key"], []).append(e)
+    for eps in out.values():
+        eps.sort(key=_order)
+    return out
+
+
+def _done(places: Places, path: str) -> bool:
+    return bool((places.get(path) or {}).get("finished"))
+
+
+def _started(places: Places, path: str) -> bool:
+    p = places.get(path) or {}
+    return not p.get("finished") and (p.get("position") or 0) >= 15
+
+
+def shows(vis: list[Entry], places: Places) -> list[dict[str, Any]]:
+    """One card per show: name, year, poster (its first episode's, which is the show's poster
+    when one lies in its folder), seasons, episodes and how many are watched."""
+    out = []
+    for key, eps in _by_show(vis).items():
+        first = eps[0]
+        watched = sum(1 for e in eps if _done(places, e["path"]))
+        last_watched = max(((places.get(e["path"]) or {}).get("updated") or 0 for e in eps), default=0)
+        out.append(
+            {
+                "key": key,
+                "name": first.get("show") or first["name"],
+                "year": next((e.get("year") for e in eps if e.get("year")), None),
+                "poster_url": video_library.poster_url(first["path"], first.get("mtime_ns")),
+                "count": len(eps),
+                "watched": watched,
+                "seasons": sorted({e.get("season") or 0 for e in eps}, key=lambda s: 1000 if s == 0 else s),
+                "seen": max((e.get("seen") or 0) for e in eps),
+                "last_watched": last_watched or None,
+                "rating": None,
+            }
+        )
+    return sorted(out, key=lambda s: _natural(s["name"]))
+
+
+def _next_after(eps: list[Entry], places: Places, after: int) -> Entry | None:
+    for e in eps[after + 1 :]:
+        if e.get("season") != 0 and not _done(places, e["path"]):
+            return e
+    return None
+
+
+def _show_next(eps: list[Entry], places: Places) -> tuple[Entry | None, str]:
+    """The episode the big button plays: one in progress, else the one after the latest finished,
+    else the first not watched ("resume", "next", "start")."""
+    started = [e for e in eps if _started(places, e["path"])]
+    if started:
+        return max(started, key=lambda e: (places.get(e["path"]) or {}).get("updated") or 0), "resume"
+    finished = [(places[e["path"]].get("updated") or 0, i) for i, e in enumerate(eps) if _done(places, e["path"])]
+    if finished:
+        nxt = _next_after(eps, places, max(finished)[1])
+        if nxt:
+            return nxt, "next"
+    first = next((e for e in eps if e.get("season") != 0 and not _done(places, e["path"])), None)
+    return (first, "start") if first else (eps[0] if eps else None, "again")
+
+
+def show(key: str, vis: list[Entry], places: Places) -> dict[str, Any] | None:
+    """One show: its seasons (Specials last) with their episodes, and what to play next."""
+    eps = _by_show(vis).get(key)
+    if not eps:
+        return None
+    seasons: dict[int, list[dict[str, Any]]] = {}
+    for e in eps:
+        seasons.setdefault(e.get("season") or 0, []).append(item(e, places) | {"ep_title": e.get("title") or ""})
+    nxt, how = _show_next(eps, places)
+    first = eps[0]
+    return {
+        "key": key,
+        "name": first.get("show") or first["name"],
+        "year": next((e.get("year") for e in eps if e.get("year")), None),
+        "poster_url": video_library.poster_url(first["path"], first.get("mtime_ns")),
+        "seasons": [
+            {"season": s, "episodes": seasons[s]} for s in sorted(seasons, key=lambda s: 1000 if s == 0 else s)
+        ],
+        "next": item(nxt, places) if nxt else None,
+        "next_how": how,
+        "rating": None,
+    }
+
+
+def next_up(vis: list[Entry], places: Places, now: float | None = None) -> list[dict[str, Any]]:
+    """For each show the person finished an episode of in the last 60 days, the episode after it,
+    unless that one is already started (it is in Continue watching then). The newest first."""
+    since = (now or time.time()) - NEXT_UP_DAYS * 86400
+    found: list[tuple[float, dict[str, Any]]] = []
+    for eps in _by_show(vis).values():
+        done = [
+            ((places[e["path"]].get("updated") or 0), i)
+            for i, e in enumerate(eps)
+            if _done(places, e["path"]) and (places[e["path"]].get("updated") or 0) >= since
+        ]
+        if not done:
+            continue
+        when, last = max(done)
+        nxt = _next_after(eps, places, last)
+        if nxt and not _started(places, nxt["path"]):
+            found.append((when, item(nxt, places)))
+    return [i for _w, i in sorted(found, key=lambda x: -x[0])]
+
+
+def recent(vis: list[Entry], places: Places, limit: int = RECENT_MAX) -> list[dict[str, Any]]:
+    """The videos Kiboto saw first most recently (not the files' own dates), newest first."""
+    return [item(e, places) for e in sorted(vis, key=lambda e: -(e.get("seen") or 0))[:limit]]
+
+
+# --- folders inside folders -------------------------------------------------------------------------
+
+
+def _within(path: str, folder: str) -> bool:
+    return path.startswith(folder.rstrip("/") + "/")
+
+
+def _folder_card(path: str, count: int, newest: Entry | None) -> dict[str, Any]:
+    parent = path.rstrip("/").rsplit("/", 1)[0]
+    return {
+        "path": path,
+        "name": path.rstrip("/").rsplit("/", 1)[-1] or path,
+        "parent": parent.rsplit("/", 1)[-1] if parent else "",
+        "count": count,
+        "poster_url": video_library.poster_url(newest["path"], newest.get("mtime_ns")) if newest else None,
+    }
+
+
+def _cards(groups: dict[str, list[Entry]]) -> list[dict[str, Any]]:
+    cards = [_folder_card(p, len(es), max(es, key=lambda e: e.get("seen") or 0)) for p, es in groups.items()]
+    return sorted(cards, key=lambda c: _natural(c["name"]))
+
+
+def roots(vis: list[Entry], places: Places, watched: list[str], readable: Callable[[str], bool]) -> list[dict]:
+    """The top of the Folders section: each folder Kib reads that holds the person's videos, and
+    for videos outside them (known from what the person watched) their own folders."""
+    groups: dict[str, list[Entry]] = {}
+    tops = sorted({w.rstrip("/") for w in watched if w}, key=len)
+    for e in vis:
+        top = next((w for w in tops if _within(e["path"], w)), e["folder"])
+        groups.setdefault(top, []).append(e)
+    known = {e["path"] for e in vis}
+    for path in places:
+        if path in known or not video_library.is_video(path) or video_library._left_out(path) or not readable(path):
+            continue
+        top = next((w for w in tops if _within(path, w)), path.rsplit("/", 1)[0])
+        groups.setdefault(top, []).append({"path": path, "seen": 0, "mtime_ns": None})
+    return _cards(groups)
+
+
+def folder(path: str, vis: list[Entry], places: Places, readable: Callable[[str], bool]) -> dict[str, Any]:
+    """One folder: the folders inside it that hold videos (at any depth) and its own videos."""
+    base = path.rstrip("/") or "/"
+    subs: dict[str, list[Entry]] = {}
+    own: dict[str, dict[str, Any]] = {}
+    for e in vis:
+        if e["folder"] == base:
+            own[e["path"]] = item(e, places)
+        elif _within(e["path"], base):
+            nxt = e["path"][len(base.rstrip("/")) + 1 :].split("/", 1)[0]
+            subs.setdefault(f"{base.rstrip('/')}/{nxt}", []).append(e)
+    for p in places:  # videos the person watched there that the index doesn't know yet
+        if p not in own and p.rsplit("/", 1)[0] == base and video_library.is_video(p):
+            if not video_library._left_out(p) and readable(p):
+                entry = {"path": p, "name": p.rsplit("/", 1)[-1], "kind": "home", "title": p.rsplit("/", 1)[-1]}
+                own[p] = item(entry, places)
+    items = sorted(own.values(), key=lambda i: _natural(i["name"]))
+    return {"folders": _cards(subs), "items": items}
+
+
+# --- search -----------------------------------------------------------------------------------------
+
+_SEASON_WORD = re.compile(r"^(?:s|season|staffel|saison|temporada)(\d{1,2})(?:e(\d{1,3}))?$")
+
+
+def _words(query: str) -> tuple[list[str], int | None, int | None]:
+    season = episode = None
+    rest = []
+    for w in " ".join(str(query or "").lower().split())[:100].split():
+        m = _SEASON_WORD.match(w)
+        if m:
+            season, episode = int(m.group(1)), int(m.group(2)) if m.group(2) else None
+        else:
+            rest.append(w)
+    return rest, season, episode
+
+
+def search(query: str, vis: list[Entry], places: Places) -> dict[str, list[dict[str, Any]]]:
+    """Shows, films, episodes and home videos whose title, show name or file name hold the words;
+    "office s2" finds the show and its second season's episodes."""
+    words, season, episode = _words(query)
+    out: dict[str, list[dict[str, Any]]] = {"shows": [], "films": [], "episodes": [], "home": []}
+    if not words and season is None:
+        return out
+    shows_hit: set[str] = set()
+    for e in vis:
+        hay = f"{e['name']} {e.get('title') or ''} {e.get('show') or ''}".lower()
+        if not all(w in hay for w in words):
+            continue
+        if season is not None and not (
+            e["kind"] == "episode" and e.get("season") == season and (episode is None or e.get("episode") == episode)
+        ):
+            continue
+        group = {"film": "films", "episode": "episodes", "home": "home"}[e["kind"]]
+        if len(out[group]) < SEARCH_MAX:
+            out[group].append(item(e, places))
+        if e["kind"] == "episode" and all(w in str(e.get("show") or "").lower() for w in words):
+            shows_hit.add(e["show_key"])
+    if shows_hit:
+        out["shows"] = [s for s in shows(vis, places) if s["key"] in shows_hit][:SEARCH_MAX]
+    return out
+
+
+def _fts_words(query: str) -> str:
+    words = re.findall(r"\w+", str(query or "").lower())[:8]
+    return " ".join(f'chunk_text:"{w}"' for w in words)
+
+
+def spoken(query: str, readable: Callable[[str], bool], where: video_library.Where, places: Places) -> list[dict]:
+    """Videos whose spoken words (Kib's captions of them, when it made some) hold the words; none
+    when Kib has not transcribed videos. Read from the index only."""
+    from backend.services import video_catalog
+
+    match = _fts_words(query)
+    if not match:
+        return []
+    rows = video_library._rows(
+        "SELECT DISTINCT f.canonical_path FROM rag_chunks_fts JOIN document_chunks c ON c.chunk_id = rag_chunks_fts.rowid"
+        " JOIN indexed_files f ON f.file_id = c.file_id WHERE rag_chunks_fts MATCH ? AND f.modality = 'video'"
+        " AND EXISTS (SELECT 1 FROM document_chunks t WHERE t.file_id = f.file_id"
+        f" AND instr(t.chunk_text, 'Transcript of ') > 0) AND ({where[0]}) LIMIT ?",
+        (match, *where[1], SPOKEN_MAX * 3),
+    )
+    out = []
+    for (path,) in rows:
+        e = video_catalog.by_path(path)
+        if e and not e["left_out"] and readable(path):
+            out.append(item(e, places))
+    return out[:SPOKEN_MAX]
+
+
+# --- a film's details from the index (never the file) --------------------------------------------------
+
+_PLOT = re.compile(r"(?:^|\n)Plot:\s*(.+?)(?:\n[A-Z][\w ]{1,20}:|\Z)", re.S)
+_NFO_TAG = re.compile(r"<(title|plot|year|showtitle)>(.*?)</\1>", re.S | re.I)
+
+
+def indexed_details(path: str) -> dict[str, Any]:
+    """Title, year and plot as Kib read them from the video's .nfo when it indexed the folder
+    ({} when it did not): read from the index, so a sleeping drive stays asleep."""
+    import html
+    import os
+
+    folder, name = os.path.split(path)
+    stem = os.path.splitext(name)[0]
+    rows = video_library._rows(
+        "SELECT f.canonical_path, c.chunk_text FROM indexed_files f JOIN document_chunks c ON c.file_id = f.file_id"
+        " WHERE f.canonical_path IN (?, ?, ?) ORDER BY f.canonical_path = ? DESC, c.chunk_index LIMIT 12",
+        (path, f"{folder}/{stem}.nfo", f"{folder}/movie.nfo", path),
+    )
+    out: dict[str, Any] = {}
+    for where, text in rows:
+        text = str(text or "")
+        if where == path:
+            m = _PLOT.search(text)
+            if m and "plot" not in out:
+                out["plot"] = m.group(1).strip()[:2000]
+            continue
+        for tag, value in _NFO_TAG.findall(text):
+            value = html.unescape(value).strip()
+            if value and tag.lower() not in out:
+                out[tag.lower()] = value[:2000]
+    if str(out.get("year", "")).isdigit():
+        out["year"] = int(out["year"])
+    else:
+        out.pop("year", None)
+    return out
+
+
+def provided_details(it: dict[str, Any]) -> dict[str, Any]:
+    """What the details providers add for an item ({} while there are none)."""
+    found: dict[str, Any] = {}
+    for provider in DETAILS_PROVIDERS:
+        try:
+            extra = provider(it)
+        except (ArithmeticError, AttributeError, LookupError, OSError, RuntimeError, TypeError, ValueError):
+            # a provider never breaks the detail page
+            ignored("backend.services.video_sections.provided_details")
+            continue
+        if extra:
+            found.update({k: v for k, v in extra.items() if k not in found})
+    return found

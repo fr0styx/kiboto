@@ -380,11 +380,11 @@
         },
         {
           "id": "videos_app",
-          "name": "Videos app: Continue watching, Recently added and your video folders",
+          "name": "Videos app: a home for your films, shows and home videos",
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Videos is an app of its own in the dock, on the desktop and in File Explorer's sidebar. Its home shows where you stopped, the newest videos and your folders with videos as posters, and a search by name; all of it comes from Kib's file index and your watch progress, so opening it wakes no sleeping drive (a poster that would need one shows as a plain card). Each film plays in a window of its own, several at once, and File Explorer opens videos there too, with the folder's other videos for next and previous. It is not a media library: no scraping or collections, Jellyfin is the app for that."
+          "note": "Videos is an app of its own in the dock, on the desktop and in File Explorer's sidebar. Home shows Continue watching, the next episode of each show, what Kiboto saw first most recently, My list and the family lists; Films, TV shows (a page per show with seasons, watched ticks and the next episode across seasons), Home videos by month and Folders inside folders each have sort, a watched filter, years for films and an A to Z jump that follow the person. Kiboto tells films, episodes and home videos apart by their names and folders, and an administrator can say what a folder holds when the guess is wrong. A film's page shows its plot from its .nfo, the file, and its tracks and whether it plays as it is only while its drive is awake; Mark watched, not watched and Remove from Continue watching are kept by name, so nothing opens the file. Everyone has My list; adults make family lists that each person sees with only the videos they may open. Search finds titles, show names and season words, and words said in videos Kib made captions for. The Library shows which folders feed Videos, their counts, reading and errors; administrators add, remove and read folders again there. The player's speed, volume, languages and subtitle look follow the person to every device. All of it comes from Kib's file index and the person's records, so opening it wakes no sleeping drive (a poster that would need one shows as a plain card). Each film plays in a window of its own, several at once, and File Explorer opens videos there too, with the folder's other videos for next and previous. It is not a media library: no scraping, nothing fetched from the internet and no .nfo files written; Jellyfin is the app for that."
         },
         {
           "id": "video_auto_captions",

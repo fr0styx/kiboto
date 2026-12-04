@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1184 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1195 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -1399,10 +1399,21 @@ request and response schemas.
 | `DELETE` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Stops the person's captions job for this film |
 | `GET` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Whether Kib can make captions for this film for this person ({available, why}) and the film's captions job, if they asked for one ({job:… |
 | `POST` | `/api/v1/videos/captions` | any of `shares:read`, `storage:read`, `system:view` | Asks Kib to make captions for a film now, as a background job (Jobs centre); when done they are saved as name.<language>.srt next to it,… |
-| `GET` | `/api/v1/videos/folder` | any of `shares:read`, `storage:read`, `system:view` | The videos of one folder as the index and the person's places know them ({path, name, items}); the folder is not listed, so its drive sta… |
-| `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Continue watching, Recently added and the person's video folders ({continue, recent, folders, indexed}); `indexed` is false while Kib has… |
+| `GET` | `/api/v1/videos/folder` | any of `shares:read`, `storage:read`, `system:view` | A folder's videos and the folders inside it that hold videos ({path, name, items, folders, kind, can_manage}); without a path, the top fo… |
+| `GET` | `/api/v1/videos/home` | any of `shares:read`, `storage:read`, `system:view` | Home's rows ({continue, next_up, recent, lists, counts, indexed, why, can_manage}): `counts` says how many films, shows and home videos t… |
+| `GET` | `/api/v1/videos/item` | any of `shares:read`, `storage:read`, `system:view` | A film's or episode's detail page ({item, folder, lists, asleep, details}): what the index and the person's records hold, and whether its… |
+| `GET` | `/api/v1/videos/library` | any of `shares:read`, `storage:read`, `system:view` | Where the videos come from: the folders Kib reads (for Videos, Photos and search together) with each one's number of videos, state (readi… |
+| `PUT` | `/api/v1/videos/library/kind` | `ai:manage` | What a folder holds, when Kiboto's guess from the names is wrong: films, TV shows, home videos, or auto (guess again) |
+| `GET` | `/api/v1/videos/lists` | any of `shares:read`, `storage:read`, `system:view` | My list and the family lists ({lists: [{id, name, family, count, can_edit, items}], can_make}); each list holds only the videos this pers… |
+| `POST` | `/api/v1/videos/lists` | any of `shares:read`, `storage:read`, `system:view` | A new family list everyone in the household sees (made by an adult) |
+| `DELETE` | `/api/v1/videos/lists/{list_id}` | any of `shares:read`, `storage:read`, `system:view` | Deletes a family list (adults); the videos in it stay where they are |
+| `PATCH` | `/api/v1/videos/lists/{list_id}` | any of `shares:read`, `storage:read`, `system:view` | Renames a family list (adults) |
+| `POST` | `/api/v1/videos/lists/{list_id}/items` | any of `shares:read`, `storage:read`, `system:view` | Adds videos to, or removes them from, My list ("mine") or a family list (adults) |
+| `POST` | `/api/v1/videos/marks` | any of `shares:read`, `storage:read`, `system:view` | Marks videos watched or not watched, or takes them off Continue watching (hide: the place is kept, so Play still offers Resume) |
 | `GET` | `/api/v1/videos/poster` | any of `shares:read`, `storage:read`, `system:view` | A video's poster as WebP |
-| `GET` | `/api/v1/videos/search` | any of `shares:read`, `storage:read`, `system:view` | The person's videos whose name holds the words ({items}), from the index and their places |
+| `GET` | `/api/v1/videos/search` | any of `shares:read`, `storage:read`, `system:view` | The person's videos whose title, show name or file name hold the words, grouped ({groups: {shows, films, episodes, home}, items, spoken})… |
+| `GET` | `/api/v1/videos/section` | any of `shares:read`, `storage:read`, `system:view` | One section: films ({items}), TV shows ({shows}) or home videos ({items}, newest month first) |
+| `GET` | `/api/v1/videos/show` | any of `shares:read`, `storage:read`, `system:view` | One TV show: its seasons with their episodes and what to play next ({key, name, seasons: [{season, episodes}], next, next_how}) |
 
 ### Virtual Machines
 

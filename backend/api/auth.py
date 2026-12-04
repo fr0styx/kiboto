@@ -1073,8 +1073,44 @@ class UploadPrefs(BaseModel):
     sort_by_date: bool = False
 
 
+_LANG = r"^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})?$"
+
+
+class PlayerPrefs(BaseModel):
+    """The video player's settings (Videos P1-9): they follow the person to every device. Each
+    file's subtitle timing stays in the browser."""
+
+    subSize: Literal["s", "m", "l", "xl"] | None = None  # noqa: N815 (the player's own names)
+    subBg: Literal["shadow", "box", "none"] | None = None  # noqa: N815
+    subPos: Literal["bottom", "raised", "top"] | None = None  # noqa: N815
+    # audio language -> subtitle language or "off"
+    subsByAudio: dict[str, str] | None = Field(default=None, max_length=40)  # noqa: N815
+    subsLang: str | None = Field(default=None, max_length=16)  # noqa: N815
+    audioLang: str | None = Field(default=None, pattern=_LANG)  # noqa: N815
+    quality: Literal["original", "1080", "720", "phone"] | None = None
+    surround: bool | None = None
+    volume: float | None = Field(default=None, ge=0, le=1)
+    speed: float | None = Field(default=None, ge=0.25, le=4)
+
+    @field_validator("subsByAudio")
+    @classmethod
+    def _short_names(cls, v: dict[str, str] | None) -> dict[str, str] | None:
+        if v and any(len(k) > 16 or len(x) > 16 for k, x in v.items()):
+            raise ValueError("A language name is too long.")
+        return v
+
+
+class VideosView(BaseModel):
+    """How the person sorts and filters the Videos sections (P1-4)."""
+
+    sort: Literal["added", "name", "year", "watched"] = "added"
+    show: Literal["all", "unwatched", "started", "watched"] = "all"
+
+
 class MyPreferences(BaseModel):
     advanced: bool | None = None
+    player: PlayerPrefs | None = None
+    videos: VideosView | None = None
     files: FilesView | None = None
     uploads: UploadPrefs | None = None
     # File Explorer windows follow the folder they show (live folders, ADR 0019); on unless turned off
@@ -1692,14 +1728,17 @@ def _forget_clouds(username: str, user_id: str) -> None:
 def _forget_name_grants(username: str) -> None:
     """What was given to the account by its name goes with it, so a new account with the same name
     gets none of it: share levels, encrypted folders' people lists, alert addresses and the
-    browsers that get its alerts. (Its share links stay, stopped: share_links knows their maker.)"""
-    from backend.services import encrypted_folders, share_access, web_push
+    browsers that get its alerts, and its places in videos, watched marks and My list. (Its share
+    links stay, stopped: share_links knows their maker; family lists it made stay with the household.)"""
+    from backend.services import encrypted_folders, share_access, video_lists, watch_progress, web_push
     from backend.services.notifications import forget_route
 
     share_access.forget_person(username)
     encrypted_folders.forget_person(username)
     forget_route(username)
     web_push.forget_person(username)
+    watch_progress.forget_user(username)
+    video_lists.forget_user(username)
 
 
 @router.delete(

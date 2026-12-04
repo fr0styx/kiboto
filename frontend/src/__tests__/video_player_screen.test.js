@@ -106,6 +106,51 @@ describe('video player screen', () => {
     expect(q('.kbp-sr').getAttribute('aria-live')).toBe('polite');
   });
 
+  it('the Videos app already chose: Resume starts at the place, Play from the start at zero; the speed is kept', async () => {
+    mockApi();
+    const { renderMediaPlayer } = await import('../components/player/player.js');
+    const ctx = (from) => ({
+      path: PATH,
+      name: 'Film (1999).mkv',
+      kind: 'video',
+      res: { status: 'ok', type: 'media', ext: '.mkv', size: 4096 },
+      metaEl: document.createElement('span'),
+      gallery: [{ path: PATH, name: 'Film (1999).mkv' }],
+      index: 0,
+      sizeText: String,
+      stale: () => false,
+      navigate: vi.fn(),
+      openIndex: vi.fn(),
+      openPath: vi.fn(),
+      download: vi.fn(),
+      addGalleryNav: vi.fn(),
+      from,
+    });
+    for (const [from, start] of [
+      ['resume', 'start=1353.00'],
+      ['start', 'start=0.00'],
+    ]) {
+      const stage = document.createElement('div');
+      document.body.append(stage);
+      const c = await renderMediaPlayer(stage, ctx(from));
+      expect(/** @type {HTMLElement} */ (stage.querySelector('.kbp-resume')).hidden).toBe(true);
+      expect(stage.querySelector('video')?.getAttribute('src')).toContain(start);
+      if (from === 'start') {
+        /** @type {HTMLElement} */ (stage.querySelector('#ql-video-speed-btn')).click();
+        expect(JSON.parse(localStorage.getItem('kiboto_player') || '{}').speed).toBe(1.25);
+      }
+      c?.destroy();
+      stage.remove();
+    }
+    // the next film starts at the speed kept
+    const stage = document.createElement('div');
+    document.body.append(stage);
+    const c = await renderMediaPlayer(stage, ctx(undefined));
+    expect(/** @type {HTMLVideoElement} */ (stage.querySelector('video')).playbackRate).toBe(1.25);
+    expect(stage.querySelector('#ql-video-speed-btn')?.textContent).toBe('1.25x');
+    c?.destroy();
+  });
+
   it('poster, blurred backdrop and the details panel with why it converts', async () => {
     mockApi({ progress: {} });
     await openFilePreviewModal(PATH, 'Film (1999).mkv', null, [{ path: PATH, name: 'Film (1999).mkv' }]);

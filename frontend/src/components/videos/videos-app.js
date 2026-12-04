@@ -1,10 +1,12 @@
 /**
- * Videos: the video player as an app of its own in the dock. Its home window shows Continue
- * watching, Recently added and the person's video folders (videos-home.js); each film plays in a
- * window of its own (several at once, each its own player from components/player/). File Explorer
- * opens videos here too, and its sidebar has a Videos entry that opens the home.
+ * Videos: the video player as an app of its own in the dock. Its home window has Home (Continue
+ * watching, Next up, Recently added, My list and the family lists), Films, TV shows, Home videos and
+ * Folders, a page per film and per show, search and the Library (videos-home.js); each film plays
+ * in a window of its own (several at once, each its own player from components/player/). File
+ * Explorer opens videos here too, and its sidebar has a Videos entry that opens the home.
  *
- * Not a media library: no scraping, no collections. Jellyfin is the app for that.
+ * A file player with a home, not a media library: no scraping, no .nfo files written, nothing
+ * fetched from the internet. Jellyfin is the app for that.
  */
 import { api } from '../../api.js';
 import { html } from '../../html.js';
@@ -18,9 +20,16 @@ import '../../styles/videos-lazy.css';
 export const HOME_ID = 'videos-window';
 export const DOCK_ID = 'videos';
 const ICON = '#i-video';
+const TAB_NAMES = () => [
+  ['home', t('vsec.home_tab', 'Home')],
+  ['films', t('vsec.films', 'Films')],
+  ['shows', t('vsec.shows', 'TV shows')],
+  ['clips', t('vsec.home', 'Home videos')],
+  ['folders', t('vsec.folders', 'Folders')],
+];
 const CASCADE_PX = 28;
 
-/** @type {Map<string, {win: HTMLElement, path: string, name: string, gallery: any[], index: number, controller: any, seq: number}>} */
+/** @type {Map<string, {win: HTMLElement, path: string, name: string, gallery: any[], index: number, controller: any, seq: number, from?: string}>} */
 const _players = new Map();
 /** @type {ReturnType<typeof createHome> | null} */
 let _home = null;
@@ -103,8 +112,12 @@ function ensureHome() {
         <button type="button" class="btn-pill-toggle is-ghost vapp-back" data-vapp-back hidden>${t('vapp.back', 'Back')}</button>
         <h2 class="vapp-heading" aria-live="polite">${t('vapp.title', 'Videos')}</h2>
         <input type="search" class="vapp-search" placeholder="${t('vapp.search', 'Search your videos')}" aria-label="${t('vapp.search', 'Search your videos')}" data-i18n-placeholder="vapp.search" data-i18n-aria-label="vapp.search" enterkeyhint="search">
+        <button type="button" class="btn-pill-toggle is-ghost vapp-lib-btn" data-vapp-library aria-pressed="false">${t('vlib.open', 'Library')}</button>
       </div>
-      <div class="vapp-body" data-vapp-body aria-busy="true"></div>
+      <nav class="vapp-tabs" data-vapp-tabs aria-label="${t('vsec.label', 'Sections')}" data-i18n-aria-label="vsec.label">
+        ${TAB_NAMES().map(([tab, words]) => html`<button type="button" class="vapp-tab" data-vapp-tab="${tab}" ${tab === 'home' ? 'aria-current="page"' : ''}>${words}</button>`)}
+      </nav>
+      <div class="vapp-body" data-vapp-body aria-busy="true" tabindex="-1"></div>
     </div>`
   );
   win = /** @type {HTMLElement} */ (document.getElementById(HOME_ID));
@@ -115,8 +128,12 @@ function ensureHome() {
     heading: /** @type {HTMLElement} */ (win.querySelector('.vapp-heading')),
     back: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-back]')),
     search: /** @type {HTMLInputElement} */ (win.querySelector('.vapp-search')),
-    open: (path, name, gallery) => openVideo(path, name, { gallery }),
+    tabs: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-tabs]')),
+    library: /** @type {HTMLElement} */ (win.querySelector('[data-vapp-library]')),
+    root: win,
+    open: (path, name, gallery, opts = {}) => openVideo(path, name, { ...opts, gallery }),
     files: (path) => openInFiles(path),
+    download: (path, name) => download(path, name),
   });
   return win;
 }
@@ -283,7 +300,9 @@ async function play(dockId) {
       },
       download: () => download(p.path, p.name),
       addGalleryNav: (el) => navButtons(dockId, el),
+      from: p.from,
     });
+    p.from = undefined; // only the first film: the next one in the gallery asks again
     if (stale()) {
       controller?.destroy();
       return;
@@ -315,9 +334,10 @@ function noteOpened(path) {
 
 /**
  * Plays a film in a Videos window of its own. The same film already open comes forward instead.
- * opts.gallery: the films around it (a folder's videos) for next and previous.
+ * opts.gallery: the films around it (a folder's videos) for next and previous; opts.from: 'start'
+ * or 'resume' when the person already chose (the detail page's buttons), else the player asks.
  */
-export function openVideo(path, name, opts = {}) {
+export function openVideo(path, name, opts = /** @type {{gallery?: any[], from?: string}} */ ({})) {
   for (const [id, p] of _players) {
     if (p.path === path) {
       show(p.win, id, p.name);
@@ -334,7 +354,7 @@ export function openVideo(path, name, opts = {}) {
   const n = freeNumber();
   const dockId = `${DOCK_ID}-${n}`;
   const win = playerWindow(dockId, n, shown);
-  _players.set(dockId, { win, path, name: shown, gallery, index, controller: null, seq: 0 });
+  _players.set(dockId, { win, path, name: shown, gallery, index, controller: null, seq: 0, from: opts.from });
   show(win, dockId, shown, () => closePlayer(dockId));
   const d = dm();
   if (d?.windows?.[dockId]) d.windows[dockId].transient = true; // not reopened after a reload

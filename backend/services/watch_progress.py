@@ -7,6 +7,11 @@ its path: renaming or moving it keeps the place. The last path it was played fro
 "Continue watching", which lists what a person started and has not finished, newest first, and
 only what they can still open (checked by the share rules without touching the disks).
 
+A person can also mark a video watched or not watched, or take it off "Continue watching", without
+opening it (the Videos app, P1-5): such a mark is kept by the path in a table of its own, so a drive
+that sleeps is not woken to read the file's fingerprint. Whichever is newer wins, the mark or the
+place; playing the file again writes a new place and drops the mark.
+
 A file inside an open encrypted folder keeps its place by its fingerprint like any other, but only
 the encrypted folder is written down as its path, never the file's name (NSEC-3, as the activity
 log does); such a place is not listed in "Continue watching" or the Videos app.
@@ -60,9 +65,36 @@ def _conn():
                     updated REAL NOT NULL, PRIMARY KEY (user, file_id))"""
             )
             conn.execute("CREATE INDEX IF NOT EXISTS progress_recent ON progress (user, finished, updated)")
+            # marks made without opening the file (P1-5): finished NULL = no watched mark, hidden = off
+            # "Continue watching"
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS marks (
+                    user TEXT NOT NULL, path TEXT NOT NULL, finished INTEGER, hidden INTEGER NOT NULL DEFAULT 0,
+                    updated REAL NOT NULL, PRIMARY KEY (user, path))"""
+            )
+            # when the Videos app first saw each video, for a truthful "Recently added" (video_catalog)
+            conn.execute("CREATE TABLE IF NOT EXISTS first_seen (path TEXT PRIMARY KEY, seen REAL NOT NULL)")
+            # My list and the family lists, by path (video_lists)
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS video_lists (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, owner TEXT NOT NULL, name TEXT NOT NULL,
+                    family INTEGER NOT NULL, created REAL NOT NULL, updated REAL NOT NULL)"""
+            )
+            conn.execute(
+                """CREATE TABLE IF NOT EXISTS video_list_items (
+                    list_id INTEGER NOT NULL, path TEXT NOT NULL, added REAL NOT NULL, added_by TEXT NOT NULL,
+                    PRIMARY KEY (list_id, path))"""
+            )
+            conn.execute("CREATE INDEX IF NOT EXISTS video_lists_owner ON video_lists (owner, family)")
             conn.commit()
             _ready.add(path)
     return conn
+
+
+def connect():
+    """A connection to data/media_progress.db with every table made (the Videos lists and the
+    first-seen times live beside the places)."""
+    return _conn()
 
 
 def _kept_path(path: str) -> str:
@@ -100,12 +132,21 @@ def get(user: str, path: str) -> dict[str, Any] | None:
         r = conn.execute("SELECT * FROM progress WHERE user=? AND file_id=?", (user.lower(), fid)).fetchone()
     finally:
         conn.close()
+    mark = marks_for(user, [path]).get(path)
     if not r:
+        if mark and mark.get("finished") is not None:
+            return {
+                "path": path,
+                "position": 0.0,
+                "duration": 0.0,
+                "finished": mark["finished"],
+                "updated": mark["updated"],
+            }
         return None
     row = _row(r)
     if _hidden(row["path"]):
         row["path"] = path  # asked by the file itself: its name never came from the database
-    return {**row, "file_id": fid}
+    return {**merged(row, mark), "file_id": fid}
 
 
 def put(user: str, path: str, position: float, duration: float, finished: bool | None = None) -> dict[str, Any]:
@@ -123,6 +164,7 @@ def put(user: str, path: str, position: float, duration: float, finished: bool |
                duration=excluded.duration, finished=excluded.finished, updated=excluded.updated""",
             (user.lower(), fid, _kept_path(path), position, duration, int(done), now),
         )
+        conn.execute("DELETE FROM marks WHERE user=? AND path=?", (user.lower(), path))  # played: the place wins
         conn.execute(
             """DELETE FROM progress WHERE user=? AND file_id NOT IN (
                SELECT file_id FROM progress WHERE user=? ORDER BY updated DESC LIMIT ?)""",
@@ -144,12 +186,17 @@ def recent_unfinished(user: str, readable, limit: int = 20) -> list[dict[str, An
         ).fetchall()
     finally:
         conn.close()
+    marks = marks_for(user, [r["path"] for r in rows])
     out = []
     for r in rows:
-        if not _hidden(r["path"]) and readable(r["path"]):
-            out.append(_row(r))
-            if len(out) >= limit:
-                break
+        if _hidden(r["path"]) or not readable(r["path"]):
+            continue
+        row = merged(_row(r), marks.get(r["path"]))
+        if row["finished"] or row.get("hidden"):
+            continue
+        out.append(row)
+        if len(out) >= limit:
+            break
     return out
 
 
@@ -196,10 +243,83 @@ def forget_user(user: str) -> int:
     conn = _conn()
     try:
         n = conn.execute("DELETE FROM progress WHERE user=?", (user.lower(),)).rowcount
+        conn.execute("DELETE FROM marks WHERE user=?", (user.lower(),))
         conn.commit()
     finally:
         conn.close()
     return n
+
+
+# --- marks made without opening the file (P1-5) ----------------------------------------------------
+
+MARK_ACTIONS = ("watched", "unwatched", "hide")
+MAX_MARKS_AT_ONCE = 2000
+
+
+def mark(user: str, paths: list[str], action: str) -> int:
+    """Marks videos watched or not watched, or takes them off "Continue watching" (hide), by their
+    paths: the files are not opened, so no sleeping drive wakes. Returns how many were marked.
+    Not watched also clears an earlier "taken off" so a film started again shows up again."""
+    if action not in MARK_ACTIONS:
+        raise ValueError(f"Unknown mark: {action}")
+    now = time.time()
+    rows = [(user.lower(), _kept_path(p), now) for p in dict.fromkeys(paths)][:MAX_MARKS_AT_ONCE]
+    rows = [r for r in rows if not _hidden(r[1])]  # never a file name inside an encrypted folder
+    if action == "hide":
+        sql = """INSERT INTO marks (user, path, finished, hidden, updated) VALUES (?, ?, NULL, 1, ?)
+                 ON CONFLICT (user, path) DO UPDATE SET hidden=1, updated=excluded.updated"""
+    else:
+        done = 1 if action == "watched" else 0
+        sql = f"""INSERT INTO marks (user, path, finished, hidden, updated) VALUES (?, ?, {done}, 0, ?)
+                  ON CONFLICT (user, path) DO UPDATE SET finished={done}, hidden=0, updated=excluded.updated"""
+    conn = _conn()
+    try:
+        conn.executemany(sql, rows)
+        conn.commit()
+    finally:
+        conn.close()
+    return len(rows)
+
+
+def _mark_row(r) -> dict[str, Any]:
+    fin = r["finished"]
+    return {"finished": None if fin is None else bool(fin), "hidden": bool(r["hidden"]), "updated": r["updated"]}
+
+
+def marks_for(user: str, paths: list[str] | None = None) -> dict[str, dict[str, Any]]:
+    """The person's marks by path ({finished: bool | None, hidden, updated}); all of them when
+    `paths` is None (the database only)."""
+    conn = _conn()
+    try:
+        if paths is None:
+            rows = conn.execute("SELECT * FROM marks WHERE user=?", (user.lower(),)).fetchall()
+        else:
+            rows = []
+            wanted = list(dict.fromkeys(paths))
+            for i in range(0, len(wanted), 500):
+                part = wanted[i : i + 500]
+                marks = ",".join("?" * len(part))
+                rows += conn.execute(
+                    f"SELECT * FROM marks WHERE user=? AND path IN ({marks})", (user.lower(), *part)
+                ).fetchall()
+    finally:
+        conn.close()
+    return {r["path"]: _mark_row(r) for r in rows}
+
+
+def merged(place: dict[str, Any], mark: dict[str, Any] | None) -> dict[str, Any]:
+    """A place with the person's newer mark applied: watched or not watched, or taken off
+    "Continue watching" (hidden). Not watched starts the film from the top again."""
+    if not mark or (mark.get("updated") or 0) < (place.get("updated") or 0):
+        return place
+    out = dict(place)
+    if mark.get("finished") is not None:
+        out["finished"] = mark["finished"]
+        if not mark["finished"]:
+            out["position"] = 0.0
+    if mark.get("hidden"):
+        out["hidden"] = True
+    return out
 
 
 def forget_encrypted_names() -> int:
