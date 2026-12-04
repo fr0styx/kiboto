@@ -12,7 +12,7 @@ from PIL import Image
 
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.config import MAX_WALLPAPER_BYTES, WALLPAPER_CONFIG_FILE, WALLPAPERS_DIR, logger
-from backend.errors import error_response
+from backend.errors import error_response, said
 from backend.fsutil import atomic_write_json, read_json
 from backend.ignored_errors import ignored
 from backend.models.schemas import WallpaperRenameRequest, WallpaperSelectRequest
@@ -124,8 +124,8 @@ def _url_for(principal: AuthenticatedPrincipal) -> str | None:
     return url or _file_url("download", WALLPAPERS_DIR, _get_active())
 
 
-def _fail(status, detail):
-    return error_response(status, detail, success=False)
+def _fail(status, detail, **extra):
+    return error_response(status, detail, success=False, **extra)
 
 
 def _get_active():
@@ -340,13 +340,42 @@ def _decode_upload(body) -> tuple[bytes | None, str, JSONResponse | None]:
     return binary_data, str(filename), None
 
 
-def _save_new(base: str, stem: str, ext: str, data: bytes, limit: int | None) -> str | None:
-    """Writes the picture under a free name (made at once, so two uploads never share one).
-    None when the folder already holds `limit` pictures."""
+def _own_bytes(base: str) -> int:
+    """The size of the pictures in a person's own folder together."""
+    total = 0
+    for name in _listed(base):
+        try:
+            total += os.path.getsize(os.path.join(base, name))
+        except OSError:
+            logger.debug("[WALLPAPER] %s went while counting", name)
+    return total
+
+
+def _no_room(base: str, size: int, own: bool) -> JSONResponse | None:
+    """The refusal when a person's own folder can't take a picture of `size` bytes: MAX_OWN
+    pictures, or MAX_OWN_BYTES together (their pictures go into settings backups)."""
+    if not own:
+        return None
+    if len(_listed(base)) >= wpc.MAX_OWN:
+        return _fail(409, f"You can keep up to {wpc.MAX_OWN} pictures of your own. Delete one first.")
+    if _own_bytes(base) + size > wpc.MAX_OWN_BYTES:
+        mb = wpc.MAX_OWN_BYTES // (1024 * 1024)
+        return _fail(
+            409,
+            f"Your own pictures can take up to {mb} MB together. Delete one first.",
+            text=said("wallpaper_own_bytes", mb=mb),
+        )
+    return None
+
+
+def _save_new(base: str, stem: str, ext: str, data: bytes, own: bool) -> tuple[str | None, JSONResponse | None]:
+    """Writes the picture under a free name (made at once, so two uploads never share one);
+    (None, the refusal) when the person's own folder has no room for it."""
     with _own_lock:
         os.makedirs(base, exist_ok=True)
-        if limit is not None and len(_listed(base)) >= limit:
-            return None
+        refused = _no_room(base, len(data), own)
+        if refused is not None:
+            return None, refused
         counter = 0
         while True:
             final_name = f"{stem}{ext}" if counter == 0 else f"{stem}_{counter}{ext}"
@@ -357,7 +386,7 @@ def _save_new(base: str, stem: str, ext: str, data: bytes, limit: int | None) ->
             except FileExistsError:
                 counter += 1
     _clean_cache_for(final_name, base)
-    return final_name
+    return final_name, None
 
 
 @router.post(
@@ -393,12 +422,12 @@ async def upload_wallpaper(
     stem = re.sub(r"[^a-zA-Z0-9_-]", "_", stem).strip("_")[:MAX_NAME_LEN] or "wallpaper"
 
     try:
-        final_name = await run_in_threadpool(_save_new, base, stem, ext, binary_data, wpc.MAX_OWN if own else None)
+        final_name, refused = await run_in_threadpool(_save_new, base, stem, ext, binary_data, own)
     except OSError as e:
         logger.error("[WALLPAPER] Upload failed: %s", e)
         return _fail(500, "Failed to save wallpaper.")
-    if final_name is None:
-        return _fail(409, f"You can keep up to {wpc.MAX_OWN} pictures of your own. Delete one first.")
+    if refused is not None or final_name is None:
+        return refused
 
     route = "mine" if own else "download"
     return {"success": True, "url": f"/api/wallpapers/{route}/{final_name}", "filename": final_name, "own": own}

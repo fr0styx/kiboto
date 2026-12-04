@@ -12935,4 +12935,5 @@ export default {
   "photos.fmodel_delete_text": "Das heruntergeladene Gesichtsmodell wird von diesem NAS gelöscht. Bereits gefundene Gesichter bleiben, bis Sie sie vergessen; um weitere zu lesen, ist der Download erneut nötig.",
   "photos.fmodel_forget_too": "Auch das heruntergeladene Gesichtsmodell löschen",
   "jobs.t.face_model": "Gesichtsmodell für Personen auf Fotos herunterladen",
+  "srv.wallpaper_own_bytes": "Ihre eigenen Bilder dürfen zusammen höchstens {mb} MB groß sein. Löschen Sie zuerst eines.",
 };

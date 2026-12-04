@@ -241,11 +241,14 @@ def _refused(e: photo_rotate.Refused) -> ApiError:
 
 def _rotate(target: str, turns: int, flip: str | None, user: str) -> dict[str, Any]:
     before = os.stat(target)
-    with open(target, "rb") as f:
-        original = f.read() if before.st_size <= photo_rotate.MAX_UNDO_BYTES else b""
     data, orientation, method = photo_rotate.new_bytes(target, turns, flip)
-    after = photo_rotate.replace_file(target, data, before)
-    undo = photo_rotate.keep_undo(target, original, after, user) if original else None
+    token = photo_rotate.stash(target, before)  # streamed; none inside an encrypted folder
+    try:
+        after = photo_rotate.replace_file(target, data, before)
+    except OSError:
+        photo_rotate.drop_stash(token)
+        raise
+    undo = photo_rotate.keep_undo(token, target, after, user) if token else None
     meta = photo_meta.extract_image_metadata(target)
     return {
         "status": "ok",

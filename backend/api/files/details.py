@@ -76,13 +76,85 @@ FOLDER_SIZE_CACHE_SECS = 300.0
 FOLDER_SIZE_CACHE_MAX = 5000  # folders remembered; the oldest go first
 
 
+# mounts that are never the same store as the folder being counted: servers on the network
+_NETWORK_FS = ("nfs", "nfs4", "cifs", "smb3", "smbfs", "sshfs", "9p", "autofs", "davfs", "ceph", "glusterfs")
+
+
+def _mount_table() -> dict[str, tuple[str, str]]:
+    """Mount point -> (source, type), from /proc/self/mounts; empty when it can't be read."""
+    out: dict[str, tuple[str, str]] = {}
+    try:
+        with open("/proc/self/mounts", encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                parts = line.split()
+                if len(parts) > 2:
+                    out[parts[1].replace("\\040", " ")] = (parts[0].replace("\\040", " "), parts[2])
+    except OSError:
+        logger.debug("folder sizes: mounts unreadable", exc_info=True)
+    return out
+
+
+def _store(entry: tuple[str, str]) -> str:
+    """What holds a mount's files: its pool for ZFS, its device otherwise; "" for a network or FUSE
+    mount, which is never counted as the same store as anything."""
+    source, fstype = entry
+    if fstype.startswith("fuse") or fstype in _NETWORK_FS:
+        return ""
+    return "zfs:" + source.split("/")[0] if fstype == "zfs" else source
+
+
+def _dev(path: str) -> int:
+    return os.lstat(path).st_dev
+
+
+class _Bounds:
+    """Where a size walk stops (FM-9): the cloud and server folders, and folders where another
+    pool, disk, network share or FUSE mount is mounted inside the one being counted. A ZFS dataset
+    of the same pool, or a btrfs subvolume, is the same store and is counted."""
+
+    def __init__(self, top: str):
+        self.top_dev = _dev(top)
+        self.top = top
+        self._mounts: dict[str, tuple[str, str]] | None = None
+        self._top_store: str | None = None
+
+    def _table(self) -> dict[str, tuple[str, str]]:
+        if self._mounts is None:
+            self._mounts = _mount_table()
+            holder = max(
+                (m for m in self._mounts if self.top == m or self.top.startswith(m.rstrip("/") + "/")),
+                key=len,
+                default="",
+            )
+            self._top_store = _store(self._mounts[holder]) if holder else ""
+        return self._mounts
+
+    def crosses(self, path: str) -> bool:
+        from backend.services.remote_guard import under_remotes
+
+        if under_remotes(path):
+            return True
+        try:
+            if _dev(path) == self.top_dev:
+                return False
+        except OSError:
+            return True
+        entry = self._table().get(path)
+        if entry is None:  # another device number without a mount of its own: a btrfs subvolume
+            return False
+        own = _store(entry)
+        return not own or own != self._top_store
+
+
 def _walk_size(target: str) -> tuple[int, int, int, bool]:
     """(bytes, files, folders, capped) under a folder; a walk over millions of files stops and
-    says "at least" (PERF-25)."""
+    says "at least" (PERF-25). It stays on the folder's own store (_Bounds)."""
     total_sz = f_count = d_count = 0
     deadline = time.monotonic() + FOLDER_SIZE_MAX_SECS
+    bounds = _Bounds(target)
     for root, dirs, files in os.walk(target):
         prune_protected(root, dirs)
+        dirs[:] = [d for d in dirs if not bounds.crosses(os.path.join(root, d))]
         d_count += len(dirs)
         for f in files:
             f_path = os.path.join(root, f)
@@ -151,9 +223,9 @@ async def fs_folder_size(
     principal: AuthenticatedPrincipal = Depends(get_current_principal),
 ):
     await asyncio.to_thread(check_user_path_access, req.path, principal)
-    from backend.services.remote_guard import is_remote
+    from backend.services.remote_guard import under_remotes
 
-    if is_remote(req.path):  # never walked (ADR 0021): a cloud would be listed whole, file by file
+    if under_remotes(req.path):  # never walked (ADR 0021): a cloud would be listed whole, file by file
         raise HTTPException(status_code=400, detail="Folder sizes are not counted in cloud folders.")
     target = _contained(req.path, must_exist=True)
     if not os.path.isdir(target):
@@ -284,9 +356,9 @@ def _known_size(target: str) -> dict | None:
 
 
 def _one_size(raw: str, principal: AuthenticatedPrincipal) -> dict:
-    from backend.services.remote_guard import is_remote
+    from backend.services.remote_guard import under_remotes
 
-    if is_remote(raw):  # a cloud folder or server is never walked to count it (ADR 0021)
+    if under_remotes(raw):  # the remotes folder or a cloud folder is never walked to count it (ADR 0021)
         return _size_answer("too_big")
     try:
         target = _contained(raw, must_exist=False)

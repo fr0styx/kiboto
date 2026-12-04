@@ -488,6 +488,12 @@ def encrypted_refused(real: str) -> bool:
     return False
 
 
+def inside_encrypted(path: str) -> bool:
+    """Whether `path` is inside an open encrypted folder. Nothing read from one is kept readable
+    outside it: no cached copies, previews, undo copies or file names on the system disk (NSEC-3)."""
+    return os.path.realpath(path).startswith(ENCRYPTED_ROOT + os.sep)
+
+
 def is_encrypted_mount(real: str) -> bool:
     """An open encrypted folder itself: it is locked or taken off, never deleted or moved."""
     return (

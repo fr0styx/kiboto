@@ -976,6 +976,7 @@ export default {
   "srv.vmx_vm_clone_failed": "The clone was not made: {error}",
   "srv.vmx_vm_export_failed": "The export was not made: {error}",
   "srv.vmx_vm_import_failed": "The import did not work: {error}",
+  "srv.wallpaper_own_bytes": "Your own pictures can take up to {mb} MB together. Delete one first.",
   "standby.apps_known": "The first NAS also told this one how its {count, plural, one {# app is} other {# apps are}} set up. After taking over you can add them here one by one, where their folders are kept in step.",
   "standby.bring_backups_count": "The copy holds {jobs, plural, one {# copy job} other {# copy jobs}} and {offsite, plural, one {# off-site backup} other {# off-site backups}}.",
   "standby.brought_backups": "{came, plural, one {# backup came along, switched off} other {# backups came along, switched off}}; {left, plural, one {# stayed behind} other {# stayed behind}}.",

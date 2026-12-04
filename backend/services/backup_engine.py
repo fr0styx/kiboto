@@ -71,8 +71,19 @@ HEAVY_BACKUP_DIRS = {
     "taildrop",
     "vfs_cache",
     "cache",  # thumbnails and video previews, rebuilt by themselves (hundreds of MB)
+    ".cache",  # wallpapers' resized copies, made again when shown
     "restic_cache",
+    "photo_undo",  # a turned photo's original for ten minutes (photo_rotate.py): never kept in a backup
 }
+# Each person's own wallpapers (wallpapers/.people/<account>/, wallpaper_choice.py) are kept on
+# purpose, whatever their kind: a restore brings back a person's choice, so it brings back the
+# picture too. Each person keeps at most wallpaper_choice.MAX_OWN_BYTES (checked at upload); one
+# backup takes at most OWN_WALLPAPERS_MAX_BYTES / _FILES of them, so many people with full folders
+# never push it past what a restore accepts (MAX_RESTORE_BYTES, MAX_MEMBER_COUNT).
+OWN_WALLPAPERS = os.path.join("wallpapers", ".people") + os.sep
+OWN_WALLPAPER_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp")
+OWN_WALLPAPERS_MAX_BYTES = 128 * 1024 * 1024
+OWN_WALLPAPERS_MAX_FILES = 250
 # downloaded again when wanted: People in photos' face model and its OpenCV (about 300 MB, face_fetch.py)
 HEAVY_BACKUP_PATHS = (os.path.join("models", "faces") + os.sep,)
 # VM folders hold disks; only their definitions and firmware/TPM state are exported.
@@ -98,11 +109,31 @@ def _wanted(rel_path: str, size: int) -> bool:
         return False
     if len(parts) == 1 and name in BACKUP_EXCLUSIONS:
         return False
+    if rel_path.startswith(OWN_WALLPAPERS):  # wallpapers/.people/<account>/<picture> only
+        return len(parts) == 4 and not name.startswith(".") and name.lower().endswith(OWN_WALLPAPER_SUFFIXES)
     if name.endswith(SKIP_SUFFIXES) or name.startswith((".tmp-", ".DS_Store")):
         return False
     if parts[0] == VM_DIR:
         return name.endswith(VM_KEEP_SUFFIXES) and size <= VM_MAX_FILE_BYTES
     return True
+
+
+class _OwnWallpaperBudget:
+    """How much of the people's own wallpapers one backup has taken (OWN_WALLPAPERS_MAX_*)."""
+
+    def __init__(self) -> None:
+        self.bytes = self.files = self.left_out = 0
+
+    def take(self, rel_path: str, size: int) -> bool:
+        """False for an own wallpaper past the budget (it is left out); True for anything else."""
+        if not rel_path.startswith(OWN_WALLPAPERS):
+            return True
+        if self.files >= OWN_WALLPAPERS_MAX_FILES or self.bytes + size > OWN_WALLPAPERS_MAX_BYTES:
+            self.left_out += 1
+            return False
+        self.bytes += size
+        self.files += 1
+        return True
 
 
 def _snapshot_db_bytes(path: str, clear_tables: tuple = ()) -> bytes:
@@ -193,6 +224,7 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
         logger.warning("[Backup] The machine's own settings could not be written down: %s", e)
     spool = tempfile.SpooledTemporaryFile(max_size=10 * 1024 * 1024)  # noqa: SIM115
     files: list[str] = []
+    own_wallpapers = _OwnWallpaperBudget()
     with zipfile.ZipFile(spool, "w", zipfile.ZIP_DEFLATED) as z:
         for root, dirs, names in os.walk(DATA_DIR):
             dirs[:] = [d for d in dirs if d not in HEAVY_BACKUP_DIRS and not os.path.islink(os.path.join(root, d))]
@@ -209,7 +241,7 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
                     continue
                 rel_path = os.path.relpath(file_path, DATA_DIR)
                 size = st.st_size
-                if not _wanted(rel_path, size):
+                if not _wanted(rel_path, size) or not own_wallpapers.take(rel_path, size):
                     continue
                 if rel_path in KEY_FILES and not passphrase:
                     continue
@@ -233,6 +265,8 @@ def generate_backup_zip_stream(passphrase: str = "") -> Any:
             "files": files,
         }
         z.writestr(MANIFEST_NAME, json.dumps(manifest, indent=2))
+    if own_wallpapers.left_out:
+        logger.warning("[Backup] %s of the people's own wallpapers did not fit in the backup", own_wallpapers.left_out)
     spool.seek(0)
     if not passphrase:
         return spool

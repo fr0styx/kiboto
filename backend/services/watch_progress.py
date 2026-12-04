@@ -6,6 +6,10 @@ A file is known by a fingerprint of its content (its size and its first and last
 its path: renaming or moving it keeps the place. The last path it was played from is kept for
 "Continue watching", which lists what a person started and has not finished, newest first, and
 only what they can still open (checked by the share rules without touching the disks).
+
+A file inside an open encrypted folder keeps its place by its fingerprint like any other, but only
+the encrypted folder is written down as its path, never the file's name (NSEC-3, as the activity
+log does); such a place is not listed in "Continue watching" or the Videos app.
 """
 
 from __future__ import annotations
@@ -61,6 +65,24 @@ def _conn():
     return conn
 
 
+def _kept_path(path: str) -> str:
+    """The path written down for a file: the open encrypted folder (/mnt/encrypted/<name>) for a
+    file inside one, the file's own path otherwise."""
+    from backend.fsutil import ENCRYPTED_ROOT, inside_encrypted
+
+    if not inside_encrypted(path):
+        return path
+    rest = os.path.realpath(path)[len(ENCRYPTED_ROOT) + 1 :]
+    return f"{ENCRYPTED_ROOT}/{rest.split('/')[0]}"
+
+
+def _hidden(stored: str) -> bool:
+    """A place whose path is only an encrypted folder (its file's name was never written down)."""
+    from backend.fsutil import ENCRYPTED_ROOT
+
+    return stored.startswith(ENCRYPTED_ROOT + "/")
+
+
 def _row(r) -> dict[str, Any]:
     return {
         "path": r["path"],
@@ -78,7 +100,12 @@ def get(user: str, path: str) -> dict[str, Any] | None:
         r = conn.execute("SELECT * FROM progress WHERE user=? AND file_id=?", (user.lower(), fid)).fetchone()
     finally:
         conn.close()
-    return {**_row(r), "file_id": fid} if r else None
+    if not r:
+        return None
+    row = _row(r)
+    if _hidden(row["path"]):
+        row["path"] = path  # asked by the file itself: its name never came from the database
+    return {**row, "file_id": fid}
 
 
 def put(user: str, path: str, position: float, duration: float, finished: bool | None = None) -> dict[str, Any]:
@@ -94,7 +121,7 @@ def put(user: str, path: str, position: float, duration: float, finished: bool |
                VALUES (?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT (user, file_id) DO UPDATE SET path=excluded.path, position=excluded.position,
                duration=excluded.duration, finished=excluded.finished, updated=excluded.updated""",
-            (user.lower(), fid, path, position, duration, int(done), now),
+            (user.lower(), fid, _kept_path(path), position, duration, int(done), now),
         )
         conn.execute(
             """DELETE FROM progress WHERE user=? AND file_id NOT IN (
@@ -119,7 +146,7 @@ def recent_unfinished(user: str, readable, limit: int = 20) -> list[dict[str, An
         conn.close()
     out = []
     for r in rows:
-        if readable(r["path"]):
+        if not _hidden(r["path"]) and readable(r["path"]):
             out.append(_row(r))
             if len(out) >= limit:
                 break
@@ -162,7 +189,7 @@ def places(user: str, limit: int = KEEP_ROWS_PER_PERSON) -> list[dict[str, Any]]
         ).fetchall()
     finally:
         conn.close()
-    return [_row(r) for r in rows]
+    return [_row(r) for r in rows if not _hidden(r["path"])]
 
 
 def forget_user(user: str) -> int:

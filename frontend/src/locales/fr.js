@@ -12935,4 +12935,5 @@ export default {
   "photos.fmodel_delete_text": "Le modèle de visages téléchargé est supprimé de ce NAS. Les visages déjà trouvés restent jusqu’à ce que vous les oubliiez ; en lire d’autres demandera de le télécharger à nouveau.",
   "photos.fmodel_forget_too": "Supprimer aussi le modèle de visages téléchargé",
   "jobs.t.face_model": "Téléchargement du modèle de visages pour les personnes sur les photos",
+  "srv.wallpaper_own_bytes": "Vos propres images peuvent occuper jusqu’à {mb} Mo au total. Supprimez-en une d’abord.",
 };

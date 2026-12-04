@@ -12935,4 +12935,5 @@ export default {
   "photos.fmodel_delete_text": "El modelo de caras descargado se borra de este NAS. Las caras ya encontradas se quedan hasta que las olvides; para leer más hará falta descargarlo de nuevo.",
   "photos.fmodel_forget_too": "Borrar también el modelo de caras descargado",
   "jobs.t.face_model": "Descargando el modelo de caras para Personas en fotos",
+  "srv.wallpaper_own_bytes": "Tus propias imágenes pueden ocupar hasta {mb} MB en total. Borra una primero.",
 };

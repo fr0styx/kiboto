@@ -12935,4 +12935,5 @@ export default {
   "photos.fmodel_delete_text": "下载的人脸模型会从此 NAS 删除。已找到的人脸会保留，直到你忘记它们；要继续读取，需要重新下载。",
   "photos.fmodel_forget_too": "同时删除下载的人脸模型",
   "jobs.t.face_model": "正在为“照片中的人物”下载人脸模型",
+  "srv.wallpaper_own_bytes": "你自己的图片合计最多 {mb} MB。请先删除一张。",
 };

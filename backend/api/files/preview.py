@@ -415,6 +415,8 @@ def fs_video_converted(
     A clip up to two minutes is converted now; a longer one not yet kept answers 202 and is
     converted in the background (it shows in the Jobs centre) while the viewer streams it live."""
     target = _video_target(path, principal)
+    if not video_compat.keeps(target):  # the player streams it live instead (NSEC-3)
+        raise HTTPException(status_code=409, detail="Videos in an encrypted folder are not kept converted.")
     opts = _options(mode, audio, channels, burn, q)
     kept = video_compat.cached(target, opts)
     if kept is None:

@@ -99,7 +99,8 @@ export function choosePlan(info, name, path, choice = {}, probe, family) {
     q: choice.q || null,
     channels: choice.channels || null,
   };
-  const plain = !altAudio && choice.burn == null && !choice.q && !choice.channels;
+  // keep: false — a video in an encrypted folder: the NAS keeps no converted copy of it
+  const plain = !altAudio && choice.burn == null && !choice.q && !choice.channels && info.keep !== false;
   if (plain && !choice.live) {
     const kept = Boolean(info.converted && info.converted[mode]);
     if (kept || (info.duration || 0) <= SHORT_CLIP_S) {

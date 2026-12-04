@@ -7,7 +7,8 @@ Subtitles as WebVTT, the one format every browser shows on its own.
   italics/bold/underline.
 - A text subtitle track inside a video (SRT, ASS, mov_text, WebVTT in MKV or MP4) is read with
   PyAV and kept in data/cache/subs, keyed by the file's path, size and modification time: an MKV
-  interleaves its subtitles with the film, so reading them reads the whole file once.
+  interleaves its subtitles with the film, so reading them reads the whole file once. A video
+  inside an open encrypted folder is read each time and never kept (NSEC-3).
 - Picture subtitles (Blu-ray PGS, DVD VobSub) can't become text; the converter burns them in
   (video_compat.py).
 
@@ -359,7 +360,12 @@ def _read_track(path: str, index: int) -> dict:
 
 
 def track(path: str, index: int) -> dict:
-    """The text subtitle track `index` of the video, read once and kept in the cache."""
+    """The text subtitle track `index` of the video, read once and kept in the cache (read each
+    time, and kept nowhere, inside an encrypted folder)."""
+    from backend.fsutil import inside_encrypted
+
+    if inside_encrypted(path):
+        return _read_track(path, index)
     target = _cache_file(path, index, "track")
     with _lock_for(target):
         try:

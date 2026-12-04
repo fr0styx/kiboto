@@ -153,6 +153,22 @@ describe('direct play first, conversion only when needed', () => {
     expect(whyLines(forced.reasons)[0]).toMatch(/couldn't play the file as it is/);
     expect(audioTracks(movie).map((a) => a.index)).toEqual([1, 2]);
   });
+
+  it('a video in an encrypted folder (keep: false) always streams live: no kept copy, none asked for', () => {
+    const clip = {
+      container: 'mov,mp4',
+      duration: 30,
+      keep: false,
+      video: { codec: 'h264', bit_depth: 8 },
+      audio: { codec: 'aac' },
+    };
+    const short = choosePlan(clip, 'a.mp4', '/a.mp4', { force: true }, CHROME, 'chromium');
+    expect(short).toMatchObject({ kind: 'live', mode: 'copy', prepare: null });
+    const long = choosePlan({ ...clip, duration: 5400 }, 'a.mp4', '/a.mp4', { force: true }, CHROME, 'chromium');
+    expect(long).toMatchObject({ kind: 'live', prepare: null });
+    const kept = choosePlan({ ...clip, duration: 5400, keep: true }, 'a.mp4', '/a.mp4', { force: true }, CHROME);
+    expect(kept.prepare).toContain('/api/fs/video/converted');
+  });
 });
 
 describe('subtitles', () => {

@@ -17,8 +17,11 @@ How each format is changed:
 
 The file is replaced in one step (a new file beside it, then renamed over it) and keeps its owner
 and permissions. Its modification time always moves on, so thumbnails and copies are made again.
-The original bytes are kept in the data folder for UNDO_SECONDS; undo puts them back when the
-file has not changed since.
+The original bytes are copied to the data folder (streamed, never read whole) for UNDO_SECONDS;
+undo puts them back when the file has not changed since. Copies past their time are removed by
+the scheduler's sweep even when nobody turns another photo, and the folder is left out of
+settings backups. A photo inside an open encrypted folder, or larger than MAX_UNDO_BYTES, is turned
+without an undo copy: the original would sit readable outside the encryption (NSEC-3).
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ import io
 import os
 import re
 import secrets
+import shutil
 import struct
 import threading
 import time
@@ -37,7 +41,9 @@ from backend.config import logger
 from backend.services import photo_formats
 
 UNDO_SECONDS = 600
-MAX_UNDO_BYTES = 512 * 1024 * 1024  # a larger file is still turned, without an undo copy
+MAX_UNDO_BYTES = 64 * 1024 * 1024  # a larger file is still turned, without an undo copy
+SWEEP_EVERY_S = 120.0
+_last_sweep = [0.0]
 _LOCK = threading.Lock()
 _ORIENTATION = 0x0112
 
@@ -350,24 +356,83 @@ def _save(data: dict[str, Any]) -> None:
     atomic_write_json(_index_file(), data)
 
 
+def _blob(token: str) -> str:
+    return os.path.join(_undo_dir(), f"{token}.bin")
+
+
 def _expire(data: dict[str, Any], now: float) -> dict[str, Any]:
     for token in [t for t, e in data.items() if not isinstance(e, dict) or e.get("expires", 0) < now]:
         data.pop(token, None)
-        blob = os.path.join(_undo_dir(), f"{token}.bin")
-        if os.path.exists(blob):
-            os.remove(blob)
+        if os.path.exists(_blob(token)):
+            os.remove(_blob(token))
     return data
 
 
-def keep_undo(path: str, original: bytes, after: os.stat_result, user: str) -> dict[str, Any] | None:
-    """Keeps the original bytes; returns {token, expires} (None when the file is too large)."""
-    if len(original) > MAX_UNDO_BYTES:
+def _orphans(data: dict[str, Any], now: float) -> int:
+    """Removes copies the index doesn't name once they are older than UNDO_SECONDS (a turn that
+    failed half-way, or stopped by a restart)."""
+    gone = 0
+    try:
+        names = os.listdir(_undo_dir())
+    except OSError:
+        return 0
+    for name in names:
+        token, ext = os.path.splitext(name)
+        if ext != ".bin" or token in data:
+            continue
+        try:
+            if now - os.stat(_blob(token)).st_mtime > UNDO_SECONDS:
+                os.remove(_blob(token))
+                gone += 1
+        except OSError:
+            logger.debug("[Photos] undo copy %s already gone", token, exc_info=True)
+    return gone
+
+
+def sweep(now: float | None = None, force: bool = False) -> int:
+    """Removes undo copies past their time, whether or not anyone turns a photo again; returns how
+    many went. At most once every SWEEP_EVERY_S unless forced."""
+    now = time.time() if now is None else now
+    if not force and now - _last_sweep[0] < SWEEP_EVERY_S:
+        return 0
+    _last_sweep[0] = now
+    if not os.path.isdir(_undo_dir()):
+        return 0
+    with _LOCK:
+        data = _load()
+        before = len(data)
+        _expire(data, now)
+        if len(data) != before:
+            _save(data)
+        return before - len(data) + _orphans(data, now)
+
+
+def stash(path: str, before: os.stat_result) -> str | None:
+    """Copies the photo as it is now into the undo folder, before it is changed; returns the copy's
+    token, or None when no undo is kept (too large, or inside an encrypted folder)."""
+    from backend.fsutil import inside_encrypted
+
+    if before.st_size > MAX_UNDO_BYTES or inside_encrypted(path):
         return None
     token = secrets.token_urlsafe(12)
-    now = time.time()
     os.makedirs(_undo_dir(), mode=0o700, exist_ok=True)
-    with open(os.path.join(_undo_dir(), f"{token}.bin"), "wb") as f:
-        f.write(original)
+    try:
+        shutil.copyfile(path, _blob(token))
+    except OSError:
+        drop_stash(token)
+        raise
+    return token
+
+
+def drop_stash(token: str | None) -> None:
+    """Removes a copy that was not needed after all (the turn failed)."""
+    if token and os.path.exists(_blob(token)):
+        os.remove(_blob(token))
+
+
+def keep_undo(token: str, path: str, after: os.stat_result, user: str) -> dict[str, Any]:
+    """Names the stashed copy in the index for UNDO_SECONDS; returns {token, expires}."""
+    now = time.time()
     entry = {"path": path, "user": user, "expires": now + UNDO_SECONDS, "size": after.st_size}
     entry["mtime_ns"] = after.st_mtime_ns
     with _LOCK:
@@ -390,11 +455,10 @@ def undo(path: str, token: str, user: str) -> os.stat_result:
             raise Refused(
                 "photo_undo_changed", "The file changed since it was turned, so it was left as it is.", status=409
             )
-        blob = os.path.join(_undo_dir(), f"{token}.bin")
-        with open(blob, "rb") as f:
-            original = f.read()
+        with open(_blob(token), "rb") as f:
+            original = f.read()  # at most MAX_UNDO_BYTES
         after = replace_file(path, original, st)
         data.pop(token, None)
-        os.remove(blob)
+        os.remove(_blob(token))
         _save(data)
     return after

@@ -13,7 +13,8 @@ hardware decoding) are in video_pipeline.py.
 A clip is converted once into data/cache/video as a complete MP4, which the browser
 buffers and seeks like any file: clips up to two minutes on the spot, longer ones in
 the background while the first viewing streams live as fragmented MP4 (the viewer
-restarts that stream to seek).
+restarts that stream to seek). A video inside an open encrypted folder is never kept: it
+always streams live, so no readable copy is left on the system disk (NSEC-3).
 
 At most two live conversions run at once, and kept copies made in the background have a
 slot of their own. A viewer that seeks replaces its own stream: the old one is stopped
@@ -472,8 +473,18 @@ def ready(path: str) -> dict[str, bool]:
     return {mode: cached(path, mode) is not None for mode in (COPY, FULL)}
 
 
+def keeps(path: str) -> bool:
+    """Whether a converted copy of this file may be kept: not inside an encrypted folder."""
+    from backend.fsutil import inside_encrypted
+
+    return not inside_encrypted(path)
+
+
 def convert_file(path: str, mode: str | Options, background: bool = False) -> str:
-    """Converts the clip into the cache (waiting for a free slot) and returns the file."""
+    """Converts the clip into the cache (waiting for a free slot) and returns the file. Raises
+    ValueError for a file inside an encrypted folder (never kept)."""
+    if not keeps(path):
+        raise ValueError("no kept copies inside an encrypted folder")
     done = cached(path, mode)
     if done:
         return done
@@ -496,8 +507,8 @@ def convert_file(path: str, mode: str | Options, background: bool = False) -> st
 
 def prepare(path: str, mode: str | Options, duration: float | None) -> bool:
     """Converts a clip into the cache in the background, shown in the Jobs centre; False when it
-    is kept already, being prepared, or too long to keep."""
-    if (duration or 0) > CACHE_MAX_S or cached(path, mode):
+    is kept already, being prepared, too long to keep, or inside an encrypted folder."""
+    if not keeps(path) or (duration or 0) > CACHE_MAX_S or cached(path, mode):
         return False
     key = f"{_opts(mode).key()}|{path}"
     with _prep_lock:

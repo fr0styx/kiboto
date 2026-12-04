@@ -12935,4 +12935,5 @@ export default {
   "photos.fmodel_delete_text": "The downloaded face model is deleted from this NAS. Faces already found stay until you forget them; reading more needs the download again.",
   "photos.fmodel_forget_too": "Also delete the downloaded face model",
   "jobs.t.face_model": "Downloading the face model for People in photos",
+  "srv.wallpaper_own_bytes": "Your own pictures can take up to {mb} MB together. Delete one first.",
 };

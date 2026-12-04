@@ -174,8 +174,9 @@ def _turn(p, user="ann"):
     before = os.stat(p)
     original = p.read_bytes()
     data, _o, _m = pr.new_bytes(str(p), 1, None)
+    token = pr.stash(str(p), before)
     after = pr.replace_file(str(p), data, before)
-    return original, pr.keep_undo(str(p), original, after, user)
+    return original, pr.keep_undo(token, str(p), after, user)
 
 
 def test_undo_puts_the_original_bytes_back(photo):
@@ -205,6 +206,69 @@ def test_undo_refuses_someone_else_a_changed_file_and_an_old_token(photo, monkey
         pr.undo(str(photo), undo2["token"], "ann")
     assert e.value.key == "photo_undo_gone"
     assert not [n for n in os.listdir(pr._undo_dir()) if n.endswith(".bin")]  # expired copies are deleted
+
+
+def _blobs():
+    return sorted(n for n in os.listdir(pr._undo_dir()) if n.endswith(".bin"))
+
+
+def test_an_expired_copy_goes_without_another_turn(photo, monkeypatch):
+    """FM-2: the sweep removes copies past their time even when nobody turns or undoes again."""
+    _original, undo = _turn(photo)
+    assert _blobs() == [f"{undo['token']}.bin"]
+    assert pr.sweep(force=True) == 0 and _blobs()  # still within its ten minutes
+    later = pr.time.time() + pr.UNDO_SECONDS + 5
+    assert pr.sweep(later, force=True) == 1
+    assert _blobs() == [] and pr._load() == {}
+
+
+def test_a_copy_the_index_does_not_name_goes_after_its_time(photo):
+    before = os.stat(photo)
+    token = pr.stash(str(photo), before)  # a turn stopped half-way: never named in the index
+    assert _blobs() == [f"{token}.bin"]
+    assert pr.sweep(pr.time.time() + 5, force=True) == 0 and _blobs()
+    assert pr.sweep(pr.time.time() + pr.UNDO_SECONDS + 5, force=True) == 1 and _blobs() == []
+
+
+def test_the_sweep_runs_at_most_every_few_minutes_and_without_a_folder(photo):
+    pr._last_sweep[0] = 0.0
+    assert pr.sweep(1000.0) == 0  # no undo folder yet: nothing to do
+    _original, _undo = _turn(photo)
+    assert pr.sweep(1000.0 + pr.SWEEP_EVERY_S / 2) == 0  # too soon: not even looked at
+    assert pr.sweep(pr.time.time() + pr.UNDO_SECONDS + 5) == 1
+
+
+def test_a_large_photo_gets_no_copy_and_the_copy_is_streamed(photo, monkeypatch):
+    monkeypatch.setattr(pr, "MAX_UNDO_BYTES", 10)
+    assert pr.stash(str(photo), os.stat(photo)) is None
+    assert not os.path.isdir(pr._undo_dir())
+    monkeypatch.undo()
+    assert pr.MAX_UNDO_BYTES == 64 * 1024 * 1024
+    copied = []
+    real = pr.shutil.copyfile
+    monkeypatch.setattr(pr.shutil, "copyfile", lambda a, b: copied.append(a) or real(a, b))
+    monkeypatch.setattr(pr.config, "DATA_DIR", str(photo.parent.parent / "data"))
+    assert pr.stash(str(photo), os.stat(photo)) and copied == [str(photo)]
+
+
+def test_a_failed_copy_leaves_nothing(photo, monkeypatch):
+    def broken(a, b):
+        with open(b, "wb") as f:
+            f.write(b"half")
+        raise OSError("disk full")
+
+    monkeypatch.setattr(pr.shutil, "copyfile", broken)
+    with pytest.raises(OSError):
+        pr.stash(str(photo), os.stat(photo))
+    assert _blobs() == []
+    pr.drop_stash(None)  # nothing to drop
+
+
+def test_the_undo_folder_stays_out_of_settings_backups():
+    from backend.services import backup_engine
+
+    assert not backup_engine._wanted(os.path.join("photo_undo", "abc.bin"), 10)
+    assert not backup_engine._wanted(os.path.join("photo_undo", "index.json"), 10)
 
 
 class TestRoutes:
@@ -315,3 +379,33 @@ def test_the_saved_photo_is_what_the_screen_showed(tmp_path, screen, request_arg
     out, _value, _method = pr.new_bytes(str(jpg), *request_args)  # the orientation tag
     shown = _shown(out)
     assert shown.size == expected.size and _close(_corners(shown), _corners(expected))
+
+
+def test_a_turn_that_fails_to_write_drops_its_copy(photo, monkeypatch):
+    from backend.api.files import photos
+
+    def broken(path, data, before):
+        raise OSError("read-only")
+
+    monkeypatch.setattr(pr, "replace_file", broken)
+    with pytest.raises(OSError):
+        photos._rotate(str(photo), 1, None, "ann")
+    assert _blobs() == [] and pr._load() == {}
+
+
+def test_the_scheduler_sweeps_undo_copies_and_hls_leftovers(monkeypatch, caplog):
+    from backend.services import hls, scheduler
+
+    calls = []
+    monkeypatch.setattr(pr, "sweep", lambda now: calls.append(("undo", now)) or 0)
+    monkeypatch.setattr(hls, "clear_leftovers", lambda: calls.append(("hls", None)) or 0)
+    scheduler._run_media_sweep(42.0)
+    assert calls == [("undo", 42.0), ("hls", None)]
+
+    def broken(now):
+        raise OSError("data folder gone")
+
+    monkeypatch.setattr(pr, "sweep", broken)
+    with caplog.at_level("WARNING"):
+        scheduler._run_media_sweep(43.0)  # logged, not raised
+    assert "Media clean-up failed" in caplog.text

@@ -102,6 +102,12 @@ Remote desktop: "Remember for this machine" keeps the password only after the ma
 
 Text search and Kib never read cloud folders or other servers: they can't be added to the text index, Kib's reading steps over them, a search inside one finds names only and says so, and live folders don't follow them.
 
+A turned photo's undo copy is removed after its ten minutes even when nobody turns another photo, is no longer part of settings backups, and is made only for photos up to 64 MB, copied without reading the whole file into memory.
+
+Folder sizes never count the cloud and server folder itself, and stop at another pool, disk, network share or FUSE mount found inside a folder, so they no longer wake other pools or hang on a dead server.
+
+HLS segment folders left behind by a restart during playback are cleared.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -141,6 +147,8 @@ A public link puts Kiboto's own sign-in in front of the app: Tailscale Funnel pu
 The Apps from anywhere card now publishes an app behind Kiboto's sign-in instead of its own port; apps an older version put straight onto Funnel are moved behind the sign-in once, or taken off the internet if they can't be.
 
 Streaming and downloading a file now need the same file-reading permission as previewing it.
+
+Nothing of a file in an open encrypted folder is kept on the system disk any more: no seek previews, subtitle copies, HLS segments, converted copies or rotate undo copies, and watch progress keeps only the encrypted folder's name (the place is still found).
 
 #### Changed
 
@@ -261,6 +269,8 @@ Everyone's wallpaper set and the household default are now changed only by admin
 The image ships pyatv (MIT) with aiohttp and zeroconf for AirPlay 2, about 6 MB more to download; they are loaded only when an Apple TV is paired or sent a film.
 
 Settings backups leave out the downloaded face model folder (models/faces), which is fetched again when wanted.
+
+Each person's own wallpapers go into settings backups and come back with a restore; each person may keep up to 50 MB of them together.
 
 #### Kiboto OS
 

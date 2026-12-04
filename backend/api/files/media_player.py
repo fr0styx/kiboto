@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from backend.api.files.common import contained
 from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.errors import ApiError, said
+from backend.fsutil import inside_encrypted
 from backend.services import (
     hls,
     media_art,
@@ -133,9 +134,11 @@ def enrich(info: dict[str, Any], target: str, principal: AuthenticatedPrincipal)
         details = {**details, "online": "pending"}
     out["details"] = details
     if info.get("video"):
-        out["converted"] = video_compat.ready(target)
+        keep = not inside_encrypted(target)  # nothing of a video in an encrypted folder is kept (NSEC-3)
+        out["keep"] = keep  # false: no kept copy and no HLS, the player streams it live
+        out["converted"] = video_compat.ready(target) if keep else {video_compat.COPY: False, video_compat.FULL: False}
         out["conversion"] = video_compat.capabilities()  # encoder, GPU decoding, tone mapping
-        out["hls"] = bool(info.get("duration"))  # POST /fs/hls makes a session for it
+        out["hls"] = keep and bool(info.get("duration"))  # POST /fs/hls makes a session for it
         out["subtitle_search"] = _search_on(username)
     return out
 
@@ -268,8 +271,11 @@ def _video_file(path: str, principal: AuthenticatedPrincipal) -> str:
 
 @router.get("/fs/trickplay", dependencies=[READ])
 def fs_trickplay(path: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
-    """{vtt_url} of the video's seek previews; 404 while they are being made (asking starts that)."""
+    """{vtt_url} of the video's seek previews; 404 while they are being made (asking starts that).
+    vtt_url is null for a video inside an encrypted folder: none are made there."""
     target = _video_file(path, principal)
+    if not trickplay.offered(target):
+        return {"vtt_url": None}
     if trickplay.manifest(target) is None:
         trickplay.queue(target)
         raise HTTPException(status_code=404, detail="Seek previews are being made")

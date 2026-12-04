@@ -14,6 +14,10 @@ the ones far behind the player are removed as it moves on. A session lasts while
 and is removed after five idle minutes. The audio track, 5.1, a burned-in picture subtitle and
 the quality are chosen when the session is made (another choice is another session). Text
 subtitles are not part of the stream: the film's clock starts at 0, so /fs/subtitles fits it.
+
+A video inside an open encrypted folder gets no session (its segments would be readable on the
+system disk; NSEC-3): the player streams it live instead. Segment folders no live session owns
+(left by a restart mid-film) are removed by the scheduler's sweep.
 """
 
 from __future__ import annotations
@@ -114,7 +118,16 @@ def playlist(session: Session) -> str:
 # --- sessions --------------------------------------------------------------------------------
 
 
+def offered(path: str) -> bool:
+    """Whether HLS sessions are made for this file: not inside an encrypted folder."""
+    from backend.fsutil import inside_encrypted
+
+    return not inside_encrypted(path)
+
+
 def create(path: str, owner: str, opts: Options) -> Session:
+    if not offered(path):
+        raise ValueError("not offered inside an encrypted folder")
     info = media_info.probe(path) or {}
     duration = float(info.get("duration") or 0)
     if not info.get("video") or duration <= 0:
@@ -164,6 +177,25 @@ def sweep(now: float | None = None) -> int:
         for s in stale:
             _drop(s)
     return len(stale)
+
+
+def clear_leftovers() -> int:
+    """Removes the segment folders no live session owns (a restart mid-film leaves them); returns
+    how many went."""
+    try:
+        names = os.listdir(cache_dir())
+    except OSError:
+        return 0
+    gone = 0
+    with _lock:
+        live = set(_sessions)
+        for name in names:
+            folder = os.path.join(cache_dir(), name)
+            if name in live or os.path.islink(folder) or not os.path.isdir(folder):
+                continue
+            shutil.rmtree(folder, ignore_errors=True)
+            gone += 1
+    return gone
 
 
 def _start_sweeper() -> None:

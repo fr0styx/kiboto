@@ -6,7 +6,8 @@ Made in the background, one video at a time at the lowest CPU priority, only for
 opened, and never while the video's disk sleeps (the request is dropped; opening the video again
 asks again). Only keyframes are decoded, one per step, found by seeking. Kept in
 data/cache/trickplay on the system disk, keyed by the file's path, size and modification time,
-and trimmed to a size limit, least recently made first.
+and trimmed to a size limit, least recently made first. A video inside an open encrypted folder
+gets none: its frames would sit readable on the system disk after the folder is locked (NSEC-3).
 """
 
 from __future__ import annotations
@@ -85,9 +86,17 @@ def vtt(path: str, sheet_url: Callable[[int], str]) -> str | None:
     return "\n".join(lines)
 
 
+def offered(path: str) -> bool:
+    """Whether the video may have seek previews: not inside an encrypted folder."""
+    from backend.fsutil import inside_encrypted
+
+    return not inside_encrypted(path)
+
+
 def queue(path: str) -> bool:
-    """Asks for the previews of a video someone opened; False when they exist or are already asked for."""
-    if manifest(path) is not None:
+    """Asks for the previews of a video someone opened; False when they exist, are already asked
+    for, or are never made (inside an encrypted folder)."""
+    if not offered(path) or manifest(path) is not None:
         return False
     with _lock:
         if path in _queued:
@@ -131,10 +140,13 @@ def _asleep(path: str) -> bool:
 
 
 def make(path: str, asleep: Callable[[str], bool] | None = None) -> bool:
-    """Makes the sheets and manifest; False when the disk sleeps or the file has no video."""
+    """Makes the sheets and manifest; False when the disk sleeps, the file has no video or it is
+    inside an encrypted folder."""
     asleep = asleep or _asleep
     from backend.services import media_info
 
+    if not offered(path):
+        return False
     if asleep(path):
         logger.info("Seek previews wait: the disk of %s is asleep", os.path.basename(path))
         return False

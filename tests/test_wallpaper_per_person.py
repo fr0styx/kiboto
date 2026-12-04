@@ -300,3 +300,104 @@ def test_deleting_the_account_removes_their_pictures(client, auth_headers):
     if r.status_code != 200:
         pytest.skip(f"account delete needs another confirmation here: {r.status_code} {r.text[:120]}")
     assert not os.path.exists(folder)
+
+
+# ---- FM-11: own pictures go into settings backups, with a size cap per person -----------------
+
+
+def test_own_pictures_have_a_size_cap_checked_at_upload(client, monkeypatch):
+    lou = _sign_in(client, "wp_lou")
+    first = _upload(client, lou, "a.png")
+    assert first.status_code == 200
+    used = os.path.getsize(os.path.join(wallpaper_choice.person_dir(_user_id("wp_lou")), first.json()["filename"]))
+    monkeypatch.setattr(wallpaper_choice, "MAX_OWN_BYTES", used * 2 + 10)
+    assert _upload(client, lou, "b.png").status_code == 200  # two fit
+    r = _upload(client, lou, "c.png")  # a third would pass the cap
+    assert r.status_code == 409 and "MB together" in r.json()["detail"]
+    assert "srv.wallpaper_own_bytes" in r.text and r.json()["text"]["params"] == {"mb": 0}  # said in each language
+    assert len(client.get("/api/wallpapers", headers=lou).json()["mine"]) == 2
+
+
+def test_the_cap_is_fifty_megabytes():
+    assert wallpaper_choice.MAX_OWN_BYTES == 50 * 1024 * 1024
+
+
+def test_the_shared_set_has_no_per_person_cap(client, auth_headers, monkeypatch):
+    monkeypatch.setattr(wallpaper_choice, "MAX_OWN_BYTES", 1)
+    r = _upload(client, auth_headers, "everyone.png", own=False)
+    assert r.status_code == 200 and r.json()["own"] is False
+    client.delete(f"/api/wallpapers/{r.json()['filename']}", headers=auth_headers)
+
+
+def _user_id(name: str) -> str:
+    return str(get_user_by_username(name)["id"])
+
+
+def test_own_pictures_are_backed_up_and_restored_whatever_their_kind(tmp_path, monkeypatch):
+    from backend.services import backup_engine
+
+    src = tmp_path / "src"
+    person = src / "wallpapers" / ".people" / "u1"
+    (person / ".cache").mkdir(parents=True)
+    for name in ("a.jpg", "b.png", "c.jpeg", "d.webp", "e.gif"):
+        (person / name).write_bytes(b"picture " + name.encode())
+    (person / ".cache" / "a.jpg.webp").write_bytes(b"resized")
+    (person / "notes.txt").write_text("not a picture")
+    (src / "wallpapers" / ".cache").mkdir()
+    (src / "wallpapers" / ".cache" / "thumb_x.png.webp").write_bytes(b"resized")
+    (src / "photo_undo").mkdir()
+    (src / "photo_undo" / "tok.bin").write_bytes(b"an original photo")
+    (src / "settings.json").write_text("{}")
+    monkeypatch.setattr(backup_engine, "DATA_DIR", str(src))
+    buf = backup_engine.generate_backup_zip_stream()
+    import zipfile
+
+    names = sorted(zipfile.ZipFile(buf).namelist())
+    people = [n for n in names if n.startswith("wallpapers/")]
+    assert people == [f"wallpapers/.people/u1/{n}" for n in ("a.jpg", "b.png", "c.jpeg", "d.webp", "e.gif")]
+    assert not [n for n in names if n.startswith("photo_undo")]
+    buf.seek(0)
+    dst = tmp_path / "dst"
+    dst.mkdir()
+    monkeypatch.setattr(backup_engine, "DATA_DIR", str(dst))
+    backup_engine.restore_backup_archive(buf, snapshot=False)
+    assert (dst / "wallpapers" / ".people" / "u1" / "a.jpg").read_bytes() == b"picture a.jpg"
+
+
+def test_one_backup_takes_own_pictures_only_up_to_its_budget(tmp_path, monkeypatch, caplog):
+    from backend.services import backup_engine
+
+    src = tmp_path / "src"
+    for uid in ("u1", "u2", "u3"):
+        folder = src / "wallpapers" / ".people" / uid
+        folder.mkdir(parents=True)
+        (folder / "big.jpg").write_bytes(b"x" * 100)
+    (src / "settings.json").write_text("{}")
+    monkeypatch.setattr(backup_engine, "DATA_DIR", str(src))
+    monkeypatch.setattr(backup_engine, "OWN_WALLPAPERS_MAX_BYTES", 250)
+    import zipfile
+
+    with caplog.at_level("WARNING"):
+        names = zipfile.ZipFile(backup_engine.generate_backup_zip_stream()).namelist()
+    assert len([n for n in names if n.startswith("wallpapers/")]) == 2 and "settings.json" in names
+    assert "did not fit" in caplog.text
+    monkeypatch.setattr(backup_engine, "OWN_WALLPAPERS_MAX_BYTES", 10_000)
+    monkeypatch.setattr(backup_engine, "OWN_WALLPAPERS_MAX_FILES", 1)
+    names = zipfile.ZipFile(backup_engine.generate_backup_zip_stream()).namelist()
+    assert len([n for n in names if n.startswith("wallpapers/")]) == 1
+
+
+def test_the_rules_of_what_goes_in(monkeypatch):
+    from backend.services import backup_engine as be
+
+    j = os.path.join
+    assert be._wanted(j("wallpapers", ".people", "u1", "a.jpg"), 10)
+    assert not be._wanted(j("wallpapers", ".people", "u1", ".cache", "a.jpg.webp"), 10)
+    assert not be._wanted(j("wallpapers", ".people", "u1", ".hidden.png"), 10)
+    assert not be._wanted(j("wallpapers", ".people", "u1", "x.tmp"), 10)
+    assert not be._wanted(j("wallpapers", ".people", "stray.jpg"), 10)
+    assert not be._wanted(j("wallpapers", ".cache", "thumb_a.png.webp"), 10)
+    assert not be._wanted(j("photo_undo", "index.json"), 10)
+    assert be._wanted("settings.json", 10)
+    budget = be._OwnWallpaperBudget()
+    assert budget.take("settings.json", 10**12)  # anything else is never counted

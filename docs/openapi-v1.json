@@ -67064,7 +67064,7 @@
   },
   "/api/v1/fs/trickplay": {
    "get": {
-    "description": "{vtt_url} of the video's seek previews; 404 while they are being made (asking starts that).",
+    "description": "{vtt_url} of the video's seek previews; 404 while they are being made (asking starts that).\nvtt_url is null for a video inside an encrypted folder: none are made there.",
     "operationId": "fs_trickplay_api_v1_fs_trickplay_get",
     "parameters": [
      {

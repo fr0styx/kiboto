@@ -13,7 +13,8 @@ The setting holds one of:
 
 A person's own pictures are kept in Kiboto's own data folder, in a folder per account under
 WALLPAPERS_DIR/.people/; nobody else lists or opens them (the routes only ever look in the asking
-person's folder), and the folder goes with the account.
+person's folder), and the folder goes with the account. They go into settings backups on purpose
+(backup_engine.OWN_WALLPAPERS), so each person keeps at most MAX_OWN_BYTES of them together.
 """
 
 from __future__ import annotations
@@ -28,6 +29,7 @@ from backend.config import logger
 CHOICE_KEY = "kiboto_wallpaper_choice"  # gitleaks:allow (a settings name)
 PEOPLE_FOLDER = ".people"
 MAX_OWN = 50  # pictures one person may keep: the data folder is on the system disk
+MAX_OWN_BYTES = 50 * 1024 * 1024  # and their size together: they go into settings backups
 _ID_OK = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 KINDS = ("default", "none", "shared", "mine")
 
