@@ -75,6 +75,7 @@ describe('known apps', () => {
       'Cloud Remotes',
       'Desktop & Personalization',
       'My apps',
+      'Photos',
       'Ask Kib',
     ]);
     await setLanguage('de');

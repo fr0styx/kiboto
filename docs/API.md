@@ -38,7 +38,7 @@ request and response schemas.
 
 <!-- BEGIN generated endpoints: python scripts/api_reference.py --update -->
 
-1087 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
+1111 operations. **Access** is what the session or token needs: `public` needs nothing, `signed in` any valid session or token, otherwise one of the listed scopes. ⏱ marks operations that can answer 429.
 
 ### AI Conversation History
 
@@ -687,6 +687,35 @@ request and response schemas.
 | `POST` | `/api/v1/offsite/repos/{repo_id}/snapshots/{snapshot_id}/restore` | any of `backup:manage`, `system:config` | Starts the restore as a job (REL-16); never over the live files |
 | `DELETE` | `/api/v1/offsite/restore-state` | `*` | Closes a whole-box restore; apps no longer wait for it |
 | `GET` | `/api/v1/offsite/restore-state` | any of `backup:read`, `backup:manage`, `system:config` | Where a whole-box restore stands: none, files_pending, apps_pending, apps_running or done |
+
+### Photos
+
+| Method | Path | Access | What it does |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/fs/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or a small one for the page's grid |
+| `GET` | `/api/v1/photos/album` | any of `shares:read`, `storage:read`, `system:view` | The photos of one smart album: kind place, thing, cell (a map square) or year |
+| `GET` | `/api/v1/photos/albums` | any of `shares:read`, `storage:read`, `system:view` | Smart albums: the places and the things the person's photos show (from Kib's index) |
+| `GET` | `/api/v1/photos/faces` | any of `shares:read`, `storage:read`, `system:view` | Whether people grouping is on and which face model reads faces; for an administrator also the kids allowed and how far it got |
+| `PUT` | `/api/v1/photos/faces` | `system:config` | An administrator turns people grouping on or off and chooses the kids whose photos may be read |
+| `POST` | `/api/v1/photos/faces/forget` | `system:config` | Deletes every face, person and name found in photos, and turns people grouping off |
+| `GET` | `/api/v1/photos/invitees` | any of `shares:read`, `storage:read`, `system:view` | The people and groups an album can be shared with (names only) |
+| `GET` | `/api/v1/photos/map` | any of `shares:read`, `storage:read`, `system:view` | Where the photos were taken, in squares of `cell` degrees, for the app's offline map |
+| `GET` | `/api/v1/photos/on-this-day` | any of `shares:read`, `storage:read`, `system:view` | Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year |
+| `GET` | `/api/v1/photos/overview` | any of `shares:read`, `storage:read`, `system:view` | What the app starts from: whether Kib's index is there and how many photos it holds for this person, whether people grouping is on (and a… |
+| `GET` | `/api/v1/photos/people` | any of `shares:read`, `storage:read`, `system:view` | The people in photos this person may open (hidden=true: the people someone hid) |
+| `GET` | `/api/v1/photos/people/{person_id}` | any of `shares:read`, `storage:read`, `system:view` | The photos this person may open that show one person, by day |
+| `PUT` | `/api/v1/photos/people/{person_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Names a person for the whole household (a name another person has puts the two together), or hides them from People |
+| `GET` | `/api/v1/photos/search` | any of `shares:read`, `storage:read`, `system:view` | Photos whose caption, tags, place, file name or text read in them hold every word |
+| `GET` | `/api/v1/photos/shared-albums` | any of `shares:read`, `storage:read`, `system:view` | The albums this person made or is invited to |
+| `POST` | `/api/v1/photos/shared-albums` | any of `shares:user_write`, `files:write`, `storage:admin` | Makes an album and invites people and groups; everyone invited can add photos to it |
+| `DELETE` | `/api/v1/photos/shared-albums/{album_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Deletes the album (never the photos in it) and its share links: its maker or an administrator |
+| `GET` | `/api/v1/photos/shared-albums/{album_id}` | any of `shares:read`, `storage:read`, `system:view` | An album with the photos this person may open, by day; `hidden` counts the others |
+| `PUT` | `/api/v1/photos/shared-albums/{album_id}` | any of `shares:user_write`, `files:write`, `storage:admin` | Renames the album or changes who is invited (its maker or an administrator) |
+| `POST` | `/api/v1/photos/shared-albums/{album_id}/link` | any of `files:write`, `shares:user_write`, `storage:admin` ⏱ | A share link for outsiders (today's share links, listed and stopped with the others): it shows the album's photos its maker may open, as… |
+| `POST` | `/api/v1/photos/shared-albums/{album_id}/photos` | any of `shares:user_write`, `files:write`, `storage:admin` | Adds photos the person may open; `skipped` says why the others were not added |
+| `POST` | `/api/v1/photos/shared-albums/{album_id}/photos/remove` | any of `shares:user_write`, `files:write`, `storage:admin` | Takes photos out of the album (the files stay): your own, or any in an album you made |
+| `GET` | `/api/v1/photos/timeline` | any of `shares:read`, `storage:read`, `system:view` | Every photo of the person's by the day it was taken, newest first, a page at a time |
+| `GET` | `/api/v1/shared/{token}/photo/{n}` | public ⏱ | One photo of an album's share link (no account needed): a screen-size copy, or a small one for the page's grid |
 
 ### Push notifications
 

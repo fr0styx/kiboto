@@ -22,6 +22,7 @@ function rowHtml(link, me) {
   const upload = link.kind === 'upload';
   const meta = [
     upload ? t('links.kind_upload', 'Send me files') : '',
+    link.kind === 'album' ? t('links.kind_album', 'Photo album') : '',
     linkState(link),
     link.has_password ? t('links.password_yes', 'Password') : t('links.password_no', 'No password'),
     upload

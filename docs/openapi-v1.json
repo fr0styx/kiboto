@@ -32403,6 +32403,195 @@
     "title": "PhotoUndoIn",
     "type": "object"
    },
+   "PhotosAlbumChange": {
+    "properties": {
+     "groups": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 64,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Groups"
+     },
+     "title": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "users": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Users"
+     }
+    },
+    "title": "PhotosAlbumChange",
+    "type": "object"
+   },
+   "PhotosAlbumIn": {
+    "properties": {
+     "groups": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 64,
+      "title": "Groups",
+      "type": "array"
+     },
+     "title": {
+      "maxLength": 200,
+      "title": "Title",
+      "type": "string"
+     },
+     "users": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 200,
+      "title": "Users",
+      "type": "array"
+     }
+    },
+    "required": [
+     "title"
+    ],
+    "title": "PhotosAlbumIn",
+    "type": "object"
+   },
+   "PhotosAlbumLinkIn": {
+    "properties": {
+     "expires_hours": {
+      "anyOf": [
+       {
+        "maximum": 8760.0,
+        "minimum": 0.0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": 168,
+      "title": "Expires Hours"
+     },
+     "password": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Password"
+     }
+    },
+    "title": "PhotosAlbumLinkIn",
+    "type": "object"
+   },
+   "PhotosAlbumPaths": {
+    "properties": {
+     "paths": {
+      "items": {
+       "type": "string"
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Paths",
+      "type": "array"
+     }
+    },
+    "required": [
+     "paths"
+    ],
+    "title": "PhotosAlbumPaths",
+    "type": "object"
+   },
+   "PhotosFacesIn": {
+    "properties": {
+     "enabled": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Enabled"
+     },
+     "kids_allowed": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "string"
+        },
+        "maxItems": 200,
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Kids Allowed"
+     }
+    },
+    "title": "PhotosFacesIn",
+    "type": "object"
+   },
+   "PhotosPersonIn": {
+    "properties": {
+     "hidden": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Hidden"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "maxLength": 200,
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     }
+    },
+    "title": "PhotosPersonIn",
+    "type": "object"
+   },
    "PlanKeep": {
     "properties": {
      "daily": {
@@ -63227,6 +63416,79 @@
     }
    }
   },
+  "/api/v1/fs/shared/{token}/photo/{n}": {
+   "get": {
+    "description": "One photo of an album's share link (no account needed): a screen-size copy, or a small one\nfor the page's grid. `k` is the key from the album's page.",
+    "operationId": "album_link_photo_api_v1_fs_shared__token__photo__n__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "n",
+      "required": true,
+      "schema": {
+       "title": "N",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "k",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "K",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "thumb",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Thumb",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "security": [],
+    "summary": "Album Link Photo",
+    "tags": [
+     "Photos"
+    ],
+    "x-rate-limit": {
+     "description": "600 photos a minute per address."
+    }
+   }
+  },
   "/api/v1/fs/shared/{token}/upload": {
    "post": {
     "description": "A file sent through a send-me-files link (NFEAT-2): the body is the file, X-File-Name its\nname (URL-encoded), X-Share-Password the link's password when it has one.",
@@ -75102,6 +75364,1077 @@
     ]
    }
   },
+  "/api/v1/photos/album": {
+   "get": {
+    "description": "The photos of one smart album: kind place, thing, cell (a map square) or year.",
+    "operationId": "photos_album_api_v1_photos_album_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "kind",
+      "required": true,
+      "schema": {
+       "title": "Kind",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "key",
+      "required": true,
+      "schema": {
+       "title": "Key",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "cell",
+      "required": false,
+      "schema": {
+       "default": 2.0,
+       "title": "Cell",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Album",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/albums": {
+   "get": {
+    "description": "Smart albums: the places and the things the person's photos show (from Kib's index).",
+    "operationId": "photos_smart_albums_api_v1_photos_albums_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Smart Albums",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/faces": {
+   "get": {
+    "description": "Whether people grouping is on and which face model reads faces; for an administrator also\nthe kids allowed and how far it got.",
+    "operationId": "photos_faces_api_v1_photos_faces_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Faces",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "An administrator turns people grouping on or off and chooses the kids whose photos may be read.",
+    "operationId": "photos_faces_put_api_v1_photos_faces_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosFacesIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Faces Put",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/photos/faces/forget": {
+   "post": {
+    "description": "Deletes every face, person and name found in photos, and turns people grouping off.",
+    "operationId": "photos_faces_forget_api_v1_photos_faces_forget_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Faces Forget",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "system:config"
+    ]
+   }
+  },
+  "/api/v1/photos/invitees": {
+   "get": {
+    "description": "The people and groups an album can be shared with (names only).",
+    "operationId": "photos_invitees_api_v1_photos_invitees_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Invitees",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/map": {
+   "get": {
+    "description": "Where the photos were taken, in squares of `cell` degrees, for the app's offline map.",
+    "operationId": "photos_map_api_v1_photos_map_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "cell",
+      "required": false,
+      "schema": {
+       "default": 2.0,
+       "title": "Cell",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Map",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/on-this-day": {
+   "get": {
+    "description": "Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year.",
+    "operationId": "photos_on_this_day_api_v1_photos_on_this_day_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "date",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Date"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos On This Day",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/overview": {
+   "get": {
+    "description": "What the app starts from: whether Kib's index is there and how many photos it holds for this\nperson, whether people grouping is on (and a face model is here), and what the person may do.",
+    "operationId": "photos_overview_api_v1_photos_overview_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Overview",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/people": {
+   "get": {
+    "description": "The people in photos this person may open (hidden=true: the people someone hid).",
+    "operationId": "photos_people_api_v1_photos_people_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "hidden",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Hidden",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos People",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/people/{person_id}": {
+   "get": {
+    "description": "The photos this person may open that show one person, by day.",
+    "operationId": "photos_person_api_v1_photos_people__person_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "title": "Person Id",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Person",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Names a person for the whole household (a name another person has puts the two together),\nor hides them from People. Guests can't.",
+    "operationId": "photos_person_put_api_v1_photos_people__person_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "person_id",
+      "required": true,
+      "schema": {
+       "title": "Person Id",
+       "type": "integer"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosPersonIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Person Put",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/search": {
+   "get": {
+    "description": "Photos whose caption, tags, place, file name or text read in them hold every word.",
+    "operationId": "photos_search_api_v1_photos_search_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "q",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "Q",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Search",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
+  "/api/v1/photos/shared-albums": {
+   "get": {
+    "description": "The albums this person made or is invited to.",
+    "operationId": "photos_shared_albums_api_v1_photos_shared_albums_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Photos Shared Albums",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "post": {
+    "description": "Makes an album and invites people and groups; everyone invited can add photos to it.",
+    "operationId": "photos_shared_album_new_api_v1_photos_shared_albums_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosAlbumIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Shared Album New",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/shared-albums/{album_id}": {
+   "delete": {
+    "description": "Deletes the album (never the photos in it) and its share links: its maker or an administrator.",
+    "operationId": "photos_shared_album_delete_api_v1_photos_shared_albums__album_id__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Shared Album Delete",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   },
+   "get": {
+    "description": "An album with the photos this person may open, by day; `hidden` counts the others.",
+    "operationId": "photos_shared_album_api_v1_photos_shared_albums__album_id__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Shared Album",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Renames the album or changes who is invited (its maker or an administrator).",
+    "operationId": "photos_shared_album_put_api_v1_photos_shared_albums__album_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosAlbumChange"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Shared Album Put",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/shared-albums/{album_id}/link": {
+   "post": {
+    "description": "A share link for outsiders (today's share links, listed and stopped with the others): it\nshows the album's photos its maker may open, as screen-size copies without their metadata.",
+    "operationId": "photos_shared_album_link_api_v1_photos_shared_albums__album_id__link_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosAlbumLinkIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "summary": "Photos Shared Album Link",
+    "tags": [
+     "Photos"
+    ],
+    "x-rate-limit": {
+     "requests": 30,
+     "seconds": 3600
+    },
+    "x-required-scopes": [
+     "files:write",
+     "shares:user_write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/shared-albums/{album_id}/photos": {
+   "post": {
+    "description": "Adds photos the person may open; `skipped` says why the others were not added.",
+    "operationId": "photos_shared_album_add_api_v1_photos_shared_albums__album_id__photos_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosAlbumPaths"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Shared Album Add",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/shared-albums/{album_id}/photos/remove": {
+   "post": {
+    "description": "Takes photos out of the album (the files stay): your own, or any in an album you made.",
+    "operationId": "photos_shared_album_remove_api_v1_photos_shared_albums__album_id__photos_remove_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "album_id",
+      "required": true,
+      "schema": {
+       "title": "Album Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhotosAlbumPaths"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Shared Album Remove",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:user_write",
+     "files:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/photos/timeline": {
+   "get": {
+    "description": "Every photo of the person's by the day it was taken, newest first, a page at a time.",
+    "operationId": "photos_timeline_api_v1_photos_timeline_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "offset",
+      "required": false,
+      "schema": {
+       "default": 0,
+       "title": "Offset",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "limit",
+      "required": false,
+      "schema": {
+       "default": 200,
+       "title": "Limit",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Photos Timeline",
+    "tags": [
+     "Photos"
+    ],
+    "x-required-scopes": [
+     "shares:read",
+     "storage:read",
+     "system:view"
+    ]
+   }
+  },
   "/api/v1/power": {
    "get": {
     "description": "The whole answer of the Power page from one reading (SET-31, Power stage 3): state and\nreason, numbers, checks, who switches the NAS off, whether it starts again by itself, the last\npractice run, the last power events and what the page may offer.",
@@ -78467,6 +79800,79 @@
     ],
     "x-rate-limit": {
      "description": "120 requests a minute per address; 5 wrong passwords in 10 minutes block the address."
+    }
+   }
+  },
+  "/api/v1/shared/{token}/photo/{n}": {
+   "get": {
+    "description": "One photo of an album's share link (no account needed): a screen-size copy, or a small one\nfor the page's grid. `k` is the key from the album's page.",
+    "operationId": "album_link_photo_api_v1_shared__token__photo__n__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "token",
+      "required": true,
+      "schema": {
+       "title": "Token",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "n",
+      "required": true,
+      "schema": {
+       "title": "N",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "k",
+      "required": false,
+      "schema": {
+       "default": "",
+       "title": "K",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "thumb",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Thumb",
+       "type": "boolean"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "security": [],
+    "summary": "Album Link Photo",
+    "tags": [
+     "Photos"
+    ],
+    "x-rate-limit": {
+     "description": "600 photos a minute per address."
     }
    }
   },

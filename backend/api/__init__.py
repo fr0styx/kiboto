@@ -57,6 +57,7 @@ from backend.api.oidc import ldap_router
 from backend.api.oidc import router as oidc_router
 from backend.api.passkeys import router as passkeys_router  # noqa: E402
 from backend.api.photo_import import router as photo_import_router
+from backend.api.photos_app import router as photos_app_router
 from backend.api.portal_admin import router as portal_admin_router
 from backend.api.power_schedule import router as power_schedule_router
 from backend.api.protection import router as protection_router
@@ -136,6 +137,7 @@ api_router.include_router(encrypted_folders_router)
 api_router.include_router(media_router)
 api_router.include_router(media_progress_router)  # the video player's progress, next episode, outside services
 api_router.include_router(photo_import_router)  # NFEAT-3
+api_router.include_router(photos_app_router)  # the Photos app
 api_router.include_router(nas_name_router)  # NFEAT-8
 api_router.include_router(machine_router)  # a machine of its own: clock and SSH
 api_router.include_router(public_links_router)  # NFEAT-2
@@ -191,6 +193,7 @@ __all__ = [
     "media_router",
     "media_progress_router",
     "photo_import_router",
+    "photos_app_router",
     "machine_router",
     "nas_name_router",
     "public_links_router",

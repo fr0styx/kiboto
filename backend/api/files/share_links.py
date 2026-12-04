@@ -505,6 +505,17 @@ def _stream_folder_zip(folder: str, slot: str = ""):
         _release_share_zip_slot(slot)
 
 
+async def _album_answer(token: str, item: dict, info: bool):
+    """A shared album's link (the Photos app): its facts, or its script-free page of photos."""
+    from backend.services import photo_albums
+
+    if info:
+        return await asyncio.to_thread(photo_albums.link_info, token, item)
+    page = await asyncio.to_thread(photo_albums.link_page, token, item)
+    headers = {"Content-Security-Policy": photo_albums.CSP, "Cache-Control": "no-store"}
+    return Response(content=page, media_type="text/html", headers=headers)
+
+
 async def _serve_shared_item(token: str, request: Request, info: bool, provided_pwd: str):
     from backend.rate_limit import hit as _rl_hit
 
@@ -560,6 +571,9 @@ async def _serve_shared_item(token: str, request: Request, info: bool, provided_
             await _record_failed_share_attempt(client_ip)
             raise HTTPException(status_code=401, detail="Incorrect password for this share link")
         await _reset_share_rate_limit(client_ip)
+
+    if item.get("kind") == "album":  # a shared family album of the Photos app: its own page
+        return await _album_answer(token, item, info)
 
     target_path = item["path"]
     try:

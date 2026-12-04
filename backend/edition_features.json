@@ -371,6 +371,21 @@
    "linux": "yes",
    "os": "yes"
   },
+  "photos_app": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
+  "photos_people": {
+   "beside": "soon",
+   "linux": "soon",
+   "os": "soon"
+  },
+  "photos_shared_albums": {
+   "beside": "check",
+   "linux": "check",
+   "os": "check"
+  },
   "pool_copy": {
    "beside": "no",
    "linux": "no",

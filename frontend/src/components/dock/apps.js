@@ -172,6 +172,16 @@ export const KNOWN_APPS = {
     launch: () =>
       import('../my-apps.js').then((m) => m.openMyApps()).catch((err) => console.error('Could not open My apps:', err)),
   },
+  photos: {
+    id: 'photos',
+    icon: '#i-camera',
+    getTitle: () => t('photos.title', 'Photos'),
+    // the Photos app (from Kib's photo index); its module loads on first use
+    launch: (opts = {}) =>
+      import('../photos-app/photos-app.js')
+        .then((m) => m.openPhotos(opts || {}))
+        .catch((err) => console.error('Could not open Photos:', err)),
+  },
   kib: {
     id: 'kib',
     icon: '#i-kib',
@@ -198,6 +208,18 @@ KibotoEventBus.on?.('session:user', (user) => {
   )
     return;
   import('../my-apps.js').then((m) => m.offerMyApps()).catch(() => {});
+});
+
+// Photos goes in everyone's dock once (guests aside); taking it out keeps it out on this browser
+KibotoEventBus.on?.('session:user', (user) => {
+  if (!user || user.role_id === 'guest') return;
+  try {
+    if (localStorage.getItem('kiboto_photos_offered_v1')) return; // gitleaks:allow (a storage key name)
+    localStorage.setItem('kiboto_photos_offered_v1', '1'); // gitleaks:allow (a storage key name)
+  } catch {
+    return;
+  }
+  DockManager.pinApp?.('photos');
 });
 
 export function toggleFmWindowSwitcher(anchorEl, fmWindows = []) {

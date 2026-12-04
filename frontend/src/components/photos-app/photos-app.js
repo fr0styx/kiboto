@@ -1,0 +1,482 @@
+// Photos: an app of its own (in the dock, and "Photos" in File Explorer's sidebar). It reads Kib's
+// photo index, never a drive: the timeline by day, On this day, places and things, a map, people
+// (off until an administrator turns it on), shared family albums, search, and the photos of one
+// folder. A photo opens in the picture viewer; one on a sleeping drive asks first.
+import { html } from '../../html.js';
+import { t } from '../../i18n.js';
+import { showToast } from '../../toast.js';
+import { KibotoEventBus } from '../../event-bus.js';
+import { applyWindowSnap, bringToFront, makeDraggable, restoreWindowSnap } from '../dock.js';
+import { worldMapPointsSvg } from '../image-viewer/world-map.js';
+import { photosApi, errorText } from './api.js';
+import { daysHtml, flatten, mergeDays, openPhoto, paintTiles, tileHtml } from './grid.js';
+import { renderPeople } from './people.js';
+import { renderShared } from './shared-albums.js';
+import '../../styles/photos-app-lazy.css';
+
+const WIN_ID = 'photos-window';
+const DOCK_ID = 'photos';
+export const VIEWS = ['timeline', 'onthisday', 'places', 'things', 'map', 'people', 'shared', 'folder'];
+
+/** The state of the open window. */
+export const S = {
+  view: 'timeline',
+  /** @type {any} */ overview: null,
+  /** @type {any} */ albums: null,
+  /** @type {{title: string, chosen: Set<string>, done: (paths: string[]) => void, items?: any[]}|null} */ pick: null,
+  folder: '',
+};
+
+function navLabel(/** @type {string} */ view) {
+  const words = {
+    timeline: () => t('photos.nav_timeline', 'Timeline'),
+    onthisday: () => t('photos.nav_onthisday', 'On this day'),
+    places: () => t('photos.nav_places', 'Places'),
+    things: () => t('photos.nav_things', 'Things'),
+    map: () => t('photos.nav_map', 'Map'),
+    people: () => t('photos.nav_people', 'People'),
+    shared: () => t('photos.nav_shared', 'Shared albums'),
+    folder: () => t('photos.nav_folder', 'A folder'),
+  };
+  return /** @type {Record<string, () => string>} */ (words)[view]?.() || view;
+}
+
+/** The window's markup: the views on the left (a row of tabs on a phone), the view on the right. */
+export function windowHtml() {
+  const ctl = (
+    /** @type {string} */ act,
+    /** @type {string} */ cls,
+    /** @type {string} */ key,
+    /** @type {string} */ words
+  ) =>
+    html`<button type="button" class="win-btn ${cls}" data-paw="${act}" title="${t(key, words)}" aria-label="${t(key, words)}"></button>`;
+  return html`<div id="${WIN_ID}" class="os-window pa-window" role="dialog" aria-labelledby="pa-title">
+    <div class="os-window-header">
+      <div class="os-window-title">
+        <svg class="ic pa-ic" aria-hidden="true"><use href="#i-camera" /></svg><span id="pa-title">${t('photos.title', 'Photos')}</span>
+      </div>
+      <div class="os-window-controls">
+        ${ctl('min', 'min-btn', 'window.minimize', 'Minimize')}${ctl('max', 'max-btn', 'ui.maximize', 'Maximize')}${ctl(
+          'close',
+          'close-btn',
+          'diagnostics.close_btn',
+          'Close'
+        )}
+      </div>
+    </div>
+    <div class="pa-layout">
+      <nav class="pa-nav" data-i18n-aria-label="photos.title" aria-label="${t('photos.title', 'Photos')}">
+        <form class="pa-search" role="search" data-pa-search>
+          <input type="search" class="pa-input" name="q" maxlength="200" placeholder="${t('photos.search', 'Search photos')}"
+            data-i18n-aria-label="photos.search" aria-label="${t('photos.search', 'Search photos')}" />
+        </form>
+        ${VIEWS.map((v) => html`<button type="button" class="pa-nav-item" data-view="${v}">${navLabel(v)}</button>`)}
+      </nav>
+      <main class="pa-main" tabindex="-1">
+        <div class="pa-pickbar" data-pa-pickbar hidden></div>
+        <div class="pa-view" data-pa-view></div>
+      </main>
+    </div>
+  </div>`;
+}
+
+const $ = (/** @type {string} */ sel) => /** @type {HTMLElement|null} */ (document.querySelector(`#${WIN_ID} ${sel}`));
+
+function hide(/** @type {HTMLElement} */ win, /** @type {string} */ how) {
+  win.classList.add('window-minimized');
+  win.classList.remove('open');
+  win.style.setProperty('display', 'none', 'important');
+  const dm = /** @type {any} */ (window).DockManager;
+  if (dm) (how === 'close' ? dm.closeWindow : dm.minimize).call(dm, DOCK_ID);
+  if (how === 'close') S.pick = null;
+}
+
+function ensureWindow() {
+  let win = document.getElementById(WIN_ID);
+  if (win) return win;
+  document.body.insertAdjacentHTML('beforeend', windowHtml());
+  win = /** @type {HTMLElement} */ (document.getElementById(WIN_ID));
+  const w = win;
+  w.querySelector('[data-paw="min"]')?.addEventListener('click', () => hide(w, 'min'));
+  w.querySelector('[data-paw="close"]')?.addEventListener('click', () => hide(w, 'close'));
+  w.querySelector('[data-paw="max"]')?.addEventListener('click', () => {
+    if (w.dataset.snapped === 'maximize') restoreWindowSnap(w, DOCK_ID);
+    else applyWindowSnap(w, 'maximize', DOCK_ID);
+  });
+  w.querySelectorAll('[data-view]').forEach((b) =>
+    b.addEventListener('click', () => setView(/** @type {string} */ (/** @type {HTMLElement} */ (b).dataset.view)))
+  );
+  w.querySelector('[data-pa-search]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const q = /** @type {HTMLInputElement} */ (w.querySelector('[data-pa-search] input')).value.trim();
+    if (q) search(q);
+  });
+  makeDraggable(w, w.querySelector('.os-window-header'));
+  w.addEventListener('mousedown', () => bringToFront(w));
+  return w;
+}
+
+function markNav(/** @type {string} */ view) {
+  document.querySelectorAll(`#${WIN_ID} [data-view]`).forEach((b) => {
+    const on = /** @type {HTMLElement} */ (b).dataset.view === view;
+    b.classList.toggle('is-active', on);
+    if (on) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
+  });
+}
+
+const viewEl = () => /** @type {HTMLElement} */ ($('[data-pa-view]'));
+const note = (/** @type {string} */ text, role = 'status') => html`<p class="pa-note" role="${role}">${text}</p>`;
+
+/** The line for a library with no photos: Kib has read none of the person's photos yet. */
+export function emptyText(/** @type {any} */ ov) {
+  if (ov && ov.index === false)
+    return t(
+      'photos.no_index',
+      "Kib hasn't read any photos yet. Photos shows what Kib's photo index knows, so no drive is woken. An administrator chooses Kib's folders under Settings → Kib. Meanwhile you can look at the photos of a folder."
+    );
+  return t(
+    'photos.none',
+    'No photos you can open are in Kib’s photo index yet. You can look at the photos of a folder meanwhile.'
+  );
+}
+
+/**
+ * Shows a list of photos by day, a page at a time ("Show more"), with a Back button when `back`
+ * names the view to go back to. Tiles open the photo, or tick it while photos are being chosen.
+ * @param {string} title @param {(offset: number) => Promise<any>} load @param {{back?: string, asleepAll?: boolean}} [opts]
+ */
+export async function showList(title, load, opts = {}) {
+  const box = viewEl();
+  box.innerHTML = note(t('photos.loading', 'Reading…'));
+  /** @type {any[]} */ let days = [];
+  let next = /** @type {number|null} */ (0);
+  let total = 0;
+  const more = async () => {
+    const res = await load(next || 0);
+    const asleep = opts.asleepAll || res?.state === 'asleep';
+    const page = (res?.days || []).map((/** @type {any} */ d) => ({
+      ...d,
+      items: d.items.map((/** @type {any} */ p) => (asleep ? { ...p, asleep: true } : p)),
+    }));
+    days = mergeDays(days, page);
+    next = res?.next_offset ?? null;
+    total = res?.total ?? flatten(days).length;
+  };
+  try {
+    await more();
+  } catch (err) {
+    box.innerHTML = note(errorText(err), 'alert');
+    return null;
+  }
+  const draw = () => {
+    const items = flatten(days);
+    box.innerHTML = html`<div class="pa-head">
+        ${opts.back ? html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-pa-back>${t('photos.back', 'Back')}</button>` : ''}
+        <h2 class="pa-title">${title}</h2>
+        <span class="pa-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: total })}</span>
+      </div>
+      ${items.length ? daysHtml(days, 0, S.pick ? S.pick.chosen : null) : note(t('photos.list_empty', 'No photos here.'))}
+      ${next !== null ? html`<button type="button" class="btn-pill-toggle pa-more" data-pa-more>${t('photos.more', 'Show more')}</button>` : ''}`;
+    paintTiles(box, items);
+    box.querySelector('[data-pa-back]')?.addEventListener('click', () => setView(/** @type {string} */ (opts.back)));
+    box.querySelector('[data-pa-more]')?.addEventListener('click', async () => {
+      try {
+        await more();
+      } catch (err) {
+        showToast(errorText(err), 'error');
+      }
+      draw();
+    });
+    bindTiles(box, items);
+  };
+  draw();
+  return { days, next, total };
+}
+
+/** A tile opens its photo, or (while choosing) ticks it. */
+function bindTiles(/** @type {HTMLElement} */ box, /** @type {any[]} */ items) {
+  box.querySelectorAll('.pa-tile[data-i]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const i = Number(/** @type {HTMLElement} */ (el).dataset.i);
+      if (!S.pick) {
+        openPhoto(items, i);
+        return;
+      }
+      const p = items[i];
+      if (!p) return;
+      if (S.pick.chosen.has(p.path)) S.pick.chosen.delete(p.path);
+      else S.pick.chosen.add(p.path);
+      el.classList.toggle('is-chosen', S.pick.chosen.has(p.path));
+      el.setAttribute('aria-pressed', String(S.pick.chosen.has(p.path)));
+      drawPickBar();
+    })
+  );
+}
+
+/** The bar shown while photos are being chosen: how many, Done and Cancel. */
+function drawPickBar() {
+  const bar = $('[data-pa-pickbar]');
+  if (!bar) return;
+  bar.hidden = !S.pick;
+  if (!S.pick) {
+    bar.innerHTML = '';
+    return;
+  }
+  const n = S.pick.chosen.size;
+  bar.innerHTML = html`<span class="pa-pick-title">${S.pick.title}</span>
+    <span class="pa-pick-count" role="status">${t('photos.chosen', '{n, plural, =0 {None chosen} one {# chosen} other {# chosen}}', { n })}</span>
+    <button type="button" class="btn-pill-toggle is-primary is-small" data-pick-done${n ? '' : ' disabled'}>${t('photos.done', 'Done')}</button>
+    <button type="button" class="btn-pill-toggle is-ghost is-small" data-pick-cancel>${t('photos.cancel', 'Cancel')}</button>`;
+  bar.querySelector('[data-pick-done]')?.addEventListener('click', () => {
+    const pick = S.pick;
+    S.pick = null;
+    drawPickBar();
+    pick?.done([...pick.chosen]);
+  });
+  bar.querySelector('[data-pick-cancel]')?.addEventListener('click', () => {
+    S.pick = null;
+    drawPickBar();
+    setView('shared');
+  });
+}
+
+/** Choose photos from the library (the timeline); `done` gets their paths. */
+export function pick(/** @type {string} */ title, /** @type {(paths: string[]) => void} */ done) {
+  S.pick = { title, chosen: new Set(), done };
+  drawPickBar();
+  setView('timeline');
+}
+
+/** Choose among the photos given (e.g. an album's, to take some out). */
+export function pickFrom(
+  /** @type {any[]} */ items,
+  /** @type {string} */ title,
+  /** @type {(paths: string[]) => void} */ done
+) {
+  S.pick = { title, chosen: new Set(), done, items };
+  drawPickBar();
+  const box = viewEl();
+  box.innerHTML = html`<div class="pa-grid">${items.map((p, i) => tileHtml(p, i, /** @type {any} */ (S.pick).chosen))}</div>`;
+  paintTiles(box, items);
+  bindTiles(box, items);
+}
+
+function search(/** @type {string} */ q) {
+  markNav('');
+  S.view = 'search';
+  return showList(t('photos.results', 'Photos with “{q}”', { q }), (o) => photosApi.search(q, o));
+}
+
+/** Smart albums (places or things) as cards with their newest photo. */
+export function albumCardsHtml(/** @type {any[]} */ list) {
+  return html`<ul class="pa-cards" role="list">
+    ${list.map(
+      (a) => html`<li>
+        <button type="button" class="pa-card" data-key="${a.key}" data-name="${a.name}">
+          ${
+            a.cover?.thumb
+              ? html`<img class="pa-card-pic" src="/api/media/thumbnail/${encodeURIComponent(a.cover.file_id)}" alt="" loading="lazy" />`
+              : html`<span class="pa-card-pic pa-card-blank" aria-hidden="true"></span>`
+          }
+          <span class="pa-card-name">${a.name}${a.country ? html`<small> · ${a.country}</small>` : ''}</span>
+          <span class="pa-card-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: a.count })}</span>
+        </button>
+      </li>`
+    )}
+  </ul>`;
+}
+
+async function showSmart(/** @type {'places'|'things'} */ which) {
+  const box = viewEl();
+  box.innerHTML = note(t('photos.loading', 'Reading…'));
+  try {
+    S.albums = S.albums || (await photosApi.albums());
+  } catch (err) {
+    box.innerHTML = note(errorText(err), 'alert');
+    return;
+  }
+  const list = S.albums?.[which] || [];
+  const kind = which === 'places' ? 'place' : 'thing';
+  const empty =
+    which === 'places'
+      ? t('photos.places_none', 'No places yet: Kib finds them in photos that carry a location.')
+      : t('photos.things_none', 'No things yet: Kib names what photos show as it reads them.');
+  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel(which)}</h2></div>
+    ${list.length ? albumCardsHtml(list) : note(empty)}`;
+  box.querySelectorAll('[data-key]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const d = /** @type {HTMLElement} */ (el).dataset;
+      showList(d.name || '', (o) => photosApi.album(kind, d.key || '', o), { back: which });
+    })
+  );
+}
+
+async function showMap() {
+  const box = viewEl();
+  box.innerHTML = note(t('photos.loading', 'Reading…'));
+  let res;
+  try {
+    res = await photosApi.map();
+  } catch (err) {
+    box.innerHTML = note(errorText(err), 'alert');
+    return;
+  }
+  const points = res.points || [];
+  const open = (/** @type {any} */ p) =>
+    showList(p.place || t('photos.map_here', 'Here'), (o) => photosApi.album('cell', p.key, o), { back: 'map' });
+  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel('map')}</h2></div>
+    ${
+      points.length
+        ? html`<div class="pa-map" data-pa-map></div>
+          <p class="pa-note">${t('photos.map_note', 'The map is drawn on this NAS; no map service is asked.')}</p>
+          <ul class="pa-places" role="list">
+            ${points.map(
+              (/** @type {any} */ p, /** @type {number} */ i) => html`<li>
+                <button type="button" class="btn-pill-toggle is-small" data-point="${i}">
+                  ${p.place || t('photos.map_here', 'Here')} · ${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: p.count })}
+                </button>
+              </li>`
+            )}
+          </ul>`
+        : note(t('photos.map_none', 'No photos with a location yet.'))
+    }`;
+  const map = box.querySelector('[data-pa-map]');
+  if (map) {
+    map.innerHTML = worldMapPointsSvg(points);
+    map.addEventListener('click', (e) => {
+      const key = /** @type {Element} */ (e.target).getAttribute?.('data-key');
+      const p = points.find((/** @type {any} */ x) => x.key === key);
+      if (p) open(p);
+    });
+  }
+  box
+    .querySelectorAll('[data-point]')
+    .forEach((el) =>
+      el.addEventListener('click', () => open(points[Number(/** @type {HTMLElement} */ (el).dataset.point)]))
+    );
+}
+
+async function showOnThisDay() {
+  const box = viewEl();
+  box.innerHTML = note(t('photos.loading', 'Reading…'));
+  let res;
+  try {
+    res = await photosApi.onThisDay();
+  } catch (err) {
+    box.innerHTML = note(errorText(err), 'alert');
+    return;
+  }
+  const years = res.years || [];
+  const days = years.map((/** @type {any} */ y) => ({ date: '', count: y.count, items: y.items, y }));
+  const items = flatten(days);
+  let i = 0;
+  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel('onthisday')}</h2></div>
+    ${
+      years.length
+        ? years.map(
+            (/** @type {any} */ y) => html`<section class="pa-day">
+            <h3 class="pa-day-title">
+              ${t('photos.years_ago', '{n, plural, one {# year ago} other {# years ago}}', { n: y.years_ago })}
+              <span class="pa-day-count">${y.year} · ${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: y.count })}</span>
+            </h3>
+            <div class="pa-grid">${y.items.map((/** @type {any} */ p) => tileHtml(p, i++))}</div>
+          </section>`
+          )
+        : note(t('photos.otd_none', 'No photos from this day in earlier years.'))
+    }`;
+  paintTiles(box, items);
+  bindTiles(box, items);
+}
+
+function showFolder() {
+  const box = viewEl();
+  const start = S.folder || /** @type {any} */ (window).getActiveFmInstance?.()?.currentPath || '';
+  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${navLabel('folder')}</h2></div>
+    <form class="pa-form pa-row" data-pa-folder>
+      <input type="text" class="pa-input" name="folder" value="${start}" data-i18n-aria-label="photos.folder_label" aria-label="${t('photos.folder_label', 'Folder')}"
+        placeholder="/mnt/user/Photos" />
+      <button type="submit" class="btn-pill-toggle is-primary is-small">${t('photos.folder_show', 'Show its photos')}</button>
+    </form>
+    <p class="pa-note">${t('photos.folder_note', 'This folder and the folders inside it, by day. While its drive sleeps, the dates come from Kib’s index.')}</p>`;
+  box.querySelector('[data-pa-folder]')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const folder = /** @type {HTMLInputElement} */ (box.querySelector('[name="folder"]')).value.trim();
+    if (!folder) return;
+    S.folder = folder;
+    showList(folder.split('/').filter(Boolean).pop() || folder, (o) => photosApi.folder(folder, o), { back: 'folder' });
+  });
+}
+
+const ctx = {
+  get main() {
+    return viewEl();
+  },
+  get overview() {
+    return S.overview;
+  },
+  showList,
+  pick,
+  pickFrom,
+  setView: (/** @type {string} */ v, /** @type {(() => void)|undefined} */ then) => setView(v, then),
+};
+
+/** Shows one of the views; `then` draws something else in it instead (e.g. an album). */
+export function setView(/** @type {string} */ view, /** @type {(() => void)|undefined} */ then = undefined) {
+  S.view = view;
+  markNav(view);
+  if (then) return then();
+  if (view !== 'timeline' && S.pick && !S.pick.items) {
+    S.pick = null;
+    drawPickBar();
+  }
+  const ov = S.overview;
+  const libraryView = ['timeline', 'onthisday', 'places', 'things', 'map'].includes(view);
+  if (libraryView && ov && !ov.photos) {
+    viewEl().innerHTML = html`${note(emptyText(ov))}
+      <button type="button" class="btn-pill-toggle is-small" data-view-folder>${navLabel('folder')}</button>`;
+    viewEl()
+      .querySelector('[data-view-folder]')
+      ?.addEventListener('click', () => setView('folder'));
+    return;
+  }
+  const draw = {
+    timeline: () => showList(navLabel('timeline'), (o) => photosApi.timeline(o)),
+    onthisday: showOnThisDay,
+    places: () => showSmart('places'),
+    things: () => showSmart('things'),
+    map: showMap,
+    people: () => renderPeople(ctx),
+    shared: () => renderShared(ctx),
+    folder: showFolder,
+  };
+  return /** @type {Record<string, () => any>} */ (draw)[view]?.();
+}
+
+/** Opens Photos (from the dock, or File Explorer's sidebar). `view` picks the first view. */
+export async function openPhotos(/** @type {{view?: string, folder?: string}} */ opts = {}) {
+  const win = ensureWindow();
+  const dm = /** @type {any} */ (window).DockManager;
+  if (dm) {
+    if (!dm.windows?.[DOCK_ID]) dm.register(DOCK_ID, win, '#i-camera', t('photos.title', 'Photos'));
+    dm.restore(DOCK_ID);
+  }
+  win.classList.remove('window-minimized');
+  win.classList.add('open');
+  win.style.removeProperty('display');
+  win.style.display = 'flex';
+  bringToFront(win);
+  KibotoEventBus.emit('window:open', { id: WIN_ID });
+  S.albums = null;
+  try {
+    S.overview = await photosApi.overview();
+  } catch (err) {
+    S.overview = null;
+    viewEl().innerHTML = note(errorText(err), 'alert');
+    return win;
+  }
+  if (opts.folder) S.folder = opts.folder;
+  const first = opts.view && VIEWS.includes(opts.view) ? opts.view : opts.folder ? 'folder' : S.view;
+  await setView(VIEWS.includes(first) ? first : 'timeline');
+  return win;
+}

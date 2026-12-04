@@ -1,0 +1,387 @@
+"""The Photos app's routes: the library from Kib's index, people in photos, shared family albums
+and the photos behind an album's share link.
+
+The work is in backend/services/photo_library.py, photo_faces.py and photo_albums.py. Every
+answer holds only photos the asking person may open, read from the index without waking a drive.
+"""
+
+import asyncio
+import datetime
+import secrets
+import time
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+
+from backend.api.files import share_links
+from backend.auth import AuthenticatedPrincipal, get_current_principal, require_scope
+from backend.errors import ApiError
+from backend.passwords import hash_password
+from backend.rate_limit import rate_limit
+from backend.services import photo_albums, photo_faces, photo_library, photo_screen, public_links
+
+router = APIRouter(tags=["Photos"])
+READ = Depends(require_scope("shares:read", "storage:read", "system:view"))
+ADMIN = Depends(require_scope("system:config"))
+# changing names and albums: what a person may write to their own folders (guests and read-only tokens may not)
+WRITE = Depends(require_scope("shares:user_write", "files:write", "storage:admin"))
+LINK_SCOPES = ("files:write", "shares:user_write", "storage:admin")
+NO_OUTSIDE_ROLES = ("kid", "guest")
+
+
+def _user(principal: AuthenticatedPrincipal) -> str:
+    return str(principal.username or "").lower()
+
+
+def _refused(e: photo_albums.Refused) -> ApiError:
+    return ApiError(e.status, str(e), e.code)
+
+
+async def _albums(fn: Any, *args: Any) -> Any:
+    try:
+        return await asyncio.to_thread(fn, *args)
+    except photo_albums.Refused as e:
+        raise _refused(e) from None
+
+
+def _can_link(principal: AuthenticatedPrincipal) -> bool:
+    return principal.role_id not in NO_OUTSIDE_ROLES and any(principal.has_scope(s) for s in LINK_SCOPES)
+
+
+# ---------- the library ----------
+
+
+@router.get("/photos/overview", dependencies=[READ])
+async def photos_overview(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """What the app starts from: whether Kib's index is there and how many photos it holds for this
+    person, whether people grouping is on (and a face model is here), and what the person may do."""
+    found = await asyncio.to_thread(photo_library.overview, principal)
+    admin = photo_albums.is_admin(principal)
+    faces = await asyncio.to_thread(photo_faces.status, False)
+    return {
+        **found,
+        "faces": faces,
+        "is_admin": admin,
+        "can_link": _can_link(principal),
+        "can_name": principal.role_id != "guest",
+        "me": _user(principal),
+    }
+
+
+@router.get("/photos/timeline", dependencies=[READ])
+async def photos_timeline(
+    offset: int = 0, limit: int = 200, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Every photo of the person's by the day it was taken, newest first, a page at a time."""
+    return await asyncio.to_thread(photo_library.timeline, principal, offset, limit)
+
+
+@router.get("/photos/on-this-day", dependencies=[READ])
+async def photos_on_this_day(
+    date: str | None = None, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Photos taken on this day (YYYY-MM-DD, today when left out) in earlier years, by year."""
+    try:
+        day = datetime.date.fromisoformat(date) if date else datetime.date.today()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="date is YYYY-MM-DD") from None
+    return await asyncio.to_thread(photo_library.on_this_day, principal, day)
+
+
+@router.get("/photos/albums", dependencies=[READ])
+async def photos_smart_albums(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Smart albums: the places and the things the person's photos show (from Kib's index)."""
+    return await asyncio.to_thread(photo_library.smart_albums, principal)
+
+
+@router.get("/photos/album", dependencies=[READ])
+async def photos_album(
+    kind: str,
+    key: str,
+    offset: int = 0,
+    limit: int = 200,
+    cell: float = 2.0,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """The photos of one smart album: kind place, thing, cell (a map square) or year."""
+    try:
+        return await asyncio.to_thread(photo_library.album, principal, kind, key, offset, limit, cell)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from None
+
+
+@router.get("/photos/map", dependencies=[READ])
+async def photos_map(cell: float = 2.0, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Where the photos were taken, in squares of `cell` degrees, for the app's offline map."""
+    return await asyncio.to_thread(photo_library.map_points, principal, cell)
+
+
+@router.get("/photos/search", dependencies=[READ])
+async def photos_search(
+    q: str = "", offset: int = 0, limit: int = 200, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Photos whose caption, tags, place, file name or text read in them hold every word."""
+    return await asyncio.to_thread(photo_library.search, principal, q[:200], offset, limit)
+
+
+# ---------- people in photos ----------
+
+
+class PhotosFacesIn(BaseModel):
+    enabled: bool | None = None
+    kids_allowed: list[str] | None = Field(default=None, max_length=200)
+
+
+class PhotosPersonIn(BaseModel):
+    name: str | None = Field(default=None, max_length=200)
+    hidden: bool | None = None
+
+
+@router.get("/photos/faces", dependencies=[READ])
+async def photos_faces(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Whether people grouping is on and which face model reads faces; for an administrator also
+    the kids allowed and how far it got."""
+    return await asyncio.to_thread(photo_faces.status, photo_albums.is_admin(principal))
+
+
+@router.put("/photos/faces", dependencies=[ADMIN])
+async def photos_faces_put(req: PhotosFacesIn):
+    """An administrator turns people grouping on or off and chooses the kids whose photos may be read."""
+    await asyncio.to_thread(photo_faces.save_settings, req.enabled, req.kids_allowed)
+    return await asyncio.to_thread(photo_faces.status, True)
+
+
+@router.post("/photos/faces/forget", dependencies=[ADMIN])
+async def photos_faces_forget():
+    """Deletes every face, person and name found in photos, and turns people grouping off."""
+    await asyncio.to_thread(photo_faces.forget_all)
+    return await asyncio.to_thread(photo_faces.status, True)
+
+
+def _faces_on() -> None:
+    if not photo_faces.settings()["enabled"]:
+        raise ApiError(409, "People in photos is off on this NAS.", "faces_off")
+
+
+@router.get("/photos/people", dependencies=[READ])
+async def photos_people(hidden: bool = False, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The people in photos this person may open (hidden=true: the people someone hid)."""
+    await asyncio.to_thread(_faces_on)
+    await asyncio.to_thread(photo_faces.start)
+    return {"people": await asyncio.to_thread(photo_faces.people, principal, hidden)}
+
+
+@router.get("/photos/people/{person_id}", dependencies=[READ])
+async def photos_person(
+    person_id: int,
+    offset: int = 0,
+    limit: int = 200,
+    principal: AuthenticatedPrincipal = Depends(get_current_principal),
+):
+    """The photos this person may open that show one person, by day."""
+    await asyncio.to_thread(_faces_on)
+    ids = await asyncio.to_thread(photo_faces.files_of, person_id, principal)
+    return {"person_id": person_id, **await asyncio.to_thread(photo_library.of_ids, principal, ids, offset, limit)}
+
+
+@router.put("/photos/people/{person_id}", dependencies=[WRITE])
+async def photos_person_put(
+    person_id: int, req: PhotosPersonIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Names a person for the whole household (a name another person has puts the two together),
+    or hides them from People. Guests can't."""
+    await asyncio.to_thread(_faces_on)
+    if principal.role_id == "guest":
+        raise ApiError(403, "Guests can't name people.", "faces_guest")
+    if not await asyncio.to_thread(photo_faces.files_of, person_id, principal):
+        raise ApiError(404, "This person is not in photos you can open.", "person_not_found")
+    out: dict[str, Any] = {"person_id": person_id}
+    try:
+        if req.name is not None:
+            out = await asyncio.to_thread(photo_faces.name_person, person_id, req.name, _user(principal))
+        if req.hidden is not None:
+            await asyncio.to_thread(photo_faces.hide_person, out["person_id"], req.hidden)
+            out["hidden"] = req.hidden
+    except KeyError:
+        raise ApiError(404, "This person is not in photos you can open.", "person_not_found") from None
+    return out
+
+
+# ---------- shared family albums ----------
+
+
+class PhotosAlbumIn(BaseModel):
+    title: str = Field(max_length=200)
+    users: list[str] = Field(default_factory=list, max_length=200)
+    groups: list[str] = Field(default_factory=list, max_length=64)
+
+
+class PhotosAlbumChange(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    users: list[str] | None = Field(default=None, max_length=200)
+    groups: list[str] | None = Field(default=None, max_length=64)
+
+
+class PhotosAlbumPaths(BaseModel):
+    paths: list[str] = Field(min_length=1, max_length=photo_albums.MAX_ADD)
+
+
+class PhotosAlbumLinkIn(BaseModel):
+    expires_hours: int | None = Field(default=168, ge=0, le=24 * 365)
+    password: str | None = Field(default=None, max_length=200)
+
+
+@router.get("/photos/invitees", dependencies=[READ])
+async def photos_invitees(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The people and groups an album can be shared with (names only)."""
+
+    def people() -> dict[str, Any]:
+        from backend.services import people_groups
+        from backend.users_db import list_users
+
+        me = _user(principal)
+        users = [
+            {"username": str(u["username"]).lower(), "name": u.get("display_name") or u["username"]}
+            for u in list_users()
+            if u.get("status", "active") == "active" and str(u["username"]).lower() != me
+        ]
+        return {"users": users, "groups": sorted(people_groups.list_groups())}
+
+    return await asyncio.to_thread(people)
+
+
+@router.get("/photos/shared-albums", dependencies=[READ])
+async def photos_shared_albums(principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """The albums this person made or is invited to."""
+    return {"albums": await asyncio.to_thread(photo_albums.mine, principal)}
+
+
+@router.post("/photos/shared-albums", dependencies=[WRITE])
+async def photos_shared_album_new(
+    req: PhotosAlbumIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Makes an album and invites people and groups; everyone invited can add photos to it."""
+    return await _albums(photo_albums.create, principal, req.title, req.users, req.groups)
+
+
+@router.get("/photos/shared-albums/{album_id}", dependencies=[READ])
+async def photos_shared_album(album_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """An album with the photos this person may open, by day; `hidden` counts the others."""
+    return await _albums(photo_albums.view, album_id, principal)
+
+
+@router.put("/photos/shared-albums/{album_id}", dependencies=[WRITE])
+async def photos_shared_album_put(
+    album_id: str, req: PhotosAlbumChange, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Renames the album or changes who is invited (its maker or an administrator)."""
+    return await _albums(photo_albums.update, album_id, principal, req.title, req.users, req.groups)
+
+
+@router.delete("/photos/shared-albums/{album_id}", dependencies=[WRITE])
+async def photos_shared_album_delete(album_id: str, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
+    """Deletes the album (never the photos in it) and its share links: its maker or an administrator."""
+    await _albums(photo_albums.delete, album_id, principal)
+    async with share_links._SHARE_LOCK:
+        links = share_links._load_share_links()
+        kept = {k: v for k, v in links.items() if not (v.get("kind") == "album" and v.get("album_id") == album_id)}
+        if len(kept) != len(links):
+            share_links._save_share_links(kept)
+    return {"deleted": album_id}
+
+
+@router.post("/photos/shared-albums/{album_id}/photos", dependencies=[WRITE])
+async def photos_shared_album_add(
+    album_id: str, req: PhotosAlbumPaths, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Adds photos the person may open; `skipped` says why the others were not added."""
+    return await _albums(photo_albums.add, album_id, principal, req.paths)
+
+
+@router.post("/photos/shared-albums/{album_id}/photos/remove", dependencies=[WRITE])
+async def photos_shared_album_remove(
+    album_id: str, req: PhotosAlbumPaths, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """Takes photos out of the album (the files stay): your own, or any in an album you made."""
+    return await _albums(photo_albums.remove, album_id, principal, req.paths)
+
+
+@router.post(
+    "/photos/shared-albums/{album_id}/link",
+    dependencies=[Depends(require_scope(*LINK_SCOPES)), Depends(rate_limit("share.create", 30, 3600))],
+)
+async def photos_shared_album_link(
+    album_id: str, req: PhotosAlbumLinkIn, principal: AuthenticatedPrincipal = Depends(get_current_principal)
+):
+    """A share link for outsiders (today's share links, listed and stopped with the others): it
+    shows the album's photos its maker may open, as screen-size copies without their metadata."""
+    album = await _albums(photo_albums.album_for_link, album_id, principal)
+    now = time.time()
+    hours = req.expires_hours
+    expires_at = now + hours * 3600 if hours else None
+    password = (req.password or "").strip()
+    if expires_at is None and not password:
+        raise HTTPException(status_code=400, detail="A link that never ends needs a password.")
+    token = secrets.token_urlsafe(24)
+    link = {
+        "token": token,
+        "kind": "album",
+        "album_id": album["id"],
+        "path": "",
+        "is_dir": True,
+        "filename": album["title"],
+        "label": album["title"],
+        "created_by": principal.username,
+        "created_at": now,
+        "expires_at": expires_at,
+        "max_downloads": None,
+        "download_count": 0,
+        "has_password": bool(password),
+        "password_hash": await asyncio.to_thread(hash_password, password) if password else None,
+    }
+    async with share_links._SHARE_LOCK:
+        links = share_links._drop_long_expired(share_links._load_share_links(), now)
+        links[token] = link
+        share_links._save_share_links(links)
+    out = {k: v for k, v in link.items() if k != "password_hash"}
+    return {**out, "url": f"/api/fs/shared/{token}", "public_url": public_links.public_url(token)}
+
+
+def _album_link_photo(token: str, n: int, key: str, thumb: bool) -> tuple[bytes, str]:
+    link = share_links._load_share_links().get(token)
+    if not link or link.get("kind") != "album":
+        raise HTTPException(status_code=404, detail="Share link not found or revoked")
+    if link.get("expires_at") and time.time() > link["expires_at"]:
+        raise HTTPException(status_code=410, detail="Share link has expired")
+    if not photo_albums.view_key_ok(token, key):
+        raise HTTPException(status_code=403, detail="Open the album's page again.")
+    paths = photo_albums.link_paths(link)
+    if not 0 <= n < len(paths):
+        raise HTTPException(status_code=404, detail="This photo is no longer in the album.")
+    try:
+        found = photo_screen.copy(paths[n], 1024 if thumb else photo_screen.SCREEN)
+    except (OSError, photo_screen.TooLarge):
+        found = None
+    if found is None:
+        raise HTTPException(status_code=404, detail="This photo can't be shown.")
+    return found
+
+
+@router.get("/fs/shared/{token}/photo/{n}")
+@router.get("/shared/{token}/photo/{n}")
+async def album_link_photo(token: str, n: int, request: Request, k: str = "", thumb: bool = False):
+    """One photo of an album's share link (no account needed): a screen-size copy, or a small one
+    for the page's grid. `k` is the key from the album's page."""
+    from backend.rate_limit import hit as _rl_hit
+
+    wait = _rl_hit(f"share.photo:{share_links._get_client_ip(request)}", 600, 60)
+    if wait:
+        raise HTTPException(status_code=429, detail=f"Too many requests. Try again in {wait}s.")
+    data, mime = await asyncio.to_thread(_album_link_photo, token, n, k, thumb)
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )

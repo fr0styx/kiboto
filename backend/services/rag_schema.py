@@ -292,6 +292,36 @@ CREATE TABLE IF NOT EXISTS pdf_ocr (
 );
 """
 
+# Faces found in photos by the Photos app (photo_faces.py): off until an administrator turns it on.
+# Kept in the index (encrypted with it when the install has a data key) and gone with the photo.
+FACES = """
+CREATE TABLE IF NOT EXISTS photo_faces (
+    face_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    file_id INTEGER NOT NULL REFERENCES indexed_files(file_id) ON DELETE CASCADE,
+    model TEXT NOT NULL,
+    box_json TEXT NOT NULL DEFAULT '[]',
+    score REAL NOT NULL DEFAULT 0,
+    vec BLOB NOT NULL,
+    person_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_photo_faces_person ON photo_faces(person_id);
+CREATE INDEX IF NOT EXISTS idx_photo_faces_file ON photo_faces(file_id);
+CREATE TABLE IF NOT EXISTS photo_face_scans (
+    file_id INTEGER PRIMARY KEY REFERENCES indexed_files(file_id) ON DELETE CASCADE,
+    model TEXT NOT NULL,
+    scanned_at REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS photo_face_people (
+    person_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL DEFAULT '',
+    hidden INTEGER NOT NULL DEFAULT 0,
+    centroid BLOB,
+    faces INTEGER NOT NULL DEFAULT 0,
+    named_by TEXT NOT NULL DEFAULT '',
+    updated_at REAL NOT NULL DEFAULT 0
+);
+"""
+
 REEMBED_STAGING = (
     "CREATE TABLE IF NOT EXISTS reembed_staging ("
     "chunk_id INTEGER PRIMARY KEY, embedding BLOB NOT NULL, model TEXT NOT NULL, dim INTEGER NOT NULL)"

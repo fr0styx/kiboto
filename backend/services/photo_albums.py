@@ -1,0 +1,405 @@
+"""Shared family albums for the Photos app: albums that everyone invited can add photos to.
+
+An album is a title, the person who made it, the people and groups invited, and the photos in
+it (paths, who added each and when), kept on the NAS in data/photo_albums.json. An album holds
+no copies: a photo stays where it is.
+
+- Anyone invited (and the maker) sees the album and adds photos they may open themselves.
+- Each person sees only the album's photos that are in folders they may open; the others are
+  counted, not shown (the app says how many).
+- The maker (or an administrator) renames the album, changes who is invited and deletes it;
+  a photo leaves it by the person who added it, the maker or an administrator.
+- Outsiders: the maker may make a share link (today's share links, kind "album"); the link
+  shows the photos its maker may still open, as screen-size copies without their metadata.
+
+Checks are made without touching a drive (the index's path rule), so a sleeping drive stays asleep.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import html
+import os
+import posixpath
+import secrets
+import threading
+import time
+from typing import Any
+
+from backend import config
+from backend.fsutil import atomic_write_json, json_locked, read_json
+from backend.services import people_groups, photo_formats, photo_index, photo_library
+
+MAX_ALBUMS = 500
+MAX_ITEMS = 5000
+MAX_TITLE = 80
+MAX_ADD = 500
+VIEW_KEY_S = 6 * 3600  # an album page's photo addresses work this long after the page was opened
+_VIEW_KEYS: dict[str, tuple[str, float]] = {}
+_VIEW_LOCK = threading.Lock()
+
+
+class Refused(Exception):
+    """Something the person may not do, with the HTTP status and a plain reason."""
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code = status, code
+
+
+def _file() -> str:
+    return os.path.join(config.DATA_DIR, "photo_albums.json")
+
+
+def _load() -> dict[str, dict[str, Any]]:
+    data = read_json(_file(), {}) or {}
+    albums = data.get("albums") if isinstance(data, dict) else None
+    return albums if isinstance(albums, dict) else {}
+
+
+def _save(albums: dict[str, dict[str, Any]]) -> None:
+    atomic_write_json(_file(), {"albums": albums})
+
+
+def _user(principal: Any) -> str:
+    return str(getattr(principal, "username", "") or "").lower()
+
+
+def is_admin(principal: Any) -> bool:
+    has = getattr(principal, "has_scope", None)
+    return bool(callable(has) and has("system:config"))
+
+
+def invited(album: dict[str, Any], username: str) -> bool:
+    if not username:
+        return False
+    if album.get("owner") == username or username in album.get("users", []):
+        return True
+    return bool(set(people_groups.groups_of(username)) & set(album.get("groups", [])))
+
+
+def _manages(album: dict[str, Any], principal: Any) -> bool:
+    return album.get("owner") == _user(principal) or is_admin(principal)
+
+
+def _get(albums: dict[str, dict[str, Any]], album_id: str, principal: Any) -> dict[str, Any]:
+    album = albums.get(album_id)
+    if album is None or not (invited(album, _user(principal)) or is_admin(principal)):
+        raise Refused(404, "album_not_found", "This album is not there, or you are not invited.")
+    return album
+
+
+def _title(title: str) -> str:
+    title = " ".join((title or "").split())[:MAX_TITLE]
+    if not title:
+        raise Refused(400, "album_needs_title", "Give the album a name.")
+    return title
+
+
+def _who(users: list[str] | None, groups: list[str] | None, owner: str) -> tuple[list[str], list[str]]:
+    """The invited people and groups that exist on this NAS (unknown names are left out)."""
+    from backend.users_db import list_users
+
+    known = {str(u["username"]).lower() for u in list_users() if u.get("status", "active") == "active"}
+    all_groups = set(people_groups.list_groups())
+    people = sorted({str(u).lower() for u in users or []} & known - {owner})
+    return people, sorted({str(g).lower() for g in groups or []} & all_groups)
+
+
+def summary(album: dict[str, Any], principal: Any) -> dict[str, Any]:
+    readable = photo_index.readable(principal)
+    items = album.get("items", [])
+    shown = [i for i in items if readable(i["path"])]
+    return {
+        "id": album["id"],
+        "title": album["title"],
+        "owner": album["owner"],
+        "users": album.get("users", []),
+        "groups": album.get("groups", []),
+        "created_at": album.get("created_at"),
+        "count": len(shown),
+        "hidden": len(items) - len(shown),
+        "cover": shown[-1]["path"] if shown else None,
+        "can_manage": _manages(album, principal),
+    }
+
+
+def mine(principal: Any) -> list[dict[str, Any]]:
+    """The albums this person made or is invited to, newest first."""
+    me = _user(principal)
+    found = [summary(a, principal) for a in _load().values() if invited(a, me)]
+    found.sort(key=lambda a: -(a["created_at"] or 0))
+    covers = photo_library.of_paths(principal, [a["cover"] for a in found if a["cover"]])
+    shown = photo_library.details([lt[0] for lt in covers.values()], principal)
+    for a in found:
+        it = shown.get(covers[a["cover"]][0]) if a["cover"] in covers else None
+        a["cover_id"] = it["file_id"] if it and it["thumb"] else None  # the index's picture: no drive wakes
+    return found
+
+
+@json_locked(lambda *a, **k: _file())
+def create(principal: Any, title: str, users: list[str] | None, groups: list[str] | None) -> dict[str, Any]:
+    if getattr(principal, "role_id", "") == "guest":
+        raise Refused(403, "album_guest", "Guests can't make albums.")
+    albums = _load()
+    if len(albums) >= MAX_ALBUMS:
+        raise Refused(409, "album_too_many", "This NAS has as many albums as it keeps. Delete one first.")
+    me = _user(principal)
+    people, teams = _who(users, groups, me)
+    album_id = secrets.token_hex(8)
+    albums[album_id] = {
+        "id": album_id,
+        "title": _title(title),
+        "owner": me,
+        "users": people,
+        "groups": teams,
+        "created_at": time.time(),
+        "items": [],
+    }
+    _save(albums)
+    return summary(albums[album_id], principal)
+
+
+@json_locked(lambda *a, **k: _file())
+def update(
+    album_id: str, principal: Any, title: str | None, users: list[str] | None, groups: list[str] | None
+) -> dict[str, Any]:
+    albums = _load()
+    album = _get(albums, album_id, principal)
+    if not _manages(album, principal):
+        raise Refused(403, "album_not_yours", "Only the person who made the album can change it.")
+    if title is not None:
+        album["title"] = _title(title)
+    if users is not None or groups is not None:
+        people, teams = _who(
+            users if users is not None else album["users"],
+            groups if groups is not None else album["groups"],
+            album["owner"],
+        )
+        album["users"], album["groups"] = people, teams
+    _save(albums)
+    return summary(album, principal)
+
+
+@json_locked(lambda *a, **k: _file())
+def delete(album_id: str, principal: Any) -> None:
+    albums = _load()
+    album = _get(albums, album_id, principal)
+    if not _manages(album, principal):
+        raise Refused(403, "album_not_yours", "Only the person who made the album can delete it.")
+    del albums[album_id]
+    _save(albums)
+
+
+def _clean(path: str) -> str:
+    p = str(path or "")
+    if not p.startswith("/") or "\x00" in p or posixpath.normpath(p) != p:
+        return ""
+    return p
+
+
+@json_locked(lambda *a, **k: _file())
+def add(album_id: str, principal: Any, paths: list[str]) -> dict[str, Any]:
+    """Adds photos the person may open; the others are listed with the reason."""
+    albums = _load()
+    album = _get(albums, album_id, principal)
+    readable = photo_index.readable(principal)
+    have = {i["path"] for i in album["items"]}
+    added, skipped = [], []
+    for raw in list(dict.fromkeys(paths))[:MAX_ADD]:
+        p = _clean(raw)
+        if not p or not photo_formats.is_image(p):
+            skipped.append({"path": raw, "why": "not_a_photo"})
+        elif not readable(p):
+            skipped.append({"path": raw, "why": "no_access"})
+        elif p in have:
+            skipped.append({"path": raw, "why": "already_there"})
+        elif len(album["items"]) >= MAX_ITEMS:
+            skipped.append({"path": raw, "why": "album_full"})
+        else:
+            album["items"].append({"path": p, "added_by": _user(principal), "added_at": time.time()})
+            have.add(p)
+            added.append(p)
+    if added:
+        _save(albums)
+    return {"added": added, "skipped": skipped, **summary(album, principal)}
+
+
+@json_locked(lambda *a, **k: _file())
+def remove(album_id: str, principal: Any, paths: list[str]) -> dict[str, Any]:
+    """Takes photos out (never deletes them): your own additions, or any when you made the album."""
+    albums = _load()
+    album = _get(albums, album_id, principal)
+    me, manager, wanted = _user(principal), _manages(album, principal), set(paths)
+    kept, removed = [], []
+    for it in album["items"]:
+        if it["path"] in wanted and (manager or it.get("added_by") == me):
+            removed.append(it["path"])
+        else:
+            kept.append(it)
+    if removed:
+        album["items"] = kept
+        _save(albums)
+    return {"removed": removed, **summary(album, principal)}
+
+
+def _bare(path: str, sleep: photo_library.Sleep) -> dict[str, Any]:
+    """A photo Kib's index doesn't know yet: its name and folder only."""
+    return {
+        "path": path,
+        "name": posixpath.basename(path),
+        "file_id": None,
+        "taken_at": None,
+        "mtime": 0,
+        "size": 0,
+        "width": 0,
+        "height": 0,
+        "dominant": "",
+        "thumb": False,
+        "place": "",
+        "asleep": sleep("", posixpath.dirname(path)),
+    }
+
+
+def photos(paths: list[str], principal: Any) -> list[dict[str, Any]]:
+    """The photos at these paths as the app draws them, by the day they were taken, newest first."""
+    lights = photo_library.of_paths(principal, paths)
+    sleep = photo_library.Sleep()
+    found = photo_library.details([lt[0] for lt in lights.values()], principal, sleep)
+    rows = []
+    for p in paths:
+        lt = lights.get(p)
+        it = found.get(lt[0]) if lt else None
+        rows.append((lt[2] if lt else None, it or _bare(p, sleep)))
+    rows.sort(key=lambda r: (r[0] is None, -(r[0] or 0.0), r[1]["path"]))
+    days: list[dict[str, Any]] = []
+    for ts, it in rows:
+        day = photo_library._day(ts)
+        if not days or days[-1]["date"] != day:
+            days.append({"date": day, "count": 0, "items": []})
+        days[-1]["items"].append(it)
+        days[-1]["count"] += 1
+    return days
+
+
+def view(album_id: str, principal: Any) -> dict[str, Any]:
+    """An album with the photos this person may open, by day."""
+    album = _get(_load(), album_id, principal)
+    readable = photo_index.readable(principal)
+    paths = [i["path"] for i in album["items"] if readable(i["path"])]
+    added_by = {i["path"]: i.get("added_by", "") for i in album["items"]}
+    days = photos(paths, principal)
+    for d in days:
+        for it in d["items"]:
+            it["added_by"] = added_by.get(it["path"], "")
+    return {**summary(album, principal), "days": days}
+
+
+def album_for_link(album_id: str, principal: Any) -> dict[str, Any]:
+    """The album a share link is being made for: only its maker (or an administrator) makes one."""
+    album = _get(_load(), album_id, principal)
+    if not _manages(album, principal):
+        raise Refused(403, "album_not_yours", "Only the person who made the album can share it with a link.")
+    if getattr(principal, "role_id", "") in ("kid", "guest"):
+        raise Refused(403, "album_link_role", "Kids and guests can't make links for outsiders.")
+    return album
+
+
+# ---------- the page an album's share link opens (under /api/fs/shared, no account needed) ----------
+
+
+def link_creator(created_by: str) -> Any:
+    """The person who made a link, while their account is active (None otherwise)."""
+    from backend.auth import AuthenticatedPrincipal
+    from backend.users_db import get_user_by_username
+
+    user = get_user_by_username(created_by or "")
+    if not user or user.get("status") != "active":
+        return None
+    return AuthenticatedPrincipal(
+        {
+            "user_id": user["id"],
+            "username": user["username"],
+            "role_id": user.get("role_id"),
+            "scopes": user.get("scopes") or [],
+        }
+    )
+
+
+def link_paths(link: dict[str, Any]) -> list[str]:
+    """The photos an album link shows: those in the album its maker may still open (newest added last)."""
+    creator = link_creator(link.get("created_by", ""))
+    album = _load().get(str(link.get("album_id") or ""))
+    if creator is None or album is None or not invited(album, _user(creator)):
+        return []
+    readable = photo_index.readable(creator)
+    return [i["path"] for i in album["items"] if readable(i["path"])]
+
+
+def mint_view_key(token: str) -> str:
+    """A key the page's photo addresses carry, so a password link's photos need the opened page."""
+    now = time.time()
+    with _VIEW_LOCK:
+        for t in [t for t, (_k, exp) in _VIEW_KEYS.items() if exp < now]:
+            del _VIEW_KEYS[t]
+        key, exp = _VIEW_KEYS.get(token, ("", 0.0))
+        if exp - now < VIEW_KEY_S / 2:
+            key = secrets.token_urlsafe(18)
+        _VIEW_KEYS[token] = (key, now + VIEW_KEY_S)
+    return key
+
+
+def view_key_ok(token: str, key: str) -> bool:
+    with _VIEW_LOCK:
+        want, exp = _VIEW_KEYS.get(token, ("", 0.0))
+    return bool(key) and exp > time.time() and secrets.compare_digest(want, key)
+
+
+_STYLE = (
+    "body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e5e7eb;margin:0;padding:24px}"
+    "h1{font-size:22px;margin:0 0 4px}p{color:#9ca3af;margin:0 0 18px;font-size:14px}"
+    "ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}"
+    "a{display:block;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#111827}"
+    "img{width:100%;height:100%;object-fit:cover;display:block}"
+)
+CSP = (
+    f"default-src 'none'; img-src 'self'; style-src 'sha256-{base64.b64encode(hashlib.sha256(_STYLE.encode()).digest()).decode()}'; "
+    "form-action 'none'; frame-ancestors 'none'; base-uri 'none'"
+)
+
+
+def link_page(token: str, link: dict[str, Any]) -> str:
+    """The album's page: a grid of its photos; each opens a screen-size copy."""
+    paths = link_paths(link)
+    key = mint_view_key(token)
+    title = html.escape(str(link.get("label") or "Photos"))
+    cells = "".join(
+        f'<li><a href="{token}/photo/{n}?k={key}" target="_blank" rel="noopener">'
+        f'<img src="{token}/photo/{n}?k={key}&amp;thumb=1" alt="" loading="lazy"></a></li>'
+        for n in range(len(paths))
+    )
+    count = f"{len(paths)} photo{'s' if len(paths) != 1 else ''}"
+    return (
+        f'<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" '
+        f'content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">'
+        f"<title>{title}</title><style>{_STYLE}</style></head><body><h1>{title}</h1><p>{count}</p>"
+        f"<ul>{cells}</ul></body></html>"
+    )
+
+
+def link_info(token: str, link: dict[str, Any]) -> dict[str, Any]:
+    """The documented fields of a link's info, for an album link."""
+    return {
+        "token": token,
+        "kind": "album",
+        "filename": link.get("label") or "",
+        "label": link.get("label") or "",
+        "is_dir": True,
+        "size_bytes": 0,
+        "download_count": link.get("download_count", 0),
+        "max_downloads": link.get("max_downloads"),
+        "has_password": bool(link.get("has_password")),
+        "expires_at": link.get("expires_at"),
+        "count": len(link_paths(link)),
+    }

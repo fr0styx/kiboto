@@ -130,6 +130,10 @@
    "id": "myapps",
    "icon": "#i-chip"
   },
+  "photos": {
+   "id": "photos",
+   "icon": "#i-camera"
+  },
   "kib": {
    "id": "kib",
    "icon": "#i-kib"

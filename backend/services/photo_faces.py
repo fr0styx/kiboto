@@ -1,0 +1,413 @@
+"""People in photos for the Photos app: faces grouped by person, on the NAS only, OFF by default.
+
+An administrator turns it on (data/photo_faces.json). Nothing is grouped until a face model is
+on the NAS (face_model.py: none ships today, so the switch alone finds nothing). With one, the
+index's stored thumbnails are read (never a drive, never sent anywhere), each face's vector is
+kept in the index (encrypted with it when the install has a data key) and faces close enough
+are put together as one person.
+
+- Kids' photos (those a kid account owns, and those in a kid's home folder) are never read
+  unless an administrator allows it for that kid; taking the allowance back forgets their faces.
+- Names belong to the household: one name per person for everyone on this NAS. Naming a person
+  with a name another person has puts the two together.
+- A person sees only people in photos they may open, counted over those photos.
+- Forget everything deletes every face, person and name and turns the feature off.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import os
+import struct
+import threading
+import time
+from typing import Any
+
+from backend import config
+from backend.config import logger
+from backend.fsutil import atomic_write_json, read_json
+from backend.services import face_model, photo_index, rag_schema
+
+BATCH = 16
+PAUSE = 0.5  # seconds between batches, so the index stays free for searches
+MIN_FACES = 2  # a person shows once this many faces are theirs
+MAX_NAME = 60
+MAX_PEOPLE = 500
+_RUN: dict[str, threading.Thread] = {}
+_RUN_LOCK = threading.Lock()
+
+
+def _file() -> str:
+    return os.path.join(config.DATA_DIR, "photo_faces.json")
+
+
+def settings() -> dict[str, Any]:
+    data = read_json(_file(), {}) or {}
+    kids = data.get("kids_allowed") if isinstance(data, dict) else None
+    return {
+        "enabled": bool(isinstance(data, dict) and data.get("enabled")),
+        "kids_allowed": sorted({str(k).lower() for k in kids if k}) if isinstance(kids, list) else [],
+    }
+
+
+def kids() -> list[dict[str, str]]:
+    """The kid accounts: username and home folder."""
+    from backend.users_db import list_users
+
+    return [
+        {"username": str(u["username"]).lower(), "home": str(u.get("home_directory") or "").rstrip("/")}
+        for u in list_users()
+        if u.get("role_id") == "kid"
+    ]
+
+
+def blocked_kids(cfg: dict[str, Any] | None = None) -> list[dict[str, str]]:
+    allowed = set((cfg or settings())["kids_allowed"])
+    return [k for k in kids() if k["username"] not in allowed]
+
+
+def _engine() -> Any:
+    return photo_index._engine()
+
+
+def _write(fn: Any) -> Any:
+    """Runs fn(conn) on a writable index connection with the face tables in place."""
+    engine = _engine()
+    with engine._write_lock:
+        conn = engine._get_conn()
+        try:
+            conn.executescript(rag_schema.FACES)
+            out = fn(conn)
+            conn.commit()
+            return out
+        finally:
+            conn.close()
+
+
+def _kid_clause(blocked: list[dict[str, str]]) -> tuple[str, list[Any]]:
+    """SQL (on indexed_files f) that leaves out the photos of these kids."""
+    if not blocked:
+        return "1=1", []
+    parts = [f"f.owner_username NOT IN ({','.join('?' for _ in blocked)})"]
+    params: list[Any] = [k["username"] for k in blocked]
+    for k in blocked:
+        if k["home"]:
+            parts.append("f.canonical_path NOT LIKE ? ESCAPE '\\'")
+            params.append(k["home"].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "/%")
+    return " AND ".join(parts), params
+
+
+_PENDING = """FROM photo_assets p JOIN indexed_files f ON f.file_id = p.file_id
+LEFT JOIN photo_face_scans s ON s.file_id = p.file_id AND s.model = ?
+WHERE s.file_id IS NULL AND f.parse_status = 'ok' AND p.thumb_webp IS NOT NULL AND {kids}"""
+
+
+def pack(vec: list[float]) -> bytes:
+    return struct.pack(f"<{len(vec)}f", *vec)
+
+
+def unpack(blob: bytes | None) -> list[float]:
+    if not blob:
+        return []
+    return list(struct.unpack(f"<{len(blob) // 4}f", blob))
+
+
+def _norm(vec: list[float]) -> list[float]:
+    n = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / n for v in vec]
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    if not a or len(a) != len(b):
+        return -1.0
+    return sum(x * y for x, y in zip(_norm(a), _norm(b), strict=True))
+
+
+def run_batch(model: Any, limit: int = BATCH) -> int:
+    """Reads faces from up to `limit` photos not read yet; returns how many photos were read."""
+    cfg = settings()
+    if not cfg["enabled"] or model is None:
+        return 0
+    kid_sql, kid_params = _kid_clause(blocked_kids(cfg))
+    sql = "SELECT p.file_id, p.thumb_webp " + _PENDING.format(kids=kid_sql) + " ORDER BY f.mtime_ns DESC LIMIT ?"
+    rows = _write(lambda c: c.execute(sql, [model.name, *kid_params, int(limit)]).fetchall())
+    if not rows:
+        return 0
+    found: list[tuple[int, list[Any]]] = []
+    for r in rows:
+        try:
+            found.append((int(r["file_id"]), list(model.faces(bytes(r["thumb_webp"])))))
+        except (ValueError, OSError, RuntimeError):
+            logger.info("[Photos] the face model could not read photo %s", r["file_id"], exc_info=True)
+            found.append((int(r["file_id"]), []))
+
+    def store(conn: Any) -> None:
+        now = time.time()
+        for fid, faces in found:
+            conn.execute(
+                "INSERT OR REPLACE INTO photo_face_scans (file_id, model, scanned_at) VALUES (?, ?, ?)",
+                (fid, model.name, now),
+            )
+            for f in faces:
+                conn.execute(
+                    "INSERT INTO photo_faces (file_id, model, box_json, score, vec) VALUES (?, ?, ?, ?, ?)",
+                    (fid, model.name, json.dumps([round(float(x), 4) for x in f.box]), float(f.score), pack(f.vector)),
+                )
+        group(conn, model)
+
+    _write(store)
+    return len(rows)
+
+
+def group(conn: Any, model: Any) -> int:
+    """Puts each face without a person with the closest person, or starts a new one."""
+    people = {
+        int(r["person_id"]): [unpack(r["centroid"]), int(r["faces"])]
+        for r in conn.execute("SELECT person_id, centroid, faces FROM photo_face_people")
+    }
+    loose = conn.execute("SELECT face_id, vec FROM photo_faces WHERE person_id IS NULL AND model = ?", (model.name,))
+    placed = 0
+    for face in loose.fetchall():
+        vec = _norm(unpack(face["vec"]))
+        best, best_sim = None, float(model.threshold)
+        for pid, (centre, _n) in people.items():
+            sim = cosine(vec, centre)
+            if sim >= best_sim:
+                best, best_sim = pid, sim
+        if best is None:
+            if len(people) >= MAX_PEOPLE:
+                continue
+            cur = conn.execute(
+                "INSERT INTO photo_face_people (centroid, faces, updated_at) VALUES (?, 0, ?)", (pack(vec), time.time())
+            )
+            best = int(cur.lastrowid)
+            people[best] = [vec, 0]
+        centre, n = people[best]
+        people[best] = [[(c * n + v) / (n + 1) for c, v in zip(centre, vec, strict=True)], n + 1]
+        conn.execute("UPDATE photo_faces SET person_id = ? WHERE face_id = ?", (best, face["face_id"]))
+        placed += 1
+    for pid, (centre, n) in people.items():
+        conn.execute("UPDATE photo_face_people SET centroid = ?, faces = ? WHERE person_id = ?", (pack(centre), n, pid))
+    return placed
+
+
+def _worker(key: str) -> None:
+    try:
+        while settings()["enabled"]:
+            model = face_model.current()
+            if model is None or run_batch(model) == 0:
+                break
+            time.sleep(PAUSE)
+    except (OSError, RuntimeError, ValueError):
+        logger.warning("[Photos] reading faces stopped", exc_info=True)
+    finally:
+        with _RUN_LOCK:
+            _RUN.pop(key, None)
+
+
+def start() -> bool:
+    """Reads the photos not read yet, in the background, when it is on and a model is here."""
+    if not settings()["enabled"] or face_model.current() is None:
+        return False
+    with _RUN_LOCK:
+        if "faces" in _RUN:
+            return False
+        t = threading.Thread(target=_worker, args=("faces",), name="photo-faces", daemon=True)
+        _RUN["faces"] = t
+    t.start()
+    return True
+
+
+def running() -> bool:
+    with _RUN_LOCK:
+        return "faces" in _RUN
+
+
+def save_settings(enabled: bool | None, kids_allowed: list[str] | None) -> dict[str, Any]:
+    """An administrator's change; a kid taken off the allowed list has their faces forgotten."""
+    cfg = settings()
+    known = {k["username"] for k in kids()}
+    if kids_allowed is not None:
+        wanted = sorted({str(k).lower() for k in kids_allowed if str(k).lower() in known})
+        dropped = [k for k in kids() if k["username"] in set(cfg["kids_allowed"]) - set(wanted)]
+        cfg["kids_allowed"] = wanted
+        if dropped:
+            forget_kids(dropped)
+    if enabled is not None:
+        cfg["enabled"] = bool(enabled)
+    atomic_write_json(_file(), cfg)
+    if cfg["enabled"]:
+        start()
+    return cfg
+
+
+def forget_kids(dropped: list[dict[str, str]]) -> None:
+    sql, params = _kid_clause(dropped)
+    where = f"file_id IN (SELECT f.file_id FROM indexed_files f WHERE NOT ({sql}))"
+
+    def drop(conn: Any) -> None:
+        conn.execute(f"DELETE FROM photo_faces WHERE {where}", params)
+        conn.execute(f"DELETE FROM photo_face_scans WHERE {where}", params)
+        _tidy(conn)
+
+    _write(drop)
+
+
+def _tidy(conn: Any) -> None:
+    """People without faces go; the others get their face count again."""
+    conn.execute(
+        "DELETE FROM photo_face_people WHERE person_id NOT IN (SELECT DISTINCT person_id FROM photo_faces "
+        "WHERE person_id IS NOT NULL)"
+    )
+    conn.execute(
+        "UPDATE photo_face_people SET faces = (SELECT COUNT(*) FROM photo_faces pf "
+        "WHERE pf.person_id = photo_face_people.person_id)"
+    )
+
+
+def forget_all() -> None:
+    """Every face, person and name is deleted, and the feature is turned off."""
+
+    def drop(conn: Any) -> None:
+        for table in ("photo_faces", "photo_face_scans", "photo_face_people"):
+            conn.execute(f"DELETE FROM {table}")
+
+    if os.path.exists(_engine().db_path):
+        _write(drop)
+    atomic_write_json(_file(), {**settings(), "enabled": False})
+
+
+_SEEN_SQL = """
+SELECT pf.person_id, pf.file_id, pf.box_json, f.canonical_path, (p.thumb_webp IS NOT NULL) AS has_thumb,
+       pp.name, pp.hidden
+FROM photo_faces pf
+JOIN indexed_files f ON f.file_id = pf.file_id
+JOIN photo_assets p ON p.file_id = pf.file_id
+JOIN photo_face_people pp ON pp.person_id = pf.person_id
+WHERE f.parse_status = 'ok' AND {rbac}
+ORDER BY f.mtime_ns DESC
+"""
+
+
+def _has_tables() -> bool:
+    """Whether faces were ever read here (the tables exist), asked without writing to the index."""
+    conn = photo_index._conn(_engine())
+    if conn is None:
+        return False
+    try:
+        found = conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'photo_face_people'")
+        return found.fetchone() is not None
+    finally:
+        conn.close()
+
+
+def people(principal: Any, hidden: bool = False) -> list[dict[str, Any]]:
+    """The people in photos this person may open: name, how many of those photos, a face to show."""
+    if not _has_tables():
+        return []
+    by: dict[int, dict[str, Any]] = {}
+    for r in photo_index._query(_SEEN_SQL, [], principal):
+        if bool(r["hidden"]) != hidden:
+            continue
+        pid = int(r["person_id"])
+        entry = by.setdefault(pid, {"person_id": pid, "name": r["name"] or "", "files": set(), "faces": 0})
+        entry["faces"] += 1
+        entry["files"].add(int(r["file_id"]))
+        if "cover" not in entry and r["has_thumb"]:
+            box = json.loads(r["box_json"] or "[]")
+            entry["cover"] = {"file_id": int(r["file_id"]), "box": box if len(box) == 4 else None}
+    out = []
+    for e in by.values():
+        if e["faces"] >= MIN_FACES or e["name"]:
+            out.append(
+                {"person_id": e["person_id"], "name": e["name"], "count": len(e["files"]), "cover": e.get("cover")}
+            )
+    out.sort(key=lambda p: (not p["name"], -p["count"], p["name"].lower()))
+    return out
+
+
+def files_of(person_id: int, principal: Any) -> set[int]:
+    """The photos this person may open that show `person_id`."""
+    if not _has_tables():
+        return set()
+    sql = _SEEN_SQL.replace("WHERE f.parse_status", "WHERE pf.person_id = ? AND f.parse_status")
+    return {int(r["file_id"]) for r in photo_index._query(sql, [int(person_id)], principal)}
+
+
+def name_person(person_id: int, name: str, by: str) -> dict[str, Any]:
+    """Names a person for the household. A name another person has puts the two together."""
+    name = " ".join((name or "").split())[:MAX_NAME]
+
+    def do(conn: Any) -> dict[str, Any]:
+        if not conn.execute("SELECT 1 FROM photo_face_people WHERE person_id = ?", (person_id,)).fetchone():
+            raise KeyError(person_id)
+        other = None
+        if name:
+            other = conn.execute(
+                "SELECT person_id FROM photo_face_people WHERE lower(name) = lower(?) AND person_id != ?",
+                (name, person_id),
+            ).fetchone()
+        if other is None:
+            conn.execute(
+                "UPDATE photo_face_people SET name = ?, named_by = ?, updated_at = ? WHERE person_id = ?",
+                (name, by, time.time(), person_id),
+            )
+            return {"person_id": person_id, "name": name, "merged": False}
+        keep = int(other["person_id"])
+        conn.execute("UPDATE photo_faces SET person_id = ? WHERE person_id = ?", (keep, person_id))
+        conn.execute("DELETE FROM photo_face_people WHERE person_id = ?", (person_id,))
+        _recentre(conn, keep)
+        _tidy(conn)
+        return {"person_id": keep, "name": name, "merged": True}
+
+    return _write(do)
+
+
+def _recentre(conn: Any, person_id: int) -> None:
+    vecs = [
+        _norm(unpack(r["vec"])) for r in conn.execute("SELECT vec FROM photo_faces WHERE person_id = ?", (person_id,))
+    ]
+    if vecs:
+        centre = [sum(col) / len(vecs) for col in zip(*vecs, strict=True)]
+        conn.execute("UPDATE photo_face_people SET centroid = ? WHERE person_id = ?", (pack(centre), person_id))
+
+
+def hide_person(person_id: int, hidden: bool) -> None:
+    def do(conn: Any) -> None:
+        cur = conn.execute("UPDATE photo_face_people SET hidden = ? WHERE person_id = ?", (int(hidden), person_id))
+        if not cur.rowcount:
+            raise KeyError(person_id)
+
+    _write(do)
+
+
+def _counts() -> dict[str, int]:
+    engine = _engine()
+    if not os.path.exists(engine.db_path):
+        return {"scanned": 0, "faces": 0, "people": 0}
+
+    def count(conn: Any) -> dict[str, int]:
+        return {
+            "scanned": conn.execute("SELECT COUNT(*) FROM photo_face_scans").fetchone()[0],
+            "faces": conn.execute("SELECT COUNT(*) FROM photo_faces").fetchone()[0],
+            "people": conn.execute("SELECT COUNT(*) FROM photo_face_people").fetchone()[0],
+        }
+
+    return _write(count)
+
+
+def status(admin: bool) -> dict[str, Any]:
+    """Whether people grouping is on, which model reads faces, and how far it got."""
+    cfg = settings()
+    model = face_model.current()
+    out: dict[str, Any] = {
+        "enabled": cfg["enabled"],
+        "model": model.name if model is not None else None,
+        "running": running(),
+    }
+    if admin:
+        out["kids_allowed"] = cfg["kids_allowed"]
+        out["kids"] = [k["username"] for k in kids()]
+        out.update(_counts() if cfg["enabled"] or model is not None else {"scanned": 0, "faces": 0, "people": 0})
+    return out

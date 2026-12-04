@@ -1,0 +1,78 @@
+// The Photos app's server calls (backend/api/photos_app.py) and the addresses of its pictures.
+// Thumbnails come from Kib's index (/api/media/thumbnail/<id>), so showing them wakes no drive.
+import { api } from '../../api.js';
+import { t } from '../../i18n.js';
+
+export const PAGE = 300;
+const enc = encodeURIComponent;
+
+/** A query string of the values that are set. */
+export function query(/** @type {Record<string, any>} */ params) {
+  return Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${k}=${enc(String(v))}`)
+    .join('&');
+}
+
+const albumUrl = (/** @type {string} */ id, part = '') => `/api/photos/shared-albums/${enc(id)}${part}`;
+
+export const photosApi = {
+  overview: () => api.get('/api/photos/overview'),
+  timeline: (offset = 0) => api.get(`/api/photos/timeline?${query({ offset, limit: PAGE })}`),
+  onThisDay: (date = '') => api.get(`/api/photos/on-this-day?${query({ date })}`),
+  albums: () => api.get('/api/photos/albums'),
+  album: (/** @type {string} */ kind, /** @type {string} */ key, offset = 0) =>
+    api.get(`/api/photos/album?${query({ kind, key, offset, limit: PAGE })}`),
+  map: () => api.get('/api/photos/map'),
+  search: (/** @type {string} */ q, offset = 0) => api.get(`/api/photos/search?${query({ q, offset, limit: PAGE })}`),
+  folder: (/** @type {string} */ folder, offset = 0) =>
+    api.get(`/api/fs/photo/timeline?${query({ folder, recursive: 'true', offset, limit: PAGE })}`),
+  faces: () => api.get('/api/photos/faces'),
+  setFaces: (/** @type {any} */ body) => api.put('/api/photos/faces', body),
+  forgetFaces: () => api.post('/api/photos/faces/forget', {}),
+  people: (hidden = false) => api.get(`/api/photos/people${hidden ? '?hidden=true' : ''}`),
+  person: (/** @type {number} */ id, offset = 0) =>
+    api.get(`/api/photos/people/${enc(id)}?${query({ offset, limit: PAGE })}`),
+  setPerson: (/** @type {number} */ id, /** @type {any} */ body) => api.put(`/api/photos/people/${enc(id)}`, body),
+  invitees: () => api.get('/api/photos/invitees'),
+  shared: () => api.get('/api/photos/shared-albums'),
+  sharedOne: (/** @type {string} */ id) => api.get(albumUrl(id)),
+  newShared: (/** @type {any} */ body) => api.post('/api/photos/shared-albums', body),
+  changeShared: (/** @type {string} */ id, /** @type {any} */ body) => api.put(albumUrl(id), body),
+  deleteShared: (/** @type {string} */ id) => api.delete(albumUrl(id)),
+  addToShared: (/** @type {string} */ id, /** @type {string[]} */ paths) =>
+    api.post(albumUrl(id, '/photos'), { paths }),
+  removeFromShared: (/** @type {string} */ id, /** @type {string[]} */ paths) =>
+    api.post(albumUrl(id, '/photos/remove'), { paths }),
+  linkShared: (/** @type {string} */ id, /** @type {any} */ body) => api.post(albumUrl(id, '/link'), body),
+};
+
+/**
+ * The small picture of a photo: the one Kib's index keeps (no drive wakes), else File Explorer's
+ * thumbnail while the drive is awake, else none (a sleeping drive shows a placeholder).
+ * @param {{path: string, file_id?: number|null, thumb?: boolean, asleep?: boolean, mtime?: number}} p
+ */
+export function thumbUrl(p) {
+  if (p.file_id && p.thumb) return `/api/media/thumbnail/${enc(p.file_id)}`;
+  if (p.asleep) return '';
+  return `/api/fs/preview/image?path=${enc(p.path)}&thumb=1${p.mtime ? `&v=${enc(String(p.mtime))}` : ''}`;
+}
+
+/** What went wrong, in the reader's language when the server named the reason. */
+export function errorText(/** @type {any} */ err) {
+  const code = err?.body?.error || err?.error || '';
+  const known = {
+    faces_off: () => t('photos.err_faces_off', 'People in photos is off on this NAS.'),
+    album_not_found: () => t('photos.err_album_not_found', 'This album is not there, or you are not invited.'),
+    album_not_yours: () => t('photos.err_album_not_yours', 'Only the person who made the album can do that.'),
+    album_guest: () => t('photos.err_album_guest', "Guests can't make albums."),
+    album_needs_title: () => t('photos.err_album_needs_title', 'Give the album a name.'),
+    album_too_many: () => t('photos.err_album_too_many', 'This NAS has as many albums as it keeps. Delete one first.'),
+    album_link_role: () => t('photos.err_album_link_role', "Kids and guests can't make links for outsiders."),
+    person_not_found: () => t('photos.err_person_not_found', 'This person is not in photos you can open.'),
+    faces_guest: () => t('photos.err_faces_guest', "Guests can't name people."),
+  };
+  const own = /** @type {Record<string, () => string>} */ (known)[code];
+  if (own) return own();
+  return String(err?.body?.detail || err?.message || t('photos.err_unknown', 'Something went wrong.'));
+}

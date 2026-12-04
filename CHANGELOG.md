@@ -294,6 +294,12 @@ File Explorer: type a name's first letters to jump to it, PageUp and PageDown, a
 
 File Explorer: "Show hidden items" in the View menu says how many there are and is remembered with your account; "Previous versions" appears in the right-click menu only for files that have some.
 
+Photos: a new app in the dock and in File Explorer's sidebar with a timeline by day, On this day, places, things, a map and search, all from Kib's photo index so browsing never wakes a drive. Photos on a sleeping drive show as "Asleep" and ask before opening; each person sees only photos in folders they may open.
+
+People in photos: faces grouped by person on the NAS only, off until an administrator turns it on; kids' photos are left out unless allowed per kid, names are shared by the household, and Forget everything deletes every face and name. No face model comes with Kiboto yet, so it finds no faces until one is added.
+
+Shared family albums in Photos: invite people and groups, everyone invited adds photos, and the maker can make an expiring link for outsiders that shows screen-size copies without the photos' details (listed under Links I shared).
+
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read
 

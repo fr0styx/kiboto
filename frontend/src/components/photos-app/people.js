@@ -1,0 +1,209 @@
+// People in the Photos app: faces grouped by person on the NAS, off until an administrator turns it
+// on. Names are the household's (one name per person for everyone); kids' photos are left out
+// unless an administrator allows it per kid; "Forget everything" deletes every face and name.
+import { html, raw } from '../../html.js';
+import { t } from '../../i18n.js';
+import { showToast, showDangerConfirm } from '../../toast.js';
+import { photosApi, errorText } from './api.js';
+
+/**
+ * How a face fills a round picture: background size and position from its box (fractions).
+ * @param {number[]|null|undefined} box left, top, width, height
+ */
+export function faceFit(box) {
+  if (!Array.isArray(box) || box.length !== 4) return { size: 'cover', pos: '50% 50%' };
+  const [x, y, w, h] = box.map(Number);
+  const zoom = Math.max(1, Math.min(8, 1 / (Math.max(w, h, 0.01) * 1.6)));
+  const at = (/** @type {number} */ c) =>
+    zoom <= 1 ? 50 : Math.round(Math.min(1, Math.max(0, (c * zoom - 0.5) / (zoom - 1))) * 100);
+  return { size: `${Math.round(zoom * 100)}%`, pos: `${at(x + w / 2)}% ${at(y + h / 2)}%` };
+}
+
+/** The people as cards: a face, the name (or "Name this person"), how many photos. */
+export function peopleHtml(/** @type {any[]} */ people, canName = true) {
+  if (!people.length)
+    return html`<p class="pa-note">${t('photos.people_none', 'No people yet. Faces are grouped as photos are read.')}</p>`;
+  return html`<ul class="pa-people" role="list">
+    ${people.map(
+      (p) => html`<li class="pa-person">
+        <button type="button" class="pa-person-open" data-pid="${p.person_id}">
+          <span class="pa-face" data-face="${p.cover?.file_id || ''}" aria-hidden="true"></span>
+          <span class="pa-person-name">${p.name || t('photos.unnamed', 'Unnamed')}</span>
+          <span class="pa-person-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: p.count })}</span>
+        </button>
+        ${
+          canName
+            ? html`<button type="button" class="btn-pill-toggle is-ghost is-small" data-name-pid="${p.person_id}">
+              ${p.name ? t('photos.rename', 'Rename') : t('photos.name_person', 'Add a name')}
+            </button>`
+            : ''
+        }
+      </li>`
+    )}
+  </ul>`;
+}
+
+/** Puts each face's small picture in its circle, zoomed to the face. */
+export function paintFaces(/** @type {HTMLElement} */ root, /** @type {any[]} */ people) {
+  const byId = new Map(people.map((p) => [String(p.cover?.file_id || ''), p]));
+  root.querySelectorAll('.pa-face[data-face]').forEach((el) => {
+    const id = /** @type {HTMLElement} */ (el).dataset.face || '';
+    const p = byId.get(id);
+    if (!id || !p) return;
+    const fit = faceFit(p.cover?.box);
+    const s = /** @type {HTMLElement} */ (el).style;
+    s.setProperty('background-image', `url("/api/media/thumbnail/${encodeURIComponent(id)}")`);
+    s.setProperty('background-size', fit.size);
+    s.setProperty('background-position', fit.pos);
+  });
+}
+
+/** The administrators' part: the switch, the kids allowed, what was found and Forget everything. */
+export function settingsHtml(/** @type {any} */ st) {
+  const kids = st.kids || [];
+  const allowed = new Set(st.kids_allowed || []);
+  const check = (/** @type {boolean} */ on) => raw(on ? ' checked' : '');
+  return html`<details class="pa-faces-admin"${raw(st.enabled ? '' : ' open')}>
+    <summary>${t('photos.faces_admin', 'People in photos: settings for administrators')}</summary>
+    <label class="kb-toggle"><input type="checkbox" data-faces-on${check(st.enabled)} />
+      ${t('photos.faces_switch', 'Group faces by person, on this NAS only')}</label>
+    <p class="pa-note">
+      ${t(
+        'photos.faces_how',
+        'Faces are read on this NAS from the small pictures Kib keeps, so no drive wakes and nothing is sent anywhere. It is off until you turn it on.'
+      )}
+    </p>
+    ${
+      kids.length
+        ? html`<fieldset class="pa-kids">
+          <legend>${t('photos.faces_kids', "Kids' photos are left out. Allow them for:")}</legend>
+          ${kids.map(
+            (/** @type {string} */ k) =>
+              html`<label class="kb-toggle"><input type="checkbox" data-faces-kid="${k}"${check(allowed.has(k))} /> ${k}</label>`
+          )}
+        </fieldset>`
+        : ''
+    }
+    <p class="pa-note">
+      ${t('photos.faces_found', '{photos} photos read, {faces} faces, {people} people.', {
+        photos: st.scanned || 0,
+        faces: st.faces || 0,
+        people: st.people || 0,
+      })}
+    </p>
+    <button type="button" class="btn-pill-toggle is-danger is-small" data-faces-forget>
+      ${t('photos.faces_forget', 'Forget everything and turn it off')}
+    </button>
+  </details>`;
+}
+
+/** The line over People: off, on without a face model, or working. */
+export function stateText(/** @type {any} */ st) {
+  if (!st?.enabled) return t('photos.faces_off', 'People in photos is off. An administrator can turn it on.');
+  if (!st.model)
+    return t(
+      'photos.faces_no_model',
+      'People in photos is on, but this NAS has no face model yet, so no faces are found. Grouping starts once one is added.'
+    );
+  return st.running ? t('photos.faces_running', 'Reading faces in photos…') : '';
+}
+
+function bindSettings(/** @type {HTMLElement} */ box, /** @type {any} */ ctx) {
+  const save = async (/** @type {any} */ body) => {
+    try {
+      await photosApi.setFaces(body);
+    } catch (err) {
+      showToast(errorText(err), 'error');
+    }
+    renderPeople(ctx);
+  };
+  box.querySelector('[data-faces-on]')?.addEventListener('change', (e) => {
+    save({ enabled: /** @type {HTMLInputElement} */ (e.target).checked });
+  });
+  box.querySelectorAll('[data-faces-kid]').forEach((el) =>
+    el.addEventListener('change', () => {
+      const kids = [...box.querySelectorAll('[data-faces-kid]')]
+        .filter((c) => /** @type {HTMLInputElement} */ (c).checked)
+        .map((c) => /** @type {HTMLElement} */ (c).dataset.facesKid);
+      save({ kids_allowed: kids });
+    })
+  );
+  box.querySelector('[data-faces-forget]')?.addEventListener('click', () =>
+    showDangerConfirm(
+      t('photos.faces_forget_title', 'Forget every face?'),
+      t(
+        'photos.faces_forget_text',
+        'Every face, person and name found in photos is deleted and people grouping is turned off. Your photos stay as they are.'
+      ),
+      async () => {
+        try {
+          await photosApi.forgetFaces();
+          showToast(t('photos.faces_forgotten', 'Every face and name is forgotten.'), 'success');
+        } catch (err) {
+          showToast(errorText(err), 'error');
+        }
+        renderPeople(ctx);
+      }
+    )
+  );
+}
+
+async function namePerson(/** @type {any} */ ctx, /** @type {number} */ pid, /** @type {HTMLElement} */ btn) {
+  const li = btn.closest('.pa-person');
+  if (!li || li.querySelector('form')) return;
+  li.insertAdjacentHTML(
+    'beforeend',
+    html`<form class="pa-name-form">
+      <input type="text" maxlength="60" class="pa-input" data-i18n-aria-label="photos.name_label" aria-label="${t('photos.name_label', 'Name for everyone on this NAS')}"
+        placeholder="${t('photos.name_label', 'Name for everyone on this NAS')}" />
+      <button type="submit" class="btn-pill-toggle is-primary is-small">${t('photos.save', 'Save')}</button>
+    </form>`
+  );
+  const form = /** @type {HTMLFormElement} */ (li.querySelector('form'));
+  const input = /** @type {HTMLInputElement} */ (form.querySelector('input'));
+  input.focus();
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const res = await photosApi.setPerson(pid, { name: input.value });
+      if (res?.merged) showToast(t('photos.merged', 'Put together with {name}.', { name: res.name }), 'success');
+    } catch (err) {
+      showToast(errorText(err), 'error');
+    }
+    renderPeople(ctx);
+  });
+}
+
+/** Draws People into ctx.main. */
+export async function renderPeople(/** @type {any} */ ctx) {
+  const box = /** @type {HTMLElement} */ (ctx.main);
+  box.innerHTML = html`<p class="pa-note">${t('photos.loading', 'Reading…')}</p>`;
+  const st = await photosApi.faces().catch(() => ({ enabled: false }));
+  const admin = Boolean(ctx.overview?.is_admin);
+  const line = stateText(st);
+  let people = [];
+  if (st.enabled) people = (await photosApi.people().catch(() => ({ people: [] }))).people || [];
+  box.innerHTML = html`<div class="pa-head"><h2 class="pa-title">${t('photos.nav_people', 'People')}</h2></div>
+    ${line ? html`<p class="pa-note" role="status">${line}</p>` : ''}
+    ${st.enabled ? peopleHtml(people, ctx.overview?.can_name !== false) : ''}
+    ${admin ? settingsHtml(st) : ''}`;
+  paintFaces(box, people);
+  if (admin) bindSettings(box, ctx);
+  box.querySelectorAll('[data-pid]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const pid = Number(/** @type {HTMLElement} */ (el).dataset.pid);
+      const who = people.find((p) => p.person_id === pid);
+      ctx.showList(who?.name || t('photos.unnamed', 'Unnamed'), (/** @type {number} */ o) => photosApi.person(pid, o), {
+        back: 'people',
+      });
+    })
+  );
+  box
+    .querySelectorAll('[data-name-pid]')
+    .forEach((el) =>
+      el.addEventListener('click', () =>
+        namePerson(ctx, Number(/** @type {HTMLElement} */ (el).dataset.namePid), /** @type {HTMLElement} */ (el))
+      )
+    );
+  return { st, people };
+}

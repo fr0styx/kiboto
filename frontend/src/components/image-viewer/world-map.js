@@ -214,3 +214,22 @@ export function worldMapSvg(/** @type {number} */ lat, /** @type {number} */ lon
     [-120, -60, 0, 60, 120].map((l) => `M${x(l)} 0V${H}`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><rect class="iv-map-sea" width="${W}" height="${H}" rx="8"/><path class="iv-map-grid" d="${grid}"/><path class="iv-map-land" d="${landPath()}"/><circle class="iv-map-halo" cx="${mx}" cy="${my}" r="9"/><circle class="iv-map-dot" cx="${mx}" cy="${my}" r="3.6"/></svg>`;
 }
+
+/**
+ * The map with many places (the Photos app's map): a dot per place, larger for more photos, each
+ * marked with data-key so a click can open that place's photos.
+ * @param {{key: string, lat: number, lon: number, count: number, place?: string}[]} points
+ */
+export function worldMapPointsSvg(points) {
+  const most = Math.max(1, ...points.map((p) => p.count || 1));
+  const dots = points
+    .map((p) => {
+      const mx = Math.round(x(Math.max(-180, Math.min(180, p.lon))) * 10) / 10;
+      const my = Math.round(y(Math.max(-90, Math.min(90, p.lat))) * 10) / 10;
+      const r = Math.round((2.4 + 5 * Math.sqrt((p.count || 1) / most)) * 10) / 10;
+      const key = String(p.key).replace(/[^0-9:-]/g, '');
+      return `<circle class="iv-map-halo" cx="${mx}" cy="${my}" r="${r + 2}"/><circle class="iv-map-dot" data-key="${key}" cx="${mx}" cy="${my}" r="${r}"/>`;
+    })
+    .join('');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false"><rect class="iv-map-sea" width="${W}" height="${H}" rx="8"/><path class="iv-map-land" d="${landPath()}"/>${dots}</svg>`;
+}

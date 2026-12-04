@@ -66,6 +66,8 @@ PUBLIC = {
     "/api/v1/fleet/peer/summary": "for a paired Kiboto box (RES-9); its peer token is the credential",
     "/api/v1/fs/shared/join/{token}/state": "whether that invite was accepted; the token is the credential",
     "/api/v1/shared/{token}": "a public link; the token (and password) is the credential",
+    "/api/v1/fs/shared/{token}/photo/{n}": "a photo of a shared album's link; the token and the opened page's key are the credential",
+    "/api/v1/shared/{token}/photo/{n}": "a photo of a shared album's link; the token and the opened page's key are the credential",
     "/api/v1/invite/{token}": "an invite; the token is the credential",
     "/api/v1/wallpapers/download/{filename}": "the sign-in page background",
     "/api/v1/remotes/oauth/mobile-page": "cloud sign-in on a phone; the state is the credential",

@@ -347,6 +347,30 @@
           "note": "Shows JPEG, PNG, GIF and WebP (animations kept), AVIF, HEIC, TIFF, BMP, SVG and the RAW files of 18 camera makes (their embedded preview). A photo shows at once and its details follow; 100% is the real photo: the original, a full-size copy the NAS makes where the browser can't show the original, or deep zoom tiles for pictures over 50 megapixels, and a label says which. Turning or mirroring changes the file without losing quality (the orientation tag of a JPEG or TIFF, lossless re-writing of PNG and lossless WebP) and can be undone for 10 minutes; other formats can be turned as an edit instead. Favourite, stars, tags, caption and crop or straighten edits go into an XMP sidecar beside the photo that digiKam, darktable and Lightroom read (colour labels as in File Explorer); the photo itself is never written to, and the sidecar follows its photo when it is renamed, moved, copied, sent to the Recycle Bin or restored. The details show what Kib's photo index knows (caption, text in the photo, the place on a map drawn without internet map tiles). Recycle Bin with Undo, rename, move, share link, copy as picture, slideshow and full screen from the viewer; on a phone, swipe down to close and up for details. RAW+JPEG, Live Photos, Motion Photos and bursts show as one photo; a timeline by day, two photos side by side with linked zoom, and a look-alikes review with a suggested keeper, none of it waking sleeping drives."
         },
         {
+          "id": "photos_app",
+          "name": "Photos: a timeline by day, On this day, places, things, a map and search",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Photos is an app in the dock and in File Explorer's sidebar. It shows what Kib's photo index knows, so browsing wakes no drive: a photo on a sleeping drive shows as asleep and opening it asks first. Places, things and the map come from the index (the map is drawn on the NAS). Each person sees only photos in folders they may open. Photos needs Kib's index of the folders; the photos of any one folder can be shown meanwhile. Tried in tests, not yet on a real machine."
+        },
+        {
+          "id": "photos_people",
+          "name": "People in photos: faces grouped by person, on the NAS only",
+          "beside": "soon",
+          "linux": "soon",
+          "os": "soon",
+          "note": "Off until an administrator turns it on. Faces are read on the NAS from the small pictures in Kib's index and stored in that index; kids' photos are left out unless an administrator allows them per kid; names are the household's; Forget everything deletes every face and name. The grouping is built, but no face model comes with Kiboto yet, so turning it on finds no faces."
+        },
+        {
+          "id": "photos_shared_albums",
+          "name": "Shared family albums, with an optional link for outsiders",
+          "beside": "check",
+          "linux": "check",
+          "os": "check",
+          "note": "Albums kept on the NAS that everyone invited (people or groups) can add photos to; each member sees the album's photos in folders they may open. The maker can make an expiring link for people without an account: it shows screen-size copies without the photos' details and is listed under Links I shared. Tried in tests, not yet on a real machine."
+        },
+        {
           "name": "Apps from the catalog (Docker)",
           "beside": "yes",
           "linux": "yes",

@@ -1,0 +1,513 @@
+"""The Photos app: the library from Kib's index, people in photos (off by default, kids left out),
+shared family albums and their share links."""
+
+import datetime
+import gzip
+import io
+import os
+import shutil
+
+import pytest
+from PIL import Image
+
+from backend.auth import AuthenticatedPrincipal
+from backend.services import (
+    face_model,
+    photo_albums,
+    photo_faces,
+    photo_index,
+    photo_library,
+    photo_place,
+    rag_standby,
+    sleep_wait,
+)
+from backend.services.rag_engine import RagSearchEngine
+
+SYSTEM = None  # with search_as_system: Kiboto's own view of the index
+
+
+def _photo(path, taken="2023:06:01 23:30:12", gps=True, color=(200, 120, 40), size=(64, 48)):
+    img = Image.new("RGB", size, color)
+    exif = Image.Exif()
+    if taken:
+        exif[0x0132] = taken
+        exif.get_ifd(0x8769)[0x9003] = taken
+    if gps:
+        g = exif.get_ifd(0x8825)
+        g[1], g[2], g[3], g[4] = "N", (41.0, 54.0, 7.2), "E", (12.0, 29.0, 0.0)
+    img.save(path, "JPEG", exif=exif, quality=95)
+    return str(path)
+
+
+@pytest.fixture
+def places(tmp_path):
+    p = tmp_path / "places.tsv.gz"
+    with gzip.open(p, "wt", encoding="utf-8") as fh:
+        fh.write("Rome\tLazio\tItaly\t41.89193\t12.51133\n")
+    photo_place.use_places(str(p))
+    yield
+    photo_place.use_places(None)
+
+
+@pytest.fixture
+def lib(tmp_path, monkeypatch, places, search_as_system):
+    root = tmp_path / "photos"
+    (root / "secret").mkdir(parents=True)
+    (root / "kid").mkdir()
+    # the drive-sleep answers are stubbed: this machine's own (a Mac calls temp folders asleep) must not count
+    monkeypatch.setattr(rag_standby, "is_backing_disk_in_standby", lambda *a, **k: False)
+    monkeypatch.setattr(sleep_wait, "path_asleep", lambda *a, **k: False)
+    _photo(root / "rome.jpg")
+    shutil.copy(root / "rome.jpg", root / "rome copy.jpg")
+    _photo(root / "beach.jpg", taken="2021:06:01 10:00:00", gps=False, color=(10, 90, 250))
+    _photo(root / "secret" / "diary.jpg", taken="2020:06:01 09:00:00", gps=False, color=(200, 120, 40))
+    _photo(root / "kid" / "party.jpg", taken="2019:01:05 12:00:00", gps=False, color=(200, 120, 40))
+    engine = RagSearchEngine(db_path=str(tmp_path / "rag.db"))
+    engine.index_directory(str(root), respect_standby=False, max_files=0)
+    monkeypatch.setattr(photo_index, "_engine", lambda: engine)
+    yield engine, root
+    engine.close()
+
+
+def _person(name, role="share_user", scopes=("shares:read",)):
+    return AuthenticatedPrincipal({"username": name, "role_id": role, "scopes": list(scopes)})
+
+
+@pytest.fixture
+def private_is_hidden(lib, monkeypatch):
+    """Everyone may open every photo except the secret folder, which only "ann" (and Kiboto) may."""
+    engine, _root = lib
+    monkeypatch.setattr(type(engine), "_build_rbac_clause", staticmethod(lambda p, a="f": ("1=1", [])))
+
+    def checker(principal):
+        who = getattr(principal, "username", None)
+        return lambda path: who in (None, "ann") or "/secret/" not in path
+
+    monkeypatch.setattr(type(engine), "_post_rbac_checker", staticmethod(checker))
+
+
+def _paths(answer):
+    return [i["path"] for d in answer["days"] for i in d["items"]]
+
+
+# ---------- the library ----------
+
+
+def test_the_library_answers_from_the_index_alone(lib):
+    _engine, root = lib
+    for name in ("rome.jpg", "beach.jpg"):
+        os.remove(root / name)  # no file is read: the answers stay the same
+    tl = photo_library.timeline(SYSTEM, 0, 2)
+    assert tl["total"] == 5 and tl["next_offset"] == 2
+    first = tl["days"][0]
+    assert first["date"] == "2023-06-01" and first["count"] == 2
+    it = first["items"][0]
+    assert it["file_id"] and it["thumb"] and it["place"] == "Rome" and it["asleep"] is False
+    assert it["taken_at"] == "2023-06-01T23:30:12" and it["width"] == 64
+    rest = photo_library.timeline(SYSTEM, 2, 50)
+    assert rest["next_offset"] is None and len(_paths(rest)) == 3
+
+    otd = photo_library.on_this_day(SYSTEM, datetime.date(2024, 6, 1))
+    assert [y["year"] for y in otd["years"]] == [2023, 2021, 2020] and otd["total"] == 4
+    assert otd["years"][0]["years_ago"] == 1 and otd["years"][0]["count"] == 2
+    assert photo_library.on_this_day(SYSTEM, datetime.date(2023, 6, 1))["total"] == 2  # earlier years only
+
+    albums = photo_library.smart_albums(SYSTEM)
+    rome = albums["places"][0]
+    assert (rome["name"], rome["country"], rome["count"]) == ("Rome", "Italy", 2) and rome["cover"]["thumb"]
+    assert _paths(photo_library.album(SYSTEM, "place", rome["key"])) == sorted(
+        [str(root / "rome copy.jpg"), str(root / "rome.jpg")]
+    )
+    assert photo_library.album(SYSTEM, "year", "2021")["total"] == 1
+    with pytest.raises(ValueError):
+        photo_library.album(SYSTEM, "nothing", "x")
+
+    pts = photo_library.map_points(SYSTEM)
+    assert pts["total"] == 2 and len(pts["points"]) == 1
+    point = pts["points"][0]
+    assert point["count"] == 2 and point["place"] == "Rome" and round(point["lat"]) == 42
+    assert photo_library.album(SYSTEM, "cell", point["key"])["total"] == 2
+
+    assert photo_library.search(SYSTEM, "rome")["total"] == 2
+    assert photo_library.search(SYSTEM, "rome beach")["total"] == 0  # every word must match
+    assert photo_library.search(SYSTEM, "diary")["total"] == 1
+    assert photo_library.search(SYSTEM, "   ")["total"] == 0
+    assert photo_library.search(SYSTEM, "100%_")["total"] == 0  # LIKE marks are plain text
+
+    assert photo_library.overview(SYSTEM) == {"index": True, "photos": 5}
+
+
+def test_things_need_two_photos_with_the_tag(lib):
+    engine, _root = lib
+    conn = engine._get_conn()
+    conn.execute('UPDATE photo_assets SET scene_tags_json = \'["Beach", "sea"]\'')
+    conn.execute(
+        "UPDATE photo_assets SET scene_tags_json = '[\"cake\"]' WHERE file_name = 'party.jpg'",
+    )
+    conn.commit()
+    conn.close()
+    things = {t["key"]: t["count"] for t in photo_library.smart_albums(SYSTEM)["things"]}
+    assert things == {"beach": 4, "sea": 4}
+    assert photo_library.album(SYSTEM, "thing", "Beach")["total"] == 4
+    assert photo_library.tags_of("not json") == [] and photo_library.tags_of('{"a": 1}') == []
+
+
+def test_photos_on_a_sleeping_drive_are_marked_asleep(lib, monkeypatch):
+    monkeypatch.setattr(rag_standby, "is_backing_disk_in_standby", lambda *a, **k: True)
+    monkeypatch.setattr(sleep_wait, "path_asleep", lambda *a, **k: True)
+    items = [i for d in photo_library.timeline(SYSTEM)["days"] for i in d["items"]]
+    assert items and all(i["asleep"] for i in items)
+    assert photo_library.Sleep()("", "/x") is True
+    sleep = photo_library.Sleep()
+    assert sleep("sdb", "/x") is True and sleep.memo == {"sdb": True}
+
+    def broken(*a, **k):
+        raise OSError("no")
+
+    monkeypatch.setattr(rag_standby, "is_backing_disk_in_standby", broken)
+    assert photo_library.Sleep()("sdc", "/x") is False
+
+
+def test_a_person_sees_only_photos_in_folders_they_may_open(lib, private_is_hidden):
+    _engine, root = lib
+    ben, ann = _person("ben"), _person("ann")
+    diary = str(root / "secret" / "diary.jpg")
+    assert diary not in _paths(photo_library.timeline(ben)) and diary in _paths(photo_library.timeline(ann))
+    assert photo_library.search(ben, "diary")["total"] == 0
+    assert all(y["year"] != 2020 for y in photo_library.on_this_day(ben, datetime.date(2024, 6, 1))["years"])
+    assert photo_library.overview(ben)["photos"] == 4
+
+
+def test_no_index_means_an_empty_library(tmp_path, monkeypatch, search_as_system):
+    engine = RagSearchEngine(db_path=str(tmp_path / "none.db"))
+    for name in os.listdir(tmp_path):
+        if name.startswith("none.db"):
+            os.remove(tmp_path / name)
+    monkeypatch.setattr(photo_index, "_engine", lambda: engine)
+    assert photo_library.overview(SYSTEM) == {"index": False, "photos": 0}
+    assert photo_library.timeline(SYSTEM)["total"] == 0
+    assert not os.path.exists(tmp_path / "none.db")
+
+
+# ---------- people in photos ----------
+
+
+class ColourModel:
+    """A stand-in face model: one face per photo, its vector the photo's colour."""
+
+    name = "test-colour"
+    threshold = 0.99
+
+    def __init__(self):
+        self.read = 0
+
+    def faces(self, image):
+        self.read += 1
+        if image == b"bad":
+            raise ValueError("unreadable")
+        img = Image.open(io.BytesIO(image)).convert("RGB")
+        r, g, b = img.resize((1, 1)).getpixel((0, 0))
+        return [face_model.Face(box=(0.25, 0.2, 0.5, 0.6), score=0.9, vector=[r + 1.0, g + 1.0, b + 1.0])]
+
+
+@pytest.fixture
+def model(monkeypatch):
+    m = ColourModel()
+    face_model.register(m)
+    yield m
+    face_model.register(None)
+
+
+@pytest.fixture
+def a_kid(lib, monkeypatch):
+    _engine, root = lib
+    monkeypatch.setattr(photo_faces, "kids", lambda: [{"username": "kiddo", "home": str(root / "kid")}])
+
+
+def _run_all(m):
+    while photo_faces.run_batch(m, limit=2):
+        pass
+
+
+def test_people_grouping_is_off_by_default_and_needs_a_model(lib):
+    assert photo_faces.settings() == {"enabled": False, "kids_allowed": []}
+    assert face_model.current() is None and photo_faces.start() is False
+    st = photo_faces.status(admin=True)
+    assert st["enabled"] is False and st["model"] is None and st["faces"] == 0
+    assert photo_faces.run_batch(ColourModel()) == 0  # off: nothing is read
+    assert photo_faces.people(SYSTEM) == []  # no face tables yet: nobody
+    with pytest.raises(TypeError):
+        face_model.register(object())
+
+
+def test_faces_are_grouped_kids_left_out_and_names_belong_to_the_household(lib, model, a_kid, monkeypatch):
+    _engine, root = lib
+    monkeypatch.setattr(photo_faces, "start", lambda: False)  # batches are run here, not in a thread
+    photo_faces.save_settings(True, None)
+    _run_all(model)
+    st = photo_faces.status(admin=True)
+    assert st["scanned"] == 4 and st["faces"] == 4 and st["kids"] == ["kiddo"]  # the kid's photo is not read
+    people = photo_faces.people(SYSTEM)
+    assert len(people) == 1  # orange: rome, rome copy, diary; the single blue face is no person yet
+    orange = people[0]
+    assert orange["count"] == 3 and orange["cover"]["box"] == [0.25, 0.2, 0.5, 0.6] and orange["name"] == ""
+    assert str(root / "kid" / "party.jpg") not in _paths(
+        photo_library.of_ids(SYSTEM, photo_faces.files_of(orange["person_id"], SYSTEM))
+    )
+
+    photo_faces.save_settings(None, ["kiddo", "stranger"])  # an unknown name is left out
+    assert photo_faces.settings()["kids_allowed"] == ["kiddo"]
+    _run_all(model)
+    assert photo_faces.people(SYSTEM)[0]["count"] == 4  # the kid's photo now, with their allowance
+    photo_faces.save_settings(None, [])  # taken back: their faces are forgotten
+    assert photo_faces.people(SYSTEM)[0]["count"] == 3
+
+    blue = photo_faces.name_person(2, "Grandma", "ann")
+    assert blue == {"person_id": 2, "name": "Grandma", "merged": False}
+    named = {p["name"]: p for p in photo_faces.people(SYSTEM)}
+    assert named["Grandma"]["count"] == 1  # a named person shows even with one face
+    merged = photo_faces.name_person(orange["person_id"], "  grandma ", "ben")
+    assert merged["merged"] and merged["person_id"] == 2
+    assert [p["count"] for p in photo_faces.people(SYSTEM)] == [4]
+    photo_faces.hide_person(2, True)
+    assert photo_faces.people(SYSTEM) == [] and photo_faces.people(SYSTEM, hidden=True)[0]["name"] == "Grandma"
+    with pytest.raises(KeyError):
+        photo_faces.name_person(999, "x", "ann")
+    with pytest.raises(KeyError):
+        photo_faces.hide_person(999, True)
+
+    photo_faces.forget_all()
+    assert photo_faces.settings()["enabled"] is False
+    assert photo_faces.status(admin=True)["faces"] == 0 and photo_faces.people(SYSTEM, hidden=True) == []
+
+
+def test_people_follow_what_the_person_may_open(lib, model, private_is_hidden, monkeypatch):
+    monkeypatch.setattr(photo_faces, "start", lambda: False)
+    photo_faces.save_settings(True, None)
+    _run_all(model)
+    assert photo_faces.people(_person("ann"))[0]["count"] == 4  # no kid here: the party photo too
+    assert photo_faces.people(_person("ben"))[0]["count"] == 3  # the diary is not theirs
+
+
+def test_an_unreadable_photo_is_skipped_and_the_worker_stops_when_done(lib, model, monkeypatch):
+    engine, _root = lib
+    conn = engine._get_conn()
+    conn.execute("UPDATE photo_assets SET thumb_webp = X'626164' WHERE file_name = 'beach.jpg'")  # b"bad"
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(photo_faces, "PAUSE", 0)
+    photo_faces.save_settings(True, None)  # starts the worker
+    for t in list(photo_faces._RUN.values()):
+        t.join(10)
+    assert not photo_faces.running()
+    st = photo_faces.status(admin=True)
+    assert st["scanned"] == 5 and st["faces"] == 4  # the bad one is read once, with no face
+    assert photo_faces.unpack(None) == [] and photo_faces.cosine([1.0], [1.0, 2.0]) == -1.0
+
+
+# ---------- shared family albums ----------
+
+
+@pytest.fixture
+def family(lib, monkeypatch):
+    from backend.services import people_groups
+
+    monkeypatch.setattr(
+        "backend.users_db.list_users",
+        lambda: [{"username": n, "status": "active", "display_name": n.title()} for n in ("ann", "ben", "cat", "dan")],
+    )
+    monkeypatch.setattr(people_groups, "list_groups", lambda: {"kids": ["dan"]})
+    monkeypatch.setattr(people_groups, "groups_of", lambda u, groups=None: ["kids"] if u == "dan" else [])
+    return lib
+
+
+def test_albums_everyone_invited_can_add_to(family, private_is_hidden):
+    _engine, root = family
+    ann, ben, cat, dan = (_person(n) for n in ("ann", "ben", "cat", "dan"))
+    made = photo_albums.create(ann, "  Summer   2023 ", ["ben", "nobody", "ann"], ["kids", "ghosts"])
+    assert made["title"] == "Summer 2023" and made["users"] == ["ben"] and made["groups"] == ["kids"]
+    aid = made["id"]
+    diary, rome = str(root / "secret" / "diary.jpg"), str(root / "rome.jpg")
+    added = photo_albums.add(aid, ann, [diary, rome, rome, "/etc/../x.jpg", str(root / "notes.txt")])
+    assert added["added"] == [diary, rome]
+    assert [s["why"] for s in added["skipped"]] == ["not_a_photo", "not_a_photo"]
+    by_ben = photo_albums.add(aid, ben, [diary, str(root / "beach.jpg"), rome])
+    assert [s["why"] for s in by_ben["skipped"]] == ["no_access", "already_there"]
+
+    seen = photo_albums.view(aid, ben)  # the diary is in ann's secret folder: counted, not shown
+    assert seen["count"] == 2 and seen["hidden"] == 1 and diary not in _paths(seen)
+    assert {i["added_by"] for d in seen["days"] for i in d["items"]} == {"ann", "ben"}
+    assert photo_albums.view(aid, dan)["count"] == 2  # invited through the kids group
+    assert [a["id"] for a in photo_albums.mine(dan)] == [aid] and photo_albums.mine(cat) == []
+    with pytest.raises(photo_albums.Refused) as e:
+        photo_albums.view(aid, cat)
+    assert e.value.status == 404
+
+    assert photo_albums.remove(aid, ben, [rome])["removed"] == []  # not ben's to take out
+    assert photo_albums.remove(aid, ben, [str(root / "beach.jpg")])["removed"] == [str(root / "beach.jpg")]
+    for fn, args in ((photo_albums.update, ("x", None, None)), (photo_albums.delete, ())):
+        with pytest.raises(photo_albums.Refused) as e:
+            fn(aid, ben, *args)
+        assert e.value.status == 403
+    changed = photo_albums.update(aid, ann, "Rome", None, [])
+    assert changed["title"] == "Rome" and changed["groups"] == [] and changed["users"] == ["ben"]
+    with pytest.raises(photo_albums.Refused):
+        photo_albums.update(aid, ann, "   ", None, None)
+    with pytest.raises(photo_albums.Refused) as e:
+        photo_albums.create(_person("gus", role="guest"), "No", [], [])
+    assert e.value.status == 403
+    admin = _person("root", role="superadmin", scopes=["*"])
+    photo_albums.update(aid, admin, None, ["ben", "cat"], None)  # an administrator may
+    assert photo_albums.view(aid, cat)["title"] == "Rome"
+    photo_albums.delete(aid, ann)
+    assert photo_albums.mine(ann) == []
+
+
+def test_an_album_shows_photos_the_index_has_not_read_yet(family, tmp_path):
+    _engine, root = family
+    ann = _person("ann", scopes=["*"])
+    new = _photo(root / "new.jpg", taken="2024:01:01 10:00:00")
+    aid = photo_albums.create(ann, "New", [], [])["id"]
+    photo_albums.add(aid, ann, [new, str(root / "rome.jpg")])
+    days = photo_albums.view(aid, ann)["days"]
+    assert days[-1]["date"] == "" and days[-1]["items"][0]["file_id"] is None
+    assert days[-1]["items"][0]["name"] == "new.jpg" and days[0]["date"] == "2023-06-01"
+    assert days[-1]["items"][0]["asleep"] is False
+
+
+def test_view_keys_expire(monkeypatch):
+    key = photo_albums.mint_view_key("tok")
+    assert photo_albums.view_key_ok("tok", key) and not photo_albums.view_key_ok("tok", "other")
+    assert photo_albums.mint_view_key("tok") == key  # the same while it is fresh
+    assert not photo_albums.view_key_ok("tok", "") and not photo_albums.view_key_ok("nope", key)
+    now = photo_albums.time.time()
+    monkeypatch.setattr(photo_albums.time, "time", lambda: now + photo_albums.VIEW_KEY_S + 1)
+    assert not photo_albums.view_key_ok("tok", key)
+
+
+# ---------- the routes ----------
+
+
+def _login(client, username, role_id):
+    from backend.users_db import create_user
+
+    create_user(username, username.title(), "GoodPass123!", role_id=role_id)
+    res = client.post("/api/auth/login", json={"username": username, "password": "GoodPass123!"})
+    assert res.status_code == 200, res.text
+    return {"Authorization": f"Bearer {res.json()['token']}"}
+
+
+def test_the_routes(client, auth_headers, lib, monkeypatch):
+    _engine, root = lib
+    ov = client.get("/api/photos/overview", headers=auth_headers).json()
+    assert ov["photos"] == 5 and ov["is_admin"] and ov["can_link"] and ov["faces"]["enabled"] is False
+    tl = client.get("/api/photos/timeline", params={"limit": 2}, headers=auth_headers).json()
+    assert tl["total"] == 5 and tl["next_offset"] == 2
+    otd = client.get("/api/photos/on-this-day", params={"date": "2024-06-01"}, headers=auth_headers).json()
+    assert otd["total"] == 4
+    assert client.get("/api/photos/on-this-day", params={"date": "June"}, headers=auth_headers).status_code == 400
+    assert "date" in client.get("/api/photos/on-this-day", headers=auth_headers).json()
+    places = client.get("/api/photos/albums", headers=auth_headers).json()["places"]
+    one = client.get("/api/photos/album", params={"kind": "place", "key": places[0]["key"]}, headers=auth_headers)
+    assert one.json()["total"] == 2
+    bad = client.get("/api/photos/album", params={"kind": "x", "key": "y"}, headers=auth_headers)
+    assert bad.status_code == 400
+    assert client.get("/api/photos/map", headers=auth_headers).json()["total"] == 2
+    assert client.get("/api/photos/search", params={"q": "rome"}, headers=auth_headers).json()["total"] == 2
+
+    assert client.get("/api/photos/people", headers=auth_headers).json()["error"] == "faces_off"
+    on = client.put("/api/photos/faces", json={"enabled": True}, headers=auth_headers).json()
+    assert on["enabled"] is True and on["model"] is None and on["running"] is False
+    assert client.get("/api/photos/people", headers=auth_headers).json() == {"people": []}
+    assert client.get("/api/photos/people/1", headers=auth_headers).json()["total"] == 0
+    res = client.put("/api/photos/people/1", json={"name": "X"}, headers=auth_headers)
+    assert res.status_code == 404 and res.json()["error"] == "person_not_found"
+    off = client.post("/api/photos/faces/forget", headers=auth_headers).json()
+    assert off["enabled"] is False
+
+    kid = _login(client, "phkid", "kid")
+    assert client.put("/api/photos/faces", json={"enabled": True}, headers=kid).status_code == 403
+    assert client.post("/api/photos/faces/forget", headers=kid).status_code == 403
+    assert "kids" not in client.get("/api/photos/faces", headers=kid).json()
+    assert client.get("/api/photos/overview", headers=kid).json()["can_link"] is False
+
+
+def test_people_routes_name_and_hide(client, auth_headers, lib, model):
+    client.put("/api/photos/faces", json={"enabled": True}, headers=auth_headers)
+    for t in list(photo_faces._RUN.values()):
+        t.join(10)
+    people = client.get("/api/photos/people", headers=auth_headers).json()["people"]
+    pid = people[0]["person_id"]
+    res = client.put(f"/api/photos/people/{pid}", json={"name": "Mum", "hidden": True}, headers=auth_headers).json()
+    assert res["name"] == "Mum" and res["hidden"] is True
+    assert (
+        client.get("/api/photos/people", params={"hidden": True}, headers=auth_headers).json()["people"][0]["name"]
+        == "Mum"
+    )
+    photos = client.get(f"/api/photos/people/{pid}", headers=auth_headers).json()
+    assert photos["total"] >= 2
+    guest = _login(client, "phguest", "guest")
+    assert client.put(f"/api/photos/people/{pid}", json={"name": "Y"}, headers=guest).status_code in (403, 404)
+    client.post("/api/photos/faces/forget", headers=auth_headers)
+
+
+def test_album_routes_and_the_share_link_page(client, auth_headers, lib):
+    _engine, root = lib
+    made = client.post("/api/photos/shared-albums", json={"title": "Trip"}, headers=auth_headers).json()
+    aid = made["id"]
+    rome = str(root / "rome.jpg")
+    added = client.post(f"/api/photos/shared-albums/{aid}/photos", json={"paths": [rome]}, headers=auth_headers)
+    assert added.json()["added"] == [rome]
+    assert client.get("/api/photos/shared-albums", headers=auth_headers).json()["albums"][0]["count"] == 1
+    assert client.get(f"/api/photos/shared-albums/{aid}", headers=auth_headers).json()["days"][0]["count"] == 1
+    assert (
+        client.put(f"/api/photos/shared-albums/{aid}", json={"title": "Rome"}, headers=auth_headers).json()["title"]
+        == "Rome"
+    )
+    assert "users" in client.get("/api/photos/invitees", headers=auth_headers).json()
+    missing = client.get("/api/photos/shared-albums/nope", headers=auth_headers)
+    assert missing.status_code == 404 and missing.json()["error"] == "album_not_found"
+
+    never = client.post(f"/api/photos/shared-albums/{aid}/link", json={"expires_hours": 0}, headers=auth_headers)
+    assert never.status_code == 400
+    link = client.post(f"/api/photos/shared-albums/{aid}/link", json={}, headers=auth_headers).json()
+    assert link["kind"] == "album" and "password_hash" not in link and link["label"] == "Rome"
+    token = link["token"]
+    listed = client.get("/api/fs/share-links", headers=auth_headers).json()
+    assert any(x["token"] == token and x["kind"] == "album" for x in listed)
+
+    outsider = client.__class__(client.app)  # no session
+    info = outsider.get(f"/api/fs/shared/{token}", params={"info": True}).json()
+    assert info["kind"] == "album" and info["count"] == 1 and info["is_dir"] is True
+    page = outsider.get(f"/api/fs/shared/{token}")
+    assert (
+        page.status_code == 200
+        and "Rome" in page.text
+        and "default-src 'none'" in page.headers["content-security-policy"]
+    )
+    key = page.text.split("?k=")[1].split('"')[0].split("&")[0]
+    photo = outsider.get(f"/api/fs/shared/{token}/photo/0", params={"k": key})
+    assert photo.status_code == 200 and photo.headers["content-type"].startswith("image/")
+    thumb = outsider.get(f"/api/fs/shared/{token}/photo/0", params={"k": key, "thumb": True})
+    assert thumb.status_code == 200
+    assert outsider.get(f"/api/fs/shared/{token}/photo/0", params={"k": "wrong"}).status_code == 403
+    assert outsider.get(f"/api/fs/shared/{token}/photo/5", params={"k": key}).status_code == 404
+    assert outsider.get("/api/fs/shared/nope/photo/0", params={"k": key}).status_code == 404
+
+    secret = client.post(
+        f"/api/photos/shared-albums/{aid}/link",
+        json={"expires_hours": 0, "password": "Dummy-Other-77"},
+        headers=auth_headers,
+    ).json()
+    assert outsider.get(f"/api/fs/shared/{secret['token']}", params={"info": True}).status_code == 401
+
+    removed = client.post(
+        f"/api/photos/shared-albums/{aid}/photos/remove", json={"paths": [rome]}, headers=auth_headers
+    )
+    assert removed.json()["removed"] == [rome]
+    assert client.delete(f"/api/photos/shared-albums/{aid}", headers=auth_headers).json() == {"deleted": aid}
+    assert outsider.get(f"/api/fs/shared/{token}/photo/0", params={"k": key}).status_code == 404  # its links went
+    assert not [x for x in client.get("/api/fs/share-links", headers=auth_headers).json() if x.get("kind") == "album"]
+    kid = _login(client, "phkid2", "kid")
+    mine = client.post("/api/photos/shared-albums", json={"title": "Kid"}, headers=kid).json()
+    assert client.post(f"/api/photos/shared-albums/{mine['id']}/link", json={}, headers=kid).status_code == 403

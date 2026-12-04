@@ -19,6 +19,16 @@ If something here is wrong, please open an issue.
 - Photos sent for captions and text reading. They go to the vision model on this NAS,
   at most 896 pixels on the long side (scanned PDF pages up to 1600), and nowhere else unless
   you set a server for photo search (below).
+- People in photos (faces grouped by person in Photos). It is off until an administrator turns
+  it on. Faces are read on this NAS from the small pictures in the search index, and the faces,
+  the groups and the names given to people are stored in that index (encrypted with it when the
+  install has a data key). Nothing about a face is sent anywhere. Kids' photos are left out unless
+  an administrator allows them per kid; **Forget everything** deletes every face, group and name
+  and turns it off.
+- Shared albums in Photos, kept on the NAS (`photo_albums.json`: the album's name, who is invited
+  and which photos are in it). A link for outsiders shows screen-size copies of the album's photos
+  that the link's maker may open, without the photos' details (camera, place); it expires and is
+  listed under **Links I shared**.
 - Hardware readings, logs and settings, and the file activity log (who changed which file,
   kept 90 days).
 - Where each person stopped in videos and songs (`media_progress.db`, for Continue watching), the

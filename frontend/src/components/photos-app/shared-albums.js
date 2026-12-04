@@ -1,0 +1,258 @@
+// Shared family albums in the Photos app: everyone invited (people and groups) adds photos; each
+// person sees the photos in folders they may open. The maker can make a share link for outsiders
+// with today's share links (listed under "Links I shared").
+import { html, raw } from '../../html.js';
+import { t } from '../../i18n.js';
+import { showToast, showDangerConfirm } from '../../toast.js';
+import { photosApi, errorText } from './api.js';
+import { daysHtml, flatten, openPhoto, paintTiles } from './grid.js';
+
+/** The album cards. */
+export function albumsHtml(/** @type {any[]} */ albums) {
+  if (!albums.length)
+    return html`<p class="pa-note">
+      ${t('photos.shared_none', 'No shared albums yet. Make one and invite your family: everyone invited can add photos.')}
+    </p>`;
+  return html`<ul class="pa-cards" role="list">
+    ${albums.map(
+      (a) => html`<li>
+        <button type="button" class="pa-card" data-album="${a.id}">
+          ${
+            a.cover_id
+              ? html`<img class="pa-card-pic" src="/api/media/thumbnail/${encodeURIComponent(a.cover_id)}" alt="" loading="lazy" />`
+              : html`<span class="pa-card-pic pa-card-blank" aria-hidden="true"></span>`
+          }
+          <span class="pa-card-name">${a.title}</span>
+          <span class="pa-card-count">${t('photos.count', '{n, plural, one {# photo} other {# photos}}', { n: a.count })}</span>
+        </button>
+      </li>`
+    )}
+  </ul>`;
+}
+
+/** Who an album is shared with, in one line. */
+export function membersText(/** @type {any} */ a, /** @type {string} */ me) {
+  const others = [...(a.users || []), ...(a.groups || [])];
+  const maker =
+    a.owner === me ? t('photos.made_by_you', 'Made by you') : t('photos.made_by', 'Made by {who}', { who: a.owner });
+  return others.length ? `${maker} · ${t('photos.shared_with', 'with {who}', { who: others.join(', ') })}` : maker;
+}
+
+/** The form for a new album, or for changing one: its name, the people and groups invited. */
+export function formHtml(/** @type {any} */ who, /** @type {any} */ album = null) {
+  const users = new Set(album?.users || []);
+  const groups = new Set(album?.groups || []);
+  const box = (/** @type {string} */ kind, /** @type {string} */ value, /** @type {string} */ label, on = false) =>
+    html`<label class="kb-toggle"><input type="checkbox" data-${raw(kind)}="${value}"${raw(on ? ' checked' : '')} /> ${label}</label>`;
+  return html`<form class="pa-form" data-sa-form>
+    <label class="pa-field">${t('photos.album_name', 'Album name')}
+      <input type="text" class="pa-input" name="title" maxlength="80" required value="${album?.title || ''}" />
+    </label>
+    ${
+      (who.users || []).length
+        ? html`<fieldset class="pa-who"><legend>${t('photos.invite_people', 'Invite people')}</legend>
+          ${who.users.map((/** @type {any} */ u) => box('sa-user', u.username, u.name, users.has(u.username)))}
+        </fieldset>`
+        : ''
+    }
+    ${
+      (who.groups || []).length
+        ? html`<fieldset class="pa-who"><legend>${t('photos.invite_groups', 'Invite groups')}</legend>
+          ${who.groups.map((/** @type {string} */ g) => box('sa-group', g, g, groups.has(g)))}
+        </fieldset>`
+        : ''
+    }
+    <div class="pa-actions">
+      <button type="submit" class="btn-pill-toggle is-primary is-small">
+        ${album ? t('photos.save', 'Save') : t('photos.album_make', 'Make the album')}
+      </button>
+      <button type="button" class="btn-pill-toggle is-ghost is-small" data-sa-cancel>${t('photos.cancel', 'Cancel')}</button>
+    </div>
+  </form>`;
+}
+
+/** What the form says: the name and the ticked people and groups. */
+export function readForm(/** @type {HTMLFormElement} */ form) {
+  const ticked = (/** @type {string} */ attr) =>
+    [...form.querySelectorAll(`[${attr}]`)]
+      .filter((c) => /** @type {HTMLInputElement} */ (c).checked)
+      .map((c) => /** @type {string} */ (c.getAttribute(attr)));
+  return {
+    title: /** @type {HTMLInputElement} */ (form.elements.namedItem('title')).value,
+    users: ticked('data-sa-user'),
+    groups: ticked('data-sa-group'),
+  };
+}
+
+async function openForm(/** @type {any} */ ctx, /** @type {HTMLElement} */ slot, /** @type {any} */ album, done) {
+  const who = await photosApi.invitees().catch(() => ({ users: [], groups: [] }));
+  slot.innerHTML = formHtml(who, album);
+  const form = /** @type {HTMLFormElement} */ (slot.querySelector('form'));
+  /** @type {HTMLInputElement} */ (form.elements.namedItem('title')).focus();
+  form.querySelector('[data-sa-cancel]')?.addEventListener('click', () => {
+    slot.innerHTML = '';
+  });
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    try {
+      const body = readForm(form);
+      const res = album ? await photosApi.changeShared(album.id, body) : await photosApi.newShared(body);
+      done(res);
+    } catch (err) {
+      showToast(errorText(err), 'error');
+    }
+  });
+}
+
+/** Draws the list of albums into ctx.main. */
+export async function renderShared(/** @type {any} */ ctx) {
+  const box = /** @type {HTMLElement} */ (ctx.main);
+  box.innerHTML = html`<p class="pa-note">${t('photos.loading', 'Reading…')}</p>`;
+  /** @type {any[]} */ let albums;
+  try {
+    albums = (await photosApi.shared()).albums || [];
+  } catch (err) {
+    box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
+    return [];
+  }
+  const guest = ctx.overview?.can_name === false;
+  box.innerHTML = html`<div class="pa-head">
+      <h2 class="pa-title">${t('photos.nav_shared', 'Shared albums')}</h2>
+      ${guest ? '' : html`<button type="button" class="btn-pill-toggle is-primary is-small" data-sa-new>${t('photos.album_new', 'New album')}</button>`}
+    </div>
+    <div data-sa-slot></div>
+    ${albumsHtml(albums)}`;
+  const slot = /** @type {HTMLElement} */ (box.querySelector('[data-sa-slot]'));
+  box
+    .querySelector('[data-sa-new]')
+    ?.addEventListener('click', () =>
+      openForm(ctx, slot, null, (/** @type {any} */ made) => renderAlbum(ctx, made.id))
+    );
+  box
+    .querySelectorAll('[data-album]')
+    .forEach((el) =>
+      el.addEventListener('click', () =>
+        renderAlbum(ctx, /** @type {string} */ (/** @type {HTMLElement} */ (el).dataset.album))
+      )
+    );
+  return albums;
+}
+
+async function makeLink(/** @type {any} */ a, /** @type {HTMLElement} */ slot) {
+  try {
+    const link = await photosApi.linkShared(a.id, { expires_hours: 168 });
+    const url = link.public_url || `${location.origin}${link.url}`;
+    slot.innerHTML = html`<div class="pa-link" role="status">
+      <p class="pa-note">${t('photos.link_made', 'Anyone with this link sees the photos of this album you may open, for 7 days. Stop it under Links I shared.')}</p>
+      <input type="text" class="pa-input" readonly value="${url}" data-i18n-aria-label="photos.link_label" aria-label="${t('photos.link_label', 'Album link')}" />
+      <button type="button" class="btn-pill-toggle is-small" data-sa-copy>${t('photos.copy', 'Copy')}</button>
+    </div>`;
+    slot.querySelector('[data-sa-copy]')?.addEventListener('click', () => {
+      navigator.clipboard?.writeText(url).then(
+        () => showToast(t('photos.copied', 'Copied'), 'success'),
+        () => {}
+      );
+    });
+  } catch (err) {
+    showToast(errorText(err), 'error');
+  }
+}
+
+function albumActions(/** @type {any} */ a, /** @type {any} */ ctx) {
+  const btn = (/** @type {string} */ act, /** @type {string} */ words, cls = '') =>
+    html`<button type="button" class="btn-pill-toggle is-small ${cls}" data-sa-act="${act}">${words}</button>`;
+  return html`<div class="pa-actions">
+    ${btn('add', t('photos.album_add', 'Add photos'), 'is-primary')}
+    ${a.count ? btn('remove', t('photos.album_remove', 'Take photos out')) : ''}
+    ${a.can_manage && ctx.overview?.can_link ? btn('link', t('photos.album_link', 'Link for outsiders')) : ''}
+    ${a.can_manage ? btn('change', t('photos.album_change', 'Name and people')) : ''}
+    ${a.can_manage ? btn('delete', t('photos.album_delete', 'Delete album'), 'is-danger') : ''}
+  </div>`;
+}
+
+/** Draws one album: who it is shared with, what you can do, its photos by day. */
+export async function renderAlbum(/** @type {any} */ ctx, /** @type {string} */ id) {
+  const box = /** @type {HTMLElement} */ (ctx.main);
+  let a;
+  try {
+    a = await photosApi.sharedOne(id);
+  } catch (err) {
+    box.innerHTML = html`<p class="pa-note" role="alert">${errorText(err)}</p>`;
+    return null;
+  }
+  const items = flatten(a.days || []);
+  box.innerHTML = html`<div class="pa-head">
+      <button type="button" class="btn-pill-toggle is-ghost is-small" data-sa-back>${t('photos.back', 'Back')}</button>
+      <h2 class="pa-title">${a.title}</h2>
+    </div>
+    <p class="pa-note">${membersText(a, ctx.overview?.me || '')}</p>
+    ${
+      a.hidden
+        ? html`<p class="pa-note">${t('photos.album_hidden', '{n, plural, one {# photo is} other {# photos are}} in folders you can’t open.', { n: a.hidden })}</p>`
+        : ''
+    }
+    ${albumActions(a, ctx)}
+    <div data-sa-slot></div>
+    ${items.length ? daysHtml(a.days) : html`<p class="pa-note">${t('photos.album_empty', 'No photos in this album yet.')}</p>`}`;
+  paintTiles(box, items);
+  const slot = /** @type {HTMLElement} */ (box.querySelector('[data-sa-slot]'));
+  box.querySelector('[data-sa-back]')?.addEventListener('click', () => renderShared(ctx));
+  box
+    .querySelectorAll('.pa-tile[data-i]')
+    .forEach((el) =>
+      el.addEventListener('click', () => openPhoto(items, Number(/** @type {HTMLElement} */ (el).dataset.i)))
+    );
+  const acts = {
+    add: () =>
+      ctx.pick(
+        t('photos.pick_for', 'Choose photos for {name}', { name: a.title }),
+        async (/** @type {string[]} */ paths) => {
+          try {
+            const res = await photosApi.addToShared(a.id, paths);
+            showToast(
+              t('photos.added', '{n, plural, one {# photo added} other {# photos added}}', { n: res.added.length }),
+              'success'
+            );
+          } catch (err) {
+            showToast(errorText(err), 'error');
+          }
+          ctx.setView('shared', () => renderAlbum(ctx, a.id));
+        }
+      ),
+    remove: () =>
+      ctx.pickFrom(
+        items,
+        t('photos.pick_out', 'Choose photos to take out of {name}', { name: a.title }),
+        async (/** @type {string[]} */ paths) => {
+          try {
+            await photosApi.removeFromShared(a.id, paths);
+          } catch (err) {
+            showToast(errorText(err), 'error');
+          }
+          renderAlbum(ctx, a.id);
+        }
+      ),
+    link: () => makeLink(a, slot),
+    change: () => openForm(ctx, slot, a, () => renderAlbum(ctx, a.id)),
+    delete: () =>
+      showDangerConfirm(
+        t('photos.album_delete_title', 'Delete this album?'),
+        t('photos.album_delete_text', 'The album and its links go; the photos stay where they are.'),
+        async () => {
+          try {
+            await photosApi.deleteShared(a.id);
+          } catch (err) {
+            showToast(errorText(err), 'error');
+          }
+          renderShared(ctx);
+        }
+      ),
+  };
+  box.querySelectorAll('[data-sa-act]').forEach((el) =>
+    el.addEventListener('click', () => {
+      const act = /** @type {keyof typeof acts} */ (/** @type {HTMLElement} */ (el).dataset.saAct);
+      acts[act]?.();
+    })
+  );
+  return a;
+}
