@@ -12938,4 +12938,6 @@ export default {
   "srv.wallpaper_own_bytes": "你自己的图片合计最多 {mb} MB。请先删除一张。",
   "wtg.err_role": "孩子和访客不能发起“一起看”。",
   "wtg.g_no_room": "你的浏览器无法直接播放这部影片，而 NAS 每个会话只为一位访客转换。另一位访客正在使用。",
+  "fmiso.busy": "正在打开其他光盘映像。请一分钟后再试。",
+  "fmiso.overclaimed": "此光盘映像中的文件声称占用的空间超过映像本身，因此无法打开。",
 };

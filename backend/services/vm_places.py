@@ -67,6 +67,23 @@ def busy(vm_id: str) -> bool:
         return vm_id in vm_store.MOVING
 
 
+def hold(vm_id: str, said: str) -> bool:
+    """Holds the machine as a move does (it doesn't start, move or restore meanwhile), `said`
+    telling why; False when it is held already."""
+    with _LOCK:
+        if vm_id in vm_store.MOVING:
+            return False
+        vm_store.MOVING.add(vm_id)
+        vm_store.HELD_SAID[vm_id] = said
+        return True
+
+
+def release(vm_id: str) -> None:
+    with _LOCK:
+        vm_store.MOVING.discard(vm_id)
+        vm_store.HELD_SAID.pop(vm_id, None)
+
+
 def _via(op: str, here: Any, **args: Any) -> Any:
     from backend import door
 

@@ -409,11 +409,15 @@ def autostart_vms():
     try:
         import time
 
+        from backend.services import vm_backup, vm_backup_test
+
+        vm_backup_test.put_back_interrupted()  # a restore cut off by the restart: the machine's own files
         time.sleep(3.0)  # Brief pause to allow storage and bridge initialization
         from backend.api import vms as vms_api
         from backend.services import start_order, vm_qemu
 
         vm_qemu.adopt_running()  # machines in their own units ran on while Kiboto was away (A15)
+        vm_backup.sweep_interrupted()  # a backup cut off by the restart: its snapshot and folder
         vms = vms_api._load_vms()
         # "Start with the NAS" in its order and with its wait, and what Kiboto itself shut down
         for vm in vm_qemu.autostart_plan(vms, skip=start_order.vm_ids()):

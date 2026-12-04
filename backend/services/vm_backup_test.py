@@ -294,13 +294,99 @@ def _copy_tree(src: str, dest: str) -> None:
 
 
 def _set_aside(home: str) -> str:
-    """The machine's files moved into home/.replaced-<stamp> (same folder: a rename)."""
+    """The machine's files moved into home/.replaced-<stamp> (same folder: a rename); when one
+    can't be moved, those moved go back."""
     kept = os.path.join(home, f".replaced-{time.strftime('%Y%m%d-%H%M%S')}")
     os.makedirs(kept)
-    for name in os.listdir(home):
-        if not name.startswith(".replaced-"):
-            os.rename(os.path.join(home, name), os.path.join(kept, name))
+    try:
+        for name in os.listdir(home):
+            if not name.startswith(".replaced-"):
+                os.rename(os.path.join(home, name), os.path.join(kept, name))
+    except OSError:
+        _move_back(kept, home)
+        raise
     return kept
+
+
+def _move_back(kept: str, home: str) -> None:
+    for name in os.listdir(kept):
+        os.rename(os.path.join(kept, name), os.path.join(home, name))
+    os.rmdir(kept)
+
+
+def _clear(home: str) -> None:
+    """Everything in the machine's folder but the folders set aside: a partial copy."""
+    for name in os.listdir(home):
+        path = os.path.join(home, name)
+        if name.startswith(".replaced-"):
+            continue
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        else:
+            os.remove(path)
+
+
+def _put_back(home: str, kept: str) -> None:
+    """A restore over the machine that failed or was cut off: the partial copy goes, the machine's
+    own files come back from the folder they were set aside in."""
+    real = os.path.realpath(kept)
+    if os.path.dirname(real) != os.path.realpath(home) or not os.path.basename(real).startswith(".replaced-"):
+        raise OSError(f"{kept} is not a folder set aside in {home}")
+    if not os.path.isdir(real):
+        raise OSError(f"{kept} is gone")
+    _clear(home)
+    _move_back(real, home)
+
+
+def _copy_over(folder: str, home: str, vm_id: str) -> str:
+    """The copy in place of the machine's files, which are set aside (and noted as restore_kept
+    while the copy runs, so a restart puts them back); the folder they are kept in. A copy that
+    fails puts them back before the error goes on."""
+    from backend.services import vm_qemu
+
+    os.makedirs(home, exist_ok=True)
+    kept = _set_aside(home)
+    try:
+        vm_qemu.save_fields(vm_id, {"restore_kept": kept})
+        _copy_tree(folder, home)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        try:
+            _put_back(home, kept)
+        except OSError as e:
+            logger.error("[VM plans] the restore of %s failed; its own files stay in %s: %s", vm_id, kept, e)
+            raise
+        vm_qemu.save_fields(vm_id, {}, drop=("restore_kept",))
+        raise
+    return kept
+
+
+def _copy_new(folder: str, home: str) -> None:
+    try:
+        _copy_tree(folder, home)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        shutil.rmtree(home, ignore_errors=True)  # a new machine's folder: nothing in it but the copy
+        raise
+
+
+def put_back_interrupted() -> list[str]:
+    """After Kiboto started again: a restore over a machine that a restart or crash cut off left
+    a partial copy in its folder; the machine's own files come back. The machines put back."""
+    from backend.services import vm_qemu
+
+    done = []
+    for vm in vm_qemu.load_vms():
+        vm_id, kept = str(vm.get("id") or ""), str(vm.get("restore_kept") or "")
+        if not kept or vm_places.busy(vm_id):
+            continue
+        try:
+            _put_back(vm_places.path_of(vm_id), kept)
+        except OSError as e:
+            logger.error("[VM plans] %s: a restore was cut off and could not be undone: %s", vm_id, e)
+            continue
+        vm_qemu.save_fields(vm_id, {}, drop=("restore_kept",))
+        logger.warning("[VM plans] %s: a restore was cut off; the machine's own files are back", vm_id)
+        done.append(vm_id)
+    return done
 
 
 def _repoint(cfg: dict[str, Any], old_dir: str, home: str) -> None:
@@ -347,25 +433,24 @@ def _restore_from(folder: str, vm_id: str, as_new: bool, name: str | None) -> di
 
     record = _record(folder)
     cfg, old_dir = dict(record["vm"]), str(record["vm_dir"])
-    for left in ("place_kept", "replaced_kept"):  # notes about the original machine's folder
+    for left in ("place_kept", "replaced_kept", "restore_kept"):  # notes about the original machine's folder
         cfg.pop(left, None)
     if as_new:
         cfg = vm_backup._new_identity(cfg, name, {str(v.get("name") or "").lower() for v in vm_qemu.load_vms()})
     else:
         cfg["id"] = vm_id
-        if vm_qemu.is_machine_running(vm_id):
+    with vm_backup.held(cfg["id"]):  # the machine can't start while its files are copied
+        if not as_new and vm_qemu.is_machine_running(vm_id):
             raise VmIsRunning(vm_id)
-    home = vm_places.path_of(cfg["id"])
-    _repoint(cfg, old_dir, home)
-    vm_backup._check(cfg)
-    kept = ""
-    if as_new:
-        vm_places.make_own(cfg["id"])
-    else:
-        os.makedirs(home, exist_ok=True)
-        kept = _set_aside(home)
-        cfg["replaced_kept"] = kept
-    _copy_tree(folder, home)
-    with vm_qemu.VMS_LOCK:
-        vm_qemu.save_vms([v for v in vm_qemu.load_vms() if v.get("id") != cfg["id"]] + [cfg])
+        home = vm_places.path_of(cfg["id"])
+        _repoint(cfg, old_dir, home)
+        vm_backup._check(cfg)
+        kept = ""
+        if as_new:
+            vm_places.make_own(cfg["id"])
+            _copy_new(folder, home)
+        else:
+            kept = cfg["replaced_kept"] = _copy_over(folder, home, vm_id)
+        with vm_qemu.VMS_LOCK:
+            vm_qemu.save_vms([v for v in vm_qemu.load_vms() if v.get("id") != cfg["id"]] + [cfg])
     return {"vm_id": cfg["id"], "vm_name": cfg.get("name"), "as_new": as_new, "kept": kept}

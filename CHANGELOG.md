@@ -116,6 +116,10 @@ Videos: Recently added, folders and search are no longer empty for people whose 
 
 An album link's page keeps showing its photos after someone else opens the same link.
 
+Virtual machines: a machine can't start, be backed up or moved while it is restored, and a restore that fails half-way leaves the machine's own disks as they were (also after a restart in the middle).
+
+Virtual machines: a live backup cut off by a restart no longer leaves a snapshot in the machine's disks or a half-written backup folder; both are removed at the next start or backup.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -163,6 +167,10 @@ An album's share link shows only the photos its maker added and may change (the 
 Kids and guests can't start Watch together, nor name, hide or merge people in photos; a name joins two people only when the namer can see both, and the answer no longer hints at people in photos hidden from them.
 
 The list of people an album can be shared with is no longer given to guests and read-only tokens.
+
+Disc images: at most two images are read at a time and each image only once, and a person with too many waiting requests is told "busy", so many browse requests can no longer fill the NAS's memory.
+
+Disc images: an image whose files claim far more than the image holds is refused, and copying out is refused when it is larger than the folder's free space or the person's own space, and stops on the way when that runs out.
 
 #### Changed
 

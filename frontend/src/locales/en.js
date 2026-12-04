@@ -12938,4 +12938,6 @@ export default {
   "srv.wallpaper_own_bytes": "Your own pictures can take up to {mb} MB together. Delete one first.",
   "wtg.err_role": "Kids and guests can't start Watch together.",
   "wtg.g_no_room": "Your browser can't play this film as it is, and the NAS converts it for one guest per session. Another guest has that now.",
+  "fmiso.busy": "Other disc images are being opened right now. Try again in a minute.",
+  "fmiso.overclaimed": "This disc image's files claim more space than the image holds, so it can't be opened.",
 };

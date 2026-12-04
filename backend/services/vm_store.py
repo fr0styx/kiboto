@@ -183,6 +183,8 @@ _STOP_ASKED: set[str] = set()  # machines Kiboto was asked to stop: their end is
 # machines being moved into a dataset of their own (vm_places, ADR 0015): they don't start meanwhile
 MOVING: set[str] = set()
 MOVING_SAID = "The machine is being moved into its own dataset; start it when that is done."
+HELD_SAID: dict[str, str] = {}  # why a machine in MOVING is held, when it is not a move (a restore)
+RESTORE_CUT_SAID = "A restore of this machine was cut off before it finished. Restore it again from its backup."
 
 
 def unpack_xz(path: str) -> str:

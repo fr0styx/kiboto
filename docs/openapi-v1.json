@@ -63500,7 +63500,7 @@
   },
   "/api/v1/fs/image/browse": {
    "get": {
-    "description": "One folder inside the image. Opening it reads the image, so an image on a sleeping disk\nasks first (428, folder.wake), as opening a folder there does; a directory already read is\nanswered from memory without touching the disk.",
+    "description": "One folder inside the image. Opening it reads the image, so an image on a sleeping disk\nasks first (428, folder.wake), as opening a folder there does; a directory already read is\nanswered from memory without touching the disk. 429 \"busy\" when Kiboto is reading too many\nimages at once, or this person's own readings fill their share.",
     "operationId": "fs_image_browse_api_v1_fs_image_browse_get",
     "parameters": [
      {
@@ -63579,7 +63579,7 @@
   },
   "/api/v1/fs/image/extract": {
    "post": {
-    "description": "Copies entries out of the image into a folder the person may write to, as a transfer task.\nA name that is taken is kept beside (keep_both: \"name (2)\") or left out (skip).",
+    "description": "Copies entries out of the image into a folder the person may write to, as a transfer task.\nA name that is taken is kept beside (keep_both: \"name (2)\") or left out (skip). Refused (507)\nwhen the copy is larger than the folder's free space or the person's space, and (422) when the\nfiles claim more than the image can hold; the task stops when that changes on the way.",
     "operationId": "fs_image_extract_api_v1_fs_image_extract_post",
     "requestBody": {
      "content": {

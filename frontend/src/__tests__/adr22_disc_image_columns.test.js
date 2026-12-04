@@ -133,6 +133,8 @@ describe('the location inside a disc image', () => {
     expect(iso.imageFailReason({ error: 'too_complex' })).toContain('too many files');
     expect(iso.imageFailReason({ error: 'not_an_image' })).toContain("can't be opened as a disc image");
     expect(iso.imageFailReason({ error: 'no_reader' })).toContain("can't read disc images");
+    expect(iso.imageFailReason({ error: 'busy' })).toContain('Try again in a minute');
+    expect(iso.imageFailReason({ error: 'overclaimed' })).toContain('more space than the image holds');
     expect(iso.imageFailReason({ error: 'x' })).toBe('');
   });
 });

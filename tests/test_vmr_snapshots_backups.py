@@ -201,6 +201,12 @@ def _vm_with_disks(vm_id="vm-bk"):
     }
 
 
+@pytest.fixture(autouse=True)
+def no_disk_listing(monkeypatch):
+    """A backup first looks for snapshots a cut-off backup left: not in the test's fake disks."""
+    monkeypatch.setattr(vm_backup, "_snapshot_names", lambda path: [])
+
+
 def test_a_running_machine_is_copied_from_a_snapshot(tmp_path, monkeypatch):
     _copy.calls = []
     vm = _vm_with_disks()

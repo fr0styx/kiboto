@@ -438,7 +438,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Right-click an .iso and choose Open as folder (double-click still downloads or previews it). Its folders are read by a reader with no mount and no root, in a process of its own with time and memory limits; files inside open, play and download as parts of the image, and copy out into a folder as a transfer. Nothing inside can be changed. Column view shows the folders on the way side by side on desktops; a folder on a sleeping disk says Asleep and is read only when asked."
+          "note": "Right-click an .iso and choose Open as folder (double-click still downloads or previews it). Its folders are read by a reader with no mount and no root, in a process of its own with time and memory limits; files inside open, play and download as parts of the image, and copy out into a folder as a transfer. Nothing inside can be changed. Column view shows the folders on the way side by side on desktops; a folder on a sleeping disk says Asleep and is read only when asked. Two images are read at a time and each image once, so many requests can't fill the memory; a copy out is refused when it is larger than the image can hold, the free space or the person's own space, and stops when that changes on the way."
         },
         {
           "name": "Uploads that carry on after the phone sleeps, Add photos, and a camera backup guide",
@@ -595,7 +595,7 @@
           "beside": "yes",
           "linux": "yes",
           "os": "yes",
-          "note": "Not in the smaller -core image. A running machine's disks are copied from a snapshot as a job with progress, the guest's files frozen for that moment when its agent answers; backups of deleted machines stay listed and restore as they were or as a new machine. Clone (full or linked), export as OVA or qcow2, and import of OVA, OVF, vmdk, vdi, vhdx, qcow2 or raw disks. Tried in tests, not yet on a virtual machine."
+          "note": "Not in the smaller -core image. A running machine's disks are copied from a snapshot as a job with progress, the guest's files frozen for that moment when its agent answers; backups of deleted machines stay listed and restore as they were or as a new machine; a machine can't start while it is restored, and a restore that fails half-way leaves its own disks as they were. A backup cut off by a restart leaves no snapshot behind in the disks. Clone (full or linked), export as OVA or qcow2, and import of OVA, OVF, vmdk, vdi, vhdx, qcow2 or raw disks. Tried in tests, not yet on a virtual machine."
         },
         {
           "id": "vm_backup_plans",

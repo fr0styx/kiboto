@@ -27,6 +27,11 @@ MAX_DEPTH = 32
 MEMORY_LIMIT = 768 * 1024 * 1024
 CPU_SECONDS = 40
 BLOCK = 2048
+# Files may share their bytes (an installer keeps a file that is the same in many places once), but
+# a crafted image could point 50,000 files at its whole data and turn a copy-out into terabytes:
+# the files together may hold at most SHARED_MAX times the image, plus SHARED_SLACK.
+SHARED_MAX = 2
+SHARED_SLACK = 64 * 1024 * 1024
 _KW = {"udf": "udf_path", "rr": "rr_path", "joliet": "joliet_path", "iso9660": "iso_path"}
 
 
@@ -36,6 +41,17 @@ class TooComplex(Exception):
 
 class NotAnImage(Exception):
     """pycdlib could not read it as a disc image."""
+
+
+class Overclaimed(Exception):
+    """The files claim far more bytes than the image holds (their extents overlap again and again)."""
+
+
+def check_claims(dirs: dict[str, list[dict[str, Any]]], image_size: int) -> None:
+    """Overclaimed when the readable files add up to more than SHARED_MAX times the image."""
+    claimed = sum(int(row.get("size") or 0) for rows in dirs.values() for row in rows if row.get("extents") is not None)
+    if claimed > image_size * SHARED_MAX + SHARED_SLACK:
+        raise Overclaimed(f"files claim {claimed} bytes of a {image_size}-byte image")
 
 
 def limit_resources() -> None:
@@ -263,6 +279,7 @@ def read_image(path: str, module: Any = None) -> dict[str, Any]:
         block = int(getattr(iso, "logical_block_size", 0) or BLOCK)
         image_size = os.path.getsize(path)
         dirs = walk(iso, ns, _root(iso, ns, errors), block, image_size)
+        check_claims(dirs, image_size)
         return {
             "format": "udf" if ns == "udf" else "iso9660",
             "names": ns,
@@ -284,6 +301,9 @@ def main(argv: list[str]) -> int:
     except NotAnImage as e:
         print(json.dumps({"error": "not_an_image", "detail": str(e)[:300]}))
         return 4
+    except Overclaimed as e:
+        print(json.dumps({"error": "overclaimed", "detail": str(e)}))
+        return 6
     except ImportError:
         print(json.dumps({"error": "no_reader"}))
         return 5

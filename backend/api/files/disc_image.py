@@ -47,7 +47,8 @@ async def fs_image_browse(
 ) -> dict[str, Any]:
     """One folder inside the image. Opening it reads the image, so an image on a sleeping disk
     asks first (428, folder.wake), as opening a folder there does; a directory already read is
-    answered from memory without touching the disk."""
+    answered from memory without touching the disk. 429 "busy" when Kiboto is reading too many
+    images at once, or this person's own readings fill their share."""
     real = await asyncio.to_thread(_image, image, principal)
     if not await asyncio.to_thread(disc_image.is_cached, real):
         from backend.api.files.browse import folder_asleep
@@ -57,7 +58,7 @@ async def fs_image_browse(
 
             confirm_or_raise(request, principal, "folder.wake", os.path.dirname(real))
     try:
-        out = await asyncio.to_thread(disc_image.browse, real, inner, offset, limit)
+        out = await asyncio.to_thread(disc_image.browse, real, inner, offset, limit, principal.username or "")
     except disc_image.ImageError as e:
         raise _refused(e) from None
     return {**out, "image": image, "can_write": False}
@@ -80,7 +81,7 @@ def fs_image_file(
     seeking, previews)."""
     real = _image(image, principal)
     try:
-        row, extents = disc_image.readable_file(real, inner)
+        row, extents = disc_image.readable_file(real, inner, principal.username or "")
     except disc_image.ImageError as e:
         raise _refused(e) from None
     size, name = int(row["size"]), str(row["name"])
@@ -128,7 +129,9 @@ class ImageExtractRequest(BaseModel):
 )
 def fs_image_extract(req: ImageExtractRequest, principal: AuthenticatedPrincipal = Depends(get_current_principal)):
     """Copies entries out of the image into a folder the person may write to, as a transfer task.
-    A name that is taken is kept beside (keep_both: "name (2)") or left out (skip)."""
+    A name that is taken is kept beside (keep_both: "name (2)") or left out (skip). Refused (507)
+    when the copy is larger than the folder's free space or the person's space, and (422) when the
+    files claim more than the image can hold; the task stops when that changes on the way."""
     real = _image(req.image, principal)
     check_user_path_access(req.destination_dir, principal, write=True)
     dest = contained(req.destination_dir, must_exist=True)

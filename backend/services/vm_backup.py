@@ -14,10 +14,19 @@ that timed out. Now:
 A raw disk cannot hold a snapshot: the machine is paused while that disk alone is copied. A stopped
 machine's disks are copied as they are. A backup is a folder (manifest.json, vm_config.json,
 vm_data/...) next to the older tar.gz archives, which still restore.
+
+A backup under way is noted in DATA_DIR: when Kiboto stops in the middle (an update, a crash), the
+next start removes the kb-backup-* snapshot left in the disks (a disk that keeps one grows with
+every block the guest writes) and the half-written folder. Each backup also removes such leftovers
+of its machine before it starts.
+
+A restore holds the machine (it can't start, be backed up or be moved meanwhile) and writes every
+file beside its place first; only when all are written do they replace the machine's own.
 """
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import json
 import os
@@ -30,21 +39,46 @@ import uuid
 from collections.abc import Callable, Iterator
 from typing import Any
 
+from backend import config
 from backend.config import DATA_DIR, logger
-from backend.fsutil import atomic_write_json
+from backend.fsutil import atomic_write_json, locked_json, read_json
 from backend.services import pool_places, vm_places, vm_store, vm_tools
 
 _RUNNING: set[str] = set()
 _LOCK = threading.Lock()
 _NAME_OK = re.compile(r"[a-zA-Z0-9_-]{2,64}")
+_OUR_SNAPSHOT = re.compile(r"kb-backup-[0-9a-f]{8}")
+RESTORING_SAID = "The machine is being restored from a backup; start it when that is done."
 
 
 class BackupBusy(RuntimeError):
-    """A backup of this machine is already running."""
+    """A backup of this machine is already running, or the machine is being restored or moved."""
+
+    def __init__(self, vm_id: str, said: str = "A backup of this machine is already running.") -> None:
+        super().__init__(vm_id)
+        self.said = said
 
 
 class RestoreRefused(ValueError):
     """The backup cannot be restored this way; the message says why."""
+
+
+class RestoreBusy(RestoreRefused):
+    """The machine is being backed up, moved or restored already."""
+
+
+@contextlib.contextmanager
+def held(vm_id: str) -> Iterator[None]:
+    """Holds the machine for a restore: it can't start, be backed up, moved or restored again meanwhile."""
+    with _LOCK:
+        if vm_id in _RUNNING:
+            raise RestoreBusy("A backup of this machine is running; restore it when that is done.")
+        if not vm_places.hold(vm_id, RESTORING_SAID):
+            raise RestoreBusy("The machine is being moved or restored already; try again when that is done.")
+    try:
+        yield
+    finally:
+        vm_places.release(vm_id)
 
 
 # ---- what a machine has ----
@@ -96,6 +130,8 @@ def start(
     with _LOCK:
         if vm_id in _RUNNING:
             raise BackupBusy(vm_id)
+        if vm_places.busy(vm_id):
+            raise BackupBusy(vm_id, "The machine is being moved or restored; back it up when that is done.")
         _RUNNING.add(vm_id)
     stop = threading.Event()
     name = str(vm.get("name") or vm_id)
@@ -163,14 +199,17 @@ def make_backup(
     qga = qga or _qga
     convert = convert or vm_tools.convert
     disks = disks_of(vm)
+    vm_id = str(vm["id"])
+    clear_leftovers(vm_id, disks, running, qmp)  # a backup cut off earlier left its snapshot
+    snap = f"kb-backup-{uuid.uuid4().hex[:8]}"
+    _note(vm_id, {"snapshot": snap, "dest": dest, "at": time.time()})
     os.makedirs(os.path.join(dest, "vm_data"), exist_ok=True)
     weights = [max(1, os.path.getsize(d["path"])) for d in disks] or [1]
     total, done = float(sum(weights)), 0.0
     consistency = "stopped"
-    snap = f"kb-backup-{uuid.uuid4().hex[:8]}"
     snapped: list[dict[str, Any]] = []
     if running:
-        consistency, snapped = _snapshot_running(str(vm["id"]), disks, snap, qmp, qga)
+        consistency, snapped = _snapshot_running(vm_id, disks, snap, qmp, qga)
     try:
         for d, w in zip(disks, weights, strict=False):
             out = os.path.join(dest, "vm_data", _file_name(d))
@@ -181,13 +220,10 @@ def make_backup(
             _copy_disk(str(vm["id"]), d, out, running, d in snapped, snap, convert, step, cancelled, qmp)
             done += w
     finally:
-        for d in snapped:
-            res = qmp(
-                str(vm["id"]), "blockdev-snapshot-delete-internal-sync", {"device": d["device"], "name": snap}, 60.0
-            )
-            if isinstance(res, dict) and res.get("error"):
-                logger.warning("[VM Backup] snapshot %s left in %s: %s", snap, d["device"], res["error"])
-    _copy_vars(str(vm["id"]), dest, running, convert)
+        left = [d for d in snapped if not _drop_snapshot(vm_id, d, snap, True, qmp)]
+        if not left:  # a snapshot that stayed is removed at the next start or backup
+            _unnote(vm_id)
+    _copy_vars(vm_id, dest, running, convert)
     record = _write_manifest(vm, backup_id, dest, reason, consistency, disks)
     save_app_backup_record(record)
     progress(100.0, record["size_formatted"])
@@ -214,6 +250,95 @@ def _snapshot_running(vm_id: str, disks: list[dict[str, Any]], snap: str, qmp, q
         if frozen:
             qga(vm_id, "guest-fsfreeze-thaw", 10.0)
     return ("snapshot_frozen" if frozen else "snapshot"), snapped
+
+
+def _drop_snapshot(vm_id: str, d: dict[str, Any], name: str, running: bool, qmp) -> bool:
+    """Removes the internal snapshot `name` from a disk: through the machine while it runs, with
+    qemu-img while it is off. False when it stayed."""
+    if running:
+        res = qmp(vm_id, "blockdev-snapshot-delete-internal-sync", {"device": d["device"], "name": name}, 60.0)
+        if isinstance(res, dict) and not res.get("error"):
+            return True
+        logger.warning("[VM Backup] snapshot %s left in %s: %s", name, d["device"], res)
+        return False
+    try:
+        vm_tools.run([vm_tools.qemu_img(), "snapshot", "-d", name, d["path"]], timeout=600)
+        return True
+    except (OSError, vm_tools.ToolError) as e:
+        logger.warning("[VM Backup] snapshot %s left in %s: %s", name, d["path"], e)
+        return False
+
+
+def _snapshot_names(path: str) -> list[str]:
+    """The internal snapshots of a qcow2 disk (qemu-img info -U reads it while its machine runs)."""
+    snaps = vm_tools.image_info(path).get("snapshots") or []
+    return [str(s.get("name") or "") for s in snaps if isinstance(s, dict)]
+
+
+def clear_leftovers(vm_id: str, disks: list[dict[str, Any]], running: bool, qmp=None) -> bool:
+    """Removes the kb-backup-* snapshots that a backup cut off by a restart left in the machine's
+    qcow2 disks. False when one could not be looked at or removed."""
+    qmp = qmp or _qmp
+    clean = True
+    for d in disks:
+        if d["format"] != "qcow2":
+            continue
+        try:
+            names = [n for n in _snapshot_names(d["path"]) if _OUR_SNAPSHOT.fullmatch(n)]
+        except (OSError, vm_tools.ToolError) as e:
+            logger.warning("[VM Backup] the snapshots of %s could not be listed: %s", d["path"], e)
+            clean = False
+            continue
+        for name in names:
+            logger.info("[VM Backup] removing %s, left in %s by a backup that was cut off", name, d["path"])
+            clean = _drop_snapshot(vm_id, d, name, running, qmp) and clean
+    return clean
+
+
+def _under_way_file() -> str:
+    return os.path.join(config.DATA_DIR, "vm_backups_under_way.json")
+
+
+def _note(vm_id: str, what: dict[str, Any]) -> None:
+    with locked_json(_under_way_file()):
+        notes = read_json(_under_way_file(), {}) or {}
+        notes[vm_id] = what
+        atomic_write_json(_under_way_file(), notes)
+
+
+def _unnote(vm_id: str) -> None:
+    with locked_json(_under_way_file()):
+        notes = read_json(_under_way_file(), {}) or {}
+        if notes.pop(vm_id, None) is not None:
+            atomic_write_json(_under_way_file(), notes)
+
+
+def _drop_half_written(dest: str) -> None:
+    """A backup folder a cut-off backup left: never recorded (no manifest.json), never listed."""
+    if dest and os.path.isdir(dest) and not os.path.exists(os.path.join(dest, "manifest.json")):
+        shutil.rmtree(dest, ignore_errors=True)
+
+
+def sweep_interrupted(qmp=None) -> list[str]:
+    """After Kiboto started again: what the backups cut off by the restart left behind (their
+    snapshots in the disks, their half-written folders) is removed. The machines swept."""
+    from backend.services import vm_qemu
+
+    with locked_json(_under_way_file()):
+        notes = dict(read_json(_under_way_file(), {}) or {})
+    vms = {str(v.get("id")): v for v in vm_qemu.load_vms()}
+    swept = []
+    for vm_id, note in notes.items():
+        with _LOCK:
+            if vm_id in _RUNNING:
+                continue
+        vm = vms.get(vm_id)
+        running = vm is not None and vm_qemu.is_machine_running(vm_id)
+        if vm is None or clear_leftovers(vm_id, disks_of(vm), running, qmp):
+            _drop_half_written(str((note or {}).get("dest") or ""))
+            _unnote(vm_id)
+            swept.append(vm_id)
+    return swept
 
 
 def _copy_disk(vm_id, d, out, running, snapped, snap, convert, step, cancelled, qmp) -> None:
@@ -384,18 +509,39 @@ def _safe_rel(rel: str) -> bool:
     return bool(rel) and not rel.startswith("/") and ".." not in parts and all(parts)
 
 
-def _write(opener: Callable[[], Any], dest: str) -> None:
-    tmp = dest + ".restoring"
+def _write(opener: Callable[[], Any], dest: str) -> bool:
+    """The member's bytes into dest; False when the archive gives none."""
     src = opener()
     if src is None:
-        return
+        return False
+    with src, open(dest, "wb") as out:
+        shutil.copyfileobj(src, out, 4 * 1024 * 1024)
+    return True
+
+
+def _write_all(record: dict[str, Any], vm_dir: str) -> None:
+    """Every file of the backup written beside its place (name.restoring) first; only when all are
+    written do they replace the machine's own. A copy that fails half-way (no space, a read error)
+    leaves the machine's files as they were."""
+    staged: list[tuple[str, str]] = []
+    whole = False
     try:
-        with src, open(tmp, "wb") as out:
-            shutil.copyfileobj(src, out, 4 * 1024 * 1024)
-        os.replace(tmp, dest)
+        for rel, opener in _members(record):
+            if not _safe_rel(rel):
+                continue
+            dest = os.path.join(vm_dir, rel)
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            staged.append((dest + ".restoring", dest))
+            if not _write(opener, staged[-1][0]):
+                staged.pop()
+        whole = True
     finally:
-        if os.path.exists(tmp):
-            os.remove(tmp)
+        if not whole:
+            for tmp, _ in staged:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+    for tmp, dest in staged:
+        os.replace(tmp, dest)
 
 
 def _new_identity(cfg: dict[str, Any], name: str | None, taken: set[str]) -> dict[str, Any]:
@@ -438,7 +584,8 @@ def _point_disks_home(cfg: dict[str, Any], vm_dir: str, manifest: dict[str, Any]
 
 def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> dict[str, Any]:
     """Restores a backup over its machine (or the machine deleted since), or as a new machine with
-    its own id, name and network address. RestoreRefused, FileNotFoundError, or VmIsRunning."""
+    its own id, name and network address. RestoreRefused (RestoreBusy while the machine is backed
+    up, moved or restored), FileNotFoundError, or VmIsRunning."""
     from backend.services import vm_qemu
     from backend.services.app_backup import VmIsRunning, get_app_backups_registry
 
@@ -454,21 +601,19 @@ def restore(backup_id: str, as_new: bool = False, name: str | None = None) -> di
         cfg = _new_identity(cfg, name, taken)
     else:
         cfg["id"] = str(record.get("vm_id") or cfg.get("id") or "")
-        if vm_qemu.is_machine_running(cfg["id"]):
+    with held(cfg["id"]):  # the machine can't start while its disks are written
+        if not as_new and vm_qemu.is_machine_running(cfg["id"]):
             raise VmIsRunning(cfg["id"])
-    vm_dir = os.path.dirname(vm_store.vm_file(cfg["id"], "x"))
-    _point_disks_home(cfg, vm_dir, manifest)
-    _check(cfg)
-    if as_new:
-        vm_places.make_own(cfg["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
-    os.makedirs(vm_dir, exist_ok=True)
-    for rel, opener in _members(record):  # the copying holds no lock: the list stays usable
-        if _safe_rel(rel):
-            os.makedirs(os.path.dirname(os.path.join(vm_dir, rel)), exist_ok=True)
-            _write(opener, os.path.join(vm_dir, rel))
-    with vm_qemu.VMS_LOCK:
-        vms = [v for v in vm_qemu.load_vms() if v.get("id") != cfg["id"]] + [cfg]
-        vm_qemu.save_vms(vms)
+        vm_dir = os.path.dirname(vm_store.vm_file(cfg["id"], "x"))
+        _point_disks_home(cfg, vm_dir, manifest)
+        _check(cfg)
+        if as_new:
+            vm_places.make_own(cfg["id"])  # a dataset or subvolume of its own on Kiboto OS (ADR 0015)
+        os.makedirs(vm_dir, exist_ok=True)
+        _write_all(record, vm_dir)  # the copying holds no lock: the list stays usable
+        with vm_qemu.VMS_LOCK:
+            vms = [v for v in vm_qemu.load_vms() if v.get("id") != cfg["id"]] + [cfg]
+            vm_qemu.save_vms(vms)
     return {
         "success": True,
         "backup_id": backup_id,

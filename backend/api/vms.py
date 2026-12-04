@@ -964,6 +964,8 @@ async def restore_virtual_machine_backup(backup_id: str, req: VmRestoreRequest |
     try:
         res = await asyncio.to_thread(vm_backup.restore, backup_id, as_new, req.name if req else None)
         return {"status": "ok", "result": res}
+    except vm_backup.RestoreBusy as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except vm_backup.RestoreRefused as e:
         raise HTTPException(status_code=400 if as_new else 404, detail=str(e)) from e
     except VmIsRunning as e:
@@ -2274,7 +2276,7 @@ async def backup_virtual_machine(
     try:
         started = await asyncio.to_thread(vm_backup.start, target, reason, principal.username, running)
     except vm_backup.BackupBusy as e:
-        raise HTTPException(status_code=409, detail="A backup of this machine is already running.") from e
+        raise HTTPException(status_code=409, detail=e.said) from e
     return {"status": "started", **started}
 
 

@@ -12938,4 +12938,6 @@ export default {
   "srv.wallpaper_own_bytes": "Ihre eigenen Bilder dürfen zusammen höchstens {mb} MB groß sein. Löschen Sie zuerst eines.",
   "wtg.err_role": "Kinder und Gäste können „Gemeinsam ansehen“ nicht starten.",
   "wtg.g_no_room": "Ihr Browser kann diesen Film nicht direkt abspielen, und das NAS wandelt ihn pro Sitzung nur für einen Gast um. Ein anderer Gast nutzt das gerade.",
+  "fmiso.busy": "Gerade werden andere Disc-Images geöffnet. Versuchen Sie es in einer Minute erneut.",
+  "fmiso.overclaimed": "Die Dateien in diesem Disc-Image beanspruchen mehr Platz, als das Image hat. Es kann daher nicht geöffnet werden.",
 };

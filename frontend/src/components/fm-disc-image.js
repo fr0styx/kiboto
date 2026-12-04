@@ -238,5 +238,12 @@ export function imageFailReason(err) {
     return t('fmiso.unsupported', "This file can't be opened as a disc image. Download it to open it on a computer.");
   }
   if (code === 'no_reader') return t('fmiso.no_reader', "This system can't read disc images yet.");
+  if (code === 'busy') return t('fmiso.busy', 'Other disc images are being opened right now. Try again in a minute.');
+  if (code === 'overclaimed') {
+    return t(
+      'fmiso.overclaimed',
+      "This disc image's files claim more space than the image holds, so it can't be opened."
+    );
+  }
   return '';
 }

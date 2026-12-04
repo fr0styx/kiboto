@@ -12938,4 +12938,6 @@ export default {
   "srv.wallpaper_own_bytes": "Vos propres images peuvent occuper jusqu’à {mb} Mo au total. Supprimez-en une d’abord.",
   "wtg.err_role": "Les enfants et les invités ne peuvent pas lancer Regarder ensemble.",
   "wtg.g_no_room": "Votre navigateur ne peut pas lire ce film tel quel, et le NAS ne le convertit que pour un invité par session. Un autre invité l’utilise en ce moment.",
+  "fmiso.busy": "D'autres images disque sont en cours d'ouverture. Réessayez dans une minute.",
+  "fmiso.overclaimed": "Les fichiers de cette image disque prétendent occuper plus de place que l'image n'en contient : elle ne peut pas être ouverte.",
 };

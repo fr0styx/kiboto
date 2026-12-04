@@ -946,18 +946,21 @@ def _spawn_with_fallback(
     return proc, pid, err_msg
 
 
-def _running_or_held(vm_id: str) -> tuple[bool, str | None] | None:
-    """Already running → (True, None); its disks being copied into a dataset of its own (ADR 0015) → (False, why)."""
+def _running_or_held(vm_id: str, vm: dict[str, Any] | None = None) -> tuple[bool, str | None] | None:
+    """Already running → (True, None); its disks being copied into a dataset of its own (ADR 0015)
+    or restored from a backup, or its own files not put back after a restore was cut off → (False, why)."""
     if _is_qemu_process_alive(vm_id):
         return True, None
     if vm_id in vm_store.MOVING:
-        return False, vm_store.MOVING_SAID
+        return False, vm_store.HELD_SAID.get(vm_id, vm_store.MOVING_SAID)
+    if vm and vm.get("restore_kept"):
+        return False, vm_store.RESTORE_CUT_SAID
     return None
 
 
 def _start_qemu(target_vm: dict[str, Any], vnc_port: int) -> tuple[bool, str | None]:
     vm_id = target_vm["id"]
-    if (said := _running_or_held(vm_id)) is not None:
+    if (said := _running_or_held(vm_id, target_vm)) is not None:
         return said
 
     vm_dir = os.path.join(pool_places.vms_root(DATA_DIR), vm_id)

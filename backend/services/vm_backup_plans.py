@@ -350,6 +350,8 @@ def back_up_machine(plan: dict[str, Any], vm: dict[str, Any], call: Callable | N
     if problems:
         raise PlanRefused(problems[0])
     vm_id = str(vm["id"])
+    if vm_places.busy(vm_id):  # a half-moved or half-restored machine is not sent
+        raise PlanRefused("The machine is being moved or restored; it is backed up at the next run.")
     job = job_for(plan, vm_id)
     call = call or (lambda j: repl("replication.run", j))
     _write_machine_file(vm)
