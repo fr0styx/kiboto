@@ -586,18 +586,10 @@ class RagSearchMixin:
 
     @staticmethod
     def _check_post_rbac(canonical_path: str, principal: Any) -> bool:
-        """Defense-in-depth post-retrieval path verification."""
-        if "/.RecycleBin/" in canonical_path or canonical_path.endswith("/.RecycleBin"):
-            return False
-        if principal is None:
-            return True
-        try:
-            from backend.services.path_access import check_user_path_access
-
-            check_user_path_access(canonical_path, principal)
-            return True
-        except Exception:
-            return False
+        """Defense-in-depth post-retrieval path verification for one index path, with the index's
+        own rule: check_user_path_access would resolve the path on the array (realpath), and a
+        thumbnail asked for while its drive sleeps would wake it."""
+        return RagSearchMixin._post_rbac_checker(principal)(canonical_path)
 
     def search(
         self,

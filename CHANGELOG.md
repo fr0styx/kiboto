@@ -348,6 +348,8 @@ Quick Look on a phone shows the file's name on the top row again, next to the cl
 
 Photos: reading a photo's XMP sidecar (rating, rotation, tags) no longer fails on a real machine.
 
+Photos: opening the app no longer wakes a sleeping drive; thumbnails are checked against the index only.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
