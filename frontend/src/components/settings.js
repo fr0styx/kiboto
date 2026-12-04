@@ -888,7 +888,7 @@ export function initSettings() {
       secSaveBtn.addEventListener('click', async () => {
         const curPwd = $('sec-cur-pwd') ? /** @type {HTMLInputElement} */ ($('sec-cur-pwd')).value : '';
         if (!curPwd) {
-          showToast(t('mgmt.sec_err_cur_pwd_required', 'Current password is required to save changes'), 'error');
+          showToast(t('mgmt.sec_err_cur_pwd_required', 'Current password is required to save changes.'), 'error');
           if ($('sec-cur-pwd')) $('sec-cur-pwd').focus();
           return;
         }
@@ -2089,7 +2089,7 @@ export function initSystemTab() {
         t('settings.restore_confirm_title', 'Restore configuration'),
         t(
           'settings.restore_confirm_desc',
-          'Are you sure you want to restore this configuration? This will restore all hardware settings, fan curves, layouts, widgets, and themes, and reload the interface.'
+          'Restore this settings backup? It replaces people, passwords, two-step sign-in, shares, apps’ settings and cloud keys with the ones in the file. It is checked now and applied when Kiboto restarts; you choose when.'
         ),
         async () => {
           try {

@@ -672,6 +672,8 @@ Dynamic DNS publishes the machine's own IPv6 address only while Kiboto's firewal
 
 A VM restore short of space is refused before it starts, saying how many GB are missing and on which pool.
 
+English pages load a little less text at start-up; nothing on screen changes.
+
 #### Kiboto OS
 
 Machines updated in place from before 2.1.2 run virtual machines and scripts as their own users (kiboto-vm, kiboto-script) from the next restart, as a fresh install does.

@@ -67,7 +67,7 @@ export function renderBootEnvironmentsBox(env) {
     list = html`<p class="cpool-xs-bold-muted">
       ${t(
         'hbe.snaps_unsupported',
-        "This system disk is {fs}, which keeps no such copies. Machines newly installed from Kiboto's current install image have a btrfs system disk that does.",
+        'This system disk is {fs}, which keeps no such copies. Machines newly installed from Kiboto’s current install image have a btrfs system disk that does.',
         { fs }
       )}
     </p>`;

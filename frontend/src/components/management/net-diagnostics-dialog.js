@@ -292,7 +292,7 @@ export async function openNetDiagnosticsDialog() {
         <div class="nd-head-text">
           <h2 id="nd-title" class="drive-guide-title">${t('nd.title', 'Network diagnostics')}</h2>
           <p class="dr-intro">
-            ${t('nd.intro', 'Run live ping and DNS/PTR checks from this NAS and inspect interface health counters.')}
+            ${t('nd.intro', 'Check interface link health and error counters, or run ping and DNS lookups directly from this NAS.')}
           </p>
         </div>
         <button type="button" class="nd-close-x" data-nd-close aria-label="${t('dg.close', 'Close')}" data-i18n-aria-label="dg.close">×</button>

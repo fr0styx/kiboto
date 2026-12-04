@@ -616,7 +616,7 @@ export async function pullHuggingFaceModel(repoId, activate = false) {
         );
       } else {
         if (statusEl) {
-          statusEl.textContent = `✅ ${t('ait.pulled_ok', 'Pulled {repo} from Hugging Face (Fits your hardware).', { repo: res.model?.hf_repo || cleanRepo })}`;
+          statusEl.textContent = `✅ ${t('ait.pulled_ok', '{repo} is on the list. It fits this NAS.', { repo: res.model?.hf_repo || cleanRepo })}`;
         }
         showToast(
           t('toast.hf_pulled', 'Added and selected {model} from Hugging Face', { model: res.model?.name || cleanRepo }),
@@ -1113,7 +1113,7 @@ export async function flushAiIndex() {
 export async function addAiWatchedFolder(folderPath) {
   const fp = String(folderPath || '').trim();
   if (!fp) {
-    showToast(t('ai.enter_folder_path', 'Please enter or browse a folder path to add.'), 'warn');
+    showToast(t('ai.enter_folder_path', 'Enter or browse a folder path to add.'), 'warn');
     return null;
   }
   try {
@@ -1804,7 +1804,7 @@ export function initAiKnowledgeEngine() {
         enabled
           ? t(
               'ai.auto_learn_spinup_on',
-              '⚡ Standby-Safe Auto-Learn enabled — sleeping drives are protected and automatically sync when they spin up.'
+              'Standby-safe learning on: files on sleeping drives are learned when the drive spins up.'
             )
           : t('ai.auto_learn_spinup_off', 'Standby-Safe Auto-Learn disabled.'),
         'info'
@@ -4200,7 +4200,7 @@ export async function deployComposeStackSnippet(yamlCode) {
   }
   const { openStackModal } = await import('../stack-modal.js');
   openStackModal(deducedName, yamlCode);
-  showToast(t('docker.stack_template_loaded', 'Stack template loaded into Compose editor.'), 'success');
+  showToast(t('docker.stack_template_loaded', 'Stack template loaded into the Compose editor.'), 'success');
 }
 
 if (typeof window !== 'undefined') {

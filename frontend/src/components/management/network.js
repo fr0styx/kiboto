@@ -1763,11 +1763,11 @@ export function initNetworkControls() {
     const modeDescriptions = {
       '0': t(
         'net.bond_mode_desc_0',
-        'Round-robin policy: Transmit network packets sequentially from the first available slave through the last. Provides fault tolerance and load balancing across multiple links.'
+        'Round-robin policy: Transmit network packets sequentially from the first available slave through the last to distribute load across multiple links.'
       ),
       '1': t(
         'net.bond_mode_desc_1',
-        'Active-backup policy: Only one slave interface is active. Another slave becomes active only if the primary fails. Recommended for unmanaged switch environments.'
+        'Active-backup policy: Only one slave interface is active. Another slave becomes active if and only if the active slave fails, ideal for high availability.'
       ),
       '2': t(
         'net.bond_mode_desc_2',
@@ -1775,11 +1775,11 @@ export function initNetworkControls() {
       ),
       '4': t(
         'net.bond_mode_desc_4',
-        'Dynamic Link Aggregation (IEEE 802.3ad LACP): Requires a switch that supports IEEE 802.3ad dynamic aggregation. Shares identical speed and duplex settings for maximum aggregate bandwidth and resilience.'
+        'Dynamic Link Aggregation (IEEE 802.3ad LACP): Requires a switch that supports LACP to aggregate multiple ports into a single high-bandwidth channel with automatic failover.'
       ),
       '6': t(
         'net.bond_mode_desc_6',
-        'Adaptive Load Balancing (Balance-ALB): Includes balance-tlb plus receive load balancing (rlb) for IPv4 traffic. Does not require special switch support.'
+        'Adaptive Load Balancing (Balance-ALB): Includes balance-tlb plus receive load balancing (rlb) for IPV4 traffic without requiring special switch support.'
       ),
     };
     bondModeSelect.addEventListener('change', () => {

@@ -21,7 +21,7 @@ export function refusalWords(why) {
     revoked: t('cshare.revoked', 'Sharing was stopped.'),
     expired: t('cshare.expired', 'This link has ended.'),
     other_device: t('cshare.other_device', 'This link is already open in another browser.'),
-    outside: t('cshare.outside', 'Console links open only on the home network.'),
+    outside: t('cshare.outside', 'Console links open only on the home network or the tailnet.'),
     pin_wrong: t('cshare.pin_wrong', "The PIN isn't right."),
     wait: t('cshare.wait', 'Too many tries. Wait a few minutes.'),
     no_cookie: t('cshare.no_cookie', 'Open the link you were given again.'),

@@ -15,7 +15,7 @@ export function whyNot(why) {
   if (why === 'not_healthy')
     return t('pg.why_not_healthy', 'A drive of this pool is missing or failing. Replace it first, then add drives.');
   if (why === 'cannot_grow') return t('pg.why_cannot', 'This kind of pool cannot take another drive.');
-  return t('pg.why_other', "Kiboto cannot read this pool's drives right now.");
+  return t('pg.why_other', 'Kiboto cannot read this pool’s drives right now.');
 }
 
 /** The line about copying that runs now, or "" when none does. */

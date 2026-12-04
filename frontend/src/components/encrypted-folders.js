@@ -248,7 +248,7 @@ export function holdKey(on) {
 function downloadKey(mount) {
   const box = mount.querySelector('.ef-recovery');
   const key = mount.querySelector('.ef-key').textContent;
-  const text = `${t('ef.file_head', 'Kiboto encrypted folder recovery key')}: ${box?.dataset.folder || ''}\n\n${key}\n`;
+  const text = `${t('ef.file_head', 'Kiboto encrypted folder recovery code for')}: ${box?.dataset.folder || ''}\n\n${key}\n`;
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
   a.download = `kiboto-recovery-key-${(box?.dataset.folder || 'folder').replace(/[^\p{L}\p{N}_-]+/gu, '-')}.txt`;

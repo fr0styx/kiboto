@@ -154,11 +154,11 @@ export async function openRestoreBox(repoId = null, onDone = null) {
           r.restarting
             ? t(
                 'restorebox.restarting',
-                'The settings are back. Kiboto is restarting to apply them; this page reloads by itself. Then sign in with your old password and open Backup → Off-site → Bring back everything for the files.'
+                'The settings are back. Kiboto is restarting to apply them; this page reloads by itself. Then sign in with your old password and open Offsite backup → Bring back everything for the files.'
               )
             : t(
                 'restorebox.restart_needed',
-                'The settings are back. Restart the Kiboto container to apply them, then sign in with your old password and open Backup → Off-site → Bring back everything for the files.'
+                'The settings are back. Restart the Kiboto container to apply them, then sign in with your old password and open Offsite backup → Bring back everything for the files.'
               )
         )}</p>`;
         if (r.restarting) waitForRestart();
