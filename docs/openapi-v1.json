@@ -41255,14 +41255,34 @@
    },
    "UpdateWatchIn": {
     "properties": {
+     "channel": {
+      "anyOf": [
+       {
+        "enum": [
+         "stable",
+         "beta",
+         "edge"
+        ],
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Channel"
+     },
      "daily": {
-      "title": "Daily",
-      "type": "boolean"
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Daily"
      }
     },
-    "required": [
-     "daily"
-    ],
     "title": "UpdateWatchIn",
     "type": "object"
    },

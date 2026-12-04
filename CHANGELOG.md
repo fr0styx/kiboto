@@ -76,6 +76,8 @@ A machine's address shows only while it runs, SATA and NVMe disks start, switchi
 
 The mount command for a folder shared with a VM is the 9p one Kiboto really uses, not virtiofs.
 
+The update channel (Stable, Beta or Edge) chosen in Settings is remembered by Kiboto itself: a new sign-in or another browser shows the same choice, and the daily update check and its alert follow it.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

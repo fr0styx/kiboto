@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel
@@ -20,19 +20,32 @@ LOOK_EVERY_SECS = 3600
 
 
 class UpdateWatchIn(BaseModel):
-    daily: bool
+    daily: bool | None = None
+    channel: Literal["stable", "beta", "edge"] | None = None
+
+
+def _said(st: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "daily": st["daily"],
+        "last_check": st["last_check"],
+        "available": st["available"],
+        "latest": st["latest"],
+        "channel": update_watch.channel(),
+    }
 
 
 @router.get("/system/update-watch", dependencies=[Depends(require_scope("system:view"))])
 def get_update_watch() -> dict[str, Any]:
-    st = update_watch.state()
-    return {"daily": st["daily"], "last_check": st["last_check"], "available": st["available"], "latest": st["latest"]}
+    return _said(update_watch.state())
 
 
 @router.put("/system/update-watch", dependencies=[Depends(require_scope("system:config"))])
 def put_update_watch(req: UpdateWatchIn) -> dict[str, Any]:
-    st = update_watch.set_daily(req.daily)
-    return {"daily": st["daily"], "last_check": st["last_check"], "available": st["available"], "latest": st["latest"]}
+    if req.channel is not None:
+        update_watch.set_channel(req.channel)
+    if req.daily is not None:
+        update_watch.set_daily(req.daily)
+    return _said(update_watch.state())
 
 
 def _announce(version: str) -> None:
@@ -54,12 +67,11 @@ def _announce(version: str) -> None:
 
 async def check_once(now: float | None = None) -> str:
     """One check, recorded; returns the version announced now ("" for none)."""
-    from backend import settings
     from backend.api.system import check_system_updates
 
     now = time.time() if now is None else now
     try:
-        result = await check_system_updates(force=True, channel=str(settings.current("update_channel") or "stable"))
+        result = await check_system_updates(force=True, channel=update_watch.channel())
     except (OSError, ValueError, RuntimeError) as e:  # recorded, and tried again tomorrow
         logger.debug("[UpdateWatch] check failed: %s", e)
         result = {"error": str(e)}

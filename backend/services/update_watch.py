@@ -1,6 +1,8 @@
 """The daily update check's own record (Settings decision 5): whether it runs, when it last ran,
-what it found, and which version was already announced, so each new version is announced once.
-The check itself lives with the update routes (backend/api/update_watch.py)."""
+what it found, which version was already announced, so each new version is announced once, and
+the release channel the household chose in Settings (kept here so the daily check, the health
+signal and every browser follow the same one). The check itself lives with the update routes
+(backend/api/update_watch.py)."""
 
 from __future__ import annotations
 
@@ -12,10 +14,11 @@ from backend.fsutil import atomic_write_json, read_json
 
 STATE_FILE = os.path.join(DATA_DIR, "update_watch.json")
 EVERY_SECS = 86400
+CHANNELS = ("stable", "beta", "edge")
 
 
 def _defaults() -> dict[str, Any]:
-    return {"daily": True, "last_check": 0.0, "available": False, "latest": "", "announced": ""}
+    return {"daily": True, "last_check": 0.0, "available": False, "latest": "", "announced": "", "channel": ""}
 
 
 def state() -> dict[str, Any]:
@@ -26,6 +29,31 @@ def state() -> dict[str, Any]:
 def set_daily(on: bool) -> dict[str, Any]:
     st = state()
     st["daily"] = bool(on)
+    atomic_write_json(STATE_FILE, st)
+    return st
+
+
+def channel() -> str:
+    """The channel chosen in Settings; until someone chooses, the UPDATE_CHANNEL setting (stable)."""
+    said = str(state().get("channel") or "").lower()
+    if said in CHANNELS:
+        return said
+    from backend import config
+
+    env = str(getattr(config.SETTINGS, "update_channel", "") or "").lower()
+    return env if env in CHANNELS else "stable"
+
+
+def set_channel(name: str) -> dict[str, Any]:
+    """Keeps the chosen channel; a change forgets what the old channel offered and makes the next
+    hourly look check again."""
+    name = str(name or "").lower()
+    if name not in CHANNELS:
+        raise ValueError(f"unknown channel: {name}")
+    st = state()
+    if name != channel():
+        st.update(last_check=0.0, available=False, latest="")
+    st["channel"] = name
     atomic_write_json(STATE_FILE, st)
     return st
 

@@ -130,7 +130,9 @@ def channel() -> str:
         return said
     if not s.build_commit:
         return "dev"
-    if getattr(s, "accept_main_builds", False) or str(getattr(s, "update_channel", "")).lower() == "edge":
+    from backend.services import update_watch
+
+    if getattr(s, "accept_main_builds", False) or update_watch.channel() == "edge":
         return "main"
     return "release"
 

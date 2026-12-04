@@ -220,7 +220,11 @@ class Settings:
     )
     # Updates and image
     update_channel: str = _s(
-        "UPDATE_CHANNEL", "stable", "Release channel to follow.", choices=("stable", "beta", "edge"), group="Updates"
+        "UPDATE_CHANNEL",
+        "stable",
+        "Release channel to follow until one is chosen in Settings.",
+        choices=("stable", "beta", "edge"),
+        group="Updates",
     )
     update_signatures: str = _s(
         "UPDATE_SIGNATURES",

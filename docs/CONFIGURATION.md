@@ -70,7 +70,7 @@ name set beside an old one wins.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `UPDATE_CHANNEL` | `stable` | Release channel to follow. (one of `stable`, `beta`, `edge`) |
+| `UPDATE_CHANNEL` | `stable` | Release channel to follow until one is chosen in Settings. (one of `stable`, `beta`, `edge`) |
 | `UPDATE_SIGNATURES` | `enforce` | In-app updates check the image's signature from this project's CI first: enforce (refuse an unsigned or wrongly signed image), warn (log it and install anyway) or off. Kiboto OS always enforces it, unless KIBOTO_ACCEPT_MAIN_BUILDS is set. (one of `enforce`, `warn`, `off`) |
 | `KIBOTO_KEEP_DEBIAN` | `on` | Kiboto OS: apt installs no package of another Debian release, so the machine stays on Debian 13, the release Kiboto runs on. Off lets apt move it; Kiboto then stops working until it is installed again. |
 | `KIBOTO_SECURITY_UPDATES` | `on` | Kiboto OS: Debian's security fixes are installed by themselves every day, the kernel included; the machine is never restarted for them, and a new kernel starts only once ZFS is built for it. Off holds the kernel again and leaves updating to you. |

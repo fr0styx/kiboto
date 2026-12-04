@@ -45,13 +45,32 @@ async function postUpdate(channel) {
   }
 }
 
-export async function setUpdateChannel(channel) {
+function keepChannelHere(channel) {
   _currentUpdateChannel = UPDATE_CHANNELS.includes(channel) ? channel : 'stable';
   try {
-    localStorage.setItem('kiboto_update_channel', _currentUpdateChannel);
+    localStorage.setItem('kiboto_update_channel', _currentUpdateChannel); // only for the first paint
   } catch (e) {}
+}
+
+/** The channel is the server's: the daily check and every browser follow the one chosen here. */
+export async function setUpdateChannel(channel) {
+  keepChannelHere(channel);
+  const chosen = _currentUpdateChannel;
+  api.put('/api/system/update-watch', { channel: chosen }).catch((e) => {
+    showToast(t('updates.daily_failed', "That wasn't changed: {error}", { error: e?.message || '' }), 'error');
+  });
   syncUpdateChannelUI();
-  return fetchAndRenderSystemAbout(true, _currentUpdateChannel);
+  return fetchAndRenderSystemAbout(true, chosen);
+}
+
+/** The channel the server keeps, read when Settings opens (an older server has none: keep ours). */
+async function readServerChannel() {
+  try {
+    const st = await api.get('/api/system/update-watch');
+    if (st && UPDATE_CHANNELS.includes(st.channel)) keepChannelHere(st.channel);
+  } catch {
+    /* someone who may not see it, or no answer: the browser's last choice stays */
+  }
 }
 
 function syncUpdateChannelUI() {
@@ -150,6 +169,7 @@ export async function fetchAndRenderSystemAbout(force = false, channelOverride =
     btnCheck.style.minWidth = `${Math.max(152, btnCheck.offsetWidth)}px`;
   }
 
+  if (!channelOverride) await readServerChannel();
   const channel = channelOverride || _currentUpdateChannel || 'stable';
   syncUpdateChannelUI();
 
