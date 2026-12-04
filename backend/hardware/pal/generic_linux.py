@@ -1516,6 +1516,46 @@ class GenericLinuxStorageAdapter(StoragePlatformAdapter):
         except drive_replace.ReplaceError as e:
             return {"erased": False, "why": e.key, "message": str(e)}
 
+    def spare_plan(self, pool_id: str) -> dict[str, Any]:
+        """What copying a failing drive to a spare needs of this pool (ADR 0018). Through the host
+        door where it runs, as the replace plan."""
+        return _through_door("storage.spare_plan", self._spare_plan_here, pool_id=pool_id)
+
+    def _spare_plan_here(self, pool_id: str) -> dict[str, Any]:
+        from backend.hardware.pal import spare_copy
+
+        return spare_copy.plan(self.resolve_pool(pool_id), self._run_cmd)
+
+    def copy_to_spare(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
+        """Starts copying the failing drive (serial) onto the spare (serial), every rule checked again
+        where it runs. Answers {"started": True, ...} or {"started": False, "why": key, "message": ...}."""
+        done = _through_door(
+            "storage.copy_to_spare", self._copy_to_spare_here, pool_id=pool_id, failing=failing, spare=spare
+        )
+        if isinstance(done, dict) and done.get("started") and done.get("kind") != "hot_spare":
+            members_after_replace(pool_id, str(done.get("old") or ""), str(done.get("new") or ""))
+        return done
+
+    def _copy_to_spare_here(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
+        from backend.hardware.pal import drive_replace, spare_copy
+
+        try:
+            return spare_copy.start(self.resolve_pool(pool_id), failing, spare, self._run_cmd)
+        except drive_replace.ReplaceError as e:
+            return {"started": False, "why": e.key, "message": str(e)}
+
+    def finish_spare_copy(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
+        """After a copy to a spare ended: the spare joined, the old drive out (an mdadm array's
+        copied drive is removed from it). Through the host door where it runs."""
+        return _through_door(
+            "storage.finish_spare_copy", self._finish_spare_copy_here, pool_id=pool_id, failing=failing, spare=spare
+        )
+
+    def _finish_spare_copy_here(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
+        from backend.hardware.pal import spare_copy
+
+        return spare_copy.finish(self.resolve_pool(pool_id), failing, spare, self._run_cmd)
+
     def _replace_drive_here(self, pool_id: str, old: str, new: str, key: str = "") -> dict[str, Any]:
         from backend.hardware.pal import drive_replace
 

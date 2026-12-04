@@ -3,7 +3,9 @@
 A drive's condition is alerted only when its Drive Health verdict changes (Healthy, Keep an eye
 on it, Replace soon, Replace now), once per change, with a daily reminder while it says "Replace
 now". The verdict is remembered per drive by its WWN or serial, not its kernel name, so a disk
-that comes back as sdc after a reboot is not mistaken for another one.
+that comes back as sdc after a reboot is not mistaken for another one. With Drive Health's
+Careful setting (drive_strictness) a drive first seen with "Keep an eye on it" is alerted too, and
+"Replace soon" is reminded daily like "Replace now".
 
 Temperature is alerted once when a drive crosses its threshold and again only after it has
 cooled a few degrees below it, instead of every half hour while it sits at the threshold.
@@ -23,6 +25,8 @@ from backend.fsutil import atomic_write_json, locked_json, read_json
 ORDER = {"ok": 0, "watch": 1, "soon": 2, "now": 3}
 LEVEL = {"watch": "warning", "soon": "error", "now": "critical"}
 REMIND_SECS = 24 * 3600
+FIRST_ALERT = {"home": "soon", "careful": "watch"}  # the mildest verdict alerted on first sight
+REMINDED = {"home": ("now",), "careful": ("soon", "now")}  # verdicts reminded daily
 TEMP_REARM_C = 3
 _lock = threading.Lock()
 _hot: dict[str, str] = {}  # drive -> "warn" | "crit" while it is above its threshold
@@ -66,16 +70,17 @@ def on_verdict(
     now = now or time.time()
     send = send or _send
     key = key or f"dev:{dev}"
+    strict = "careful" if result.get("strictness") == "careful" else "home"  # as the verdict was judged
     with _lock, locked_json(_state_file()):
         state = read_json(_state_file(), {}) or {}
         prev = state.get(key) or {}
         before = prev.get("verdict")
         action = ""
         if not before:
-            action = "alert" if ORDER[verdict] >= ORDER["soon"] else "first"
+            action = "alert" if ORDER[verdict] >= ORDER[FIRST_ALERT[strict]] else "first"
         elif before != verdict:
             action = "alert" if ORDER[verdict] > ORDER[before] else "better"
-        elif verdict == "now" and now - float(prev.get("notified") or 0) >= REMIND_SECS:
+        elif verdict in REMINDED[strict] and now - float(prev.get("notified") or 0) >= REMIND_SECS:
             action = "reminder"
         if not action:
             return ""

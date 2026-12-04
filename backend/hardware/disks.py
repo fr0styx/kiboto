@@ -282,6 +282,7 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
     tbw_tb = tbr_tb = None
     power_cycles: int | None = None
     critical_warning = None
+    extra: dict[str, int | None] = {}  # counters only some kinds of drive have (left None otherwise)
 
     smart_status = doc.get("smart_status", {})
     if isinstance(smart_status, dict) and "passed" in smart_status:
@@ -308,6 +309,7 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
                 critical_warning = hex(cw) if isinstance(cw, int) else str(cw)
             if power_cycles is None:
                 power_cycles = _opt_int(nvme_log.get("power_cycles"))
+            extra["nvme_err_entries"] = _opt_int(nvme_log.get("num_err_log_entries"))
             duw = _opt_int(nvme_log.get("data_units_written"))
             if duw is not None:
                 tbw_tb = round((duw * 512000) / 1e12, 2)
@@ -335,6 +337,9 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
                     timeouts = int(raw_val) & 0xFFFF  # Seagate packs three counters; the low one is timeouts
                 elif attr_id == 10:
                     spin_retries = int(raw_val)
+                elif attr_id == 187:
+                    reported = _opt_int(raw_val)
+                    extra["reported_uncorrect"] = reported & 0xFFFFFFFF if reported is not None else None
                 elif attr_id == 194:
                     temp_from_194 = _parse_ata_temp(attr, raw_val) or temp_from_194
                 elif attr_id == 190:
@@ -352,24 +357,18 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
             if temp is None:
                 temp = temp_from_194 if temp_from_194 is not None else temp_from_190
 
-        # Check for SAS / SCSI enterprise SMART data
-        sas_realloc = _opt_int(doc.get("scsi_grown_defect_list"))
-        if sas_realloc is not None:
-            realloc = sas_realloc
-        # SAS drives only: SATA drives have no error counter log and keep attribute 198
-        err_log = doc.get("scsi_error_counter_log")
-        if isinstance(err_log, dict) and err_log:
-            uncorr_read = (
-                err_log.get("read", {}).get("total_un_corrected_errors", 0)
-                if isinstance(err_log.get("read"), dict)
-                else 0
-            )
-            uncorr_write = (
-                err_log.get("write", {}).get("total_un_corrected_errors", 0)
-                if isinstance(err_log.get("write"), dict)
-                else 0
-            )
-            offline = int(uncorr_read) + int(uncorr_write)
+        # SAS / SCSI drives (drive_logs): the grown defect list counts as replaced sectors, the
+        # errors it could not correct (read, write, verify) as unreadable ones; SATA drives have no
+        # error counter log and keep attribute 198
+        from backend.drive_logs import scsi_readings
+
+        sas = scsi_readings(doc) or {}
+        if "grown_defects" in sas:
+            realloc = sas["grown_defects"]
+        if "uncorrected" in sas:
+            offline = sas["uncorrected"]
+        if "nonmedium_errors" in sas:
+            extra["nonmedium"] = sas["nonmedium_errors"]
 
     warn_temp, crit_temp = drive_health.usual_limits(is_nvme)  # the verdict's, the fans' and the alerts'
     health = "ok"
@@ -410,6 +409,7 @@ def _parse_smart_json(doc: dict, is_nvme: bool):
         "critical_warning": critical_warning,
         "timeouts": timeouts,
         "spin_retries": spin_retries,
+        **extra,
     }
     return temp, health, metrics
 
@@ -1176,7 +1176,8 @@ def drive_health_for(dev_name: str, doc: dict | None) -> dict:
         result = drive_acks.apply_acks(result, *serials)
         if readings is None and samples:  # a sleeping drive is judged on its history (assess)
             readings = drive_health.from_history(samples[-1])
-        result.update(drive_record.extras(readings, samples, _drive_model(dev_name), tuple(s for s in serials if s)))
+        ids = tuple(s for s in serials if s)
+        result.update(drive_record.extras(readings, samples, _drive_model(dev_name), ids, trends=result.get("trends")))
         result["signals"] = drive_signals.signals_for(dev_name)
     except Exception:
         logger.debug("backend.hardware.disks.drive_health_for: could not assess %s", dev_name, exc_info=True)

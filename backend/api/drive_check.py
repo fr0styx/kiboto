@@ -121,6 +121,17 @@ def replace_guide(dev: str = DEV) -> dict[str, Any]:
     """What "Replace this drive" shows: its bay, its pool and what the pool's copies mean now, an
     empty drive to take its place, and a replacement under way. Never wakes a drive."""
     try:
-        return drive_replace_guide.build(dev)
+        guide = drive_replace_guide.build(dev)
     except LookupError as e:
         raise ApiError(404, str(e), "drive_not_found", text=said("burn_in_no_drive")) from e
+    return {**guide, "copy_offer": _copy_offer(guide["dev"])}
+
+
+def _copy_offer(dev: str) -> dict[str, Any] | None:
+    """The copy to a spare offered for this drive, or one that runs or has just ended (ADR 0018)."""
+    from backend.services import spare_copy
+
+    try:
+        return spare_copy.offer(dev)
+    except LookupError:
+        return None

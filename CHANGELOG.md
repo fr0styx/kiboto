@@ -86,6 +86,8 @@ The built-in app catalog, the main shared folder's description seen from other c
 
 An upload into a home folder with a quota no longer stays counted against that quota after it has finished, so people are no longer refused uploads they have room for.
 
+Errors a SAS drive could not correct are counted again; they were read under a field name smartctl does not print.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.
@@ -235,6 +237,12 @@ Turning or mirroring a photo now saves it in the file without losing quality, wi
 Favourites, stars, tags, captions and crop or straighten edits are kept in a small .xmp file beside the photo that digiKam, darktable and Lightroom read too, and that file now moves, copies and goes to the Recycle Bin with its photo.
 
 The viewer shows what Kib found in a photo with a map, RAW+JPEG and Live photos as one, a timeline by day, two photos side by side, and a look-alikes review that keeps the best one.
+
+Drive Health offers "Copy to the spare now" for a failing drive in a pool that keeps a second copy: the pool copies the drive onto an empty drive while it still reads, so it never runs without its safety copy; an optional setting, off by default, lets Kiboto start it by itself onto a checked spare.
+
+Drive Health says in one line what is getting worse in a drive's history (for example sectors waiting to be replaced grew from 0 to 24 this week), and a Home or Careful setting decides how early you are warned.
+
+SAS drives are judged on their own counters, and an NVMe drive's error log is shown on its page.
 
 ## v2.1.2 (2026-12-03)
 ### 🔒 Built-in HTTPS, boot copies made permanent, and a weekly report you can read

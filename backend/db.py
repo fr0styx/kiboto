@@ -190,6 +190,7 @@ def init_db():
                     power_on_hours INTEGER DEFAULT 0,
                     command_timeouts INTEGER DEFAULT 0,
                     spin_retries INTEGER DEFAULT 0,
+                    reported_uncorrectable INTEGER, nvme_err_entries INTEGER, nonmedium_errors INTEGER,
                     PRIMARY KEY (ts, dev)
                 )
             """)
@@ -590,6 +591,9 @@ def _smart_counters(metrics: dict) -> tuple:
             "nvme_media_err",
             "timeouts",
             "spin_retries",
+            "reported_uncorrect",
+            "nvme_err_entries",
+            "nonmedium",
         )
     )
 
@@ -601,13 +605,13 @@ def _smart_row_due(conn: sqlite3.Connection, ts: int, dev: str, temp: float | No
     if last is None:
         row = conn.execute(
             "SELECT ts, reallocated_sectors, pending_sectors, offline_uncorrectable, crc_errors, nvme_pct_used, "
-            "nvme_media_errors, command_timeouts, spin_retries, temp FROM smart_history "
-            "WHERE dev = ? ORDER BY ts DESC LIMIT 1",
+            "nvme_media_errors, command_timeouts, spin_retries, reported_uncorrectable, nvme_err_entries, "
+            "nonmedium_errors, temp FROM smart_history WHERE dev = ? ORDER BY ts DESC LIMIT 1",
             (dev,),
         ).fetchone()
         if row is None:
             return True
-        last = (row[0], tuple(int(v or 0) for v in row[1:9]), row[9])
+        last = (row[0], tuple(int(v or 0) for v in row[1:12]), row[12])
         _SMART_STORED[key] = last
     last_ts, last_counters, last_temp = last
     if counters != last_counters:
@@ -635,8 +639,8 @@ def log_smart_metrics(ts: int, dev: str, temp: float | None, metrics: dict, powe
                 INSERT OR REPLACE INTO smart_history (
                     ts, dev, temp, reallocated_sectors, pending_sectors,
                     offline_uncorrectable, crc_errors, nvme_pct_used, nvme_media_errors, power_on_hours,
-                    command_timeouts, spin_retries, serial
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    command_timeouts, spin_retries, serial, reported_uncorrectable, nvme_err_entries, nonmedium_errors
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ts,
@@ -652,6 +656,10 @@ def log_smart_metrics(ts: int, dev: str, temp: float | None, metrics: dict, powe
                     metrics.get("timeouts", 0) or 0,
                     metrics.get("spin_retries", 0) or 0,
                     serial or None,
+                    # only some kinds of drive have these: None (not 0) for the others
+                    _int_or_none(metrics.get("reported_uncorrect")),
+                    _int_or_none(metrics.get("nvme_err_entries")),
+                    _int_or_none(metrics.get("nonmedium")),
                 ),
             )
             _SMART_STORED[(DB_PATH, dev)] = (ts, counters, round(temp, 1) if temp is not None else None)
@@ -867,7 +875,8 @@ def get_smart_history_samples(dev: str, days: int = 45, bucket_secs: int = 21600
                           MAX(offline_uncorrectable) AS offline_uncorrectable, MAX(crc_errors) AS crc_errors,
                           MAX(nvme_pct_used) AS nvme_pct_used, MAX(nvme_media_errors) AS nvme_media_errors,
                           MAX(power_on_hours) AS power_on_hours, MAX(command_timeouts) AS command_timeouts,
-                          MAX(spin_retries) AS spin_retries
+                          MAX(spin_retries) AS spin_retries, MAX(reported_uncorrectable) AS reported_uncorrectable,
+                          MAX(nvme_err_entries) AS nvme_err_entries, MAX(nonmedium_errors) AS nonmedium_errors
                    FROM smart_history WHERE dev = ? AND ts >= ? GROUP BY ts / ? ORDER BY ts ASC""",
                 (dev, since, bucket_secs),
             ).fetchall()

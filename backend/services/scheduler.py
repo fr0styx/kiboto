@@ -280,6 +280,12 @@ def _run_drive_notes(now: float) -> None:
         drive_digest.send_monthly_if_due(now)
     except (OSError, ValueError, TypeError, KeyError, RuntimeError, sqlite3.Error) as e:
         logger.warning("[Scheduler] Drive notes failed: %s", e)
+    try:
+        from backend.services import spare_copy
+
+        spare_copy.tick(now)  # copies to a spare: their end, the weekly offer, a copy by itself when set
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError) as e:
+        logger.warning("[Scheduler] Copy to the spare failed: %s", e)
 
 
 def _run_usb_disks() -> None:

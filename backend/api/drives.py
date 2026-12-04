@@ -15,7 +15,7 @@ import re
 import time
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
@@ -84,6 +84,7 @@ def _record(health: dict[str, Any], dev: Any, serial: str) -> dict[str, Any]:
         "forecast": health.get("forecast"),
         "signals": signals_for(str(dev or "")) if dev else health.get("signals"),
         "warranty": warranty_for(serial) if serial else health.get("warranty"),
+        "trends": health.get("trends") or [],
     }
 
 
@@ -204,10 +205,11 @@ def drive_timeline(key: str, days: int = 90) -> dict[str, Any]:
     days = max(1, min(int(days), HISTORY_MAX_DAYS))
     events = timeline.build(serial, dev, days)
     if serial:  # the drive's finished new-drive checks (their certificates) belong on it too
-        from backend.services import drive_burn_in
+        from backend.services import drive_burn_in, spare_copy
 
         since = time.time() - days * 86400
         events += [e for e in drive_burn_in.timeline_events(str(serial)) if e["ts"] >= since]
+        events += [e for e in spare_copy.timeline_events(str(serial)) if e["ts"] >= since]  # copies to a spare
         events.sort(key=lambda e: -e["ts"])
     return {"serial": serial, "dev": dev, "days": days, "events": events}
 
@@ -307,3 +309,29 @@ def drive_attributes(serial: str, days: int = 30) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Invalid serial number.")
     days = max(1, min(int(days), 90))
     return {"serial": serial, "days": days, "attributes": get_smart_attribute_history(serial, days)}
+
+
+class DriveStrictness(BaseModel):
+    mode: Literal["home", "careful"]
+
+
+@router.get("/drives/strictness", dependencies=[Depends(require_scope("storage:read", "system:view"))])
+def drive_strictness() -> dict[str, Any]:
+    """How strict Drive Health is for the whole machine: "home" (the usual thresholds) or
+    "careful" (earlier warnings; docs/STORAGE.md says what changes)."""
+    from backend import drive_strictness as strictness
+
+    return {"mode": strictness.mode()}
+
+
+@router.put("/drives/strictness", dependencies=[Depends(require_scope("storage:admin"))])
+def save_drive_strictness(req: DriveStrictness) -> dict[str, Any]:
+    """Sets how strict Drive Health is. The kept readings are dropped, so the next opening judges
+    every drive again: awake ones are read, a sleeping one is judged on its stored history."""
+    from backend import drive_strictness as strictness
+    from backend.hardware.disks import forget_smart_detail
+
+    saved = strictness.set_mode(req.mode)
+    for d in _disks():
+        forget_smart_detail(str(d["dev"]))
+    return {"mode": saved}

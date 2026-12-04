@@ -15,6 +15,7 @@ import { formatBytes } from '../format.js';
 import { editionLine } from '../edition-line.js';
 import { guideSteps } from './drive-guide.js';
 import { progressText } from './drive-replace.js';
+import { spareSaid, statusSaid } from './drive-spare-words.js';
 
 const POLL_MS = 5000;
 
@@ -98,7 +99,7 @@ function stepsHtml(guide) {
   if (!guide.pool)
     return html`<p>${t('rg.steps_no_pool', 'Shut the server down, take the drive out of {place}, and start the server again.', { place })}</p>`;
   if (guide.replaceable)
-    return html`<p>
+    return html`${copyHtml(guide)}<p>
         ${t(
           'rg.steps_kiboto',
           'Kiboto replaces it: choose this drive and the new one, and the pool rebuilds onto the new drive while it stays in use. Keep the old drive in until the rebuild has finished.'
@@ -123,7 +124,22 @@ function stepsHtml(guide) {
   </ol>`;
 }
 
+/** "Copy to the spare now" (ADR 0018), offered first while the failing drive still reads. */
+function copyHtml(guide) {
+  const offer = guide.copy_offer;
+  if (!offer || !offer.offered) return '';
+  return html`<p>
+      ${t('rg.copy_first', 'While this drive still reads, Kiboto can copy it onto the spare first: the pool keeps every copy the whole time.')}
+      ${spareSaid(offer.spares[0])}
+    </p>
+    <div class="drive-guide-actions">
+      <button type="button" class="btn-pill-toggle is-primary" data-rg-copy>${t('spc.button', 'Copy to the spare now')}</button>
+    </div>`;
+}
+
 function afterHtml(guide) {
+  const copied = statusSaid(guide.copy_offer);
+  if (copied) return html`<p aria-live="polite">${copied}</p>`;
   const running = progressText(guide.progress);
   if (running) return html`<p aria-live="polite">${running}</p>`;
   return html`<p>
@@ -207,7 +223,8 @@ export async function openReplaceGuide(dev) {
         <button type="button" class="btn-pill-toggle" data-rg-close>${t('dg.close', 'Close')}</button>
       </div>`;
     if (timer) clearTimeout(timer);
-    timer = guide && progressText(guide.progress) ? setTimeout(refresh, POLL_MS) : null;
+    const copying = guide?.copy_offer?.copy?.state === 'running';
+    timer = guide && (progressText(guide.progress) || copying) ? setTimeout(refresh, POLL_MS) : null;
   };
   const refresh = async () => {
     timer = null;
@@ -229,6 +246,10 @@ export async function openReplaceGuide(dev) {
       close();
       const { openDriveCheck } = await import('./drive-burn-in.js');
       return openDriveCheck(spare);
+    }
+    if (target.closest('[data-rg-copy]') && guide?.copy_offer?.offered) {
+      const { openSpareDialog } = await import('./drive-health-spare.js');
+      return openSpareDialog(guide.copy_offer, refresh);
     }
     if (target.closest('[data-rg-replace]') && guide?.pool) {
       const { openDriveReplace } = await import('./drive-replace.js');

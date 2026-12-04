@@ -76,6 +76,11 @@ COLUMN_UPGRADES: dict[str, list[tuple[str, str, str]]] = {
         ("smart_history", "spin_retries", "INTEGER DEFAULT 0"),
         # the drive a row came from, so its history follows it to another device name
         ("smart_history", "serial", "TEXT DEFAULT NULL"),
+        # counters only some drives have (NULL where a drive has none, or the row is older):
+        # ATA 187, the NVMe error log's count, a SAS drive's non-medium errors (Drive Health trends)
+        ("smart_history", "reported_uncorrectable", "INTEGER DEFAULT NULL"),
+        ("smart_history", "nvme_err_entries", "INTEGER DEFAULT NULL"),
+        ("smart_history", "nonmedium_errors", "INTEGER DEFAULT NULL"),
     ],
     "rag_index.db": [
         ("document_chunks", "parent_chunk_id", "INTEGER DEFAULT NULL"),

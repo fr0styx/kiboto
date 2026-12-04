@@ -306,6 +306,19 @@ class StoragePlatformAdapter(ABC):
         """Erases a used drive that nothing uses, so it can replace one (drive_replace.erase)."""
         raise PlatformCapabilityError("Erase drives in the host system's own storage settings.")
 
+    def spare_plan(self, pool_id: str) -> dict[str, Any]:
+        """What copying a failing drive to a spare needs to know of a pool (spare_copy.plan). Only
+        where Kiboto manages the pools (ADR 0018)."""
+        raise PlatformCapabilityError("The host system replaces its own drives.")
+
+    def copy_to_spare(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
+        """Starts copying the failing drive onto a spare, both named by serial (spare_copy.start)."""
+        raise PlatformCapabilityError("The host system replaces its own drives.")
+
+    def finish_spare_copy(self, pool_id: str, failing: str, spare: str) -> dict[str, Any]:
+        """After a copy to a spare: whether the spare joined and the old drive is out (spare_copy.finish)."""
+        raise PlatformCapabilityError("The host system replaces its own drives.")
+
     def grow_plan(self, pool_id: str) -> dict[str, Any]:
         """What "Add a drive" offers for a pool (pool_grow). Only where Kiboto manages the pools."""
         raise PlatformCapabilityError("Add drives in the host system's own storage settings.")

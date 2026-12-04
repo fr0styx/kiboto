@@ -63,6 +63,7 @@ import { mountTimeline, timelineSectionHtml } from './drive-health-timeline.js';
 import { mergeTests, testRowsHtml, testsMoreHtml, scheduleText } from './drive-health-tests.js';
 import { latestValues, readingCards, readingCardsHtml } from './drive-health-readings.js';
 import { counterName, historyBody, mountHistory, tempLimits } from './drive-health-history.js';
+import { errorLogHtml } from './drive-health-errlog.js';
 
 export { labelText, summaryText, reportCsv, historyBody, scheduleText };
 
@@ -303,6 +304,7 @@ export function detailHtml(drive, detail, tests) {
     ${headHtml(drive, health)}
     ${summaryCardHtml(health, notes)}
     ${hooksHtml()}
+    <div class="dh-spare" id="dh-spare" hidden></div>
     ${sleepNoteHtml(health, asleep)}${claimHtml(health, notes)}
     ${findingsSectionHtml(health, serial)}
     ${timelineSectionHtml()}
@@ -311,11 +313,14 @@ export function detailHtml(drive, detail, tests) {
     <div class="dh-schedule" id="dh-schedule"></div>
     <div id="dh-schedule-edit"></div>
     <div id="dh-digest" hidden></div>
+    <div id="dh-strict" hidden></div>
+    <div id="dh-spare-auto" hidden></div>
     <section class="dh-section" id="dh-about">${aboutSectionHtml((health && health.identity) || {}, null, serial)}</section>
     <details class="dh-section dh-more" id="dh-history">
       <summary>${escapeHtml(t('dhp.history', 'History'))}</summary>
       <div class="dh-history-host"><p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p></div>
     </details>
+    ${errorLogHtml(health && health.nvme_error_log)}
     <details class="dh-section dh-more" id="dh-readings-details">
       <summary>${escapeHtml(t('dh.all_readings', 'All readings'))}</summary>
       ${detail ? readingsHtml(drive, detail, health) : `<p class="dh-hint">${escapeHtml(t('dh.loading', 'Loading…'))}</p>`}
@@ -444,6 +449,10 @@ async function loadDetail(dev, wake = false) {
       .catch(() => {})
       .finally(() => syncHooks(pane));
     syncHooks(pane);
+    // "Copy to the spare now" for a failing drive with an empty one in the machine (ADR 0018)
+    import('./drive-health-spare.js')
+      .then((m) => m.mountSpare(pane.querySelector('#dh-spare'), dev, health))
+      .catch(() => {});
     clearInterval(_testTimer);
     if (tests && tests.active_test) _testTimer = setInterval(() => refreshTests(dev), TEST_POLL_MS);
   } catch (e) {
@@ -675,6 +684,8 @@ export function fleetHtml(drives) {
 /** What kind of drive it is, in words. */
 export function kindText(id) {
   if (id.protocol === 'nvme') return t('dh.kind_nvme', 'NVMe SSD');
+  if (id.protocol === 'scsi' && id.rotation_rpm > 0)
+    return t('dh.kind_sas', 'SAS hard drive, {rpm} rpm', { rpm: id.rotation_rpm });
   if (id.rotation_rpm === 0) return t('dh.kind_ssd', 'SATA SSD');
   if (id.rotation_rpm > 0) return t('dh.kind_hdd', 'Hard drive, {rpm} rpm', { rpm: id.rotation_rpm });
   return '';
@@ -876,6 +887,20 @@ async function loadSchedule(pane) {
     });
   }
   import('./drive-health-digest.js').then((m) => m.mountDigest(pane.querySelector('#dh-digest'))).catch(() => {});
+  // how strict the verdicts are: after a change every drive is judged again
+  import('./drive-health-strict.js')
+    .then((m) => m.mountStrictness(pane.querySelector('#dh-strict'), () => rejudge()))
+    .catch(() => {});
+  import('./drive-health-spare.js')
+    .then((m) => m.mountAutoSetting(pane.querySelector('#dh-spare-auto')))
+    .catch(() => {});
+}
+
+/** After the strictness changed: the list and the chosen drive's page with the new verdicts. */
+export async function rejudge() {
+  const dev = _selected;
+  await loadDrives(true);
+  if (dev && _selected === dev) loadDetail(dev);
 }
 
 /** Runs `fn` the first time the <details> `el` is opened (at once when it is open already). */

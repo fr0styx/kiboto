@@ -1232,6 +1232,14 @@ OPERATIONS: dict[str, Operation] = {
     "storage.replace_drive_key": Operation(
         _storage("replace_drive"), {"pool_id": TEXT, "old": TEXT, "new": TEXT, "key": TEXT}, max_len=256
     ),
+    # ADR 0018: a failing drive copied onto a spare while it still reads, both named by serial
+    "storage.spare_plan": Operation(_storage("spare_plan"), {"pool_id": TEXT}, max_len=128),
+    "storage.copy_to_spare": Operation(
+        _storage("copy_to_spare"), {"pool_id": TEXT, "failing": TEXT, "spare": TEXT}, max_len=128
+    ),
+    "storage.finish_spare_copy": Operation(
+        _storage("finish_spare_copy"), {"pool_id": TEXT, "failing": TEXT, "spare": TEXT}, max_len=128
+    ),
     "storage.erase_drive": Operation(
         _storage("erase_drive", _a_whole_drive), {"path": TEXT, "confirm": TEXT}, max_len=256
     ),

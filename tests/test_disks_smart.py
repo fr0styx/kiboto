@@ -90,8 +90,8 @@ class TestSmartJson:
         doc = {
             "scsi_grown_defect_list": 4,
             "scsi_error_counter_log": {
-                "read": {"total_un_corrected_errors": 1},
-                "write": {"total_un_corrected_errors": 0},
+                "read": {"total_uncorrected_errors": 1},
+                "write": {"total_uncorrected_errors": 0},
             },
         }
         _, health, m = disks._parse_smart_json(doc, False)

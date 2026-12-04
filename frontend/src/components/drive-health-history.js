@@ -23,6 +23,9 @@ export const COUNTER_NAMES = {
   command_timeouts: () => t('dh.r_timeouts', 'Command timeouts'),
   spin_retries: () => t('dh.r_spin', 'Spin-up retries'),
   nvme_media_errors: () => t('dh.r_media', 'Media errors'),
+  reported_uncorrectable: () => t('dh.r_reported', 'Errors it could not correct'),
+  nonmedium_errors: () => t('dh.r_nonmedium', 'Errors outside the disk surface'),
+  nvme_err_entries: () => t('dh.r_errlog', 'Entries in the error log'),
 };
 
 export const counterName = (key) => (COUNTER_NAMES[key] || (() => key))();

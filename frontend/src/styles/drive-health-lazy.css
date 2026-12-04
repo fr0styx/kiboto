@@ -7,3 +7,12 @@
 .dhs-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
 .dhs-row > span { min-width: 7rem; font-weight: 600; }
 .dhs-note { margin: 8px 0; color: var(--muted); font-size: var(--kb-fs-xs); }
+
+/* How strict Drive Health is (Home / Careful) and an NVMe drive's error log */
+.dhk { border: 0; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dhk legend { font-weight: 600; margin-bottom: 4px; }
+.dhk-opt { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.dhk-hint { display: block; color: var(--muted); font-size: var(--kb-fs-xs); }
+.dhe-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.dhe-entry.is-ok { color: var(--muted); }
+.dhe-count { font-variant-numeric: tabular-nums; color: var(--muted); }

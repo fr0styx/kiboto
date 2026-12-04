@@ -827,10 +827,16 @@ class DriveReplaceRequest(BaseModel):
 def get_drive_replace_plan(pool_id: PoolId) -> dict[str, Any]:
     """Whether the pool can rebuild onto a new drive, its drives, the empty drives that fit, and a
     rebuild that is running now."""
-    from backend.services import edition_features
+    from backend.services import edition_features, spare_copy
 
     try:
-        return {**get_storage_platform().replace_plan(pool_id), "edition": edition_features.state("drive_replace")}
+        plan = get_storage_platform().replace_plan(pool_id)
+        copying = spare_copy.running_for(pool_id)  # a failing drive copied to a spare is this same rebuild
+        return {
+            **plan,
+            "edition": edition_features.state("drive_replace"),
+            **({"spare_copy": copying} if copying else {}),
+        }
     except PlatformCapabilityError as e:
         raise HTTPException(status_code=403, detail=str(e)) from e
     except LookupError as e:

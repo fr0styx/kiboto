@@ -49,6 +49,14 @@
           "note": "Replace a drive of a ZFS, btrfs or mdadm pool that keeps a second copy, while the pool stays in use; each drive shows its model and serial number. A used drive that nothing uses can be erased first, after its serial number is typed. A notification says when the new drive is filled. Drive Health's \"Replace this drive\" guide shows the drive's bay (and lights it), what the pool's copies mean for the files now, an empty drive to take its place, and the steps. Tried on a virtual machine (ZFS, btrfs, an mdadm mirror on loop devices), not yet with a real drive."
         },
         {
+          "id": "drive_copy_spare",
+          "name": "Copy a failing drive to a spare before it dies",
+          "beside": "host",
+          "linux": "check",
+          "os": "check",
+          "note": "When Drive Health says a drive of a ZFS, btrfs or mdadm pool that keeps a second copy is failing and an empty drive at least as large is in the machine, Drive Health and the replacement guide offer \"Copy to the spare now\": the pool's own tool copies the drive while it still reads, so the pool keeps its copies the whole time. Spares that passed the full new-drive check come first; an unchecked one is used after a warning. Started by a person with the server's confirmation; an administrator can let Kiboto start it by itself for a checked spare (off by default). Not on pools of LUKS-encrypted drives, single drives or RAID0. One notification a week at most offers it, one says when it ended. Tried in tests, not yet on a virtual machine."
+        },
+        {
           "id": "pool_encryption",
           "name": "Encrypted storage pools (TPM auto-unlock + recovery key)",
           "beside": "host",
@@ -224,6 +232,13 @@
           "linux": "yes",
           "os": "yes",
           "note": "A drive's page says the verdict in one sentence, what to do and its score; charts with dates, units and the warm and too-hot limits over 7, 30 or 90 days, each with its values as a table; what changed; Kiboto's and the drive's own self-tests in one list; every reading explained in plain words; every drive side by side with a map of the bays; a report to print or save as a PDF. On a phone the list and a drive's page are two views."
+        },
+        {
+          "name": "Drive Health: trend warnings, Careful checks, SAS and NVMe error logs",
+          "beside": "yes",
+          "linux": "yes",
+          "os": "yes",
+          "note": "From a week of stored readings: an error count that keeps rising, a drive that runs warmer, an SSD that wears fast, each in one plain line that lowers the score; a failure count that keeps rising raises the risk too. No failure date is predicted. One setting for the machine: Home (the usual thresholds) or Careful (earlier warnings and alerts). SAS drives: grown defects, errors they could not correct and start-stop cycles. NVMe drives: their own error log on the drive's page, harmless entries marked, new real errors a finding. Nothing wakes a drive."
         },
         {
           "id": "block_topology",

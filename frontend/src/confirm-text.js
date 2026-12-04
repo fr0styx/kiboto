@@ -27,6 +27,16 @@ const ACTIONS = {
     'Rebuild storage pool {target} onto the new drive? Keep the server on until it has finished.',
     true,
   ],
+  'storage.drive.copy_to_spare': [
+    'Copy to the spare',
+    'Copy the failing drive {target}? The pool keeps its copies while it runs. Keep the server on until it has finished.',
+    false,
+  ],
+  'storage.drive.copy_to_spare_auto': [
+    'Turn it on',
+    'Let Kiboto copy a drive that needs attention now onto a spare that passed its check, by itself? The copy keeps both drives busy for hours.',
+    false,
+  ],
   'storage.pool.grow': [
     'Add the drive',
     'Add the chosen drives to storage pool {target}? The pool stays in use while it copies onto them.',

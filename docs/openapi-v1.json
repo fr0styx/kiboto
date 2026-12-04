@@ -7146,6 +7146,23 @@
     "title": "DriveSleepIn",
     "type": "object"
    },
+   "DriveStrictness": {
+    "properties": {
+     "mode": {
+      "enum": [
+       "home",
+       "careful"
+      ],
+      "title": "Mode",
+      "type": "string"
+     }
+    },
+    "required": [
+     "mode"
+    ],
+    "title": "DriveStrictness",
+    "type": "object"
+   },
    "EjectMediaRequest": {
     "properties": {
      "slot": {
@@ -38336,6 +38353,58 @@
     "title": "SnmpIn",
     "type": "object"
    },
+   "SpareCopyAutoRequest": {
+    "properties": {
+     "auto": {
+      "title": "Auto",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "auto"
+    ],
+    "title": "SpareCopyAutoRequest",
+    "type": "object"
+   },
+   "SpareCopyRequest": {
+    "properties": {
+     "failing": {
+      "description": "The failing drive's serial",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.:/+-]{0,63}$",
+      "title": "Failing",
+      "type": "string"
+     },
+     "pool_id": {
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Pool Id",
+      "type": "string"
+     },
+     "spare": {
+      "description": "The spare's serial",
+      "maxLength": 64,
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9 _.:/+-]{0,63}$",
+      "title": "Spare",
+      "type": "string"
+     },
+     "unchecked": {
+      "default": false,
+      "description": "Use a spare that has not passed the new-drive check (after a warning)",
+      "title": "Unchecked",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "pool_id",
+     "failing",
+     "spare"
+    ],
+    "title": "SpareCopyRequest",
+    "type": "object"
+   },
    "SshAdminKeysRequest": {
     "properties": {
      "current_password": {
@@ -55115,6 +55184,52 @@
     ]
    }
   },
+  "/api/v1/drives/copy-to-spare": {
+   "post": {
+    "description": "Starts copying the failing drive onto the spare. Every rule is checked again, on the machine\ntoo, and the spare is probed once more: one that got anything written on it is refused.",
+    "operationId": "start_copy_api_v1_drives_copy_to_spare_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SpareCopyRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Start Copy Api V1 Drives Copy To Spare Post",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Start Copy",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:admin"
+    ]
+   }
+  },
   "/api/v1/drives/health": {
    "get": {
     "description": "Every drive with its verdict, reason and what to do; worst first. Never wakes a drive.",
@@ -55378,6 +55493,162 @@
     ],
     "x-required-scopes": [
      "storage:write",
+     "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/drives/spare-copy/settings": {
+   "get": {
+    "description": "Whether Kiboto copies a failing drive to a checked spare by itself, and whether this person\nmay change that (administrators only).",
+    "operationId": "copy_settings_api_v1_drives_spare_copy_settings_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Copy Settings Api V1 Drives Spare Copy Settings Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Copy Settings",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Turns copying to a checked spare by itself on or off. Turning it on asks for confirmation;\noff never does.",
+    "operationId": "change_copy_settings_api_v1_drives_spare_copy_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SpareCopyAutoRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Change Copy Settings Api V1 Drives Spare Copy Settings Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Change Copy Settings",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "*"
+    ]
+   }
+  },
+  "/api/v1/drives/strictness": {
+   "get": {
+    "description": "How strict Drive Health is for the whole machine: \"home\" (the usual thresholds) or\n\"careful\" (earlier warnings; docs/STORAGE.md says what changes).",
+    "operationId": "drive_strictness_api_v1_drives_strictness_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Drive Strictness Api V1 Drives Strictness Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     }
+    },
+    "summary": "Drive Strictness",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
+    ]
+   },
+   "put": {
+    "description": "Sets how strict Drive Health is. The kept readings are dropped, so the next opening judges\nevery drive again: awake ones are read, a sleeping one is judged on its stored history.",
+    "operationId": "save_drive_strictness_api_v1_drives_strictness_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DriveStrictness"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Save Drive Strictness Api V1 Drives Strictness Put",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Save Drive Strictness",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
      "storage:admin"
     ]
    }
@@ -55705,6 +55976,58 @@
     ],
     "x-required-scopes": [
      "storage:admin"
+    ]
+   }
+  },
+  "/api/v1/drives/{dev}/copy-to-spare": {
+   "get": {
+    "description": "Whether \"Copy to the spare now\" is offered for this drive and why not, its pool and what the\npool's copies mean now, the spares (checked ones first), the time it would take, and a copy\nthat runs or has just ended. From records only: no drive is woken.",
+    "operationId": "copy_offer_api_v1_drives__dev__copy_to_spare_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "dev",
+      "required": true,
+      "schema": {
+       "pattern": "^(sd[a-z]{1,2}|nvme[0-9]+n[0-9]+)$",
+       "title": "Dev",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": true,
+         "title": "Response Copy Offer Api V1 Drives  Dev  Copy To Spare Get",
+         "type": "object"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "401": {
+      "$ref": "#/components/responses/Unauthorized"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/NotFound"
+     },
+     "422": {
+      "$ref": "#/components/responses/ValidationFailed"
+     }
+    },
+    "summary": "Copy Offer",
+    "tags": [
+     "Drive Health"
+    ],
+    "x-required-scopes": [
+     "storage:read",
+     "system:view"
     ]
    }
   },

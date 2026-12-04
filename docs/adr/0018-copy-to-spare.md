@@ -1,6 +1,7 @@
 # ADR 0018: Copying a failing drive to a spare before it dies
 
-- **Status:** Proposed (design only; nothing of it is built. The owner asked for the plan on 3 Dec 2026)
+- **Status:** Accepted, built (3 Dec 2026), with the optional setting that lets Kiboto start the copy
+  by itself (off by default; see "Built" at the end). Not yet tried on a virtual machine
 - **Date:** 2026-12-03
 - **Decides:** how Kiboto could move a pool's data off a drive that Drive Health says is failing,
   onto an empty drive that is already in the machine, while the failing drive still reads, and
@@ -22,7 +23,7 @@ the whole time. A copy started after the drive dies is a rebuild from parity or 
 redundancy left while it runs (RAIDZ1, a two-way mirror, single-parity mdadm and Unraid arrays),
 and the most likely moment for a second drive of the same batch to fail.
 
-## Decision (proposed)
+## Decision
 
 ### When it is offered
 
@@ -53,9 +54,10 @@ the pool, the failing drive and the spare by serial number). Reasons:
   at that moment (a film, a backup run) the owner chooses when.
 - A wrong verdict (a counter that jumped once and stays still) would cost a spare and a long copy.
 
-An opt-in "copy by itself when a drive needs attention now and a checked spare is present" could
-come later as a separate setting, off by default, with its own decision. It is not part of this
-design.
+The owner decided (3 Dec 2026) to add one opt-in exception: the setting "Copy to a checked spare by
+itself when a drive needs attention now", off by default, changed by an administrator only and
+confirmed on its own when turned on. Even then Kiboto copies only for a drive whose verdict is
+`now` and only onto a spare with a `ready` certificate, and it says so in a notification.
 
 ### What it does on each kind of storage
 
@@ -133,3 +135,29 @@ On the Kiboto OS test machine, with loop or virtual disks, and failures injected
 7. Refusals: the spare got a partition table in between; the spare is smaller; a scrub runs; the
    pool is read-only; Companion beside Unraid (no button).
 8. That no other drive is woken by deciding whether to offer it (drives asleep, `hdparm -C`).
+
+## Built (3 Dec 2026)
+
+- `hardware/pal/spare_copy.py` runs where the pool's tools run (the host door's
+  `storage.spare_plan`, `storage.copy_to_spare`, `storage.finish_spare_copy`): the plan (the replace
+  plan, only read, plus the spares, the pool's own AVAIL hot spares, what runs on the pool and
+  whether all its drives are there), every refusal checked again just before the start, the blkid
+  probe of the spare, the copy (`drive_replace.start` with `read_others` for btrfs `-r`; ZFS hot
+  spares with `zpool replace`), and the end (an mdadm array's copied drive is removed with
+  `mdadm --remove`). Drives are named by serial number from the page to the door.
+- `services/spare_copy.py` decides the offer from records (verdict, score, risk band, pool list,
+  cached temperature, certificates), starts copies (an unchecked spare only with the person's
+  "use it anyway"; Kiboto by itself only a checked one), writes them down (`spare_copy.json`), and
+  from the scheduler every five minutes follows them to their end and tells the weekly offer.
+- `api/spare_copy.py`: `GET /api/drives/{dev}/copy-to-spare`, `POST /api/drives/copy-to-spare`
+  (storage:admin, confirmation `storage.drive.copy_to_spare` naming the failing drive, the pool and
+  the spare), `GET`/`PUT /api/drives/spare-copy/settings` (changing it: administrators; turning it
+  on: confirmation `storage.drive.copy_to_spare_auto`). The replacement guide carries the same offer
+  (`copy_offer`), Storage's replace plan the running copy (`spare_copy`), and the drives' timelines
+  the copies.
+- Not built as written: **pools on LUKS-encrypted drives** (btrfs and ext4 on LUKS). `_luks_target`
+  formats and opens a new drive only in the place of one that is gone; copying while the failing
+  drive is still open needs a second mapping and a change of the pool's record after the copy,
+  which wants its own decision and a VM trial first. Such a pool is not offered the copy
+  (`encrypted`); its drives are replaced once they are gone, as before. ZFS native encryption needs
+  no key for `zpool replace` and is offered like any ZFS pool.

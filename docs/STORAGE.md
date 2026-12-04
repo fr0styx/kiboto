@@ -51,6 +51,25 @@ read and write errors from the system log and the pools, when an SSD will be wor
 reminder 30 days before its warranty ends. A monthly note about the drives can be turned on in
 the notification settings.
 
+From a week of stored readings it also says what is getting worse, in one line each ("Sectors
+waiting to be replaced grew from 0 to 24 this week"): an error count that rose more than once in
+the last 30 days, a week that ran 5 °C warmer than the weeks before, an SSD whose rated writes used
+rose 3 points or more. Each lowers the score, and a growing failure count (replaced, waiting,
+unreadable or uncorrectable sectors, NVMe media errors) raises the risk a step. It never predicts a
+failure date. SAS drives are judged on their grown defect list, the errors they could not correct
+and their start-stop cycles (their non-medium error count too, where smartctl reports it in its
+JSON; smartctl 7.5 prints it as text only). An NVMe drive's own error log is on its page,
+harmless entries (requests it refused) are marked, and new real errors are a finding.
+
+**How strict** (in Drive Health's settings, for the whole machine): **Home** (the default) keeps
+the usual thresholds. **Careful** warns earlier: any replaced sector says Replace soon (Home: Keep
+an eye on it until 100 or the count grows); NVMe media errors say Replace soon, Replace now when
+they grow; SSD wear past 80% says Replace soon; an NVMe temperature warning and new errors in an
+NVMe error log go up a step; SAS start-stop cycles count from 80% of the rating; trend warnings
+count a single rise too, and the NVMe error log's own count; a drive first seen with Keep an eye
+on it is alerted, and Replace soon is reminded daily like Replace now. Temperature limits stay the
+same in both: the fans use them.
+
 ## Advanced
 
 Under **Advanced**: creating a pool and the bay setup, for people who manage the pools

@@ -58,15 +58,17 @@ def extras(
     model: str = "",
     serials: tuple[str, ...] = (),
     now: float | None = None,
+    trends: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """{risk, model_note, forecast, warranty} for a drive's record (each None when unknown)."""
-    from backend import drive_models, drive_notes, drive_risk
+    """{risk, model_note, forecast, warranty} for a drive's record (each None when unknown). The
+    risk counts failure counters that keep growing (drive_trends.raise_risk)."""
+    from backend import drive_models, drive_notes, drive_risk, drive_trends
 
     now = time.time() if now is None else now
     model = (readings or {}).get("model") or model or ""
     serial = next((s for s in serials if s), "")
     return {
-        "risk": drive_risk.risk_for(readings),
+        "risk": drive_trends.raise_risk(drive_risk.risk_for(readings), trends),
         "model_note": drive_models.model_note(model),
         "forecast": forecast_for(readings, samples, model, serial, now),
         "warranty": drive_notes.warranty_for(*serials),

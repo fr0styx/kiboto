@@ -139,6 +139,14 @@ export function warrantyBadge(info) {
   return `<span class="dh-badge ${cls}">${escapeHtml(text)}</span>`;
 }
 
+/** "Getting worse: …" for each trend the server found in the stored history (no failure date). */
+export function trendLines(trends) {
+  return (trends || [])
+    .map(reasonText)
+    .filter(Boolean)
+    .map((why) => t('dhp.trend', 'Getting worse: {why}.', { why }));
+}
+
 /** What else points at trouble, beyond the drive's own readings, or '' when not sent. */
 export function signalsLine(s) {
   return signalLines(s).join(' ');
@@ -185,6 +193,7 @@ export function summaryCardHtml(health, notes) {
     ['risk', escapeHtml(riskLine(health.risk))],
     ['model', modelNoteHtml(health.model_note)],
     ['forecast', escapeHtml(forecastLine(health.forecast))],
+    ...trendLines(health.trends).map((line) => ['trend', escapeHtml(line)]),
     ...signalLines(health.signals).map((line) => ['signals', escapeHtml(line)]),
   ].filter(([, html]) => html);
   const badge = warrantyBadge(warrantyInfo(health, notes));

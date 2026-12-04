@@ -1,0 +1,72 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": {
+    "version": [7, 5],
+    "argv": ["smartctl", "-x", "-j", "-d", "scsi", "/dev/sdx"],
+    "exit_status": 0
+  },
+  "local_time": {"time_t": 1800000000, "asctime": "Fri Jan 15 08:00:00 2027 UTC"},
+  "device": {"name": "/dev/sdx", "info_name": "/dev/sdx", "type": "scsi", "protocol": "SCSI"},
+  "scsi_vendor": "EXAMPLE",
+  "scsi_product": "XS8000SAS",
+  "scsi_model_name": "EXAMPLE XS8000SAS",
+  "scsi_revision": "E004",
+  "scsi_version": "SPC-5",
+  "user_capacity": {"blocks": 15628053168, "bytes": 8001563222016},
+  "logical_block_size": 512,
+  "physical_block_size": 4096,
+  "rotation_rate": 7200,
+  "form_factor": {"scsi_value": 2, "name": "3.5 inches"},
+  "logical_unit_id": "0x5000c500deadbeef",
+  "serial_number": "EXSAS0001",
+  "device_type": {"scsi_terminology": "Direct Access Block Device", "scsi_value": 0},
+  "scsi_transport_protocol": {"name": "SAS (SPL-4)", "value": 6},
+  "smart_support": {"available": true, "enabled": true},
+  "temperature_warning": {"enabled": true},
+  "smart_status": {"passed": true},
+  "temperature": {"current": 38, "drive_trip": 60},
+  "power_on_time": {"hours": 31250, "minutes": 12},
+  "scsi_start_stop_cycle_counter": {
+    "year_of_manufacture": "2021",
+    "week_of_manufacture": "07",
+    "specified_cycle_count_over_device_lifetime": 50000,
+    "accumulated_start_stop_cycles": 42500,
+    "specified_load_unload_count_over_device_lifetime": 600000,
+    "accumulated_load_unload_cycles": 1830
+  },
+  "scsi_grown_defect_list": 12,
+  "scsi_error_counter_log": {
+    "read": {
+      "errors_corrected_by_eccfast": 1940833,
+      "errors_corrected_by_eccdelayed": 21,
+      "errors_corrected_by_rereads_rewrites": 0,
+      "total_errors_corrected": 1940854,
+      "correction_algorithm_invocations": 21,
+      "gigabytes_processed": "481937.117",
+      "total_uncorrected_errors": 2
+    },
+    "write": {
+      "errors_corrected_by_eccfast": 0,
+      "errors_corrected_by_eccdelayed": 0,
+      "errors_corrected_by_rereads_rewrites": 0,
+      "total_errors_corrected": 0,
+      "correction_algorithm_invocations": 0,
+      "gigabytes_processed": "95120.448",
+      "total_uncorrected_errors": 0
+    },
+    "verify": {
+      "errors_corrected_by_eccfast": 512,
+      "errors_corrected_by_eccdelayed": 0,
+      "errors_corrected_by_rereads_rewrites": 0,
+      "total_errors_corrected": 512,
+      "correction_algorithm_invocations": 0,
+      "gigabytes_processed": "3011.902",
+      "total_uncorrected_errors": 1
+    }
+  },
+  "scsi_self_test_0": {
+    "code": {"value": 1, "string": "Background short"},
+    "result": {"value": 0, "string": "Completed"},
+    "power_on_time": {"hours": 31200, "aka": "accumulated_power_on_hours"}
+  }
+}

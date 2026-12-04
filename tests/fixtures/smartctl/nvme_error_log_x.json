@@ -1,0 +1,85 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": {
+    "version": [7, 5],
+    "argv": ["smartctl", "-x", "-j", "-d", "nvme,0xffffffff", "/dev/nvme9n1"],
+    "exit_status": 0
+  },
+  "device": {"name": "/dev/nvme9n1", "info_name": "/dev/nvme9n1", "type": "nvme", "protocol": "NVMe"},
+  "model_name": "Example NVMe 2TB",
+  "serial_number": "NVLOG0001",
+  "firmware_version": "3B2QGXA7",
+  "nvme_version": {"string": "1.4", "value": 66560},
+  "user_capacity": {"blocks": 3907029168, "bytes": 2000398934016},
+  "smart_support": {"available": true, "enabled": true},
+  "smart_status": {"passed": true, "nvme": {"value": 0}},
+  "nvme_smart_health_information_log": {
+    "critical_warning": 0,
+    "temperature": 44,
+    "available_spare": 100,
+    "available_spare_threshold": 10,
+    "percentage_used": 4,
+    "data_units_read": 51234567,
+    "data_units_written": 43210987,
+    "host_reads": 812345678,
+    "host_writes": 698765432,
+    "controller_busy_time": 2345,
+    "power_cycles": 211,
+    "power_on_hours": 6120,
+    "unsafe_shutdowns": 19,
+    "media_errors": 2,
+    "num_err_log_entries": 1204,
+    "warning_temp_time": 0,
+    "critical_comp_time": 0
+  },
+  "temperature": {"current": 44},
+  "power_cycle_count": 211,
+  "power_on_time": {"hours": 6120},
+  "nvme_error_information_log": {
+    "size": 64,
+    "read": 16,
+    "unread": 0,
+    "table": [
+      {
+        "error_count": 1204,
+        "submission_queue_id": 4,
+        "command_id": 621,
+        "status_field": {"value": 641, "do_not_retry": false, "status_code_type": 2, "status_code": 129, "string": "Unrecovered Read Error"},
+        "phase_tag": false,
+        "parm_error_location": 65535,
+        "lba": {"value": 734003200},
+        "nsid": 1
+      },
+      {
+        "error_count": 1203,
+        "submission_queue_id": 0,
+        "command_id": 12,
+        "status_field": {"value": 2, "do_not_retry": false, "status_code_type": 0, "status_code": 2, "string": "Invalid Field in Command"},
+        "phase_tag": false,
+        "parm_error_location": 40,
+        "lba": {"value": 0},
+        "nsid": 0
+      },
+      {
+        "error_count": 1202,
+        "submission_queue_id": 2,
+        "command_id": 98,
+        "status_field": {"value": 16390, "do_not_retry": true, "status_code_type": 0, "status_code": 6, "string": "Internal Error"},
+        "phase_tag": false,
+        "parm_error_location": 65535,
+        "lba": {"value": 1024},
+        "nsid": 1
+      },
+      {
+        "error_count": 1190,
+        "submission_queue_id": 0,
+        "command_id": 7,
+        "status_field": {"value": 2, "do_not_retry": false, "status_code_type": 0, "status_code": 2, "string": "Invalid Field in Command"},
+        "phase_tag": false,
+        "parm_error_location": 40,
+        "lba": {"value": 0},
+        "nsid": 0
+      }
+    ]
+  }
+}

@@ -150,7 +150,7 @@ def test_smart_engine_enterprise_sas_scsi_decoding():
         "smart_status": {"passed": True},
         "temperature": {"current": 38},
         "scsi_grown_defect_list": 12,
-        "scsi_error_counter_log": {"read": {"total_un_corrected_errors": 0}, "write": {"total_un_corrected_errors": 2}},
+        "scsi_error_counter_log": {"read": {"total_uncorrected_errors": 0}, "write": {"total_uncorrected_errors": 2}},
     }
 
     temp, health, metrics, model, serial, _ = SmartTelemetryEngine.decode_smart_json(

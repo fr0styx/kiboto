@@ -41,7 +41,8 @@ function size(bytes) {
 /** The dialog's body for a plan from GET /api/storage/pools/{id}/replace. */
 export function bodyHtml(plan) {
   const running = progressText(plan.progress);
-  if (running) return html`<p class="dr-progress" id="dr-progress" aria-live="polite">${running}</p>`;
+  if (running)
+    return html`${spareCopyHtml(plan)}<p class="dr-progress" id="dr-progress" aria-live="polite">${running}</p>`;
   if (!plan.can) return html`<p class="dr-why">${whyNot(plan.why)}</p>`;
   const members = plan.members || [];
   const broken = members.find((m) => m.state !== 'ONLINE');
@@ -82,6 +83,15 @@ export function bodyHtml(plan) {
     </fieldset>
     ${keyHtml(plan)}
     ${usedHtml(plan.used || [])}`;
+}
+
+/** A failing drive being copied to a spare (ADR 0018) is this same rebuild: both drives by serial. */
+export function spareCopyHtml(plan) {
+  const c = plan.spare_copy;
+  if (!c) return '';
+  return html`<p class="dr-intro">
+    ${t('dr.spare_copy', 'The failing drive {failing} is being copied onto the spare {spare}. The old drive stays in until it has finished.', { failing: c.failing, spare: c.spare })}
+  </p>`;
 }
 
 /** An encrypted pool (B3-10): the new drive is encrypted with the pool's key, typed when the machine

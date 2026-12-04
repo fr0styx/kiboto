@@ -98,7 +98,7 @@ def bay_of(dev: str) -> dict[str, Any] | None:
     return None
 
 
-def _replaceable(pool: Any, caps: Any) -> bool:
+def replaceable(pool: Any, caps: Any) -> bool:
     """The pool's own tool rebuilds onto a new drive from the app (the Storage page's rule)."""
     return bool(
         caps.can_destroy_pools
@@ -108,7 +108,7 @@ def _replaceable(pool: Any, caps: Any) -> bool:
     )
 
 
-def _pool_row(pool: Any) -> dict[str, Any]:
+def pool_row(pool: Any) -> dict[str, Any]:
     return {
         "id": pool.id,
         "name": pool.name,
@@ -153,8 +153,8 @@ def build(dev: str) -> dict[str, Any]:
     adapter = get_storage_platform()
     caps = adapter.get_capabilities()
     pool = pool_of(name, adapter.list_pools())
-    replaceable = pool is not None and _replaceable(pool, caps)
-    spares, progress, used = _spares(adapter, pool, replaceable, name, size)
+    can_replace = pool is not None and replaceable(pool, caps)
+    spares, progress, used = _spares(adapter, pool, can_replace, name, size)
     return {
         "dev": name,
         "serial": ident.get("serial", ""),
@@ -165,8 +165,8 @@ def build(dev: str) -> dict[str, Any]:
         "bay": bay_of(name),
         "platform": caps.platform.value,
         "managed": bool(caps.can_destroy_pools and not caps.is_observer_mode),
-        "pool": _pool_row(pool) if pool is not None else None,
-        "replaceable": replaceable,
+        "pool": pool_row(pool) if pool is not None else None,
+        "replaceable": can_replace,
         "redundancy": redundancy(pool),
         "spares": spares,
         "used_drives": used,

@@ -86,6 +86,21 @@ def every_finding():
     for doc, hist, tests in docs:
         for f in dh.findings_for(dh.read_smartctl(doc), dh.growth(hist, NOW), tests, NOW):
             out.setdefault(f["key"], f)
+    # Careful checks, NVMe error logs and SAS counters (Drive Health phase 3)
+    logged = dh.read_smartctl(nvme(critical_warning=0x02, media_errors=1))
+    sas = {"protocol": "scsi", "attributes": {}, "scsi": {"nonmedium_errors": 7, "start_stop_cycles": 45000}}
+    sas["scsi"]["start_stop_rated"] = 50000
+    more = [
+        (logged, {}, True),
+        ({**logged, "nvme_error_log": {"new": [{"count": 9, "media": True}]}}, {}, False),
+        ({**logged, "nvme_error_log": {"new": [{"count": 9, "media": False}]}}, {}, False),
+        (dh.read_smartctl(ata({5: ("Reallocated_Sector_Ct", 3, 100)})), {}, True),
+        (sas, {"nonmedium_errors": 5}, True),
+        (sas, {}, False),
+    ]
+    for readings, grew, careful in more:
+        for f in dh.findings_for(readings, grew, None, NOW, careful):
+            out.setdefault(f["key"], f)
     return out
 
 

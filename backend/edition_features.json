@@ -91,6 +91,11 @@
    "linux": "partly",
    "os": "check"
   },
+  "drive_copy_spare": {
+   "beside": "host",
+   "linux": "check",
+   "os": "check"
+  },
   "drive_health_page": {
    "beside": "yes",
    "linux": "yes",

@@ -196,6 +196,16 @@ def _drive_info(run: Run) -> dict[str, dict[str, Any]]:
     return info
 
 
+def drive_info(run: Run) -> dict[str, dict[str, Any]]:
+    """Each device path (by real path) with its drive's serial number, model and size."""
+    return _drive_info(run)
+
+
+def whole(path: str) -> str:
+    """/dev/disk/by-id/x-part1 -> /dev/disk/by-id/x: the drive a partition is on."""
+    return _whole(path)
+
+
 def by_id(path: str, root: str = "/dev/disk/by-id") -> str:
     """The drive's lasting name (/dev/disk/by-id/...), so a pool never loses it when /dev names move."""
     real = os.path.realpath(path)
@@ -325,9 +335,11 @@ def btrfs_progress(said: str) -> dict[str, Any]:
     return {"running": False, "percent": 100.0 if "finished" in said.lower() else None}
 
 
-def plan(pool: Any, run: Run) -> dict[str, Any]:
+def plan(pool: Any, run: Run, tidy: bool = True) -> dict[str, Any]:
     """What the screen offers for a pool: whether it can rebuild onto a new drive, its drives with
-    their state, the empty drives that would fit, and a replacement that is running now."""
+    their state, the empty drives that would fit, and a replacement that is running now. `tidy`
+    False only reads: a btrfs pool's single block groups are not mirrored again (the copy to a
+    spare decides from records, every few minutes, and must not set drives to work)."""
     fs = str(getattr(pool, "fs_type", "") or "")
     base: dict[str, Any] = {
         "pool": pool.id,
@@ -418,7 +430,7 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
             for d in btrfs_devices(out)
         ]
         progress = btrfs_progress(run(["btrfs", "replace", "status", "-1", mount])[1])
-        if copies and not progress["running"] and all(not d["missing"] for d in btrfs_devices(out)):
+        if tidy and copies and not progress["running"] and all(not d["missing"] for d in btrfs_devices(out)):
             mirror_again(mount, df, run)  # after a rebuild onto a new drive, all mirrored again
     else:
         return {**base, "why": "one_drive"}  # ext4 and the like: one drive, no copy to rebuild from
@@ -439,6 +451,11 @@ def plan(pool: Any, run: Run) -> dict[str, Any]:
 REDUNDANT_MD = {"raid1", "raid4", "raid5", "raid6", "raid10"}
 _MD_NAME = re.compile(r"^(md\d{1,3}|md/[A-Za-z0-9_.-]{1,64})$")
 _MD_ROW = re.compile(r"^\s*(\d+|-)\s+\d+\s+\d+\s+(\d+|-)\s+(.*?)\s*(/dev/\S+)?\s*$")
+
+
+def md_device(pool: Any) -> str:
+    """/dev/mdN for a pool on an mdadm array, else "" (for the copy to a spare, spare_copy)."""
+    return _md_device(pool)
 
 
 def _md_device(pool: Any) -> str:
@@ -611,9 +628,11 @@ def _luks_undo(pool: Any, target: str, before: list[str], run: Run) -> None:
     pool_registry.set_luks(pool.id, before)
 
 
-def start(pool: Any, old: str, new: str, run: Run, key: str = "") -> dict[str, Any]:
+def start(pool: Any, old: str, new: str, run: Run, key: str = "", read_others: bool = False) -> dict[str, Any]:
     """Starts rebuilding `old` (a member id from plan) onto the empty drive `new` (a path from plan).
-    `key`: an encrypted pool's recovery key, when the machine keeps none for it (B3-10)."""
+    `key`: an encrypted pool's recovery key, when the machine keeps none for it (B3-10).
+    `read_others`: btrfs reads the drive being replaced only where no other copy exists (`-r`), for
+    a failing drive copied while it still reads (ADR 0018)."""
     p = plan(pool, run)
     if not p["can"]:
         raise ReplaceError(p["why"] or "no_copy", "This pool cannot rebuild onto a new drive.")
@@ -644,7 +663,7 @@ def start(pool: Any, old: str, new: str, run: Run, key: str = "") -> dict[str, A
         luks_before: list[str] | None = None
         if p.get("luks"):
             target, luks_before = _luks_target(pool, member, target, key, run)
-        cmd = ["btrfs", "replace", "start", "-f", old, target, mount]
+        cmd = ["btrfs", "replace", "start", "-f", *(["-r"] if read_others else []), old, target, mount]
     code, out, err = run(cmd)
     if code != 0:
         if p["fs"] == "btrfs" and p.get("luks") and luks_before is not None:
@@ -684,6 +703,11 @@ def _watch_rebuild(mount: str, run: Run) -> None:
             logger.warning("[Storage] The rebuild of %s was not followed to its end: %s", mount, e)
 
     threading.Thread(target=watch, name="RebuildWatch", daemon=True).start()
+
+
+def zfs_name(pool: Any) -> str:
+    """The ZFS pool's own name, checked (ReplaceError when it is not one)."""
+    return _zfs_name(pool)
 
 
 def _zfs_name(pool: Any) -> str:

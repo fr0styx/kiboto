@@ -66,6 +66,7 @@ from backend.api.setup import router as setup_router  # noqa: E402
 from backend.api.sftp import router as sftp_router
 from backend.api.snapshots import router as snapshots_router  # noqa: E402
 from backend.api.snmp import router as snmp_router
+from backend.api.spare_copy import router as spare_copy_router
 from backend.api.speedtest import router as speedtest_router
 from backend.api.stats import router as stats_router
 from backend.api.storage import router as storage_router
@@ -200,6 +201,7 @@ api_router.include_router(speedtest_router)  # speed between a device and the NA
 api_router.include_router(snmp_router)  # SNMP v3 agent, off by default
 api_router.include_router(user_scripts_router)  # an administrator's own scripts on a timer, off by default
 api_router.include_router(drive_check_router)  # the check for a new drive, started by hand
+api_router.include_router(spare_copy_router)  # a failing drive copied to a spare (ADR 0018), never by itself unless set
 api_router.include_router(iscsi_router)  # disks for other computers over iSCSI, off by default
 api_router.include_router(tiering_router)  # old files move to the slow pool at night, off for every folder
 from backend.api.app_care import router as app_care_router  # noqa: E402

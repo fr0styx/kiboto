@@ -132,4 +132,4 @@ def apply_acks(result: dict[str, Any], *serials: Any) -> dict[str, Any]:
     if not changed:
         return result
     out.sort(key=lambda f: -drive_health.ORDER[f["severity"]])
-    return {**result, **drive_health.summarize(out)}
+    return {**result, **drive_health.summarize(out, result.get("trends"))}

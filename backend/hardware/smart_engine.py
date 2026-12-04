@@ -96,10 +96,11 @@ class SmartTelemetryEngine:
             if defect_list is not None:
                 metrics["sas_grown_defects"] = int(defect_list)
                 metrics["realloc"] = int(defect_list)
-            err_log = doc.get("scsi_error_counter_log", {})
-            uncorr_read = err_log.get("read", {}).get("total_un_corrected_errors", 0)
-            uncorr_write = err_log.get("write", {}).get("total_un_corrected_errors", 0)
-            metrics["offline"] = int(uncorr_read) + int(uncorr_write)
+            # errors it could not correct reading, writing or verifying ("total_uncorrected_errors";
+            # this read a field smartctl never prints, so they were always 0)
+            from backend.drive_logs import scsi_readings
+
+            metrics["offline"] = (scsi_readings(doc) or {}).get("uncorrected", 0)
         else:
             # Standard ATA SMART Table Decoding
             temp_from_194 = None

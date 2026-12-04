@@ -165,17 +165,46 @@ def read_smartctl(doc: dict[str, Any] | None) -> dict[str, Any]:
             "media_errors": nv.get("media_errors", 0) or 0,
             "unsafe_shutdowns": nv.get("unsafe_shutdowns", 0) or 0,
         }
+        if isinstance(nv.get("num_err_log_entries"), int):
+            r["nvme"]["num_err_log_entries"] = nv["num_err_log_entries"]
         if r["temp_c"] is None and nv.get("temperature") is not None:
             r["temp_c"] = nv.get("temperature")
         if r["power_cycles"] is None:
             r["power_cycles"] = nv.get("power_cycles")
         if nv.get("data_units_written") is not None:
             r["written_bytes"] = int(nv["data_units_written"]) * 512000  # NVMe counts 1000 x 512 bytes
-    scsi_defects = doc.get("scsi_grown_defect_list")
-    if scsi_defects is not None:
-        r["attributes"][5] = {"name": "Grown_defect_list", "value": None, "thresh": None, "raw": int(scsi_defects)}
+    _read_logs(r, doc)
     r["self_tests"] = _self_tests(doc)
     return r
+
+
+def _read_logs(r: dict[str, Any], doc: dict[str, Any]) -> None:
+    """read_smartctl's SAS counters (as the ATA ids the rules know where they mean the same) and
+    the NVMe error log (drive_logs)."""
+    from backend import drive_logs
+
+    scsi = drive_logs.scsi_readings(doc)
+    if scsi:
+        r["scsi"] = scsi
+        if "grown_defects" in scsi:
+            r["attributes"][5] = {
+                "name": "Grown_defect_list",
+                "value": None,
+                "thresh": None,
+                "raw": scsi["grown_defects"],
+            }
+        if "uncorrected" in scsi:  # errors it could not correct reading, writing or verifying
+            r["attributes"][198] = {
+                "name": "Uncorrected_errors",
+                "value": None,
+                "thresh": None,
+                "raw": scsi["uncorrected"],
+            }
+        if r["temp_rated_max"] is None and "trip_temp" in scsi:
+            r["temp_rated_max"] = scsi["trip_temp"]
+    log = drive_logs.nvme_error_log(doc)
+    if log is not None:
+        r["nvme_error_log"] = log
 
 
 def _self_tests(doc: dict[str, Any]) -> list[dict[str, Any]]:
@@ -219,29 +248,48 @@ COUNTERS = {  # history column -> attribute id it follows (NVMe ones have their 
     "nvme_pct_used": "percentage_used",
     "command_timeouts": 188,
     "spin_retries": 10,
+    "reported_uncorrectable": 187,
+    "nvme_err_entries": "num_err_log_entries",
+    "nonmedium_errors": "nonmedium_errors",
 }
+
+
+def bases(history: list[dict[str, Any]], now: float | None = None, days: int = TREND_DAYS) -> dict[str, Any]:
+    """Each counter where the last `days` days started: the last sample before the window when
+    there is one (the fairest starting point), else the first in it. A counter older samples
+    don't have (a column added later) starts at its first stored value; None when it has none."""
+    now = now or time.time()
+    rows = sorted((h for h in history if h.get("ts")), key=lambda h: h["ts"])
+    start = next((i for i, h in enumerate(rows) if h["ts"] >= now - days * 86400), None)
+    if start is None:
+        return {}
+    rows = rows[max(0, start - 1) :]
+    return {k: next((int(h[k]) for h in rows if h.get(k) is not None), None) for k in COUNTERS}
 
 
 def growth(history: list[dict[str, Any]], now: float | None = None, days: int = TREND_DAYS) -> dict[str, int]:
     """How much each counter rose over the last `days` days of stored samples (0 when it did not)."""
-    now = now or time.time()
     rows = sorted((h for h in history if h.get("ts")), key=lambda h: h["ts"])
     if len(rows) < 2:
         return {}
-    start = next((h for h in rows if h["ts"] >= now - days * 86400), None)
-    if start is None:
+    base = bases(rows, now, days)
+    if not base:
         return {}
-    # the last sample before the window, when there is one, is the fairest starting point
-    before = [h for h in rows if h["ts"] < start["ts"]]
-    base = before[-1] if before else start
     last = rows[-1]
-    return {k: max(0, int(last.get(k) or 0) - int(base.get(k) or 0)) for k in COUNTERS}
+    return {k: max(0, int(last.get(k) or 0) - base[k]) if base.get(k) is not None else 0 for k in COUNTERS}
+
+
+def _stored_protocol(last: dict[str, Any]) -> str:
+    """nvme, scsi or ata, from what a stored sample has (only NVMe and SAS drives fill some columns)."""
+    if last.get("nvme_pct_used") or last.get("nvme_media_errors") or last.get("nvme_err_entries") is not None:
+        return "nvme"
+    return "scsi" if last.get("nonmedium_errors") is not None else "ata"
 
 
 def from_history(last: dict[str, Any]) -> dict[str, Any]:
     """Readings rebuilt from the newest stored sample (a sleeping drive is judged on these)."""
-    return {
-        "protocol": "nvme" if (last.get("nvme_pct_used") or last.get("nvme_media_errors")) else "ata",
+    out = {
+        "protocol": _stored_protocol(last),
         "model": "",
         "serial": "",
         "smart_passed": None,
@@ -259,6 +307,11 @@ def from_history(last: dict[str, Any]) -> dict[str, Any]:
         "self_tests": [],
         "from_history_ts": last.get("ts"),
     }
+    if last.get("reported_uncorrectable") is not None:
+        out["attributes"][187] = {"name": "Reported_Uncorrect", "raw": int(last["reported_uncorrectable"])}
+    if last.get("nonmedium_errors") is not None:
+        out["scsi"] = {"nonmedium_errors": int(last["nonmedium_errors"])}
+    return out
 
 
 # --- the rules ------------------------------------------------------------------------------------
@@ -315,11 +368,19 @@ def attribute_rows(r: dict[str, Any]) -> list[dict[str, Any]]:
         }
         for aid, a in sorted((r.get("attributes") or {}).items())
     ]
-    for field, v in sorted((r.get("nvme") or {}).items()):
-        if isinstance(v, (int, float)) and not isinstance(v, bool):
-            rows.append(
-                {"attr": f"nvme.{field}", "name": field, "value": None, "worst": None, "thresh": None, "raw": int(v)}
-            )
+    for prefix in ("nvme", "scsi"):
+        for field, v in sorted((r.get(prefix) or {}).items()):
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                rows.append(
+                    {
+                        "attr": f"{prefix}.{field}",
+                        "name": field,
+                        "value": None,
+                        "worst": None,
+                        "thresh": None,
+                        "raw": int(v),
+                    }
+                )
     return rows
 
 
@@ -598,6 +659,18 @@ def _rules_wear(out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, in
                     critical_warning=cw,
                 )
             )
+        if cw & 0x02:
+            out.append(
+                _f(
+                    "nvme_temp_warning",
+                    WATCH,
+                    COOLING,
+                    "The SSD reports a temperature problem",
+                    "Its own temperature warning is set (critical warning bit 1).",
+                    "Check that the fans run and nothing blocks the airflow around it.",
+                    critical_warning=cw,
+                )
+            )
         if cw & 0x10:
             out.append(
                 _f(
@@ -660,6 +733,96 @@ def _rules_wear(out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, in
                 )
             )
             break
+
+
+def _rules_error_log(out: list[dict[str, Any]], r: dict[str, Any], days: int) -> None:
+    """findings_for's rules: new real errors in an NVMe drive's error log (drive_logs.new_entries)."""
+    new = (r.get("nvme_error_log") or {}).get("new") or []
+    if not new:
+        return
+    media = sum(1 for e in new if e.get("media"))
+    if media:
+        out.append(
+            _f(
+                "nvme_error_log_media",
+                WATCH,
+                REPLACE,
+                "The SSD logged new read or write errors",
+                f"{_plural(media, 'new entry', 'new entries')} in its error log in the last {days} days: "
+                "data it could not read or write.",
+                f"{BACKUP}. Run a self-test; if more appear, plan to replace it.",
+                params={"n": media, "days": days},
+                new_entries=media,
+            )
+        )
+    else:
+        out.append(
+            _f(
+                "nvme_error_log",
+                OK,
+                INFO,
+                "The SSD logged new errors",
+                f"{_plural(len(new), 'new entry', 'new entries')} in its error log in the last {days} days. "
+                "None of them is about reading or writing data.",
+                "Nothing to do unless more appear or other errors show up.",
+                params={"n": len(new), "days": days},
+                new_entries=len(new),
+            )
+        )
+
+
+def _rules_scsi(out: list[dict[str, Any]], r: dict[str, Any], grew: dict[str, int], days: int, careful: bool) -> None:
+    """findings_for's rules: a SAS drive's non-medium errors (when smartctl reports them) and its
+    start-stop cycles."""
+    from backend.drive_logs import cycles_used_pct
+
+    scsi = r.get("scsi") or {}
+    nonmedium = int(scsi.get("nonmedium_errors") or 0)
+    rising = grew.get("nonmedium_errors", 0)
+    if nonmedium and rising:
+        out.append(
+            _f(
+                "scsi_nonmedium_growing",
+                WATCH,
+                CABLE,
+                "Errors outside the disk surface keep coming",
+                f"{rising} in the last {days} days ({nonmedium} in all). The disk surface is fine; commands to it "
+                "failed. Often the cable, the backplane or the controller.",
+                "Reseat the cable and check the controller, or move the drive to another bay.",
+                params={"rising": rising, "total": nonmedium, "days": days},
+                nonmedium_errors=nonmedium,
+                grew=rising,
+            )
+        )
+    elif nonmedium:
+        out.append(
+            _f(
+                "scsi_nonmedium",
+                OK,
+                INFO,
+                "Old errors outside the disk surface, none lately",
+                f"{nonmedium} counted at some point, none in the last {days} days.",
+                "Nothing to do.",
+                params={"n": nonmedium, "days": days},
+                nonmedium_errors=nonmedium,
+            )
+        )
+    used = cycles_used_pct(scsi)
+    if used and used[0] >= (CAREFUL_CYCLES_PCT if careful else 100):
+        pct, n, rated = used
+        out.append(
+            _f(
+                "start_stop",
+                WATCH,
+                REPLACE,
+                f"It has used {pct}% of the start and stop cycles it is rated for",
+                f"{n} of {rated} cycles.",
+                "Nothing urgent. Keep backups current and budget for a replacement.",
+                params={"pct": pct, "n": n, "rated": rated},
+                cycles=n,
+                rated=rated,
+            )
+        )
 
 
 def _rules_heat(out: list[dict[str, Any]], r: dict[str, Any], nvme: bool) -> None:
@@ -728,13 +891,57 @@ def _rules_age(
         )
 
 
+# --- Careful: the same findings, warned earlier (drive_strictness) ---------------------------------
+CAREFUL_CYCLES_PCT = 80
+# finding key -> the severity it takes at least under Careful, and its own words when they change
+CAREFUL_RAISE: dict[str, tuple[str, str | None]] = {
+    "reallocated_stable": (SOON, "reallocated_careful"),
+    "nvme_media_errors": (SOON, "nvme_media_errors_careful"),
+    "nvme_media_errors_growing": (NOW, None),
+    "nvme_wear": (SOON, None),
+    "ssd_wear": (SOON, None),
+    "nvme_temp_warning": (SOON, None),
+    "nvme_error_log_media": (SOON, None),
+    "nvme_error_log": (WATCH, None),
+}
+CAREFUL_TEXT = {  # key -> (title, detail, action), filled with the finding's params
+    "reallocated_careful": (
+        "Some sectors were replaced",
+        "{n} replaced. With careful checks on, any replaced sector is a reason to plan a new drive.",
+        "Keep backups current and plan a replacement.",
+    ),
+    "nvme_media_errors_careful": (
+        "The SSD could not read some data",
+        "Media errors: {n}. With careful checks on, any media error is a reason to plan a new drive.",
+        f"{BACKUP} and plan to replace it.",
+    ),
+}
+
+
+def _careful(f: dict[str, Any]) -> dict[str, Any]:
+    """A finding as Careful weighs it: raised to its Careful severity, in its own words if any."""
+    got = CAREFUL_RAISE.get(f["key"])
+    if not got or ORDER[f["severity"]] >= ORDER[got[0]]:
+        return f
+    severity, key = got
+    out = {**f, "severity": severity, "careful": True}
+    if key:
+        title, detail, action = CAREFUL_TEXT[key]
+        p = f["params"]
+        n = p.get("n", 0)
+        what = _plural(n, "sector was", "sectors were") if key == "reallocated_careful" else n
+        out.update(key=key, title=title, detail=detail.format(n=what), action=action.format(**p))
+    return out
+
+
 def findings_for(
     r: dict[str, Any],
     grew: dict[str, int] | None = None,
     tests: list[dict[str, Any]] | None = None,
     now: float | None = None,
+    careful: bool = False,
 ) -> list[dict[str, Any]]:
-    """Every rule that applies to these readings, most severe first."""
+    """Every rule that applies to these readings, most severe first; `careful` warns earlier."""
     grew = grew or {}
     now = now or time.time()
     out: list[dict[str, Any]] = []
@@ -745,9 +952,13 @@ def findings_for(
     _rules_sectors(out, r, grew, days)
     _rules_cable(out, r, grew, days)
     _rules_wear(out, r, grew, days)
+    _rules_error_log(out, r, days)
+    _rules_scsi(out, r, grew, days, careful)
     _rules_heat(out, r, nvme)
     _rules_age(out, r, tests, now, nvme)
 
+    if careful:
+        out = [_careful(f) for f in out]
     out.sort(key=lambda f: -ORDER[f["severity"]])
     return out
 
@@ -768,10 +979,16 @@ def assess(
     history: list[dict[str, Any]] | None = None,
     tests: list[dict[str, Any]] | None = None,
     now: float | None = None,
+    careful: bool | None = None,
 ) -> dict[str, Any]:
     """The verdict for one drive: {verdict, label, summary, findings, from_history}, plus the keys
-    the interface translates them by (label_key, summary_key, summary_params)."""
+    the interface translates them by (label_key, summary_key, summary_params), the trend warnings
+    (trends) and how strict it was judged ("home" or "careful": the saved setting when not given)."""
+    from backend import drive_logs, drive_strictness, drive_trends
+
     history = history or []
+    if careful is None:
+        careful = drive_strictness.careful()
     if not readings and history:
         readings = from_history(max(history, key=lambda h: h.get("ts") or 0))
     if not readings:
@@ -786,18 +1003,30 @@ def assess(
             "from_history": False,
             "score": None,
             "score_reasons": [],
+            "trends": [],
+            "strictness": "careful" if careful else "home",
         }
-    findings = findings_for(readings, growth(history, now), tests, now)
-    return {
-        **summarize(findings),
+    log = readings.get("nvme_error_log")
+    if log is not None:  # the entries since the window began are new (none on a first reading)
+        log["new"] = drive_logs.new_entries(log, bases(history, now).get("nvme_err_entries"))
+    findings = findings_for(readings, growth(history, now), tests, now, careful)
+    trends = drive_trends.trends(history, now, careful)
+    out = {
+        **summarize(findings, trends),
+        "trends": trends,
+        "strictness": "careful" if careful else "home",
         "from_history": bool(readings.get("from_history_ts")),
         "reading_ts": readings.get("from_history_ts"),
         "identity": identity(readings),
     }
+    if log is not None:
+        out["nvme_error_log"] = log
+    return out
 
 
-def summarize(findings: list[dict[str, Any]]) -> dict[str, Any]:
-    """The verdict, label and one-line summary from a drive's findings (the most severe one leads).
+def summarize(findings: list[dict[str, Any]], trends: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+    """The verdict, label and one-line summary from a drive's findings (the most severe one leads),
+    and its score with the trend warnings counted (drive_trends).
     Also used again after the owner acknowledged some of them (drive_notes.apply_acks)."""
     worst = max((f["severity"] for f in findings), key=lambda s: ORDER[s], default=OK)
     top = next((f for f in findings if f["severity"] == worst), None)
@@ -815,7 +1044,7 @@ def summarize(findings: list[dict[str, Any]]) -> dict[str, Any]:
         "summary_key": top["key"] if trouble and top else "fine",
         "summary_params": top["params"] if trouble and top else {},
         "findings": findings,
-        **score_for(findings, worst),
+        **score_for(findings, worst, trends),
     }
 
 
@@ -831,15 +1060,21 @@ def _reason(key: str, points: int, text: str, text_key: str, params: dict[str, A
     return {"key": key, "points": points, "text": text, "text_key": text_key, "params": params}
 
 
-def score_for(findings: list[dict[str, Any]], verdict: str) -> dict[str, Any]:
-    """{score, score_reasons}: 100 minus what each finding takes off, kept in the verdict's band.
-    Each reason says how many points it took; a last one says when the verdict lowered it more."""
+def score_for(
+    findings: list[dict[str, Any]], verdict: str, trends: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """{score, score_reasons}: 100 minus what each finding and trend takes off, kept in the
+    verdict's band. Each reason says how many points it took; a last one says when the verdict
+    lowered it more."""
+    from backend.drive_trends import public
+
     reasons = []
     for f in findings:
         pts = ACK_POINTS if f.get("acknowledged") else POINTS.get(f.get("severity", OK), 0)
         if pts:
             key = str(f.get("key") or f.get("code") or "")
             reasons.append(_reason(key, pts, str(f.get("title") or ""), f"dh.f.{key}.title", f.get("params") or {}))
+    reasons += [public(t) for t in trends or [] if t.get("points")]
     low, high = BANDS.get(verdict, BANDS[OK])
     raw = 100 - sum(r["points"] for r in reasons)
     score = max(low, min(high, raw))
@@ -930,6 +1165,9 @@ COUNTERS = (
     "command_timeouts",
     "spin_retries",
     "nvme_media_errors",
+    "reported_uncorrectable",
+    "nonmedium_errors",
+    "nvme_err_entries",
 )
 
 
@@ -949,7 +1187,8 @@ def history_view(samples: list[dict[str, Any]]) -> dict[str, Any]:
         }
     counters = {}
     for key in COUNTERS:
-        series = [(int(s["ts"]), int(s.get(key) or 0)) for s in samples]
+        # a counter older samples lack (a column added later) is drawn from its first stored value
+        series = [(int(s["ts"]), int(s[key])) for s in samples if s.get(key) is not None]
         if any(v for _, v in series):
             counters[key] = {"points": series, "first": series[0][1], "last": series[-1][1]}
     span = (samples[-1]["ts"] - samples[0]["ts"]) / 86400 if len(samples) > 1 else 0
