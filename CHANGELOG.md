@@ -346,6 +346,8 @@ Every window and pop-up title that is cut short shows its whole text when you po
 
 Quick Look on a phone shows the file's name on the top row again, next to the close button, with the tools underneath. A song or document no longer gets an empty row there.
 
+Photos: reading a photo's XMP sidecar (rating, rotation, tags) no longer fails on a real machine.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

@@ -21,8 +21,8 @@ Fields and the XMP properties written (read by digiKam, darktable and Lightroom 
   sidecars of JPEGs), so writing it could crop differently there.
 
 Everything else in an existing sidecar (darktable's history, Lightroom's develop settings, other
-namespaces) is kept as it was. Sidecars are parsed with defusedxml (no DTDs, no entities) and at
-most MAX_BYTES are read.
+namespaces) is kept as it was. A sidecar with a DTD or an entity is not read at all (no entity is
+ever expanded), the rest is parsed with the standard library, and at most MAX_BYTES are read.
 """
 
 from __future__ import annotations
@@ -78,12 +78,20 @@ def lock_for(path: str) -> threading.Lock:
 # ---------- parsing ----------
 
 
+def _has_dtd(raw: bytes) -> bool:
+    """A DOCTYPE or an entity declaration anywhere: such a sidecar is not parsed (entity bombs)."""
+    head = raw.upper()
+    return b"<!DOCTYPE" in head or b"<!ENTITY" in head
+
+
 def _register_file_prefixes(raw: bytes) -> None:
     """Keeps the prefixes a sidecar uses for namespaces Kiboto doesn't know, so writing it back
     doesn't rename them ns0, ns1 (only prefixes and namespaces not already taken)."""
     import io
 
     known_uris = set(NS.values())
+    if _has_dtd(raw):
+        return
     try:
         for _event, (prefix, uri) in ET.iterparse(io.BytesIO(raw), events=("start-ns",)):
             if prefix and uri not in known_uris and prefix not in NS and not re.fullmatch(r"ns\d+", prefix):
@@ -95,9 +103,9 @@ def _register_file_prefixes(raw: bytes) -> None:
 
 def parse(raw: bytes) -> ET.Element | None:
     """The x:xmpmeta (or rdf:RDF) element of an XMP packet; None when it isn't one."""
-    from defusedxml import ElementTree as SafeET
-    from defusedxml.common import DefusedXmlException
-
+    if _has_dtd(raw):
+        logger.info("[Photos] An XMP block with a DTD is not read; it is left as it is")
+        return None
     start = raw.find(b"<x:xmpmeta")
     if start < 0:
         start = raw.find(b"<rdf:RDF")
@@ -109,8 +117,8 @@ def parse(raw: bytes) -> ET.Element | None:
         return None
     body = raw[start : end + len(end_tag)]
     try:
-        root = SafeET.fromstring(body)
-    except (ET.ParseError, DefusedXmlException, ValueError):
+        root = ET.fromstring(body)
+    except (ET.ParseError, ValueError):
         logger.info("[Photos] An XMP block could not be read; it is left as it is")
         return None
     _register_file_prefixes(body)
