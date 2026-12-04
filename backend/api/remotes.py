@@ -162,6 +162,10 @@ async def delete_cloud_remote(name: str):
     engine = get_rclone_engine()
     try:
         res = await asyncio.to_thread(engine.delete_remote, name)
+        from backend.services import remote_meta, share_access
+
+        await asyncio.to_thread(remote_meta.forget_remote, name)  # its sharing goes with it
+        share_access.invalidate()
         _broadcast_remotes_change(name, "delete")
         return res
     except ValueError as e:

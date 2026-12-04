@@ -242,6 +242,7 @@ def _startup_databases(_data_key_problem: Any) -> Any:
     except (OSError, ValueError, RuntimeError) as e:
         logger.error("[Main] Could not rename names stored before the rebrand: %s", e)
     _nfs_exports_safe_at_start()
+    _sharing_of_deleted_remotes_at_start()
     try:
         from backend.api.auth import retire_admin_password_copy
 
@@ -300,6 +301,19 @@ def _nfs_exports_safe_at_start() -> None:
         get_nfs_engine()
     except (OSError, ValueError, RuntimeError) as e:
         logger.error("[Main] Could not check the saved NFS exports: %s", e)
+
+
+def _sharing_of_deleted_remotes_at_start() -> None:
+    """A cloud remote deleted before its sharing went with it left the list of who may open it,
+    and a new remote with that name was shared with them again: such records are dropped."""
+    try:
+        from backend.services import remote_meta
+
+        gone = remote_meta.forget_deleted_remotes()
+        if gone:
+            logger.warning("[Main] Sharing of deleted cloud remotes removed: %s", ", ".join(gone))
+    except (OSError, ValueError) as e:
+        logger.error("[Main] Could not check the sharing of deleted cloud remotes: %s", e)
 
 
 def _startup_device_links() -> Any:

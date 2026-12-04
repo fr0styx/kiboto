@@ -216,6 +216,25 @@ def imported_members(fs_type: str, uuid: str, source: str, sys_root: str = "") -
     return members, (profiles[0] if len(profiles) == 1 else "")
 
 
+def _luks_members(row: dict[str, Any]) -> list[str] | None:
+    """An encrypted pool's drives: the ones under its LUKS containers (the record's UUIDs, already
+    switched by the replace or the copy), by their lasting names. None when one of them is not
+    there now: the record then stays as it was."""
+    from backend.hardware.pal import drive_replace, pool_luks
+
+    try:
+        ids = pool_luks.uuids(row)
+    except ValueError:
+        return None
+    drives = []
+    for u in ids:
+        link = os.path.join(pool_luks.BY_UUID, u)
+        if not os.path.exists(link):
+            return None
+        drives.append(drive_replace.by_id(os.path.realpath(link)))
+    return drives or None
+
+
 def members_after_replace(name: str, old: str, new: str) -> list[str] | None:
     """The record of a pool Kiboto made follows a replacement: the drive replaced goes, the new one
     comes. A btrfs drive that was missing has no name: the record keeps the drives the kernel still
@@ -223,6 +242,13 @@ def members_after_replace(name: str, old: str, new: str) -> list[str] | None:
     row = pool_registry.find(name)
     if row is None or not new:
         return None
+    if row.get("luks"):
+        # an encrypted pool: old and new are its containers (/dev/mapper/kb-<pool>-<n>, which keep
+        # their names), and the kernel lists only those; the record names the drives under them
+        members = _luks_members(row)
+        if members is not None:
+            pool_registry.set_members(name, members)
+        return members
 
     def disk(path: str) -> str:
         return re.sub(r"-part\d+$", "", path)

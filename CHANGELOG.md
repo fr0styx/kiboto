@@ -382,6 +382,10 @@ Updates: a new version that was never switched to no longer stays on the system 
 
 install.sh: a `--force` reinstall that stops before it changes anything (for example at the signature check) no longer turns off the safe update path for the next run.
 
+Encrypted pools: after a failing drive was copied to a spare, the pool's record now still lists its drives (the spare in place of the failing one) instead of a single internal device name.
+
+Cloud drives: deleting a remote now also removes who it was shared with, so a new remote with the same name is not shared with those people again. Sharing left behind by remotes deleted before is removed when Kiboto starts.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

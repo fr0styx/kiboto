@@ -186,6 +186,42 @@ def forget_person(owner: str, user_id: str) -> None:
     change(apply)
 
 
+def _drop_remote(data: dict[str, Any], name: str) -> None:
+    data["remotes"].pop(name, None)
+    data["mounted"] = [n for n in data["mounted"] if n != name]
+    data["kept"] = [n for n in data["kept"] if n != name]
+
+
+def forget_remote(name: str) -> None:
+    """A deleted shared remote: its sharing goes with it, and it is no longer mounted again at start.
+    A new remote given the same name later is nobody's until an admin shares it."""
+    change(lambda data: _drop_remote(data, name))
+
+
+def forget_deleted_remotes() -> list[str]:
+    """The records of shared remotes that rclone's settings no longer have (deleted before their
+    sharing went with them), dropped. Nothing when the settings file is not there or cannot be
+    read: a record is never dropped on a guess. Returns the names dropped."""
+    from backend.services import rclone_conf
+
+    path = config.RCLONE_CONFIG_FILE
+    if not os.path.isfile(path):
+        return []
+    try:
+        present = set(rclone_conf.read(path).sections())
+    except rclone_conf.ConfError:
+        return []
+    gone = sorted(n for n in load()["remotes"] if n not in present)
+
+    def drop(data: dict[str, Any]) -> None:
+        for n in gone:
+            _drop_remote(data, n)
+
+    if gone:
+        change(drop)
+    return gone
+
+
 def check_user(owner: str) -> str:
     name = str(owner or "").lower()
     if not USER_NAME.fullmatch(name) or name in (".", ".."):
