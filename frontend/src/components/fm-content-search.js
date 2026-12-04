@@ -107,7 +107,11 @@ export function barNotes(res) {
   const ti = res && res.match === 'content' ? res.text_index : null;
   if (!ti) return [];
   const notes = [];
-  if (ti.state === 'none')
+  if (ti.remote)
+    notes.push(
+      t('fmcs.remote', 'Cloud folders and other servers are searched by name only, never for text inside files.')
+    );
+  else if (ti.state === 'none')
     notes.push(t('fmcs.no_index', "Kib hasn't read any files yet, so only names were searched."));
   else if (!ti.covered)
     notes.push(
@@ -140,7 +144,7 @@ export function contentBar(fm, res, user = currentUser()) {
   const actions = document.createElement('span');
   actions.className = 'fm-cs-actions';
   const here = fm.currentPath;
-  if (mayManageIndex(user) && ti.state !== 'none' && !ti.covered && here) {
+  if (mayManageIndex(user) && ti.state !== 'none' && !ti.covered && !ti.remote && here) {
     actions.append(
       button(t('fmcs.add_here', 'Add this folder'), () => addToIndex(here).then((ok) => ok && (bar.hidden = true)))
     );
@@ -220,7 +224,8 @@ export async function offerTextIndex(cm, path, user = currentUser()) {
     return null;
   }
   const menu = cm?.menuEl;
-  if (!state || !state.can_add || state.encrypted || !menu || menu.style.display === 'none') return null;
+  if (!state || !state.can_add || state.encrypted || state.remote || !menu || menu.style.display === 'none')
+    return null;
   if (menu.querySelector('[data-act^="text-index"]')) return null;
   const isHomes = String(path).replace(/\/+$/, '') === String(state.homes || '').replace(/\/+$/, '');
   let row;

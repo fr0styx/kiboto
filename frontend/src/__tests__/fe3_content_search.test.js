@@ -98,6 +98,17 @@ describe('text inside files', () => {
     expect(barNotes(answer({ state: 'none' }))[0]).toContain("hasn't read");
     expect(barNotes(answer({ covered: false }))[0]).toContain('folders Kib reads');
     expect(barNotes(answer({ encrypted_skipped: true }))[0]).toContain('Encrypted folders');
+    // inside a cloud folder or server: names only, never "not read yet" or "add this folder"
+    expect(barNotes(answer({ remote: true, state: 'none', covered: false }))).toEqual([
+      'Cloud folders and other servers are searched by name only, never for text inside files.',
+    ]);
+  });
+
+  it('never offers to add a cloud folder or server to the text index', () => {
+    const fm = explorer('/mnt/remotes/photos');
+    const bar = /** @type {HTMLElement} */ (contentBar(fm, answer({ remote: true, covered: false }), ADMIN));
+    expect(bar.textContent).toContain('by name only');
+    expect(bar.querySelector('button')).toBeNull();
   });
 
   it('shows the bar above the results and hides it again', () => {
@@ -189,13 +200,15 @@ describe('text inside files', () => {
       expect(put).toHaveBeenCalledWith('/api/fs/content-index/settings', { index_all_homes: false });
     });
 
-    it('offers nothing to others, for covered or encrypted folders, or when the menu closed', async () => {
+    it('offers nothing to others, for covered, encrypted or cloud folders, or when the menu closed', async () => {
       expect(await offerTextIndex(menu(), '/mnt/user/media', PERSON)).toBeNull();
       expect(get).not.toHaveBeenCalled();
       get.mockResolvedValue({ can_add: true, covered: true, homes: '/mnt/user/homes' });
       expect(await offerTextIndex(menu(), '/mnt/user/media', ADMIN)).toBeNull();
       get.mockResolvedValue({ can_add: true, covered: false, encrypted: true });
       expect(await offerTextIndex(menu(), '/mnt/encrypted/vault', ADMIN)).toBeNull();
+      get.mockResolvedValue({ can_add: true, covered: false, encrypted: false, remote: true });
+      expect(await offerTextIndex(menu(), '/mnt/remotes/photos', ADMIN)).toBeNull();
       const closed = menu();
       closed.menuEl.style.display = 'none';
       get.mockResolvedValue({ can_add: true, covered: false });

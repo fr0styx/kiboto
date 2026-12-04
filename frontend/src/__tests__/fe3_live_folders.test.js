@@ -163,6 +163,9 @@ describe('live folders', () => {
     post.mockResolvedValue({ live: false, reason: 'person_cap' });
     await followFolder(fm);
     expect(btn.dataset.note).toContain('Too many');
+    post.mockResolvedValue({ live: false, reason: 'remote', note: null });
+    await followFolder(fm);
+    expect(btn.dataset.note).toContain('Cloud folders and other servers');
   });
 
   it('turning it off stops every window; on starts them again', async () => {

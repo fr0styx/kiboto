@@ -81,7 +81,9 @@ open windows at once; turning it on starts them again.
 
 - `POST /api/fs/live/watch` `{path, window}` (`window`: 8 to 80 characters, letters, digits,
   `_ . : -`) → `{live: true, reason: null, note: "unraid_mover" | null, lease: 90}` or
-  `{live: false, reason: "asleep" | "person_cap" | "machine_cap" | "unsupported" | "failed"}`.
+  `{live: false, reason: "asleep" | "remote" | "person_cap" | "machine_cap" | "unsupported" | "failed"}`
+  (`remote`: a cloud folder or another server, ADR 0021, is never resolved or watched; the
+  window says to press Refresh).
 - `POST /api/fs/live/unwatch` `{window}` → `{status: "ok", stopped: bool}`.
 - `GET /api/fs/live` → `{supported, watches, cap, per_person, mine, lease}`.
 - Stream: `event: dir_changed`, data `{event, dirs, asleep}`.

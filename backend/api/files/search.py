@@ -274,7 +274,8 @@ async def fs_search(
 
 def _with_text(roots: list[str], query: str, by_name: list[dict], principal, here: str | None) -> tuple[list, dict]:
     """Text hits first (ADR 0020), then the name matches not already among them."""
-    hits, state = content_search.search(roots, query, principal) if query else ([], "none")
+    indexed = [r for r in roots if not under_remotes(r)]  # clouds and servers are never indexed (ADR 0021)
+    hits, state = content_search.search(indexed, query, principal) if query and indexed else ([], "none")
     seen = {h["path"] for h in hits}
     merged = hits + [{**m, "found_by": "name"} for m in by_name if m["path"] not in seen]
     watched, excluded = content_search.watched_folders()
@@ -282,6 +283,7 @@ def _with_text(roots: list[str], query: str, by_name: list[dict], principal, her
         "state": state,
         "covered": content_search.covered(roots[0] if here and roots else None, watched, excluded),
         "encrypted_skipped": content_search.encrypted_in(roots, principal),
+        "remote": bool(roots) and not indexed,  # searched inside a cloud folder or server: names only
         "text_hits": len(hits),
         "index_all_homes": content_search.homes_in_index(watched),
         "homes": places.homes_root(),

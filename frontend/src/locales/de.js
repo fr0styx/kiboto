@@ -12891,4 +12891,6 @@ export default {
   "wpown.use_household": "Vorgabe für alle verwenden",
   "wpown.mine_heading": "Ihre eigenen Bilder",
   "wpown.upload_shared": "Zu den Bildern für alle hinzufügen",
+  "fmcs.remote": "Cloud-Ordner und andere Server werden nur nach Namen durchsucht, nie nach Text in Dateien.",
+  "fmlive.remote_note": "Cloud-Ordner und andere Server werden nicht verfolgt. Drücken Sie Aktualisieren, um Änderungen zu sehen.",
 };

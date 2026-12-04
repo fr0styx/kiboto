@@ -101,6 +101,61 @@ def test_the_tunnel_makes_the_handshake_and_carries_whole_instructions():
     assert got[2] == gp.encode("mouse", 1, 2, 0)  # the file upload never reached guacd
 
 
+def _session_with(after_ready: str, on_open):
+    """One session through a fake guacd that answers the handshake and then sends `after_ready`."""
+
+    async def guacd(reader, writer):
+        data = ""
+        while "7.connect" not in data or not data.endswith(";"):
+            data += (await reader.read(4096)).decode()
+            if data == "6.select,3.rdp;":
+                writer.write(gp.encode("args", "VERSION_1_5_0", "hostname", "password").encode())
+                await writer.drain()
+        writer.write((gp.encode("ready", "$conn-2") + after_ready).encode())
+        await writer.drain()
+        writer.close()
+
+    async def run():
+        server = await asyncio.start_server(guacd, "127.0.0.1", 0)
+        port = server.sockets[0].getsockname()[1]
+        ws = FakeWs([])
+        params = {"hostname": "192.168.1.50", "password": GUEST}
+        await asyncio.wait_for(guac_tunnel.run(ws, ("127.0.0.1", port), params, {}, on_open=on_open), timeout=5)
+        server.close()
+        return ws
+
+    return asyncio.run(run())
+
+
+def test_the_session_counts_as_open_at_the_first_frame_only_once():
+    opened = []
+
+    async def on_open():
+        opened.append(1)
+
+    ws = _session_with(gp.encode("size", 0, 800, 600) + gp.encode("sync", 1) + gp.encode("sync", 2), on_open)
+    assert opened == [1]
+    assert gp.encode("sync", 1) in "".join(ws.sent)
+
+
+def test_a_refused_login_never_counts_as_open():
+    opened = []
+
+    async def on_open():
+        opened.append(1)
+
+    # guacd's answer to a wrong password (0x0301 is unauthorised), even if a frame follows it
+    _session_with(gp.encode("error", "Authentication failure", 769) + gp.encode("sync", 1), on_open)
+    _session_with("", on_open)  # guacd hung up without drawing anything
+    assert opened == []
+
+
+def test_the_open_watch_without_a_callback_does_nothing():
+    watch = guac_tunnel.OpenWatch(None)
+    asyncio.run(watch.see(gp.encode("sync", 1)))
+    assert watch.decided is True
+
+
 def test_a_tunnel_to_nothing_closes_with_a_reason():
     ws = FakeWs([])
     asyncio.run(guac_tunnel.run(ws, ("127.0.0.1", 9), {}, {}))
@@ -131,6 +186,55 @@ def test_a_remembered_password_is_kept_sealed_and_can_be_forgotten(data):
     vm_desktop.set_machine("vm1", spice=True)
     vm_desktop.forget_machine("vm1")
     assert vm_desktop.machine("vm1")["spice"] is False
+
+
+def test_a_failed_login_never_replaces_a_kept_password(data, monkeypatch):
+    vm_desktop.remember("vm1", "anna", GUEST)
+    other = "-".join(("Dummy", "Wrong", "12"))
+    t = vm_desktop.issue_ticket("vm1", "u1", {"username": "bob", "password": other}, {}, remember=True)
+    entry = vm_desktop.take_ticket(t, "vm1")
+    _session_with(gp.encode("error", "Authentication failure", 769), None)  # what a refusal looks like
+    assert vm_desktop.remembered("vm1") == ("anna", GUEST)  # nothing was kept for the refused one
+    vm_desktop.remember_session({**entry, "remember": False})  # not ticked: nothing kept either
+    assert vm_desktop.remembered("vm1") == ("anna", GUEST)
+    vm_desktop.remember_session(entry)  # the session opened: now it replaces the old one
+    assert vm_desktop.remembered("vm1") == ("bob", other)
+
+    def broken(*a, **k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(vm_desktop, "remember", broken)
+    vm_desktop.remember_session(entry)  # logged; the session is not ended by it
+    assert vm_desktop.remembered("vm1") == ("bob", other)
+
+
+def test_the_tunnel_keeps_the_ticked_password_only_after_the_session_opened(
+    client, auth_headers, data, vm, monkeypatch
+):
+    from starlette.websockets import WebSocketDisconnect
+
+    from backend.services import vm_view
+
+    monkeypatch.setattr(vm_desktop, "enabled", lambda: True)
+    monkeypatch.setattr(vm_view, "light", lambda v, running: {"ip": "192.168.1.50"})
+    monkeypatch.setattr(vm_desktop, "address", lambda: ("127.0.0.1", 9))
+    seen = {}
+
+    async def fake_run(ws, address, params, screen, on_open=None):
+        seen["kept_before"] = vm_desktop.remembered("vm1")
+        if on_open is not None:
+            await on_open()
+        await ws.close()
+
+    monkeypatch.setattr(guac_tunnel, "run", fake_run)
+    url = "/api/vms/vm1/desktop/ticket"
+    for remember, kept in ((False, ("", "")), (True, ("anna", GUEST))):
+        body = {"username": "anna", "password": GUEST, "remember": remember}
+        r = client.post(url, json=body, headers=auth_headers)
+        with client.websocket_connect(r.json()["ws_path"], headers={"origin": "http://testserver"}) as ws:
+            with pytest.raises(WebSocketDisconnect):  # the fake closes at once
+                ws.receive_text()
+        assert seen["kept_before"] == ("", "") and vm_desktop.remembered("vm1") == kept
 
 
 def test_desktop_tickets_are_single_use_and_for_one_machine():
@@ -229,9 +333,11 @@ def test_a_session_ticket_needs_the_service_a_bridged_running_machine_and_a_pass
     monkeypatch.setattr(vm_view, "light", lambda v, running: {"ip": "192.168.1.50"})
     assert client.post(url, json={}, headers=auth_headers).json()["text"]["msg_key"] == "srv.vmdesk_creds"
     r = client.post(url, json={"username": "anna", "password": GUEST, "remember": True}, headers=auth_headers)
-    assert r.status_code == 200 and r.json()["remembered"] is True
+    assert r.status_code == 200 and r.json()["remembered"] is False  # not kept before the machine took it
     entry = vm_desktop.take_ticket(r.json()["ticket"], "vm1")
     assert entry["params"]["hostname"] == "192.168.1.50" and entry["params"]["password"] == GUEST
+    assert entry["remember"] is True and vm_desktop.remembered("vm1") == ("", "")
+    vm_desktop.remember_session(entry)  # what the tunnel does once the session opened
     r = client.post(url, json={}, headers=auth_headers)  # the remembered account opens it now
     assert vm_desktop.take_ticket(r.json()["ticket"], "vm1")["params"]["username"] == "anna"
     view = client.put("/api/vms/vm1/desktop", json={"forget_password": True, "spice": True}, headers=auth_headers)

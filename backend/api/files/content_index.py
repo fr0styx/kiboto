@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from backend.auth import KIB_MANAGE, AuthenticatedPrincipal, get_current_principal, require_scope
 from backend.services import content_search
 from backend.services.path_access import ALLOWED_BROWSE_ROOTS, check_user_path_access
+from backend.services.remote_guard import under_remotes
 
 router = APIRouter()
 
@@ -40,6 +41,7 @@ def _state(path: str | None, principal: AuthenticatedPrincipal) -> dict:
         "allowed": content_search.allowed(principal),
         "covered": content_search.covered(norm, watched, excluded),
         "encrypted": bool(norm and in_encrypted(norm + os.sep)),
+        "remote": bool(norm and under_remotes(norm)),  # a cloud folder or server: never indexed
         "can_add": _may_manage(principal),
         "index_all_homes": content_search.homes_in_index(watched),
         "homes": places.homes_root(),
@@ -83,7 +85,8 @@ def _change(action: str, path: str, principal: AuthenticatedPrincipal) -> dict:
 async def fs_content_index_add(
     req: ContentIndexAdd, principal: AuthenticatedPrincipal = Depends(get_current_principal)
 ):
-    """Adds a folder to the text index (Kib's folders). Encrypted folders stay out. A folder on a
+    """Adds a folder to the text index (Kib's folders). Encrypted folders, cloud folders and other
+    servers stay out. A folder on a
     sleeping disk waits until the disk is awake anyway (`queued`)."""
     from backend.services.rag_engine_indexing import in_encrypted
 
@@ -92,6 +95,8 @@ async def fs_content_index_add(
         raise HTTPException(status_code=403, detail="Path is outside the allowed storage folders.")
     if in_encrypted(path + os.sep):
         raise HTTPException(status_code=400, detail="Encrypted folders stay out of the text index.")
+    if under_remotes(path):  # Kib would download the whole cloud or server to read it (ADR 0021)
+        raise HTTPException(status_code=400, detail="Cloud folders and other servers stay out of the text index.")
     return await asyncio.to_thread(_change, "add", path, principal)
 
 

@@ -8,6 +8,10 @@ acknowledgements go on (guac_protocol.FROM_BROWSER).
 
 On the browser's side this is guacamole-common-js's WebSocketTunnel: the first message it gets is
 the tunnel's id as an internal instruction, and its pings are answered here.
+
+A session counts as open at guacd's first `sync` (the end of the first frame: the moment
+guacamole-common-js calls the session connected) when no `error` came before it. Only then does
+`on_open` run, so a guest password that the machine refused is never kept.
 """
 
 from __future__ import annotations
@@ -18,7 +22,16 @@ from collections.abc import Awaitable, Callable
 from typing import Any
 
 from backend.config import logger
-from backend.services.guac_protocol import INTERNAL, ProtocolError, Splitter, encode, first, from_browser, rdp_values
+from backend.services.guac_protocol import (
+    INTERNAL,
+    ProtocolError,
+    Splitter,
+    encode,
+    first,
+    from_browser,
+    parse,
+    rdp_values,
+)
 
 HANDSHAKE_SECS = 15.0
 
@@ -79,13 +92,42 @@ async def handshake(
     return ready[1]
 
 
-async def _guacd_to_browser(guacd: GuacdText, send: Callable[[str], Awaitable[None]]) -> None:
+OnOpen = Callable[[], Awaitable[None]]
+
+
+class OpenWatch:
+    """Watches guacd's whole instructions until the session opened (first `sync`) or failed (an
+    `error` first); runs `on_open` once in the first case, never in the second."""
+
+    def __init__(self, on_open: OnOpen | None):
+        self.on_open = on_open
+        self.decided = on_open is None
+
+    async def see(self, whole: str) -> None:
+        if self.decided:
+            return
+        for inst in parse(whole)[0]:
+            if inst and inst[0] == "error":
+                self.decided = True
+                return
+            if inst and inst[0] == "sync":
+                self.decided = True
+                if self.on_open is not None:
+                    await self.on_open()
+                return
+
+
+async def _guacd_to_browser(
+    guacd: GuacdText, send: Callable[[str], Awaitable[None]], on_open: OnOpen | None = None
+) -> None:
     splitter = Splitter()
+    watch = OpenWatch(on_open)
     text, guacd.text = guacd.text, ""
     while True:
         whole = splitter.feed(text)
         if whole:
             await send(whole)
+            await watch.see(whole)
         text = await guacd.read()
         if not text and guacd.reader.at_eof():
             return
@@ -108,8 +150,11 @@ async def _browser_to_guacd(ws: Any, writer: asyncio.StreamWriter) -> None:
             await writer.drain()
 
 
-async def run(ws: Any, address: tuple[str, int], params: dict[str, str], screen: dict[str, Any]) -> None:
-    """Carries one remote desktop session; closes the WebSocket when either side ends."""
+async def run(
+    ws: Any, address: tuple[str, int], params: dict[str, str], screen: dict[str, Any], on_open: OnOpen | None = None
+) -> None:
+    """Carries one remote desktop session; closes the WebSocket when either side ends. `on_open`
+    runs once the session has opened (see OpenWatch)."""
     try:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(*address), timeout=5.0)
     except (TimeoutError, OSError) as e:
@@ -121,7 +166,7 @@ async def run(ws: Any, address: tuple[str, int], params: dict[str, str], screen:
         conn_id = await asyncio.wait_for(handshake(guacd, writer, params, screen), timeout=HANDSHAKE_SECS)
         await ws.send_text(encode(INTERNAL, conn_id))
         tasks = [
-            asyncio.create_task(_guacd_to_browser(guacd, ws.send_text)),
+            asyncio.create_task(_guacd_to_browser(guacd, ws.send_text, on_open)),
             asyncio.create_task(_browser_to_guacd(ws, writer)),
         ]
         done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

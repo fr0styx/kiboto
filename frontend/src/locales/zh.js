@@ -12891,4 +12891,6 @@ export default {
   "wpown.use_household": "使用全家默认壁纸",
   "wpown.mine_heading": "你自己的图片",
   "wpown.upload_shared": "添加到大家的图片",
+  "fmcs.remote": "云文件夹和其他服务器只按名称搜索，从不搜索文件里的文字。",
+  "fmlive.remote_note": "云文件夹和其他服务器不会被跟踪。按“刷新”查看更改。",
 };

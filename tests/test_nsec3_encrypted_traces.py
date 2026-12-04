@@ -33,4 +33,5 @@ def test_the_index_never_walks_into_one():
 
     assert rag_engine_indexing.in_encrypted("/mnt/encrypted/Taxes/a.pdf")
     assert not rag_engine_indexing.in_encrypted("/mnt/user/Family/a.pdf")
-    assert "or in_encrypted(child_path)" in inspect.getsource(rag_engine_indexing)
+    assert rag_engine_indexing.left_out("/mnt/encrypted/Taxes/a.pdf")  # the walk asks left_out, which asks it
+    assert "or left_out(child_path)" in inspect.getsource(rag_engine_indexing)

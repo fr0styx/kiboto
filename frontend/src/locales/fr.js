@@ -12891,4 +12891,6 @@ export default {
   "wpown.use_household": "Utiliser le fond de la maison",
   "wpown.mine_heading": "Vos propres images",
   "wpown.upload_shared": "Ajouter aux images de tout le monde",
+  "fmcs.remote": "Les dossiers cloud et les autres serveurs sont cherchés par nom seulement, jamais par le texte des fichiers.",
+  "fmlive.remote_note": "Les dossiers cloud et les autres serveurs ne sont pas suivis. Appuyez sur Actualiser pour voir les changements.",
 };

@@ -93,6 +93,8 @@ function showState(fm) {
     );
   else if (on && live && !live.live && live.reason === 'asleep')
     note = t('fmlive.asleep_note', "Its disk is asleep, so this folder isn't followed. Press Refresh to see changes.");
+  else if (on && live && !live.live && live.reason === 'remote')
+    note = t('fmlive.remote_note', "Cloud folders and other servers aren't followed. Press Refresh to see changes.");
   else if (on && live && !live.live && /cap$/.test(live.reason || ''))
     note = t('fmlive.cap_note', 'Too many windows follow folders now. Press Refresh to see changes.');
   if (note) btn.dataset.note = note;

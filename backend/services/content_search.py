@@ -4,7 +4,9 @@
 (rag_chunks_fts), with the same access filter as Kib's own search and the per-file check after it,
 so a person finds only files they may open. Nothing is read from the disks: a sleeping disk stays
 asleep, and a file's place, size and time come from the index. Encrypted folders are never in
-the index; when the search covers one the answer says so. Guests do not search text.
+the index; when the search covers one the answer says so. Cloud folders and other servers (ADR
+0021) are never in it either: they can't be added, the index is not asked about them, and a
+search inside one says so. Guests do not search text.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ from typing import Any
 from backend.config import logger
 from backend.db_crypto import sqlite3 as index_sqlite
 from backend.fsutil import ENCRYPTED_ROOT
+from backend.services.remote_guard import under_remotes
 
 HIT_START = "\x02"
 HIT_END = "\x03"
@@ -74,7 +77,8 @@ def find(conn: Any, roots: list[str], raw_query: str, principal: Any, limit: int
     from backend.services.rag_engine_search import RagSearchMixin
 
     match = all_words_query(raw_query)
-    if not match:
+    roots = [r for r in roots if not under_remotes(r)]  # never in the index (ADR 0021)
+    if not match or not roots:
         return []
     rbac_sql, rbac_args = RagSearchMixin._build_rbac_clause(principal, "f")
     sub_sql, sub_args = _subtrees(roots)
@@ -118,7 +122,7 @@ def _shown(path: str, roots: list[str]) -> bool:
     """Not inside a hidden folder below the folder searched, as the name search leaves them out."""
     from backend.fsutil import is_protected
 
-    if is_protected(path):
+    if is_protected(path) or under_remotes(path):
         return False
     for root in roots:
         base = root.rstrip("/") or "/"
@@ -178,7 +182,7 @@ def covered(path: str | None, watched: list[str], excluded: list[str]) -> bool:
     if not path:
         return bool(watched)
     norm = os.path.normpath(path)
-    if in_encrypted(norm + os.sep) or folder_inside(norm, excluded):
+    if in_encrypted(norm + os.sep) or under_remotes(norm) or folder_inside(norm, excluded):
         return False
     return bool(folder_inside(norm, watched))
 
@@ -215,12 +219,16 @@ class FolderRefused(ValueError):
 def change_folder(action: str, path: str) -> bool:
     """Adds a folder to the folders Kib reads ("add") or takes it off ("remove"), as Kib's own
     folder settings do: a folder Kib was told to forget comes off that list when added again, one
-    inside a forgotten folder is refused, and a folder on a sleeping disk waits in Kib's queue
-    until the disk is awake anyway. Returns whether it waits."""
+    inside a forgotten folder is refused (so is a cloud folder or server), and a folder on a
+    sleeping disk waits in Kib's queue until the disk is awake anyway. Returns whether it waits."""
     from backend.services.rag_engine import get_rag_engine
     from backend.services.rag_engine_indexing import folder_inside
     from backend.services.rag_standby import is_backing_disk_in_standby
 
+    if action != "remove" and under_remotes(path):
+        raise FolderRefused(
+            "Cloud folders and other servers stay out of the text index: they would be downloaded whole."
+        )
     rag = get_rag_engine()
     cfg = rag.get_config()
     watched = [os.path.normpath(str(p)) for p in (cfg.get("watched_paths") or []) if str(p).strip()]

@@ -12891,4 +12891,6 @@ export default {
   "wpown.use_household": "Use the household default",
   "wpown.mine_heading": "Your own pictures",
   "wpown.upload_shared": "Add to everyone’s pictures",
+  "fmcs.remote": "Cloud folders and other servers are searched by name only, never for text inside files.",
+  "fmlive.remote_note": "Cloud folders and other servers aren't followed. Press Refresh to see changes.",
 };

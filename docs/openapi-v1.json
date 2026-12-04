@@ -62400,7 +62400,7 @@
     ]
    },
    "post": {
-    "description": "Adds a folder to the text index (Kib's folders). Encrypted folders stay out. A folder on a\nsleeping disk waits until the disk is awake anyway (`queued`).",
+    "description": "Adds a folder to the text index (Kib's folders). Encrypted folders, cloud folders and other\nservers stay out. A folder on a\nsleeping disk waits until the disk is awake anyway (`queued`).",
     "operationId": "fs_content_index_add_api_v1_fs_content_index_post",
     "requestBody": {
      "content": {
@@ -63897,7 +63897,7 @@
   },
   "/api/v1/fs/live/watch": {
    "post": {
-    "description": "Follows a folder for one window, in place of the one it followed; ask again within `lease`\nseconds to keep it. `live` false says why: `asleep` (its disk sleeps), `person_cap`,\n`machine_cap`, `unsupported` (no inotify here) or `failed`. `note` `unraid_mover`: on Unraid's\nshared folders, what the mover moves is not seen.",
+    "description": "Follows a folder for one window, in place of the one it followed; ask again within `lease`\nseconds to keep it. `live` false says why: `asleep` (its disk sleeps), `remote` (a cloud folder\nor another server, never followed), `person_cap`, `machine_cap`, `unsupported` (no inotify\nhere) or `failed`. `note` `unraid_mover`: on Unraid's\nshared folders, what the mover moves is not seen.",
     "operationId": "fs_live_watch_api_v1_fs_live_watch_post",
     "requestBody": {
      "content": {

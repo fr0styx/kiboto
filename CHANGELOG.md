@@ -98,6 +98,10 @@ Photos: a photo's .xmp sidecar now follows it when many items are deleted at onc
 
 A cloud folder that stops answering no longer hangs previews, thumbnails, folder sizes or "search everywhere".
 
+Remote desktop: "Remember for this machine" keeps the password only after the machine accepted it and the session opened; a wrong password never replaces one already kept.
+
+Text search and Kib never read cloud folders or other servers: they can't be added to the text index, Kib's reading steps over them, a search inside one finds names only and says so, and live folders don't follow them.
+
 #### Changes
 
 Kiboto OS: on new installs scripts run as a user of their own, which cannot read Kiboto's data; files they write in shared folders stay in the users group and writable by everyone with access.

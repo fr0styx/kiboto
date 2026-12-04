@@ -60,6 +60,7 @@ from backend.services.rag_text import (  # noqa: F401
     looks_like_binary,
     text_for_embedding,
 )
+from backend.services.remote_guard import under_remotes
 from backend.state import (  # noqa: F401
     add_event,
     event_text,
@@ -76,6 +77,23 @@ def _core():
 def in_encrypted(path: str) -> bool:
     """An open encrypted folder's files are never indexed (NSEC-3)."""
     return path.startswith(ENCRYPTED_ROOT + os.sep)
+
+
+def left_out(path: str) -> bool:
+    """Never indexed: an open encrypted folder's files, and anything in a cloud folder or on another
+    server (ADR 0021), which would be pulled over the internet or the network file by file."""
+    return in_encrypted(path) or under_remotes(path)
+
+
+def refused_root(norm_root: str, cfg: dict[str, Any]) -> dict[str, Any] | None:
+    """Why a folder is not read at all, or None: Kib was told to forget it (SET-04), or it is a
+    cloud folder or another server (ADR 0021). Holds for every way in, not only for the walk."""
+    forgotten = folder_inside(norm_root, cfg.get("excluded_paths") or [])
+    if forgotten:
+        return read_nothing("excluded", norm_root, f"Kib was told to forget {forgotten} and does not read it.")
+    if under_remotes(norm_root):
+        return read_nothing("remote", norm_root, "Kib never reads cloud folders or other servers.")
+    return None
 
 
 def folder_inside(path: str, folders: list[str]) -> str:
@@ -541,9 +559,9 @@ class RagIndexingMixin:
         cfg = self.get_config()
         if cfg.get("enabled") is False:
             return read_nothing("disabled", norm_root, "Kib service is disabled — learning paused.")
-        forgotten = folder_inside(norm_root, cfg.get("excluded_paths") or [])
-        if forgotten:  # "Forget" holds for every way in, not only for the walk below it (SET-04)
-            return read_nothing("excluded", norm_root, f"Kib was told to forget {forgotten} and does not read it.")
+        refused = refused_root(norm_root, cfg)
+        if refused:  # forgotten (SET-04), or a cloud folder or server (ADR 0021): never read
+            return refused
 
         if _reset_control_flags:
             self._stop_requested = False
@@ -763,7 +781,7 @@ class RagIndexingMixin:
                         continue
 
                     child_path = os.path.join(current_dir, name)
-                    if os.path.normpath(child_path) in excl_set or is_protected(child_path) or in_encrypted(child_path):
+                    if os.path.normpath(child_path) in excl_set or is_protected(child_path) or left_out(child_path):
                         kept_names.discard(name)  # excluded now: what was learned there goes
                         continue
 

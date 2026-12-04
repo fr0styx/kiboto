@@ -119,10 +119,9 @@ def put_machine_desktop(
 
 
 def _credentials(vm_id: str, req: VmDesktopTicket) -> tuple[str, str]:
-    """The guest account for this session: typed now (and kept sealed when asked), else remembered."""
+    """The guest account for this session: typed now, else remembered. A typed one is kept sealed
+    (when asked) only after the session has opened: see desktop_tunnel."""
     if req.password:
-        if req.remember:
-            vm_desktop.remember(vm_id, req.username, req.password)
         return req.username, req.password
     user, password = vm_desktop.remembered(vm_id)
     if not password:
@@ -166,7 +165,9 @@ def create_desktop_ticket(
         "audio": [a for a in req.audio if _MIME.match(a)],
         "image": [i for i in req.image if _MIME.match(i)] or ["image/png", "image/jpeg", "image/webp"],
     }
-    ticket = vm_desktop.issue_ticket(vm_id, principal.user_id, params, screen)
+    ticket = vm_desktop.issue_ticket(
+        vm_id, principal.user_id, params, screen, remember=bool(req.password and req.remember)
+    )
     return {
         "ticket": ticket,
         "ws_path": f"/api/vms/{vm_id}/desktop/ws?ticket={ticket}",
@@ -191,7 +192,12 @@ async def desktop_tunnel(websocket: WebSocket, vm_id: VmId):
     asked = [s.strip() for s in websocket.headers.get("sec-websocket-protocol", "").split(",") if s.strip()]
     await websocket.accept(subprotocol="guacamole" if "guacamole" in asked else None)
     address = await asyncio.to_thread(vm_desktop.address)
-    await guac_tunnel.run(websocket, address, entry["params"], entry["screen"])
+
+    async def opened() -> None:  # guacd drew the first frame: the machine took the account
+        await asyncio.to_thread(vm_desktop.remember_session, entry)
+
+    on_open = opened if entry.get("remember") else None
+    await guac_tunnel.run(websocket, address, entry["params"], entry["screen"], on_open=on_open)
 
 
 @router.post("/vms/{vm_id}/spice/file", dependencies=[Depends(require_scope(*USE_SCOPES))])

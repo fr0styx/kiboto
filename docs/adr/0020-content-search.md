@@ -60,6 +60,12 @@ The indexer never reads an open encrypted folder (NSEC-3), the query excludes
 encrypted folder the person may open, a bar above the results says "Encrypted folders are never
 searched for text."
 
+Cloud folders and other servers (ADR 0021) stay out the same way, so indexing never pulls files
+over the internet or from another server: the indexer never reads one (`refused_root`, status
+`remote`) nor walks into the folder of remotes from a folder above it (`left_out`), the index is
+not asked about one, it cannot be added (400), and a search inside one finds names only and says
+so (`text_index.remote`; `content-index` answers `remote: true` and offers no "Add").
+
 ### What the index covers, and who adds to it
 
 The text comes from the folders Kib reads (its watched folders). When the searched folder is not
@@ -85,12 +91,12 @@ removes it (forgetting the homes folder would refuse adding one person's home la
 ## API
 
 - `GET /api/fs/search?...&match=content` → as before plus `match`, per text hit `found_by`,
-  `snippet`, `snippet_parts`, and `text_index {state, covered, encrypted_skipped, text_hits,
+  `snippet`, `snippet_parts`, and `text_index {state, covered, encrypted_skipped, remote, text_hits,
   index_all_homes, homes}`.
-- `GET /api/fs/content-index?path=` → `{allowed, covered, encrypted, can_add, index_all_homes,
-  homes}`.
+- `GET /api/fs/content-index?path=` → `{allowed, covered, encrypted, remote, can_add,
+  index_all_homes, homes}`.
 - `POST /api/fs/content-index {path}` (`ai:manage`) → `{status, queued, ...the state}`; 400 for an
-  encrypted folder.
+  encrypted folder, a cloud folder or another server.
 - `PUT /api/fs/content-index/settings {index_all_homes: bool}` (`ai:manage`) → the state.
 
 ## Consequences

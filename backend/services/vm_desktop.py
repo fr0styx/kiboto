@@ -8,9 +8,10 @@ Kiboto speaks to it through its own tunnel (services/guac_tunnel.py); the browse
 
 Guest passwords are typed for each session. A person may tick "Remember for this machine": the
 account name and the password are then kept sealed (secret_box) in vm_desktop.json, used only by
-Kiboto to open the machine's remote desktop, and forgotten on request or with the machine. A
-session ticket ("zdt_…", single use, 60 seconds) holds the password in memory only until guacd has
-it. Nothing here wakes a drive or touches the pools.
+Kiboto to open the machine's remote desktop, and forgotten on request or with the machine. They are
+sealed only once the session has opened (guac_tunnel's first frame), so a password the machine
+refused never replaces a kept one. A session ticket ("zdt_…", single use, 60 seconds) holds the
+password in memory only until guacd has it. Nothing here wakes a drive or touches the pools.
 """
 
 from __future__ import annotations
@@ -89,6 +90,17 @@ def remember(vm_id: str, user: str, password: str) -> None:
     _change(vm_id, {"user": user, "secret": secret_box.seal(password)})
 
 
+def remember_session(entry: dict[str, Any]) -> None:
+    """A ticket's session has opened: keep its account when the person ticked "Remember"."""
+    params = entry.get("params") or {}
+    if not (entry.get("remember") and params.get("password")):
+        return
+    try:
+        remember(str(entry["vm_id"]), str(params.get("username") or ""), str(params["password"]))
+    except (OSError, secret_box.SecretBoxError):  # the session goes on; only the keeping failed
+        logger.warning("[Desktop] the password for machine %s could not be kept", entry.get("vm_id"), exc_info=True)
+
+
 def forget(vm_id: str) -> dict[str, Any]:
     return _change(vm_id, {}, drop=("user", "secret"))
 
@@ -116,7 +128,9 @@ def remembered(vm_id: str) -> tuple[str, str]:
 # ---- session tickets ----
 
 
-def issue_ticket(vm_id: str, user_id: str, params: dict[str, str], screen: dict[str, Any]) -> str:
+def issue_ticket(
+    vm_id: str, user_id: str, params: dict[str, str], screen: dict[str, Any], remember: bool = False
+) -> str:
     ticket = TICKET_PREFIX + secrets.token_urlsafe(32)
     now = time.time()
     with _tickets_lock:
@@ -127,6 +141,7 @@ def issue_ticket(vm_id: str, user_id: str, params: dict[str, str], screen: dict[
             "user_id": user_id,
             "params": params,
             "screen": screen,
+            "remember": remember,
             "expires_at": now + TICKET_SECS,
         }
     return ticket

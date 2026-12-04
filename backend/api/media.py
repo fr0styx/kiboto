@@ -609,9 +609,9 @@ async def forget_rag_folder(
 
 def _not_a_cloud(path: str, list_key: str) -> None:
     """A cloud folder or server is never watched by Kib: it would be downloaded whole (ADR 0021)."""
-    from backend.services.remote_guard import is_remote
+    from backend.services.remote_guard import under_remotes
 
-    if list_key == "watched_paths" and is_remote(path):
+    if list_key == "watched_paths" and under_remotes(path):  # the folder of remotes itself too
         raise HTTPException(
             status_code=400, detail="Cloud folders can't be read by Kib: they would be downloaded whole."
         )

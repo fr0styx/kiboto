@@ -143,7 +143,10 @@ lazy client M, credentials S). The native SPICE file alone would be **S** to **M
   machines needs its own decision.
 - **Credentials:** `vm_desktop.json` keeps `user` and `secret` (sealed with `secret_box`, resealed by
   key rotation like every sealed value in the data folder's JSON files); forgotten on request or
-  with the machine.
+  with the machine. A ticked "Remember" is sealed only once the session has opened: the tunnel
+  waits for guacd's first `sync` (the first frame, when guacamole-common-js calls the session
+  connected) with no `error` before it, so a password the machine refused never replaces a kept
+  one.
 - **Browser side:** Apache Guacamole's `guacamole-common-js` 1.6.0 (Apache-2.0; the owner agreed to
   add it on 3 Dec) is kept as published in `frontend/vendor/guacamole-common-js/` with its `LICENSE`
   and `NOTICE`: the npm package's `dist/esm/guacamole-common.js`, which is the project's 1.6.0
